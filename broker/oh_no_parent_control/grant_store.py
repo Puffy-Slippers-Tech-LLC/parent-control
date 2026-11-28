@@ -19,13 +19,15 @@ from .config import UINT32_MAX
 from .data_migration import (
     GRANTS_DIRECTORY, UID_RECORD_RE, MigrationError, _atomic_write, _fsync_directory, _read_record,
 )
-from .preferences import MAX_TIME_GRANT_SECONDS
+from .preferences import MAX_DAILY_LIMIT_MINUTES
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 UINT64_MAX = 2 ** 64 - 1
 MAX_USERNAME_LENGTH = 256
-MAX_SAVED_SECONDS = MAX_TIME_GRANT_SECONDS
-"""A saved balance never exceeds the existing maximum single grant."""
+_V1_MAX_GRANT_SECONDS = 24 * 60 * 60
+MAX_CREDIT_SECONDS = 24 * 60 * 60
+"""Running and paused credit share a limit that leaves room for a full daily allowance."""
+MAX_SAVED_SECONDS = MAX_CREDIT_SECONDS
 
 GrantTuple = tuple[int, int]
 """An ``ActiveExtension`` value: issuance epoch seconds and duration seconds."""
@@ -45,10 +47,11 @@ class GrantAccountError(GrantStoreError):
 
 @dataclass(frozen=True)
 class FixedGrant:
-    """The last tuple the broker wrote as fixed, and whether a pause ended it."""
+    """The last fixed tuple and its maximum credit, or None before a legacy sample."""
     grant: GrantTuple
     allow_soft_blocked_apps: bool
     ended_by_pause: bool = False
+    credit_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,7 @@ class SavedBalance:
 
 @dataclass(frozen=True)
 class PauseIntent:
-    """Shorten ``source`` to ``destination`` and then commit ``saved``."""
+    """End ``source`` at ``destination`` before committing ``saved``."""
     source: GrantTuple
     destination: GrantTuple
     saved: SavedBalance
@@ -75,7 +78,7 @@ class RedeemTimeState:
 
 @dataclass(frozen=True)
 class RedeemIntent:
-    """Replace ``source`` with ``destination`` using the saved app choice."""
+    """Start or replace a running grant with the verified destination and app choice."""
     source: GrantTuple
     destination: GrantTuple
     allow_soft_blocked_apps: bool
@@ -83,6 +86,16 @@ class RedeemIntent:
     termination_started: bool = False
     activate_child_extension: bool = False
     time_state: RedeemTimeState | None = None
+    fixed_credit_seconds: int | None = None
+    approved_request: bool = False
+    publication_started: bool = False
+    restore_source: bool = False
+    original_filter: tuple[bool, tuple[str, ...]] | None = None
+    rollback_cutover: int | None = None
+
+    def matches_rollback(self, live: GrantTuple) -> bool:
+        return (self.rollback_cutover is not None and live[0] == self.destination[0] and
+                bool(live[1]) and sum(live) <= self.rollback_cutover)
 
 
 @dataclass(frozen=True)
@@ -90,6 +103,13 @@ class BridgeRepair:
     """Native time repair left after a redemption has been withdrawn."""
     destination: GrantTuple
     time_state: RedeemTimeState
+
+
+@dataclass(frozen=True)
+class DailyCreditEdit:
+    daily_limit_minutes: int
+    credit_seconds: int
+    previous_native_limit: int | None = None
 
 
 @dataclass(frozen=True)
@@ -102,10 +122,14 @@ class GrantRecord:
     saved: SavedBalance | None = None
     intent: PauseIntent | RedeemIntent | None = None
     bridge_repair: BridgeRepair | None = None
+    legacy_saved: bool = False
+    deadline: GrantTuple | None = None
+    deadline_allow_soft_blocked_apps: bool | None = None
+    daily_credit_edit: DailyCreditEdit | None = None
 
     @property
     def has_state(self) -> bool:
-        return any((self.fixed, self.saved, self.intent, self.bridge_repair))
+        return any((self.fixed, self.saved, self.intent, self.bridge_repair, self.deadline))
 
     def document(self) -> dict:
         document = {
@@ -115,14 +139,26 @@ class GrantRecord:
                 **_tuple_document(self.fixed.grant),
                 "allow_soft_blocked_apps": self.fixed.allow_soft_blocked_apps,
                 "ended_by_pause": self.fixed.ended_by_pause,
+                "credit_seconds": self.fixed.credit_seconds,
             },
             "saved": _saved_document(self.saved),
             "intent": _intent_document(self.intent),
+            "legacy_saved": self.legacy_saved,
         }
         if self.bridge_repair is not None:
             document["bridge_repair"] = {
                 "destination": _tuple_document(self.bridge_repair.destination),
                 "time_state": _time_state_document(self.bridge_repair.time_state),
+            }
+        if self.deadline is not None:
+            document["deadline"] = _tuple_document(self.deadline)
+            if self.deadline_allow_soft_blocked_apps is not None:
+                document["deadline"]["allow_soft_blocked_apps"] = self.deadline_allow_soft_blocked_apps
+        if self.daily_credit_edit is not None:
+            edit = self.daily_credit_edit
+            document["daily_credit_edit"] = {
+                "daily_limit_minutes": edit.daily_limit_minutes, "credit_seconds": edit.credit_seconds,
+                "previous_native_limit": edit.previous_native_limit,
             }
         return document
 
@@ -155,7 +191,14 @@ def _intent_document(intent: PauseIntent | RedeemIntent | None) -> dict | None:
             "record_fixed": intent.record_fixed,
             "termination_started": intent.termination_started,
             "activate_child_extension": intent.activate_child_extension,
-            "time_state": _time_state_document(intent.time_state)}
+            "time_state": _time_state_document(intent.time_state),
+            "fixed_credit_seconds": intent.fixed_credit_seconds,
+            "approved_request": intent.approved_request,
+            "publication_started": intent.publication_started,
+            "restore_source": intent.restore_source,
+            "original_filter": None if intent.original_filter is None else
+            [intent.original_filter[0], list(intent.original_filter[1])],
+            "rollback_cutover": intent.rollback_cutover}
 
 
 def _object(raw: object, keys: set[str], name: str) -> dict:
@@ -182,10 +225,17 @@ def _parse_tuple(raw: object, name: str, *, running: bool) -> GrantTuple:
             _integer(raw["duration"], int(running), UINT32_MAX, f"{name} duration"))
 
 
-def _parse_saved(raw: object) -> SavedBalance:
+def _parse_saved(raw: object, *, legacy: bool) -> SavedBalance:
     raw = _object(raw, {"seconds", "allow_soft_blocked_apps"}, "saved balance")
-    return SavedBalance(_integer(raw["seconds"], 1, MAX_SAVED_SECONDS, "saved balance"),
+    maximum = _V1_MAX_GRANT_SECONDS if legacy else MAX_CREDIT_SECONDS
+    return SavedBalance(_integer(raw["seconds"], 1, maximum, "saved balance"),
                         _boolean(raw["allow_soft_blocked_apps"], "saved app choice"))
+
+
+def _parse_credit(raw: object, duration: int) -> int | None:
+    if raw is None:
+        return None
+    return _integer(raw, 0, min(MAX_CREDIT_SECONDS, duration), "fixed credit")
 
 
 def _parse_redeem_time_state(raw: object) -> RedeemTimeState | None:
@@ -202,44 +252,87 @@ def _parse_redeem_time_state(raw: object) -> RedeemTimeState | None:
                            (start, end))
 
 
-def _parse_intent(raw: object) -> PauseIntent | RedeemIntent:
+def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
     kind = raw.get("kind") if isinstance(raw, dict) else None
     if kind == "pause":
         raw = _object(raw, {"kind", "source", "destination", "saved"}, "pause intent")
         source = _parse_tuple(raw["source"], "pause source", running=True)
-        destination = _parse_tuple(raw["destination"], "pause destination", running=True)
-        # The pause step only ever shortens the same issued tuple.
-        if destination[0] != source[0] or destination[1] >= source[1]:
+        destination = _parse_tuple(raw["destination"], "pause destination", running=legacy)
+        cleared = destination == (0, 0)
+        shortened = destination[0] == source[0] and 0 < destination[1] < source[1]
+        if not (cleared or shortened):
             raise GrantStoreError("grant record has an invalid pause destination")
-        return PauseIntent(source, destination, _parse_saved(raw["saved"]))
+        return PauseIntent(source, destination, _parse_saved(raw["saved"], legacy=legacy))
     if kind == "redeem":
-        # Earlier v1 records have no effect-phase or time-bridge metadata.
-        raw = {"termination_started": False, "activate_child_extension": False,
-               "time_state": None, **raw}
-        raw = _object(raw, {"kind", "source", "destination", "allow_soft_blocked_apps",
-                            "record_fixed", "termination_started", "activate_child_extension",
-                            "time_state"}, "redemption intent")
+        keys = {"kind", "source", "destination", "allow_soft_blocked_apps", "record_fixed",
+                "termination_started", "activate_child_extension", "time_state"}
+        if legacy:
+            # Early v1 records omitted effect-phase and time-bridge metadata.
+            raw = {"termination_started": False, "activate_child_extension": False,
+                   "time_state": None, **raw}
+        else:
+            keys.update(("fixed_credit_seconds", "approved_request", "publication_started",
+                         "restore_source", "original_filter", "rollback_cutover"))
+        raw = _object(raw, keys, "redemption intent")
         destination = _parse_tuple(raw["destination"], "redemption destination", running=True)
-        if not destination[0] or destination[1] > MAX_TIME_GRANT_SECONDS:
+        if not destination[0] or (legacy and destination[1] > _V1_MAX_GRANT_SECONDS):
             raise GrantStoreError("grant record has an invalid redemption destination")
+        fixed = _boolean(raw["record_fixed"], "redemption fixed marker")
+        credit = _parse_credit(raw.get("fixed_credit_seconds"), destination[1])
+        approved_request = _boolean(raw.get("approved_request", False), "approved request marker")
+        if (not fixed and credit is not None) or (approved_request and fixed and not credit):
+            raise GrantStoreError("grant record has invalid redemption credit")
+        if (approved_request or credit is not None) and sum(destination) > UINT64_MAX:
+            raise GrantStoreError("grant record has an invalid redemption destination end")
+        publication_started = _boolean(raw.get("publication_started", True), "publication phase")
+        restore_source = _boolean(raw.get("restore_source", False), "activation rollback phase")
+        if restore_source and publication_started and not approved_request:
+            raise GrantStoreError("grant record has an invalid activation rollback phase")
+        original_filter = raw.get("original_filter")
+        if original_filter is not None:
+            if (not isinstance(original_filter, list) or len(original_filter) != 2 or
+                    not isinstance(original_filter[1], list) or
+                    any(not isinstance(target, str) for target in original_filter[1])):
+                raise GrantStoreError("grant record has an invalid original app filter")
+            original_filter = (_boolean(original_filter[0], "original app filter type"),
+                               tuple(original_filter[1]))
         return RedeemIntent(
             _parse_tuple(raw["source"], "redemption source", running=False),
             destination,
             _boolean(raw["allow_soft_blocked_apps"], "redemption app choice"),
-            _boolean(raw["record_fixed"], "redemption fixed marker"),
+            fixed,
             _boolean(raw["termination_started"], "redemption termination phase"),
             _boolean(raw["activate_child_extension"], "redemption activation flag"),
-            _parse_redeem_time_state(raw["time_state"]))
+            _parse_redeem_time_state(raw["time_state"]),
+            credit,
+            approved_request, publication_started, restore_source, original_filter,
+            raw.get("rollback_cutover"))
     raise GrantStoreError("grant record has an invalid intent kind")
 
 
 def parse_grant_record(raw: object) -> GrantRecord:
     """Validate one decoded current-schema record without account lookups."""
+    return _parse_grant_record(raw, version=FORMAT_VERSION)
+
+
+def parse_legacy_grant_record(raw: object) -> GrantRecord:
+    """Validate schema 1 for stored-data migration, retaining its native work."""
+    return _parse_grant_record(raw, version=1)
+
+
+def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
+    legacy = version == 1
     keys = {"version", "uid", "username", "revision", "fixed", "saved", "intent"}
     if isinstance(raw, dict) and "bridge_repair" in raw:
         keys.add("bridge_repair")
+    if not legacy:
+        keys.add("legacy_saved")
+        if isinstance(raw, dict) and "deadline" in raw:
+            keys.add("deadline")
+        if isinstance(raw, dict) and "daily_credit_edit" in raw:
+            keys.add("daily_credit_edit")
     raw = _object(raw, keys, "top-level")
-    if type(raw["version"]) is not int or raw["version"] != FORMAT_VERSION:
+    if type(raw["version"]) is not int or raw["version"] != version:
         raise GrantStoreError("grant record has an unsupported schema version")
     username = raw["username"]
     if (not isinstance(username, str) or not 0 < len(username) <= MAX_USERNAME_LENGTH or
@@ -247,33 +340,75 @@ def parse_grant_record(raw: object) -> GrantRecord:
         raise GrantStoreError("grant record has an invalid username")
     fixed = None
     if raw["fixed"] is not None:
-        entry = _object(raw["fixed"], {"issued_at", "duration", "allow_soft_blocked_apps",
-                                       "ended_by_pause"}, "fixed grant")
+        keys = {"issued_at", "duration", "allow_soft_blocked_apps", "ended_by_pause"}
+        if not legacy:
+            keys.add("credit_seconds")
+        entry = _object(raw["fixed"], keys, "fixed grant")
+        grant = _parse_tuple({"issued_at": entry["issued_at"], "duration": entry["duration"]},
+                             "fixed grant", running=True)
+        credit = _parse_credit(entry.get("credit_seconds"), grant[1])
+        if credit is not None and sum(grant) > UINT64_MAX:
+            raise GrantStoreError("grant record has an invalid fixed grant end")
         fixed = FixedGrant(
-            _parse_tuple({"issued_at": entry["issued_at"], "duration": entry["duration"]},
-                         "fixed grant", running=True),
+            grant,
             _boolean(entry["allow_soft_blocked_apps"], "fixed app choice"),
-            _boolean(entry["ended_by_pause"], "fixed pause marker"))
-    intent = None if raw["intent"] is None else _parse_intent(raw["intent"])
-    saved = None if raw["saved"] is None else _parse_saved(raw["saved"])
+            _boolean(entry["ended_by_pause"], "fixed pause marker"),
+            credit)
+    intent = None if raw["intent"] is None else _parse_intent(raw["intent"], legacy=legacy)
+    saved = None if raw["saved"] is None else _parse_saved(raw["saved"], legacy=legacy)
+    legacy_saved = _boolean(raw.get("legacy_saved", legacy and saved is not None),
+                            "legacy saved marker")
+    if legacy_saved and saved is None:
+        raise GrantStoreError("grant record has a legacy marker without its saved balance")
+    deadline = None
+    deadline_allow_soft = None
+    if "deadline" in raw:
+        entry = raw["deadline"]
+        if isinstance(entry, dict) and "allow_soft_blocked_apps" in entry:
+            entry = entry.copy()
+            deadline_allow_soft = _boolean(entry.pop("allow_soft_blocked_apps"), "deadline app choice")
+        deadline = _parse_tuple(entry, "deadline", running=True)
+        if sum(deadline) > UINT64_MAX:
+            raise GrantStoreError("grant record has an invalid deadline end")
     bridge_repair = None
     if "bridge_repair" in raw:
         repair = _object(raw["bridge_repair"], {"destination", "time_state"}, "bridge repair")
         destination = _parse_tuple(repair["destination"], "bridge repair destination", running=True)
         state = _parse_redeem_time_state(repair["time_state"])
-        if (fixed is not None or saved is not None or intent is not None or state is None or
-                not destination[0] or destination[1] > MAX_TIME_GRANT_SECONDS):
+        if (fixed is not None or saved is not None or intent is not None or deadline is not None or
+                state is None or not destination[0] or
+                (legacy and destination[1] > _V1_MAX_GRANT_SECONDS)):
             raise GrantStoreError("grant record has an invalid bridge repair")
         bridge_repair = BridgeRepair(destination, state)
-    # A pause starts only from the recorded, still-running fixed tuple.
-    if isinstance(intent, PauseIntent) and (
+    if legacy and isinstance(intent, PauseIntent) and (
             fixed is None or fixed.grant != intent.source or fixed.ended_by_pause):
         raise GrantStoreError("grant record has a pause intent without its fixed grant")
-    if isinstance(intent, RedeemIntent) and (
-            saved is None or saved.allow_soft_blocked_apps != intent.allow_soft_blocked_apps or
-            saved.seconds > intent.destination[1] or
-            (intent.termination_started and intent.allow_soft_blocked_apps)):
-        raise GrantStoreError("grant record has an invalid redemption for its saved balance")
+    if isinstance(intent, RedeemIntent):
+        if intent.termination_started and intent.allow_soft_blocked_apps:
+            raise GrantStoreError("grant record has invalid redemption termination")
+        if not intent.approved_request and (
+                saved is None or saved.allow_soft_blocked_apps != intent.allow_soft_blocked_apps or
+                saved.seconds > intent.destination[1] or
+                intent.fixed_credit_seconds not in (None, saved.seconds)):
+            raise GrantStoreError("grant record has an invalid redemption for its saved balance")
+        if intent.rollback_cutover is not None:
+            if saved is None or not (intent.restore_source and intent.publication_started):
+                raise GrantStoreError("grant record has an invalid restored balance")
+            _integer(intent.rollback_cutover, intent.destination[0], sum(intent.destination),
+                     "activation rollback cutover")
+    daily_credit_edit = None
+    if "daily_credit_edit" in raw:
+        entry = _object(raw["daily_credit_edit"], {"daily_limit_minutes", "credit_seconds",
+                                                  "previous_native_limit"}, "daily credit edit")
+        if (fixed is None or fixed.ended_by_pause or fixed.credit_seconds is None or
+                saved is not None or intent is not None or deadline is not None or bridge_repair is not None):
+            raise GrantStoreError("grant record has a daily credit edit without its running fixed grant")
+        daily_credit_edit = DailyCreditEdit(
+            _integer(entry["daily_limit_minutes"], 0, MAX_DAILY_LIMIT_MINUTES, "new daily limit"),
+            _integer(entry["credit_seconds"], 0, fixed.credit_seconds, "reduced fixed credit"),
+            None if entry["previous_native_limit"] is None else
+            _integer(entry["previous_native_limit"], 0, UINT32_MAX, "previous native daily limit"),
+        )
     return GrantRecord(
         uid=_integer(raw["uid"], 0, UINT32_MAX, "UID"),
         username=username,
@@ -282,6 +417,10 @@ def parse_grant_record(raw: object) -> GrantRecord:
         saved=saved,
         intent=intent,
         bridge_repair=bridge_repair,
+        legacy_saved=legacy_saved,
+        deadline=deadline,
+        deadline_allow_soft_blocked_apps=deadline_allow_soft,
+        daily_credit_edit=daily_credit_edit,
     )
 
 
@@ -313,8 +452,8 @@ def beyond_daily_seconds(daily: int, running: int) -> int:
 
 
 def merged_saved_seconds(saved: int, added: int) -> int:
-    """S + X or S + N, refusing a balance beyond the saved-time limit."""
-    return _seconds(_seconds(saved) + _seconds(added), MAX_SAVED_SECONDS)
+    """Combine two fixed amounts within the running and paused credit limit."""
+    return _seconds(_seconds(saved) + _seconds(added), MAX_CREDIT_SECONDS)
 
 
 def running_mode(record: GrantRecord, live: GrantTuple, remaining: int) -> str:
@@ -327,16 +466,6 @@ def running_mode(record: GrantRecord, live: GrantTuple, remaining: int) -> str:
     if _seconds(remaining) == 0 or (fixed is not None and fixed.ended_by_pause):
         return "none"
     return "deadline" if fixed is None else "fixed"
-
-
-def new_grant_is_fixed(record: GrantRecord, live: GrantTuple, daily: int, remaining: int) -> bool:
-    """Whether a grant replacing ``live`` with ``max(D, A) + seconds`` is fixed.
-
-    It stays a deadline grant when it absorbed a running deadline grant that
-    still contributed time beyond daily time.
-    """
-    return not (beyond_daily_seconds(daily, remaining) > 0 and
-                running_mode(record, live, remaining) == "deadline")
 
 
 @dataclass

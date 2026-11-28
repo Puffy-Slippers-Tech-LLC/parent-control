@@ -1873,3 +1873,31 @@ msgstr "स्वीकृति मिलने पर सहेजा जा�
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "पहले से सहेजा गया: %(duration)s"
+
+msgid "Got it"
+msgstr "समझ गया"
+
+msgid "You can play until midnight"
+msgstr "तुम आधी रात तक खेल सकते हो"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "जब चाहो आराम कर लो। तुम आधी रात से पहले वापस आकर खेल सकते हो। आराम करने से खेलने का समय नहीं बढ़ेगा।"
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "तुम %(time)s तक खेल सकते हो"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "जब चाहो आराम कर लो। तुम %(time)s से पहले वापस आकर खेल सकते हो। आराम करने से खेलने का समय नहीं बढ़ेगा।"
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "इससे %(duration)s का सहेजा गया समय, आधी रात तक की अनुमति से बदल जाएगा।"
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "इससे मौजूदा अनुमति बदल जाएगी, जो %(time)s बजे खत्म होती है।"
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "ऐप का चुनाव इस कार्रवाई से मंज़ूर हुए पूरे समय पर लागू होगा।"

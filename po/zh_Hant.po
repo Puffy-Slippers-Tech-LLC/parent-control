@@ -1871,3 +1871,31 @@ msgstr "核准後將保留：%(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "已保留：%(duration)s"
+
+msgid "Got it"
+msgstr "知道了"
+
+msgid "You can play until midnight"
+msgstr "你可以玩到午夜"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "想休息時隨時都可以休息。你可以在午夜前回來繼續玩。暫停不會延長遊玩時間。"
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "你可以玩到%(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "想休息時隨時都可以休息。你可以在%(time)s前回來繼續玩。暫停不會延長遊玩時間。"
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "這會將已儲存的時間（%(duration)s）替換為可使用到午夜的權限。"
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "這會取代目前將在 %(time)s 結束的授權。"
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "應用程式選擇適用於此次操作後獲准使用的全部時間。"

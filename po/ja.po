@@ -1865,3 +1865,31 @@ msgstr "許可された場合に保存される時間: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "すでに保存されている時間: %(duration)s"
+
+msgid "Got it"
+msgstr "わかった"
+
+msgid "You can play until midnight"
+msgstr "夜の12時まで遊べるよ"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "好きなときに休憩してね。夜の12時より前なら戻ってきて遊べるよ。休憩しても遊べる時間は延びないよ。"
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "%(time)sまで遊べるよ"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "好きなときに休憩してね。%(time)sより前なら戻ってきて遊べるよ。休憩しても遊べる時間は延びないよ。"
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "保存した時間（%(duration)s）の代わりに、夜の12時まで使えるようになります。"
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "現在の許可（%(time)s に終了）は、今回の許可に置き換わります。"
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "選んだアプリの設定は、この操作で承認される時間全体に適用されます。"

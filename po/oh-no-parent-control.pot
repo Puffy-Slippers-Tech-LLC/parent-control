@@ -1900,3 +1900,35 @@ msgstr ""
 #. Error-report presentation in the shared feedback dialog.
 msgid "What were you doing when this happened?\nAny additional details can help us reproduce and fix the issue..."
 msgstr ""
+
+msgid "Got it"
+msgstr ""
+
+msgid "You can play until midnight"
+msgstr ""
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr ""
+
+#. Translators: time is the local clock time when playtime ends, for example 21:30.
+#, python-format
+msgid "You can play until %(time)s"
+msgstr ""
+
+#. Translators: time is the local clock time when playtime ends, for example 21:30.
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr ""
+
+#. Translators: duration is the current amount of saved time that approval will replace.
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr ""
+
+#. Translators: time is the local clock time when the existing approval ends.
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr ""
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr ""

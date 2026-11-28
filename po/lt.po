@@ -1879,3 +1879,31 @@ msgstr "Patvirtinus bus išsaugota: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Jau išsaugota: %(duration)s"
+
+msgid "Got it"
+msgstr "Supratau"
+
+msgid "You can play until midnight"
+msgstr "Gali žaisti iki vidurnakčio"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Padaryk pertrauką, kai tik panorėsi. Gali grįžti ir žaisti iki vidurnakčio. Pertrauka žaidimo laiko nepailgins."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Gali žaisti iki %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Padaryk pertrauką, kai tik panorėsi. Gali grįžti ir žaisti iki %(time)s. Pertrauka žaidimo laiko nepailgins."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Vietoj išsaugoto laiko (%(duration)s) bus suteikta prieiga iki vidurnakčio."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Tai pakeis dabartinį leidimą, kuris baigiasi %(time)s val."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Programėlių pasirinkimas taikomas visam po šio veiksmo patvirtintam laikui."

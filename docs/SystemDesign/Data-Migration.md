@@ -9,7 +9,7 @@ Implementation: [data_migration.py](../../broker/oh_no_parent_control/data_migra
 
 Oh No! Parent Control migrates application-owned persistent data automatically during package configuration. Data schema versions are independent of distribution package versions: package releases may leave a schema unchanged, and one release may migrate more than one saved-data family.
 
-The current framework migrates unified per-user records in `/var/lib/oh-no-parent-control/preferences/`, including personal settings and child policy/request choices. It also configures the separately versioned [What's New installation history](#whats-new-installation-history) and validates the separately versioned [saved-time grant records](State.md#saved-time-grant-records) in `grants/` through their own `GRANT_MIGRATIONS` registry, which starts at schema 1 with no steps. Machine configuration, transient markers, logs, AccountsService, Malcontent, and files managed as Debian conffiles are not preference data and must not be added to that migration chain. If another application-owned data family later needs versioning, give it its own current-version constant, migration registry, validation, and migration pass in `migrate_all_state()`.
+The current framework migrates unified per-user records in `/var/lib/oh-no-parent-control/preferences/`, including personal settings and child policy/request choices. It also configures the separately versioned [What's New installation history](#whats-new-installation-history) and migrates [saved-time grant records](State.md#saved-time-grant-records) in `grants/` through their own `GRANT_MIGRATIONS` registry. Machine configuration, transient markers, logs, AccountsService, Malcontent, and files managed as Debian conffiles are not preference data and must not be added to that migration chain. If another application-owned data family later needs versioning, give it its own current-version constant, migration registry, validation, and migration pass in `migrate_all_state()`.
 
 The current preference schema is version 4. Its `3 -> 4` step adds
 `personal.language = ""` (follow the frontend session language) without changing
@@ -42,7 +42,12 @@ The maintainer script deliberately fails if migration fails. The marker then kee
 
 Configuration finishes any [committed grant-store retirement](Package-Removal.md#payload-and-reversible-enforcement-cleanup)
 before migration. The migration command creates the private `grants/` directory
-when absent and leaves existing valid records and pending transfers intact.
+when absent. The grant schema's `1 -> 2` step preserves the account binding,
+revision, stored balance and app choice, unfinished transfer and native repair
+information. It marks legacy saved time that may coexist with a live timer.
+The step transforms stored data only. The broker resolves transfers and
+reconciles live state under the [grant record contract](State.md#saved-time-grant-records)
+after activation. Valid current-schema records are left intact.
 
 The Fedora RPM embeds the same lifecycle templates. Its `%pre` creates the
 exclusion marker and stops the broker, and `%posttrans` invokes migration before

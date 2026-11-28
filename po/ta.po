@@ -1876,3 +1876,31 @@ msgstr "அனுமதிக்கப்பட்டால் சேமிக�
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "ஏற்கெனவே சேமித்த நேரம்: %(duration)s"
+
+msgid "Got it"
+msgstr "புரிந்தது"
+
+msgid "You can play until midnight"
+msgstr "நீ நள்ளிரவு வரை விளையாடலாம்"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "விரும்பும்போது ஓய்வு எடுத்துக்கொள். நள்ளிரவுக்கு முன் திரும்பி வந்து விளையாடலாம். ஓய்வு எடுப்பதால் விளையாட்டு நேரம் நீளாது."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "நீ %(time)s வரை விளையாடலாம்"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "விரும்பும்போது ஓய்வு எடுத்துக்கொள். %(time)sக்கு முன் திரும்பி வந்து விளையாடலாம். ஓய்வு எடுப்பதால் விளையாட்டு நேரம் நீளாது."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "சேமித்த நேரத்துக்கு (%(duration)s) பதிலாக நள்ளிரவு வரை அணுகல் கிடைக்கும்."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "இது %(time)s மணிக்கு முடிவடையும் தற்போதைய அனுமதியை மாற்றுகிறது."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "இந்தச் செயலால் அனுமதிக்கப்படும் நேரம் முழுவதற்கும் செயலித் தேர்வு பொருந்தும்."

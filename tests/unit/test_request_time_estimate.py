@@ -606,10 +606,10 @@ def test_request_snapshot_and_each_async_stage_are_single_use(overlay):
         (False,), (True,)]
 
 
-def test_request_grant_status_preserves_saved_time_and_estimates():
+def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     connection = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        "(ttuuuuuustuu)", (2**40, 1234, 30, 90, 60, 600, 90, 690, "fixed", 1324, 390, 960),
+        "(ttuuuuuustuu)", (2**40, 1234, 30, 0, 0, 600, 30, 630, "none", 0, 930, 930),
     )
     done = Mock()
 
@@ -624,7 +624,7 @@ def test_request_grant_status_preserves_saved_time_and_estimates():
     assert error is None
     assert (status.revision, status.running_mode, status.saved_seconds, status.usable_seconds,
             status.immediate_estimate_seconds, status.deferred_estimate_seconds) == (
-        2**40, "fixed", 600, 90, 390, 960,
+        2**40, "none", 600, 30, 930, 930,
     )
 
 
@@ -658,12 +658,11 @@ def test_saved_time_mutations_send_the_revision_and_keep_old_broker_unavailable(
     connection.call.assert_called_once()
 
 
-def test_deferred_approval_exposes_saved_minutes_when_pause_fails():
+def test_deferred_approval_reports_that_the_running_grant_was_paused():
     connection = Mock()
     done = Mock()
-    pause_error = "com.puffyslippers.OhNoParentControl1.Error.DesktopInUse"
     connection.call_finish.return_value = GLib.Variant(
-        "(sss)", ("approval-id", "saved_pause_error", pause_error),
+        "(sss)", ("approval-id", "saved_paused", ""),
     )
 
     RequestGrantClient(connection).request_deferred_access(1001, 1000, 300, True, 8, done)
@@ -672,7 +671,7 @@ def test_deferred_approval_exposes_saved_minutes_when_pause_fails():
     reply, error = done.call_args.args
     assert error is None
     assert (reply.correlation_id, reply.result_code, reply.pause_error) == (
-        "approval-id", "saved_pause_error", pause_error,
+        "approval-id", "saved_paused", "",
     )
 
 
@@ -1113,16 +1112,18 @@ def test_superseded_grant_status_cannot_publish_a_balance_or_error(error):
     form = window._request_content
     form.grant_status_selection.return_value = (1002, 600)
     window._estimate_revision += 1
-    status = GrantStatus(5, 1234, 30, 90, 60, 600, 90, 690, "fixed", 1324, 390, 960)
+    status = GrantStatus(5, 1234, 30, 0, 0, 600, 30, 630, "none", 0, 930, 930)
     old_done(status if error is None else None, error)
 
     form.set_grant_status.assert_not_called()
     window._errors.capture.assert_not_called()
     uid, requested, done = client.get_grant_status.call_args.args
     assert (uid, requested) == (1002, 600)
-    done(status._replace(revision=8, saved_seconds=10, deferred_estimate_seconds=670), None)
+    done(status._replace(revision=8, saved_seconds=10, total_seconds=40,
+                         immediate_estimate_seconds=640, deferred_estimate_seconds=640), None)
     state, view = form.set_grant_status.call_args.args
     assert (state, view.revision, view.saved_seconds, view.requested_seconds) == ("ready", 8, 10, 600)
+    form.set_time_estimate.assert_called_once_with("Estimated remaining time: 10m 40s")
 
 
 def test_periodic_refresh_updates_estimate_and_recovers_after_failure():
@@ -1210,8 +1211,7 @@ def test_estimate_refresh_preserves_higher_priority_footer_messages(state, expec
         _accounts_loaded=True, _approvers_loaded=True, _account_uids=[1001],
         _approver_uids=[1000], _screen_time_limit_enabled=True,
         _validation_error=None, _controls_enabled=True,
-        _grant_state="unavailable", _grant_view=None, _grant_feedback=None,
-        _ui_duration_value=lambda: "300", _already_saved=Mock(), _save_hint=Mock(),
+        _grant_state="unavailable", _grant_feedback=None,
         selected=Mock(return_value=(1001, "Child", 1000, 300, False)),
         _status=Mock(),
     ), RequestContent, ("set_time_estimate", "_update_status"))
@@ -1237,8 +1237,7 @@ def test_pending_estimate_keeps_label_with_blank_value_until_result():
         _accounts_loaded=True, _approvers_loaded=True, _account_uids=[1001],
         _approver_uids=[1000], _screen_time_limit_enabled=True,
         _validation_error=None, _controls_enabled=True,
-        _grant_state="unavailable", _grant_view=None, _grant_feedback=None,
-        _ui_duration_value=lambda: "300", _already_saved=Mock(), _save_hint=Mock(),
+        _grant_state="unavailable", _grant_feedback=None,
         selected=Mock(return_value=(1001, "Child", 1000, 300, False)),
         _status=Mock(),
     ), RequestContent, ("set_time_estimate", "_update_status"))

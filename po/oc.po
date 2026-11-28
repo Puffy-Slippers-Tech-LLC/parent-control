@@ -1876,3 +1876,31 @@ msgstr "Gardat en cas d’aprobacion: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Ja gardat: %(duration)s"
+
+msgid "Got it"
+msgstr "Ai comprés"
+
+msgid "You can play until midnight"
+msgstr "Pòdes jogar fins a mièjanuèch"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Fai una pausa quand vòls. Pòdes tornar jogar abans mièjanuèch. Far una pausa prolongarà pas lo temps de jòc."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Pòdes jogar fins a %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Fai una pausa quand vòls. Pòdes tornar jogar abans %(time)s. Far una pausa prolongarà pas lo temps de jòc."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Aquò remplaça lo temps gardat (%(duration)s) per un accès fins a mièjanuèch."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Aquò remplaça l’autorizacion actuala, que s’acaba a %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "La causida de las aplicacions s’aplica a tot lo temps aprovat amb aquesta accion."

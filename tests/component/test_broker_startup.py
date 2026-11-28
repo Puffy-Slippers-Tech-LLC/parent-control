@@ -285,7 +285,8 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         owned.callback(service.close)
         assert store.load(1001, "child") == replace(
             records[1001], revision=records[1001].revision + 1,
-            fixed=FixedGrant(destination, False, ended_by_pause=True), saved=intent.saved, intent=None,
+            fixed=FixedGrant(destination, False, ended_by_pause=True, credit_seconds=0),
+            saved=intent.saved, intent=None,
         )
         assert store.load(1002, "other") == records[1002]
         service.register()
@@ -303,11 +304,9 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         monkeypatch.setattr(service.broker, "recover_grant", worker)
         try:
             for _ in range(6):
-                with pytest.raises(RecoveryPending):
-                    # Task 010 supplies the public D-Bus method using this read hook.
-                    service.broker._read_grant_record_for_status(
-                        config, 1002, schedule_recovery=service._schedule_grant_recovery,
-                    )
+                with pytest.raises(GLib.Error) as pending:
+                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuuustuu)")
+                assert Gio.dbus_error_get_remote_error(pending.value) == RecoveryPending.dbus_name
                 assert started.wait(3)
             worker.assert_called_once_with(1002)
             assert store.load(1002, "other") == records[1002]

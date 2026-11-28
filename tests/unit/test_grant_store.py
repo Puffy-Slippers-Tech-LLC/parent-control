@@ -8,13 +8,13 @@ import pytest
 
 from oh_no_parent_control.data_migration import MigrationError, migrate_all_state
 from oh_no_parent_control.grant_store import (
-    FixedGrant, GrantAccountError, GrantRecord, GrantStore, GrantStoreError, MAX_SAVED_SECONDS,
-    PauseIntent, RedeemIntent, SavedBalance, UINT64_MAX, beyond_daily_seconds,
-    merged_saved_seconds, new_grant_is_fixed, remaining_seconds, running_mode,
+    FORMAT_VERSION, MAX_CREDIT_SECONDS, UINT64_MAX, FixedGrant, GrantAccountError,
+    GrantRecord, GrantStore, GrantStoreError, PauseIntent, RedeemIntent, SavedBalance,
+    beyond_daily_seconds, merged_saved_seconds, remaining_seconds, running_mode,
 )
 from oh_no_parent_control.config import UINT32_MAX
 from oh_no_parent_control.core import InvalidRequest, calculate_active_extension_seconds
-from oh_no_parent_control.preferences import MAX_TIME_GRANT_SECONDS
+from oh_no_parent_control.preferences import MAX_DAILY_LIMIT_MINUTES
 
 
 UID = 1001
@@ -31,7 +31,7 @@ def paused_record(store):
     record = store.load(UID, USERNAME)
     return replace(
         record,
-        fixed=FixedGrant((1_700_000_000, 1200), True),
+        fixed=FixedGrant((1_700_000_000, 1200), True, credit_seconds=500),
         saved=SavedBalance(600, False),
         intent=PauseIntent((1_700_000_000, 1200), (1_700_000_000, 900), SavedBalance(900, False)),
     )
@@ -69,28 +69,26 @@ def test_records_round_trip_atomically_with_private_modes_and_new_revisions(dire
     assert committed.revision == 2
     assert store.load(UID, USERNAME).intent == redeem
 
+    deadline = store.write(GrantRecord(UID, USERNAME, revision=2, deadline=(1_700_000_200, 3600)))
+    assert deadline.has_state
+    assert GrantStore(directory).load(UID, USERNAME) == deadline
+
     # A clear is a valid empty record, distinct from an absent one.
     cleared = store.clear(UID, USERNAME)
-    assert cleared == GrantRecord(UID, USERNAME, revision=3)
+    assert cleared == GrantRecord(UID, USERNAME, revision=4)
     assert store.load(UID, USERNAME) == cleared
-    assert store.clear(UID, USERNAME).revision == 4
+    assert store.clear(UID, USERNAME).revision == 5
 
 
-def test_redemption_termination_marker_survives_reopen_and_reads_older_records(directory):
+def test_approved_replacement_keeps_prior_saved_choice_and_effect_phase(directory):
     pending = GrantRecord(
-        UID, USERNAME, 1, saved=SavedBalance(30, False),
-        intent=RedeemIntent((0, 0), (40, 50), False, True, termination_started=True),
+        UID, USERNAME, 1, saved=SavedBalance(30, True),
+        intent=RedeemIntent((0, 0), (40, 50), False, True, termination_started=True,
+                            fixed_credit_seconds=50, approved_request=True),
     )
     store = GrantStore(directory)
     write_raw(directory, pending.document())
     assert store.load(UID, USERNAME) == pending
-
-    legacy = pending.document()
-    del legacy["intent"]["termination_started"]
-    write_raw(directory, legacy)
-    assert store.load(UID, USERNAME) == replace(
-        pending, intent=replace(pending.intent, termination_started=False),
-    )
 
 
 def test_stale_revision_is_refused_without_changing_the_record(directory):
@@ -184,7 +182,7 @@ def test_unsafe_directory_and_record_modes_and_ownership_are_refused(directory, 
 
 def valid_document():
     return GrantRecord(
-        UID, USERNAME, 7, FixedGrant((10, 20), False, True), SavedBalance(30, True),
+        UID, USERNAME, 7, FixedGrant((10, 20), False, True, credit_seconds=0), SavedBalance(30, True),
         RedeemIntent((0, 0), (40, 50), True, False)).document()
 
 
@@ -199,28 +197,35 @@ def mutate(path, value):
 
 
 @pytest.mark.parametrize("change", [
-    mutate(("version",), 2),
+    mutate(("version",), FORMAT_VERSION + 1),
     mutate(("version",), 0),
     mutate(("version",), True),
     mutate(("revision",), 0),
     mutate(("revision",), UINT64_MAX + 1),
     mutate(("uid",), 1002),
+    mutate(("legacy_saved",), 1),
     mutate(("username",), ""),
     mutate(("username",), "x" * 257),
     mutate(("saved", "seconds"), 0),
     mutate(("saved", "seconds"), UINT32_MAX + 1),
     mutate(("saved", "allow_soft_blocked_apps"), 1),
     mutate(("fixed", "issued_at"), UINT64_MAX + 1),
+    mutate(("fixed", "issued_at"), UINT64_MAX),
     mutate(("fixed", "duration"), 0),
     mutate(("fixed", "duration"), -1),
     mutate(("fixed", "duration"), 1.5),
+    mutate(("fixed", "credit_seconds"), 21),
+    mutate(("fixed", "credit_seconds"), True),
+    mutate(("deadline",), {"issued_at": UINT64_MAX, "duration": 1}),
+    mutate(("deadline",), {"issued_at": 40, "duration": 0}),
     mutate(("intent", "kind"), "resume"),
     mutate(("intent", "destination", "duration"), 0),
-    mutate(("intent", "destination", "duration"), MAX_TIME_GRANT_SECONDS + 1),
+    mutate(("intent", "destination", "duration"), UINT32_MAX + 1),
     mutate(("intent", "allow_soft_blocked_apps"), False),
     mutate(("intent", "termination_started"), True),
     mutate(("intent", "time_state"), {"limit_type": 2, "daily_limit": 0, "daily_schedule": [0]}),
     mutate(("intent", "record_fixed"), None),
+    mutate(("intent", "fixed_credit_seconds"), 1),
     mutate(("intent", "extra"), 1),
     mutate(("future_field",), 1),
 ])
@@ -238,7 +243,7 @@ def test_malformed_future_and_out_of_bounds_records_are_refused_and_preserved(di
     assert USERNAME not in str(raised.value) and str(UID) not in str(raised.value)
 
 
-def test_pause_intent_must_shorten_its_own_tuple(directory):
+def test_pause_intent_must_shorten_its_own_tuple_or_clear_it(directory):
     document = valid_document()
     document["intent"] = {"kind": "pause", "source": {"issued_at": 10, "duration": 20},
                           "destination": {"issued_at": 11, "duration": 15},
@@ -247,17 +252,16 @@ def test_pause_intent_must_shorten_its_own_tuple(directory):
     with pytest.raises(GrantStoreError, match="pause destination"):
         GrantStore(directory).load(UID, USERNAME)
 
-
-@pytest.mark.parametrize("fixed", [
-    None,
-    FixedGrant((1_700_000_000, 1300), True),
-    FixedGrant((1_700_000_000, 1200), True, ended_by_pause=True),
-])
-def test_pause_intent_requires_the_running_recorded_fixed_grant(directory, fixed):
+    # A deferred approval can end an untracked native deadline with a clear.
     store = GrantStore(directory)
-    with pytest.raises(GrantStoreError, match="without its fixed grant"):
-        store.write(replace(paused_record(store), fixed=fixed))
-    assert not (directory / f"{UID}.json").exists()
+    document["intent"]["destination"] = {"issued_at": 0, "duration": 0}
+    document["fixed"] = None
+    document["saved"] = None
+    write_raw(directory, document)
+    record = store.load(UID, USERNAME)
+    assert record.fixed is None
+    assert record.saved is None
+    assert record.intent == PauseIntent((10, 20), (0, 0), SavedBalance(5, True))
 
 
 @pytest.mark.parametrize("text", [
@@ -305,7 +309,7 @@ def test_state_migration_validates_saved_time_without_rewriting_it(tmp_path):
     assert migrate_all_state(tmp_path) == 0
     assert path.read_bytes() == before
 
-    future = valid_document() | {"version": 2}
+    future = valid_document() | {"version": FORMAT_VERSION + 1}
     path.write_text(json.dumps(future), encoding="utf-8")
     with pytest.raises(MigrationError, match="newer than supported"):
         migrate_all_state(tmp_path)
@@ -326,11 +330,11 @@ def test_saved_limit_is_enforced_in_writes_reads_and_migration(directory, in_int
             return replace(record, intent=replace(record.intent, saved=saved))
         return replace(record, saved=saved)
 
-    before = store.write(with_balance(paused_record(store), MAX_SAVED_SECONDS))
+    before = store.write(with_balance(paused_record(store), MAX_CREDIT_SECONDS))
     assert store.load(UID, USERNAME) == before
     assert migrate_all_state(directory.parent) == 0
 
-    invalid = with_balance(before, MAX_SAVED_SECONDS + 1)
+    invalid = with_balance(before, MAX_CREDIT_SECONDS + 1)
     with pytest.raises(GrantStoreError, match="saved balance"):
         store.write(invalid)
     assert store.load(UID, USERNAME) == before
@@ -342,6 +346,22 @@ def test_saved_limit_is_enforced_in_writes_reads_and_migration(directory, in_int
         migrate_all_state(directory.parent)
     assert isinstance(failure.value.__cause__, GrantStoreError)
     assert "saved balance" in str(failure.value.__cause__)
+
+
+def test_full_saved_balance_can_start_with_full_daily_allowance(directory):
+    store = GrantStore(directory)
+    saved = SavedBalance(MAX_CREDIT_SECONDS, False)
+    destination = (1_700_000_000, MAX_CREDIT_SECONDS + MAX_DAILY_LIMIT_MINUTES * 60)
+    intent = RedeemIntent((0, 0), destination, False, True, fixed_credit_seconds=saved.seconds)
+    pending = store.write(replace(store.load(UID, USERNAME), saved=saved, intent=intent))
+    assert store.load(UID, USERNAME) == pending
+
+    fixed = FixedGrant(destination, False, credit_seconds=intent.fixed_credit_seconds)
+    settled = store.write(replace(pending, fixed=fixed, saved=None, intent=None))
+    assert store.load(UID, USERNAME) == settled
+    with pytest.raises(GrantStoreError, match="fixed credit"):
+        store.write(replace(settled, fixed=replace(fixed, credit_seconds=MAX_CREDIT_SECONDS + 1)))
+    assert store.load(UID, USERNAME) == settled
 
 
 NOW = 1_700_000_000
@@ -367,9 +387,8 @@ def test_balance_arithmetic_conserves_daily_running_and_saved_seconds(
 
 
 def test_balance_arithmetic_refuses_values_beyond_the_public_and_saved_limits():
-    assert MAX_SAVED_SECONDS == MAX_TIME_GRANT_SECONDS
-    assert merged_saved_seconds(MAX_SAVED_SECONDS - 1, 1) == MAX_SAVED_SECONDS
-    for saved, added in ((MAX_SAVED_SECONDS, 1), (-1, 2), (1.5, 1), (True, 1), (0, UINT32_MAX + 1)):
+    assert merged_saved_seconds(MAX_CREDIT_SECONDS - 1, 1) == MAX_CREDIT_SECONDS
+    for saved, added in ((MAX_CREDIT_SECONDS, 1), (-1, 2), (1.5, 1), (True, 1), (0, UINT32_MAX + 1)):
         with pytest.raises(ValueError):
             merged_saved_seconds(saved, added)
     with pytest.raises(InvalidRequest):
@@ -400,12 +419,3 @@ def test_running_mode_is_derived_from_the_recorded_fixed_tuple_only():
     assert running_mode(fixed, (0, 0), 0) == "none"
     assert running_mode(fixed, live, 0) == "none"
     assert running_mode(paused, live, 1140) == "none"
-
-    # A new grant absorbing a deadline grant with X > 0 stays deadline.
-    daily_above, daily_equal, daily_below = 1141, 1140, 1139
-    assert new_grant_is_fixed(empty, live, daily_above, 1140)
-    assert new_grant_is_fixed(empty, live, daily_equal, 1140)
-    assert not new_grant_is_fixed(empty, live, daily_below, 1140)
-    assert new_grant_is_fixed(fixed, live, 0, 1140)
-    assert new_grant_is_fixed(paused, live, 0, 1140)
-    assert new_grant_is_fixed(empty, live, 0, 0)

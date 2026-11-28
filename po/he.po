@@ -1873,3 +1873,31 @@ msgstr "יישמר אם יאושר: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "כבר נשמר: %(duration)s"
+
+msgid "Got it"
+msgstr "הבנתי"
+
+msgid "You can play until midnight"
+msgstr "אפשר לשחק עד חצות"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "אפשר לקחת הפסקה מתי שרוצים. אפשר לחזור ולשחק לפני חצות. הפסקה לא תאריך את זמן המשחק."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "אפשר לשחק עד %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "אפשר לקחת הפסקה מתי שרוצים. אפשר לחזור ולשחק לפני %(time)s. הפסקה לא תאריך את זמן המשחק."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "הגישה עד חצות תחליף את הזמן שנשמר (%(duration)s)."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "אישור זה מחליף את האישור הנוכחי, שמסתיים בשעה %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "בחירת היישומים תחול על כל הזמן שיאושר בעקבות פעולה זו."

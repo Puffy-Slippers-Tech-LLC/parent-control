@@ -213,13 +213,17 @@ def approved_status(ui, wait, expected, *, text=None):
         assert ui.getText("kiosk-approved-status") == text
 
 
-def lock_confirmation(ui):
+def request_modal(ui, identity):
     client = ui.target("kiosk-request-window").client
-    modal = client.getSurfaceById("kiosk-lock-confirmation")
+    modal = client.getSurfaceById(identity)
     metadata, = [surface for surface in client.listSurfaces() if surface["id"] == modal.id]
     assert metadata["visible"] and metadata["modal"]
     assert metadata["parent_id"] == "kiosk-request-window"
     return modal
+
+
+def lock_confirmation(ui):
+    return request_modal(ui, "kiosk-lock-confirmation")
 
 
 def assert_lock_confirmation_copy(modal, title, duration):
@@ -229,24 +233,34 @@ def assert_lock_confirmation_copy(modal, title, duration):
     assert all(detail in body for detail in ("lock now", "password", "Approved time", "request station"))
 
 
-def wait_for_confirmation_closed(ui, wait):
+def wait_for_confirmation_closed(ui, wait, identity="kiosk-lock-confirmation"):
     client = ui.target("kiosk-request-window").client
-    wait(lambda: not any(surface["id"] == "kiosk-lock-confirmation" and surface["visible"]
-                        for surface in client.listSurfaces()), "lock confirmation closes")
+    wait(lambda: not any(surface["id"] == identity and surface["visible"]
+                        for surface in client.listSurfaces()), f"{identity} closes")
     assert ui.showing("kiosk-request-window")
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_approved_time_tabs_preserve_request_choices_and_show_combined_balances(
+def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_grant(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     ui, wait = request_ui, wait_for_accessible_state
-    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-combined")
-    if overlay:
-        status(ui, wait, "Estimated remaining time: 1h")
-    else:
+    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-saved")
+    if not overlay:
         wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "kiosk opens on Approved time")
         assert ui.showing("kiosk-approved-saved")
         ui.setValue("kiosk-request-tabs", "request")
+    estimate = "Estimated remaining time: 2h 16m 15s"
+    status(ui, wait, estimate)
+    ui.activate("kiosk-request-menu")
+    menu = ui.target("kiosk-request-menu-popover")
+    assert menu.get_child_count() == 1
+    assert menu.get_child_at_index(0).identity == "kiosk-request-save-for-later"
+    assert ui.getText("kiosk-request-save-for-later") == "Save & use later"
+    assert ui.getText("kiosk-request-status") == estimate
+    assert ui.absent("kiosk-request-save-hint", within="kiosk-request-window")
+    assert ui.absent("kiosk-request-already-saved", within="kiosk-request-window")
+    ui.setValue("kiosk-request-menu", False)
+    assert ui.getText("kiosk-request-status") == estimate
     ready(ui, wait)
     assert ui.getValue("kiosk-request-tabs") == "request"
     assert ui.getText("kiosk-tab-request") == "Request time"
@@ -261,7 +275,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_combined_balances(
     ui.setValue("kiosk-custom-duration-units", "hours")
     ui.setText("kiosk-custom-duration", "1.25")
     ui.setValue("kiosk-soft-apps-toggle", True)
-    status(ui, wait, "Estimated remaining time: 1h 45m")
+    status(ui, wait, "Estimated remaining time: 3h 1m 15s")
     assert ui.getValue("kiosk-request-tabs") == "request"
 
     ui.activate("kiosk-tab-approved")
@@ -278,19 +292,13 @@ def test_approved_time_tabs_preserve_request_choices_and_show_combined_balances(
     assert ui.showing("kiosk-child-selector")
     assert ui.getValue("kiosk-child-selector") == "1001"
     assert ui.state("kiosk-child-selector", ui.api.StateType.SENSITIVE) is (not overlay)
-    assert 1020 <= ui.getValue("kiosk-approved-running") <= 1080
-    assert ui.getValue("kiosk-approved-saved") == 1200
-    assert ui.getText("kiosk-approved-saved") == "20m"
-    assert ui.getText("kiosk-approved-use-saved") == "Add saved time to the timer"
+    assert not ui.showing("kiosk-approved-running")
+    assert ui.getValue("kiosk-approved-saved") == 58 * 60 + 15
+    assert ui.getText("kiosk-approved-saved") == "58m 15s"
+    assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
-    ui.activate("kiosk-approved-menu")
-    assert ui.getText("kiosk-approved-menu-pause") == "Pause timer"
-    if overlay:
-        ui.activate("kiosk-approved-menu-pause")
-        lock_confirmation(ui).activate("kiosk-lock-cancel")
-        wait_for_confirmation_closed(ui, wait)
-    else:
-        ui.setValue("kiosk-approved-menu", False)
+    assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
+    assert not ui.showing("kiosk-approved-pause")
 
     ui.setValue("kiosk-request-tabs", "request")
     assert ui.getValue("kiosk-tab-request") is True
@@ -302,13 +310,19 @@ def test_approved_time_tabs_preserve_request_choices_and_show_combined_balances(
     assert ui.getValue("kiosk-custom-duration-units") == "hours"
     assert ui.getText("kiosk-custom-duration") == "1.25"
     assert ui.getValue("kiosk-soft-apps-toggle") is True
+    ui.setValue("kiosk-duration", "0")
+    status(ui, wait, "If approved, access until midnight.")
+    assert ui.state("kiosk-request-submit", ui.api.StateType.SENSITIVE)
+    ui.activate("kiosk-request-menu")
+    assert not ui.state("kiosk-request-save-for-later", ui.api.StateType.SENSITIVE)
+    ui.setValue("kiosk-request-menu", False)
     assert not (calls(path, "PauseGrant") or calls(path, "UseSavedTime")
                 or calls(path, "RequestDeferredAccess") or calls(path, "RequestAccess")
                 or calls(path, "RequestOwnAccess"))
 
     if not overlay:
         ui.setValue("kiosk-child-selector", "1002")
-        status(ui, wait, "Estimated remaining time: 30m")
+        status(ui, wait, "Estimated remaining time: 38m")
         assert ui.getValue("kiosk-request-tabs") == "request"
         ui.setValue("kiosk-request-tabs", "approved")
         wait(lambda: ui.showing("kiosk-approved-saved")
@@ -397,23 +411,55 @@ def test_approved_time_pause_pending_and_saved_balance(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-@pytest.mark.parametrize("scenario", ("approved-covered", "approved-deadline"))
-def test_approved_time_grants_without_pausable_balance(
+def test_approved_time_fixed_grant_covered_by_daily_time(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
+    ui, wait = request_ui, wait_for_accessible_state
+    open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-covered")
+    ready(ui, wait)
+    ui.activate("kiosk-tab-approved")
+    approved_status(ui, wait, "ready")
+    assert ui.getText("kiosk-approved-running-status") == "Covered by today's daily time"
+    assert 660 <= ui.getValue("kiosk-approved-daily") <= 720
+    assert not ui.showing("kiosk-approved-running")
+    assert not ui.showing("kiosk-approved-pause")
+    assert not ui.showing("kiosk-approved-use-saved")
+    assert ui.getText("kiosk-approved-request-more") == "Request more time"
+
+
+@pytest.mark.parametrize("overlay, scenario", (
+    (False, "approved-deadline"), (True, "approved-deadline"), (False, "approved-other-deadline"),
+), ids=("kiosk-midnight", "overlay-midnight", "kiosk-other-time"))
+def test_deadline_pause_explains_the_time_without_changing_the_grant_or_session(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay, scenario):
     ui, wait = request_ui, wait_for_accessible_state
-    open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario=scenario)
+    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario=scenario)
     ready(ui, wait)
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
     running_status = ui.getText("kiosk-approved-running-status")
-    if scenario == "approved-covered":
-        assert running_status == "Covered by today's daily time"
-        assert 660 <= ui.getValue("kiosk-approved-daily") <= 720
-        assert not ui.showing("kiosk-approved-running")
-    else:
-        assert re.fullmatch(r"Approved until (?:[01][0-9]|2[0-3]):[0-5][0-9]", running_status)
-    assert not ui.showing("kiosk-approved-pause")
+    match = re.fullmatch(r"Approved until ((?:[01][0-9]|2[0-3]):[0-5][0-9])", running_status)
+    assert match is not None
+    if scenario == "approved-deadline":
+        assert match[1] == "00:00"
+    when = "midnight" if scenario == "approved-deadline" else match[1]
+    assert not ui.showing("kiosk-approved-running")
+    assert not ui.showing("kiosk-approved-saved")
     assert not ui.showing("kiosk-approved-use-saved")
+    assert ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
+    ui.activate("kiosk-approved-pause")
+    identity = "kiosk-deadline-explanation"
+    modal = request_modal(ui, identity)
+    assert modal.getText("kiosk-deadline-title") == f"You can play until {when}"
+    assert modal.getText("kiosk-deadline-body") == (
+        f"Take a break whenever you like. You can come back and play before {when}. "
+        "Pausing won’t make playtime last longer.")
+    assert modal.getText("kiosk-deadline-dismiss") == "Got it"
+    modal.activate("kiosk-deadline-dismiss")
+    wait_for_confirmation_closed(ui, wait, identity)
+    assert ui.getValue("kiosk-request-tabs") == "approved"
+    assert ui.getText("kiosk-approved-running-status") == running_status
+    assert not calls(path, "PauseGrant")
+    assert not events(path, "close_overlay") and not events(path, "logout")
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
@@ -464,7 +510,7 @@ def test_save_for_later_menu_dismisses_or_dispatches_selected_action(
     ui.activate("kiosk-request-menu")
     assert ui.getValue("kiosk-request-menu") is True
     assert ui.showing("kiosk-request-save-for-later")
-    assert ui.getText("kiosk-request-save-hint") == "Saved if approved: 48m"
+    assert ui.getText("kiosk-request-status") == "Estimated remaining time: 1h"
     ui.setValue("kiosk-request-menu", False)
     assert ui.getValue("kiosk-request-menu") is False
     assert ui.showing("kiosk-request-submit")
@@ -515,7 +561,7 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay)
     status(ui, wait, "Estimated remaining time: 1h 17m")
     ui.activate("kiosk-request-menu")
-    assert ui.getText("kiosk-request-save-hint") == "Saved if approved: 30m"
+    assert ui.getText("kiosk-request-status") == "Estimated remaining time: 1h 17m"
     ui.activate("kiosk-request-save-for-later")
     approved_status(ui, wait, "ready")
     assert ui.getValue("kiosk-request-tabs") == "approved"
@@ -560,22 +606,26 @@ def test_cancelled_parent_prompt_keeps_deferred_mode_and_request_choices(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_saved_approval_with_pause_failure_shows_saved_and_running_time(
+def test_deferred_approval_with_pause_failure_preserves_only_the_running_time(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     ui, wait = request_ui, wait_for_accessible_state
-    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="deferred-partial")
+    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="deferred-pause-failed")
     status(ui, wait, "Estimated remaining time: 1h")
     ui.activate("kiosk-request-menu")
     ui.activate("kiosk-request-save-for-later")
     if overlay:
         lock_confirmation(ui).activate("kiosk-lock-confirm")
+    feedback = ("The operation could not be completed. Please try again later." if overlay
+                else "Alex Morgan is using the desktop.")
+    status(ui, wait, feedback)
+    assert ui.getValue("kiosk-request-tabs") == "request"
+    ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
-    assert ui.getValue("kiosk-approved-saved") == 1800
+    assert not ui.showing("kiosk-approved-saved")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
-    assert ui.getText("kiosk-approved-feedback") == (
-        "The timer could not be paused." if overlay else "Alex Morgan is using the desktop.")
+    assert ui.getText("kiosk-approved-feedback") == feedback
     assert not events(path, "close_overlay") and not events(path, "logout")
-    assert len(events(path, "countdown-refresh")) == int(overlay)
+    assert not events(path, "countdown-refresh")
 
 
 @pytest.mark.parametrize("scenario, message", (
@@ -692,7 +742,7 @@ def test_shared_rest_of_day_choice_submits_zero_seconds(
     request_ui.activate("kiosk-request-menu")
     assert request_ui.showing("kiosk-request-save-for-later")
     assert not request_ui.state("kiosk-request-save-for-later", request_ui.api.StateType.SENSITIVE)
-    assert request_ui.getText("kiosk-request-save-hint") == "Rest of the day can't be saved."
+    status(request_ui, wait_for_accessible_state, "If approved, access until midnight.")
     request_ui.setValue("kiosk-request-menu", False)
     assert not events(path, "request-save-for-later")
     request_ui.activate("kiosk-request-submit")
@@ -1061,7 +1111,7 @@ def test_footer_special_cases_keep_requests_available(
     if scenario == "rest-of-day":
         request_ui.activate("kiosk-request-menu")
         assert not request_ui.state("kiosk-request-save-for-later", request_ui.api.StateType.SENSITIVE)
-        assert request_ui.getText("kiosk-request-save-hint") == "Rest of the day can't be saved."
+        assert request_ui.getText("kiosk-request-status") == expected
         assert not calls(path, "GetTimeStatus")
 
 

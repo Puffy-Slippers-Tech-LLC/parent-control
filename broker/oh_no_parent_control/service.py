@@ -774,6 +774,7 @@ class Service:
                 target_uid, additional = parameters.unpack()
                 status = self.broker.get_time_status(
                     caller_uid, target_uid, additional,
+                    schedule_recovery=self._schedule_grant_recovery,
                 )
                 invocation.return_value(GLib.Variant("(uuuu)", (
                     status.daily_allowance_remaining_seconds,
@@ -1049,7 +1050,7 @@ class Service:
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)
                 value = GLib.Variant("(sss)", (
-                    result.correlation_id, result.result_code, result.pause_error,
+                    result.correlation_id, result.result_code, "",
                 ))
             elif method == "PauseGrant":
                 self.broker.pause_grant(caller_uid, sender, *args)

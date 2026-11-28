@@ -203,7 +203,7 @@ class RecordingBroker:
             "suggested_patterns": ("/usr/bin/example-*",),
         },), *args)
 
-    def get_time_status(self, *args):
+    def get_time_status(self, *args, schedule_recovery):
         return self._invoke("get_time_status", SimpleNamespace(
             daily_allowance_remaining_seconds=120,
             one_time_grant_remaining_seconds=60,

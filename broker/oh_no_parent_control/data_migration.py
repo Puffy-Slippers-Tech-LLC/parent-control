@@ -83,8 +83,14 @@ WHATS_NEW_INSTALLATION_MIGRATIONS: dict[int, Migration] = {
     1: migrate_whats_new_v1_to_v2,
 }
 
-# Saved-time records start at schema 1; append N -> N + 1 steps here.
-GRANT_MIGRATIONS: dict[int, Migration] = {}
+def migrate_grant_v1_to_v2(raw: dict[str, Any]) -> dict[str, Any]:
+    """Reserve legacy saved time and preserve pending work for broker recovery."""
+    from .grant_store import parse_legacy_grant_record
+
+    return parse_legacy_grant_record(raw).document()
+
+
+GRANT_MIGRATIONS: dict[int, Migration] = {1: migrate_grant_v1_to_v2}
 
 
 class MigrationError(RuntimeError):

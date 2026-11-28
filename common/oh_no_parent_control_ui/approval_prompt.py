@@ -21,7 +21,8 @@ def format_requested_duration(duration_seconds: int, translations=None) -> str:
     return m.DURATION_LIST_SEPARATOR.render(translations).join(parts)
 
 
-def format_approval_message(duration_seconds, allow_soft_blocked_apps, translations, *, deferred=False):
+def format_approval_message(duration_seconds, allow_soft_blocked_apps, translations, *, deferred=False,
+                            replaced_saved_seconds=0, replaced_deadline=None):
     template = (m.POLKIT_GRANT_SOFT_APPS if allow_soft_blocked_apps
                 else m.POLKIT_GRANT)
     mode = m.POLKIT_APPROVE_LATER if deferred else m.POLKIT_APPROVE_NOW
@@ -31,4 +32,14 @@ def format_approval_message(duration_seconds, allow_soft_blocked_apps, translati
         'target': '$(target-account)',
         'duration': format_requested_duration(duration_seconds, translations),
     }).render(translations)
-    return f"{request}\n\n{mode.render(translations)}"
+    details = [mode.render(translations)]
+    if replaced_saved_seconds:
+        replacement = m.POLKIT_REPLACES_SAVED % {
+            'duration': format_requested_duration(replaced_saved_seconds, translations),
+        }
+        details.append(replacement.render(translations))
+    if replaced_deadline is not None:
+        replacement = m.POLKIT_REPLACES_DEADLINE % {'time': replaced_deadline}
+        details.append(replacement.render(translations))
+    details.append(m.POLKIT_GRANT_SOFT_SCOPE.render(translations))
+    return f"{request}\n\n" + "\n\n".join(details)

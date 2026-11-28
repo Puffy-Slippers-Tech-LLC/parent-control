@@ -1876,3 +1876,31 @@ msgstr "मंजुरी मिळाल्यास जतन होईल: %
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "आधीच जतन केलेला वेळ: %(duration)s"
+
+msgid "Got it"
+msgstr "समजले"
+
+msgid "You can play until midnight"
+msgstr "तू मध्यरात्री पर्यंत खेळू शकतोस"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "हवे तेव्हा थोडी विश्रांती घे. तू मध्यरात्रीच्या आधी परत येऊन खेळू शकतोस. विश्रांती घेतल्याने खेळण्याचा वेळ वाढणार नाही."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "तू %(time)s पर्यंत खेळू शकतोस"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "हवे तेव्हा थोडी विश्रांती घे. तू %(time)s आधी परत येऊन खेळू शकतोस. विश्रांती घेतल्याने खेळण्याचा वेळ वाढणार नाही."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "यामुळे जतन केलेला वेळ (%(duration)s) बदलून मध्यरात्रीपर्यंत वापरण्याची परवानगी मिळेल."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "यामुळे सध्याची परवानगी बदलेल, जी %(time)s वाजता संपते."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "अ‍ॅपची निवड या कृतीनंतर मंजूर झालेल्या संपूर्ण वेळेसाठी लागू होईल."

@@ -1307,6 +1307,11 @@ class ParentWindowTests(unittest.TestCase):
         status["has_running_soft_blocked_apps"] = False
         ParentWindow._time_status_loaded(window, status)
         self.assertFalse(window._revoke.sensitive)
+        ParentWindow._set_time_status_unreadable(window, m.UNAVAILABLE, can_retry=True, can_revoke=True)
+        window._set_apps_sensitive(True)
+        self.assertTrue(window._revoke.sensitive)
+        ParentWindow._time_status_loaded(window, status)
+        self.assertFalse(window._revoke.sensitive)
         status["calculated_active_extension_seconds"] = 60
         ParentWindow._time_status_loaded(window, status)
         self.assertTrue(window._revoke.sensitive)
@@ -1334,7 +1339,7 @@ class ParentWindowTests(unittest.TestCase):
             ParentWindow._time_status_failed(window, 1001, error)
 
         window._set_time_status_unreadable.assert_called_once_with(
-            m.UNAVAILABLE, detail=m.TIME_CONTROLS_BUSY, can_retry=True,
+            m.UNAVAILABLE, detail=m.TIME_CONTROLS_BUSY, can_retry=True, can_revoke=False,
         )
         self.assertEqual(window._time_status_retry_id, 73)
         retry_callback = timeout_add.call_args.args[1]
@@ -1356,7 +1361,7 @@ class ParentWindowTests(unittest.TestCase):
         ParentWindow._time_status_failed(window, 1001, RuntimeError("busy"))
 
         window._set_time_status_unreadable.assert_called_once_with(
-            m.UNAVAILABLE, detail=m.TIME_STATUS_UNAVAILABLE, can_retry=True,
+            m.UNAVAILABLE, detail=m.TIME_STATUS_UNAVAILABLE, can_retry=True, can_revoke=False,
         )
         window._show_refresh_error.assert_called_once()
 

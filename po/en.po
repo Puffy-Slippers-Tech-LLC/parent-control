@@ -336,3 +336,31 @@ msgstr "Saved if approved: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Already saved: %(duration)s"
+
+msgid "Got it"
+msgstr "Got it"
+
+msgid "You can play until midnight"
+msgstr "You can play until midnight"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "You can play until %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "This replaces %(duration)s of saved time with access until midnight."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "This replaces the current approval, which ends at %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "The app choice applies to all of the resulting approved time."

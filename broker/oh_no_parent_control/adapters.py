@@ -21,7 +21,8 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
 from .core import (
-    AccessDenied, AccountMissing, GrantAccountChanged, NativeDeadlineSuspended, SessionState, UserAccount,
+    AccessDenied, AccountMissing, GrantAccountChanged, NativeDeadlineSuspended, NativeGrantRefused,
+    SessionState, UserAccount,
 )
 
 DBUS_NAME = "org.freedesktop.DBus"
@@ -248,13 +249,18 @@ class AccountsService:
         self._grant_mutation_account: ContextVar[tuple[int, str] | None] = ContextVar(
             "grant_mutation_account", default=None,
         )
+        self._grant_publication_deadline: ContextVar[int | None] = ContextVar(
+            "grant_publication_deadline", default=None,
+        )
 
     @contextmanager
-    def bind_grant_mutations(self, uid: int, username: str):
+    def bind_grant_mutations(self, uid: int, username: str, *, publication_deadline: int | None = None):
         token = self._grant_mutation_account.set((uid, username))
+        deadline_token = self._grant_publication_deadline.set(publication_deadline)
         try:
             yield
         finally:
+            self._grant_publication_deadline.reset(deadline_token)
             self._grant_mutation_account.reset(token)
 
     def _call(self, path, interface, method, parameters, reply_type, *,
@@ -492,14 +498,27 @@ class AccountsService:
         bound_account = self._grant_mutation_account.get()
         if bound_account is not None and uid != bound_account[0]:
             raise AccessDenied("redemption account changed")
-        path = self._grant_checked_user_path(uid, deadline=deadline)
-        if bound_account is not None:
-            # FindUserById can block and return the same path for a replacement.
-            self._account_from_path(path, expected_grant_account=bound_account,
-                                    deadline=deadline, wall_deadline=wall_deadline)
+        publication_deadline = self._grant_publication_deadline.get()
+        if interface != SESSION_LIMITS_INTERFACE or prop != "ActiveExtension":
+            publication_deadline = None
+        try:
+            path = self._grant_checked_user_path(uid, deadline=deadline)
+            if bound_account is not None:
+                # The same native object path can now represent a replacement account.
+                self._account_from_path(path, expected_grant_account=bound_account,
+                                        deadline=deadline, wall_deadline=wall_deadline)
+        except GrantAccountChanged:
+            raise
+        except Exception as error:
+            if publication_deadline is not None:
+                raise NativeGrantRefused("the account could not be verified before the native grant write") from error
+            raise
+        parameters = GLib.Variant("(ssv)", (interface, prop, value))
+        if publication_deadline is not None and time.time() >= publication_deadline:
+            raise NativeGrantRefused("the destination expired before the native grant write")
         self._call(
             path, PROPERTIES_INTERFACE,
-            "Set", GLib.Variant("(ssv)", (interface, prop, value)), "()",
+            "Set", parameters, "()",
             deadline=deadline, wall_deadline=wall_deadline,
         )
 
@@ -584,8 +603,16 @@ class AccountsService:
 
     def set_extension(self, target_uid: int, value: tuple[int, int], *,
                       deadline: float | None = None, wall_deadline: float | None = None) -> None:
-        self._set(target_uid, SESSION_LIMITS_INTERFACE, "ActiveExtension",
-                  GLib.Variant("(tu)", value), deadline=deadline, wall_deadline=wall_deadline)
+        try:
+            self._set(target_uid, SESSION_LIMITS_INTERFACE, "ActiveExtension",
+                      GLib.Variant("(tu)", value), deadline=deadline, wall_deadline=wall_deadline)
+        except GLib.Error as error:
+            if Gio.dbus_error_get_remote_error(error) in {
+                "org.freedesktop.DBus.Error.AccessDenied", "org.freedesktop.DBus.Error.InvalidArgs",
+                "org.freedesktop.DBus.Error.PropertyReadOnly", "org.freedesktop.Accounts.Error.PermissionDenied",
+            }:
+                raise NativeGrantRefused("the native service refused the grant write") from error
+            raise
 
     def get_limit_type(self, uid: int) -> int:
         return self._get(uid, SESSION_LIMITS_INTERFACE, "LimitType")

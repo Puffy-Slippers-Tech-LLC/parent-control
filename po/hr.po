@@ -1879,3 +1879,31 @@ msgstr "Spremit će se ako se odobri: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Već spremljeno: %(duration)s"
+
+msgid "Got it"
+msgstr "Razumijem"
+
+msgid "You can play until midnight"
+msgstr "Možeš igrati do ponoći"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Uzmi pauzu kad god želiš. Možeš se vratiti i igrati prije ponoći. Pauza neće produljiti vrijeme za igru."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Možeš igrati do %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Uzmi pauzu kad god želiš. Možeš se vratiti i igrati prije %(time)s. Pauza neće produljiti vrijeme za igru."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Time se spremljeno vrijeme (%(duration)s) zamjenjuje pristupom do ponoći."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Time se zamjenjuje trenutačno odobrenje koje završava u %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Odabir aplikacija vrijedi za sve odobreno vrijeme nakon ove promjene."

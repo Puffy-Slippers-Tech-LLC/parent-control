@@ -1880,3 +1880,31 @@ msgstr "Будет сохранено при одобрении: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Уже сохранено: %(duration)s"
+
+msgid "Got it"
+msgstr "Понятно"
+
+msgid "You can play until midnight"
+msgstr "Можно играть до полуночи"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Отдохни, когда захочешь. Ты можешь вернуться и поиграть до полуночи. Пауза не продлит время игры."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Можно играть до %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Отдохни, когда захочешь. Ты можешь вернуться и поиграть до %(time)s. Пауза не продлит время игры."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Это заменит сохранённое время (%(duration)s) доступом до полуночи."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Это заменит текущее разрешение, которое истекает в %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Выбор приложений действует на всё одобренное в результате время."

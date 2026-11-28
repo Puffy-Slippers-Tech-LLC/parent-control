@@ -1870,3 +1870,31 @@ msgstr "تەستىقلانسا ساقلىنىدىغان ۋاقىت: %(duration)s
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "ئاللىقاچان ساقلانغان ۋاقىت: %(duration)s"
+
+msgid "Got it"
+msgstr "چۈشەندىم"
+
+msgid "You can play until midnight"
+msgstr "يېرىم كېچىگىچە ئوينىيالايسەن"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "خالىغان چاغدا ئارام ئال. يېرىم كېچىدىن بۇرۇن قايتىپ كېلىپ ئوينىيالايسەن. ئارام ئېلىش ئويۇن ۋاقتىنى ئۇزارتمايدۇ."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "سائەت %(time)s غىچە ئوينىيالايسەن"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "خالىغان چاغدا ئارام ئال. سائەت %(time)s دىن بۇرۇن قايتىپ كېلىپ ئوينىيالايسەن. ئارام ئېلىش ئويۇن ۋاقتىنى ئۇزارتمايدۇ."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "بۇ ساقلانغان ۋاقىتنى (%(duration)s) يېرىم كېچىگىچە زىيارەت قىلىش ئىجازىتى بىلەن ئالماشتۇرىدۇ."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "بۇ %(time)s دە توشىدىغان ھازىرقى ئىجازەتنىڭ ئورنىنى ئالىدۇ."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "ئەپ تاللىشى بۇ مەشغۇلات نەتىجىسىدە تەستىقلانغان پۈتۈن ۋاقىتقا قوللىنىلىدۇ."

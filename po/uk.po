@@ -1888,3 +1888,31 @@ msgstr "Буде збережено в разі схвалення: %(duration)s
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Уже збережено: %(duration)s"
+
+msgid "Got it"
+msgstr "Зрозуміло"
+
+msgid "You can play until midnight"
+msgstr "Ти можеш грати до півночі"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Зроби перерву, коли захочеш. Можеш повернутися й пограти до півночі. Перерва не подовжить час гри."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Ти можеш грати до %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Зроби перерву, коли захочеш. Можеш повернутися й пограти до %(time)s. Перерва не подовжить час гри."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Збережений час (%(duration)s) буде замінено доступом до півночі."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Це замінить поточний дозвіл, який діє до %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Вибір програм діятиме протягом усього часу, схваленого внаслідок цієї дії."

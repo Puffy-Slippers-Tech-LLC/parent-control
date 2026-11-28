@@ -200,17 +200,16 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-custom-duration-unit-minutes`, `kiosk-custom-duration-unit-hours` | Actual grouped unit radios; boolean get/set and ordinary activation use the same unit-change handler |
 | `kiosk-soft-apps-toggle` | Boolean get/set |
 | `kiosk-request-submit`, `kiosk-request-cancel` | Request & use now and ordinary form cancellation. Authentication remains external. |
-| `kiosk-request-status`, `kiosk-screen-limit-notice` | Current estimate, progress or validation text |
+| `kiosk-request-status`, `kiosk-screen-limit-notice` | Current estimate, progress or validation text. The fixed-request estimate combines daily time, existing fixed credit and requested time for both actions. It stays in the footer when the menu opens. |
 | `kiosk-request-retry` | Reread time status from the request page when it is busy, unavailable or recovering |
-| `kiosk-request-already-saved` | Saved time that will stay saved under the immediate request |
 | `kiosk-request-menu` | Open by activation or get/set boolean open state. Closing the split menu leaves the form open. |
-| `kiosk-request-save-for-later`, `kiosk-request-save-hint` | Deferred request action in the open menu and its estimate or availability explanation. Rest of the day disables the action. |
+| `kiosk-request-save-for-later` | Sole action in the open menu. Rest of the day disables it. |
 | `kiosk-approved-page`, `kiosk-approved-status` | Approved time page and canonical `ready`, `empty`, `loading`, `unavailable`, `busy`, `recovery`, `pending` or `disabled` state. Displayed messages are translated. |
 | `kiosk-approved-feedback` | Translated error from the last action, visible alongside refreshed balances when available |
-| `kiosk-approved-running`, `kiosk-approved-saved`, `kiosk-approved-daily` | Canonical seconds and translated display text for the running time beyond daily time, saved time and daily time. A ready empty balance has a zero value. An unavailable snapshot has no seconds value. Read the status and action availability as well. |
+| `kiosk-approved-running`, `kiosk-approved-saved`, `kiosk-approved-daily` | Canonical seconds and translated display text for the remaining running fixed credit, saved time and daily time. At most one grant balance is visible. A ready empty balance has a zero value. An unavailable snapshot has no seconds value. Read the status and action availability as well. |
 | `kiosk-approved-running-status`, `kiosk-approved-pause-hint`, `kiosk-approved-saved-title`, `kiosk-approved-saved-hint` | Translated running and saved row captions and hints |
-| `kiosk-approved-pause`, `kiosk-approved-use-saved`, `kiosk-approved-retry`, `kiosk-approved-request-more` | Primary Approved time footer actions, shown according to status, balance and screen-time control. Request more time switches tabs. |
-| `kiosk-approved-menu`, `kiosk-approved-menu-pause` | When both time actions are available, open the footer menu by activation or get/set its boolean open state. Activate its Pause timer option to pause. |
+| `kiosk-approved-pause`, `kiosk-approved-use-saved`, `kiosk-approved-retry`, `kiosk-approved-request-more` | Approved time footer actions, one visible according to status and grant state. Request more time switches tabs. Pause timer opens the deadline explanation for a deadline grant. |
+| `kiosk-deadline-explanation`, `kiosk-deadline-title`, `kiosk-deadline-body`, `kiosk-deadline-dismiss` | Informational modal on both surfaces, owned by `kiosk-request-window`. Got it, close and Escape return to Approved time without changing the grant or locking the session. |
 | `kiosk-lock-confirmation`, `kiosk-lock-title`, `kiosk-lock-body` | Overlay-only modal owned by `kiosk-request-window`. Close cancels, and activation uses the dialog's default action, Cancel. |
 | `kiosk-lock-cancel`, `kiosk-lock-confirm` | Dismiss the dialog or continue the current Pause and lock / Save for later and lock operation. Bind to `kiosk-lock-confirmation`. |
 | `kiosk-menu-button` | `setValue` commands `preferences`/`about`, `whats-new` with current Child notes, plus `help` in overlay; preview additionally offers `change-screens`; `getChoices` reflects actual availability |
@@ -250,7 +249,7 @@ availability. Read the current status and balances after a timer action. A
 saved approval can succeed while its pause fails, so read the feedback too.
 The approving-parent selector and duration fields belong to the request page.
 Both pages share the selected child and the form's Cancel action. Escape
-dismisses the split menu or lock confirmation before it can close the form.
+dismisses the split menu or active dialog before it can close the form.
 Tests that open a station with saved time must read the current page or select
 the required page explicitly. Use `kiosk-result-title` and the destination
 surface to verify redemption, and read Approved time again to verify the

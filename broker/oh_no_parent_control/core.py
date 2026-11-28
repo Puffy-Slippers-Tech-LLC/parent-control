@@ -8,9 +8,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import (
 from common.oh_no_parent_control_ui.app_policy import replacement_policy_ids
 from common.oh_no_parent_control_ui import messages as m
 from common.oh_no_parent_control_ui.localization import load_translations
-from common.oh_no_parent_control_ui.approval_prompt import (
-    format_approval_message, format_requested_duration,
-)
+from common.oh_no_parent_control_ui.approval_prompt import format_approval_message
 from common.oh_no_parent_control_ui.languages import desktop_language_candidates
 from common.oh_no_parent_control_ui.diagnostic_report import LANGUAGE_IDS, MAX_LANGUAGE_USERS
 from .grant_diagnostics import GrantDiagnostics, buffer_saved_time_logs, log_pause_overrun, log_saved_time
@@ -30,9 +28,9 @@ from zoneinfo import ZoneInfo
 from .config import Configuration, ConfigurationError, UINT32_MAX
 from .display_config import read_monitors_config
 from .grant_store import (
-    MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, FixedGrant, GrantAccountError, GrantRecord,
+    MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
     GrantStore, GrantStoreError, GrantTuple, PauseIntent, RedeemIntent, RedeemTimeState, SavedBalance,
-    beyond_daily_seconds, merged_saved_seconds, new_grant_is_fixed, remaining_seconds, running_mode,
+    beyond_daily_seconds, merged_saved_seconds, remaining_seconds, running_mode,
 )
 from .whats_new import WhatsNewCatalog, WhatsNewError
 from .preferences import (
@@ -91,6 +89,10 @@ class _NoPausableTime(Stale):
     """The running fixed grant contributes no time that can be transferred."""
 
 
+class _ApprovalCancelled(Exception):
+    pass
+
+
 class RecoveryPending(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.RecoveryPending"
 
@@ -105,6 +107,10 @@ class BackendFailure(BrokerError):
 
 class RollbackFailure(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.RollbackFailure"
+
+
+class NativeGrantRefused(BackendFailure):
+    """The native service replied that it did not accept a grant write."""
 
 
 class NativeDeadlineSuspended(RuntimeError):
@@ -199,7 +205,7 @@ class SavedTimeContext:
     request_kind: str
     target: UserAccount
     preferences: dict
-    session: SessionState
+    session: SessionState | None
     lock_capture_complete: bool = False
 
 
@@ -217,6 +223,7 @@ class DailyCapture:
     evaluated_at: datetime
     daily_remaining_seconds: int
     transfer_anchor: tuple[datetime, float]
+    usage: UsageIntervals
 
 
 @dataclass(frozen=True)
@@ -239,6 +246,10 @@ class _RedeemAttempt:
     external: GrantTuple | None = None
     termination_may_have_changed_processes: bool = False
     original_filter: tuple[bool, tuple[str, ...]] | None = None
+    publication_uncertain: bool = field(init=False)
+
+    def __post_init__(self):
+        self.publication_uncertain = self.intent.publication_started
 
 
 class Approval(Protocol):
@@ -266,7 +277,8 @@ class Accounts(Protocol):
     def diagnostic_user_roles(self, *, excluded_uid: int, deadline: float,
                               limit: int) -> tuple[str, list[tuple[int, str]]]: ...
     def get_user(self, uid: int) -> UserAccount: ...
-    def bind_grant_mutations(self, uid: int, username: str) -> AbstractContextManager[None]: ...
+    def bind_grant_mutations(self, uid: int, username: str, *,
+                             publication_deadline: int | None = None) -> AbstractContextManager[None]: ...
     def get_filter(self, target_uid: int) -> tuple[bool, tuple[str, ...]]: ...
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
     def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
@@ -355,14 +367,19 @@ def local_now() -> datetime:
 
 
 def seconds_until_local_midnight(now: datetime) -> int:
+    return _local_midnight_epoch(now) - int(now.timestamp())
+
+
+def _local_midnight_epoch(now: datetime) -> int:
     if now.tzinfo is None:
         raise ValueError("approval time must be timezone-aware")
     tomorrow = now.date() + timedelta(days=1)
     midnight = datetime.combine(tomorrow, datetime.min.time(), tzinfo=now.tzinfo)
-    seconds = int(midnight.timestamp() - now.timestamp())
+    end = int(midnight.timestamp())
+    seconds = end - int(now.timestamp())
     if not 0 < seconds <= MAX_LOCAL_MIDNIGHT_SECONDS:
         raise BackendFailure("local-midnight duration is outside the safe range")
-    return seconds
+    return end
 
 
 def _valid_usage_interval(start: int, end: int) -> bool:
@@ -761,11 +778,11 @@ class Broker:
             grant_time, grant_duration = grant
 
             now_seconds = int(self._now().timestamp())
-            if grant_duration == 0:
+            retired = record is not None and record.fixed is not None and record.fixed.ended_by_pause
+            if grant_duration == 0 and not retired:
                 LOG.info("core.002")
                 return False
-            paused = (record is not None and record.fixed is not None and
-                      record.fixed.ended_by_pause and record.fixed.grant == grant)
+            paused = retired and record.fixed.grant == grant
             if grant_time + grant_duration > now_seconds and not paused:
                 LOG.info("core.003")
                 return False
@@ -884,11 +901,16 @@ class Broker:
             self._release_request_lock()
 
     def get_time_status(self, caller_uid: int, target_uid: int,
-                        additional_seconds: int = 0) -> TimeStatus:
+                        additional_seconds: int = 0, *, schedule_recovery=lambda _uid: None) -> TimeStatus:
         config = self._load_config()
         target = self._target(config, target_uid)
         if caller_uid != target.uid and not self._can_manage_or_kiosk(config, caller_uid):
             raise AccessDenied("caller cannot inspect time for this account")
+        if additional_seconds and self._grant_store is not None:
+            status = self.get_grant_status(caller_uid, target_uid, additional_seconds,
+                                           schedule_recovery=schedule_recovery)
+            return TimeStatus(status.daily_remaining_seconds, status.running_remaining_seconds,
+                              additional_seconds, status.immediate_estimate_seconds)
         return self._time_status(target.uid, additional_seconds,
                                  own=caller_uid == target.uid)
 
@@ -937,12 +959,17 @@ class Broker:
                 preferences, usage, now, evaluated_at, native_deadline,
                 evaluated_monotonic=evaluated_monotonic,
             )
+            trusted_daily = (daily if native_deadline is None else
+                             self._daily_remaining_from_usage(preferences, usage, now, evaluated_at, None))
             running = remaining_seconds(live, evaluated_at) if live[1] else 0
             mode = running_mode(record, live, running)
+            if self._grant_needs_reconciliation(record, live, running, mode):
+                schedule_recovery(target_uid)
+                raise RecoveryPending("approved time is awaiting recovery")
             if mode == "none":
                 running = 0
             running_end = sum(live) if running else 0
-            beyond_daily = beyond_daily_seconds(daily, running)
+            beyond_daily = self._running_credit(record, mode, trusted_daily, running)
             saved = record.saved.seconds if record.saved else 0
             usable = max(daily, running)
             total = usable + saved
@@ -951,27 +978,39 @@ class Broker:
         except (KeyError, TypeError, ValueError, OverflowError, OSError) as error:
             raise BackendFailure("remaining-time status is invalid") from error
 
-        immediate = deferred = 0
-        if requested_seconds:
-            if usable + requested_seconds <= UINT32_MAX:
-                immediate = usable + requested_seconds
-            saved_with_request = saved + requested_seconds
-            if saved_with_request <= MAX_SAVED_SECONDS:
-                # The store-only approval can succeed even if pausing would exceed the limit.
-                deferred = saved_with_request
-                if mode == "fixed" and deferred + beyond_daily <= MAX_SAVED_SECONDS:
-                    deferred += beyond_daily
+        estimate = 0
+        if requested_seconds and beyond_daily + saved + requested_seconds <= MAX_SAVED_SECONDS:
+            estimate = daily + beyond_daily + saved + requested_seconds
         current_target, _ = self._read_grant_record_for_status(
             config, target_uid, schedule_recovery=schedule_recovery,
             expected_revision=record.revision,
         )
         if current_target.username != target.username:
             raise Busy("selected account changed during the status read")
+        if self._read_live_grant(target.uid) != live:
+            schedule_recovery(target_uid)
+            raise Busy("the native grant changed during the status read")
         check_transaction()
         return GrantStatus(
             record.revision, evaluated_at, daily, running, beyond_daily, saved, usable, total,
-            mode, running_end, immediate, deferred,
+            mode, running_end, estimate, estimate,
         )
+
+    @staticmethod
+    def _running_credit(record: GrantRecord, mode: str, daily: int, remaining: int) -> int:
+        if mode != "fixed":
+            return 0
+        credit = record.fixed.credit_seconds
+        return min(beyond_daily_seconds(daily, remaining),
+                   MAX_SAVED_SECONDS if credit is None else credit)
+
+    @staticmethod
+    def _grant_needs_reconciliation(record: GrantRecord, live: GrantTuple, remaining: int, mode: str) -> bool:
+        return ((record.saved is not None and (remaining or record.legacy_saved)) or
+                (mode == "none" and (record.deadline is not None or
+                                     (record.fixed is not None and not record.fixed.ended_by_pause))) or
+                (mode == "fixed" and record.fixed.credit_seconds is None) or
+                (mode == "deadline" and record.deadline != live))
 
     def has_running_soft_blocked_apps(self, caller_uid: int, target_uid: int) -> bool:
         config = self._load_config()
@@ -1151,6 +1190,12 @@ class Broker:
 
     def _recheck_saved_time_context(self, context: SavedTimeContext, record: GrantRecord) -> None:
         config = self._load_config()
+        if context.request_kind == "recovery":
+            self._check_record_account(record, config=config)
+            if self._load_request_preferences(record.uid) != context.preferences:
+                raise Stale("preferences changed during saved-time recovery")
+            self._require_no_unlocked_child_desktops(context)
+            return
         self._recheck_saved_time_selection(config, context, record)
         if context.lock_capture_complete:
             self._require_no_unlocked_child_desktops(context)
@@ -1235,20 +1280,13 @@ class Broker:
         if not 0 < issued_at <= UINT64_MAX:
             raise BackendFailure("redemption issuance is outside the supported range")
         daily = capture.daily_remaining_seconds
-        try:
-            remaining = remaining_seconds(source, issued_at) if source[1] else 0
-        except ValueError as error:
-            raise BackendFailure("remaining-time grant is outside the supported range") from error
-        if running_mode(record, source, remaining) == "none":
-            remaining = 0
-        duration = calculate_active_extension_seconds(daily, remaining, record.saved.seconds)
-        if duration > MAX_REQUEST_SECONDS:
-            raise InvalidRequest("using saved time would exceed the grant limit")
-        destination = (issued_at, duration)
+        if remaining_seconds(source, issued_at):
+            raise RecoveryPending("a native grant conflicts with saved time")
+        duration = daily + record.saved.seconds
+        destination = self._activation_tuple(source, issued_at, duration)
         intent = RedeemIntent(source, destination, allow_soft,
-                              new_grant_is_fixed(record, source, daily, remaining),
-                              activate_child_extension=context.request_kind == "kiosk")
-        attempt = _RedeemAttempt(record, intent)
+                              True, activate_child_extension=context.request_kind == "kiosk",
+                              fixed_credit_seconds=record.saved.seconds)
 
         def recheck():
             self._recheck_saved_time_context(capture.context, record)
@@ -1256,14 +1294,24 @@ class Broker:
                 raise Stale("grant record changed while preparing the redemption")
             return True
 
+        self._start_grant(record, intent, context.preferences, desired_filter, termination_patterns,
+                          correlation_id, recheck)
+
+    def _start_grant(self, record, intent, preferences, desired_filter, patterns, correlation_id, admit):
+        attempt = _RedeemAttempt(record, intent)
         try:
-            self._apply(uid, context.preferences, desired_filter, destination, correlation_id,
-                        termination_patterns, admit=recheck,
-                        activate_child_extension=intent.activate_child_extension, redeem=attempt)
+            if not self._apply(record.uid, preferences, desired_filter, intent.destination, correlation_id,
+                               patterns, admit=admit, activate_child_extension=intent.activate_child_extension,
+                               redeem=attempt):
+                return False
         except _GrantAccountInvalidated:
             raise
         except BrokerError as error:
             if attempt.record.intent is None:
+                raise
+            if not attempt.publication_uncertain and not attempt.intent.restore_source:
+                self._record_definite_nonpublication(attempt)
+            if isinstance(error, RecoveryPending) and attempt.publication_uncertain and not attempt.intent.restore_source:
                 raise
             try:
                 _, committed = self._resolve_redeem_intent(attempt, correlation_id)
@@ -1272,9 +1320,10 @@ class Broker:
                     raise error from recovery_error
                 raise
             if not committed:
-                raise BackendFailure("an external grant superseded the redemption") from error
+                raise error
         else:
             self._finish_redeem_intent(attempt.record, committed=True)
+        return True
 
     def _load_saved_time_record(self, target: UserAccount) -> GrantRecord:
         if self._grant_store is None:
@@ -1404,7 +1453,7 @@ class Broker:
                 raise RecoveryPending("a previous account's saved time is awaiting invalidation")
             if self._request_lock.locked():
                 raise Busy("another request is already in progress")
-            if record.intent is not None or record.bridge_repair is not None:
+            if record.intent is not None or record.bridge_repair is not None or record.daily_credit_edit is not None:
                 schedule_recovery(target_uid)
                 raise RecoveryPending("a saved-time transfer is awaiting recovery")
             return target, record
@@ -1453,18 +1502,75 @@ class Broker:
         else:
             if revision is not None and record.revision != revision:
                 raise Stale("grant record changed since it was read")
-            changed = record.intent is not None or record.bridge_repair is not None
+            changed = any((record.intent, record.bridge_repair, record.daily_credit_edit))
             if record.bridge_repair is not None:
                 record = self._repair_grant_bridge(record)
-            elif isinstance(record.intent, PauseIntent):
+            if isinstance(record.intent, PauseIntent):
                 self._active_pause = _ActivePause(target.uid)
                 with self._accounts.bind_grant_mutations(record.uid, record.username):
                     record = self._recover_pause_intent(record)
             elif isinstance(record.intent, RedeemIntent):
                 record = self._recover_redeem_intent(record)
+            if record.daily_credit_edit is not None:
+                record = self._settle_daily_credit_edit(record)
+            record = self._reconcile_grant_locked(target, record)
         if revision is not None and (changed or record.revision != revision):
             raise Stale("grant record changed since it was read")
         return record
+
+    def _reconcile_grant_locked(self, target: UserAccount, record: GrantRecord) -> GrantRecord:
+        live = self._read_live_grant(target.uid)
+        now = self._now()
+        evaluated = int(now.timestamp())
+        remaining = remaining_seconds(live, evaluated)
+        mode = running_mode(record, live, remaining)
+        if not self._grant_needs_reconciliation(record, live, remaining, mode):
+            return record
+        try:
+            with self._accounts.bind_grant_mutations(record.uid, record.username):
+                self._check_record_account(record)
+                if mode == "none" and remaining == 0:
+                    fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
+                    return self._write_grant_record(record, replace(record, fixed=fixed, deadline=None,
+                                                                   deadline_allow_soft_blocked_apps=None,
+                                                                   legacy_saved=False))
+                if record.saved is not None:
+                    if record.legacy_saved and mode != "none":
+                        if mode == "deadline":
+                            raise RecoveryPending("a previous deadline is still running")
+                        preferences = self._load_request_preferences(record.uid)
+                        context = SavedTimeContext(record.uid, "", "recovery", target, preferences, None)
+                        allow_soft = record.saved.allow_soft_blocked_apps and record.fixed.allow_soft_blocked_apps
+                        return self._transfer_pause_locked(context, record, source=live,
+                                                           added=record.saved.seconds, allow_soft=allow_soft)
+                    # A new native timer cannot run alongside a paused product grant.
+                    if self._read_live_grant(record.uid) != live:
+                        raise RecoveryPending("the native grant changed during recovery")
+                    self._write_extension(record.uid, (0, 0))
+                    if record.legacy_saved:
+                        return self._write_grant_record(record, replace(record, legacy_saved=False))
+                    return record
+                if mode == "deadline":
+                    if self._read_live_grant(record.uid) != live:
+                        raise RecoveryPending("the native grant changed during recovery")
+                    return self._write_grant_record(record, replace(record, fixed=None, deadline=live,
+                                                                   deadline_allow_soft_blocked_apps=None))
+                preferences = self._load_request_preferences(record.uid)
+                usage = self._saved_time_usage(record.uid)
+                now = self._now()
+                evaluated = int(now.timestamp())
+                daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated, None)
+                credit = self._running_credit(record, mode, daily, remaining_seconds(live, evaluated))
+                if self._read_live_grant(record.uid) != live:
+                    raise RecoveryPending("the native grant changed during recovery")
+                return self._write_grant_record(record, replace(record, fixed=replace(record.fixed,
+                                                                                      credit_seconds=credit)))
+        except GrantAccountChanged:
+            self._reject_invalid_grant(record)
+        except (RecoveryPending, _GrantAccountInvalidated):
+            raise
+        except (BrokerError, GrantStoreError) as error:
+            raise RecoveryPending("approved time could not be reconciled") from error
 
     def recover_grant(self, target_uid: int, *, at_startup: bool = False) -> None:
         """Attempt one freshly read record for startup or a queued status read."""
@@ -1523,6 +1629,8 @@ class Broker:
         if record is not None and record.username != target.username:
             self._fence_grant(record)
         elif record is not None and not self._grant_is_fenced(record):
+            if record.daily_credit_edit is not None:
+                record = self._settle_daily_credit_edit(record)
             if record.bridge_repair is not None:
                 self._repair_grant_bridge(record)
                 self._check_grant_account(config, target)
@@ -1599,60 +1707,86 @@ class Broker:
             log_saved_time("grant.pause", surface=context.request_kind,
                            outcome=outcome, transferred_seconds=seconds)
 
-    def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord) -> GrantRecord:
-        """Pause a fixed grant under the transaction lock using a validated record."""
-        if record.intent is not None:
-            raise RecoveryPending("a saved-time transfer is awaiting recovery")
-        uid = context.target.uid
-        source = self._read_live_grant(uid)
+    def _save_approved_grant(self, context, record, source, added, allow_soft, validate, before_effect):
+        remaining = remaining_seconds(source, int(self._now().timestamp()))
+        if running_mode(record, source, remaining) == "none":
+            validate()
+            try:
+                seconds = merged_saved_seconds(record.saved.seconds if record.saved else 0, added)
+            except ValueError as error:
+                raise InvalidRequest("approval would exceed the approved-time limit") from error
+            before_effect()
+            return self._store_saved_grant(record, SavedBalance(seconds, allow_soft)), False
+        result = self._transfer_pause_locked(context, record, source=source, added=added,
+                                              allow_soft=allow_soft, validate=validate,
+                                              before_effect=before_effect)
+        return result, context.request_kind == "child"
+
+    def _store_saved_grant(self, record, balance):
         try:
-            remaining = remaining_seconds(source, int(self._now().timestamp()))
-        except ValueError as error:
-            raise BackendFailure("remaining-time grant is outside the supported range") from error
-        if running_mode(record, source, remaining) != "fixed":
-            raise _NoPausableTime("there is no running fixed grant to pause")
+            return self._write_grant_record(record, replace(record, saved=balance, deadline=None,
+                                                           deadline_allow_soft_blocked_apps=None,
+                                                           legacy_saved=False))
+        except GrantStoreError as error:
+            raise RecoveryPending("saved grant durability is uncertain") from error
+
+    def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord, *,
+                               source: GrantTuple | None = None, added: int = 0,
+                               allow_soft: bool | None = None, validate=lambda: None,
+                               before_effect=lambda: None) -> GrantRecord:
+        """Move fixed credit and newly approved seconds at one verified cutover."""
+        uid = context.target.uid
+        if source is None:
+            source = self._read_live_grant(uid)
+        remaining = remaining_seconds(source, int(self._now().timestamp()))
+        mode = running_mode(record, source, remaining)
+        if mode != "fixed" and not (added and mode == "deadline"):
+            raise _NoPausableTime("there is no running grant to pause")
+        if allow_soft is None:
+            allow_soft = record.fixed.allow_soft_blocked_apps
 
         self._active_pause = _ActivePause(uid)
-        capture = self._capture_pause_daily_remaining(context, record)
-        current = self._load_saved_time_record(context.target)
-        if current != record or self._read_live_grant(uid) != source:
+        capture = self._capture_pause_daily_remaining(context, record, before_lock=before_effect)
+        if self._load_saved_time_record(context.target) != record or self._read_live_grant(uid) != source:
             raise Stale("grant changed while capturing completed usage")
         self._recheck_saved_time_context(capture.context, record)
+        validate()
 
-        # The wire tuple ends on a whole wall-clock second. Charge all work
-        # after the transfer anchor to the same margin on both clocks.
+        # Charge work after the capture anchor to one margin on both clocks.
         anchor_at, anchor_monotonic = capture.transfer_anchor
         anchor_timestamp = anchor_at.timestamp()
         boundary = int(anchor_timestamp) + TRANSFER_MARGIN_SECONDS
         transfer_deadline = anchor_monotonic + (boundary - anchor_timestamp)
-        try:
-            transferable = beyond_daily_seconds(
-                capture.daily_remaining_seconds, remaining_seconds(source, boundary),
-            )
-        except ValueError as error:
-            raise BackendFailure("pause balance is outside the supported range") from error
-        if transferable == 0:
+        cutover = datetime.fromtimestamp(boundary, capture.evaluated_at.tzinfo)
+        cutover_daily = self._daily_remaining_from_usage(context.preferences, capture.usage,
+                                                         cutover, boundary, None)
+        prior = self._running_credit(record, mode, cutover_daily,
+                                     remaining_seconds(source, boundary))
+        if not (prior or added):
             raise _NoPausableTime("no approved time beyond the daily allowance remains to save")
+        try:
+            balance = SavedBalance(merged_saved_seconds(prior, added), allow_soft)
+        except ValueError as error:
+            raise InvalidRequest("pause would exceed the approved-time limit") from error
+        if sum(source) <= boundary:
+            self._wait_for_pause_boundary(sum(source), None)
+            self._recheck_saved_time_context(capture.context, record)
+            validate()
+            if self._read_live_grant(uid) != source:
+                raise Stale("grant changed before it expired")
+            before_effect()
+            return self._store_saved_grant(record, balance)
+
         shortened = (source[0], boundary - source[0])
         if shortened[1] <= 0:
             raise BackendFailure("grant was issued after the pause boundary")
-        try:
-            saved_seconds = merged_saved_seconds(
-                record.saved.seconds if record.saved is not None else 0, transferable,
-            )
-        except ValueError as error:
-            raise InvalidRequest("pause would exceed the saved-time limit") from error
-        app_choice = record.saved if record.saved is not None else record.fixed
-        intent = PauseIntent(source, shortened,
-                             SavedBalance(saved_seconds, app_choice.allow_soft_blocked_apps))
-
+        intent = PauseIntent(source, shortened, balance)
+        before_effect()
         if self._extension_window_elapsed(transfer_deadline, boundary):
             raise BackendFailure("completed usage is too old for the pause transfer", expected=True)
         try:
             pending = self._write_grant_record(record, replace(record, intent=intent))
         except GrantStoreError as error:
-            # Replacement may have happened before the directory sync failed.
-            # Never shorten the live grant without a confirmed durable intent.
             try:
                 observed = self._grant_store.load(uid, context.target.username)
             except GrantStoreError:
@@ -1662,16 +1796,13 @@ class Broker:
             raise RecoveryPending("pause intent durability is uncertain") from error
 
         try:
-            # AccountsService has no conditional Set. Recheck the source
-            # after syncing the intent to narrow the race with external writes.
             if self._extension_window_elapsed(transfer_deadline, boundary):
                 raise TimeoutError("extension write window elapsed")
+            # AccountsService has no conditional Set. Recheck after syncing.
             live = self._read_live_grant(uid, deadline=transfer_deadline)
             if live == source:
-                if self._grant_is_fenced(pending):
-                    self._reject_invalid_grant(pending)
-                self._write_extension(uid, shortened, deadline=transfer_deadline,
-                                      wall_deadline=boundary)
+                self._check_record_account(pending)
+                self._write_extension(uid, shortened, deadline=transfer_deadline, wall_deadline=boundary)
                 live = shortened
         except GrantAccountChanged:
             self._reject_invalid_grant(pending)
@@ -1680,9 +1811,12 @@ class Broker:
         except Exception as error:
             record_exception(error)
             resolved = self._recover_pause_intent(pending, transfer_deadline=transfer_deadline)
-            if resolved.fixed is None or not resolved.fixed.ended_by_pause:
+            if resolved.fixed is None or resolved.fixed.grant != shortened or not resolved.fixed.ended_by_pause:
                 raise BackendFailure("the shortened grant could not be verified") from error
         else:
+            if live == shortened:
+                self._wait_for_pause_boundary(boundary, transfer_deadline)
+                live = self._read_live_grant(uid)
             resolved = self._finish_pause_intent(pending, live)
             if live != shortened:
                 raise BackendFailure("the running grant changed before it could be shortened")
@@ -1720,6 +1854,9 @@ class Broker:
                 read_started = self._now().timestamp()
                 deadline = self._monotonic() + TRANSFER_MARGIN_SECONDS
                 live = self._read_live_grant(record.uid, deadline=deadline)
+                if live == intent.destination and self._now().timestamp() < boundary:
+                    self._wait_for_pause_boundary(boundary, None)
+                    continue
                 if live != intent.source or (
                         read_started >= boundary and self._now().timestamp() >= boundary):
                     break
@@ -1740,8 +1877,12 @@ class Broker:
         intent = record.intent
         result = replace(record, intent=None)
         if live == intent.destination:
-            result = replace(result, saved=intent.saved,
-                             fixed=replace(record.fixed, grant=live, ended_by_pause=True))
+            if self._now().timestamp() < sum(live):
+                raise RecoveryPending("pause boundary has not passed")
+            result = replace(result, saved=intent.saved, legacy_saved=False, deadline=None,
+                             deadline_allow_soft_blocked_apps=None,
+                             fixed=FixedGrant(live, intent.saved.allow_soft_blocked_apps,
+                                              ended_by_pause=True, credit_seconds=0) if live[1] else None)
         try:
             self._check_record_account(record)
             return self._write_grant_record(record, result)
@@ -1752,9 +1893,10 @@ class Broker:
             # Either version can safely be read or recovered on the next call.
             raise RecoveryPending("pause result durability is uncertain") from error
 
-    def _capture_pause_daily_remaining(self, context: SavedTimeContext, record: GrantRecord) -> DailyCapture:
+    def _capture_pause_daily_remaining(self, context: SavedTimeContext, record: GrantRecord, *,
+                                       before_lock=lambda: None) -> DailyCapture:
         return self._capture_saved_time_daily_remaining(
-            context, record, operation_kind="pause", lock_before_capture=True,
+            context, record, operation_kind="pause", lock_before_capture=True, before_lock=before_lock,
         )
 
     def _capture_use_saved_time_daily_remaining(self, context: SavedTimeContext, record: GrantRecord) -> DailyCapture:
@@ -1764,7 +1906,7 @@ class Broker:
 
     def _capture_saved_time_daily_remaining(
             self, context: SavedTimeContext, record: GrantRecord, *,
-            operation_kind: str, lock_before_capture: bool) -> DailyCapture:
+            operation_kind: str, lock_before_capture: bool, before_lock=lambda: None) -> DailyCapture:
         self._recheck_saved_time_context(context, record)
         uid = context.target.uid
         usage = None
@@ -1775,12 +1917,15 @@ class Broker:
             if own_session is not None and own_session.kind not in GRAPHICAL_SESSION_TYPES:
                 raise AccessDenied("pausing requires the child's local graphical session")
             targets = self._unlocked_child_desktops(context)
+            if context.request_kind == "recovery" and targets:
+                raise RecoveryPending("the child desktop must be locked before merging old grants")
             if own_session is not None:
                 targets += (own_session,)
             seen_ends = set()
             for session in targets:
                 usage, lock_anchor = self._lock_and_observe_usage(
                     context, session, seen_ends, witnesses, operation_kind=operation_kind,
+                    before_lock=before_lock,
                 )
                 if session is own_session:
                     # The caller can unlock while the lock's usage is still being collected.
@@ -1812,7 +1957,7 @@ class Broker:
         )
         return DailyCapture(replace(context, lock_capture_complete=lock_before_capture),
                             evaluated_at, status.daily_allowance_remaining_seconds,
-                            transfer_anchor)
+                            transfer_anchor, usage)
 
     def _require_no_unlocked_child_desktops(self, context: SavedTimeContext) -> None:
         if self._unlocked_child_desktops(context):
@@ -1872,6 +2017,7 @@ class Broker:
     def _lock_and_observe_usage(
             self, context: SavedTimeContext, session: SessionState,
             seen_ends: set[int], witnesses: list[tuple[int, int]], *, operation_kind: str,
+            before_lock=lambda: None,
     ) -> tuple[UsageIntervals, tuple[datetime, float]]:
         uid = context.target.uid
         deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
@@ -1900,6 +2046,7 @@ class Broker:
                 raise BackendFailure("child desktop locked before usage could be captured")
             if context.request_kind == "kiosk" and current.active:
                 raise DesktopInUse("child desktop is active and unlocked")
+        before_lock()
         lock_monotonic = self._monotonic()
         lock_at = self._now()
         earliest_end = int(lock_at.timestamp()) - 1
@@ -2223,9 +2370,19 @@ class Broker:
                     return True
                 # With no distinct soft targets the filters are identical.
                 # The active grant and its remembered choice supply the intent.
-                issued, duration = self._accounts.get_extension(target.uid)
-                return (duration > 0 and issued + duration > int(self._now().timestamp())
-                        and preferences["request"]["allow_soft_blocked_apps"])
+                grant = self._read_live_grant(target.uid)
+                remaining = remaining_seconds(grant, int(self._now().timestamp()))
+                if not remaining:
+                    return False
+                if self._grant_store is not None:
+                    record = self._load_saved_time_record(target)
+                    if record.intent is not None or record.bridge_repair is not None or record.saved is not None:
+                        return False
+                    if record.fixed is not None and record.fixed.grant == grant:
+                        return not record.fixed.ended_by_pause and record.fixed.allow_soft_blocked_apps
+                    if record.deadline == grant and record.deadline_allow_soft_blocked_apps is not None:
+                        return record.deadline_allow_soft_blocked_apps
+                return preferences["request"]["allow_soft_blocked_apps"]
             except Exception as error:
                 raise BackendFailure("session application policy is unavailable") from error
         finally:
@@ -2419,7 +2576,7 @@ class Broker:
             requested = validate_preferences(value)
         except PreferencesError as error:
             raise InvalidRequest(str(error)) from error
-        self._recover_grant_record_locked(target)
+        record = self._recover_grant_record_locked(target)
         # The dedicated toggle operation owns installation state.
         requested["parent_control_enabled"] = current["parent_control_enabled"]
         # Personal choices belong to the child, not the policy editor.
@@ -2471,6 +2628,10 @@ class Broker:
             newly_blocked_pattern_count=len(termination_patterns),
             terminate_blocked_apps=terminate_blocked_apps,
         )
+        try:
+            capped = self._stage_daily_credit_edit(record, current, requested["daily_time_limit_minutes"])
+        except GrantStoreError as error:
+            raise BackendFailure("the approved-time credit could not be preserved") from error
         preferences_saved = False
         termination_started = False
         try:
@@ -2494,7 +2655,6 @@ class Broker:
                     raise BackendFailure("blocked application termination failed")
                 LOG.info("core.011", count=terminated)
             LOG.info("core.012")
-            return saved
         except Exception as error:
             if isinstance(error, BrokerError):
                 public_error = error
@@ -2519,6 +2679,8 @@ class Broker:
                 self._accounts.set_filter(target.uid, old_filter)
                 if self._accounts.get_filter(target.uid) != old_filter:
                     raise RuntimeError("app-filter rollback read-back mismatch")
+                if capped is not None and self._preferences.load(target.uid) == current:
+                    self._settle_daily_credit_edit(capped)
             except Exception as rollback_error:
                 failure = RollbackFailure("app-filter rollback could not be verified")
                 emit_backend_failure(failure, original=rollback_error)
@@ -2527,6 +2689,9 @@ class Broker:
             if public_error is error:
                 raise
             raise public_error from error
+        if capped is not None:
+            self._settle_daily_credit_edit(capped)
+        return saved
 
     def update_request_preferences(self, caller_uid: int, target_uid: int,
                                    selected: str, custom: float,
@@ -2602,10 +2767,11 @@ class Broker:
             current = self._preferences.load(target.uid)
             previous = current["parent_control_enabled"]
             extension_changed = enabled != previous
+            record = None
             if extension_changed:
                 self._withdraw_saved_time(config, target)
             else:
-                self._recover_grant_record_locked(target)
+                record = self._recover_grant_record_locked(target)
             desired_filter = (False, blocked_targets(current, False))
             # Known rendering failures must not toggle the extension or change
             # native limits before an inevitable failed save.
@@ -2616,6 +2782,8 @@ class Broker:
             old_daily_schedule = self._accounts.get_daily_schedule(target.uid)
             old_filter = self._accounts.get_filter(target.uid)
             old_extension = self._accounts.get_extension(target.uid)
+            capped = self._stage_daily_credit_edit(record, current, daily_limit_minutes, live=old_extension,
+                                                   previous_native_limit=old_daily_limit)
             LOG.info("core.parent-control-state", previous=previous, requested=enabled, changed=extension_changed)
             if not enabled and not extension_changed:
                 issued, duration = old_extension
@@ -2677,7 +2845,6 @@ class Broker:
                 saved = self._preferences.save(target.uid, requested)
                 LOG.info("core.017", enabled=enabled)
                 LOG.info("core.parent-control-stage", stage="commit", outcome="accepted")
-                return saved
             except Exception as error:
                 if isinstance(error, (OSError, RuntimeError, PreferencesError)):
                     if not (isinstance(error, BackendFailure) and error.expected):
@@ -2712,6 +2879,12 @@ class Broker:
                     LOG.error("core.parent-control-stage", stage="rollback-preferences", outcome="failed")
                     record_exception(caught)
                     rollback_error = rollback_error or caught
+                if capped is not None and rollback_error is None:
+                    try:
+                        self._settle_daily_credit_edit(capped)
+                    except (BrokerError, GrantStoreError) as caught:
+                        record_exception(caught)
+                        rollback_error = caught
                 try:
                     if extension_changed:
                         entering("rollback-extension")
@@ -2731,6 +2904,9 @@ class Broker:
                     emit_backend_failure(failure, original=rollback_error)
                     raise failure from rollback_error
                 raise
+            if capped is not None:
+                self._settle_daily_credit_edit(capped)
+            return saved
         except ExecutionPolicyError as error:
             failure = BackendFailure(
                 "Could not prepare application blocking rules. Review App Limits: "
@@ -2749,6 +2925,54 @@ class Broker:
             failure = BackendFailure("could not change parent-control state", expected=expected)
             emit_backend_failure(failure, original=error)
             raise failure from error
+
+    def _stage_daily_credit_edit(self, record, preferences, daily_limit_minutes, *,
+                                 live=None, previous_native_limit=None):
+        if (record is None or not preferences["parent_control_enabled"] or
+                daily_limit_minutes >= preferences["daily_time_limit_minutes"] or
+                record.fixed is None or record.fixed.ended_by_pause):
+            return None
+        if live is None:
+            live = self._read_live_grant(record.uid)
+        if record.fixed.grant != live:
+            return None
+        usage = self._saved_time_usage(record.uid)
+        now = self._now()
+        evaluated = int(now.timestamp())
+        daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated, None)
+        remaining = remaining_seconds(live, evaluated)
+        if not remaining:
+            return None
+        credit = self._running_credit(record, "fixed", daily, remaining)
+        if credit == record.fixed.credit_seconds:
+            return None
+        if self._read_live_grant(record.uid) != live:
+            raise Stale("the grant changed while editing the daily allowance")
+        self._check_record_account(record)
+        edit = DailyCreditEdit(daily_limit_minutes, credit, previous_native_limit)
+        return self._write_grant_record(record, replace(record, daily_credit_edit=edit))
+
+    def _settle_daily_credit_edit(self, record):
+        edit = record.daily_credit_edit
+        try:
+            with self._accounts.bind_grant_mutations(record.uid, record.username):
+                self._check_record_account(record)
+                preferences = self._load_request_preferences(record.uid)
+                committed = preferences["daily_time_limit_minutes"] == edit.daily_limit_minutes
+                fixed = replace(record.fixed, credit_seconds=edit.credit_seconds) if committed else record.fixed
+                if not committed and edit.previous_native_limit is not None:
+                    native_limit = self._accounts.get_daily_limit(record.uid)
+                    if native_limit == edit.daily_limit_minutes * 60 and native_limit != edit.previous_native_limit:
+                        self._accounts.set_daily_limit(record.uid, edit.previous_native_limit)
+                        if self._accounts.get_daily_limit(record.uid) != edit.previous_native_limit:
+                            raise BackendFailure("daily-allowance recovery could not be verified")
+                return self._write_grant_record(record, replace(record, fixed=fixed, daily_credit_edit=None))
+        except GrantAccountChanged:
+            self._reject_invalid_grant(record)
+        except _GrantAccountInvalidated:
+            raise
+        except (OSError, RuntimeError) as error:
+            raise RecoveryPending("the daily allowance edit is awaiting recovery") from error
 
     def revoke_one_time_grant(self, caller_uid: int, target_uid: int) -> None:
         """Remove a live grant and stop the selected child's blocked apps."""
@@ -2834,7 +3058,7 @@ class Broker:
     def request_access(self, caller_uid: int, sender: str, target_uid: int,
                        approver_uid: int, duration_seconds: int,
                        allow_soft_blocked_apps: bool) -> tuple[str, str]:
-        correlation_id, outcome, _granted_duration = self._request_access(
+        correlation_id, outcome, _granted_duration = self._request_grant(
             "kiosk", caller_uid, sender, target_uid, approver_uid,
             duration_seconds, allow_soft_blocked_apps,
         )
@@ -2843,7 +3067,7 @@ class Broker:
     def request_own_access(self, caller_uid: int, sender: str,
                            approver_uid: int, duration_seconds: int,
                            allow_soft_blocked_apps: bool) -> tuple[str, str, int]:
-        return self._request_access(
+        return self._request_grant(
             "child", caller_uid, sender, caller_uid, approver_uid,
             duration_seconds, allow_soft_blocked_apps,
         )
@@ -2852,95 +3076,19 @@ class Broker:
     def request_deferred_access(self, caller_uid: int, sender: str, target_uid: int,
                                 approver_uid: int, duration_seconds: int,
                                 allow_soft_blocked_apps: bool, revision: int) -> DeferredApproval:
-        correlation_id = str(uuid.uuid4())
-        if not self._acquire_request_lock("deferred-approval"):
-            raise Busy("another request is already in progress")
-        request_kind = "other"
-        failure_outcome = "failed"
-        result = None
+        if type(revision) is not int or not 0 <= revision <= UINT64_MAX:
+            raise InvalidRequest("grant record revision is invalid")
+        kind = self._saved_time_request_kind(self._load_config(), caller_uid, target_uid)
         try:
-            config = self._load_config()
-            request_kind = self._saved_time_request_kind(config, caller_uid, target_uid)
-            self._validate_approval_values(duration_seconds, allow_soft_blocked_apps, deferred=True)
-            if type(revision) is not int or not 0 <= revision <= UINT64_MAX:
-                raise InvalidRequest("grant record revision is invalid")
-            with self._authorizer.watch_deferred(
-                request_kind, sender, correlation_id, caller_uid,
-            ) as approval:
-                if approval.session is None:
-                    raise AccessDenied("caller has no eligible local session")
-                target, preferences = self._saved_time_target(config, target_uid)
-                context = SavedTimeContext(caller_uid, sender, request_kind, target, preferences, approval.session)
-                approver = self._approver(config, approver_uid)
-                if approver.uid != approver_uid:
-                    raise AccessDenied("selected approver identity changed")
-                record = self._recover_grant_record_locked(target, revision=revision)
-                try:
-                    seconds = merged_saved_seconds(record.saved.seconds if record.saved else 0, duration_seconds)
-                except ValueError as error:
-                    raise InvalidRequest("approval would exceed the saved-time limit") from error
-
-                message = self._approval_message(request_kind, caller_uid, target, duration_seconds,
-                                                 allow_soft_blocked_apps, deferred=True)
-                outcome = approval.authenticate(target.label, approver.username, message)
-                if outcome in {"denied", "cancelled"}:
-                    result = DeferredApproval(correlation_id, outcome)
-                    return result
-                if outcome != "approved":
-                    raise BackendFailure("authorizer returned an invalid outcome")
-                try:
-                    self._resolve_saved_time_session(caller_uid, sender, expected=context.session)
-                except AccessDenied:
-                    result = DeferredApproval(correlation_id, "cancelled")
-                    return result
-                if not self._caller_alive(sender):
-                    result = DeferredApproval(correlation_id, "cancelled")
-                    return result
-
-                def validate_selection():
-                    current = self._load_saved_time_record(target)
-                    if current != record:
-                        raise Stale("grant record changed during authorization")
-                    self._recheck_saved_time_selection(self._load_config(), context, current, approver=approver)
-
-                if not approval.admit(validate=validate_selection):
-                    result = DeferredApproval(correlation_id, "cancelled")
-                    return result
-                balance = SavedBalance(seconds, allow_soft_blocked_apps)
-                try:
-                    saved = self._write_grant_record(record, replace(record, saved=balance))
-                except GrantStoreError as error:
-                    # Replacement may be visible even if directory sync failed.
-                    failure_outcome = "unconfirmed"
-                    raise BackendFailure("approved time could not be durably saved") from error
-                result = self._finish_deferred_approval(context, saved, correlation_id)
-                return result
-        finally:
-            self._release_request_lock()
-            log_saved_time("grant.deferred-approval", surface=request_kind,
-                           outcome=result.result_code if result else failure_outcome,
-                           saved_seconds=(result.saved_seconds or 0) if result else 0)
-
-    def _finish_deferred_approval(self, context, saved, correlation_id) -> DeferredApproval:
-        if saved.fixed is not None and not saved.fixed.ended_by_pause:
-            try:
-                with self._accounts.bind_grant_mutations(saved.uid, saved.username):
-                    paused = self._pause_grant_locked(context, saved)
-            except GrantAccountChanged:
-                self._reject_invalid_grant(saved)
-            except _GrantAccountInvalidated:
-                raise
-            except _NoPausableTime:
-                pass
-            except BrokerError as error:
-                emit_backend_failure(error)
-                pause_error = (error.dbus_name if isinstance(error, (DesktopInUse, RecoveryPending))
-                               else BackendFailure.dbus_name)
-                return DeferredApproval(correlation_id, "saved_pause_error", pause_error,
-                                        saved_seconds=saved.saved.seconds)
-            else:
-                return DeferredApproval(correlation_id, "saved_paused", saved_seconds=paused.saved.seconds)
-        return DeferredApproval(correlation_id, "saved", saved_seconds=saved.saved.seconds)
+            correlation_id, outcome, seconds = self._request_grant(
+                kind, caller_uid, sender, target_uid, approver_uid, duration_seconds,
+                allow_soft_blocked_apps, revision=revision,
+            )
+        except BrokerError:
+            log_saved_time("grant.deferred-approval", surface=kind, outcome="failed", saved_seconds=0)
+            raise
+        log_saved_time("grant.deferred-approval", surface=kind, outcome=outcome, saved_seconds=seconds)
+        return DeferredApproval(correlation_id, outcome, saved_seconds=seconds or None)
 
     @staticmethod
     def _validate_approval_values(duration_seconds, allow_soft_blocked_apps, *, deferred=False):
@@ -2953,201 +3101,230 @@ class Broker:
             raise InvalidRequest("allow-soft value must be boolean")
 
     def _approval_message(self, request_kind, caller_uid, target, duration_seconds,
-                          allow_soft_blocked_apps, *, deferred=False) -> str:
+                          allow_soft_blocked_apps, **terms) -> str:
         language = (self.get_own_language(caller_uid) if request_kind == "child"
                     else self.get_child_language(caller_uid, target.uid))
         translations = (load_translations(language, (target.desktop_language,))
                         if not language and request_kind == "kiosk" else
                         load_translations(language))
-        return format_approval_message(duration_seconds, allow_soft_blocked_apps, translations,
-                                       deferred=deferred)
+        return format_approval_message(duration_seconds, allow_soft_blocked_apps, translations, **terms)
 
-    def _request_access(self, request_kind: str, caller_uid: int, sender: str,
-                        target_uid: int, approver_uid: int,
-                        duration_seconds: int,
-                        allow_soft_blocked_apps: bool) -> tuple[str, str, int]:
+    def _request_grant(self, kind: str, caller_uid: int, sender: str, target_uid: int,
+                       approver_uid: int, seconds: int, allow_soft: bool, *,
+                       revision: int | None = None) -> tuple[str, str, int]:
+        deferred = revision is not None
         correlation_id = str(uuid.uuid4())
-        if not self._acquire_request_lock("approval"):
+        diagnostic = "deferred-approval" if deferred else "approval"
+        if not self._acquire_request_lock(diagnostic):
             raise Busy("another request is already in progress")
-        authorization_scope = ExitStack()
         try:
-            config = self._load_config()
-            if request_kind == "kiosk":
-                self._check_caller(config, caller_uid)
-            elif request_kind != "child":
-                raise BackendFailure("request kind is invalid")
-            self._validate_approval_values(duration_seconds, allow_soft_blocked_apps)
-            target = self._grant_mutation_target(config, target_uid)
-            if request_kind == "child" and caller_uid != target.uid:
-                raise AccessDenied("a child can request access only for itself")
-            approver = self._approver(config, approver_uid)
-            preferences = self._load_request_preferences(target.uid)
-            if request_kind == "child" and not preferences["parent_control_enabled"]:
-                raise AccessDenied("parent control is not enabled for this account")
-            try:
-                record = self._recover_grant_record_locked(target)
-            except RecoveryPending as error:
-                # The existing immediate methods already expose Busy while a
-                # transfer is pending. Keep that response for older clients.
-                raise Busy("a saved-time transfer is awaiting recovery") from error
-            LOG.info(
-                "core.026",
-                request=correlation_id,
-                duration_seconds=duration_seconds,
-                allow_soft=allow_soft_blocked_apps,
-                kind=request_kind,
-            )
-
-            message = self._approval_message(request_kind, caller_uid, target, duration_seconds,
-                                             allow_soft_blocked_apps)
-            approval = authorization_scope.enter_context(self._authorizer.check(
-                request_kind, sender, correlation_id, target.label, approver.username, message,
-            ))
-            outcome = approval.outcome
-            if outcome not in {"approved", "denied", "cancelled"}:
-                raise BackendFailure("authorizer returned an invalid outcome")
-            if outcome != "approved":
-                LOG.info("core.027", request=correlation_id, outcome=outcome)
-                return correlation_id, outcome, 0
-            if not self._caller_alive(sender):
-                LOG.info("core.027", request=correlation_id, outcome="cancelled")
-                return correlation_id, "cancelled", 0
-            # Fail closed if the selected account changed while the parent was
-            # authenticating (including an AccountType promotion to admin), or
-            # if the selected approver is no longer an eligible administrator.
-            if self._check_grant_account(config, target, record=record) != target:
-                raise AccessDenied("selected account changed during authorization")
-            if self._approver(config, approver_uid) != approver:
-                raise AccessDenied("selected approver changed during authorization")
-            if self._load_request_preferences(target.uid) != preferences:
-                raise AccessDenied("preferences changed during authorization")
-
-            replaced = None  # A rest-of-day grant is never fixed.
-            if duration_seconds == 0:
-                issued_at_time = self._now()
-                duration = seconds_until_local_midnight(issued_at_time)
-                LOG.info("core.grant-rest-of-day", request=correlation_id, calculated=duration)
-            else:
-                if self._preferences is None or self._timer_usage is None:
-                    raise BackendFailure("remaining-time status is unavailable")
-                LOG.info("core.029", request=correlation_id)
+            with ExitStack() as scope:
+                config = self._load_config()
+                if kind == "kiosk":
+                    self._check_caller(config, caller_uid)
+                elif kind != "child" or caller_uid != target_uid:
+                    raise AccessDenied("a child can request access only for itself")
+                self._validate_approval_values(seconds, allow_soft, deferred=deferred)
+                if deferred:
+                    approval = scope.enter_context(
+                        self._authorizer.watch_deferred(kind, sender, correlation_id, caller_uid),
+                    )
+                    if approval.session is None:
+                        raise AccessDenied("caller has no eligible local session")
+                target = self._grant_mutation_target(config, target_uid)
+                approver = self._approver(config, approver_uid)
+                if approver.uid != approver_uid:
+                    raise AccessDenied("selected approver identity changed")
+                preferences = self._load_request_preferences(target.uid)
+                if (deferred or kind == "child") and not preferences["parent_control_enabled"]:
+                    raise AccessDenied("parent control is not enabled for this account")
                 try:
-                    usage_entries = self._timer_usage.query_usage_as(target.uid, approver)
-                except Exception as error:
-                    category = getattr(error, "category", type(error).__name__)
-                    LOG.warning("core.030", request=correlation_id, error=category)
-                    raise BackendFailure("remaining-time status is unavailable") from error
-                LOG.info("core.031", request=correlation_id)
+                    record = self._recover_grant_record_locked(target, revision=revision)
+                except RecoveryPending as error:
+                    if deferred:
+                        raise
+                    raise Busy("a saved-time transfer is awaiting recovery") from error
 
-                # Fail closed before consuming a result obtained under an
-                # identity which may have changed during the helper call.
-                if not self._caller_alive(sender):
-                    LOG.info("core.027", request=correlation_id, outcome="cancelled")
-                    return correlation_id, "cancelled", 0
-                if self._check_grant_account(config, target, record=record) != target:
-                    raise AccessDenied("selected account changed during authorization")
-                if self._approver(config, approver_uid) != approver:
-                    raise AccessDenied("selected approver changed during authorization")
-                if self._load_request_preferences(target.uid) != preferences:
-                    raise AccessDenied("preferences changed during authorization")
+                source = self._read_live_grant(target.uid)
+                prompt_at = self._now()
+                remaining = remaining_seconds(source, int(prompt_at.timestamp()))
+                saved = record.saved.seconds if record is not None and record.saved else 0
+                mode = running_mode(record, source, remaining) if record is not None else "none"
+                if record is not None and self._grant_needs_reconciliation(record, source, remaining, mode):
+                    raise Stale("the approved-time source changed before authorization")
+                midnight = _local_midnight_epoch(prompt_at) if seconds == 0 else None
+                # Completed usage can reduce this upper bound on daily time.
+                # Reject before authentication when even the minimum credit cannot fit.
+                max_daily = preferences["daily_time_limit_minutes"] * 60
+                minimum_credit = self._running_credit(record, mode, max_daily, remaining)
+                if seconds and saved + minimum_credit + seconds > MAX_SAVED_SECONDS:
+                    raise InvalidRequest("approval would exceed the approved-time limit")
 
-                try:
-                    native_deadline = (self._native_deadline(target.uid, preferences)
-                                       if request_kind == "child" else None)
-                    grant_time, grant_duration = self._accounts.get_extension(target.uid)
-                except NativeDeadlineSuspended:
-                    LOG.info("core.027", request=correlation_id, outcome="cancelled")
-                    return correlation_id, "cancelled", 0
-                except Exception as error:
-                    raise BackendFailure("remaining-time status is unavailable") from error
-                issued_at_time = self._now()
-                self._observe_grant(target.uid, grant_time, grant_duration)
-                status = self._time_status_from_usage(
-                    preferences, usage_entries, grant_time, grant_duration,
-                    duration_seconds, issued_at_time, native_deadline=native_deadline,
+                deadline = None
+                if mode == "deadline":
+                    deadline = datetime.fromtimestamp(sum(source), prompt_at.tzinfo).strftime("%H:%M")
+                message = self._approval_message(
+                    kind, caller_uid, target, seconds, allow_soft, deferred=deferred,
+                    replaced_saved_seconds=saved if midnight is not None else 0,
+                    replaced_deadline=deadline,
                 )
-                duration = status.calculated_active_extension_seconds
-                replaced = ((grant_time, grant_duration), status)
-                LOG.info("core.grant-calculation", request=correlation_id,
-                         daily=status.daily_allowance_remaining_seconds,
-                         grant=status.one_time_grant_remaining_seconds,
-                         additional=duration_seconds, calculated=duration)
+                LOG.info("core.026", request=correlation_id, duration_seconds=seconds,
+                         allow_soft=allow_soft, kind=kind)
+                if deferred:
+                    try:
+                        self._resolve_saved_time_session(caller_uid, sender, expected=approval.session)
+                    except AccessDenied:
+                        return correlation_id, "cancelled", 0
+                    outcome = approval.authenticate(target.label, approver.username, message)
+                else:
+                    approval = scope.enter_context(self._authorizer.check(
+                        kind, sender, correlation_id, target.label, approver.username, message,
+                    ))
+                    outcome = approval.outcome
+                if outcome not in {"approved", "denied", "cancelled"}:
+                    raise BackendFailure("authorizer returned an invalid outcome")
 
-            # The identity-scoped query may take up to the backend timeout.
-            # Revalidate again immediately before privileged account writes.
-            if not self._caller_alive(sender):
-                LOG.info("core.027", request=correlation_id, outcome="cancelled")
-                return correlation_id, "cancelled", 0
-            if self._check_grant_account(config, target, record=record) != target:
-                raise AccessDenied("selected account changed during authorization")
-            if self._approver(config, approver_uid) != approver:
-                raise AccessDenied("selected approver changed during authorization")
-            if self._load_request_preferences(target.uid) != preferences:
-                raise AccessDenied("preferences changed during request")
-            issued_at = int(issued_at_time.timestamp())
-            if not 0 < issued_at <= UINT64_MAX or not 0 < duration <= UINT32_MAX:
-                raise BackendFailure("calculated extension is outside the supported range")
-            grant = (issued_at, duration)
-            desired_filter, termination_patterns = self._approval_app_policy(
-                target.uid, preferences, allow_soft_blocked_apps,
-            )
+                def validate_selection():
+                    current_config = self._load_config()
+                    if kind == "kiosk":
+                        self._check_caller(current_config, caller_uid)
+                    if self._check_grant_account(current_config, target, record=record) != target:
+                        raise AccessDenied("selected account changed during authorization")
+                    if self._approver(current_config, approver_uid) != approver:
+                        raise AccessDenied("selected approver changed during authorization")
+                    if self._load_request_preferences(target.uid) != preferences:
+                        raise AccessDenied("preferences changed during authorization")
+                    if record is not None and self._load_saved_time_record(target) != record:
+                        raise Stale("grant record changed during authorization")
+                    if self._read_live_grant(target.uid) != source:
+                        raise Stale("the approved-time source changed during authorization")
+                    if deferred and kind == "child" and mode == "none":
+                        live_seconds = remaining_seconds(source, int(self._now().timestamp()))
+                        if running_mode(record, source, live_seconds) != "none":
+                            raise Stale("the child must confirm locking this desktop")
+                    if midnight is not None:
+                        if _local_midnight_epoch(self._now()) != midnight:
+                            raise Stale("the local midnight approved by the parent changed")
 
-            cleared_record = None
+                def admit():
+                    if not self._caller_alive(sender):
+                        return False
+                    if deferred:
+                        return approval.admit(validate=validate_selection)
+                    validate_selection()
+                    return approval.admit()
 
-            def admit_effect():
-                nonlocal cleared_record
-                if record is not None:
-                    current = self._load_saved_time_record(target)
-                    if current.intent is not None:
-                        raise Busy("a saved-time transfer is awaiting recovery")
-                    if current != record:
-                        raise BackendFailure("saved-time record changed during request")
-                # Preflight and snapshot reads may block. Revalidate the
-                # original selection after those reads, then let the authorizer
-                # observe queued departure events and claim the sole boundary.
-                if not self._caller_alive(sender):
-                    return False
-                if self._check_grant_account(config, target, record=record) != target:
-                    raise AccessDenied("selected account changed during request")
-                if self._approver(config, approver_uid) != approver:
-                    raise AccessDenied("selected approver changed during request")
-                if self._load_request_preferences(target.uid) != preferences:
-                    raise AccessDenied("preferences changed during request")
-                if record is not None and self._grant_is_fenced(record):
-                    self._reject_invalid_grant(record)
-                if not approval.admit():
-                    return False
-                if record is not None and record.fixed is not None and record.fixed.grant == grant:
-                    # If the new grant has the same tuple, a crash could
-                    # otherwise make it inherit the previous fixed marker.
-                    cleared_record = replace(record, fixed=None)
-                    cleared_record = self._write_grant_record(record, cleared_record)
-                return True
+                if outcome != "approved" or not self._caller_alive(sender):
+                    outcome = outcome if outcome != "approved" else "cancelled"
+                    LOG.info("core.027", request=correlation_id, outcome=outcome)
+                    return correlation_id, outcome, 0
+                validate_selection()
+                if deferred:
+                    try:
+                        self._resolve_saved_time_session(caller_uid, sender, expected=approval.session)
+                    except AccessDenied:
+                        return correlation_id, "cancelled", 0
+                    context = SavedTimeContext(caller_uid, sender, kind, target, preferences, approval.session)
+                    admitted = False
 
-            try:
-                applied = self._apply(
-                    target.uid, preferences, desired_filter, grant, correlation_id,
-                    termination_patterns,
-                    admit=admit_effect,
-                    activate_child_extension=(request_kind == "kiosk" and
-                                              preferences["parent_control_enabled"]),
-                )
-            except BrokerError as error:
-                if cleared_record is not None and not isinstance(error, RollbackFailure):
-                    self._restore_immediate_tracking(config, target, record)
-                raise
-            if not applied:
-                LOG.info("core.027", request=correlation_id, outcome="cancelled")
-                return correlation_id, "cancelled", 0
-            LOG.info("core.032", request=correlation_id)
-            self._track_immediate_grant(config, target, correlation_id, grant,
-                                        allow_soft_blocked_apps, replaced, record, cleared_record)
-            return correlation_id, "approved", duration
+                    def before_effect():
+                        nonlocal admitted
+                        if not admitted:
+                            if not admit():
+                                raise _ApprovalCancelled
+                            admitted = True
+
+                    try:
+                        with self._accounts.bind_grant_mutations(target.uid, target.username):
+                            result, locked = self._save_approved_grant(context, record, source, seconds,
+                                                                      allow_soft, validate_selection, before_effect)
+                    except _ApprovalCancelled:
+                        return correlation_id, "cancelled", 0
+                    except GrantAccountChanged:
+                        self._reject_invalid_grant(record)
+                    return correlation_id, "saved_paused" if locked else "saved", result.saved.seconds
+
+                result = self._run_approved_grant(target, preferences, approver, kind, source, record,
+                                                  seconds, midnight, allow_soft, correlation_id, admit,
+                                                  validate_selection, sender)
+                return correlation_id, *result
         finally:
+            self._release_request_lock()
+
+    def _run_approved_grant(self, target, preferences, approver, kind, source, record,
+                            seconds, midnight, allow_soft, correlation_id, admit, validate, sender):
+        activate = kind == "kiosk" and preferences["parent_control_enabled"]
+        credit = None
+        if midnight is None:
+            if self._preferences is None or self._timer_usage is None:
+                raise BackendFailure("remaining-time status is unavailable")
+            LOG.info("core.029", request=correlation_id)
             try:
-                authorization_scope.close()
-            finally:
-                self._release_request_lock()
+                usage = self._timer_usage.query_usage_as(target.uid, approver)
+            except Exception as error:
+                raise BackendFailure("remaining-time status is unavailable") from error
+            LOG.info("core.031", request=correlation_id)
+            if not self._caller_alive(sender):
+                return "cancelled", 0
+            validate()
+            try:
+                native = self._native_deadline(target.uid, preferences) if kind == "child" else None
+            except NativeDeadlineSuspended:
+                return "cancelled", 0
+            except Exception as error:
+                raise BackendFailure("remaining-time status is unavailable") from error
+        desired_filter, patterns = self._approval_app_policy(target.uid, preferences, allow_soft)
+        now = self._now()
+        issued_at = int(now.timestamp())
+        if midnight is None:
+            daily = self._daily_remaining_from_usage(preferences, usage, now, issued_at, native)
+            remaining = remaining_seconds(source, issued_at)
+            if record is None:
+                # Broker embeddings without the persistent store have no saved-time API.
+                duration = calculate_active_extension_seconds(daily, remaining, seconds)
+            else:
+                mode = running_mode(record, source, remaining)
+                trusted_daily = (daily if native is None else
+                                 self._daily_remaining_from_usage(preferences, usage, now, issued_at, None))
+                previous = (record.saved.seconds if record.saved else
+                            self._running_credit(record, mode, trusted_daily, remaining))
+                try:
+                    credit = merged_saved_seconds(previous, seconds)
+                except ValueError as error:
+                    raise InvalidRequest("approval would exceed the approved-time limit") from error
+                duration = max(daily, remaining if mode == "fixed" else 0, daily + previous) + seconds
+            LOG.info("core.grant-calculation", request=correlation_id, daily=daily, grant=remaining,
+                     additional=seconds, calculated=duration)
+        else:
+            duration = midnight - issued_at
+            if duration <= 0:
+                raise Stale("the local midnight approved by the parent has passed")
+            LOG.info("core.grant-rest-of-day", request=correlation_id, calculated=duration)
+        destination = self._activation_tuple(source, issued_at, duration)
+        if record is None:
+            applied = self._apply(target.uid, preferences, desired_filter, destination, correlation_id,
+                                  patterns, admit=admit, activate_child_extension=activate)
+        else:
+            intent = RedeemIntent(source, destination, allow_soft, credit is not None,
+                                  activate_child_extension=activate, fixed_credit_seconds=credit,
+                                  approved_request=True)
+            try:
+                with self._accounts.bind_grant_mutations(target.uid, target.username):
+                    applied = self._start_grant(record, intent, preferences, desired_filter,
+                                                patterns, correlation_id, admit)
+            except GrantAccountChanged:
+                self._reject_invalid_grant(record)
+        return ("approved", duration) if applied else ("cancelled", 0)
+
+    @staticmethod
+    def _activation_tuple(source: GrantTuple, issued_at: int, duration: int) -> GrantTuple:
+        if (issued_at, duration) == source:
+            # The tuple witnesses publication. Preserve the original end time
+            # while distinguishing a replacement in the same clock second.
+            issued_at, duration = issued_at - 1, duration + 1
+        if not 0 < issued_at <= UINT64_MAX or not 0 < duration <= UINT32_MAX or issued_at + duration > UINT64_MAX:
+            raise InvalidRequest("approval would exceed the native grant limit")
+        return issued_at, duration
 
     def _check_grant_account(self, config: Configuration, target: UserAccount, *,
                              record: GrantRecord | None = None) -> UserAccount:
@@ -3157,43 +3334,6 @@ class Broker:
         if current.username != target.username:
             raise AccessDenied("selected account changed during request")
         return current
-
-    def _restore_immediate_tracking(self, config: Configuration, target: UserAccount,
-                                    record: GrantRecord) -> None:
-        try:
-            current = self._grant_store.load(target.uid, target.username)
-            self._check_record_account(current, config=config)
-            cleared = replace(record, revision=record.revision + 1, fixed=None)
-            # A failed directory sync can leave the marker clear published.
-            if current == cleared:
-                self._write_grant_record(current, replace(record, revision=current.revision))
-        except (BrokerError, GrantStoreError) as error:
-            record_exception(error)
-
-    def _track_immediate_grant(
-            self, config: Configuration, target: UserAccount, correlation_id: str, grant: GrantTuple,
-            allow_soft_blocked_apps: bool, replaced: tuple[GrantTuple, TimeStatus] | None,
-            record: GrantRecord | None, cleared_record: GrantRecord | None) -> None:
-        """Persist the verified result without changing the saved balance."""
-        if record is None:
-            return
-        try:
-            current = cleared_record or record
-            self._check_record_account(current, config=config)
-            fixed = None
-            if replaced is not None:
-                live, status = replaced
-                if new_grant_is_fixed(record, live, status.daily_allowance_remaining_seconds,
-                                      status.one_time_grant_remaining_seconds):
-                    fixed = FixedGrant(grant, allow_soft_blocked_apps)
-            self._write_grant_record(current, replace(current, fixed=fixed))
-        except (BrokerError, GrantStoreError) as error:
-            # The account grant has committed and cannot inherit an old marker.
-            record_exception(error)
-            LOG.warning("core.grant-tracking", request=correlation_id, outcome="failed")
-        else:
-            LOG.info("core.grant-tracking", request=correlation_id,
-                     outcome="deadline" if fixed is None else "fixed")
 
     def _load_config(self) -> Configuration:
         try:
@@ -3272,7 +3412,8 @@ class Broker:
     def _redeem_preferences(self, record: GrantRecord) -> dict:
         self._check_record_account(record)
         preferences = self._load_request_preferences(record.uid)
-        if not preferences["parent_control_enabled"]:
+        if (not preferences["parent_control_enabled"] and
+                not (isinstance(record.intent, RedeemIntent) and record.intent.approved_request)):
             raise AccessDenied("parent control is not enabled for this account")
         return preferences
 
@@ -3331,17 +3472,25 @@ class Broker:
                         live = self._read_redeem_live(attempt)
                     except BackendFailure:
                         live = None
+                    source_unresolved = live == intent.source and self._source_grant_write_unresolved(attempt)
                     self._reconcile_redeem_time_state(
                         attempt.record, preferences,
-                        destination=None if live is None else live == intent.destination,
+                        destination=None if live is None or source_unresolved else live == intent.destination,
                         bridge_only=True,
                     )
                     raise
             live = read_live()
+            if intent.restore_source and attempt.external is None:
+                return self._restore_grant_source(attempt, preferences, live), False
             if live == intent.source:
+                if (not attempt.publication_uncertain and
+                        (intent.approved_request or not self._redeem_current(intent))):
+                    self._write_redeem_intent(attempt, replace(intent, restore_source=True))
+                    return self._restore_grant_source(attempt, preferences, live), False
                 # An interrupted attempt may have left the full-day bridge
                 # active. Restore bounded time before app preflight can fail.
-                self._reconcile_redeem_time_state(attempt.record, preferences, destination=False)
+                destination = None if self._source_grant_write_unresolved(attempt) else False
+                self._reconcile_redeem_time_state(attempt.record, preferences, destination=destination)
                 if attempt.original_filter is None:
                     # After a restart the current filter may be the one the
                     # interrupted attempt installed before writing the grant.
@@ -3361,12 +3510,14 @@ class Broker:
                     raise
                 except BrokerError:
                     live = read_live()
+                    if attempt.intent.restore_source and attempt.external is None:
+                        return self._restore_grant_source(attempt, preferences, live), False
                     if live == intent.source:
                         raise
                 else:
                     return self._finish_redeem_intent(attempt.record, committed=True), True
 
-            if live == intent.destination:
+            if live == intent.destination and attempt.external is None:
                 try:
                     self._repair_redeem_destination(attempt, correlation_id)
                 except GrantAccountChanged:
@@ -3375,6 +3526,8 @@ class Broker:
                     raise
                 except Exception:
                     live = read_live()
+                    if attempt.intent.restore_source and attempt.external is None:
+                        return self._restore_grant_source(attempt, preferences, live), False
                     if live in (intent.source, intent.destination):
                         if not self._redeem_current(intent):
                             self._set_redeem_strict_filter(
@@ -3386,8 +3539,16 @@ class Broker:
 
             preferences = self._redeem_preferences(attempt.record)
             self._reconcile_redeem_time_state(attempt.record, preferences, destination=False)
-            self._set_redeem_strict_filter(attempt.record, preferences)
-            return self._finish_redeem_intent(attempt.record, committed=False), False
+            source_retained = not attempt.publication_uncertain
+            if source_retained:
+                self._restore_grant_source_policy(attempt, preferences)
+            else:
+                self._set_redeem_strict_filter(attempt.record, preferences)
+            record = self._finish_redeem_intent(attempt.record, committed=False,
+                                               source_retained=source_retained)
+            if source_retained and record.saved is not None:
+                record = self._reconcile_grant_locked(self._check_record_account(record), record)
+            return record, False
         except GrantAccountChanged:
             self._reject_invalid_grant(attempt.record)
         except (RecoveryPending, RollbackFailure, _GrantAccountInvalidated):
@@ -3395,12 +3556,17 @@ class Broker:
         except Exception as error:
             raise RecoveryPending("saved-time redemption could not be resolved") from error
 
-    def _finish_redeem_intent(self, record: GrantRecord, *, committed: bool) -> GrantRecord:
+    def _finish_redeem_intent(self, record: GrantRecord, *, committed: bool,
+                              source_retained: bool = False) -> GrantRecord:
         intent = record.intent
         assert isinstance(intent, RedeemIntent)
         fixed = None
+        deadline = None
         if committed and intent.record_fixed:
-            fixed = FixedGrant(intent.destination, intent.allow_soft_blocked_apps)
+            fixed = FixedGrant(intent.destination, intent.allow_soft_blocked_apps,
+                               credit_seconds=intent.fixed_credit_seconds)
+        elif committed:
+            deadline = intent.destination
         if not committed:
             try:
                 self._redeem_preferences(record)
@@ -3409,7 +3575,17 @@ class Broker:
             except BrokerError as error:
                 raise RecoveryPending("redemption account could not be revalidated") from error
         try:
-            return self._write_grant_record(record, replace(record, fixed=fixed, saved=None, intent=None))
+            saved = record.saved
+            if source_retained and intent.rollback_cutover is not None:
+                seconds = max(0, saved.seconds - (intent.rollback_cutover - intent.destination[0]))
+                saved = replace(saved, seconds=seconds) if seconds else None
+            result = (replace(record, intent=None, saved=saved, legacy_saved=record.legacy_saved and saved is not None)
+                      if source_retained else
+                      replace(record, fixed=fixed, saved=None, intent=None, deadline=deadline,
+                              deadline_allow_soft_blocked_apps=(intent.allow_soft_blocked_apps
+                                                               if deadline is not None else None),
+                              legacy_saved=False))
+            return self._write_grant_record(record, result)
         except GrantStoreError as error:
             raise RecoveryPending("redemption result durability is uncertain") from error
 
@@ -3421,12 +3597,14 @@ class Broker:
             live = self._read_live_grant(attempt.record.uid)
         except GrantAccountChanged:
             self._reject_invalid_grant(attempt.record)
-        if live not in (attempt.intent.source, attempt.intent.destination):
+        if ((live not in (attempt.intent.source, attempt.intent.destination) and
+             not attempt.intent.matches_rollback(live)) or
+                (live == attempt.intent.destination and not attempt.publication_uncertain)):
             attempt.external = live
         return live
 
     def _require_redeem_live(self, attempt: _RedeemAttempt, *expected: GrantTuple) -> None:
-        if self._read_redeem_live(attempt) not in expected:
+        if self._read_redeem_live(attempt) not in expected or attempt.external is not None:
             raise BackendFailure("the live grant changed during redemption")
         self._check_record_account(attempt.record)
 
@@ -3441,9 +3619,11 @@ class Broker:
             )
         return (False, blocked_targets(preferences, False)), None
 
-    def _write_redeem_intent(self, attempt: _RedeemAttempt, intent: RedeemIntent) -> None:
+    def _write_redeem_intent(self, attempt: _RedeemAttempt, intent: RedeemIntent, *,
+                             revalidate_account: bool = True) -> None:
         record = attempt.record
-        self._check_record_account(record)
+        if revalidate_account:
+            self._check_record_account(record)
         try:
             attempt.record = self._write_grant_record(record, replace(record, intent=intent))
         except GrantStoreError as error:
@@ -3466,21 +3646,50 @@ class Broker:
         intent = attempt.intent
         live = self._read_redeem_live(attempt)
         if live == intent.source:
+            self._check_unpublished_deadline(attempt)
+            if not intent.publication_started:
+                self._write_redeem_intent(attempt, replace(intent, publication_started=True))
+                self._require_redeem_live(attempt, intent.source)
             self._check_record_account(attempt.record)
+            self._check_unpublished_deadline(attempt)
+            previous_uncertainty = attempt.publication_uncertain
+            attempt.publication_uncertain = True
             try:
-                self._write_extension(attempt.record.uid, intent.destination,
-                                      readback=lambda: self._read_redeem_live(attempt))
+                with self._accounts.bind_grant_mutations(
+                    attempt.record.uid, attempt.record.username,
+                    publication_deadline=None if previous_uncertainty else sum(intent.destination),
+                ):
+                    self._write_extension(attempt.record.uid, intent.destination,
+                                          readback=lambda: self._read_redeem_live(attempt))
             except GrantAccountChanged:
                 self._reject_invalid_grant(attempt.record)
             except _GrantAccountInvalidated:
                 raise
-            except Exception:
+            except NativeGrantRefused:
+                if not previous_uncertainty:
+                    attempt.publication_uncertain = False
+                    self._record_definite_nonpublication(attempt)
+                raise
+            except Exception as error:
                 # A dispatched write can land even when Set or read-back fails.
                 # Preserve the destination if observed and finish the other effects.
                 if self._read_redeem_live(attempt) != intent.destination:
+                    if intent.approved_request and attempt.external is None:
+                        raise RecoveryPending("native grant publication could not be verified") from error
                     raise
-        elif live != intent.destination:
+        elif live != intent.destination or attempt.external is not None:
             raise BackendFailure("the live grant changed during redemption")
+
+    def _check_unpublished_deadline(self, attempt):
+        if not attempt.publication_uncertain and not self._redeem_current(attempt.intent):
+            self._record_definite_nonpublication(attempt)
+            raise BackendFailure("the destination expired before the timer could start", expected=True)
+
+    def _record_definite_nonpublication(self, attempt):
+        # This only journals the outcome against the bound record revision.
+        # The store fence still applies, and restoration rechecks the account.
+        restored = replace(attempt.intent, publication_started=False, restore_source=True)
+        self._write_redeem_intent(attempt, restored, revalidate_account=False)
 
     def _reconcile_redeem_time_state(self, record: GrantRecord, preferences: dict, *,
                                     destination: bool | None, bridge_only: bool = False) -> None:
@@ -3495,6 +3704,10 @@ class Broker:
         # daily enforcement when the bridge started with disabled limits.
         limit_type = state.limit_type or DAILY_LIMIT_FLAG
         configured_daily = preferences["daily_time_limit_minutes"] * 60
+        restoring_source = (destination is False and isinstance(transfer, RedeemIntent) and
+                            (transfer.approved_request or transfer.restore_source))
+        if restoring_source:
+            limit_type = state.limit_type
 
         # Recovery leaves ActiveExtension alone. Close the temporary schedule
         # first and retain any daily enforcement while repairing the cap.
@@ -3526,7 +3739,8 @@ class Broker:
             return
         if destination is None and state.limit_type and state.daily_limit != configured_daily:
             destination = self._read_live_grant(uid) == transfer.destination
-        daily_limit = configured_daily if destination or not state.limit_type else state.daily_limit
+        daily_limit = (state.daily_limit if restoring_source or
+                       (not destination and state.limit_type) else configured_daily)
         if current_daily != daily_limit:
             self._check_record_account(record)
             self._accounts.set_daily_limit(uid, daily_limit)
@@ -3536,6 +3750,64 @@ class Broker:
     def _set_redeem_strict_filter(self, record: GrantRecord, preferences: dict) -> None:
         self._check_record_account(record)
         self._set_verified_filter(record.uid, (False, blocked_targets(preferences, False)))
+
+    def _restore_grant_source_policy(self, attempt, preferences):
+        previous_filter = attempt.original_filter or attempt.intent.original_filter
+        if previous_filter is None or attempt.termination_may_have_changed_processes:
+            self._set_redeem_strict_filter(attempt.record, preferences)
+        else:
+            self._check_record_account(attempt.record)
+            self._set_verified_filter(attempt.record.uid, previous_filter)
+
+    def _restore_grant_source(self, attempt, preferences, live):
+        intent = attempt.intent
+        if intent.publication_started and attempt.record.saved is not None:
+            self._stop_failed_activation(attempt, live)
+        else:
+            self._require_redeem_live(attempt, intent.source, intent.destination)
+            if live == intent.destination:
+                self._write_extension(attempt.record.uid, intent.source,
+                                      readback=lambda: self._read_redeem_live(attempt))
+            self._require_redeem_live(attempt, intent.source)
+        record = attempt.record
+        self._reconcile_redeem_time_state(record, preferences, destination=False)
+        self._restore_grant_source_policy(attempt, preferences)
+        return self._finish_redeem_intent(record, committed=False, source_retained=True)
+
+    def _stop_failed_activation(self, attempt, live):
+        intent = attempt.intent
+        issued_at, duration = intent.destination
+        destination_end = issued_at + duration
+        now = self._now().timestamp()
+        cutover = intent.rollback_cutover
+        if cutover is None or (live == intent.destination and cutover < destination_end and now >= cutover):
+            margin = TRANSFER_MARGIN_SECONDS if live == intent.destination else 0
+            cutover = min(destination_end, max(issued_at, int(now) + margin))
+            self._write_redeem_intent(attempt, replace(intent, rollback_cutover=cutover))
+            intent = attempt.intent
+        live = self._read_redeem_live(attempt)
+        if live == intent.destination and cutover < destination_end:
+            remaining = cutover - self._now().timestamp()
+            if remaining <= 0 or cutover <= issued_at:
+                raise RecoveryPending("activation rollback cutover is no longer current")
+            deadline = self._monotonic() + remaining
+            stopped = (issued_at, cutover - issued_at)
+            self._check_record_account(attempt.record)
+            self._write_extension(attempt.record.uid, stopped, deadline=deadline, wall_deadline=cutover,
+                                  readback=lambda: self._read_redeem_live(attempt))
+            self._wait_for_pause_boundary(cutover, deadline)
+        elif intent.matches_rollback(live):
+            self._wait_for_pause_boundary(sum(live), None)
+        live = self._read_redeem_live(attempt)
+        if ((live != intent.source and not intent.matches_rollback(live)) or
+                remaining_seconds(live, int(self._now().timestamp()))):
+            raise RecoveryPending("activation rollback is awaiting a verified stop")
+
+    @staticmethod
+    def _source_grant_write_unresolved(attempt):
+        intent = attempt.intent
+        return (intent.approved_request and attempt.publication_uncertain and not intent.restore_source and
+                intent.time_state is not None and not intent.time_state.limit_type)
 
     def _repair_redeem_destination(self, attempt: _RedeemAttempt, correlation_id: str) -> None:
         intent = attempt.intent
@@ -3565,7 +3837,12 @@ class Broker:
         if intent.activate_child_extension and self._redeem_current(intent):
             if self._extensions is None:
                 raise BackendFailure("extension management is unavailable")
-            self._extensions.set_enabled(attempt.record.uid, True, recover_global_switch=True)
+            try:
+                self._extensions.set_enabled(attempt.record.uid, True, recover_global_switch=True)
+            except Exception:
+                if intent.approved_request:
+                    self._write_redeem_intent(attempt, replace(intent, restore_source=True))
+                raise
             self._require_redeem_live(attempt, intent.destination)
         preferences = self._redeem_preferences(attempt.record)
         if not self._redeem_current(intent):
@@ -3587,7 +3864,8 @@ class Broker:
             # A time read failure leaves publication uncertain. Remove the
             # bridge and keep full app policy until recovery verifies the tuple.
             live = None
-        destination = None if live is None else live == intent.destination
+        unknown = live is None or (live == intent.source and self._source_grant_write_unresolved(attempt))
+        destination = None if unknown else live == intent.destination
         repair_filter = True
         try:
             self._reconcile_redeem_time_state(record, preferences, destination=destination)
@@ -3597,11 +3875,8 @@ class Broker:
         finally:
             current = self._redeem_current(intent)
             if repair_filter and (not current or not destination):
-                if (live == intent.source and current and
-                        not attempt.termination_may_have_changed_processes and
-                        attempt.original_filter is not None):
-                    self._check_record_account(record)
-                    self._set_verified_filter(record.uid, attempt.original_filter)
+                if live == intent.source and current and not unknown:
+                    self._restore_grant_source_policy(attempt, preferences)
                 else:
                     self._set_redeem_strict_filter(record, preferences)
 
@@ -3655,7 +3930,10 @@ class Broker:
                     old_daily_schedule = time_state.daily_schedule
                 # Rewrite even an existing intent before new effects. An
                 # earlier failure may have published it without syncing it.
-                self._write_redeem_intent(redeem, replace(redeem.intent, time_state=time_state))
+                original_filter = (redeem.original_filter if redeem.record.intent is None
+                                   else redeem.intent.original_filter)
+                self._write_redeem_intent(redeem, replace(redeem.intent, time_state=time_state,
+                                                          original_filter=original_filter))
                 self._require_redeem_live(redeem, redeem.intent.source)
             snapshot_complete = True
             if initialize_time:

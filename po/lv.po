@@ -1882,3 +1882,31 @@ msgstr "Ja apstiprinās, tiks saglabāts: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Jau saglabāts: %(duration)s"
+
+msgid "Got it"
+msgstr "Sapratu"
+
+msgid "You can play until midnight"
+msgstr "Vari spēlēt līdz pusnaktij"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Atpūties, kad vien vēlies. Vari atgriezties un spēlēt pirms pusnakts. Pauze nepagarinās spēlēšanas laiku."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Vari spēlēt līdz %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Atpūties, kad vien vēlies. Vari atgriezties un spēlēt pirms %(time)s. Pauze nepagarinās spēlēšanas laiku."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Tādējādi %(duration)s saglabātā laika tiks aizstātas ar piekļuvi līdz pusnaktij."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Tas aizstāj pašreizējo atļauju, kas beidzas plkst. %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Lietotņu izvēle attiecas uz visu apstiprināto laiku, kas rodas šīs darbības rezultātā."

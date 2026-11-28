@@ -72,7 +72,7 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
         tmp_path, overlay, dpi_scale):
     """Exercise the full form through public IDs after actual display scaling."""
     _process, path = launch_request(
-        launch_ui, tmp_path, overlay=overlay, scenario="approved-combined",
+        launch_ui, tmp_path, overlay=overlay, scenario="approved-saved",
         wait_for_application=False,
     )
     ui = automation
@@ -85,11 +85,10 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
     ui.activate("kiosk-tab-approved")
     wait_for_accessible_state(
         lambda: ui.showing("kiosk-approved-saved")
-        and ui.getValue("kiosk-approved-saved") == 1200,
+        and ui.getValue("kiosk-approved-saved") == 58 * 60 + 15,
         "scaled Approved time page publishes the saved balance",
     )
-    # The kiosk's running balance counts down while the form loads.
-    assert 1020 <= ui.getValue("kiosk-approved-running") <= 1080
+    assert not ui.showing("kiosk-approved-running")
     ui.activate("kiosk-tab-request")
     ui.activate("kiosk-request-menu")
     assert ui.showing("kiosk-request-save-for-later")

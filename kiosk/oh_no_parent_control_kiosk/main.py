@@ -2003,13 +2003,13 @@ class RequestWindow(Adw.ApplicationWindow):
         if self._estimate_in_flight:
             return GLib.SOURCE_CONTINUE
         if self._preview and not self._interactive_preview:
-            if estimate is not None and estimate[1]:
-                self._request_content.set_time_estimate(_time_estimate_label(15 * 60 + estimate[1]))
-            # Sample status for the static preview, so its time-based options are usable.
             requested = estimate[1] if estimate is not None else 0
+            daily = 15 * 60
+            combined = daily + requested if requested else 0
+            if combined:
+                self._request_content.set_time_estimate(_time_estimate_label(combined))
             self._request_content.set_grant_status("ready", GrantView(
-                daily_seconds=15 * 60, requested_seconds=requested,
-                immediate_estimate=requested, deferred_estimate=requested))
+                daily_seconds=daily, requested_seconds=requested, estimate_seconds=combined))
             return GLib.SOURCE_CONTINUE
         selection = self._request_content.grant_status_selection()
         if selection is None:
@@ -2046,9 +2046,10 @@ class RequestWindow(Adw.ApplicationWindow):
         _uid, requested = selection
         if status is not None:
             self._grant_retry_step = None
+            combined = status.immediate_estimate_seconds
             if requested:
                 self._request_content.set_time_estimate(
-                    None if status.immediate_estimate_seconds else m.REQUEST_UNAVAILABLE)
+                    _time_estimate_label(combined) if combined else m.REQUEST_UNAVAILABLE)
             self._request_content.set_grant_status("ready", GrantView(
                 daily_seconds=status.daily_remaining_seconds,
                 running_mode=status.running_mode,
@@ -2056,14 +2057,15 @@ class RequestWindow(Adw.ApplicationWindow):
                 saved_seconds=status.saved_seconds,
                 running_end=status.running_end_epoch_seconds,
                 requested_seconds=requested,
-                immediate_estimate=status.immediate_estimate_seconds,
-                deferred_estimate=status.deferred_estimate_seconds,
+                estimate_seconds=combined,
                 revision=status.revision,
                 evaluated_at=status.evaluated_at_epoch_seconds,
             ))
             if requested:
-                self._log_estimate(status.daily_remaining_seconds, status.running_remaining_seconds,
-                                   requested, status.immediate_estimate_seconds)
+                fixed_credit = status.saved_seconds
+                if status.running_mode == "fixed":
+                    fixed_credit = status.running_beyond_daily_seconds
+                self._log_estimate(status.daily_remaining_seconds, fixed_credit, requested, combined)
             return
         if error is None:
             self._request_content.set_grant_status("unavailable")
@@ -2339,6 +2341,8 @@ class RequestWindow(Adw.ApplicationWindow):
             self._present_request_outcome(outcome)
         except Exception as error:
             self._request_failed(error, revision)
+            self._request_content.set_grant_status("loading")
+            self._queue_time_estimate(settled=True)
         finally:
             if self._request_is_current(revision, 'result'):
                 self._finish_request()
@@ -2415,7 +2419,7 @@ class RequestWindow(Adw.ApplicationWindow):
             if outcome in {"denied", "cancelled"}:
                 LOG.info("kiosk.029", request=reply.correlation_id, outcome=outcome)
                 self._present_request_outcome(outcome)
-            elif outcome in {"saved", "saved_paused", "saved_pause_error"}:
+            elif outcome in {"saved", "saved_paused"}:
                 self._request_content.set_grant_feedback(None)
                 self._request_content.set_grant_status("loading")
                 self._request_content.select_tab("approved")
@@ -2423,9 +2427,6 @@ class RequestWindow(Adw.ApplicationWindow):
                     self._close_overlay()
                     return
                 self._refresh_child_countdown()
-                if outcome == "saved_pause_error":
-                    self._request_content.set_grant_status("recovery")
-                    self._report_grant_failure(reply.pause_error, pausing=True)
             else:
                 self._request_content.set_grant_status("recovery")
                 self._report_grant_failure(ValueError("broker returned malformed result"))

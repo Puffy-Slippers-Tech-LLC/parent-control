@@ -12,7 +12,13 @@ from oh_no_parent_control.data_migration import (
     migrate_preferences,
     migrate_preferences_v3_to_v4,
 )
-from oh_no_parent_control.preferences import FORMAT_VERSION, PreferenceStore, default_preferences, validate_preferences
+from oh_no_parent_control.grant_store import (
+    FixedGrant, GrantRecord, GrantStore, RedeemIntent, RedeemTimeState, SavedBalance,
+)
+from oh_no_parent_control.preferences import (
+    FORMAT_VERSION, MAX_TIME_GRANT_SECONDS, PreferenceStore, default_preferences,
+    validate_preferences,
+)
 
 
 class DataMigrationTests(unittest.TestCase):
@@ -98,6 +104,61 @@ class DataMigrationTests(unittest.TestCase):
             saved_bytes = (directory / "1001.json").read_bytes()
             self.assertEqual(migrate_preferences(directory), 0)
             self.assertEqual((directory / "1001.json").read_bytes(), saved_bytes)
+
+    def test_grant_upgrade_preserves_legacy_overlap_and_pending_native_repair(self):
+        legacy = {
+            "version": 1,
+            "uid": 1001,
+            "username": "child",
+            "revision": 8,
+            "fixed": {
+                "issued_at": 100, "duration": 1800, "allow_soft_blocked_apps": True,
+                "ended_by_pause": False,
+            },
+            "saved": {"seconds": 1200, "allow_soft_blocked_apps": False},
+            "intent": {
+                "kind": "redeem",
+                "source": {"issued_at": 100, "duration": 1800},
+                "destination": {"issued_at": 500, "duration": 3600},
+                "allow_soft_blocked_apps": False,
+                "record_fixed": True,
+                "termination_started": True,
+                "time_state": {"limit_type": 2, "daily_limit": 3600, "daily_schedule": [0, 0]},
+            },
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary)
+            directory = state / "grants"
+            directory.mkdir(mode=0o700)
+            path = directory / "1001.json"
+            path.write_text(json.dumps(legacy), encoding="utf-8")
+            path.chmod(0o600)
+
+            self.assertEqual(migrate_all_state(state), 1)
+            record = GrantStore(directory).load(1001, "child")
+            self.assertEqual(record, GrantRecord(
+                1001, "child", 8,
+                fixed=FixedGrant((100, 1800), True),
+                saved=SavedBalance(1200, False),
+                intent=RedeemIntent(
+                    (100, 1800), (500, 3600), False, True, termination_started=True,
+                    time_state=RedeemTimeState(2, 3600, (0, 0)),
+                    publication_started=True,
+                ),
+                legacy_saved=True,
+            ))
+            after = path.read_bytes()
+            self.assertEqual(json.loads(after)["version"], 2)
+            self.assertEqual(migrate_all_state(state), 0)
+            self.assertEqual(path.read_bytes(), after)
+
+            # The higher v2 native duration limit cannot validate corrupt v1 data.
+            legacy["intent"]["destination"]["duration"] = MAX_TIME_GRANT_SECONDS + 1
+            path.write_text(json.dumps(legacy), encoding="utf-8")
+            before = path.read_bytes()
+            with self.assertRaisesRegex(MigrationError, "migration from schema 1 failed"):
+                migrate_all_state(state)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_invalid_v3_or_future_data_is_preserved_on_upgrade_failure(self):
         with tempfile.TemporaryDirectory() as temporary:

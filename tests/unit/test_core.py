@@ -13,20 +13,21 @@ from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
 from common.oh_no_parent_control_ui import diagnostic_events
+from common.oh_no_parent_control_ui.approval_prompt import format_requested_duration
 from common.oh_no_parent_control_ui.diagnostic_report import read_report
 from oh_no_parent_control import data_migration
 from oh_no_parent_control.app_termination import RunningAppTerminator
 from oh_no_parent_control.core import (
     AccessDenied, AccountMissing, BackendFailure, Broker, Busy, DesktopInUse, GrantAccountChanged,
     InvalidRequest, RollbackFailure,
-    NativeDeadlineSuspended, RecoveryPending, SessionState, Stale, UserAccount,
+    NativeDeadlineSuspended, NativeGrantRefused, RecoveryPending, SessionState, Stale, UserAccount,
     TRANSFER_MARGIN_SECONDS, calculate_active_extension_seconds,
     emit_backend_failure,
-    format_requested_duration, seconds_until_local_midnight,
+    seconds_until_local_midnight,
 )
 from oh_no_parent_control.preferences import (
     PreferencesError, default_preferences, validate_preferences, PreferenceStore, FORMAT_VERSION,
-    MAX_TIME_GRANT_SECONDS,
+    MAX_DAILY_LIMIT_MINUTES,
 )
 from oh_no_parent_control.config import UINT32_MAX, validate
 from oh_no_parent_control.grant_store import (
@@ -1324,7 +1325,8 @@ class CoreTests(unittest.TestCase):
         call = authorizer.calls[0]
         self.assertEqual(call[3:5], ("Zoë <&> $(approver-user)", "admin"))
         self.assertEqual(call[5], "Grant access to $(target-account)\nfor Rest of the day\n\n"
-                                  "✗ Soft-blocked not allowed\n\nStart the approved time now.")
+                                  "✗ Soft-blocked not allowed\n\nStart the approved time now.\n\n"
+                                  "The app choice applies to all of the resulting approved time.")
 
     def test_remaining_time_formula_uses_later_backend_expiry_then_adds_grant(self):
         self.assertEqual(calculate_active_extension_seconds(31 * 60, 10 * 60, 5 * 60),
@@ -2128,7 +2130,7 @@ class CoreTests(unittest.TestCase):
             broker.get_time_status(1001, 1001, 30)
         request_id, outcome, duration = broker.request_own_access(1001, ":1.child", 1003, 30, False)
         self.assertEqual((outcome, duration), ("cancelled", 0))
-        self.assertEqual(accounts.events, [])
+        self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
         self.assertEqual(running_apps.calls, [])
         self.assertTrue(authorizer.pending.closed)
         self.assertFalse(authorizer.pending.admitted)
@@ -2201,7 +2203,7 @@ class CoreTests(unittest.TestCase):
                 Authorizer(callback=disable), accounts, preferences=preferences,
             ).request_own_access(1001, ":1.20", 1003, 900, False)
 
-        self.assertEqual(accounts.events, [])
+        self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
 
     def test_child_request_rejects_unvalidated_approver_before_polkit(self):
         auth, accounts, preferences = Authorizer(), Accounts(), Preferences()
@@ -2276,7 +2278,7 @@ class CoreTests(unittest.TestCase):
                     make_broker(authorizer, accounts, timer_usage=usage).request_access(
                         991, ":1.2", 1001, 1003, 900, False,
                     )
-                self.assertEqual(accounts.events, [])
+                self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
 
     def test_non_admin_approver_is_rejected_without_authorization(self):
         auth, accounts = Authorizer(), Accounts()
@@ -2333,7 +2335,7 @@ class CoreTests(unittest.TestCase):
                 self.assertEqual(len(auth.calls), 1)
                 self.assertEqual(timer_usage.as_calls, [])
                 timer_usage.query_native_deadline.assert_not_called()
-                self.assertEqual(accounts.events, [])
+                self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
                 self.assertEqual(running_apps.calls, [])
 
     def test_kiosk_usage_query_runs_as_authenticated_approver(self):
@@ -2351,7 +2353,7 @@ class CoreTests(unittest.TestCase):
             make_broker(accounts=accounts, timer_usage=timer_usage).request_access(
                 991, ":1.2", 1001, 1003, 900, False,
             )
-        self.assertEqual(accounts.events, [])
+        self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
 
     def test_disconnected_caller_makes_no_writes(self):
         accounts = Accounts()
@@ -2359,7 +2361,7 @@ class CoreTests(unittest.TestCase):
             991, ":1.2", 1001, 1003, 900, False
         )
         self.assertEqual(result[1], "cancelled")
-        self.assertEqual(accounts.events, [])
+        self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
 
     def test_allow_soft_omits_only_soft_targets(self):
         accounts = Accounts()
@@ -2559,9 +2561,9 @@ def test_immediate_requests_require_fresh_approval_and_accumulate_only_approved_
     assert len(auth.calls) == 2
     for outcome in ("denied", "cancelled"):
         auth.outcome = outcome
-        before = list(accounts.events)
+        existing_events = len(accounts.events)
         assert submit_request(broker, surface)[1] == outcome
-        assert accounts.events == before
+        assert all(event[0] == "get_extension" for event in accounts.events[existing_events:])
         assert accounts.extension[1] == 600
     auth.outcome = "approved"
     result = submit_request(broker, surface)
@@ -2986,7 +2988,7 @@ def test_departure_before_admission_has_no_effect_and_requires_fresh_authenticat
     }.get(stage, (accounts, stage))
     original = getattr(operation, method)
     calls = 0
-    cancel_at = 2 if stage == "grant-store" or (stage == "get_extension" and duration) else 1
+    cancel_at = 2 if stage in {"grant-store", "get_extension"} else 1
 
     def leave(*args):
         nonlocal calls
@@ -3025,12 +3027,12 @@ def test_slow_preflight_and_snapshots_revalidate_before_admission(
     broker = make_broker(auth, accounts, preferences, running_apps=apps, grant_store=store)
     operation, method = {
         "preflight": (apps, "preflight"),
-        "snapshots": (accounts, "get_extension"),
+        "snapshots": (accounts, "get_filter"),
         "grant-store": (store, "load"),
     }[stage]
     original = getattr(operation, method)
     calls = 0
-    change_at = 2 if stage == "grant-store" or (stage == "snapshots" and duration) else 1
+    change_at = 2 if stage == "grant-store" else 1
 
     def change_selection(*args):
         nonlocal calls
@@ -3113,11 +3115,18 @@ def tracked(tmp_path):
     preferences.values[1001]["parent_control_enabled"] = True
     preferences.values[1001]["daily_time_limit_minutes"] = 30  # D = 1800 s without usage
     store = GrantStore(tmp_path / "grants")
-    broker = make_broker(accounts=accounts, preferences=preferences, grant_store=store)
+    usage = mock.Mock(spec=TimerUsage)
+    usage.query_usage.return_value = usage.query_usage_as.return_value = ()
+    usage.query_native_deadline.return_value = (1 << 64) - 1
+    broker = make_broker(accounts=accounts, preferences=preferences, grant_store=store, timer_usage=usage)
     return accounts, store, broker
 
 
 def seed_record(store, **fields):
+    fixed = fields.get("fixed")
+    if fixed is not None and "legacy_saved" not in fields and fixed.credit_seconds is None:
+        credit = 0 if fixed.ended_by_pause else min(fixed.grant[1], MAX_SAVED_SECONDS)
+        fields["fixed"] = replace(fixed, credit_seconds=credit)
     return store.write(replace(store.load(1001, "child"), **fields))
 
 
@@ -3181,38 +3190,53 @@ def pause_transaction(saved_time_session, tmp_path, monkeypatch):
     return state
 
 
-def test_deferred_approval_saves_twenty_minutes_before_pausing_eighteen(pause_transaction):
+@pytest.mark.parametrize("caller", (991, 1001))
+def test_deferred_approval_saves_twenty_minutes_and_eighteen_remaining_at_once(pause_transaction, caller):
     state = pause_transaction
     source = (state.source[0], state.destination[1] + 18 * 60)
     state.accounts.extension = source
-    state.usage.query_usage.return_value = ((state.epoch - 120, state.epoch),)
+    state.preferences.values[1001]["daily_time_limit_minutes"] = 0
+    if caller == 1001:
+        state.overlay_lock()
     before = seed_record(state.store, fixed=FixedGrant(source, True))
     write_record = state.store.write
 
     def write(record):
         if record.intent is not None:
-            assert state.record().saved == SavedBalance(20 * 60, False)
+            assert state.record().saved is None
+            assert record.intent.saved == SavedBalance(38 * 60, False)
             assert state.accounts.extension == source
+        elif record.saved is not None:
+            assert sum(state.accounts.extension) <= state.clock().timestamp()
         return write_record(record)
 
     with mock.patch.object(state.store, "write", side_effect=write):
-        result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 20 * 60, False,
+        result = state.broker.request_deferred_access(caller, ":1.42", 1001, 1003, 20 * 60, False,
                                                       before.revision)
 
-    assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved_paused", "", 38 * 60)
-    assert state.record() == replace(before, revision=before.revision + 3, saved=SavedBalance(38 * 60, False),
-                                     fixed=FixedGrant(state.destination, True, ended_by_pause=True))
+    expected = "saved_paused" if caller == 1001 else "saved"
+    assert (result.result_code, result.pause_error, result.saved_seconds) == (expected, "", 38 * 60)
+    request, = state.broker._authorizer.calls
+    assert "This pauses any running fixed-duration grant." in request[-1]
+    assert "The app choice applies when the saved time is used." in request[-1]
+    assert "The app choice applies to all of the resulting approved time." in request[-1]
+    assert state.record() == replace(
+        before, revision=before.revision + 2, saved=SavedBalance(38 * 60, False),
+        fixed=FixedGrant(state.destination, False, ended_by_pause=True, credit_seconds=0),
+    )
     assert state.accounts.extension == state.destination
     assert state.accounts.filter == (False, ("org.example.Game",))
     assert [event[0] for event in state.accounts.events if event[0].startswith("set_")] == ["set_extension"]
     assert state.running_apps.calls == []
+    assert state.sessions.lock.call_count == (caller == 1001)
 
 
-def test_deferred_approval_leaves_daily_allowance_and_running_deadline_unchanged(
+def test_deferred_approval_checks_accumulated_limit_and_preserves_daily_allowance(
         pause_transaction, saved_time_events):
     state = pause_transaction
+    state.accounts.extension = (0, 0)
     before = seed_record(state.store, saved=SavedBalance(MAX_SAVED_SECONDS - 300, True))
-    with pytest.raises(InvalidRequest, match="saved-time limit"):
+    with pytest.raises(InvalidRequest, match="approved-time limit"):
         state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 301, False, before.revision)
     assert state.broker._authorizer.calls == []
     assert state.record() == before
@@ -3222,8 +3246,8 @@ def test_deferred_approval_leaves_daily_allowance_and_running_deadline_unchanged
                                                   before.revision)
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", MAX_SAVED_SECONDS)
     assert state.record().saved == SavedBalance(MAX_SAVED_SECONDS, False)
-    assert state.accounts.events == []
-    assert state.accounts.extension == state.source
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+    assert state.accounts.extension == (0, 0)
     state.sessions.lock.assert_not_called()
     state.usage.query_usage.assert_not_called()
     logged = saved_time_events(
@@ -3233,81 +3257,108 @@ def test_deferred_approval_leaves_daily_allowance_and_running_deadline_unchanged
     assert logged.isdisjoint({"core.032", "core.grant-rest-of-day", "grant.observed-timed"})
     status = state.broker.get_time_status(991, 1001, 0)
     assert status.daily_allowance_remaining_seconds == 120
-    assert status.one_time_grant_remaining_seconds == 600
+    assert status.one_time_grant_remaining_seconds == 0
 
 
 def test_deferred_approval_reports_unconfirmed_store_write(pause_transaction, saved_time_events):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     with mock.patch.object(data_migration, "_fsync_directory", side_effect=OSError(PRIVATE_DIAGNOSTIC_INPUT)):
-        with pytest.raises(BackendFailure, match="approved time could not be durably saved"):
+        with pytest.raises(RecoveryPending, match="intent durability is uncertain"):
             state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, True, before.revision)
 
-    assert state.record() == replace(before, revision=before.revision + 1, saved=SavedBalance(1200, True))
+    pending = state.record()
+    assert pending == replace(before, revision=before.revision + 1, intent=pending.intent)
+    assert pending.intent.saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - 120 + 300, True)
     assert state.accounts.extension == state.source and state.writes == []
-    saved_time_events(("grant.deferred-approval", {"surface": "kiosk", "outcome": "unconfirmed",
+    scheduled = []
+    with pytest.raises(RecoveryPending):
+        state.broker.get_grant_status(991, 1001, schedule_recovery=scheduled.append)
+    assert scheduled == [1001]
+    saved_time_events(("grant.deferred-approval", {"surface": "kiosk", "outcome": "failed",
                                                    "saved_seconds": 0}))
+    state.broker.recover_grant(scheduled.pop())
+    assert state.record() == replace(before, revision=before.revision + 2)
+    assert state.accounts.extension == state.source
 
 
-@pytest.mark.parametrize(("fault", "pause_error"), [
-    ("daily covers remaining", ""),
-    ("desktop in use", DesktopInUse.dbus_name),
-    ("balance limit", BackendFailure.dbus_name),
-    ("unconfirmed intent", RecoveryPending.dbus_name),
+@pytest.mark.parametrize(("condition", "error"), [
+    ("daily covers remaining", None), ("deadline", None), ("expires at cutover", None),
+    ("desktop in use", DesktopInUse),
+    ("balance limit", InvalidRequest),
+    ("native write", BackendFailure),
 ])
-def test_deferred_approval_reports_pause_outcome_without_losing_saved_time(
-        pause_transaction, fault, pause_error, saved_time_events):
+def test_deferred_approval_saves_only_after_the_running_grant_ends(
+        pause_transaction, condition, error, saved_time_events, monkeypatch):
     state = pause_transaction
-    existing = MAX_SAVED_SECONDS - 300 if fault == "balance limit" else 100
-    before = seed_record(state.store, saved=SavedBalance(existing, False), fixed=FixedGrant(state.source, False))
-    if fault == "daily covers remaining":
+    if condition == "balance limit":
+        state.source = state.accounts.extension = (state.epoch, MAX_SAVED_SECONDS)
+    elif condition == "expires at cutover":
+        state.source = state.accounts.extension = (state.epoch - 60, 62)
+    before = (seed_record(state.store, deadline=state.source) if condition == "deadline"
+              else seed_record(state.store, fixed=FixedGrant(state.source, False)))
+    if condition == "daily covers remaining":
         state.preferences.values[1001]["daily_time_limit_minutes"] = 15
-    if fault == "desktop in use":
+    if condition == "desktop in use":
         state.sessions.for_user.return_value = (state.child,)
         state.sessions.for_user.side_effect = None
-    write_record = state.store.write
+    if condition == "native write":
+        monkeypatch.setattr(state.accounts, "set_extension",
+                            mock.Mock(side_effect=OSError("shortening failed")))
 
-    def write(record):
-        committed = write_record(record)
-        if fault == "unconfirmed intent" and record.intent is not None:
-            raise GrantStoreError("directory sync failed after replacement")
-        return committed
-
-    with mock.patch.object(state.store, "write", side_effect=write):
+    if error is not None:
+        with pytest.raises(error):
+            state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, True, before.revision)
+        expected_revision = before.revision + (2 if condition == "native write" else 0)
+        assert state.record() == replace(before, revision=expected_revision)
+        assert state.accounts.extension == state.source
+        assert state.writes == []
+    else:
         result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, True,
                                                       before.revision)
-    assert result.result_code == ("saved_pause_error" if pause_error else "saved")
-    assert (result.pause_error, result.saved_seconds) == (pause_error, existing + 300)
-    assert state.record().saved == SavedBalance(existing + 300, True)
-    assert (state.record().intent is not None) == (fault == "unconfirmed intent")
-    assert state.accounts.extension == state.source
-    assert state.writes == state.running_apps.calls == []
-    pause_outcome = {
-        "daily covers remaining": "not-pausable", "desktop in use": "failed",
-        "balance limit": "failed", "unconfirmed intent": "pending",
-    }[fault]
+        assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", 300)
+        assert state.record().saved == SavedBalance(300, True)
+        assert state.record().intent is None
+        if condition == "expires at cutover":
+            assert state.accounts.extension == state.source
+            assert state.writes == []
+            assert sum(state.accounts.extension) <= state.clock().timestamp()
+        else:
+            assert state.accounts.extension == state.destination
+    assert state.running_apps.calls == []
+    recovery = [("grant.recovery", {"stage": "pause", "outcome": "source-retained"})] \
+        if condition == "native write" else []
     saved_time_events(
-        ("grant.pause", {"surface": "kiosk", "outcome": pause_outcome, "transferred_seconds": 0}),
-        ("grant.deferred-approval", {"surface": "kiosk", "outcome": result.result_code,
-                                     "saved_seconds": existing + 300}),
+        *recovery,
+        ("grant.deferred-approval", {"surface": "kiosk", "outcome": "failed" if error else "saved",
+                                     "saved_seconds": 0 if error else 300}),
     )
 
 
 @pytest.mark.parametrize(("change", "error"), [
     ("rest of day", InvalidRequest), ("cross-account rest of day", AccessDenied),
     ("stale at entry", Stale), ("stale after prompt", Stale),
+    ("native replacement", Stale), ("native revival after prompt", Stale),
     ("approver replaced", AccessDenied), ("preferences changed", AccessDenied),
     ("child promoted", AccessDenied),
 ])
 def test_deferred_approval_revalidates_before_effect_admission(pause_transaction, change, error):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    if change == "native revival after prompt":
+        state.source = state.accounts.extension = (state.epoch - 60, 50)
+        state.overlay_lock()
+    fixed = None if change == "native revival after prompt" else FixedGrant(state.source, True)
+    before = seed_record(state.store, fixed=fixed)
     authorizer = state.broker._authorizer
     original_child = state.accounts.users[1001]
 
     def during_prompt():
         if change == "stale after prompt":
             state.store.write(before)
+        elif change == "native replacement":
+            state.accounts.extension = (state.epoch, 700)
+        elif change == "native revival after prompt":
+            state.broker._now = lambda: state.clock() - timedelta(seconds=20)
         elif change == "approver replaced":
             admin = state.accounts.users[1003]
             state.accounts.users[1003] = replace(admin, username="replacement")
@@ -3318,7 +3369,7 @@ def test_deferred_approval_revalidates_before_effect_admission(pause_transaction
 
     authorizer.callback = during_prompt
     revision = before.revision - 1 if change == "stale at entry" else before.revision
-    caller = 1002 if change == "cross-account rest of day" else 991
+    caller = {"cross-account rest of day": 1002, "native revival after prompt": 1001}.get(change, 991)
     seconds = 0 if change in {"rest of day", "cross-account rest of day"} else 300
     with pytest.raises(error):
         state.broker.request_deferred_access(caller, ":1.42", 1001, 1003, seconds, True, revision)
@@ -3327,28 +3378,92 @@ def test_deferred_approval_revalidates_before_effect_admission(pause_transaction
     else:
         assert len(authorizer.calls) == 1 and authorizer.pending.closed and not authorizer.pending.admitted
     if change == "child promoted":
+        assert state.record() == GrantRecord(1001, "child", before.revision + 1)
         state.accounts.users[1001] = original_child
         state.broker.recover_grant(1001)
-        assert state.record() == GrantRecord(1001, "child", before.revision + 1)
+        after = state.record()
+        assert after.deadline == state.accounts.extension == state.source
+        assert (after.fixed, after.saved, after.intent) == (None, None, None)
     else:
         assert state.record() == replace(before, revision=before.revision + (change == "stale after prompt"))
-    assert state.accounts.events == []
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
     state.sessions.lock.assert_not_called()
 
 
-@pytest.mark.parametrize(("caller", "daily", "saved"), [
-    (991, 0, None),
-    (1001, 100, SavedBalance(300, False)),
+def test_deferred_approval_refuses_a_new_deadline_between_recovery_and_prompt(
+        pause_transaction, monkeypatch):
+    state = pause_transaction
+    state.accounts.extension = (0, 0)
+    state.sessions.resolve.return_value = state.child
+    before = seed_record(state.store, saved=SAVED)
+    reconcile = state.broker._reconcile_grant_locked
+
+    def write_native_after_reconciliation(target, record):
+        settled = reconcile(target, record)
+        state.accounts.extension = state.source
+        return settled
+
+    monkeypatch.setattr(state.broker, "_reconcile_grant_locked", write_native_after_reconciliation)
+    with pytest.raises((Stale, RecoveryPending)):
+        state.broker.request_deferred_access(1001, ":1.42", 1001, 1003, 300, False, before.revision)
+
+    assert state.record() == before
+    assert state.accounts.extension == state.source
+    assert state.broker._authorizer.calls == []
+    state.sessions.lock.assert_not_called()
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+@pytest.mark.parametrize("phase", ("before prompt", "before lock"))
+def test_deferred_approval_cancels_before_effect_admission_when_requester_leaves(
+        pause_transaction, monkeypatch, phase):
+    state = pause_transaction
+    state.overlay_lock()
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+    authorizer = state.broker._authorizer
+    if phase == "before prompt":
+        reconcile = state.broker._reconcile_grant_locked
+
+        def replace_session(target, record):
+            settled = reconcile(target, record)
+            state.sessions.resolve.return_value = local_session("replacement", 1001)
+            return settled
+
+        monkeypatch.setattr(state.broker, "_reconcile_grant_locked", replace_session)
+    else:
+        enumerate_sessions = state.sessions.for_user.side_effect
+
+        def cancel_before_lock(uid, **kwargs):
+            authorizer.pending.cancel()
+            return enumerate_sessions(uid, **kwargs)
+
+        state.sessions.for_user.side_effect = cancel_before_lock
+
+    result = state.broker.request_deferred_access(1001, ":1.42", 1001, 1003, 300, False,
+                                                  before.revision)
+
+    assert result.result_code == "cancelled" and result.saved_seconds is None
+    assert len(authorizer.calls) == (phase == "before lock")
+    if authorizer.pending is not None:
+        assert authorizer.pending.closed and not authorizer.pending.admitted
+    assert state.record() == before and state.accounts.extension == state.source
+    state.sessions.lock.assert_not_called()
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+@pytest.mark.parametrize(("caller", "daily"), [
+    (991, 0),
+    (1001, 100),
 ])
 def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry(
-        pause_transaction, caller, daily, saved):
+        pause_transaction, caller, daily):
     state = pause_transaction
     if caller == 1001:
         state.overlay_lock()
     else:
         state.usage.query_usage.return_value = ((state.epoch - 120, state.epoch),)
     state.usage.query_native_deadline.return_value = 0
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=saved)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     # File persistence consumes part of the same write/read-back budget.
     write_record = state.store.write
 
@@ -3362,21 +3477,22 @@ def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry
 
     transfer_at = state.epoch + TRANSFER_MARGIN_SECONDS
     running = remaining_seconds(state.source, transfer_at)
-    expected_saved = (saved.seconds if saved else 0) + running - daily
+    expected_saved = running - daily
     assert (state.accounts.extension, sum(state.accounts.extension)) == (state.destination, transfer_at)
     assert state.record() == replace(before, revision=before.revision + 2, intent=None,
-                                     fixed=FixedGrant(state.destination, True, ended_by_pause=True),
-                                     saved=SavedBalance(expected_saved, saved is None))
-    assert daily + expected_saved == max(daily, running) + (saved.seconds if saved else 0)
+                                     fixed=FixedGrant(state.destination, True, ended_by_pause=True,
+                                                      credit_seconds=0),
+                                     saved=SavedBalance(expected_saved, True))
+    assert daily + expected_saved == max(daily, running)
     assert state.writes == [(1, 100 + TRANSFER_MARGIN_SECONDS)]
-    assert state.reads[-1] == state.writes[0]
+    assert state.writes[0] in state.reads
     assert state.sessions.lock.call_count == (caller == 1001)
     state.usage.query_native_deadline.assert_not_called()
     assert state.accounts.filter == (False, ("org.example.Game",))
     assert state.running_apps.calls == []
 
-    # Child re-enters within the short tail of the still-live OS tuple.
-    assert state.elapsed() < TRANSFER_MARGIN_SECONDS
+    # The saved balance is published after the cutover, then the child returns.
+    assert state.elapsed() == TRANSFER_MARGIN_SECONDS
     state.sessions.resolve.return_value = state.child
     after = state.record()
     assert state.broker.prepare_own_session(1001)
@@ -3384,6 +3500,29 @@ def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry
     assert [name for name, *_ in state.running_apps.calls] == ["preflight", "terminate"]
     assert state.record() == after
     assert state.accounts.extension == state.destination
+
+
+@pytest.mark.parametrize("action", ("pause", "deferred approval"))
+def test_pause_cutover_uses_new_daily_allowance_after_midnight(pause_transaction, action):
+    state = pause_transaction
+    state.sleep(seconds_until_local_midnight(state.clock()) - 2)
+    capture = int(state.clock().timestamp())
+    state.source = state.accounts.extension = (capture - 60, 150)
+    state.destination = (state.source[0], 60 + TRANSFER_MARGIN_SECONDS)
+    state.usage.query_usage.return_value = ((capture - 120, capture),)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+
+    if action == "pause":
+        with pytest.raises(Stale):
+            state.pause(before.revision)
+        assert state.record() == before and state.accounts.extension == state.source
+        assert state.writes == []
+    else:
+        result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, False,
+                                                      before.revision)
+        assert result.result_code == "saved" and result.saved_seconds == 300
+        assert state.record().saved == SavedBalance(300, False)
+        assert state.accounts.extension == state.destination
 
 
 def test_pause_contention_reports_saved_time_operation_categories(pause_transaction, caplog, saved_time_events):
@@ -3422,8 +3561,11 @@ def test_pause_refusal_preserves_time_and_apps(pause_transaction, refusal, error
         source = (state.epoch - 70, 60)
     elif refusal == "zero beyond daily":
         source = (state.epoch - 60, 160 + TRANSFER_MARGIN_SECONDS)
+    elif refusal == "deadline tuple":
+        source = (state.epoch, 50)
     state.accounts.extension = source
-    before = seed_record(state.store, fixed=FixedGrant(source, True), saved=SAVED)
+    before = (seed_record(state.store, deadline=source) if refusal == "deadline tuple"
+              else seed_record(state.store, fixed=FixedGrant(source, True)))
     state.overlay_lock(completed=refusal != "missing completed usage")
     initial_lock = state.sessions.lock.side_effect
     if refusal == "failed lock":
@@ -3434,9 +3576,6 @@ def test_pause_refusal_preserves_time_and_apps(pause_transaction, refusal, error
             state.accounts.extension = (state.epoch, 50)
 
         state.sessions.lock.side_effect = replace_during_lock
-    elif refusal == "deadline tuple":
-        state.accounts.extension = (state.epoch, 50)
-
     revision = before.revision - 1 if refusal == "stale revision" else before.revision
     with pytest.raises(error):
         state.pause(revision, caller=1001)
@@ -3444,7 +3583,8 @@ def test_pause_refusal_preserves_time_and_apps(pause_transaction, refusal, error
     assert state.sessions.lock.call_count == locks
     expected = (state.epoch, 50) if refusal in {"deadline tuple", "replacement during capture"} else source
     assert state.accounts.extension == expected
-    assert state.record() == before
+    expected_record = replace(before, revision=before.revision + 1, fixed=None) if refusal == "expired" else before
+    assert state.record() == expected_record
     assert state.writes == state.running_apps.calls == []
     assert state.accounts.filter == (False, ("org.example.Game",))
 
@@ -3454,7 +3594,7 @@ def test_pause_refusal_preserves_time_and_apps(pause_transaction, refusal, error
 ))
 def test_pause_resolves_uncertain_write_from_live_tuple_at_boundary(pause_transaction, outcome, saved_time_events):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     replacement = (state.epoch, 50)
     read, write = state.accounts.get_extension, state.accounts.set_extension
     attempted = False
@@ -3502,7 +3642,7 @@ def test_pause_resolves_uncertain_write_from_live_tuple_at_boundary(pause_transa
     assert result.revision == before.revision + 2
     assert result.intent is None
     if outcome in {"source", "external"}:
-        assert (result.fixed, result.saved) == (before.fixed, SAVED)
+        assert (result.fixed, result.saved) == (before.fixed, None)
         if outcome == "external":
             assert state.accounts.extension == replacement
             assert running_mode(result, replacement, 45) == "deadline"
@@ -3510,8 +3650,8 @@ def test_pause_resolves_uncertain_write_from_live_tuple_at_boundary(pause_transa
             assert state.accounts.extension == state.source
     else:
         assert state.accounts.extension == state.destination
-        assert result.fixed == FixedGrant(state.destination, True, ended_by_pause=True)
-        assert result.saved == SavedBalance(900 + 600 - TRANSFER_MARGIN_SECONDS - 120, False)
+        assert result.fixed == FixedGrant(state.destination, True, ended_by_pause=True, credit_seconds=0)
+        assert result.saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - 120, True)
     recovery_outcome = {"source": "source-retained", "external": "superseded"}.get(outcome, "committed")
     overrun = []
     if stalled:
@@ -3521,14 +3661,14 @@ def test_pause_resolves_uncertain_write_from_live_tuple_at_boundary(pause_transa
         *overrun,
         ("grant.recovery", {"stage": "pause", "outcome": recovery_outcome}),
         ("grant.pause", {"surface": "kiosk", "outcome": "failed" if outcome in {"source", "external"}
-                         else "committed", "transferred_seconds": result.saved.seconds - SAVED.seconds}),
+                         else "committed", "transferred_seconds": result.saved.seconds if result.saved else 0}),
     )
     assert logged.isdisjoint({"core.020", "core.023"})
 
 
 def test_pause_preserves_replacement_observed_after_intent_is_written(pause_transaction):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     replacement = (state.epoch, 50)
     write_record = state.store.write
 
@@ -3586,7 +3726,7 @@ def test_early_unlock_during_capture_keeps_the_original_pause_boundary(
 def test_pause_refuses_stale_usage_if_the_child_unlocks_during_recheck(pause_transaction):
     state = pause_transaction
     state.overlay_lock()
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     recheck = state.broker._recheck_saved_time_context
 
     def unlock_and_delay(context, record):
@@ -3606,7 +3746,7 @@ def test_pause_refuses_stale_usage_if_the_child_unlocks_during_recheck(pause_tra
 
 def test_pause_does_not_shorten_an_expired_grant_after_wall_clock_jump(pause_transaction):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     write_record = state.store.write
 
     def jump_after_persisting(record):
@@ -3627,7 +3767,7 @@ def test_pause_does_not_shorten_an_expired_grant_after_wall_clock_jump(pause_tra
 def test_early_unlock_waits_for_overlapping_pause_recovery_before_restoring_apps(pause_transaction):
     state = pause_transaction
     state.overlay_lock()
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     write = state.accounts.set_extension
     wait = state.broker._wait_for_active_pause
     waiting = threading.Event()
@@ -3667,7 +3807,7 @@ def test_early_unlock_waits_for_overlapping_pause_recovery_before_restoring_apps
 @pytest.mark.parametrize("boundary", ("before intent", "intent", "live write", "commit"))
 def test_pause_restart_never_repeats_or_loses_a_durable_transfer(pause_transaction, boundary):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     write_record, write_live = state.store.write, state.accounts.set_extension
 
     def interrupt_record(record):
@@ -3698,7 +3838,7 @@ def test_pause_restart_never_repeats_or_loses_a_durable_transfer(pause_transacti
         if boundary == "live write":
             assert state.elapsed() < TRANSFER_MARGIN_SECONDS
             assert recovered.intent is not None and recovered.intent.destination == state.destination
-            # Session entry resolves the journal and restores strict policy even before B.
+            # Early session entry waits for the cutover and restores strict policy.
             assert state.broker.prepare_own_session(1001)
             assert state.accounts.filter == (False, ("/usr/bin/game", "org.example.Game"))
             assert state.record().revision == recovered.revision + 1
@@ -3711,18 +3851,18 @@ def test_pause_restart_never_repeats_or_loses_a_durable_transfer(pause_transacti
     if boundary == "intent":
         assert state.elapsed() == pytest.approx(TRANSFER_MARGIN_SECONDS)
         assert state.accounts.extension == state.source
-        assert (after.fixed, after.saved, state.writes) == (before.fixed, SAVED, [])
+        assert (after.fixed, after.saved, state.writes) == (before.fixed, None, [])
     else:
         assert state.accounts.extension == state.destination
-        assert after.fixed == FixedGrant(state.destination, True, ended_by_pause=True)
-        assert after.saved == SavedBalance(900 + 600 - TRANSFER_MARGIN_SECONDS - 120, False)
+        assert after.fixed == FixedGrant(state.destination, True, ended_by_pause=True, credit_seconds=0)
+        assert after.saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - 120, True)
         assert len(state.writes) == 1
 
 
 @pytest.mark.parametrize("failing_write", (1, 2))
 def test_pause_directory_sync_failure_does_not_claim_success(pause_transaction, failing_write):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     fsync_directory = data_migration._fsync_directory
     calls = 0
 
@@ -3741,15 +3881,15 @@ def test_pause_directory_sync_failure_does_not_claim_success(pause_transaction, 
     visible = state.record()
     if failing_write == 1:
         assert state.accounts.extension == state.source and state.writes == []
-        assert visible.saved == SAVED and visible.fixed == before.fixed
+        assert visible.saved is None and visible.fixed == before.fixed
         if visible.intent is not None:
             with pytest.raises(Stale):
                 state.pause(visible.revision)
-        assert state.record().intent is None and state.record().saved == SAVED
+        assert state.record().intent is None and state.record().saved is None
     else:
         assert state.accounts.extension == state.destination and len(state.writes) == 1
         assert visible.intent is None and visible.fixed.ended_by_pause
-        assert visible.saved == SavedBalance(900 + 600 - TRANSFER_MARGIN_SECONDS - 120, False)
+        assert visible.saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - 120, True)
         with pytest.raises(Stale):
             state.pause(before.revision)
         assert state.record() == visible
@@ -3757,7 +3897,7 @@ def test_pause_directory_sync_failure_does_not_claim_success(pause_transaction, 
 
 def test_pause_read_outage_after_boundary_leaves_intent_for_next_mutation(pause_transaction):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     read = state.accounts.get_extension
 
     def unavailable_after_write(uid, *, deadline=None):
@@ -3772,7 +3912,7 @@ def test_pause_read_outage_after_boundary_leaves_intent_for_next_mutation(pause_
     assert state.elapsed() == pytest.approx(TRANSFER_MARGIN_SECONDS)
     pending = state.record()
     assert pending.intent.destination == state.destination
-    assert pending.saved == SAVED
+    assert pending.saved is None
     with pytest.raises(Stale):
         state.pause(pending.revision)
     result = state.record()
@@ -3780,108 +3920,164 @@ def test_pause_read_outage_after_boundary_leaves_intent_for_next_mutation(pause_
     assert result.fixed.ended_by_pause and len(state.writes) == 1
 
 
+def test_legacy_overlap_waits_for_lock_then_merges_fixed_credit_with_stricter_apps(pause_transaction):
+    state = pause_transaction
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True), saved=SAVED,
+                         legacy_saved=True)
+    state.sessions.for_user.side_effect = None
+    state.sessions.for_user.return_value = (state.child,)
+    scheduled = []
+    with pytest.raises(RecoveryPending):
+        state.broker.get_grant_status(991, 1001, schedule_recovery=scheduled.append)
+    assert scheduled == [1001]
+
+    state.broker.recover_grant(scheduled.pop())
+    assert state.record() == before and state.accounts.extension == state.source
+    state.sessions.lock.assert_not_called()
+
+    state.sessions.for_user.return_value = (replace(state.child, locked=True),)
+    state.broker.recover_grant(1001)
+    after = state.record()
+    assert not after.legacy_saved and after.intent is None and after.fixed.ended_by_pause
+    assert after.saved == SavedBalance(SAVED.seconds + 600 - TRANSFER_MARGIN_SECONDS - 120, False)
+    assert state.accounts.extension == state.destination
+    state.sessions.lock.assert_not_called()
+
+
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
-@pytest.mark.parametrize("live, recorded, expect_fixed", (
-    ((1, 2), None, True),                                     # nothing running
-    ((TRACKING_SECONDS - 60, 3660), None, False),             # external A > D
-    ((TRACKING_SECONDS - 60, 1860), None, True),              # external A == D
-    ((TRACKING_SECONDS - 60, 660), None, True),               # external A < D
-    ((TRACKING_SECONDS - 60, 3660), "fixed", True),           # running fixed A > D
-    ((TRACKING_SECONDS - 60, 63), "paused", True),            # pause-ended tail
+@pytest.mark.parametrize(("mode", "credit", "duration"), (
+    ("empty", 300, 2100),
+    ("deadline", 300, 2100),
+    ("fixed", 2100, 3900),
+    ("saved", 1200, 3000),
 ))
-def test_immediate_fixed_approval_records_only_non_absorbing_grants_as_fixed(
-        tracked, surface, live, recorded, expect_fixed):
+def test_immediate_fixed_approval_uses_one_grant_and_the_same_estimate(
+        tracked, surface, mode, credit, duration):
     accounts, store, broker = tracked
-    accounts.extension = live
-    fixed = None if recorded is None else FixedGrant(live, True, recorded == "paused")
-    before = seed_record(store, fixed=fixed, saved=SAVED)
+    live = (TRACKING_SECONDS - 60, 3660)
+    fields = {}
+    if mode in {"deadline", "fixed"}:
+        accounts.extension = live
+        fields = {"deadline": live} if mode == "deadline" else {"fixed": FixedGrant(live, True)}
+    elif mode == "saved":
+        fields = {"saved": SAVED}
+    before = seed_record(store, **fields)
+    caller = 991 if surface == "kiosk" else 1001
+    status = broker.get_grant_status(caller, 1001, 300, schedule_recovery=lambda _: pytest.fail("unsettled"))
+    assert status.immediate_estimate_seconds == status.deferred_estimate_seconds == duration
 
     assert submit_request(broker, surface, duration=300, allow_soft=True)[1] == "approved"
 
-    grant = (TRACKING_SECONDS, max(1800, live[0] + live[1] - TRACKING_SECONDS) + 300)
+    request, = broker._authorizer.calls
+    assert "The app choice applies to all of the resulting approved time." in request[-1]
+    grant = (TRACKING_SECONDS, duration)
     assert accounts.extension == grant
     after = store.load(1001, "child")
-    assert after.saved == SAVED
-    assert after.fixed == (FixedGrant(grant, True) if expect_fixed else None)
-    assert running_mode(after, grant, grant[1]) == ("fixed" if expect_fixed else "deadline")
-    assert after.revision == before.revision + 1
+    assert after.saved is None and after.deadline is None and after.intent is None
+    assert after.fixed == FixedGrant(grant, True, credit_seconds=credit)
+    assert running_mode(after, grant, grant[1]) == "fixed"
+    assert after.revision > before.revision
 
 
-def test_rest_of_day_and_expiry_during_the_prompt_keep_saved_time(tracked):
+@pytest.mark.parametrize("outcome", ("approved", "cancelled", "denied", "midnight passed"))
+def test_rest_of_day_replaces_saved_time_only_for_the_approved_midnight(tracked, outcome):
     accounts, store, broker = tracked
-    running = (TRACKING_SECONDS - 60, 3660)
-    accounts.extension = running
-    seed_record(store, fixed=FixedGrant(running, False), saved=SAVED)
-    assert submit_request(broker, "kiosk", duration=0)[1] == "approved"
-    record = store.load(1001, "child")
-    assert (record.fixed, record.saved) == (None, SAVED)
-    assert running_mode(record, accounts.extension, accounts.extension[1]) == "deadline"
-    assert submit_request(broker, "kiosk", duration=0)[1] == "approved"
-    assert store.load(1001, "child") == replace(record, revision=record.revision + 1)
+    now = TRACKING_NOW.replace(hour=23, minute=55, microsecond=250_000)
+    tomorrow = now.replace(hour=0, minute=0, microsecond=0) + timedelta(days=1)
+    midnight = int(tomorrow.timestamp())
+    broker._now = lambda: now
+    before = seed_record(store, saved=SAVED)
+    original = accounts.extension
+    if outcome == "midnight passed":
+        after_midnight = now + timedelta(minutes=6)
+        broker._authorizer.callback = lambda: setattr(broker, "_now", lambda: after_midnight)
+        with pytest.raises(Stale, match="midnight"):
+            submit_request(broker, "kiosk", duration=0)
+    else:
+        broker._authorizer.outcome = outcome
+        after_prompt = now + timedelta(milliseconds=900)
+        broker._authorizer.callback = lambda: setattr(broker, "_now", lambda: after_prompt)
+        assert submit_request(broker, "kiosk", duration=0)[1] == outcome
+    if outcome != "approved":
+        assert store.load(1001, "child") == before
+        assert accounts.extension == original
+        return
 
-    # A contributing deadline grant expires while the parent decides; the
-    # approval captures A = 0 afterwards and is a fixed grant again.
-    accounts.extension = running
-    later = TRACKING_NOW + timedelta(seconds=3700)
-    broker._authorizer.callback = lambda: setattr(broker, "_now", lambda: later)
-    assert submit_request(broker, "kiosk", duration=300)[1] == "approved"
-    grant = (int(later.timestamp()), 1800 + 300)
-    assert accounts.extension == grant
-    assert store.load(1001, "child").fixed == FixedGrant(grant, False)
-    assert store.load(1001, "child").saved == SAVED
+    record = store.load(1001, "child")
+    assert (record.fixed, record.saved, record.intent) == (None, None, None)
+    assert record.deadline == accounts.extension
+    assert sum(accounts.extension) == midnight
+    broker._now = lambda: now + timedelta(minutes=6)
+    broker.recover_grant(1001)
+    status = broker.get_grant_status(991, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
+    assert status.running_mode == "none" and status.saved_seconds == 0
 
 
 @pytest.mark.parametrize("duration", (6, 150))
 def test_fractional_minute_requests_are_tracked_in_exact_seconds(tracked, duration):
     accounts, store, broker = tracked
     assert submit_request(broker, "kiosk", duration=duration)[1] == "approved"
-    assert store.load(1001, "child").fixed == FixedGrant((TRACKING_SECONDS, 1800 + duration), False)
+    assert store.load(1001, "child").fixed == FixedGrant(
+        (TRACKING_SECONDS, 1800 + duration), False, credit_seconds=duration,
+    )
 
 
 @pytest.mark.parametrize("change, error", (
     ("float", InvalidRequest), ("too-short", InvalidRequest), ("uint32", InvalidRequest),
-    ("epoch", BackendFailure), ("apply", BackendFailure),
+    ("epoch", InvalidRequest), ("apply", BackendFailure),
 ))
-def test_refused_or_failed_approvals_leave_tracking_unchanged(tracked, change, error):
+def test_refused_or_failed_approvals_leave_tracking_unchanged(tracked, monkeypatch, change, error):
     accounts, store, broker = tracked
     # The account double can roll back only to its initial (1, 2) tuple.
     running = {"uint32": (TRACKING_SECONDS, UINT32_MAX), "apply": (1, 2)}.get(
         change, (TRACKING_SECONDS - 60, 3660))
     accounts.extension = running
-    accounts.fail_extension = change == "apply"
-    before = seed_record(store, fixed=FixedGrant(running, False), saved=SAVED)
+    if change == "apply":
+        monkeypatch.setattr(accounts, "set_extension", mock.Mock(side_effect=NativeGrantRefused("refused")))
+    fixed = None if change == "apply" else FixedGrant(running, False, credit_seconds=0 if change == "uint32" else None)
+    before = seed_record(store, fixed=fixed)
     duration = {"float": 300.0, "too-short": 5}.get(change, 300)
     if change == "epoch":
         broker._now = lambda: datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC"))
     with pytest.raises(error):
         submit_request(broker, "kiosk", duration=duration)
     assert accounts.extension == running
-    assert store.load(1001, "child") == before
+    after = store.load(1001, "child")
+    assert replace(after, revision=before.revision) == before
+    if change != "apply":
+        assert after.revision == before.revision
 
 
 @pytest.mark.parametrize("fault", ("write", "account"))
-def test_tracking_failure_after_apply_leaves_a_safe_deadline_grant(tracked, fault):
+def test_approval_requires_durable_intent_and_respects_account_binding(tracked, fault):
     accounts, store, broker = tracked
-    running = (TRACKING_SECONDS - 60, 660)
+    running = (1, 2) if fault == "account" else (TRACKING_SECONDS - 60, 660)
     accounts.extension = running
     if fault == "account":
         # The record of a deleted account with this UID is cleared first.
         store.write(GrantRecord(1001, "previous-owner", saved=SAVED))
     else:
-        seed_record(store, fixed=FixedGrant(running, False), saved=SAVED)
+        seed_record(store, fixed=FixedGrant(running, False))
     before = None if fault == "account" else store.load(1001, "child")
     failure = GrantStoreError("stored") if fault == "write" else None
     with mock.patch.object(store, "write", side_effect=failure, wraps=store.write):
-        assert submit_request(broker, "kiosk", duration=300)[1] == "approved"
+        if failure:
+            with pytest.raises(BackendFailure):
+                submit_request(broker, "kiosk", duration=300)
+        else:
+            assert submit_request(broker, "kiosk", duration=300)[1] == "approved"
 
     grant = (TRACKING_SECONDS, 2100)
-    assert accounts.extension == grant
     after = store.load(1001, "child")
     if fault == "account":
-        assert (after.username, after.saved, after.fixed) == ("child", None, FixedGrant(grant, False))
+        assert accounts.extension == grant
+        assert (after.username, after.saved, after.fixed) == (
+            "child", None, FixedGrant(grant, False, credit_seconds=300),
+        )
     else:
+        assert accounts.extension == running
         assert after == before
-        assert running_mode(after, grant, grant[1]) == "deadline"
+        assert not any(event[0].startswith("set_") for event in accounts.events)
 
 
 @pytest.mark.parametrize("operation", ("pause", "redeem", "unreadable"))
@@ -3894,7 +4090,8 @@ def test_immediate_approval_preserves_unresolved_transfer(tracked, operation):
         intent = PauseIntent(running, (running[0], 61), SavedBalance(1500, False))
     elif operation == "redeem":
         intent = RedeemIntent(running, (TRACKING_SECONDS, 2700), False, True)
-    before = seed_record(store, fixed=FixedGrant(running, False), saved=SAVED, intent=intent)
+    before = seed_record(store, fixed=FixedGrant(running, False), saved=SAVED, intent=intent,
+                         legacy_saved=True)
 
     load_error = GrantStoreError("unreadable") if operation == "unreadable" else None
     live_error = None if load_error else TimeoutError("active grant unavailable")
@@ -3917,7 +4114,7 @@ def test_immediate_approval_calculates_from_the_recovered_live_grant(tracked):
     source = (TRACKING_SECONDS - 60, 660)
     recovered = (TRACKING_SECONDS, 2700)
     accounts.extension = source
-    seed_record(store, saved=SAVED, intent=RedeemIntent(source, recovered, False, True))
+    seed_record(store, saved=SAVED, intent=RedeemIntent(source, recovered, False, True), legacy_saved=True)
 
     def during_prompt():
         assert accounts.extension == recovered
@@ -3927,54 +4124,33 @@ def test_immediate_approval_calculates_from_the_recovered_live_grant(tracked):
     assert submit_request(broker, "kiosk", duration=300)[1] == "approved"
 
     assert accounts.extension == (TRACKING_SECONDS, 3000)
-    assert store.load(1001, "child").fixed == FixedGrant(accounts.extension, False)
+    assert store.load(1001, "child").fixed == FixedGrant(accounts.extension, False, credit_seconds=1200)
     assert store.load(1001, "child").saved is None
 
 
-@pytest.mark.parametrize("interruption", (
-    "same-live-tuple", "stale-fixed-tuple", "failed-apply", "failed-directory-sync",
-))
-def test_rest_of_day_cannot_inherit_a_colliding_fixed_marker(tracked, monkeypatch, interruption):
+def test_rest_of_day_recovers_after_replacing_a_fixed_grant_at_the_same_deadline(tracked, monkeypatch):
     accounts, store, broker = tracked
     now = TRACKING_NOW.replace(hour=23, minute=50)
     epoch = int(now.timestamp())
     grant = (epoch, 600)
-    accounts.extension = grant if interruption != "stale-fixed-tuple" else (1, 2)
+    accounts.extension = grant
     broker._now = lambda: now
-    before = seed_record(store, fixed=FixedGrant(grant, True), saved=SAVED)
-
-    if interruption in {"failed-apply", "failed-directory-sync"}:
-        if interruption == "failed-apply":
-            write_extension = accounts.set_extension
-
-            def fail_first_write(uid, value):
-                monkeypatch.setattr(accounts, "set_extension", write_extension)
-                raise RuntimeError("write failed")
-
-            monkeypatch.setattr(accounts, "set_extension", fail_first_write)
-        else:
-            sync_directory = data_migration._fsync_directory
-
-            def fail_first_sync(path):
-                monkeypatch.setattr(data_migration, "_fsync_directory", sync_directory)
-                raise OSError("directory sync failed")
-
-            monkeypatch.setattr(data_migration, "_fsync_directory", fail_first_sync)
-        with pytest.raises(BackendFailure):
-            submit_request(broker, "kiosk", duration=0)
-        assert accounts.extension == grant
-        assert store.load(1001, "child") == replace(before, revision=before.revision + 2)
-        if interruption == "failed-directory-sync":
-            assert all(not event[0].startswith("set_") for event in accounts.events)
-    else:
-        # Stop after the verified AccountsService write, before the final record write.
-        monkeypatch.setattr(broker, "_track_immediate_grant", mock.Mock(side_effect=SystemExit))
+    before = seed_record(store, fixed=FixedGrant(grant, True))
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(broker, "_finish_redeem_intent", mock.Mock(side_effect=SystemExit))
         with pytest.raises(SystemExit):
-            submit_request(broker, "kiosk", duration=0)
-        assert accounts.extension == grant
-        after = store.load(1001, "child")
-        assert after.saved == SAVED
-        assert running_mode(after, grant, remaining_seconds(grant, epoch)) == "deadline"
+            submit_request(broker, "kiosk", duration=0, allow_soft=True)
+    pending = store.load(1001, "child")
+    assert pending.intent.source == grant
+    assert pending.intent.destination == accounts.extension != grant
+    assert sum(accounts.extension) == sum(grant)
+    assert pending.fixed == before.fixed
+    with pytest.raises(RecoveryPending):
+        broker.get_grant_status(991, 1001, schedule_recovery=lambda _: None)
+    broker.recover_grant(1001)
+    after = store.load(1001, "child")
+    assert after.deadline == accounts.extension
+    assert (after.fixed, after.saved, after.intent) == (None, None, None)
 
 
 @pytest.mark.parametrize("changes, eligible_binding", (
@@ -3993,14 +4169,19 @@ def test_verified_approval_tracks_only_for_the_bound_account(tracked, monkeypatc
         accounts.users[uid] = replace(accounts.users[uid], **changes)
 
     monkeypatch.setattr(accounts, "set_extension", change_account_after_write)
-    assert submit_request(broker, "kiosk", duration=300)[1] == "approved"
-    assert accounts.extension == (TRACKING_SECONDS, 2100)
+    if eligible_binding:
+        assert submit_request(broker, "kiosk", duration=300, allow_soft=True)[1] == "approved"
+    else:
+        with pytest.raises(AccessDenied):
+            submit_request(broker, "kiosk", duration=300, allow_soft=True)
+    assert accounts.extension == (TRACKING_SECONDS, 3000)
     after = store.load(1001, "child")
     if eligible_binding:
-        assert after == replace(before, revision=before.revision + 1,
-                                fixed=FixedGrant(accounts.extension, False))
+        assert after == replace(before, revision=after.revision, saved=None,
+                                fixed=FixedGrant(accounts.extension, True, credit_seconds=1200))
     else:
-        assert after == GrantRecord(1001, "child", before.revision + 1)
+        assert after == GrantRecord(1001, "child", after.revision)
+    assert after.revision > before.revision
 
 
 def test_saved_time_never_reaches_usable_countdown_or_session_inputs(tmp_path):
@@ -4018,12 +4199,14 @@ def test_saved_time_never_reaches_usable_countdown_or_session_inputs(tmp_path):
                              timer_usage=usage, grant_store=grant_store)
         status = broker.get_time_status(0, 1001)  # The GDM helper asks as root.
         results.append((
-            status, broker.get_time_status(1001, 1001, 300),
+            status, broker.get_time_status(1001, 1001),
             broker.calculate_own_remaining_time(1001, 0),
             broker.calculate_own_deadline(1001, TRACKING_SECONDS * 1_000_000, 0),
             broker.prepare_own_session(1001),
         ))
         assert status.calculated_active_extension_seconds == 0
+        estimate = broker.get_time_status(1001, 1001, 300)
+        assert estimate.calculated_active_extension_seconds == (3900 if grant_store else 300)
     assert results[0] == results[1]
     assert store.load(1001, "child").saved == SavedBalance(3600, True)
 
@@ -4057,12 +4240,10 @@ def redemption(saved_time_session, tmp_path):
     return state
 
 
-def test_overlay_uses_full_balance_after_live_time_and_applies_current_hard_blocks(redemption):
+def test_overlay_starts_saved_time_after_daily_time_and_applies_current_hard_blocks(redemption):
     state = redemption
-    source = (state.epoch - 80, 160)
-    state.accounts.extension = source
     state.usage.query_native_deadline.return_value = 125_000_000  # D capped at 25 s
-    before = seed_record(state.store, fixed=FixedGrant(source, False), saved=SavedBalance(300, True))
+    before = seed_record(state.store, saved=SavedBalance(300, True))
     other = state.store.write(GrantRecord(1002, "other", saved=SavedBalance(700, False)))
     # The parent promoted the soft app to hard and added a different soft app.
     apps = state.preferences.values[1001]["apps"]
@@ -4072,10 +4253,11 @@ def test_overlay_uses_full_balance_after_live_time_and_applies_current_hard_bloc
 
     state.use(before.revision)
 
-    destination = (state.epoch, 380)
+    destination = (state.epoch, 325)
     result = state.record()
-    assert result == replace(before, revision=before.revision + 2,
-                             fixed=FixedGrant(destination, True), saved=None)
+    assert result == replace(before, revision=result.revision,
+                             fixed=FixedGrant(destination, True, credit_seconds=300), saved=None)
+    assert result.revision > before.revision
     assert state.accounts.extension == destination
     assert state.accounts.filter == (False, ("/usr/bin/game", "org.example.Game"))
     assert state.running_apps.calls == state.authorizer.calls == []
@@ -4131,50 +4313,117 @@ def test_kiosk_uses_completed_usage_and_journals_before_stopping_blocked_apps(re
     assert logged.isdisjoint({"core.026", "core.032", "core.grant-rest-of-day"})
 
 
-@pytest.mark.parametrize(("remaining", "expect_fixed"), [(200, False), (120, True), (0, True)])
-def test_use_saved_time_preserves_a_deadline_only_when_it_contributes(redemption, remaining, expect_fixed):
+@pytest.mark.parametrize("legacy", (False, True))
+def test_saved_time_recovers_before_start_when_a_native_deadline_conflicts(redemption, legacy):
     state = redemption
-    source = (state.epoch - 10, remaining + 10)
+    source = (state.epoch - 10, 210)
     state.accounts.extension = source
+    before = seed_record(state.store, saved=SavedBalance(300, True), legacy_saved=legacy)
+    queued = []
+    with pytest.raises(RecoveryPending):
+        state.broker.get_grant_status(1001, 1001, schedule_recovery=queued.append)
+    assert queued == [1001]
+
+    state.broker.recover_grant(queued.pop())
+    if legacy:
+        assert state.record() == before and state.accounts.extension == source
+        with pytest.raises(RecoveryPending):
+            state.use(before.revision)
+        state.sleep(200)
+        state.broker.recover_grant(1001)
+    else:
+        assert state.accounts.extension == (0, 0)
+    after = state.record()
+    assert after.saved == before.saved and not after.legacy_saved
+    if legacy:
+        with pytest.raises(Stale):
+            state.use(before.revision)
+    state.use(after.revision)
+
+    destination = (state.epoch + (200 if legacy else 0), 420)
+    assert state.accounts.extension == destination
+    assert state.record().fixed == FixedGrant(destination, True, credit_seconds=300)
+    assert state.record().saved is None
+
+
+@pytest.mark.parametrize("action", ("use saved time", "immediate approval"))
+def test_foreign_native_grant_before_publication_leaves_paused_credit_unspent(
+        redemption, monkeypatch, action):
+    state = redemption
+    state.usage.query_usage_as.return_value = ()
     before = seed_record(state.store, saved=SavedBalance(300, True))
+    foreign = (state.epoch, 60)
+    write = state.store.write
+    reserved = False
+
+    def introduce_foreign_grant(record):
+        nonlocal reserved
+        published = write(record)
+        if isinstance(published.intent, RedeemIntent) and not reserved:
+            reserved = True
+            state.accounts.extension = foreign
+        return published
+
+    with monkeypatch.context() as faults:
+        faults.setattr(state.store, "write", introduce_foreign_grant)
+        with pytest.raises((Stale, RecoveryPending, BackendFailure)):
+            if action == "use saved time":
+                state.use(before.revision)
+            else:
+                submit_request(state.broker, "child", duration=300, allow_soft=True)
+
+    assert reserved
+    assert state.record().saved == before.saved
+    state.broker.recover_grant(1001)
+    assert state.accounts.extension == (0, 0)
+    assert all(event[2] == (0, 0) for event in state.accounts.events if event[0] == "set_extension")
+    status = state.broker.get_grant_status(1001, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
+    assert status.running_mode == "none" and status.saved_seconds == before.saved.seconds
+    assert state.record().intent is None
+
+
+def test_use_saved_time_starts_full_saved_balance_with_full_daily_allowance(redemption):
+    state = redemption
+    state.preferences.values[1001]["daily_time_limit_minutes"] = MAX_DAILY_LIMIT_MINUTES
+    state.accounts.daily_limit = MAX_DAILY_LIMIT_MINUTES * 60
+    saved = SavedBalance(MAX_SAVED_SECONDS, True)
+    before = seed_record(state.store, saved=saved)
 
     state.use(before.revision)
 
-    destination = (state.epoch, max(120, remaining) + 300)
-    assert state.accounts.extension == destination
-    assert state.record().fixed == (FixedGrant(destination, True) if expect_fixed else None)
+    assert state.accounts.extension == (state.epoch, MAX_DAILY_LIMIT_MINUTES * 60 + saved.seconds)
+    assert state.record().fixed == FixedGrant(state.accounts.extension, True, credit_seconds=saved.seconds)
+    assert state.record().saved is None
 
 
-@pytest.mark.parametrize("same_tuple", [False, True])
-def test_use_saved_time_excludes_the_paused_grants_short_os_tail(redemption, same_tuple):
+def test_use_saved_time_waits_for_a_revived_paused_tail_to_end(redemption):
     state = redemption
-    source = ((state.epoch, TRANSFER_MARGIN_SECONDS) if same_tuple else
-              (state.epoch - 60, 60 + TRANSFER_MARGIN_SECONDS))
+    source = (state.epoch - 60, 60 + TRANSFER_MARGIN_SECONDS)
     state.accounts.extension = source
     state.preferences.values[1001]["daily_time_limit_minutes"] = 0
     state.accounts.daily_limit = 0
-    seconds = TRANSFER_MARGIN_SECONDS if same_tuple else 300
+    saved = SavedBalance(300, True)
     before = seed_record(state.store, fixed=FixedGrant(source, True, ended_by_pause=True),
-                         saved=SavedBalance(seconds, True))
+                         saved=saved)
+    scheduled = []
 
-    if same_tuple:
-        # The live tuple alone cannot show that the app effects ran.
-        with mock.patch.object(state.accounts, "set_filter", side_effect=SystemExit):
-            with pytest.raises(SystemExit):
-                state.use(before.revision)
-        state.restart()
-        recover_redemption(state)
-    else:
-        state.use(before.revision)
+    with pytest.raises(RecoveryPending):
+        state.broker.get_grant_status(1001, 1001, schedule_recovery=scheduled.append)
+    assert scheduled == [1001]
+    assert state.record() == before
 
-    assert state.accounts.extension == (state.epoch, seconds)
+    state.sleep(TRANSFER_MARGIN_SECONDS)
+    state.broker.recover_grant(scheduled.pop())
+    assert state.record().saved == saved
+    state.use(state.record().revision)
+
+    assert state.accounts.extension == (state.epoch + TRANSFER_MARGIN_SECONDS, saved.seconds)
     assert state.accounts.filter == (False, ("org.example.Game",))
-    assert state.record().fixed == FixedGrant(state.accounts.extension, True)
+    assert state.record().fixed == FixedGrant(state.accounts.extension, True, credit_seconds=saved.seconds)
 
 
 @pytest.mark.parametrize(("refusal", "error"), [
     ("stale revision", Stale), ("zero saved", Stale),
-    ("over grant limit", InvalidRequest), ("over uint32", InvalidRequest),
     ("missing usage", BackendFailure), ("preflight fails", BackendFailure),
     ("snapshot fails", BackendFailure), ("caller left", AccessDenied),
 ])
@@ -4183,11 +4432,7 @@ def test_use_saved_time_pre_intent_refusals_preserve_time_and_apps(redemption, r
     saved = None if refusal == "zero saved" else SavedBalance(300, False)
     before = seed_record(state.store, saved=saved)
     original_filter = state.accounts.filter
-    if refusal == "over grant limit":
-        state.accounts.extension = (state.epoch, MAX_TIME_GRANT_SECONDS)
-    elif refusal == "over uint32":
-        state.accounts.extension = (state.epoch, UINT32_MAX)
-    elif refusal == "missing usage":
+    if refusal == "missing usage":
         state.usage.query_usage.side_effect = OSError("usage unavailable")
     elif refusal == "caller left":
         def depart(*_args, **_kwargs):
@@ -4250,37 +4495,53 @@ def test_use_saved_time_refuses_to_publish_before_intent_is_durable(redemption, 
 
 
 @pytest.mark.parametrize("outcome", (
-    "failed write", "late write", "unreadable verify", "repeated read failure",
-    "late with disabled limits", "external replacement",
+    "failed write", "native refusal", "native refusal during outage", "late write", "unreadable verify", "repeated read failure",
+    "late with disabled limits", "external replacement", "late approved write", "late new approval",
 ))
-def test_use_saved_time_resolves_uncertainty_from_the_live_tuple(redemption, outcome):
+def test_starting_saved_credit_resolves_uncertainty_from_the_live_tuple(redemption, outcome):
     state = redemption
-    source = (state.epoch - 10, 90)
-    destination = (state.epoch, 420)
+    source = (state.epoch - 100, 90)
+    approved_request = outcome in {"late approved write", "late new approval"}
+    saved = None if outcome == "late new approval" else SavedBalance(300, True)
+    credit = 600 if outcome == "late approved write" else 300
+    destination = (state.epoch, 120 + credit)
     replacement = (state.epoch + 1, 250)
+    state.usage.query_usage_as.return_value = ()
     if outcome == "late with disabled limits":
         source = (0, 0)
         state.accounts.limit_type = 0
     state.accounts.extension = source
     # An external replacement matching an old fixed marker must still be a deadline.
-    before = seed_record(state.store, fixed=FixedGrant(replacement, True), saved=SavedBalance(300, True))
+    retired = FixedGrant(replacement, True, ended_by_pause=True, credit_seconds=0)
+    before = seed_record(state.store, fixed=retired, saved=saved)
     read = state.accounts.get_extension
     write = state.accounts.set_extension
+    lookup_user = state.accounts.get_user
     attempted = []
     reads_lost = 0
+    source_reads_remaining = 3 if approved_request else 0
     late = False
+    account_outage = False
+
+    def get_user(uid):
+        if account_outage and uid == 1001:
+            raise OSError("the account service remains unavailable")
+        return lookup_user(uid)
 
     def set_extension(uid, value):
-        nonlocal reads_lost, late
+        nonlocal reads_lost, late, account_outage
         if value != destination:
             assert state.accounts.extension != replacement
             return write(uid, value)
         attempted.append(value)
         if len(attempted) > 1:
             return write(uid, value)
+        if outcome in {"native refusal", "native refusal during outage"}:
+            account_outage = outcome == "native refusal during outage"
+            raise NativeGrantRefused("the native service refused the grant write")
         if outcome == "failed write":
             raise OSError("write failed before the service changed the tuple")
-        if outcome in {"late write", "late with disabled limits"}:
+        if approved_request or outcome in {"late write", "late with disabled limits"}:
             late = True
             if outcome == "late with disabled limits":
                 reads_lost = 2
@@ -4293,39 +4554,70 @@ def test_use_saved_time_resolves_uncertainty_from_the_live_tuple(redemption, out
         raise TimeoutError("another writer replaced the grant")
 
     def read_extension(uid):
-        nonlocal reads_lost, late
+        nonlocal reads_lost, late, source_reads_remaining
         if reads_lost:
             reads_lost -= 1
             raise TimeoutError("read-back unavailable")
         if late:
+            if source_reads_remaining:
+                source_reads_remaining -= 1
+                return read(uid)
             late = False
             state.accounts.extension = destination
         return read(uid)
 
-    with mock.patch.object(state.accounts, "set_extension", side_effect=set_extension), \
-            mock.patch.object(state.accounts, "get_extension", side_effect=read_extension):
-        if outcome == "external replacement":
+    with (mock.patch.object(state.accounts, "set_extension", side_effect=set_extension),
+          mock.patch.object(state.accounts, "get_extension", side_effect=read_extension),
+          mock.patch.object(state.accounts, "get_user", side_effect=get_user),
+          mock.patch.object(state.accounts, "bind_grant_mutations",
+                            wraps=state.accounts.bind_grant_mutations) as binding):
+        if outcome == "native refusal during outage":
+            with pytest.raises(RollbackFailure):
+                state.use(before.revision)
+        elif outcome in {"external replacement", "native refusal"}:
             with pytest.raises(BackendFailure):
                 state.use(before.revision)
+        elif approved_request:
+            try:
+                submit_request(state.broker, "child", duration=300, allow_soft=True)
+            except RecoveryPending:
+                assert state.record().saved == before.saved
+                assert state.record().intent.destination == destination
+                state.sleep(7)
+                recover_redemption(state)
         else:
             state.use(before.revision)
 
     result = state.record()
+    if outcome in {"native refusal", "native refusal during outage"}:
+        binding.assert_any_call(1001, "child", publication_deadline=sum(destination))
+        assert attempted == [destination]
+        assert state.accounts.extension == source
+        state.sleep(421)
+        if outcome == "native refusal during outage":
+            assert result.intent.restore_source and not result.intent.publication_started
+            state.restart()
+            result = recover_redemption(state)
+            assert state.accounts.extension == source
+        assert replace(result, revision=before.revision) == before
+        state.use(result.revision)
+        assert state.accounts.extension == (state.epoch + 421, 420)
+        assert state.record().fixed.credit_seconds == before.saved.seconds
+        assert state.record().saved is None
+        return
     assert result.saved is None and result.intent is None
     if outcome == "external replacement":
         assert state.accounts.extension == replacement
         assert running_mode(result, replacement, 250) == "deadline"
         assert attempted == [destination]
         assert state.accounts.filter == (False, ("/usr/bin/game", "org.example.Game"))
-    elif outcome == "failed write":
-        assert attempted == [destination, destination]
-        assert state.accounts.extension == destination
-        assert result.fixed == FixedGrant(destination, True)
     else:
-        assert attempted == [destination]
         assert state.accounts.extension == destination
-        assert result.fixed == FixedGrant(destination, True)
-    if outcome != "external replacement":
+        assert result.fixed == FixedGrant(destination, True, credit_seconds=credit)
+        if approved_request:
+            assert set(attempted) == {destination}
+        else:
+            assert attempted == [destination] * (2 if outcome == "failed write" else 1)
         assert state.accounts.filter == (False, ("org.example.Game",))
     if outcome == "late with disabled limits":
         assert not any(event == ("set_limit_type", 1001, 0) for event in state.accounts.events)
@@ -4411,23 +4703,88 @@ def test_failed_withdrawal_cannot_replay_a_pending_redemption(redemption, monkey
         state.use(pending.revision)
     with pytest.raises(Stale):
         state.use(cleared.revision)
-    assert state.record() == cleared
+    assert state.record().saved is None and state.record().intent is None
+    assert state.record().deadline == source
     assert state.accounts.extension == source
     assert state.broker.get_time_status(0, 1001).one_time_grant_remaining_seconds == 300
     assert ("set_extension", 1001, destination) not in state.accounts.events
 
 
-def test_editing_the_enabled_allowance_preserves_saved_and_running_time(tracked):
+def test_decreasing_the_daily_allowance_caps_credit_without_shortening_the_running_grant(tracked):
     accounts, store, broker = tracked
-    source = (TRACKING_SECONDS - 10, 310)
+    source = (TRACKING_SECONDS - 10, 2410)
     accounts.extension = source
-    before = seed_record(store, fixed=FixedGrant(source, True), saved=SAVED)
+    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
 
     assert broker.set_parent_control(0, 1001, True, 15)["daily_time_limit_minutes"] == 15
 
-    assert store.load(1001, "child") == before
+    after = store.load(1001, "child")
+    assert after.revision > before.revision
+    assert replace(after, revision=before.revision) == replace(before, fixed=replace(before.fixed,
+                                                                                     credit_seconds=600))
     assert accounts.extension == source and accounts.daily_limit == 900
+    status = broker.get_grant_status(991, 1001, 300, schedule_recovery=lambda _: pytest.fail("unsettled"))
+    assert (status.daily_remaining_seconds, status.running_remaining_seconds,
+            status.running_beyond_daily_seconds) == (900, 2400, 600)
+    assert status.immediate_estimate_seconds == status.deferred_estimate_seconds == 1800
     assert accounts.filter == (False, ("/usr/bin/game", "org.example.Game"))
+    assert submit_request(broker, "kiosk", duration=300, allow_soft=True)[1] == "approved"
+    assert accounts.extension == (TRACKING_SECONDS, 2700)
+    assert store.load(1001, "child").fixed == FixedGrant(accounts.extension, True, credit_seconds=900)
+
+
+@pytest.mark.parametrize(("operation", "revoke"), (
+    ("parent control", False), ("preferences", False), ("parent control", True),
+))
+def test_interrupted_daily_edit_preserves_previous_ceiling_until_preferences_commit(
+        tracked, monkeypatch, operation, revoke):
+    accounts, store, broker = tracked
+    source = (TRACKING_SECONDS - 10, 2410)
+    accounts.extension = source
+    accounts.daily_limit = 1800
+    preferences, usage = broker._preferences, broker._timer_usage
+    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+
+    with monkeypatch.context() as interruption:
+        interruption.setattr(preferences, "save", mock.Mock(side_effect=SystemExit))
+        with pytest.raises(SystemExit):
+            if operation == "parent control":
+                broker.set_parent_control(0, 1001, True, 15)
+            else:
+                broker.set_preferences(0, 1001, {**preferences.load(1001), "daily_time_limit_minutes": 15})
+
+    pending = store.load(1001, "child")
+    assert pending.fixed == before.fixed
+    assert pending.daily_credit_edit.credit_seconds == 600
+    assert preferences.load(1001)["daily_time_limit_minutes"] == 30
+    if operation == "parent control":
+        assert accounts.daily_limit == 900
+
+    # Completed usage can reveal credit that the uncommitted reduction would have lost.
+    usage.query_usage.return_value = ((TRACKING_SECONDS - 300, TRACKING_SECONDS),)
+    store = GrantStore(store.directory)
+    restarted = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage,
+                            grant_store=store)
+    if revoke:
+        restarted.revoke_one_time_grant(0, 1001)
+        assert (accounts.extension, accounts.daily_limit) == ((0, 0), 1800)
+        settled = store.load(1001, "child")
+        assert not settled.has_state
+        restarted.recover_grant(1001)
+        assert store.load(1001, "child") == settled
+        return
+
+    scheduled = []
+    with pytest.raises(RecoveryPending):
+        restarted.get_grant_status(991, 1001, schedule_recovery=scheduled.append)
+    assert scheduled == [1001]
+    restarted.recover_grant(scheduled.pop())
+
+    settled = store.load(1001, "child")
+    assert settled.daily_credit_edit is None and settled.fixed == before.fixed
+    assert (accounts.extension, accounts.daily_limit) == (source, 1800)
+    status = restarted.get_grant_status(991, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
+    assert (status.daily_remaining_seconds, status.running_beyond_daily_seconds) == (1500, 900)
 
 
 @pytest.mark.parametrize("external_cap", (None, 90))
@@ -4694,13 +5051,14 @@ def test_stale_account_observation_cannot_clear_a_newer_grant(tracked, monkeypat
     for uid in scheduled:
         broker.recover_grant(uid)
     assert store.load(1001, "child") == approved
-    assert approved.fixed == FixedGrant(accounts.extension, False)
+    assert approved.fixed == FixedGrant(accounts.extension, False, credit_seconds=300)
 
 
 @pytest.mark.parametrize("late_reply", (False, True))
 def test_confirmed_invalidation_cannot_be_carried_into_a_deferred_approval(
         pause_transaction, monkeypatch, late_reply):
     state = pause_transaction
+    state.accounts.extension = (0, 0)
     before = seed_record(state.store, saved=SAVED)
     account_read, return_account = threading.Event(), threading.Event()
     publishing, publish = threading.Event(), threading.Event()
@@ -4757,7 +5115,7 @@ def test_confirmed_invalidation_cannot_be_carried_into_a_deferred_approval(
     result = state.record()
     assert result == GrantRecord(1001, "child", result.revision)
     assert result.revision > before.revision
-    assert state.accounts.events == []
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
 
 
 def test_confirmed_account_change_at_live_write_cannot_roll_redemption_forward(redemption, monkeypatch):
@@ -4850,7 +5208,7 @@ def test_elapsed_destination_recovery_revalidates_account_before_writing_strict_
     destination = (state.epoch, 420)
     saved = SavedBalance(300, True)
     pending = seed_record(state.store, saved=saved, intent=RedeemIntent(
-        (0, 0), destination, True, True,
+        (0, 0), destination, True, True, publication_started=True,
     ))
     state.accounts.extension = destination
     state.sleep(500)
@@ -4890,7 +5248,7 @@ def test_destination_recovery_retries_native_policy_and_stops_apps_after_filter_
     # the late destination appeared. The next native policy update loses its reply.
     state.accounts.filter = (False, ("org.example.Game",))
     seed_record(state.store, saved=saved, intent=RedeemIntent(
-        source, destination, False, True, termination_started=True,
+        source, destination, False, True, termination_started=True, publication_started=True,
     ))
     apply_filter = state.accounts.set_filter
     native_filter = state.accounts.filter
@@ -4936,7 +5294,7 @@ def test_destination_recovery_retries_native_policy_and_stops_apps_after_filter_
 def test_use_saved_time_recovers_interruption_during_native_time_initialization(
         redemption, outcome, limit_type):
     state = redemption
-    source = (state.epoch - 10, 90) if limit_type else (0, 0)
+    source = (state.epoch - 100, 90) if limit_type else (0, 0)
     destination = (state.epoch, 420)
     replacement = (state.epoch, 85)
     original_schedule = (300, 60_000)
@@ -5006,7 +5364,7 @@ def test_interrupted_redemption_closes_full_day_bridge_on_recovery_failure(
     state.accounts.daily_schedule = native.daily_schedule if bridge_state == "schedule restored" else (0, 86_400)
     saved = SavedBalance(300, False)
     seed_record(state.store, saved=saved, intent=RedeemIntent(
-        source, destination, False, True, time_state=native,
+        source, destination, False, True, time_state=native, publication_started=True,
     ))
     failure = OSError("recovery failure")
     sync_error = failure if "directory sync" in failure_point else None
@@ -5084,13 +5442,14 @@ def test_unknown_publication_closes_a_bridge_that_started_with_limits_disabled(r
 
 def test_failed_redemption_roll_forward_restores_prior_time_and_keeps_strict_apps(redemption):
     state = redemption
-    source = (state.epoch - 100, 200)
+    source = (state.epoch - 300, 200)
     destination = (state.epoch, 420)
     state.accounts.extension = source
     state.accounts.daily_limit = 480
     state.accounts.daily_schedule = (300, 60_000)
     state.accounts.limit_type = 3
-    before = seed_record(state.store, fixed=FixedGrant(source, True), saved=SavedBalance(300, False))
+    before = seed_record(state.store, fixed=FixedGrant(source, True, ended_by_pause=True),
+                         saved=SavedBalance(300, False))
     attempts = []
 
     def fail_new_grant(uid, value):
@@ -5122,7 +5481,7 @@ def test_failed_redemption_roll_forward_restores_prior_time_and_keeps_strict_app
 
 def test_activation_failure_keeps_the_published_grant_pending_without_an_inverse_write(redemption):
     state = redemption
-    source = (state.epoch - 100, 200)
+    source = (state.epoch - 300, 200)
     destination = (state.epoch, 420)
     state.accounts.extension = source
     before = seed_record(state.store, saved=SavedBalance(300, False))
@@ -5201,12 +5560,14 @@ def test_kiosk_redemption_rechecks_account_and_tuple_after_activation(redemption
         assert not any(event[0].startswith(("set_", "terminate")) for event in events)
 
 
-@pytest.mark.parametrize("interruption", ("before grant", "before result", "unconfirmed result"))
+@pytest.mark.parametrize("interruption", (
+    "before native send", "expires during recovery", "before grant", "before result", "unconfirmed result",
+))
 def test_redemption_recovery_does_not_restart_or_reopen_expired_access(redemption, interruption):
     state = redemption
-    source = (state.epoch - 10, 210)
-    destination = (state.epoch, 500)
-    state.accounts.extension = source  # Contributing deadline grant.
+    source = (state.epoch - 310, 210)
+    destination = (state.epoch, 420)
+    state.accounts.extension = source
     before = seed_record(state.store, saved=SavedBalance(300, True))
     write = state.store.write
 
@@ -5217,7 +5578,14 @@ def test_redemption_recovery_does_not_restart_or_reopen_expired_access(redemptio
             raise GrantStoreError("the final result write could not be confirmed")
         return write(record)
 
-    if interruption == "before grant":
+    unpublished = interruption in {"before native send", "expires during recovery"}
+    if unpublished:
+        with mock.patch.object(state.accounts, "set_filter", side_effect=SystemExit):
+            with pytest.raises(SystemExit):
+                state.use(before.revision)
+        assert not state.record().intent.publication_started
+        assert state.accounts.extension == source
+    elif interruption == "before grant":
         with mock.patch.object(state.accounts, "set_extension", side_effect=SystemExit):
             with pytest.raises(SystemExit):
                 state.use(before.revision)
@@ -5227,16 +5595,28 @@ def test_redemption_recovery_does_not_restart_or_reopen_expired_access(redemptio
             with pytest.raises(RecoveryPending):
                 state.use(before.revision)
         assert state.accounts.extension == destination
-    state.sleep(86_400)
+    if interruption != "expires during recovery":
+        state.sleep(86_400)
     state.restart()
     events = state.accounts.events[:]
-    assert state.broker.prepare_own_session(1001)
+    set_filter = state.accounts.set_filter
+    if interruption == "expires during recovery":
+        def finish_day_then_apply(uid, value):
+            if state.clock().timestamp() < sum(destination):
+                state.sleep(86_400)
+            set_filter(uid, value)
+
+        with mock.patch.object(state.accounts, "set_filter", side_effect=finish_day_then_apply):
+            assert state.broker.prepare_own_session(1001)
+    else:
+        assert state.broker.prepare_own_session(1001)
     strict_filter = (False, ("/usr/bin/game", "org.example.Game"))
     assert state.accounts.filter == strict_filter
     result = state.record()
 
-    assert result.fixed is None and result.saved is None and result.intent is None
-    assert state.accounts.extension == destination
+    assert result.fixed is None
+    assert result.saved == (before.saved if unpublished else None) and result.intent is None
+    assert state.accounts.extension == (source if unpublished else destination)
     assert state.accounts.filter == strict_filter
     assert state.broker.get_time_status(0, 1001).one_time_grant_remaining_seconds == 0
     with pytest.raises(Stale):
@@ -5245,6 +5625,9 @@ def test_redemption_recovery_does_not_restart_or_reopen_expired_access(redemptio
     assert len(terminations) == 1  # The normal expired-session preparation owns termination.
     writes = [event[2] for event in state.accounts.events[len(events):] if event[0] == "set_extension"]
     assert writes == ([destination] if interruption == "before grant" else [])
+    if unpublished:
+        state.use(result.revision)
+        assert state.record().fixed.credit_seconds == before.saved.seconds
 
 
 if __name__ == "__main__":

@@ -2210,10 +2210,11 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         self._load_time_status()
 
-    def _set_time_status_unreadable(self, value, *, detail="", can_retry=False):
+    def _set_time_status_unreadable(self, value, *, detail="", can_retry=False, can_revoke=False):
         self._remaining_time_seconds = None
         self._saved_time_seconds = None
         self._has_running_soft_blocked_apps = False
+        self._time_status_can_revoke = can_revoke
         set_text(self._time_status_value, 'label', value)
         set_text(self._time_explanation, 'label', "—")
         set_text(self._saved_time_value, 'label', value)
@@ -2260,6 +2261,7 @@ class ParentWindow(Adw.ApplicationWindow):
         self._time_status_retry_count = 0
         self._remaining_time_seconds = status["calculated_active_extension_seconds"]
         self._saved_time_seconds = status["saved_seconds"]
+        self._time_status_can_revoke = False
         self._has_running_soft_blocked_apps = status.get("has_running_soft_blocked_apps", False)
         set_text(self._time_status_value, 'label', format_duration(self._remaining_time_seconds))
         set_text(self._time_explanation, 'label', _time_status_subtitle(status))
@@ -2288,7 +2290,8 @@ class ParentWindow(Adw.ApplicationWindow):
             f"{BUS_NAME}.Error.Busy": m.TIME_CONTROLS_BUSY,
             f"{BUS_NAME}.Error.RecoveryPending": m.UPDATING_APPROVED_TIME,
         }.get(name, m.TIME_STATUS_UNAVAILABLE)
-        self._set_time_status_unreadable(m.UNAVAILABLE, detail=detail, can_retry=True)
+        self._set_time_status_unreadable(m.UNAVAILABLE, detail=detail, can_retry=True,
+                                         can_revoke=name == f"{BUS_NAME}.Error.RecoveryPending")
         self._set_apps_sensitive(True)
         self._screen_time_ready = True
         ParentWindow._reveal_screen(self)
@@ -2432,8 +2435,8 @@ class ParentWindow(Adw.ApplicationWindow):
         self._revoke.set_sensitive(
             idle and self._selected_uid() is not None and
             getattr(self, "_app_catalog", []) is not None and
-            getattr(self, "_remaining_time_seconds", None) is not None and
-            (self._remaining_time_seconds > 0 or
+            (getattr(self, "_time_status_can_revoke", False) or
+             (getattr(self, "_remaining_time_seconds", None) or 0) > 0 or
              (getattr(self, "_saved_time_seconds", None) or 0) > 0 or
              getattr(self, "_has_running_soft_blocked_apps", False))
         )

@@ -9,7 +9,7 @@ from oh_no_parent_control.adapters import (
     RUNTIME_MAX_USEC_INFINITY, TimerUsage, TimerUsageError,
 )
 from oh_no_parent_control.core import (
-    AccountMissing, GrantAccountChanged, NativeDeadlineSuspended, SessionState, UserAccount,
+    AccountMissing, GrantAccountChanged, NativeDeadlineSuspended, NativeGrantRefused, SessionState, UserAccount,
 )
 from oh_no_parent_control.grant_store import GrantRecord, GrantStore, SavedBalance
 from tests.support.broker import make_broker
@@ -247,6 +247,53 @@ class PolkitAdapterTests(unittest.TestCase):
                 accounts.set_extension(1001, (945, 60), deadline=105, wall_deadline=1005)
 
         connection.call_sync.assert_called_once()
+
+    def test_initial_grant_publication_distinguishes_lookup_failure_from_an_uncertain_set(self):
+        wall = 1000
+        calls = []
+        path = "/org/freedesktop/Accounts/User1001"
+        failure = None
+
+        def call(_name, _path, _interface, method, *_args):
+            nonlocal wall
+            calls.append(method)
+            if method == "FindUserById":
+                return GLib.Variant("(o)", (path,))
+            if method == "GetAll":
+                if failure != "set timeout":
+                    wall = 1005
+                if failure == "lookup timeout":
+                    raise Gio.DBusError.new_for_dbus_error("org.freedesktop.DBus.Error.NoReply", "timed out")
+                return GLib.Variant("(a{sv})", ({
+                    "Uid": GLib.Variant("t", 1001),
+                    "UserName": GLib.Variant("s", "child"),
+                    "AccountType": GLib.Variant("i", 0),
+                    "SystemAccount": GLib.Variant("b", False),
+                    "LocalAccount": GLib.Variant("b", True),
+                    "Shell": GLib.Variant("s", "/bin/bash"),
+                },))
+            self.assertEqual(method, "Set")
+            if failure == "set timeout":
+                raise Gio.DBusError.new_for_dbus_error("org.freedesktop.DBus.Error.NoReply", "timed out")
+            return GLib.Variant("()", ())
+
+        accounts = AccountsService(SimpleNamespace(call_sync=call))
+        with mock.patch("oh_no_parent_control.adapters.time.time", side_effect=lambda: wall):
+            for failure in ("lookup returns at deadline", "lookup timeout", "set timeout"):
+                with self.subTest(failure=failure):
+                    wall = 1000
+                    calls.clear()
+                    expected = GLib.Error if failure == "set timeout" else NativeGrantRefused
+                    with accounts.bind_grant_mutations(1001, "child", publication_deadline=1005):
+                        with self.assertRaises(expected):
+                            accounts.set_extension(1001, (999, 6))
+                    expected_calls = ["FindUserById", "GetAll"]
+                    if failure == "set timeout":
+                        expected_calls.append("Set")
+                    self.assertEqual(calls, expected_calls)
+            failure = None
+            accounts.set_extension(1001, (0, 0))
+            self.assertEqual(calls[-2:], ["FindUserById", "Set"])
 
     def test_active_extension_write_and_read_back_share_the_absolute_call_deadline(self):
         now = 100.0

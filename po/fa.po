@@ -1873,3 +1873,31 @@ msgstr "در صورت تأیید ذخیره می‌شود: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "از قبل ذخیره شده: %(duration)s"
+
+msgid "Got it"
+msgstr "متوجه شدم"
+
+msgid "You can play until midnight"
+msgstr "می‌توانی تا نیمه‌شب بازی کنی"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "هر وقت خواستی استراحت کن. می‌توانی قبل از نیمه‌شب برگردی و بازی کنی. استراحت، زمان بازی را بیشتر نمی‌کند."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "می‌توانی تا %(time)s بازی کنی"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "هر وقت خواستی استراحت کن. می‌توانی قبل از %(time)s برگردی و بازی کنی. استراحت، زمان بازی را بیشتر نمی‌کند."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "با این کار، زمان ذخیره‌شده (‏%(duration)s‏) با دسترسی تا نیمه‌شب جایگزین می‌شود."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "این کار جایگزین مجوز فعلی می‌شود که در ساعت %(time)s پایان می‌یابد."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "انتخاب برنامه‌ها برای تمام زمانی که با این کار تأیید می‌شود، اعمال خواهد شد."

@@ -110,7 +110,7 @@ class Accounts:
         return self.users[uid]
 
     @contextmanager
-    def bind_grant_mutations(self, uid, username):
+    def bind_grant_mutations(self, uid, username, *, publication_deadline=None):
         yield
 
     def get_filter(self, uid):

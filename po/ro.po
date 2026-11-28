@@ -1882,3 +1882,31 @@ msgstr "Păstrat dacă se aprobă: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Deja păstrat: %(duration)s"
+
+msgid "Got it"
+msgstr "Am înțeles"
+
+msgid "You can play until midnight"
+msgstr "Te poți juca până la miezul nopții"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Ia o pauză oricând vrei. Poți reveni să te joci înainte de miezul nopții. Pauza nu prelungește timpul de joacă."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Te poți juca până la %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Ia o pauză oricând vrei. Poți reveni să te joci înainte de %(time)s. Pauza nu prelungește timpul de joacă."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Aceasta înlocuiește timpul salvat (%(duration)s) cu acces până la miezul nopții."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Aceasta înlocuiește aprobarea curentă, care expiră la %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Alegerea aplicațiilor se aplică întregului timp aprobat în urma acestei acțiuni."

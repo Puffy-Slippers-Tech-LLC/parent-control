@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 127 | 116 | 116 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 141 | 143 | 143 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6385** | **268** | **259** | **259** |  |
+| E2E | — | 142 | 144 | 144 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **6385** | **269** | **260** | **260** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">141</span>/<span style="color: gray">43</span>/184 |
+| customer-journey | <span style="color: green">142</span>/<span style="color: gray">44</span>/186 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">141</span>/<span style="color: gray">44</span>/185** |
+| **Total** | **<span style="color: green">142</span>/<span style="color: gray">45</span>/187** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -181,6 +181,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [267](#scenario-267) | Save a running grant at the kiosk and use it later (return: retained unlock) | `E2E-066/saved-time-retained-unlock` | ready |
 | [268](#scenario-268) | Save a running grant at the kiosk and use it later (return: fresh login) | `E2E-066/saved-time-fresh-login` | ready |
 | [269](#scenario-269) | Pause and reuse approved time at the kiosk without losing seconds | `E2E-067/saved-time-kiosk-pause-reuse` | ready |
+| [270](#scenario-270) | Pause, save and use approved time from the child overlay (daily time: none) | `E2E-068/saved-time-overlay-pause` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -225,6 +226,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | <span style="color: gray">[230](#scenario-230)</span> | <span style="color: gray">Approve after the displayed estimate has aged (balance: grant dominant; surface: kiosk)</span> | <span style="color: gray">`E2E-048/grant-dominant-kiosk`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[239](#scenario-239)</span> | <span style="color: gray">Change temporary app permission on every supported launch route (route: snap grid; surface: child overlay)</span> | <span style="color: gray">`E2E-049/snap-grid-child-overlay`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[242](#scenario-242)</span> | <span style="color: gray">Change temporary app permission on every supported launch route (route: snap command; surface: kiosk)</span> | <span style="color: gray">`E2E-049/snap-command-kiosk`</span> | <span style="color: gray">pending</span> |
+| <span style="color: gray">[271](#scenario-271)</span> | <span style="color: gray">Pause, save and use approved time from the child overlay (daily time: remaining)</span> | <span style="color: gray">`E2E-068/saved-time-overlay-daily`</span> | <span style="color: gray">pending</span> |
 
 ### Scenario 2
 
@@ -2236,6 +2238,21 @@ Variant: surface: kiosk
 - In Parent, revoke the saved-only balance. Reopen the station, confirm the other child's Approved time is unchanged and Use saved time is unavailable.
 - Approve Rest of the day and verify that the running deadline grant offers no Pause.
 
+### Scenario 270
+
+**Pause, save and use approved time from the child overlay (daily time: none)**
+
+Case: `E2E-068/saved-time-overlay-pause` · Category: customer-journey · Status: **ready**
+
+Variant: daily time: none
+
+**Steps:**
+
+- At zero daily time, approve a short kiosk grant so the child can sign in, then approve a fixed five-minute grant in the child overlay.
+- Open Approved time in the overlay and click Pause timer. Cancel the lock confirmation once, then pause again and confirm Pause and lock.
+- Observe the native lock and the exhausted-time shield. Return to sign-in, open the kiosk, compare the saved balance with the measured transfer interval and use saved time.
+- Unlock the same desktop with the normal password and compare the countdown with the redeemed balance less the interval since redemption.
+
 <div style="color: gray">
 
 ### Scenario 1
@@ -3113,5 +3130,26 @@ Variant: route: snap command; surface: kiosk
 - Reopen the child's App Limits and read the original saved access rules. Temporary approvals must not rewrite them. Check every intermediate result rather than accepting only the final excluded state.
 
 Pending: Deferred from active E2E scheduling by developer decision on 2026-11-05: known Snap admission/closure limitations in docs/Snap\_Limitation.md. Separate remediation and explicit reactivation required; no acceptance credit or executable.
+
+</div>
+
+<div style="color: gray">
+
+### Scenario 271
+
+**Pause, save and use approved time from the child overlay (daily time: remaining)**
+
+Case: `E2E-068/saved-time-overlay-daily` · Category: customer-journey · Status: **pending**
+
+Variant: daily time: remaining
+
+**Steps:**
+
+- At zero daily time, approve a short kiosk grant so the child can sign in, then approve a fixed five-minute grant in the child overlay.
+- Open Approved time in the overlay and click Pause timer. Cancel the lock confirmation once, then pause again and confirm Pause and lock.
+- Observe the native lock and the exhausted-time shield. Return to sign-in, open the kiosk, compare the saved balance with the measured transfer interval and use saved time.
+- Unlock the same desktop with the normal password and compare the countdown with the redeemed balance less the interval since redemption.
+
+Pending: Planned: save and use approved time alongside daily time from the child overlay. Not implemented yet; its steps and assertions are added when it becomes ready.
 
 </div>

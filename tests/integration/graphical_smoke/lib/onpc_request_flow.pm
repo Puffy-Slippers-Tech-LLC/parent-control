@@ -919,6 +919,36 @@ sub saved_time_kiosk_pause_reuse {
     $journey->finish();
 }
 
+sub saved_time_overlay_pause {
+    onpc_progress::operation('Pausing from the child overlay and using the saved time at the kiosk');
+    my ($exchange, $declared, $challenges, $request) = @_;
+    die 'saved-time-overlay-pause:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,300,0';
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-overlay-pause', review => 0);
+    $journey->{overlay_request} = $request;
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+
+    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 480, 'default', 0);
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
+    prepare($journey, 'new', 'new', 'observed', 'fixture-child', 'fixture-parent', 300, 0, 'overlay');
+    overlay_approve($journey, 'automatic');
+    $journey->seen('countdown');
+
+    overlay_entry($journey, 'saved', 'command');
+    $journey->seen($_) for qw(approved-tab running-read pause-open pause-cancelled cancel-unlocked
+                              pause-reopen pause-confirmed);
+    onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'time-denied', 'shield');
+    $journey->seen($_) for qw(shield-return-greeter shield-returned shield-retained-locked);
+    onpc_gdm::enter_station($journey->scope('station'), '');
+    $journey->seen($_) for qw(station-child station-tab station-read use-saved use-returned);
+
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'retained');
+    $journey->seen($_) for qw(redeemed-countdown redeemed-identity);
+    $journey->finish();
+}
+
 sub kiosk_delayed_approval {
     onpc_progress::operation('Approving two station requests while preserving [Child user] work');
     my ($exchange, $declared, $challenges, $binding, $balance) = @_;
@@ -1075,6 +1105,11 @@ sub shell_approve {
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($journey->{overlay_request}) eq 'ARRAY'
                 && join(',', @{$journey->{overlay_request}}) eq 'child,parent,75,0'
+                && $exit eq 'automatic'
+            || ($journey->{prefix} // '') eq 'saved-time-overlay-pause'
+                && ($journey->{stage_prefix} // '') eq ''
+                && ref($journey->{overlay_request}) eq 'ARRAY'
+                && join(',', @{$journey->{overlay_request}}) eq 'child,parent,300,0'
                 && $exit eq 'automatic'
             || onpc_password::game_permission_request($journey, 'overlay') && $exit eq 'automatic'
             || onpc_password::minecraft_access_request($journey) && $exit eq 'automatic'

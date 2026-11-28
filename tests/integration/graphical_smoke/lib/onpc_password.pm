@@ -187,11 +187,12 @@ sub enter_kiosk_mate_password {
         my $reject = @_ == 2 && defined($wrong) && $wrong eq 'wrong';
         my $chinese = @_ == 2 && defined($wrong) && $wrong =~ /\Achinese-(?:first|second)\z/;
         my $long_request = @_ == 2 && defined($wrong) && $wrong eq 'long-request';
-        my $game_profile = ($journey->{prefix} // '') eq 'game-time-extension-profile-request'
+        my $profile_480 = ($journey->{prefix} // '') =~
+                /\A(?:game-time-extension|saved-time-overlay-pause)-profile-request\z/
             && ($journey->{stage_prefix} // '') eq 'profile-request-';
         my $profile_request = @_ == 2 && defined($wrong)
             && ($wrong =~ /\Arequest-(?:120|180|240|1200)\z/
-                || $game_profile && $wrong eq 'request-480');
+                || $profile_480 && $wrong eq 'request-480');
         my $composed = @_ == 2 && defined($wrong) && $wrong eq 'bound-request';
         my $role = 'parent';
         if ($composed) {
@@ -342,7 +343,7 @@ sub enter_kiosk_mate_password {
                 || ($journey->{prefix} // '') eq 'time-profiles-dominant-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && ($long_request || defined($wrong) && $wrong eq 'request-1200')
-                || $game_profile
+                || $profile_480
                 && ($long_request || $profile_request && $wrong eq 'request-480')
                 || ($journey->{prefix} // '') eq 'panel-request-case-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
@@ -440,13 +441,17 @@ sub enter_overlay_shell_password {
             && ($journey->{stage_prefix} // '') eq ''
             && ref($journey->{overlay_request}) eq 'ARRAY'
             && join(',', @{$journey->{overlay_request}}) eq 'child,parent,75,0';
+        my $saved_time = ($journey->{prefix} // '') eq 'saved-time-overlay-pause'
+            && ($journey->{stage_prefix} // '') eq ''
+            && ref($journey->{overlay_request}) eq 'ARRAY'
+            && join(',', @{$journey->{overlay_request}}) eq 'child,parent,300,0';
         my $game_permission = game_permission_request($journey, 'overlay');
         my $minecraft_access = minecraft_access_request($journey);
         my $lunar_access = lunar_access_request($journey);
         my $homework = homework_request($journey, 'overlay');
         my $family = family_request($journey, 'overlay');
         my $composed = (($journey->{prefix} // '') eq 'overlay-approval-return'
-            || $delayed || $panel || $lock_recovery || $temporary_access || $offline || $game || $game_permission || $minecraft_access || $lunar_access || $homework || $family) && !$reject;
+            || $delayed || $panel || $lock_recovery || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family) && !$reject;
         my $role = 'parent';
         if ($composed) {
             my $binding = $journey->{overlay_request};

@@ -571,6 +571,13 @@ sub run {
             $ready->{challenge_bindings}, $ready->{kiosk_request});
         return;
     }
+    if ($ready->{saved_time_overlay_pause}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_request_flow::saved_time_overlay_pause(\&exchange, $ready->{invocations},
+            $ready->{challenge_bindings}, $ready->{overlay_request});
+        return;
+    }
     if ($ready->{saved_time_retained_unlock}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

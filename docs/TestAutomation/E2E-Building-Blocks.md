@@ -1569,7 +1569,9 @@ and fresh password denial and success. Both cases measure the transfer and
 redemption intervals. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which
 activates the station's Pause timer, refuses any authentication prompt and
 waits for saved seconds with no running time. It shares the Pause activation
-with the overlay through `AccessibleUI.invoke_saved_pause`.
+with the overlay through `AccessibleUI.invoke_saved_pause`. Case 270 reuses
+the overlay Pause and lock at zero daily time, reveals the exhausted-time shield
+and uses the saved time at the kiosk.
 
 #### Overlay Shell prompt and Cancel qualification
 

@@ -1,4 +1,9 @@
 {
+  "E2E-068": {
+    "summary": "Pause Riley's approved time from the request form on Riley's desktop, then use it at the kiosk.",
+    "expected": "Cancel keeps the timer running. Pause and lock locks the screen at once and saves exactly the time that was left. With no time left, the lock screen explains the limit. The kiosk can start the saved time, and Riley unlocks the same desktop.",
+    "steps": ["Give Riley a few minutes at the kiosk, sign in, then have Jamie approve five more minutes from Riley's request form.", "Open Approved time and click Pause timer. Cancel once, then pause again and confirm Pause and lock.", "Check that the lock screen shows the time limit. Go to the kiosk, compare the saved time with the time that passed and use it.", "Unlock Riley's same desktop with Riley's password and check the countdown."]
+  },
   "E2E-067": {
     "summary": "Pause Riley's approved time at the kiosk, use it again later, then have a parent remove what is left.",
     "expected": "Pausing needs no parent and saves exactly the time that was left. Only time while the timer runs is used up. Jordan is unaffected, removed saved time cannot be used, and Rest of the day cannot be paused.",

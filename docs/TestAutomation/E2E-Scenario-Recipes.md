@@ -108,6 +108,36 @@ saved time. Approve Rest of the day without soft apps in the same form and
 observe the automatic return. Reopen the kiosk and require running time, no
 saved time and no Pause. End at sign-in and restore the owned baseline.
 
+## Pause from the child overlay and use the time at the kiosk
+
+Case **270**, `E2E-068/saved-time-overlay-pause`, covers the pause variant of
+[Scenario 3](../Save-For-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay).
+It composes `saved_time_overlay_pause.PLAN` and
+`onpc_request_flow::saved_time_overlay_pause`. Case 271,
+`E2E-068/saved-time-overlay-daily`, stays pending until its own task.
+
+Enable screen-time control with zero daily time and verify a zero grant in
+Parent. Jamie approves a real eight-minute fixed grant at the kiosk so Riley can
+sign in. In Riley's desktop, open the overlay by command and have Jamie approve
+five more minutes, soft apps excluded, through the trusted Shell prompt. Require
+the automatic return and a countdown above 300 and at most 780 seconds.
+
+Reopen the overlay, select Approved time and read the running seconds. Click
+Pause timer and Cancel the [lock confirmation](../Save-For-Later-Design.md#overlay-lock-confirmation).
+Require nothing saved, the same unlocked session and a decrease consistent with
+the bracketed elapsed time. Click Pause timer again and confirm Pause and lock.
+Wait ten seconds, then reveal the native lock and require the exhausted-time
+shield instead of password entry. Return to sign-in and keep the locked session.
+
+At the kiosk, select Riley and Approved time. Compare the saved seconds with the
+last running reading less the bracketed confirmation interval and the
+[five-second transfer window](../Save-For-Later-Design.md#the-pause-step), with a
+two-second sampling allowance. Require zero running and daily time. Use saved
+time once and observe the return to sign-in. Unlock Riley's same session with
+the ordinary password and compare the panel countdown with the saved seconds
+less the interval since redemption. The 2,700-second attempt budget includes
+preparation and cleanup. End by restoring the owned baseline.
+
 <a id="c04b-baseline-public-use-slice"></a>
 
 ## Kiosk release notes and request return

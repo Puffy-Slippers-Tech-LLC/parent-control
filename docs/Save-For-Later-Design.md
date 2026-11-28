@@ -260,11 +260,14 @@ the grant keeps running if the pause did not commit.
 Show Pause only for a running fixed grant with X > 0, and Use saved time only
 with a positive saved balance.
 
-Open Request time by default to preserve today's initial task. Returning
-from a kiosk Pause or any saved request selects Approved time. Within one form,
-preserve the selected tab when switching children but discard stale asynchronous
-replies. Tab switching does not save a request, authenticate, pause, redeem, or
-reset duration choices. Cancel/Escape closes the idle form using current rules,
+The request station opens on Approved time when the initially selected child
+has a positive saved balance, whether from pausing a timer or saving a request
+for later. Otherwise it opens on Request time. The child overlay opens on
+Request time. Once the user changes tabs, selects another child, or submits a
+request, status updates preserve the selected tab and discard stale replies.
+Returning from a kiosk Pause or any saved request selects Approved time.
+Tab switching does not save a request, authenticate, pause, redeem, or reset
+duration choices. Cancel/Escape closes the idle form using current rules,
 after dismissing an open menu or dialog first. During authentication,
 cancellation belongs to the trusted prompt. After a mutation starts, closing or
 losing the frontend is not proof of rollback; on return, read its outcome and

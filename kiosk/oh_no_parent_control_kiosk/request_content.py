@@ -95,17 +95,18 @@ GRANT_STATUS_TEXT = {
 
 
 class FooterMenu(Gtk.Button):
-    """A split-button chevron whose options drop below the whole split.
+    """A split-button chevron whose options float along the whole split.
 
     Like GatewayDropDown, the options live on the form's overlay so the gateway
     yaw applies to them; a popover surface would stay flat.
     """
 
-    def __init__(self, identity, *, overlay, anchor, frame):
-        super().__init__(icon_name="pan-down-symbolic")
+    def __init__(self, identity, *, overlay, anchor, frame, opens_up=False):
+        super().__init__(icon_name="pan-up-symbolic" if opens_up else "pan-down-symbolic")
         self._overlay = overlay
         self._anchor = anchor
         self._frame = frame
+        self._opens_up = opens_up
         self.add_css_class("oh-no-parent-control-request-menu")
         describe_control(self, m.MORE_REQUEST_OPTIONS, m.MORE_REQUEST_OPTIONS,
                          automation_id=identity)
@@ -114,9 +115,12 @@ class FooterMenu(Gtk.Button):
         self.panel.add_css_class("oh-no-parent-control-request-menu-panel")
         self.panel.set_visible(False)
         overlay.add_overlay(self.panel)
-        # A rotated square drawn over the bubble's top edge points at the chevron.
+        # A rotated square overlaps the bubble edge and points at the chevron.
         self._tail = Gtk.Box(can_target=False)
         self._tail.add_css_class("oh-no-parent-control-request-menu-tail")
+        if opens_up:
+            self.panel.add_css_class("opens-up")
+            self._tail.add_css_class("opens-up")
         self.panel.bind_property("visible", self._tail, "visible",
                                  GObject.BindingFlags.SYNC_CREATE)
         overlay.add_overlay(self._tail)
@@ -133,17 +137,19 @@ class FooterMenu(Gtk.Button):
         chevron_valid, chevron = self.compute_bounds(overlay.get_child())
         if not (anchor_valid and frame_valid and chevron_valid):
             return False
+        edge = (int(frame.get_y()) - 4 if self._opens_up
+                else int(frame.get_y() + frame.get_height()) + 4)
         if child is self._tail:
             size = child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
             allocation.x = int(chevron.get_x() + (chevron.get_width() - size) / 2)
-            allocation.y = int(frame.get_y() + frame.get_height()) + 4 - size // 2
+            allocation.y = edge - size // 2
             allocation.width = allocation.height = size
             return True
         # Span from the primary action's left edge to the chevron's right edge.
         allocation.x = int(anchor.get_x())
-        allocation.y = int(frame.get_y() + frame.get_height()) + 4
         allocation.width = int(chevron.get_x() + chevron.get_width()) - allocation.x
         allocation.height = child.measure(Gtk.Orientation.VERTICAL, allocation.width)[1]
+        allocation.y = edge - allocation.height if self._opens_up else edge
         return True
 
     def is_open(self):
@@ -847,7 +853,8 @@ class RequestContent(MetalBoard):
     def _build_request_split(self, frame):
         split = Gtk.Box(spacing=3)
         split.append(self._request)
-        self._request_menu = self._footer_menu("kiosk-request-menu", self._request, frame)
+        self._request_menu = self._footer_menu(
+            "kiosk-request-menu", self._request, frame, opens_up=True)
         split.append(self._request_menu)
         self._save_for_later = self._menu_option(
             m.REQUEST_SAVE_FOR_LATER, "kiosk-request-save-for-later", self._save_requested)
@@ -888,8 +895,9 @@ class RequestContent(MetalBoard):
         self._approved_primary.add_named(button, name)
         return button
 
-    def _footer_menu(self, identity, anchor, frame):
-        return FooterMenu(identity, overlay=self._form_overlay, anchor=anchor, frame=frame)
+    def _footer_menu(self, identity, anchor, frame, *, opens_up=False):
+        return FooterMenu(identity, overlay=self._form_overlay, anchor=anchor,
+                          frame=frame, opens_up=opens_up)
 
     def _menu_option(self, caption, identity, clicked):
         button = self._action_button(caption, identity, clicked)

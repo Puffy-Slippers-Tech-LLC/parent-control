@@ -465,11 +465,13 @@ was on stays on; enabling global SSH restores its saved visibility preference.
 Active VM workers keep their tiles even when both switches are off. The active
 case's title, description and latest step appear as the controller publishes them.
 Launcher progress, sessions, errors and controls remain available. Recording
-guards and unavailable sources can refuse application to a launcher. Saves recheck
-the exact live owner and retain the recording guard; a missing runtime file is
-created by the normal save. Watch reports
-that failure while retaining the saved preference and retries when the source
-reconnects or its launchers change. A failed local save restores the toolbar switch.
+guards and unavailable sources can refuse application to a launcher. Watch skips
+a launcher that exits or is replaced before the save and applies the saved
+preferences to a replacement when it appears. Saves recheck the exact live
+owner and retain the recording guard. The normal save creates a missing runtime
+file. Watch reports application failures, retains the saved preference, and
+retries when the source reconnects or its launchers change. A failed local save
+restores the toolbar switch.
 
 The fixed **Run Time** tab follows **VM Viewer**. It loads logged VM case durations only
 while selected, refreshes the data once per minute, and unloads its body when

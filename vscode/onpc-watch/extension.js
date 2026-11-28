@@ -459,16 +459,24 @@ if c['kind'] == 'watch-settings':
     import watch_control
     from detached_launcher import lock
     from watch_checkouts import checkout
-    from watch_output import active_launchers, JsonReader
+    from watch_output import active_launchers, active_run, JsonReader
+
+    def skip_stale_run():
+        # Discovery can omit unreadable publications. Check the exact scope
+        # before accepting a stopped or replaced launcher as a no-op.
+        if active_run(run.parent, workflow=c['launcher'] == 'fix-tests') != run:
+            sys.exit(0)
+        sys.exit('Cannot verify the active Watch launcher; refresh before trying again.')
+
     roots = [checkout(path) for path in c['checkouts']]
     root = next((root for root in roots if (run, c['launcher']) in
                  active_launchers(root, JsonReader())), None)
     if root is None:
-        sys.exit('Watch launcher changed or stopped; refresh before trying again.')
+        skip_stale_run()
     with lock(run.parent / 'gate') as gate:
         fcntl.flock(gate, fcntl.LOCK_EX)
         if (run, c['launcher']) not in active_launchers(root, JsonReader()):
-            sys.exit('Watch launcher changed or stopped; refresh before trying again.')
+            skip_stale_run()
         watch_control.initialize(run, c['settings'])
     print('Watch runtime settings saved.')
     sys.exit(0)
@@ -572,7 +580,7 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-IBu', str(root / 'tools' / c
                 const commands = await current.watchCommands(watchSettings);
                 if (disposed || current !== bridge) throw new Error('Watch reconnected; review the current launchers before trying again.');
                 await applyWatchCommands(commands);
-                vscode.window.setStatusBarMessage(`Watch ${label} ${enabled ? 'on' : 'off'} for ${commands.length} running launcher${commands.length === 1 ? '' : 's'}`, 3000);
+                vscode.window.setStatusBarMessage(`Watch ${label} ${enabled ? 'on' : 'off'}`, 3000);
             } catch (error) {
                 if (!saved) watchSettings[feature] = previous;
                 errors.report(saved ? `Saved Watch ${label}; cannot apply to all launchers` : `Cannot save Watch ${label}`, error);

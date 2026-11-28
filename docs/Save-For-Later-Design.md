@@ -1,14 +1,12 @@
 # Save approved time for later design
 
-## Status and reading route
+## Overview
 
 Deferred approval, pause and use of saved time are implemented in the kiosk
-and child overlay. This design records the transfer protocols, the original GUI
-drafts and the [resolved design decisions](#resolved-design-decisions).
+and child overlay. This design describes the shared UI and transfer protocols.
 The [specification](Specification.md#saving-pausing-and-using-approved-time)
-owns customer behavior. The [execution queue](Save-For-Later-Task-Queue.md)
-records installed results and the retained-desktop rerun waiver. Test bindings
-and variant details live in the [saved-time recipes](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk).
+owns customer behavior. The [saved-time coverage map](TestAutomation/README.md#saved-time-coverage)
+links to the public scenarios and engineering checks.
 
 Start product work at [System design](System-Design.md). The
 [screen-time design](SystemDesign/Screen-Time.md),
@@ -102,12 +100,9 @@ Locked child desktop (or no child desktop)
   -> normal time checks and password authentication
 ```
 
-Malcontent's policy-change/estimate notifications let Shell observe the new
-grant. The [native qualification gate](#native-qualification-gate) confirmed
-that the existing lock-screen shield clears on the supported Ubuntu 26.04 /
-GNOME 50 environment. A stale shield would be a behavior mismatch to diagnose
-through public interfaces, not a reason to patch private Shell state. The child
-password is still required.
+Malcontent's policy-change and estimate notifications let Shell observe the
+new grant and restore [ordinary password unlock](SystemDesign/Screen-Time.md#saved-time-transfers).
+Investigate a stale shield through the public interfaces.
 
 No lock-screen button is hidden or replaced. No product code calls Shell's
 native **Ignore** action, takes over Malcontent's extension agent, fakes usage,
@@ -159,10 +154,11 @@ opens the Request time tab.
 - Primary split-button action: **Request & use now**.
 - Dropdown action: **Save & use later**. It is insensitive while Rest of
   the day is selected, with the explanation “Rest of the day can't be saved.”
-- The dropdown is a menu/popover, not a permanently expanded second button.
-  Selecting its action closes the menu and submits that request after validation.
-  Outside click or Escape dismisses the menu without submitting; that Escape
-  must not also close the form.
+- The upward chevron opens a dark green menu above the split button. The menu
+  covers nearby controls and preserves their positions and sizes. Selecting its
+  action closes the menu and submits that request after validation. Outside
+  click or Escape dismisses the menu without submitting. That Escape leaves
+  the form open.
 - Both modes use the same duration/app validation and selected-parent Polkit
   flow. The trusted prompt must name immediate versus saved use, state that saved
   use pauses a running fixed-duration grant, and state that the soft-app choice
@@ -346,9 +342,6 @@ Precondition: enabled screen-time control; Riley is signed in.
 5. Near the end of daily time, Riley clicks **Use saved time** in the overlay.
    The countdown grows by 15 minutes beyond the remaining daily time, and the
    overlay closes.
-
-These are separate customer acceptance cases even though their transitions share
-backend code and reusable test blocks.
 
 ## State and time arithmetic
 
@@ -937,83 +930,6 @@ The store has a separate version and validation pass under
 [Data migration](SystemDesign/Data-Migration.md). Package changes use the
 existing [activation classifier](SystemDesign/Lifecycle.md#package-activation-and-session-renewal).
 
-## Resolved design decisions
-
-1. **Balance model.** Saved time is time beyond daily time. The pause step saves
-   X, and Use saved time writes `max(D, A) + S`. Pausing or saving therefore
-   neither gains nor loses time, whatever the daily allowance.
-2. **Grant modes.** Only fixed grants can be paused. The mode is derived by
-   comparing the live tuple with the record, never stored. Rest-of-day,
-   pre-feature and external grants run to their end, so saved time has no
-   deadlines, expiry markers or clock-rollback rules.
-3. **Transfer accounting.** The pause step writes the shortened tuple R', which
-   records the transfer point for recovery. A named margin of about 5 seconds and
-   a dedicated write timeout make it exact apart from the bounded loss described
-   in the protocol and AccountsService stalls.
-4. **Saving approved minutes.** A deferred approval commits its minutes to
-   saved time right after admission; the pause step follows. A failed pause
-   keeps the saved minutes and reports that the timer is still running.
-5. **External tuples.** Deadline grants by derivation; saved time is unaffected.
-   There is no quarantine.
-6. **Account continuity.** UID and username binding, as for preferences, checked
-   on every record read, with a documented residual risk.
-7. **App policy.** Each balance's choice is set by the operation that writes it
-   and applied while its time runs. A paused grant ends like natural expiry, even
-   when the child unlocks before B.
-8. **Surfaces and API.** Both surfaces offer the whole feature through three new
-   mutating methods whose rules follow the caller. The overlay locks the session
-   before any pause, and only the kiosk can reach an exhausted child.
-9. **Immediate approvals.** They keep today's arithmetic and disabled-control
-   behavior and leave saved time alone, which keeps older clients and
-   `GetTimeStatus` correct.
-10. **Concurrency and recovery.** A single record revision replaces operation IDs
-    and replay records. Revoke and toggles clear the record before acting, so
-    failure always leaves less access. An operation resolves its own uncertain
-    outcome before returning; a status read, the next mutation or broker start
-    resolves the rest. Redemption only rolls forward, so a late write can never
-    leave both the new grant and the saved balance.
-11. **Lock before capture.** GNOME records usage when it locks, not at an
-    unlocked VT switch. The pause step and kiosk-rule Use saved time therefore
-    lock the child's unlocked graphical sessions and wait for the usage record
-    each lock produces before capturing D. Under kiosk rules, a session the child
-    is using refuses instead of being locked.
-
-## Native qualification gate
-
-Qualified on 2026-11-26 on Ubuntu 26.04 with GNOME Shell 50.1, through public
-interfaces only:
-
-1. **The shield clears after a grant.** A normal grant written while a retained
-   session is exhausted clears Shell's shield, and password unlock works.
-   Installed E2E case 22 covers this history and passed on Ubuntu 26.04.
-2. **Lock and R' expiry.** logind `LockSession` on the child's session locked it
-   in 0.12 s and set `LockedHint` in 0.18 s. A shortened tuple `(i, B - i)` was
-   accepted and read back exactly. With daily time exhausted, Malcontent reported
-   the limit reached at the first sample after B (1.6 s), and the locked session
-   showed “Screen Time Limit Reached” with no password field. Locked time was
-   not charged.
-3. **Usage records at lock.** A completed record ending at the lock second was
-   present at the first read after `LockedHint`, 0.24 s after `LockSession`.
-   GNOME's Switch User locks first and takes the same path. A raw VT switch does
-   not: the inactive, unlocked session wrote no record for 60 seconds, and Shell
-   later charged the switched-away time as use. `LockSession` on that inactive
-   session locked it in 0.14 s and wrote the record within 0.26 s. This is why
-   the broker [locks before capture](#caller-and-session-binding). The record
-   followed `LockedHint` by about 0.06 s; that order is not documented, so the
-   broker waits for the record instead of relying on it.
-
-Items 2 and 3 ran in a disposable guest without the product, using the
-distribution's Malcontent timer, so they measure platform behavior. The child
-extension can only add usage checkpoints. Installed customer acceptance
-exercises the same paths with the product. The later
-[installed lock-before-capture check](../tests/integration/README.md#saved-time-engineering-checks)
-passed on Ubuntu 26.04 and Fedora Workstation 44 and 45. It uses the product
-and covers the raw VT switch.
-
-A later failure of these behaviors is a platform mismatch to diagnose and report
-through public interfaces. It does not reopen this design, and the product never
-patches Shell state or relaxes the public-API and child-password boundaries.
-
 ## Implementation map
 
 | Boundary | Current entry points |
@@ -1036,12 +952,11 @@ UIDs/session IDs, home paths, credentials, raw backend errors, or unvalidated
 record contents. Do not log a deferred approval as already-running access or a
 pause as revocation.
 
-## Verification and acceptance
+## Regression coverage
 
 The [test-automation map](TestAutomation/README.md#saved-time-coverage) maps the
-three customer journeys to five registered variants and the independent installed
-engineering checks. The [execution queue](Save-For-Later-Task-Queue.md) owns
-the historical verdicts.
+three customer journeys to five registered variants and the installed engineering
+checks.
 
 ### Engineering regressions
 
@@ -1094,15 +1009,7 @@ the historical verdicts.
   old immediate-request clients with saved time, and external native grants
   alongside saved time. Status reads remain bounded during prompts.
 
-### Installed customer acceptance
-
-Qualify Scenarios 1 and 2 with a retained locked desktop, Scenario 1 with no
-desktop/fresh login after reboot, and Scenario 3 in a live child session. Use
-short real durations for routine tests and the 18+20 example as an arithmetic
-contract; allow measured elapsed seconds around live approval rather than
-weakening conservation assertions.
-
-Require visible evidence that:
+### Public scenario assertions
 
 1. Time runs while locked or in the kiosk until Pause/save completes.
 2. Saved time remains unchanged over a wait and reboot; no running grant
@@ -1116,32 +1023,11 @@ Require visible evidence that:
 5. The parent can still make an immediate request on both surfaces, and it leaves
    saved time saved. The overlay offers save, pause and use, and its Pause locks
    the screen immediately after confirmation.
-6. Rest of the day cannot be saved and deadline grants cannot be paused;
-   cancellation, disabled control and absent saved time do not report success.
-   Backend failure and a failed lock need fault injection, so their no-success
-   presentation is engineering evidence from the host UI and client checks,
-   not a customer journey step.
+6. Rest of the day cannot be saved and deadline grants cannot be paused.
+   Cancellation, disabled control and absent saved time do not report success.
 7. With daily time remaining, pausing saves only the time beyond it, daily time
    stays usable and separately labelled, and using saved time adds it beyond the
    remaining daily time. A parent app-policy edit while time is saved remains
    effective after redemption.
 8. Saved time alone never admits a login: with D = 0 and only saved time, a
    fresh child login is refused until Use saved time.
-
-Internal state probes/fault injection remain engineering evidence, separate from
-public customer journeys. A stale native shield, inconsistent balances, duplicated
-time, unexpected app closure, or unauthorized use is a blocker to preserve and
-report, not an expectation to adjust automatically.
-
-Discover exact suites using `tools/run-tests --list` and `--help`; select affected
-unit, component, UI and child scopes. Review added/resource-changing host tests
-for parallel scheduling and use shared storage allocation. Read the UI/VM/storage
-mandates when those activities begin. Run `tools/build_package.py` after
-implementation changes affecting shipped sources, APIs, assets or packaging. This
-documentation and its reference images alone do not require a package build.
-
-## Implementation tracking
-
-The [execution plan](Save-For-Later.md) and its queue record sequencing and
-completion. Use the canonical recipes and installed runner guide for future
-changes.

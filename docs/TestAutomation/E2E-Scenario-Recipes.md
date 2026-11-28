@@ -113,8 +113,8 @@ saved time and no Pause. End at sign-in and restore the owned baseline.
 Case **270**, `E2E-068/saved-time-overlay-pause`, covers the pause variant of
 [Scenario 3](../Save-For-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay).
 It composes `saved_time_overlay_pause.PLAN` and
-`onpc_request_flow::saved_time_overlay_pause`. Case 271,
-`E2E-068/saved-time-overlay-daily`, stays pending until its own task.
+`onpc_request_flow::saved_time_overlay_pause`. Case 271 covers the
+[daily-time variant](#save-and-use-approved-time-alongside-daily-time-from-the-child-overlay).
 
 Enable screen-time control with zero daily time and verify a zero grant in
 Parent. Jamie approves a real eight-minute fixed grant at the kiosk so Riley can
@@ -136,6 +136,36 @@ two-second sampling allowance. Require zero running and daily time. Use saved
 time once and observe the return to sign-in. Unlock Riley's same session with
 the ordinary password and compare the panel countdown with the saved seconds
 less the interval since redemption. The 2,700-second attempt budget includes
+preparation and cleanup. End by restoring the owned baseline.
+
+## Save and use approved time alongside daily time from the child overlay
+
+Case **271**, `E2E-068/saved-time-overlay-daily`, covers the daily-time variant
+of [Scenario 3](../Save-For-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay)
+and the [saved app choice](../Save-For-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations).
+It composes `saved_time_overlay_daily.PLAN` and
+`onpc_request_flow::saved_time_overlay_daily`.
+
+Jamie enables 30 minutes of daily time for Riley and saves H and S as Soft
+apps. Riley signs in. The overlay's Approved time shows daily time only, with
+nothing running or saved. Jamie saves 15 minutes for later, soft apps included,
+through the split menu and the trusted Shell prompt. The form stays open on
+exactly 900 saved seconds, and the same session stays unlocked.
+
+Jamie switches in and hardens H, leaving S Soft. Riley returns, reads the
+countdown, and uses saved time in the overlay. Require Timer running and the
+overlay closing. The countdown grows by 900 seconds, less the bracketed
+interval. S opens and H stays blocked through the normal command routes.
+
+Reopen Approved time and read the running seconds beyond daily time. Save one
+more minute. Confirm the save-and-lock prompt and approve in Shell. The overlay
+closes and the same session locks. Unlock with the normal password. The grant
+and daily allowance both count down until the lock records the child's usage.
+Require the saved balance to match the redeemed 900 seconds plus 60 seconds,
+accounting for the measured approval interval, five-second transfer window and
+two-second sampling allowance. Require zero running time and a countdown matching
+daily time only. Approve two minutes now, soft apps excluded, and require running
+time with the saved balance unchanged. The 3,600-second attempt budget includes
 preparation and cleanup. End by restoring the owned baseline.
 
 <a id="c04b-baseline-public-use-slice"></a>

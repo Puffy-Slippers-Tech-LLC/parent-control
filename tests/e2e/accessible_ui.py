@@ -1472,8 +1472,10 @@ SAVED_TIME_OPERATIONS = {
     'kiosk-saved-pause': ('kiosk', 'pause', None),
     'kiosk-saved-disabled': ('kiosk', 'disabled', None),
     'kiosk-saved-rest-of-day': ('kiosk', 'rest-of-day', None),
+    'overlay-saved-tab-request': ('overlay', 'tab', 'request'),
     'overlay-saved-tab-approved': ('overlay', 'tab', 'approved'),
     'overlay-saved-read': ('overlay', 'read', None),
+    'overlay-saved-use': ('overlay', 'use', None),
     'overlay-saved-pause': ('overlay', 'pause', None),
     'overlay-saved-lock-cancel': ('overlay', 'lock-cancel', None),
     'overlay-saved-lock-confirm': ('overlay', 'lock-confirm', None),
@@ -1487,6 +1489,18 @@ OVERLAY_BOUND_OPERATIONS |= frozenset(
 CHILD_DESKTOP_OPERATIONS |= OVERLAY_BOUND_OPERATIONS & frozenset(SAVED_TIME_OPERATIONS)
 MATE_APPROVAL_OPERATIONS |= frozenset(SAVED_MATE_ORDER)
 OPERATIONS |= KIOSK_BOUND_OPERATIONS | frozenset(SAVED_TIME_OPERATIONS)
+# Overlay deferred approval: the split menu's save action opens the Shell
+# prompt, optionally after the save-and-lock confirmation for a running fixed
+# grant. The saved result stays in the form; the paused result closes it.
+SHELL_SAVED_OPENINGS = {'overlay-saved-shell-open': 'overlay-saved-approval-success',
+                        'overlay-saved-lock-shell-open': 'overlay-saved-approval-paused'}
+SHELL_SAVED_RESULTS = frozenset(SHELL_SAVED_OPENINGS.values())
+SHELL_OPEN_OPERATIONS |= frozenset(SHELL_SAVED_OPENINGS)
+SHELL_SUCCESS_OPERATIONS |= SHELL_SAVED_RESULTS
+SHELL_APPROVAL_OPERATIONS |= frozenset(SHELL_SAVED_OPENINGS) | SHELL_SAVED_RESULTS
+OVERLAY_BOUND_OPERATIONS |= frozenset(SHELL_SAVED_OPENINGS) | SHELL_SAVED_RESULTS
+OPERATIONS |= SHELL_APPROVAL_OPERATIONS
+CHILD_DESKTOP_OPERATIONS |= SHELL_APPROVAL_OPERATIONS
 
 
 def validate_kiosk_request(value):
@@ -12797,23 +12811,33 @@ class AccessibleUI:
             'kiosk-request-tabs'].getValue() == name, 'saved-time-tab')
         return {'surface': 'child-overlay' if overlay else 'kiosk', 'tab': name}
 
-    def submit_saved_request(self):
-        """Open the split menu and activate Save & use later once."""
-        child, approver = self.kiosk_bound_values()[:2]
-        menu = self.kiosk_valid_target('kiosk-request-menu', child=child, approver=approver)
+    def submit_saved_request(self, *, overlay=False, confirm_lock=False):
+        """Open the split menu and activate Save & use later once.
+
+        In the overlay a running fixed grant first asks to save and lock;
+        confirm_lock requires that confirmation and continues once.
+        """
+        require(type(confirm_lock) is bool and (overlay or not confirm_lock), 'ui:saved-request-binding')
+        child, approver = (self.overlay_bound_values() if overlay else self.kiosk_bound_values())[:2]
+        menu = self.kiosk_valid_target('kiosk-request-menu', child=child, approver=approver,
+                                       overlay=overlay)
         self.input_uncertain = True
         menu.setValue(True)
         self.input_uncertain = False
 
         def action():
             targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-save-for-later',
-                                               'kiosk-request-save-hint'), overlay=False)
+                                               'kiosk-request-save-hint'), overlay=overlay)
             require(targets['kiosk-request-menu'].getValue() is True, 'ui:saved-menu-closed')
             save = targets['kiosk-request-save-for-later']
             # The deferred estimate arrives with the selected duration's status.
             return save if self.available(save) and self.showing(
                 targets['kiosk-request-save-hint']) else None
         self._invoke_target(self.wait(action, 'saved-request-action'))
+        if confirm_lock:
+            dialog = self.wait(lambda: self.overlay_lock_dialog(child=child, saving=True),
+                               'saved-lock-dialog')
+            self._invoke_target(dialog['kiosk-lock-confirm'])
 
     def kiosk_saved_success(self):
         """Deferred approval stays in the form and selects the saved balance."""
@@ -12909,8 +12933,8 @@ class AccessibleUI:
         self.wait(confirmed, 'kiosk-saved-used', prompt_in_predicate=True)
         return {'used': True, 'saved_seconds': before['saved_seconds'], 'result': 'timer-running'}
 
-    def overlay_lock_dialog(self, *, child):
-        """The modal lock confirmation, bound to the child's request window."""
+    def overlay_lock_dialog(self, *, child, saving=False):
+        """The modal pause or save-and-lock confirmation, bound to the child's request window."""
         observation = self.read_snapshot()
         nodes, _edges, identities, _facts = observation
         self.request_surface(observation, overlay=True, child=child)
@@ -12925,7 +12949,8 @@ class AccessibleUI:
                                     'kiosk-lock-cancel', 'kiosk-lock-confirm')}
         require(self.has_state(dialog, self.api.StateType.MODAL)
                 and all(node is not None for node in targets.values())
-                and targets['kiosk-lock-title'].get_name() == 'Pause and lock the screen?'
+                and targets['kiosk-lock-title'].get_name() == ('Save for later and lock?' if saving
+                                                               else 'Pause and lock the screen?')
                 and re.fullmatch(r'About .+ will be saved\. Your screen will lock now and you’ll '
                                  r'need your password to return\. Start saved time from Approved '
                                  r'time here while daily time remains, or at the request station\.',
@@ -12965,8 +12990,46 @@ class AccessibleUI:
         return {'paused': True, 'running_seconds': before['running_seconds'],
                 'time': self.wait(paused, 'kiosk-saved-paused')}
 
+    def overlay_saved_use(self, child):
+        """Use saved time once; the overlay confirms the running timer, then closes."""
+        before = self.wait(lambda: self.saved_time_state(overlay=True), 'saved-time-read')
+        require(before['state'] == 'ready' and before['saved_seconds']
+                and before['actions']['use_saved'], 'ui:saved-time-use-unavailable')
+        self._invoke_target(self.saved_time_targets(('kiosk-approved-use-saved',), overlay=True)[
+            'kiosk-approved-use-saved'])
+
+        def confirmed():
+            window = self.request_surface(self.read_snapshot(), overlay=True, child=child)
+            title = self.find_id('kiosk-result-title', root=window)
+            return title is not None and self.showing(title) and title.get_name() == 'Timer running'
+        self.wait(confirmed, 'overlay-saved-used')
+        # The result closes itself after its short success countdown.
+        self.overlay_closed(child=child)
+        return {'used': True, 'saved_seconds': before['saved_seconds'], 'result': 'timer-running'}
+
+    def overlay_saved_success(self, *, paused, child):
+        """Deferred overlay approval: saved in the form, or paused, closed and locking."""
+        if paused:
+            self.wait(lambda: self.system_prompt_kind() is None, 'overlay-saved-prompt',
+                      prompt_in_predicate=True)
+            self.overlay_closed(child=child)
+            return {'approved': True, 'saved': True, 'overlay_closed': True}
+
+        def saved():
+            if self.system_prompt_kind() is not None or self.saved_time_targets(
+                    ('kiosk-request-tabs',), overlay=True)['kiosk-request-tabs'].getValue() != 'approved':
+                return None
+            value = self.saved_time_state(overlay=True)
+            return value if value is not None and value['state'] == 'ready' else None
+        value = self.wait(saved, 'overlay-saved-success', prompt_in_predicate=True)
+        require(value['saved_seconds'] is not None and value['saved_seconds'] > 0
+                and value['actions']['use_saved'], 'ui:overlay-saved-result')
+        return {'approved': True, 'saved': True}
+
     def overlay_saved_operation(self, action):
         child = self.saved_time_child(True)
+        if action == 'use':
+            return self.overlay_saved_use(child)
         if action == 'pause':
             before = self.invoke_saved_pause(overlay=True)
             self.wait(lambda: self.overlay_lock_dialog(child=child), 'saved-lock-dialog')
@@ -13195,7 +13258,8 @@ class AccessibleUI:
                 'ui:shell-owner')
         return owner
 
-    def shell_prompt(self, pid, uid, *, observation=None, challenge=None, filled=False, language='en'):
+    def shell_prompt(self, pid, uid, *, observation=None, challenge=None, filled=False, language='en',
+                     deferred=False):
         """Shell-only AUTH01: active child session, exact public request/recipient.
 
         Shell 50 displays the AccountsService real name, not MATE's PAM label:
@@ -13229,8 +13293,12 @@ class AccessibleUI:
         labels = [facts[node]['name'] for node in controls
                   if facts[node]['role'] == 'label' and facts[node]['showing']]
         require(labels.count(approver) == 1, 'ui:shell-recipient-context-missing')
-        require(sum(self.overlay_message_matches(label, language) for label in labels) == 1,
-                'ui:shell-request-context-missing')
+        messages = [label for label in labels if self.overlay_message_matches(label, language)]
+        require(len(messages) == 1, 'ui:shell-request-context-missing')
+        # A deferred request names its save-for-later mode in the same prompt.
+        require(not deferred or language == 'en' and
+                'save the approved time for later' in normalize_shell_request(messages[0]),
+                'ui:shell-request-mode')
         fields = [node for node in controls if facts[node]['role'] == 'password text']
         require(len(fields) == 1, 'ui:shell-field-ambiguous')
         field = fields[0]
@@ -13350,7 +13418,7 @@ class AccessibleUI:
         child, approver, _seconds, _soft = self.overlay_bound_values()
         self.require_child_overlay_session(child)
         try:
-            opening = operation in ('overlay-shell-open', SHELL_REJECTION_ORDER[0])
+            opening = operation in ('overlay-shell-open', SHELL_REJECTION_ORDER[0], *SHELL_SAVED_OPENINGS)
             if opening:
                 self.kiosk_valid_choice('overlay-request-estimate' if getattr(self, 'overlay_request', None)
                                         else 'overlay-hebrew-fraction-soft-read' if language == 'he'
@@ -13367,9 +13435,15 @@ class AccessibleUI:
                 nodes, edges, _identities, facts = observation
                 require(self.system_prompt_kind(observation=(nodes, edges, facts)) is None,
                         'ui:shell-already-open')
-                self._invoke_target(self.kiosk_valid_target('kiosk-request-submit', overlay=True,
-                                                          child=child, approver=approver))
-                challenge = self.wait(lambda: self.shell_prompt(pid, uid, language=language), 'shell-prompt',
+                deferred = operation in SHELL_SAVED_OPENINGS
+                if deferred:
+                    self.submit_saved_request(overlay=True,
+                                              confirm_lock=operation == 'overlay-saved-lock-shell-open')
+                else:
+                    self._invoke_target(self.kiosk_valid_target('kiosk-request-submit', overlay=True,
+                                                              child=child, approver=approver))
+                challenge = self.wait(lambda: self.shell_prompt(pid, uid, language=language,
+                                                                deferred=deferred), 'shell-prompt',
                                       prompt_in_predicate=True)
                 rejected = self.shell_prompt_refusals(pid, uid, challenge, language=language)
                 self.shell_prompt(pid, uid, challenge=challenge, language=language)
@@ -13403,8 +13477,11 @@ class AccessibleUI:
                 print(json.dumps({'event': 'overlay-approval-ready',
                                   'challenge_id': identity, 'boot_sha256': self.trace_boot},
                                  sort_keys=True), flush=True)
-                result = self.kiosk_approval_success(overlay=True, pinned=(app, window),
-                    immediate=operation == 'overlay-approval-immediate', language=language)
+                result = (self.overlay_saved_success(
+                              paused=operation == 'overlay-saved-approval-paused', child=child)
+                          if operation in SHELL_SAVED_RESULTS else
+                          self.kiosk_approval_success(overlay=True, pinned=(app, window),
+                              immediate=operation == 'overlay-approval-immediate', language=language))
                 self.input_uncertain = True
                 return result
             self.input_uncertain = operation in ('overlay-shell-submit-ready', SHELL_REJECTION_ORDER[-2])

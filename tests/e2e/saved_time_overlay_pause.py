@@ -77,11 +77,11 @@ PLAN = JourneyPlan(
                              'retained-child-recipient-rechecked')},
     # The station selects the same child; both surfaces share one binding.
     overlay_request=OVERLAY_REQUEST, kiosk_request=OVERLAY_REQUEST,
-    assertions_after={'countdown': 'overlay-approval-starts-grant',
-                      'cancel-unlocked': 'lock-cancel-keeps-grant-running',
-                      'shield-time-denied': 'pause-locks-behind-exhausted-shield',
-                      'station-read': 'kiosk-shows-transferred-balance',
-                      'redeemed-identity': 'saved-time-unlocks-same-desktop'},
+    assertions_after={'countdown': 'overlay-approval-applies',
+                      'cancel-unlocked': 'approved-time-action-result',
+                      'shield-time-denied': 'lock-follows-pause',
+                      'station-read': 'saved-balance-conserved',
+                      'redeemed-identity': 'later-time-result'},
 )
 # The child's one desktop, identified while unlocked and compared at each later entry.
 SESSION_STAGES = ('shield-entry-guard', 'shield-retained-locked', 'retained-entry-guard',

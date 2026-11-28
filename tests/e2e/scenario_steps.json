@@ -1,8 +1,8 @@
 {
   "E2E-068": {
-    "summary": "Pause Riley's approved time from the request form on Riley's desktop, then use it at the kiosk.",
-    "expected": "Cancel keeps the timer running. Pause and lock locks the screen at once and saves exactly the time that was left. With no time left, the lock screen explains the limit. The kiosk can start the saved time, and Riley unlocks the same desktop.",
-    "steps": ["Give Riley a few minutes at the kiosk, sign in, then have Jamie approve five more minutes from Riley's request form.", "Open Approved time and click Pause timer. Cancel once, then pause again and confirm Pause and lock.", "Check that the lock screen shows the time limit. Go to the kiosk, compare the saved time with the time that passed and use it.", "Unlock Riley's same desktop with Riley's password and check the countdown."]
+    "summary": "Pause or save Riley's approved time from the request form on Riley's desktop, then use it from the kiosk or the same form.",
+    "expected": "Pausing or saving locks the screen only when a timer is running, and saves exactly the time that was left. With no time left, the lock screen explains the limit; with daily time left, Riley unlocks with the password and keeps daily time. Saved time starts on top of daily time, follows the parent's current app rules, and stays saved after a new approval.",
+    "steps": ["Give Riley either a few minutes at the kiosk and five more from the request form, or 30 daily minutes and 15 minutes saved for later from the request form.", "Either pause the timer, cancelling once before Pause and lock, or have Jamie block one app and then use the saved time from the request form and try both apps.", "Check the lock screen: the time limit, or Riley's password after saving one more minute. Compare the saved time with the time that passed.", "Use the saved time at the kiosk and unlock, or have Jamie approve two more minutes from the request form and check the saved time stays."]
   },
   "E2E-067": {
     "summary": "Pause Riley's approved time at the kiosk, use it again later, then have a parent remove what is left.",

@@ -333,8 +333,9 @@ record (revision 0), a record bound to
 another account, unsupported or unsafe data, and a valid empty record. Every
 write and clear issues the next revision; a write based on an older revision is
 refused. Clears keep an empty record rather than deleting the file, and unsupported
-data is never replaced. The [feature design](../Save-For-Later-Design.md#persistent-state-and-recoverable-transactions)
-owns the transaction rules that use these records.
+data is never replaced. The
+[single-grant redesign](../Save-For-Later-Design.md#persistent-state-and-recoverable-transactions)
+proposes the successor record shape and upgrade rules.
 
 The broker checks the account binding before using a saved-time record. It
 clears records for confirmed missing, ineligible or renamed accounts under the

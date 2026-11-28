@@ -15,6 +15,10 @@ a complete scenario result; the inventory owns readiness.
 
 ## Save and use a running grant at the kiosk
 
+These recipes exercise the installed behavior. The immediate-approval
+assertions in cases 268 and 271 will need to change when the
+[single-grant redesign](../Save-For-Later-Design.md) is implemented.
+
 Across the saved-time recipes, explicitly select the requested page after
 opening or reopening the station. With an initial saved balance, the station
 can already be on Approved time. Read the chosen child's canonical balances
@@ -37,7 +41,7 @@ second reading. Navigation and preparation share the original grant deadline.
 Select Riley and Jamie, enter exactly `1` in Custom Minutes, include soft apps,
 and authenticate Jamie once in deferred mode. Compare the kiosk's exact saved
 seconds to the second running sample plus 60, subtracting elapsed time through
-the independently bracketed approval plus the [five-second transfer window](../Save-For-Later-Design.md#the-pause-step).
+the independently bracketed approval plus the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
 Use a two-second allowance for whole-second sampling. Require that the resulting
 running and daily balances are zero. Cancel
 to sign-in and observe the exhausted native restriction on Riley's retained
@@ -94,7 +98,7 @@ in and switches through sign-in to the kiosk, keeping the locked desktop. Read
 the running seconds twice, two seconds apart, and require a decrease consistent
 with elapsed time. Click Pause timer. No parent prompt may appear. Compare the
 saved seconds with the last running reading less the bracketed pause interval
-and the [five-second transfer window](../Save-For-Later-Design.md#the-pause-step),
+and the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers),
 with a two-second sampling allowance. Wait 15 seconds, reread, cancel to sign-in
 and reopen the kiosk. Read Jordan's disabled Approved time, then require Riley's
 unchanged saved seconds and zero running and daily time.
@@ -137,7 +141,7 @@ shield instead of password entry. Return to sign-in and keep the locked session.
 
 At the kiosk, select Riley and Approved time. Compare the saved seconds with the
 last running reading less the bracketed confirmation interval and the
-[five-second transfer window](../Save-For-Later-Design.md#the-pause-step), with a
+[five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers), with a
 two-second sampling allowance. Require zero running and daily time. Use saved
 time once and observe the return to sign-in. Unlock Riley's same session with
 the ordinary password and compare the panel countdown with the saved seconds

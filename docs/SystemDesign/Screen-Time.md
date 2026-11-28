@@ -403,7 +403,9 @@ is `max(D, A)`. Saved time adds to that amount only when used, when the
 broker writes a new elapsed grant of `max(D, A) + S`. A pause saves
 `max(0, A - D)` at the transfer boundary. The broker recognizes a fixed
 grant from its recorded tuple. An unrecognized or rest-of-day tuple runs
-as a deadline grant without Pause. See the [balance and mode rules](../Save-For-Later-Design.md#state-and-time-arithmetic).
+as a deadline grant without Pause. The
+[single-grant redesign](../Save-For-Later-Design.md#state-and-time-arithmetic)
+proposes exclusive running and saved states.
 
 Pause and kiosk redemption first observe the qualifying graphical locks and
 completed usage records. GNOME's Switch User locks the session and completes a
@@ -419,8 +421,7 @@ kiosk's completed usage observation. An unlock after capture and before the
 grant ends can leave up to five seconds of daily use uncredited. An
 AccountsService write or read-back stall can overrun the window and is reported
 through the [pause overrun diagnostic](Logging-and-Feedback.md#schema-and-field-provenance).
-The [pause protocol](../Save-For-Later-Design.md#the-pause-step) owns the transfer
-and recovery rules. At the shortened grant's deadline, GNOME Shell shows its
+At the shortened grant's deadline, GNOME Shell shows its
 ordinary exhausted-time shield if daily time is depleted. Once redemption
 provides usable time, the retained session returns to the normal password
 unlock path. The child's countdown and PAM use only current usable time.

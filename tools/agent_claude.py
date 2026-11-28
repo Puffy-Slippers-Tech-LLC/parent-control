@@ -11,8 +11,10 @@ import itertools
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tomllib
 
 from agent_adapter import (BACKEND_REVIEW_INSTRUCTIONS, ROLES, SESSION_GOAL, AgentSelection,
@@ -24,6 +26,13 @@ SANDBOX_TOOLS = ('bwrap', 'socat')
 READ_TOOLS = ('Read', 'Glob', 'Grep')
 WRITE_TOOLS = ('Edit', 'Write', 'Bash', 'TodoWrite')
 NO_MCP = '{"mcpServers":{}}'
+TEST_RUNNER = 'tools/run-tests'
+TEST_RUNNER_GUIDANCE = (
+    'Run `tools/run-tests` from the checkout root as a standalone Bash call. '
+    'Use a separate `cd` call if needed and let Bash capture the output. '
+    'Keep the requested category, selectors and timeout when retrying. '
+    'If the standalone call reports a file restriction, report the original error and path.'
+)
 # Upper bound a session may request for one waiting command, such as an installed
 # E2E run on several VMs; the default command timeout stays unchanged.
 MAX_COMMAND_TIMEOUT_MS = 4 * 60 * 60 * 1000
@@ -31,6 +40,28 @@ MAX_COMMAND_TIMEOUT_MS = 4 * 60 * 60 * 1000
 INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
              'CLAUDE_CODE_PARENT_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_EFFORT_LEVEL',
              'CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
+
+
+def test_runner_hook():
+    """Catch common forms that lose the launcher's native sandbox exclusion."""
+    command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--test-runner-hook'))
+    return {'PreToolUse': [{'matcher': 'Bash', 'hooks': [
+        {'type': 'command', 'if': f'Bash({launcher} *)', 'command': command}
+        for launcher in (TEST_RUNNER, './' + TEST_RUNNER)]}]}
+
+
+def test_runner_hook_result(command):
+    # Ignore literal arguments and comments. This catches common compound forms;
+    # Claude still decides permissions and sandboxing.
+    literals = r'''(?P<skip>\\\n|(?<!\S)\#[^\n]*)|'[^']*'|"(?:\\.|[^"\\])*"|\\.'''
+    shell = re.sub(literals, lambda match: '' if match['skip'] else 'x', command.strip(), flags=re.S)
+    runner = rf'(?:^|[;&|\n(])\s*(?:\./)?{re.escape(TEST_RUNNER)}(?=\s|[;&|<>()]|$)'
+    if re.search(r'[;&|<>\n`]|\$\(', shell) and re.search(runner, shell):
+        return {'hookSpecificOutput': {
+            'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+            'permissionDecisionReason': TEST_RUNNER_GUIDANCE}}
+    return {}
+
 
 def host_policy(root):
     """Render the maintained Codex rules as Claude command patterns.
@@ -59,6 +90,7 @@ def settings(request):
     return {
         'permissions': {'allow': [*READ_TOOLS, *(f'Bash({command})' for command in allowed)],
                         'deny': [f'Bash({command})' for command in denied]},
+        'hooks': test_runner_hook(),
         # Ubuntu's AppArmor bwrap profile strips the capability Claude's Unix
         # socket seccomp filter needs. Sockets stay open; files and network stay confined.
         'sandbox': {'enabled': True, 'failIfUnavailable': True, 'autoAllowBashIfSandboxed': True,
@@ -79,7 +111,10 @@ def session_instructions(request, roles):
             'outside the sandbox (with network access) only when the whole Bash command '
             'matches its grant: where instructions say to set the working directory, run '
             '`cd` as its own Bash call (the directory persists), then the bare command, never '
-            '`cd DIR && command`.\n\n' + request.instructions)
+            '`cd DIR && command`.\n\n')
+    if request.permissions == 'workspace':
+        text += TEST_RUNNER_GUIDANCE + '\n\n'
+    text += request.instructions
     if roles:
         text += (f'Delegate only to the configured {", ".join(sorted(roles))} agents, within '
                  "the launcher's existing delegation policy. Each helper starts with fresh "
@@ -249,8 +284,11 @@ class ClaudeAdapter:
             name, filename, description = ROLES[role]
             asset = tomllib.loads(Path(__file__).with_name(filename).read_text())
             profile = helper_profile(self, request, role)
+            prompt = asset['developer_instructions'].strip() + '\n\n' + shared
+            if role == 'worker':
+                prompt += '\n\n' + TEST_RUNNER_GUIDANCE
             roles[name] = dict(description=description,
-                               prompt=asset['developer_instructions'].strip() + '\n\n' + shared,
+                               prompt=prompt,
                                tools=[*READ_TOOLS, *(WRITE_TOOLS if role == 'worker' else ())],
                                model=profile.model, effort=profile.effort)
         return roles
@@ -578,3 +616,8 @@ class ClaudeGoalProtocol(ClaudeProtocol):
             self.done = True
             self.status = 0
         yield SessionEvent('turn_completed', {'interrupted': False})
+
+
+if __name__ == '__main__' and sys.argv[1:] == ['--test-runner-hook']:
+    tool = json.load(sys.stdin)
+    print(json.dumps(test_runner_hook_result(tool['tool_input']['command'])))

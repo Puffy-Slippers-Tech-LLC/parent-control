@@ -16,12 +16,11 @@ import pwd
 import time
 
 import system_guest as guest
-from system_assertions import accepted, account_property
-from system_caller import FixturePassword, PersistentCaller, SessionCaller, TextAgent
-from system_enforcement import call
+from system_assertions import accepted, account_property, call
+from system_caller import FixturePassword, PersistentCaller, TextAgent
+from system_graphical_expiry import child_session, wait_for
 from system_previous_upgrade import binding, boot, load_state, save_state
-from system_removal import (GRANTS, LIMITS, grant_record, installed_grant_store, seed_saved_time,
-                            verify_recovered_saved_time, verify_saved_balance)
+from system_removal import GRANTS, LIMITS, grant_record, installed_grant_store
 from system_session_expiry import grant, identities
 
 FEATURE_MODULE = Path('/usr/lib/oh-no-parent-control/broker/oh_no_parent_control/grant_store.py')
@@ -30,7 +29,12 @@ DAILY_MINUTES = 30
 SAVED_SECONDS = 611
 FIXED_SECONDS = 14400  # Outlasts the update and reboot, so the tuple stays live.
 RELEASE_GRANT_SECONDS = 43200
-DEFERRED_SECONDS = 900
+REPLACEMENT_SECONDS = 900
+SCHEMA1_COMMIT = '0be15fa5433d4375ee9ad522f1ced5254f1683f9'
+ACCOUNTS = 'org.freedesktop.Accounts'
+ACCOUNTS_USER = ACCOUNTS + '.User'
+RECOVERY_PENDING = guest.BUS + '.Error.RecoveryPending'
+BUSY = guest.BUS + '.Error.Busy'
 
 
 def prepare(record):
@@ -42,13 +46,14 @@ def prepare(record):
                   guest.sha(previous) == installed['previous_package_sha256'],
                   'saved-grant-update:previous-package-not-booted')
     old = guest.package_identity(previous, installed=True)
-    release = json.loads((guest.PAYLOAD / 'previous-inputs.json').read_text())['source'].get(
-        'release_name')
-    # Explicit pairs carry the feature; a released source must predate it.
+    source = json.loads((guest.PAYLOAD / 'previous-inputs.json').read_text())['source']
+    release = source.get('release_name')
     feature = release is None
-    guest.require(FEATURE_MODULE.is_file() is feature, 'saved-grant-update:previous-package-history')
+    guest.require((source.get('revision') == SCHEMA1_COMMIT if feature else release == 'v2.0') and
+                  FEATURE_MODULE.is_file() is feature and guest.sha(previous) != marker['package_sha256'],
+                  'saved-grant-update:previous-package-history')
     record('onpc.saved-grant-update.packages', json.dumps({
-        'history': 'feature-bearing' if feature else 'earlier-release',
+        'history': 'schema-1' if feature else 'pre-store',
         'previous_release': release, 'previous_version': old,
         'candidate_version': guest.package_identity(guest.package_path()),
         'previous_sha256': guest.sha(previous), 'candidate_sha256': marker['package_sha256'],
@@ -63,8 +68,9 @@ def prepare(record):
 def prepare_feature(accounts, record):
     parent, child, other = accounts['parent'], accounts['child'], accounts['other']
     for uid in (child, other):
-        call(parent, 'SetParentControl', '(ubu)', (uid, True, DAILY_MINUTES))
+        accepted(call(parent, 'SetParentControl', '(ubu)', (uid, True, DAILY_MINUTES)))
     module = installed_grant_store()
+    guest.require(module.FORMAT_VERSION == 1, 'saved-grant-update:previous-store-not-schema-1')
     store = module.GrantStore(GRANTS)
     current = store.load(child, pwd.getpwuid(child).pw_name)
     guest.require(not current.has_state, 'saved-grant-update:saved-fixture-not-fresh')
@@ -73,9 +79,18 @@ def prepare_feature(accounts, record):
     saved, saved_digest = grant_record(child)
     guest.require(saved == written.document(), 'saved-grant-update:saved-fixture-readback')
     guest.activate_broker()
-    verify_saved(accounts, saved, saved_digest)
+    verify_saved(accounts, saved, previous_digest=saved_digest)
     record('onpc.saved-grant-update.broker-restart', 'exact-saved-seconds-and-app-choice')
+    guest.require(child_session(other) is None and not account_property(
+        other, ACCOUNTS_USER, 'AutomaticLogin'), 'saved-grant-update:desktop-fixture-not-fresh')
     grant(other, FIXED_SECONDS)
+    guest.run(['busctl', '--system', 'call', ACCOUNTS, f'/org/freedesktop/Accounts/User{other}',
+               ACCOUNTS_USER, 'SetAutomaticLogin', 'b', 'true'])
+    guest.require(account_property(other, ACCOUNTS_USER, 'AutomaticLogin') is True,
+                  'saved-grant-update:autologin-not-prepared')
+    guest.prepare_activation_greeter()
+    session = wait_for(lambda: active_unlocked_session(other),
+                       'saved-grant-update:child-desktop-not-ready')
     # Match the package's own boundary: its exclusion marker, then a verified
     # broker stop. The transition stays pending until the candidate starts.
     guest.require(not os.path.lexists(MIGRATION_MARKER), 'saved-grant-update:marker-present')
@@ -83,75 +98,179 @@ def prepare_feature(accounts, record):
     guest.run(['systemctl', 'stop', guest.BROKER], timeout=60)
     guest.require(guest.run(['systemctl', 'show', '--property=ActiveState', '--value', guest.BROKER])
                   in ('inactive', 'failed'), 'saved-grant-update:broker-not-stopped')
-    pending, pending_digest = seed_saved_time(other, pending=True)
+    current = store.load(other, pwd.getpwuid(other).pw_name)
+    running = tuple(account_property(other, LIMITS, 'ActiveExtension'))
+    guest.require(not current.has_state and running[0] + 1 <= time.time() < sum(running),
+                  'saved-grant-update:running-fixture-not-fresh')
+    # Schema 1 allowed this saved balance and fixed timer to coexist. The old
+    # intent was durable but its native write never happened. Its unrealized
+    # destination is deliberately distinct from both legitimate balances.
+    prior = module.SavedBalance(SAVED_SECONDS, True)
+    abandoned = module.SavedBalance(prior.seconds + running[1] - 1, True)
+    intent = module.PauseIntent(running, (running[0], 1), abandoned)
+    written = store.write(replace(current, saved=prior, fixed=module.FixedGrant(running, False),
+                                  intent=intent))
+    pending, _ = grant_record(other)
+    guest.require(pending == written.document(), 'saved-grant-update:pending-fixture-readback')
     record('onpc.saved-grant-update.prepared',
-           'saved-record-survived-restart; second-child-pause-pending-at-update-boundary')
-    return {'saved': saved, 'saved_digest': saved_digest,
-            'pending': pending, 'pending_digest': pending_digest}
+           'saved-record-survived-restart; second-child-active-with-legacy-grants-and-pending-pause')
+    return {'saved': saved, 'pending': pending, 'running': list(running), 'desktop': session}
 
 
 def prepare_release(accounts, record):
-    parent, child = accounts['parent'], accounts['child']
+    child = accounts['child']
     guest.require(not os.path.lexists(GRANTS), 'saved-grant-update:grant-store-before-feature')
-    call(parent, 'SetParentControl', '(ubu)', (child, True, DAILY_MINUTES))
+    accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, DAILY_MINUTES)))
+    approve_fixed(accounts, RELEASE_GRANT_SECONDS, allow_soft=True)
+    running = account_property(child, LIMITS, 'ActiveExtension')
+    guest.require(len(running) == 2 and running[1] >= RELEASE_GRANT_SECONDS and
+                  running[0] <= time.time() < sum(running), 'saved-grant-update:grant-not-running')
+    record('onpc.saved-grant-update.prepared', 'earlier-release-immediate-grant; no-grant-store')
+    return {'running': running}
+
+
+def approve_fixed(accounts, seconds, *, allow_soft):
+    parent, child = accounts['parent'], accounts['child']
     password = FixturePassword()
     password.install(parent)
     other_parent = pwd.getpwnam('onpc-parent-casey').pw_uid
     kiosk = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
     with PersistentCaller(kiosk) as caller, TextAgent(caller) as agent:
         caller.send({'kind': 'call', 'method': 'RequestAccess', 'signature': '(uuub)',
-                     'args': (child, parent, RELEASE_GRANT_SECONDS, True)})
+                     'args': (child, parent, seconds, allow_soft)})
         agent.prompt(parent, other_parent)
         agent.authenticate(password)
         guest.require(accepted(caller.receive())[1] == 'approved',
                       'saved-grant-update:request-not-approved')
-    running = account_property(child, LIMITS, 'ActiveExtension')
-    guest.require(len(running) == 2 and running[1] >= RELEASE_GRANT_SECONDS and
-                  running[0] <= time.time() < sum(running), 'saved-grant-update:grant-not-running')
-    record('onpc.saved-grant-update.prepared', 'earlier-release-immediate-grant; no-grant-store')
-    return {'running': running, 'other_parent': other_parent}
 
 
-def verify_saved(accounts, saved, digest):
-    verify_saved_balance(accounts, seconds=SAVED_SECONDS, revision=saved['revision'])
-    guest.require(grant_record(accounts['child'])[1] == digest, 'saved-grant-update:saved-record-changed')
+def status_reply(accounts, child):
+    return call(accounts['parent'], 'GetGrantStatus', '(uu)', (child, 0))
 
 
-def verify_deadline(state, *, saved=None):
-    """The pre-feature tuple keeps running and is never treated as pausable."""
+def settled_status(accounts, child):
+    def read():
+        reply = status_reply(accounts, child)
+        if reply.get('error') in (BUSY, RECOVERY_PENDING):
+            return None
+        result = accepted(reply, category='saved-grant-update:grant-status-unavailable')
+        guest.require(len(result) == 12, 'saved-grant-update:grant-status-shape')
+        return result
+
+    return wait_for(read, 'saved-grant-update:grant-status-did-not-settle')
+
+
+def verify_saved(accounts, saved, *, previous_digest=None):
+    child = accounts['child']
+    status = settled_status(accounts, child)
+    expected = saved if previous_digest is not None else dict(
+        saved, version=2, legacy_saved=False, revision=saved['revision'] + 1)
+    observed, digest = grant_record(child)
+    guest.require(status[0] == expected['revision'] and status[3:6] == [0, 0, SAVED_SECONDS]
+                  and status[8:10] == ['none', 0] and observed == expected and
+                  (previous_digest is None or digest == previous_digest),
+                  'saved-grant-update:saved-seconds-or-app-choice-changed')
+
+
+def active_unlocked_session(child):
+    current = child_session(child)
+    if (current is not None and current[1]['LockedHint'] == 'no' and guest.run([
+            'loginctl', 'show-session', current[0], '--property=Active', '--value']) == 'yes'):
+        return current[0]
+    return None
+
+
+def require_active_unlocked(child, session):
+    guest.require(active_unlocked_session(child) == session,
+                  'saved-grant-update:original-desktop-not-active-and-unlocked')
+
+
+def migrated_pending(pending):
+    return dict(pending, version=2, legacy_saved=True,
+                fixed=dict(pending['fixed'], credit_seconds=None))
+
+
+def verify_fallback(state, session, record):
+    accounts = state['accounts']
+    child = accounts['other']
+
+    def recovering():
+        reply = status_reply(accounts, child)
+        if reply.get('error') == BUSY:
+            return None
+        guest.require(reply.get('error') == RECOVERY_PENDING and 'result' not in reply,
+                      'saved-grant-update:legacy-grants-exposed-before-desktop-lock')
+        return True
+
+    wait_for(recovering, 'saved-grant-update:recovery-status-unavailable')
+    pending = state['pending']
+    expected = dict(migrated_pending(pending), intent=None, revision=pending['revision'] + 1)
+    guest.require(grant_record(child)[0] == expected and
+                  account_property(child, LIMITS, 'ActiveExtension') == state['running'],
+                  'saved-grant-update:abandoned-pause-changed-legacy-entitlements')
+    require_active_unlocked(child, session)
+    record('onpc.saved-grant-update.fallback', 'old-pause-abandoned-once; active-desktop-unlocked; recovery-pending')
+    # Model an ordinary lock outside the updater. A real Shell lock must reach
+    # logind before this history can accept the broker's deferred merge.
+    guest.run(['loginctl', 'lock-session', session], timeout=15)
+
+    def locked():
+        current = child_session(child)
+        return current is not None and current[0] == session and current[1]['LockedHint'] == 'yes'
+
+    wait_for(locked, 'saved-grant-update:normal-desktop-lock-missing')
+    verify_merged(state)
+
+
+def verify_merged(state):
+    accounts = state['accounts']
+    child = accounts['other']
+    status = settled_status(accounts, child)
+    observed, _ = grant_record(child)
+    source = state['running']
+    live = account_property(child, LIMITS, 'ActiveExtension')
+    guest.require(live[0] == source[0] and 1 < live[1] < source[1] and sum(live) <= time.time(),
+                  'saved-grant-update:legacy-timer-did-not-stop-at-one-cutover')
+    saved = observed['saved']
+    earned = max(0, source[1] - live[1])
+    guest.require(isinstance(saved, dict) and
+                  SAVED_SECONDS + max(0, earned - DAILY_MINUTES * 60) <= saved['seconds'] <= SAVED_SECONDS + earned,
+                  'saved-grant-update:merged-balance-outside-cutover-bounds')
+    expected = dict(migrated_pending(state['pending']), legacy_saved=False, intent=None,
+                    revision=state['pending']['revision'] + 3,
+                    fixed={'issued_at': live[0], 'duration': live[1], 'credit_seconds': 0,
+                           'ended_by_pause': True, 'allow_soft_blocked_apps': False},
+                    saved={'seconds': saved['seconds'], 'allow_soft_blocked_apps': False})
+    guest.require(observed == expected and status[0] == expected['revision'] and
+                  status[3:6] == [0, 0, saved['seconds']] and status[8:10] == ['none', 0],
+                  'saved-grant-update:only-one-strict-saved-grant-not-observed')
+
+
+def verify_deadline(state):
+    """Keep the old tuple and its deadline until a genuine fixed approval."""
     accounts = state['accounts']
     child = accounts['child']
-    status = verify_saved_balance(accounts, seconds=0 if saved is None else saved['saved']['seconds'],
-                                  revision=0 if saved is None else saved['revision'])
+    status = settled_status(accounts, child)
     guest.require(account_property(child, LIMITS, 'ActiveExtension') == state['running'] and
-                  status[3] > 0 and status[8] == 'deadline' and status[9] == sum(state['running']),
-                  'saved-grant-update:deadline-grant-changed')
-    if saved is None:
-        guest.require(not os.path.lexists(GRANTS / f'{child}.json'),
-                      'saved-grant-update:saved-balance-appeared')
+                  status[3] > 0 and status[4:6] == [0, 0] and
+                  status[8:10] == ['deadline', sum(state['running'])],
+                  'saved-grant-update:pre-store-deadline-changed')
 
 
-def verify_current(state):
-    if not state['feature']:
-        verify_deadline(state)
-        return
-    accounts = state['accounts']
-    verify_saved(accounts, state['saved'], state['saved_digest'])
-    # Recovery abandons the pause once: revision +1, saved time and tuple unchanged.
-    verify_recovered_saved_time({'parent': accounts['parent'], 'child': accounts['other']},
-                                state['pending'])
-
-
-def verify_untouched(state):
-    """Before any candidate broker runs, migration keeps every record intact."""
+def verify_before_activation(state):
+    """Package migration may change the schema, but it cannot settle native work."""
     accounts = state['accounts']
     if state['feature']:
-        guest.require(grant_record(accounts['child'])[1] == state['saved_digest'] and
-                      grant_record(accounts['other'])[1] == state['pending_digest'],
-                      'saved-grant-update:migration-changed-records')
+        require_active_unlocked(accounts['other'], state['desktop'])
+        guest.require(grant_record(accounts['child'])[0] == dict(state['saved'], version=2, legacy_saved=True)
+                      and grant_record(accounts['other'])[0] == migrated_pending(state['pending'])
+                      and account_property(accounts['other'], LIMITS, 'ActiveExtension') == state['running'],
+                      'saved-grant-update:migration-changed-entitlements-before-activation')
     else:
-        guest.require(not os.path.lexists(GRANTS / f"{accounts['child']}.json"),
-                      'saved-grant-update:saved-balance-appeared')
+        child = accounts['child']
+        guest.require(not os.path.lexists(GRANTS / f'{child}.json') and
+                      account_property(child, LIMITS, 'ActiveExtension') == state['running'],
+                      'saved-grant-update:pre-store-grant-changed-before-activation')
 
 
 def verify_updated(record):
@@ -160,42 +279,48 @@ def verify_updated(record):
     guest.require(boot() == state['boot'], 'saved-grant-update:update-boot-boundary')
     activation = json.loads((guest.PAYLOAD / 'results/update-activation.json').read_text())
     requested = activation['update_requested_reboot']
-    guest.require(activation['package_sha256'] == marker['package_sha256'] and type(requested) is bool,
+    guest.require(activation['package_sha256'] == marker['package_sha256'] and type(requested) is bool and
+                  activation['same_version_reinstall'] is False,
                   'saved-grant-update:activation-evidence')
     guest.verify_package_files()
     guest.require(guest.package_identity(guest.package_path(), installed=True) != state['old_version'],
                   'saved-grant-update:package-version-unchanged')
     if requested:
         guest.require(guest.reboot_requested(), 'saved-grant-update:update-reboot-marker-lost')
-        verify_untouched(state)
+        verify_before_activation(state)
         guest.verify_reboot_gate()
     else:
         guest.require(guest.reboot_cleared(), 'saved-grant-update:update-reboot-marker-unexpected')
         guest.activate_broker(restart=False)
-        verify_current(state)
+        if state['feature']:
+            verify_saved(state['accounts'], state['saved'])
+            verify_fallback(state, state['desktop'], record)
+        else:
+            verify_deadline(state)
     record('onpc.saved-grant-update.updated',
-           'records-intact-until-reboot' if requested else 'broker-recovered-after-activation')
+           'native-state-intact-until-reboot' if requested else 'broker-verified-after-activation')
 
 
-def save_deferred(state, record):
+def replace_deadline(state, record):
     accounts = state['accounts']
-    parent, child = accounts['parent'], accounts['child']
-    password = FixturePassword()
-    password.install(parent)
-    # Child rules: the child's own local session, approved by its selected parent.
-    with SessionCaller(child) as caller, TextAgent(caller) as agent:
-        caller.send({'kind': 'call', 'method': 'RequestDeferredAccess', 'signature': '(uuubt)',
-                     'args': (child, parent, DEFERRED_SECONDS, False, 0)})
-        agent.prompt(parent, state['other_parent'])
-        agent.authenticate(password)
-        result = accepted(caller.receive())
-    guest.require(result[1:] == ['saved', ''], 'saved-grant-update:deferred-not-saved')
-    saved, _ = grant_record(child)
-    guest.require(saved['uid'] == child and saved['fixed'] is None and saved['intent'] is None and
-                  saved['saved'] == {'seconds': DEFERRED_SECONDS, 'allow_soft_blocked_apps': False},
-                  'saved-grant-update:deferred-record')
-    verify_deadline(state, saved=saved)
-    record('onpc.saved-grant-update.deferred', 'saved-independently; deadline-grant-unchanged')
+    child = accounts['child']
+    began = int(time.time())
+    approve_fixed(accounts, REPLACEMENT_SECONDS, allow_soft=False)
+    finished = int(time.time())
+    status = settled_status(accounts, child)
+    observed, _ = grant_record(child)
+    running = account_property(child, LIMITS, 'ActiveExtension')
+    guest.require(began <= running[0] <= finished and
+                  REPLACEMENT_SECONDS <= running[1] <= REPLACEMENT_SECONDS + DAILY_MINUTES * 60 and
+                  sum(running) < sum(state['running']) and status[3] > 0 and
+                  0 < status[4] <= REPLACEMENT_SECONDS and status[5] == 0 and
+                  status[8:10] == ['fixed', sum(running)] and
+                  observed['fixed'] == {'issued_at': running[0], 'duration': running[1],
+                                        'credit_seconds': REPLACEMENT_SECONDS, 'ended_by_pause': False,
+                                        'allow_soft_blocked_apps': False} and
+                  observed['saved'] is None and observed['intent'] is None and 'deadline' not in observed,
+                  'saved-grant-update:fixed-approval-did-not-replace-old-deadline')
+    record('onpc.saved-grant-update.replacement', 'new-fixed-approval-replaced-old-deadline')
 
 
 def verify_reboot(record):
@@ -204,9 +329,19 @@ def verify_reboot(record):
     guest.require(boot() != state['boot'] and guest.reboot_cleared(),
                   'saved-grant-update:candidate-reboot-not-observed')
     guest.installed()
-    verify_current(state)
-    if not state['feature']:
-        save_deferred(state, record)
+    if state['feature']:
+        verify_saved(state['accounts'], state['saved'])
+        activation = json.loads((guest.PAYLOAD / 'results/update-activation.json').read_text())
+        if activation['update_requested_reboot']:
+            child = state['accounts']['other']
+            session = wait_for(lambda: active_unlocked_session(child),
+                               'saved-grant-update:rebooted-child-not-ready')
+            verify_fallback(state, session, record)
+        else:
+            verify_merged(state)
+    else:
+        verify_deadline(state)
+        replace_deadline(state, record)
     record('onpc.saved-grant-update.rebooted',
-           'saved-and-recovered-records-exact' if state['feature'] else
-           'deadline-grant-kept; no-saved-balance; deferred-approval-saved')
+           'saved-only-grant-and-sole-merged-grant-verified' if state['feature'] else
+           'deadline-kept-through-reboot-then-replaced-by-new-fixed-approval')

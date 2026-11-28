@@ -1,5 +1,7 @@
 """Real GDM expiry and live GNOME recovery in the guarded installed guest."""
 
+import os
+
 import pytest
 
 pytestmark = [pytest.mark.system, pytest.mark.guest_mutating]
@@ -71,8 +73,12 @@ def test_persistent_lock_outage(record_testsuite_property):
 
 
 def test_saved_time_lock_before_capture(record_testsuite_property, tmp_path):
+    import system_guest as guest
     from system_saved_time_lock import verify
-    verify(record_testsuite_property, tmp_path)
+    phase = os.environ['ONPC_SYSTEM_PHASE']
+    guest.require(phase in ('saved-time-lock', 'saved-time-lock-ordinary'),
+                  'pause-capture:unexpected-phase')
+    verify(record_testsuite_property, tmp_path, raw=phase == 'saved-time-lock')
 
 
 def test_child_ssh_time_admission(record_testsuite_property, tmp_path):

@@ -13,7 +13,7 @@ import threading
 import time
 from qualification_storage import allocate, session as storage_session
 
-from graphical_lease import Adapter
+from graphical_lease import Adapter, initialize_rfb, read_rfb
 from owned_commands import Commands, require
 import system_runner as runner
 from tools import watch_control
@@ -24,30 +24,14 @@ class RFBProbe:
 
     def __init__(self, peer):
         self.peer = peer
-        peer.settimeout(5)
-        require(self.read(12) == b'RFB 003.008\n', 'watch-rfb:greeting')
-        peer.sendall(b'RFB 003.008\n')
-        types = self.read(self.read(1)[0])
-        require(1 in types, 'watch-rfb:authentication')
-        peer.sendall(b'\x01')
-        require(self.read(4) == b'\0' * 4, 'watch-rfb:authentication')
-        peer.sendall(b'\x01')  # Shared automation connection.
-        header = self.read(24)
-        length = struct.unpack('>I', header[20:24])[0]
-        require(length < 4096, 'watch-rfb:name-size')
-        self.read(length)
+        initialize_rfb(peer)
         # Fixed little-endian RGB32, then raw encoding only.
         peer.sendall(struct.pack('>BBBBBBBBHHHBBBxxx', 0, 0, 0, 0, 32, 24, 0, 1,
                                  255, 255, 255, 16, 8, 0))
         peer.sendall(struct.pack('>BBHi', 2, 0, 1, 0))
 
     def read(self, count):
-        data = b''
-        while len(data) < count:
-            part = self.peer.recv(count - len(data))
-            require(part, 'watch-rfb:eof')
-            data += part
-        return data
+        return read_rfb(self.peer, count)
 
     def frame(self):
         started = time.monotonic()

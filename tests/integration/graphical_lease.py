@@ -16,6 +16,7 @@ import socket
 import stat
 import struct
 import sys
+import time
 
 from owned_commands import require
 from prepare_baseline import URI
@@ -86,6 +87,48 @@ def open_display(source, domain_id, revalidate, *, index=0):
                 raise
             log('graphics-connection-close-failed')
     return display
+
+
+def read_rfb(peer, count):
+    data = bytearray()
+    while len(data) < count:
+        part = peer.recv(count - len(data))
+        require(part, 'graphics:rfb-eof')
+        data.extend(part)
+    return bytes(data)
+
+
+def initialize_rfb(peer):
+    """Negotiate a shared client on the private, libvirt-attached display."""
+    peer.settimeout(5)
+    require(read_rfb(peer, 12) == b'RFB 003.008\n', 'graphics:rfb-greeting')
+    peer.sendall(b'RFB 003.008\n')
+    types = read_rfb(peer, read_rfb(peer, 1)[0])
+    require(1 in types, 'graphics:rfb-authentication')
+    peer.sendall(b'\x01')
+    require(read_rfb(peer, 4) == b'\0' * 4, 'graphics:rfb-authentication')
+    peer.sendall(b'\x01')
+    header = read_rfb(peer, 24)
+    length, = struct.unpack('>I', header[20:24])
+    require(length < 4096, 'graphics:rfb-name-size')
+    read_rfb(peer, length)
+
+
+def send_vnc_key(lease, key):
+    """Send one nonprinting key over the same guarded display as generalhw."""
+    keys = {'up': 0xff52, 'return': 0xff0d}
+    require(key in keys, 'graphics:unsupported-key')
+    adapter = Adapter(lease, running=True, maintenance=True)
+    try:
+        display = adapter.request('graphics', adapter.run)
+        initialize_rfb(display)
+        adapter.revalidate()
+        display.sendall(struct.pack('>BBHI', 4, 1, 0, keys[key]))
+        time.sleep(0.1)
+        display.sendall(struct.pack('>BBHI', 4, 0, 0, keys[key]))
+        adapter.revalidate()
+    finally:
+        adapter.close_display()
 
 
 class Adapter:

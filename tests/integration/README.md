@@ -1614,13 +1614,28 @@ candidate-upgrade or customer GUI acceptance.
 verifies the installed lock and completed-usage capture used by a kiosk pause.
 It compares ordinary switching with a raw VT switch, observes the relevant
 logind and usage calls, and checks the saved balance against the recorded
-usage. The [screen-time design](../../docs/SystemDesign/Screen-Time.md#saved-time-transfers)
+usage. The case reboots between the two switch paths to start each with a
+fresh desktop. A guarded capture failure keeps the fixed source without saving any
+time. A native deadline while the grant is paused holds status in recovery
+until the broker removes the conflict and restores the same saved balance.
+An injected native tuple exercises that reconciliation. Live qualification of
+the native **Ignore** action requires the real desktop action and resulting
+native deadline. The live adapter binds the English GNOME restriction to the
+same test boot, child session and Shell process. It requires fresh public focus
+before pressing Enter through the guarded VM display when the provider lacks a
+direct accessibility action. The installed engineering test uses the existing
+private terminal agent for the exact Shell process and native approval action.
+It observes the Shell request, the native response and the deadline published
+by AccountsService. The
+[screen-time design](../../docs/SystemDesign/Screen-Time.md#saved-time-transfers)
 owns the timing bounds.
 
 The [removal and rollback histories](#running-the-current-installed-suite)
-verify that interrupted removal preserves the saved record and pending pause
-until rollback resolves it against the restored native grant. Completed removal
-clears saved time, and reinstall and purge do not restore it.
+verify that interrupted removal keeps the pending pause intact. Rollback
+resolves it once and preserves the original fixed credit and native timer.
+Normal removal clears a running grant, purge clears a saved grant, and each
+reinstall verifies empty grant status. The RPM post-erase history shares the
+interrupted-removal fixture.
 
 `package` → `test_saved_grant_update` (ID **320**) is an explicit, isolated
 engineering history on the same `previous-policy`, `installed` and `rebooted`
@@ -1628,29 +1643,26 @@ phases and `--match-activation` update. Bare and package-wide selections never
 add it, so the default 287/288 selection is unchanged. The previous package
 chooses its history:
 
-- An explicit pair from `tools/run-tests artifacts prepare --for-vm
-  --no-action-inputs --vm NAME`, or for a VM on another host `tools/run-tests
-  artifacts prepare --no-action-inputs --package-format rpm --build-target fedora45`
-  (the VM's build target), passed as `--artifacts DIR/current
-  --previous-artifacts DIR/previous`, carries the saved-time feature. A fixture
-  writes one child's saved balance with a nondefault app choice; a broker
-  restart must keep its exact seconds, app choice and record bytes. The fixture
-  then creates the package's exclusion marker, stops the broker and stages a
-  second child's pending pause, whose boundary has passed, against a live
-  fixed grant. Until a candidate broker runs, the update must leave both
-  records byte-identical. After normal activation or the reboot, the first
-  record is unchanged and recovery abandons the pause exactly once: the
-  revision advances by one, saved time and the original tuple stay unchanged.
+- Use `tools/run-tests artifacts prepare --saved-grant-schema1-inputs
+  --package-format deb --build-target ubuntu26.04` to prepare the verified
+  pair. For Fedora, use `--package-format rpm` and the target `fedora44` or
+  `fedora45`. Pass the returned `current` and `previous` directories as
+  `--artifacts` and `--previous-artifacts` immediately after preparation for
+  that target. Later host runs can rotate these allocations. The predecessor
+  uses commit `0be15fa5433d4375ee9ad522f1ced5254f1683f9` with a lower private
+  package revision.
+  A saved-only grant keeps its seconds and app choice. A second child has an
+  active desktop, a legacy saved balance and a live fixed timer with an
+  unfinished pause. Migration preserves the pending work before broker
+  activation. The broker abandons that pause once, holds status in recovery
+  while the desktop stays unlocked, then merges the preserved credit at a
+  normal lock. The merged saved grant uses the stricter app choice.
 - Use `--upgrade-inputs --upgrade-from=v2.0` for the newest earlier release
   preceding the store. A real Polkit-approved kiosk request starts a fixed
   grant before the store exists. After the update and reboot, the grant keeps
-  its original start and duration. Status reports a `deadline` grant with Pause
-  unavailable and an empty saved balance, and no grant record exists. A
-  child-rule `RequestDeferredAccess`, approved by the selected parent, then
-  returns `saved` and writes the new balance independently of the deadline grant.
-  Its caller runs in its own seatless PAM `login` session through
-  `system_caller.SessionCaller`, which logind reports local, active and unlocked;
-  it cannot satisfy a pause step's graphical lock before capture.
+  its original start and duration. Status reports a `deadline` grant with no
+  fixed credit or saved balance. A genuine fixed-duration approval then
+  replaces the old deadline and exposes only the newly approved timer.
 
 The runner records both package identities and the history name. This engineering
 case supplies no customer GUI acceptance.

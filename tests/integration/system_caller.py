@@ -10,6 +10,7 @@ import fcntl
 import os
 from pathlib import Path
 import pwd
+import re
 import select
 import signal
 import secrets
@@ -19,6 +20,15 @@ import time
 import termios
 
 import system_guest as guest
+
+
+def pinned_process_subject(pid, pin):
+    guest.require(not select.select([pin], [], [], 0)[0], 'agent:subject-exited')
+    fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
+    start_time = fields[19]
+    guest.require(start_time.isdecimal() and int(start_time) > 0
+                  and not select.select([pin], [], [], 0)[0], 'agent:subject-identity')
+    return f'{pid},{start_time}'
 
 
 class FixturePassword:
@@ -142,6 +152,34 @@ class TextAgent:
         other = pwd.getpwuid(other_uid).pw_name.encode()
         guest.require(b'Authenticating as:' in terminal and selected in terminal and
                       other not in terminal, 'agent:selected-identity')
+        self._password_ready()
+
+    def prompt_for_action(self, action, uid):
+        """Bind one request to the exact action and select the named fixture identity."""
+        account = pwd.getpwuid(uid)
+        identity = (f'{account.pw_gecos} ({account.pw_name})'
+                    if account.pw_gecos not in ('', account.pw_name) else account.pw_name).encode()
+        terminal = self._until(b'Password:', alternatives=(b'Choose identity to authenticate as (',))
+        header = b'==== AUTHENTICATING FOR ' + action.encode('ascii') + b' ===='
+        guest.require(terminal.count(b'==== AUTHENTICATING FOR ') == 1 and header in terminal,
+                      'agent:unexpected-action')
+        if terminal.endswith(b'Choose identity to authenticate as ('):
+            limit = re.fullmatch(rb'1-([1-9][0-9]?)\):', self._until(b'):'))
+            terminal = terminal.replace(b'\r\n', b'\n')
+            choices = re.findall(rb'^ ([1-9][0-9]?)\.  (.+)$', terminal, re.MULTILINE)
+            guest.require(limit is not None and [int(index) for index, _ in choices]
+                          == list(range(1, int(limit[1]) + 1)), 'agent:identity-menu')
+            matches = [index for index, label in choices if label == identity]
+            guest.require(len(matches) == 1, 'agent:selected-identity')
+            choice = matches[0] + b'\n'
+            guest.require(os.write(self.master, choice) == len(choice), 'agent:identity-write')
+            self._until(b'Password:')
+        else:
+            guest.require(b'Authenticating as: ' + identity + b'\r\n' in terminal,
+                          'agent:selected-identity')
+        self._password_ready()
+
+    def _password_ready(self):
         # pkttyagent prints the prompt before disabling echo. Wait for its
         # terminal transition so input cannot race its TCSAFLUSH operation.
         deadline = time.monotonic() + 5
@@ -306,11 +344,7 @@ class PersistentCaller:
         # challenges to that same process. Include start time against PID reuse.
         guest.require(self.pidfd is not None and self.child.poll() is None,
                       'caller:agent-subject-exited')
-        fields = Path(f'/proc/{self.subject_pid}/stat').read_text().rsplit(')', 1)[1].split()
-        start_time = fields[19]
-        guest.require(start_time.isdecimal() and int(start_time) > 0 and
-                      self.child.poll() is None, 'caller:agent-subject-identity')
-        return f'{self.subject_pid},{start_time}'
+        return pinned_process_subject(self.subject_pid, self.pidfd)
 
     def receive(self, timeout=100):
         deadline = time.monotonic() + timeout

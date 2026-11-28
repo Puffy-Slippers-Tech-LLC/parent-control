@@ -64,6 +64,8 @@ USAGE_CHECKPOINT_CASE = 'test_active_usage_checkpoint_retry'
 USAGE_CHECKPOINT_PHASE = 'usage-checkpoint'
 SAVED_TIME_LOCK_CASE = 'test_saved_time_lock_before_capture'
 SAVED_TIME_LOCK_PHASE = 'saved-time-lock'
+SAVED_TIME_ORDINARY_PHASE = 'saved-time-lock-ordinary'
+SAVED_TIME_LOCK_PHASES = (SAVED_TIME_LOCK_PHASE, SAVED_TIME_ORDINARY_PHASE)
 SSH_ADMISSION_CASE = 'test_child_ssh_time_admission'
 SSH_ADMISSION_PHASE = 'ssh-admission'
 
@@ -125,7 +127,7 @@ PHASE_SEMANTICS = {phase: semantic for history in REMOVAL_HISTORIES[1:]
 PHASE_ORDER = (TRUSTED_FIXTURES_PHASE, 'previous-policy', 'installed', 'rebooted', *FIRST_CONFIGURE_PHASES, *PAM_PHASES, *REMOVAL_PHASES,
                *(phase for history in REMOVAL_HISTORIES[1:]
                  for phase in (*history.prerequisites, *history.phases)),
-               'authorization', 'enforcement', 'session', SAVED_TIME_LOCK_PHASE, SSH_ADMISSION_PHASE,
+               'authorization', 'enforcement', 'session', *SAVED_TIME_LOCK_PHASES, SSH_ADMISSION_PHASE,
                'extension', 'extension-login',
                USAGE_CHECKPOINT_PHASE, 'startup',
                ENFORCEMENT_STARTUP_PHASE, BROKER_STARTUP_PHASE)
@@ -209,6 +211,7 @@ PHASE_DEPENDENCIES = {
     'enforcement': (),
     'session': (),
     SAVED_TIME_LOCK_PHASE: (),
+    SAVED_TIME_ORDINARY_PHASE: (SAVED_TIME_LOCK_PHASE,),
     SSH_ADMISSION_PHASE: (),
     'extension': (),
     'extension-login': (),
@@ -253,6 +256,7 @@ PHASE_PREREQUISITES = {
     'enforcement': ('retained-app-snapshot', 'native-enforcement-fixture'),
     'session': ('retained-app-snapshot',),
     SAVED_TIME_LOCK_PHASE: ('retained-app-snapshot', 'child-autologin-fixture-and-second-reboot'),
+    SAVED_TIME_ORDINARY_PHASE: ('saved-time-lock-phase', 'guest-reboot', 'boot-readiness'),
     SSH_ADMISSION_PHASE: ('retained-app-snapshot',),
     'extension': ('retained-app-snapshot', 'gnome-monitor-fixture-and-second-reboot'),
     'extension-login': ('retained-app-snapshot', 'fresh-gdm-login-and-retained-unlock'),
@@ -504,7 +508,7 @@ def case_phases(area, case_id):
     if area == 'extension' and case_id == USAGE_CHECKPOINT_CASE:
         return (USAGE_CHECKPOINT_PHASE,)
     if area == 'session' and case_id == SAVED_TIME_LOCK_CASE:
-        return (SAVED_TIME_LOCK_PHASE,)
+        return SAVED_TIME_LOCK_PHASES
     if area == 'session' and case_id == SSH_ADMISSION_CASE:
         return (SSH_ADMISSION_PHASE,)
     if area == 'removal':
@@ -1910,10 +1914,10 @@ def stage_selected_inputs(selection, destination):
     inputs = [('Makefile', 'install-source/Makefile'), *COMMON_SELECTED_INPUTS]
     if selection.qualification_failure:
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
-    if any(item.case_id == 'test_child_extension_monitor_native_recovery'
+    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE)
            for item in selection.executions):
         # This stdlib-only command has its own guarded CLI. It does not import
-        # its host observation adapter when run for one pinned desktop logout.
+        # its host observation adapter when run for one pinned desktop action.
         inputs.append(('tests/e2e/session_control.py', 'session-control'))
     if any(item.case_id == 'test_child_extension_monitor_native_recovery'
            for item in selection.executions):
@@ -1959,7 +1963,7 @@ def stage_selected_inputs(selection, destination):
         identity['generated_files'] = {gate.name: {
             'sha256': baseline.digest(gate), 'sources': {source: hashlib.sha256(code).hexdigest()},
         }}
-    if any(item.case_id == 'test_child_extension_monitor_native_recovery'
+    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE)
            for item in selection.executions):
         sys.path.insert(0, str(ROOT / 'tests/e2e'))
         from ui_observations import UI_PROGRAM_SOURCES, guest_ui_program
@@ -2309,6 +2313,7 @@ def pytest_command(run, phase, selection, *, observe_faults=False):
                  for item in phase_executions(selection, phase)]
     qualification = (['-p', 'system_qualification', '--onpc-qualification-failure']
                      if selection.qualification_failure and phase == 'authorization' else [])
+    reveal_events = ['--capture=tee-sys'] if phase == SAVED_TIME_ORDINARY_PHASE else []
     return ['env', f'ONPC_EXPECTED_RUN={run}', 'PYTEST_DISABLE_PLUGIN_AUTOLOAD=1',
             f'ONPC_SYSTEM_PHASE={PHASE_SEMANTICS.get(phase, phase)}',
             f'ONPC_SYSTEM_EXECUTION_PHASE={phase}',
@@ -2319,7 +2324,7 @@ def pytest_command(run, phase, selection, *, observe_faults=False):
             '-c', PAYLOAD + '/pytest.ini', '--noconftest', '--rootdir', PAYLOAD,
             '--junitxml', f'{PAYLOAD}/results/{phase}.xml', '-q', '-x', '-p', 'system_progress',
             '-p', 'product_logs', '-p', 'system_product_failures',
-            *qualification, *selectors]
+            *qualification, *reveal_events, *selectors]
 
 
 def junit_executions(path, phase):
@@ -2647,6 +2652,56 @@ def extension_parent_preparation(vm, run, lease, directory, ledger,
             finally:
                 vm.commands.progress = previous_progress
         require(len(pending) <= 1024 * 1024, 'extension-parent:preparation-output-bound')
+
+    return on_output
+
+
+def saved_time_lock_input(vm, lease):
+    """Allow one curtain reveal and one focused Ignore input with fresh proofs."""
+    pending = b''
+    requested = set()
+    prefix = b'ONPC-SAVED-TIME-IGNORE '
+
+    def on_output(data):
+        nonlocal pending
+        pending += data
+        while b'\n' in pending:
+            line, pending = pending.split(b'\n', 1)
+            if not line.startswith(prefix):
+                continue
+            binding = re.fullmatch(rb'(reveal|activate) ([0-9a-f]{64}) ([a-zA-Z0-9]{1,32}:[1-9][0-9]{0,9})',
+                                   line[len(prefix):])
+            require(binding is not None, 'saved-time-lock:invalid-input-request')
+            intent, boot, desktop = (item.decode('ascii') for item in binding.groups())
+            require(intent not in requested and (intent != 'reveal' or not requested),
+                    'saved-time-lock:repeated-input-request')
+            requested.add(intent)
+            previous_progress = vm.commands.progress
+            vm.commands.progress = None
+            try:
+                from owned_commands import vm_operation
+                label = ('Revealing the locked child’s native time limit' if intent == 'reveal'
+                         else 'Activating Ignore on the locked child’s desktop')
+                with vm_operation(), operation(label):
+                    lease.guard()
+                    action = 'child-lock-native-ignore-ready'
+                    proof = json.loads(vm.call(['/usr/bin/python3', '-I', PAYLOAD + '/accessible_ui.py',
+                                               action, '', boot, desktop], timeout=25))
+                    lock = proof.get('lock', {})
+                    require(proof.get('operation') == action and proof.get('outcome') == 'passed',
+                            'saved-time-lock:input-proof')
+                    if intent == 'reveal':
+                        require(lock.get('entry') in ('curtain', 'restriction'), 'saved-time-lock:reveal-proof')
+                        key = 'up' if lock['entry'] == 'curtain' else None
+                    else:
+                        require(lock == {'entry': 'restriction', 'focused': True}, 'saved-time-lock:focus-proof')
+                        key = 'return'
+                    if key is not None:
+                        from graphical_lease import send_vnc_key
+                        send_vnc_key(lease, key)
+            finally:
+                vm.commands.progress = previous_progress
+        require(len(pending) <= 1024 * 1024, 'saved-time-lock:input-output-bound')
 
     return on_output
 
@@ -3065,12 +3120,13 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         rebooted_recovery_phases = tuple(phase for phase in recovery_phases
                                          if phase.endswith('-rebooted'))
         for phase in (TRUSTED_FIXTURES_PHASE, *FIRST_CONFIGURE_PHASES, *PAM_PHASES,
-                      *recovery_phases, 'authorization', 'enforcement', 'session', SAVED_TIME_LOCK_PHASE,
+                      *recovery_phases, 'authorization', 'enforcement', 'session', *SAVED_TIME_LOCK_PHASES,
                       SSH_ADMISSION_PHASE, 'extension', 'extension-login', USAGE_CHECKPOINT_PHASE, 'startup',
                       ENFORCEMENT_STARTUP_PHASE, BROKER_STARTUP_PHASE):
             if phase not in selection.phases:
                 continue
             if phase in (*rebooted_recovery_phases, FIRST_CONFIGURE_PHASES[1],
+                         SAVED_TIME_ORDINARY_PHASE,
                          *(item for history in PAM_HISTORIES for item in history.phases[1:])):
                 # Keep removal, the health boot and reinstallation in one
                 # attempt. Restoration is cleanup, never a lifecycle step.
@@ -3089,7 +3145,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 with ledger.measure('reboot', operation=phase):
                     if current_build:
                         history.start(phase_owner(phase))
-                    vm.reboot()
+                    if phase == SAVED_TIME_ORDINARY_PHASE:
+                        reboot()  # Renew the installed fixture receipt for this boot.
+                    else:
+                        vm.reboot()
             if phase == 'authorization' and any(item.case_id == KIOSK_AGENT_CASE
                                                for item in selection.executions):
                 require_fixture_ready()
@@ -3163,15 +3222,17 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             with ledger.measure('test', operation='pytest-' + phase):
                 if already_installed:
                     require_fixture_ready()
-                parent_preparation = (extension_parent_preparation(
+                guest_request = (extension_parent_preparation(
                     vm, run, lease, directory, ledger, fixture_context, fixture_selection)
                     if phase == 'extension' and any(
                         item.case_id == 'test_child_extension_monitor_native_recovery'
                         for item in selection.executions) else None)
+                if phase == SAVED_TIME_ORDINARY_PHASE:
+                    guest_request = saved_time_lock_input(vm, lease)
                 after = {ENFORCEMENT_STARTUP_PHASE: lambda: verify_enforcement_recovery(vm, directory),
                          BROKER_STARTUP_PHASE: lambda: verify_broker_startup_recovery(vm, directory),
                          'session': capture_graphical_result if graphical_expiry else None}.get(phase)
-                run_phase(phase, on_output=parent_preparation, after=after,
+                run_phase(phase, on_output=guest_request, after=after,
                           owner=None if after is None else phase_owner(phase))
         outcome = 'passed'
     except ProductObservationBlocked:

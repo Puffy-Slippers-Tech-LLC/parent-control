@@ -495,6 +495,8 @@ Aggregate aliases (no suite selectors)
   upgrade pair without starting the customer journey.
   artifacts prepare --no-action-inputs --package-format deb|rpm builds the same
   finite pair for packaging diagnosis without checking or starting a VM.
+  artifacts prepare --saved-grant-schema1-inputs --package-format deb|rpm builds
+  the pinned saved-grant schema 1 and current packages without a VM probe.
   Add --build-target NAME (for example fedora45) for a target on another host.
   artifacts prepare --for-vm --native-inputs prepares the reviewed native dependency
   pair in retained storage; it does not install packages or qualify the live history.
@@ -747,11 +749,12 @@ def allocate_artifact_output(value):
 
 
 def vm_free_pair(argv):
-    """Match a VM-free native or no-action pair; no-action may name its build target."""
+    """Match VM-free native and product pairs; product pairs may name a build target."""
+    product_pairs = ('--no-action-inputs', '--saved-grant-schema1-inputs')
     return (len(argv) in (4, 6) and argv[0] == 'prepare'
-            and argv[1] in ('--native-inputs', '--no-action-inputs')
+            and argv[1] in ('--native-inputs', *product_pairs)
             and argv[2] == '--package-format' and argv[3] in ('deb', 'rpm')
-            and (len(argv) == 4 or argv[1] == '--no-action-inputs' and argv[4] == '--build-target'))
+            and (len(argv) == 4 or argv[1] in product_pairs and argv[4] == '--build-target'))
 
 
 def qualification_input_options(root, selector):

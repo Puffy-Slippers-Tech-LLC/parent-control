@@ -154,9 +154,13 @@ breaks Claude's socket filter, so sandboxed commands can reach sockets such as
 libvirt or D-Bus. Its host grants are derived from `config/codex-tests.rules`:
 `allow` rules run outside the sandbox, `prompt` and `forbidden` rules are
 denied, and the most restrictive rule wins, as in unattended Codex. The
-machine-wide `curl -fsSL` public-read grant is added. The default shell
-command timeout is unchanged, but a session may pass an explicit timeout of up
-to four hours to one command (`BASH_MAX_TIMEOUT_MS`), so a waiting test run,
+machine-wide `curl -fsSL` public-read grant is added. Run `tools/run-tests`
+from the checkout root in its own Bash call. Claude's sandbox exclusion can
+be lost when the call also changes directory, pipes output or redirects to a
+file. The launcher hook rejects these common compound forms before execution
+and tells the agent to retry the same selection as a standalone call.
+The default shell command timeout is unchanged. A session may request a timeout
+of up to four hours for one command (`BASH_MAX_TIMEOUT_MS`), so a waiting test run,
 such as installed E2E on several VMs, reaches its verdict. Read-only
 sessions have only the read and search tools. `./setup.sh` reports Claude login
 and sandbox readiness; it does not log in or install the CLI.

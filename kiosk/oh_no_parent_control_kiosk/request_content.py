@@ -1119,7 +1119,7 @@ class RequestContent(MetalBoard):
         set_automation_id(dialog, "kiosk-lock-confirmation")
         set_text(dialog, "title", title)
         dialog.add_css_class("oh-no-parent-control-language-dialog")
-        dialog.set_default_size(360, -1)
+        dialog.set_default_size(360 if saving else 400, -1)
         board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                           margin_start=18, margin_end=18, margin_top=18, margin_bottom=18)
@@ -1146,7 +1146,8 @@ class RequestContent(MetalBoard):
                 self.set_grant_feedback(m.TIME_STATUS_CHANGED)
 
         actions = Gtk.Box(spacing=6, homogeneous=True)
-        cancel = self._action_button(m.CANCEL, "kiosk-lock-cancel", close, primary=False)
+        cancel = self._action_button(m.CANCEL if saving else m.CANCEL_2,
+                                     "kiosk-lock-cancel", close, primary=False)
         actions.append(cancel)
         actions.append(self._action_button(m.CONTINUE if saving else m.PAUSE_AND_LOCK,
                                           "kiosk-lock-confirm", confirm))

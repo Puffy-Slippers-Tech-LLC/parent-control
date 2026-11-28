@@ -179,7 +179,7 @@ PAUSE_AND_LOCK_QUESTION = gettext('Pause and lock the screen?')
 SAVE_AND_LOCK_QUESTION = gettext('Save for later and lock?')
 # Translators: duration is the estimated total saved screen time after this action.
 LOCK_CONFIRMATION_BODY = gettext('About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station.')
-PAUSE_AND_LOCK = gettext('Pause and lock')
+PAUSE_AND_LOCK = gettext('PAUSE & LOCK')
 NO_APPROVED_TIME = gettext('No approved time available')
 COVERED_BY_DAILY_TIME = gettext("Covered by today's daily time")
 # Translators: time is a local clock time, for example 21:30.

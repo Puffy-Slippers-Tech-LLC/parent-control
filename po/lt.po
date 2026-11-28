@@ -1833,8 +1833,8 @@ msgstr "Išsaugoti laiką vėlesniam naudojimui ir užrakinti ekraną?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Bus išsaugota maždaug %(duration)s. Ekranas bus užrakintas dabar, o norint grįžti reikės slaptažodžio. Kol dar liko dienos laiko, pradėkite naudoti išsaugotą laiką čia, skiltyje „Patvirtintas laikas“, arba prašymų stotyje."
 
-msgid "Pause and lock"
-msgstr "Pristabdyti ir užrakinti"
+msgid "PAUSE & LOCK"
+msgstr "PRISTABDYTI IR UŽRAKINTI"
 
 msgid "No approved time available"
 msgstr "Patvirtinto laiko nėra"

@@ -351,7 +351,8 @@ def test_approved_time_pause_pending_and_saved_balance(
 
             ui.activate("kiosk-approved-pause")
             modal = lock_confirmation(ui)
-            assert modal.getText("kiosk-lock-confirm") == "Pause and lock"
+            assert modal.getText("kiosk-lock-cancel") == "CANCEL"
+            assert modal.getText("kiosk-lock-confirm") == "PAUSE & LOCK"
             modal.activate("kiosk-lock-confirm")
         wait_for_confirmation_closed(ui, wait)
         approved_status(ui, wait, "pending", text="Updating approved time…")

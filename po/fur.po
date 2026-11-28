@@ -1827,8 +1827,8 @@ msgstr "Salvâ par dopo e blocâ il schermi?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Si salvarà cirche %(duration)s. Cumò il schermi si blocarà e ti coventarà la tô password par tornâ. Scomence a doprâ il timp salvât chi, in «Timp aprovât», fintremai che ti reste timp di vuê, o ae postazion des domandis."
 
-msgid "Pause and lock"
-msgstr "Met in pause e bloche"
+msgid "PAUSE & LOCK"
+msgstr "MET IN PAUSE E BLOCHE"
 
 msgid "No approved time available"
 msgstr "Nissun timp aprovât disponibil"

@@ -1825,8 +1825,8 @@ msgstr "Enregistrer pour plus tard et verrouiller l’écran ?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Le système enregistrera environ %(duration)s. L’écran va se verrouiller et vous aurez besoin de votre mot de passe pour revenir. Pour utiliser le temps enregistré, ouvrez « Temps accordé » ici tant qu’il vous reste du temps quotidien, ou passez par la station de demandes."
 
-msgid "Pause and lock"
-msgstr "Mettre en pause et verrouiller"
+msgid "PAUSE & LOCK"
+msgstr "METTRE EN PAUSE ET VERROUILLER"
 
 msgid "No approved time available"
 msgstr "Aucun temps accordé disponible"

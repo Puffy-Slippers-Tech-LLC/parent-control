@@ -1824,7 +1824,7 @@ msgid ""
 "time remains, or at the request station."
 msgstr "ระบบจะเก็บเวลาไว้ประมาณ %(duration)s หน้าจอจะล็อกทันที และคุณต้องใช้รหัสผ่านเพื่อกลับมา เริ่มใช้เวลาที่เก็บไว้ได้จากแท็บ “เวลาที่อนุมัติ” ตรงนี้ขณะที่โควตาเวลารายวันยังเหลืออยู่ หรือที่จุดขอเวลา"
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "พักและล็อก"
 
 msgid "No approved time available"

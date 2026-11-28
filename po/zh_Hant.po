@@ -1825,7 +1825,7 @@ msgid ""
 "time remains, or at the request station."
 msgstr "將保留約 %(duration)s。畫面現在會鎖定，你需要輸入密碼才能返回。如果今天的每日可用時間還有剩餘，可以在這裡的「已核准的時間」中開始使用保留的時間。也可以在時間申請站開始使用。"
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "暫停並鎖定"
 
 msgid "No approved time available"

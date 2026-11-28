@@ -1821,8 +1821,8 @@ msgstr "Simpan untuk nanti dan kunci layar?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Sekitar %(duration)s akan disimpan. Layar akan dikunci sekarang dan kamu perlu kata sandi untuk kembali. Mulai gunakan waktu yang disimpan dari “Waktu yang disetujui” di sini selama masih ada waktu harian, atau dari stasiun permintaan."
 
-msgid "Pause and lock"
-msgstr "Jeda dan kunci layar"
+msgid "PAUSE & LOCK"
+msgstr "JEDA DAN KUNCI LAYAR"
 
 msgid "No approved time available"
 msgstr "Tidak ada waktu yang disetujui"

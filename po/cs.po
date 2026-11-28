@@ -1833,8 +1833,8 @@ msgstr "Uložit čas na později a zamknout obrazovku?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Uloží se přibližně %(duration)s. Obrazovka se teď zamkne a k návratu budete potřebovat heslo. Uložený čas začněte využívat zde v části „Schválený čas“, dokud zbývá denní čas, nebo na stanici pro žádosti."
 
-msgid "Pause and lock"
-msgstr "Pozastavit a zamknout obrazovku"
+msgid "PAUSE & LOCK"
+msgstr "POZASTAVIT A ZAMKNOUT OBRAZOVKU"
 
 msgid "No approved time available"
 msgstr "Není k dispozici žádný schválený čas"

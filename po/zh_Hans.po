@@ -1822,7 +1822,7 @@ msgid ""
 "time remains, or at the request station."
 msgstr "将留存约 %(duration)s。屏幕现在会锁定，你需要输入密码才能返回。如果今天的每日可用时间还有剩余，可以在这里的“已批准的时间”中开始使用留存的时间。也可以在时间请求站开始使用。"
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "暂停并锁定"
 
 msgid "No approved time available"

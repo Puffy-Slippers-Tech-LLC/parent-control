@@ -1825,8 +1825,8 @@ msgstr "¿Guardar para más adelante y bloquear la pantalla?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Se guardarán aproximadamente %(duration)s. La pantalla se bloqueará ahora y necesitarás tu contraseña para volver. Empieza a usar el tiempo guardado aquí, en «Tiempo aprobado», mientras te quede tiempo diario, o desde la estación de solicitudes."
 
-msgid "Pause and lock"
-msgstr "Pausar y bloquear"
+msgid "PAUSE & LOCK"
+msgstr "PAUSAR Y BLOQUEAR"
 
 msgid "No approved time available"
 msgstr "No hay tiempo aprobado disponible"

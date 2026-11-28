@@ -1830,8 +1830,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Ungefär %(duration)s sparas. Skärmen låses nu och du behöver ditt lösenord för att komma tillbaka. Börja använda sparad tid från ”Godkänd tid” här, så länge du har tid kvar av dagskvoten, eller vid begäransstationen."
 
-msgid "Pause and lock"
-msgstr "Pausa och lås"
+msgid "PAUSE & LOCK"
+msgstr "PAUSA OCH LÅS"
 
 msgid "No approved time available"
 msgstr "Ingen godkänd tid tillgänglig"

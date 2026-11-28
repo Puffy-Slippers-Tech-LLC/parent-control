@@ -1827,7 +1827,7 @@ msgstr "زمان برای بعد ذخیره و صفحه قفل شود؟"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "حدود %(duration)s ذخیره می‌شود. صفحه‌تان اکنون قفل می‌شود و برای بازگشت به گذرواژه نیاز دارید. تا وقتی از زمان روزانه‌تان باقی مانده، از بخش «زمان تأییدشده» در همین‌جا استفاده از زمان ذخیره‌شده را شروع کنید. این کار در ایستگاه درخواست هم ممکن است."
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "توقف موقت و قفل صفحه"
 
 msgid "No approved time available"

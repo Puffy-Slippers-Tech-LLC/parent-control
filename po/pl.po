@@ -1834,8 +1834,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Zachowasz około %(duration)s. Ekran zostanie teraz zablokowany, a do powrotu potrzebne będzie hasło. Jeśli masz jeszcze czas z dziennego limitu, możesz zacząć korzystać z zachowanego czasu tutaj, na karcie „Zatwierdzony czas”. Możesz też zacząć z niego korzystać na stanowisku składania próśb."
 
-msgid "Pause and lock"
-msgstr "Wstrzymaj i zablokuj"
+msgid "PAUSE & LOCK"
+msgstr "WSTRZYMAJ I ZABLOKUJ"
 
 msgid "No approved time available"
 msgstr "Brak dostępnego zatwierdzonego czasu"

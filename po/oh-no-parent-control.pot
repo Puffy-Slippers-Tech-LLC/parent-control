@@ -95,7 +95,7 @@ msgid "About %(duration)s will be saved. Your screen will lock now and you’ll 
 msgstr ""
 
 #. Shared message: PAUSE_AND_LOCK
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr ""
 
 #. Shared message: NO_APPROVED_TIME

@@ -1836,8 +1836,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Se vor păstra aproximativ %(duration)s. Ecranul se va bloca acum, iar pentru a reveni vei avea nevoie de parolă. Începe să folosești timpul păstrat aici, din „Timp aprobat”, cât timp mai ai timp din alocarea zilnică, sau de la stația de solicitări."
 
-msgid "Pause and lock"
-msgstr "Pune pe pauză și blochează"
+msgid "PAUSE & LOCK"
+msgstr "PUNE PE PAUZĂ ȘI BLOCHEAZĂ"
 
 msgid "No approved time available"
 msgstr "Nu există timp aprobat disponibil"

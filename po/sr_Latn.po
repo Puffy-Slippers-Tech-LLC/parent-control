@@ -1842,8 +1842,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Biće sačuvano oko %(duration)s. Ekran će se odmah zaključati, a za povratak će ti trebati lozinka. Dok ti je ostalo dnevnog vremena, možeš da počneš da koristiš sačuvano vreme ovde na kartici „Odobreno vreme“. Možeš da počneš i na stanici za slanje zahteva."
 
-msgid "Pause and lock"
-msgstr "Pauziraj i zaključaj"
+msgid "PAUSE & LOCK"
+msgstr "PAUZIRAJ I ZAKLJUČAJ"
 
 msgid "No approved time available"
 msgstr "Nema dostupnog odobrenog vremena"

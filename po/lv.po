@@ -1836,8 +1836,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Tiks saglabāts aptuveni %(duration)s. Ekrāns tūlīt tiks bloķēts, un, lai atgrieztos, vajadzēs paroli. Saglabāto laiku varat sākt izmantot šeit, sadaļā “Apstiprinātais laiks”, kamēr vēl ir atlicis šodien atļautais laiks, vai pieprasījumu stacijā."
 
-msgid "Pause and lock"
-msgstr "Apturēt un bloķēt"
+msgid "PAUSE & LOCK"
+msgstr "APTURĒT UN BLOĶĒT"
 
 msgid "No approved time available"
 msgstr "Nav pieejama apstiprināta laika"

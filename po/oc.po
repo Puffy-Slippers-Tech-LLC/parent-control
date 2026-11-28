@@ -1830,8 +1830,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Se gardarà aperaquí %(duration)s. L’ecran se verrolharà ara e vos caldrà vòstre senhal per tornar. Començatz d’utilizar lo temps gardat dins « Temps aprovat » aicí tant que demòra de temps jornalièr, o a l’estacion de demandes."
 
-msgid "Pause and lock"
-msgstr "Metre en pausa e verrolhar"
+msgid "PAUSE & LOCK"
+msgstr "METRE EN PAUSA E VERROLHAR"
 
 msgid "No approved time available"
 msgstr "Cap de temps aprovat disponible"

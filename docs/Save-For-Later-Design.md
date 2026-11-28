@@ -229,8 +229,9 @@ that would pause a running grant:
 - The body shows the estimated saved amount, says that the screen locks now and
   the password is needed to return, and says that saved time is started from
   Approved time on this panel while daily time remains, or at the request station.
-- Actions: **Cancel** (default, also Escape) and **Pause and lock**. The request
-  variant's **Continue** then opens the parent prompt.
+- The pause dialog offers **CANCEL** (default, also Escape) and **PAUSE & LOCK**.
+  The request variant offers **Cancel** and **Continue**, which opens the parent
+  prompt.
 
 After confirmation, the broker locks the session before it stops the timer. A
 pause refused before the lock, such as for a stale revision or a grant that can
@@ -335,7 +336,7 @@ Precondition: enabled screen-time control; Riley is signed in.
 
 1. With a running fixed-duration grant and no daily time left, Riley opens the
    panel's request overlay, selects Approved time and clicks **Pause timer**.
-2. The confirmation appears. **Pause and lock** locks the screen at once; the
+2. The confirmation appears. **PAUSE & LOCK** locks the screen at once; the
    broker then saves the remaining seconds. Because no time remains, the lock
    screen shows the exhausted shield.
 3. Later, Riley uses the kiosk's **Use saved time** as in Scenario 1 and unlocks.

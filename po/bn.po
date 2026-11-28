@@ -1827,7 +1827,7 @@ msgstr "সময় পরে ব্যবহারের জন্য সং�
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "প্রায় %(duration)s সংরক্ষণ করা হবে। আপনার স্ক্রিন এখন লক হবে এবং ফিরে আসতে আপনার পাসওয়ার্ড লাগবে। দৈনিক সময় বাকি থাকলে এখানকার ‘অনুমোদিত সময়’ থেকে, অথবা অনুরোধ স্টেশন থেকে সংরক্ষিত সময় ব্যবহার শুরু করুন।"
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "সাময়িকভাবে থামান ও স্ক্রিন লক করুন"
 
 msgid "No approved time available"

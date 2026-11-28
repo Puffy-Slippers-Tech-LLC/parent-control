@@ -582,8 +582,7 @@ button.oh-no-parent-control-request-menu:focus-visible,
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.36);
 }
 
-/* Split-button options drop below the split as a speech bubble whose tail
-   points at the chevron. */
+/* Split-button options float in a speech bubble whose tail points at the chevron. */
 .oh-no-parent-control-request-menu-panel {
   padding: 2px;
   border: 2px solid #e6f5dc;
@@ -593,7 +592,7 @@ button.oh-no-parent-control-request-menu:focus-visible,
   color: rgba(255, 255, 255, 0.85);
 }
 
-/* Only the up-facing edges get the bubble border; the rest blends into it. */
+/* The outer edges get the bubble border; the inner edges blend into it. */
 .oh-no-parent-control-request-menu-tail {
   min-width: 14px;
   min-height: 14px;
@@ -627,6 +626,24 @@ button.oh-no-parent-control-request-menu:focus-visible,
 .oh-no-parent-control-request-menu-panel button.oh-no-parent-control-request-button:focus-visible {
   background-image: repeating-linear-gradient(to bottom,
       #67aa54 0px, #67aa54 2px, #4b8f40 2px, #4b8f40 4px);
+}
+
+.oh-no-parent-control-request-menu-panel.opens-up,
+.oh-no-parent-control-request-menu-tail.opens-up {
+  background-color: #245426;
+}
+
+.oh-no-parent-control-request-menu-tail.opens-up {
+  transform: rotate(225deg);
+}
+
+.oh-no-parent-control-request-menu-panel.opens-up button.oh-no-parent-control-request-button {
+  background: transparent;
+}
+
+.oh-no-parent-control-request-menu-panel.opens-up button.oh-no-parent-control-request-button:hover,
+.oh-no-parent-control-request-menu-panel.opens-up button.oh-no-parent-control-request-button:focus-visible {
+  background-color: #316533;
 }
 
 button.oh-no-parent-control-request-button:disabled,

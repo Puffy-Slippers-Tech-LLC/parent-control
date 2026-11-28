@@ -484,6 +484,7 @@ class RequestContent(MetalBoard):
         self._grant_view = None
         self._grant_feedback = None
         self._grant_actions = {}
+        self._opening_tab_pending = False
         self._lock_dialog = None
         self._tabs = {}
         self._lock_child_selector = lock_child_selector
@@ -795,6 +796,7 @@ class RequestContent(MetalBoard):
             raise ValueError("unknown request tab")
         if name == self._pages.get_visible_child_name():
             return
+        self._opening_tab_pending = False
         self.dismiss_request_menu()
         self.dismiss_account_choices()
         self._pages.set_visible_child_name(name)
@@ -971,6 +973,10 @@ class RequestContent(MetalBoard):
         self._grant_view = status
         self._update_controls()
         self._update_status()
+        if state == "ready" and self._opening_tab_pending:
+            self._opening_tab_pending = False
+            if status.saved_seconds > 0:
+                self.select_tab("approved")
 
     def _approved_display_state(self):
         if self._screen_time_limit_enabled is False:
@@ -1309,6 +1315,8 @@ class RequestContent(MetalBoard):
             self._accounts.set_selected(
                 self._account_uids.index(remembered) if remembered in self._account_uids else 0,
             )
+        # Arm after restoring the opening child, since child changes cancel the default.
+        self._opening_tab_pending = bool(parsed) and not self._lock_child_selector
         self._update_ready()
 
     def set_approvers(self, users):
@@ -1421,6 +1429,7 @@ class RequestContent(MetalBoard):
                 and self._selection_store and not self._lock_child_selector):
             self._selection_store.remember("child_uid", self._account_uids[index])
         if self._accounts_loaded and index < len(self._account_uids):
+            self._opening_tab_pending = False
             self._screen_time_limit_enabled = None
             self._validation_error = None
             self._time_estimate = None
@@ -1668,6 +1677,8 @@ class RequestContent(MetalBoard):
         self._update_ready()
 
     def set_controls_sensitive(self, enabled):
+        if not enabled:
+            self._opening_tab_pending = False
         self._controls_enabled = enabled
         self._update_controls()
         self._update_status()

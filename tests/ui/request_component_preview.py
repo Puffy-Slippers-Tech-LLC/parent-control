@@ -130,8 +130,9 @@ class Broker:
         if ((self.scenario in {"slow-request", "deferred-cancelled"} and method.startswith("Request"))
                 or (self.scenario == "approved-running" and method == "PauseGrant")):
             release_path = os.environ["ONPC_REQUEST_COMPONENT_REQUEST_RELEASE"]
-        elif (self.scenario == "approved-running" and method == "GetGrantStatus"
-              and values[0] in self.grants):
+        elif method == "GetGrantStatus" and (
+                self.scenario == "denied-with-delayed-saved-time"
+                or (self.scenario == "approved-running" and values[0] in self.grants)):
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_LOADING_RELEASE")
         if release_path:
             if self.pending_slow_reply is not None:
@@ -232,7 +233,7 @@ class Broker:
             return 5, 720, 1800, 1200 if self.scenario == "approved-combined" else 0, "fixed"
         if self.scenario == "approved-retry":
             return 5, 720, 0, 0, "none"
-        if self.scenario == "redeem-lost":
+        if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
         if self.scenario == "two-hours-grant-only":
             return 5, 0, 0, 0, "none"
@@ -387,9 +388,11 @@ class Broker:
             self.preferences[uid]["request"][f"{surface}_muted"] = muted
             return Reply(("saved",))
         if method.startswith("Request"):
-            outcome = {"denied": "denied", "cancelled": "cancelled"}.get(
-                self.scenario, "approved",
-            )
+            outcome = {
+                "denied": "denied",
+                "denied-with-delayed-saved-time": "denied",
+                "cancelled": "cancelled",
+            }.get(self.scenario, "approved")
             return Reply((REQUEST_ID, outcome, 300) if method == "RequestOwnAccess"
                          else (REQUEST_ID, outcome))
         return Reply(error=RuntimeError("unexpected request-form call"))

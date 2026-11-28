@@ -12860,7 +12860,7 @@ class AccessibleUI:
         uid = str(pwd.getpwnam(CHILD_ACCOUNTS[other]).pw_uid)
         self.set_value('kiosk-child-selector', uid)
         self.wait(lambda: self.kiosk_account_snapshot('child')[0].getValue() == uid, 'saved-time-child')
-        self.complete_request_language_setup()
+        self.select_request_tab('request', overlay=False, child=other)
         def disabled_request():
             targets = self.saved_time_targets(('kiosk-screen-limit-notice', 'kiosk-request-menu'),
                                               overlay=False, child=other)

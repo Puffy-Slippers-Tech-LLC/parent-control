@@ -1550,8 +1550,7 @@ With daily time and a ten-minute fixed grant, `AccessibleUI.overlay_saved_operat
 cancels the lock confirmation and rereads the running timer, then confirms
 Pause and lock. The separate native observer verifies the child's lock curtain.
 
-Both slices passed with owned cleanup on the following targets. The GDM and
-GNOME Shell bindings used `en_US.UTF-8` and `xkb/us`.
+The qualified GDM and GNOME Shell bindings use `en_US.UTF-8` and `xkb/us`.
 
 | Target | GDM | GNOME Shell lock |
 | --- | --- | --- |
@@ -1563,9 +1562,7 @@ Complete customer journeys use their own inputs and results, including overlay
 deferred approval, overlay redemption and kiosk pause.
 The [saved-time recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
 combine these actions with password entry, the public countdown and real use
-of a soft-blocked app. Case 267 qualifies return to a retained desktop.
-The [feature queue](../Save-For-Later-Task-Queue.md) records the scope of that
-pass and the later form-check failure with its developer waiver.
+of a soft-blocked app. Case 267 covers return to a retained desktop.
 Case 268 uses the guarded [customer reboot route](#customer-reboot-continuity)
 and fresh password denial and success. Both cases measure the transfer and
 redemption intervals. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which

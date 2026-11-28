@@ -406,10 +406,13 @@ grant from its recorded tuple. An unrecognized or rest-of-day tuple runs
 as a deadline grant without Pause. See the [balance and mode rules](../Save-For-Later-Design.md#state-and-time-arithmetic).
 
 Pause and kiosk redemption first observe the qualifying graphical locks and
-completed usage records. A lock hint alone does not establish that usage is
-available. The broker waits for both within a five-second budget per session.
-It refuses a transfer when capture fails, even if a lock already took effect.
-Overlay redemption uses the current native deadline cap without locking.
+completed usage records. GNOME's Switch User locks the session and completes a
+usage record. A raw VT switch can leave the session inactive and unlocked,
+with the switched-away interval still counting as use. The broker locks such
+a session through logind's `LockSession` and waits for both `LockedHint` and the
+completed record within a five-second budget per session. It refuses a transfer
+when capture fails, even if a lock already took effect. Overlay redemption
+uses the current native deadline cap without locking.
 
 Pause uses a five-second transfer window from the overlay lock request or the
 kiosk's completed usage observation. An unlock after capture and before the
@@ -417,7 +420,10 @@ grant ends can leave up to five seconds of daily use uncredited. An
 AccountsService write or read-back stall can overrun the window and is reported
 through the [pause overrun diagnostic](Logging-and-Feedback.md#schema-and-field-provenance).
 The [pause protocol](../Save-For-Later-Design.md#the-pause-step) owns the transfer
-and recovery rules. The child's countdown and PAM use only current usable time.
+and recovery rules. At the shortened grant's deadline, GNOME Shell shows its
+ordinary exhausted-time shield if daily time is depleted. Once redemption
+provides usable time, the retained session returns to the normal password
+unlock path. The child's countdown and PAM use only current usable time.
 
 ## Countdown and expiry enforcement
 

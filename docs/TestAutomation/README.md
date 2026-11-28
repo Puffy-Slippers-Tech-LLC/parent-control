@@ -102,8 +102,7 @@ own the measured balance checks, retained unlock and fresh login, saved-only
 revocation, and both overlay paths. The
 [public controls](Application-UI-API.md#shared-request-form-and-language-chooser)
 and [shared bindings](E2E-Building-Blocks.md#saved-time-controls) own the reusable
-operations. The [feature queue](../Save-For-Later-Task-Queue.md) records the
-accepted runs and the retained-desktop rerun waiver.
+operations.
 
 The [installed engineering checks](../../tests/integration/README.md#saved-time-engineering-checks)
 own lock/capture and package lifecycle behavior. Host product checks cover

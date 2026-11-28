@@ -73,6 +73,8 @@ after locking. A failed pause after deferred approval shows its own feedback
 alongside the refreshed balance. Using saved time shows Timer running and
 closes the overlay or returns to sign-in. The overlay requests a countdown
 refresh bound to the process the panel started. See the
+[shared form design](../Save-For-Later-Design.md#gui-specification-and-supplied-drafts)
+for the display states and lock dialog, and the
 [public IDs](../TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser).
 
 The hidden, publicly readable desktop entry for application ID

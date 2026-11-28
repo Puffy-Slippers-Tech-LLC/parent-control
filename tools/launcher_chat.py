@@ -12,14 +12,13 @@ import time
 
 from agent_adapter import SessionEvent
 import detached_launcher as launcher
-from launcher_render import SCROLLBACK_CHARACTERS, clean
+from launcher_render import SCROLLBACK_CHARACTERS, STATUS_PREFIX, clean, status_records
 from launcher_progress import read_progress
 from launcher_runtime import AgentCapacityUnavailable
 
 MAX_INPUT = 64 * 1024
 MAX_QUEUE = 256 * 1024
 MODEL_COMMAND = re.compile(r'\s*/model(?=\s|$)')
-STATUS_PREFIX = 'LAUNCHER_STATUS '
 TASK_STATUSES = (
     'Investigating',
     'Root cause identified, fixing',
@@ -96,10 +95,9 @@ def task_info_instructions(run, task):
             "preserve the original task and acceptance requirements.\n")
 
 
-def status_update(run, task, text):
+def status_update(run, task, value):
     """Validate panel metadata identically for app-server and JSONL agents."""
-    value = json.loads(text)
-    if not isinstance(value, dict) or set(value) - {'explanation', 'status', 'last_error'}:
+    if value.pop('task_id', task) != task or set(value) - {'explanation', 'status', 'last_error'}:
         raise ValueError('invalid task update')
     if any(not isinstance(v, str) or not v.strip() or len(v) > 2000 for v in value.values()):
         raise ValueError('invalid task update')
@@ -116,19 +114,14 @@ def status_update(run, task, text):
 def task_message(run, task, text):
     """Consume valid status commentary wherever it appears, preserving prose."""
     parts = []
-    cursor = search = 0
-    while (start := text.find(STATUS_PREFIX, search)) != -1:
-        search = start + len(STATUS_PREFIX)
-        if start and not text[start - 1].isspace():
-            continue
-        payload = text[search:].lstrip()
+    cursor = 0
+    for start, end, value in status_records(text):
         try:
-            _, end = json.JSONDecoder().raw_decode(payload)
-            status_update(run, task, payload[:end])
+            status_update(run, task, value)
         except (ValueError, TypeError):
             continue
         parts.append(text[cursor:start])
-        cursor = search = len(text) - len(payload) + end
+        cursor = end
     if not parts:
         return text
     parts.append(text[cursor:])
@@ -506,12 +499,3 @@ class AppSession:
         self.final = (value if value is not None and value.get('task_id') == self.task
                       and 'status' in value else None)
         self.renderer.event(SessionEvent('text', dict(data, text=text)))
-
-    def status_update(self, text):
-        try:
-            status_update(self.run, self.task, text)
-        except (ValueError, TypeError):
-            # Rejected metadata is still an agent message. Use the shared
-            # renderer so its prose reaches both transcript panes.
-            self.renderer.event(SessionEvent('text', {
-                'text': STATUS_PREFIX + text, 'complete': True}))

@@ -131,7 +131,7 @@ the automatic return and a countdown above 300 and at most 780 seconds.
 Reopen the overlay, select Approved time and read the running seconds. Click
 Pause timer and Cancel the [lock confirmation](../Save-For-Later-Design.md#overlay-lock-confirmation).
 Require nothing saved, the same unlocked session and a decrease consistent with
-the bracketed elapsed time. Click Pause timer again and confirm Pause and lock.
+the bracketed elapsed time. Click Pause timer again and choose **PAUSE & LOCK**.
 Wait ten seconds, then reveal the native lock and require the exhausted-time
 shield instead of password entry. Return to sign-in and keep the locked session.
 

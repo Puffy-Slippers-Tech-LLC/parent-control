@@ -1825,8 +1825,8 @@ msgstr "Salvare per dopo e bloccare lo schermo?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Verranno salvati circa %(duration)s. Lo schermo si bloccherà ora e per tornare ti servirà la password. Inizia a usare il tempo salvato qui, in «Tempo approvato», finché ti resta tempo giornaliero, oppure dalla postazione delle richieste."
 
-msgid "Pause and lock"
-msgstr "Metti in pausa e blocca"
+msgid "PAUSE & LOCK"
+msgstr "METTI IN PAUSA E BLOCCA"
 
 msgid "No approved time available"
 msgstr "Nessun tempo approvato disponibile"

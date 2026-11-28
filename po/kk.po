@@ -1821,8 +1821,8 @@ msgstr "Кейінге сақтап, экранды құлыптау керек 
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Шамамен %(duration)s сақталады. Экран қазір құлыпталады, ал қайта кіру үшін құпиясөз қажет болады. Күндік уақыт әлі барда сақталған уақытты осы жердегі «Мақұлданған уақыт» бөлімінен немесе сұрау бекетінен пайдалана бастаңыз."
 
-msgid "Pause and lock"
-msgstr "Уақытша тоқтату және құлыптау"
+msgid "PAUSE & LOCK"
+msgstr "УАҚЫТША ТОҚТАТУ ЖӘНЕ ҚҰЛЫПТАУ"
 
 msgid "No approved time available"
 msgstr "Мақұлданған уақыт жоқ"

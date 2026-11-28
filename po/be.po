@@ -1833,8 +1833,8 @@ msgstr "Захаваць час на потым і заблакіраваць э
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Будзе захавана прыкладна %(duration)s. Экран зараз заблакіруецца, і для вяртання спатрэбіцца пароль. Пачаць выкарыстоўваць захаваны час можна тут ва ўкладцы «Ухвалены час», пакуль застаецца штодзённы час, або на станцыі запытаў."
 
-msgid "Pause and lock"
-msgstr "Прыпыніць і заблакіраваць экран"
+msgid "PAUSE & LOCK"
+msgstr "ПРЫПЫНІЦЬ І ЗАБЛАКІРАВАЦЬ ЭКРАН"
 
 msgid "No approved time available"
 msgstr "Няма даступнага ўхваленага часу"

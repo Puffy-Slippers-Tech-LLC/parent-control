@@ -1830,7 +1830,7 @@ msgid ""
 "time remains, or at the request station."
 msgstr "सुमारे %(duration)s जतन केला जाईल. तुमचा पडदा आता लॉक होईल आणि परत येण्यासाठी तुमचा पासवर्ड लागेल. दैनिक वेळ शिल्लक असेल तर इथल्या «मंजूर वेळ» विभागातून जतन केलेला वेळ वापरता येईल. विनंती केंद्रातूनही तो वापरता येईल."
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "थांबवा आणि लॉक करा"
 
 msgid "No approved time available"

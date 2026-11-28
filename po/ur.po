@@ -1830,7 +1830,7 @@ msgid ""
 "time remains, or at the request station."
 msgstr "تقریباً %(duration)s محفوظ ہو جائے گا۔ آپ کی اسکرین ابھی لاک ہو جائے گی اور واپس آنے کے لیے آپ کو اپنا پاس ورڈ درج کرنا ہوگا۔ اگر روزانہ کا مختص وقت باقی ہو تو یہاں «منظور شدہ وقت» سے محفوظ وقت استعمال کرنا شروع کر سکتے ہیں۔ آپ درخواست اسٹیشن پر بھی اسے استعمال کرنا شروع کر سکتے ہیں۔"
 
-msgid "Pause and lock"
+msgid "PAUSE & LOCK"
 msgstr "روکیں اور لاک کریں"
 
 msgid "No approved time available"

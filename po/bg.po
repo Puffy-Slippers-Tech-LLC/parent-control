@@ -1827,8 +1827,8 @@ msgstr "Да запазите ли времето за по-късно и да �
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Ще се запазят около %(duration)s. Екранът ще се заключи сега и ще трябва да въведете паролата си, за да се върнете. Започнете да използвате запазеното време от „Одобрено време“ тук, докато имате оставащо дневно време, или от станцията за заявки."
 
-msgid "Pause and lock"
-msgstr "Пауза и заключване"
+msgid "PAUSE & LOCK"
+msgstr "ПАУЗА И ЗАКЛЮЧВАНЕ"
 
 msgid "No approved time available"
 msgstr "Няма налично одобрено време"

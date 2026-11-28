@@ -1827,8 +1827,8 @@ msgstr "Vista til seinna og læsa skjánum?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Það verða vistaðar um %(duration)s. Skjánum verður læst núna og þú þarft lykilorðið þitt til að komast aftur inn. Byrjaðu að nota vistaða tímann hér undir „Samþykktur tími“ á meðan enn er daglegur tími eftir, eða í beiðnastöðinni."
 
-msgid "Pause and lock"
-msgstr "Gera hlé og læsa"
+msgid "PAUSE & LOCK"
+msgstr "GERA HLÉ OG LÆSA"
 
 msgid "No approved time available"
 msgstr "Enginn samþykktur tími í boði"

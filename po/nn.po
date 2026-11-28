@@ -1830,8 +1830,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Om lag %(duration)s blir spart. Skjermen blir låst no, og du treng passordet ditt for å kome tilbake. Ta i bruk spart tid frå «Godkjend tid» her så lenge du har tid att av dagskvoten, eller på førespurnadsstasjonen."
 
-msgid "Pause and lock"
-msgstr "Set på pause og lås"
+msgid "PAUSE & LOCK"
+msgstr "SET PÅ PAUSE OG LÅS"
 
 msgid "No approved time available"
 msgstr "Ingen godkjend tid tilgjengeleg"

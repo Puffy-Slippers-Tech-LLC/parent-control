@@ -1825,8 +1825,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Taxminan %(duration)s saqlanadi. Ekraningiz hozir qulflanadi va qaytish uchun parolingiz kerak bo‘ladi. Kunlik vaqtingiz qolgan bo‘lsa, saqlangan vaqtni shu yerdagi «Tasdiqlangan vaqt» bo‘limidan ishga tushirishingiz mumkin. Uni so‘rov punktidan ham ishga tushirishingiz mumkin."
 
-msgid "Pause and lock"
-msgstr "Vaqtincha to‘xtatish va qulflash"
+msgid "PAUSE & LOCK"
+msgstr "VAQTINCHA TO‘XTATISH VA QULFLASH"
 
 msgid "No approved time available"
 msgstr "Tasdiqlangan vaqt mavjud emas"

@@ -1827,8 +1827,8 @@ msgstr "Ĉu konservi por poste kaj ŝlosi la ekranon?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Proksimume %(duration)s estos konservitaj. Via ekrano nun ŝlosiĝos, kaj vi bezonos vian pasvorton por reveni. Ekuzi la konservitan tempon vi povas ĉi tie sub «Aprobita tempo», dum restas ĉiutaga tempo, aŭ ĉe la petostacio."
 
-msgid "Pause and lock"
-msgstr "Paŭzigi kaj ŝlosi"
+msgid "PAUSE & LOCK"
+msgstr "PAŬZIGI KAJ ŜLOSI"
 
 msgid "No approved time available"
 msgstr "Neniu aprobita tempo disponeblas"

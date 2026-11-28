@@ -1833,8 +1833,8 @@ msgstr "Spremiti za kasnije i zaključati zaslon?"
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
 msgstr "Spremit će se oko %(duration)s. Zaslon će se sada zaključati i za povratak će ti trebati lozinka. Počni koristiti spremljeno vrijeme ovdje pod „Odobreno vrijeme” dok još imaš dnevnog vremena ili na postaji za zahtjeve."
 
-msgid "Pause and lock"
-msgstr "Pauziraj i zaključaj"
+msgid "PAUSE & LOCK"
+msgstr "PAUZIRAJ I ZAKLJUČAJ"
 
 msgid "No approved time available"
 msgstr "Nema dostupnog odobrenog vremena"

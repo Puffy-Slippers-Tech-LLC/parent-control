@@ -1824,8 +1824,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Kira-kira %(duration)s akan disimpan. Skrin anda akan dikunci sekarang dan anda perlukan kata laluan untuk kembali. Untuk mula menggunakan masa yang disimpan, buka “Masa yang diluluskan” di sini selagi masa harian masih berbaki, atau gunakan stesen permintaan."
 
-msgid "Pause and lock"
-msgstr "Jeda dan kunci"
+msgid "PAUSE & LOCK"
+msgstr "JEDA DAN KUNCI"
 
 msgid "No approved time available"
 msgstr "Tiada masa yang diluluskan"

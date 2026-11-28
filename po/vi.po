@@ -1824,8 +1824,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Khoảng %(duration)s sẽ được để dành. Màn hình sẽ khóa ngay và bạn cần mật khẩu để quay lại. Nếu vẫn còn thời gian trong hạn mức hằng ngày, bạn có thể bắt đầu dùng thời gian đã để dành ở mục “Thời gian được duyệt” tại đây. Bạn cũng có thể bắt đầu dùng thời gian đó tại trạm xin thêm thời gian."
 
-msgid "Pause and lock"
-msgstr "Tạm dừng và khóa"
+msgid "PAUSE & LOCK"
+msgstr "TẠM DỪNG VÀ KHÓA"
 
 msgid "No approved time available"
 msgstr "Không có thời gian được duyệt để dùng"

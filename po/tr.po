@@ -1824,8 +1824,8 @@ msgid ""
 "time remains, or at the request station."
 msgstr "Yaklaşık %(duration)s sonraya saklanacak. Ekranınız şimdi kilitlenecek ve geri dönmek için parolanız gerekecek. Günlük süre hakkınız bitmeden buradaki “Onaylanan süre” sekmesinden saklanan süreyi başlatabilirsiniz. Saklanan süreyi istek istasyonundan da başlatabilirsiniz."
 
-msgid "Pause and lock"
-msgstr "Duraklat ve kilitle"
+msgid "PAUSE & LOCK"
+msgstr "DURAKLAT VE KİLİTLE"
 
 msgid "No approved time available"
 msgstr "Kullanılabilir onaylanmış süre yok"

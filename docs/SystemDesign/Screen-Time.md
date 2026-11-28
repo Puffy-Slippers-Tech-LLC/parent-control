@@ -393,7 +393,31 @@ identities cross that diagnostic boundary. The helper
 is loaded on its next invocation (`none` activation); adapter logging changes
 activate with the broker's `process-restart` classification.
 
-Parent retains the `GetTimeStatus(uu) -> (uuuu)` status contract.
+Parent uses `GetGrantStatus` to show saved time separately and retains
+`GetTimeStatus(uu) -> (uuuu)` for usable-time compatibility.
+
+### Saved-time transfers
+
+With daily time `D`, running grant time `A` and saved time `S`, usable time
+is `max(D, A)`. Saved time adds to that amount only when used, when the
+broker writes a new elapsed grant of `max(D, A) + S`. A pause saves
+`max(0, A - D)` at the transfer boundary. The broker recognizes a fixed
+grant from its recorded tuple. An unrecognized or rest-of-day tuple runs
+as a deadline grant without Pause. See the [balance and mode rules](../Save-For-Later-Design.md#state-and-time-arithmetic).
+
+Pause and kiosk redemption first observe the qualifying graphical locks and
+completed usage records. A lock hint alone does not establish that usage is
+available. The broker waits for both within a five-second budget per session.
+It refuses a transfer when capture fails, even if a lock already took effect.
+Overlay redemption uses the current native deadline cap without locking.
+
+Pause uses a five-second transfer window from the overlay lock request or the
+kiosk's completed usage observation. An unlock after capture and before the
+grant ends can leave up to five seconds of daily use uncredited. An
+AccountsService write or read-back stall can overrun the window and is reported
+through the [pause overrun diagnostic](Logging-and-Feedback.md#schema-and-field-provenance).
+The [pause protocol](../Save-For-Later-Design.md#the-pause-step) owns the transfer
+and recovery rules. The child's countdown and PAM use only current usable time.
 
 ## Countdown and expiry enforcement
 

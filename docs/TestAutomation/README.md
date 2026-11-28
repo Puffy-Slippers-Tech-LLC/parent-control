@@ -93,6 +93,23 @@ multiple prose documents. Current readiness uses the maintained contracts and in
 the generated report differs, the source inventory wins and regeneration remains
 required.
 
+## Saved-time coverage
+
+The [saved-time requirements](../Specification.md#saving-pausing-and-using-approved-time)
+map to the [requirement manifest](../../tests/requirements.json) and the
+registered customer variants 267–271. The [recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
+own the measured balance checks, retained unlock and fresh login, saved-only
+revocation, and both overlay paths. The
+[public controls](Application-UI-API.md#shared-request-form-and-language-chooser)
+and [shared bindings](E2E-Building-Blocks.md#saved-time-controls) own the reusable
+operations. The [feature queue](../Save-For-Later-Task-Queue.md) records the
+accepted runs and the retained-desktop rerun waiver.
+
+The [installed engineering checks](../../tests/integration/README.md#saved-time-engineering-checks)
+own lock/capture and package lifecycle behavior. Host product checks cover
+storage, authorization, interrupted writes and UI failure states. Reconcile
+changed requirements through the [traceability check](../../tests/README.md#coverage-maintenance-workflow).
+
 ## Working route
 
 For documentation reconciliation:

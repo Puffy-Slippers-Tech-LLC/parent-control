@@ -131,6 +131,9 @@ Locale restart-job completion alone does not prove native agent registration.
 [Broker](Broker.md#authorization-and-grant-transactions) owns authorization,
 cancellation and grant effects. The shared form retains language, Preferences,
 duration controls, artwork, What's New, reports and child-overlay behavior.
+The open station can move already-approved time for the selected eligible child
+between running and saved balances. The [broker session rules](Broker.md#broker-interface-and-roles)
+govern these actions and the separate parent approval for new time.
 About, editors, privacy and reports stay in-app. Kiosk mode suppresses external
 handlers, file choosers, management controls and arbitrary launches.
 [Front ends](Frontends.md) and [Logging](Logging-and-Feedback.md) own those features.

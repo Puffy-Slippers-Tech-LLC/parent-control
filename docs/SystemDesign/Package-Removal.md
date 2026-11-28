@@ -86,7 +86,9 @@ enforcement snapshot. If interrupted at that point, the next removal, rollback,
 or package configuration finishes deleting the retired directory and snapshot
 before it can restore enforcement or activate the broker. A completed removal
 therefore clears saved time and pending transfers. Purge also deletes the store
-along with the rest of the product state.
+along with the rest of the product state. The
+[installed engineering histories](../../tests/integration/README.md#saved-time-engineering-checks)
+verify the saved balance across rollback, completed removal, reinstall and purge.
 
 Version-4 personal-only preference records contain no policy ownership. The
 removal helper excludes those records, so saving a language for an administrator,

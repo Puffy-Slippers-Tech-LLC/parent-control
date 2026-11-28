@@ -177,8 +177,13 @@ the overview and Help. Feedback API endpoints remain language-neutral.
 Parent's app catalogue selects desktop-entry translations using the parent's
 language. GDM/system-owned UI is not relabeled. The broker supplies a complete
 translated approval message through supported `polkit.message`, including
-plural durations, rest-of-day and soft-app access; the account label remains a
-separate validated detail for PolicyKit's single-pass expansion.
+plural durations, rest-of-day, soft-app access and immediate or deferred use.
+The account label remains a separate validated detail for PolicyKit's
+single-pass expansion. Both request surfaces translate the approved-time
+balances, actions, lock confirmation and recovery messages in the child's
+resolved product language. Parent renders saved-time status and revocation
+messages in its own resolved language. Public control IDs, canonical status
+values and numeric seconds stay independent of language.
 
 The kiosk prepares only its native agent's process environment in a private
 runtime file. `LANG` selects registration locale, `LANGUAGE` selects system

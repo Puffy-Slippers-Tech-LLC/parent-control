@@ -169,6 +169,16 @@ screen-time control and a bound local session. The
 [saved-time wire contract](../Save-For-Later-Design.md#wire-contract) defines the
 replies and errors.
 
+The broker derives kiosk or child rules from the sender credentials and binds
+the sender to the expected local, active, unlocked logind session. It
+revalidates eligibility and the session before effect admission. A confirmed
+child pause may continue in the same session after issuing its own lock.
+The shared station can pause or use already approved time for its selected
+child without a password. The child path acts only on the sender's own account.
+Only a fresh selected-parent approval can add new minutes or choose their app
+permission, and the Polkit message binds immediate or deferred intent.
+See [caller and session binding](../Save-For-Later-Design.md#caller-and-session-binding).
+
 For the language methods, `own` means the caller's account for every role,
 including the kiosk and administrators, rather than a selected child. These
 methods persist only presentation intent. The child-language methods are kiosk-only
@@ -361,6 +371,11 @@ path at startup and for work queued by saved-time status reads. A revisioned
 request must refresh its revision after recovery changes the record. The lock
 also spans the parent's approval prompt, so another child's mutation can return
 `Busy` while the prompt is open. See [saved-time serialization](../Save-For-Later-Design.md#serialization-and-status-reads).
+
+Revoke and an enablement transition withdraw saved time and pending grant
+effects durably before changing the native policy. Recovery may still repair
+temporary time settings, and cannot republish a withdrawn grant. A rollback of
+the later native change does not restore the withdrawn saved balance.
 
 For a request that keeps soft blocks enabled, the broker writes and verifies the
 complete hard-and-soft filter, terminates matching apps owned by the selected

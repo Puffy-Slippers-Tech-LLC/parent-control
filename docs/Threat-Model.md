@@ -12,7 +12,7 @@ The in-scope attacker is a managed child who can:
 - construct arbitrary public system D-Bus calls, including calls which bypass all product front ends; and
 - invoke product and backend Polkit actions and control the lifetime of their own processes and D-Bus connections.
 
-Copying a binary, constructing a D-Bus call, and invoking a Polkit action are therefore explicitly in scope. None of those acts is proof of authorization. A successful parent authentication may authorize only the child, duration, end-of-day mode, and conditional-app choice displayed for that request. It must not confer a reusable or general AccountsService capability.
+Copying a binary, constructing a D-Bus call, and invoking a Polkit action are therefore explicitly in scope. None of those acts is proof of authorization. A successful parent authentication may authorize only the child, duration, end-of-day mode, immediate or deferred use, and conditional-app choice displayed for that request. It must not confer a reusable or general AccountsService capability.
 
 The attacker does **not** possess administrator credentials, cannot become root, cannot modify the boot chain, and cannot exploit kernel vulnerabilities. Compromised or voluntarily disclosed administrator credentials, existing root access, offline disk modification, alternate boot media, boot-chain compromise, firmware compromise, and kernel exploits are out of scope. A flaw in an integrated service that an ordinary user can exercise through an in-scope operation is not excluded; the timer/storage coverage obligation remains in the matrix below. Parent credentials remain an asset: the product must not collect, persist, log, or expose credentials entered into the trusted Polkit agent.
 
@@ -25,7 +25,8 @@ The [state design](SystemDesign/State.md) defines current ownership. The protect
 | Asset | Authority | Required protection |
 | --- | --- | --- |
 | Daily allowance and enablement | Validated product preferences; projected to AccountsService | A child cannot change the configured limit or enablement state. |
-| Runtime grants | AccountsService `ActiveExtension` | Only a complete, verified, parent-approved transaction can create or extend a grant. |
+| Runtime grants | AccountsService `ActiveExtension` | Immediate approval or authorized use of a previously approved balance can start a grant. Each operation verifies its writes before reporting success. |
+| Saved time and unfinished transfers | Broker's [private grant records](SystemDesign/State.md#saved-time-grant-records) | A pause or redemption can move only approved seconds. Root-owned records bind the amount, app choice and revision to the observed child account. |
 | Permanent app blocks | Validated product preferences | No access request, backend failure, or conditional relaxation may remove them. |
 | Conditional app blocks | Validated product preferences | They relax only when that choice was displayed, authorized, and successfully committed with the grant. |
 | Parent credentials | Parent and trusted Polkit authentication agent | Product processes never receive, store, log, or delegate the secret to a child. |
@@ -53,6 +54,7 @@ separate work, not a gate for unrelated E2E cases.
 | System D-Bus -> broker service | The broker resolves sender credentials, assigns caller role, validates targets, and returns redacted stable errors. | Calls which omit the UI, are reordered, repeated, malformed, or sent by arbitrary child code. |
 | Broker service -> broker policy core | The service performs binding and error translation only; the core owns product policy and transaction order. | Adapter exceptions, stale objects, malformed backend values, and re-entrant/concurrent work. |
 | Broker -> preference store | Broker validates the complete schema and uses secure atomic replacement. | Malformed records, symlinks, unsafe ownership or mode, future schemas, UID reuse, and interrupted writes. |
+| Broker -> grant store and logind | Broker verifies the account, record revision, caller session and required lock/usage observations before committing a transfer. | Stale revisions, unsafe records, invalid sessions, missing completed usage, and interrupted native writes. |
 | Broker -> Polkit/authentication agent | The broker constructs the action details and Polkit authenticates the selected parent for that exact action. | Caller-selected identity, spoofed details, denial, cancellation, timeout, agent loss, retained authorization, and subject changes. |
 | Broker -> AccountsService/Malcontent account API | Broker computes desired account state, orders writes, verifies read-back, and rolls back failure. | Service outage, partial writes, stale users, external changes, and malformed properties. |
 | Broker -> Malcontent timer daemon and usage helper | `malcontent-timerd` measures usage; the identity-scoped helper performs the documented child self-read or authenticated parent query. | Busy/unavailable service, excessive or malformed output, wrong parent identity, corrupt storage, and clock/session anomalies. |
@@ -61,6 +63,29 @@ separate work, not a gate for unrelated E2E cases.
 | Broker -> fapolicyd | Broker derives product-owned rules, atomically replaces them, verifies reload, and rolls back. | Missing daemon, reload timeout/failure, rule collision, unsupported file identity, and paths with special characters. |
 
 The parent app, child extension, and kiosk are all untrusted front ends at the broker boundary. Code started by the child has the same authority as the extension. The kiosk account is not an approver. Adapters are trusted to translate supported APIs, but they do not decide policy or expand an authorization.
+
+### Saved-time boundaries
+
+The request station is shared. A person at the station can pause or start an
+eligible child's already-approved time without a child or parent password.
+Only the selected parent's genuine approval can add minutes or choose their
+app permission. The child's overlay is bound to its own account. Normal
+credentials still govern access to the child's desktop.
+
+The broker rejects saved records for a detected missing, renamed or ineligible
+account. A replacement account created with the same UID and username while
+the broker is offline can inherit the record. A lapse in eligibility that ends
+between checks can also go undetected.
+
+The broker waits for the lock and completed usage before capturing the balance.
+Unlocking after capture and before the pause boundary can leave up to five
+seconds of daily use uncredited. A native write or read-back stall can overrun
+the transfer window. See the [screen-time timing limits](SystemDesign/Screen-Time.md#saved-time-transfers).
+
+Broker recovery serializes product writes and resolves the durable transfer
+intent. Native PAM and GDM admission can observe an already published grant
+while recovery is pending. Saved balance alone supplies no usable time for
+admission. See the [lifecycle boundary](SystemDesign/Lifecycle.md#broker-readiness).
 
 ## Required failure behavior
 
@@ -161,6 +186,7 @@ qualification remains separate. Audit current run evidence before claiming cover
 | TM-24 | Private GNOME APIs create an unsupported lock-screen or session guarantee. | Source-contract rejection plus supported-image VM behavior. |
 | TM-25 | Install, upgrade, activation, migration, or uninstall leaves unsafe/stale policy. | Unit installer/migration/activation/uninstall tests; clean-install and upgrade VM jobs. |
 | TM-26 | The kiosk gains a desktop or arbitrary execution through late GDM selection, its user manager, an interpreter/plugin, an executable FD or writable mount/configuration. | Unit routing, fixed-launcher and ownership recovery tests; Ubuntu AppArmor and Fedora SELinux installed allow/deny, policy-loss, reexec and upgrade checks; public kiosk entry, approval, notifications, wellbeing and feedback workflows. |
+| TM-27 | A saved-time action changes another child's balance, adds unapproved time or reuses a withdrawn balance. | Grant-store and broker authorization/recovery checks, installed lock/capture and lifecycle checks, and [customer cases 267–271](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk). |
 
 Each applicable threat must map to executable tests and accepted evidence in
 the declared supported environment. A documentation owner or an existing file

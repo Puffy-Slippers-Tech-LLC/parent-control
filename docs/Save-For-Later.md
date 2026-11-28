@@ -1,14 +1,12 @@
 # Save approved time for later execution plan
 
 Task queue: [Ordered task queue](Save-For-Later-Task-Queue.md).
-Next task: **022 — [Bring the specification and test records up to date](Save-For-Later-Tasks/022.md)**.
+Next task: none.
 
-Implement deferred parent approval, manual pause, and use of saved time in the
-kiosk and child overlay. The [feature design](Save-For-Later-Design.md) retains
-the agreed behavior, visual drafts, transaction rules, and test obligations.
-The [native qualification](Save-For-Later-Design.md#native-qualification-gate)
-is the starting baseline. Product implementation and installed acceptance are
-pending.
+Deferred parent approval, manual pause and use of saved time are implemented
+in the kiosk and child overlay. The [feature design](Save-For-Later-Design.md)
+records the behavior and transfer rules. The [ordered task queue](Save-For-Later-Task-Queue.md)
+records the installed results and the retained-desktop rerun waiver.
 
 Start at the [system design](System-Design.md) and follow the
 [execution-plan contract](Execution-Plans.md#plan-format). Each brief owns its

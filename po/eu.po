@@ -1873,3 +1873,31 @@ msgstr "Onartuz gero gordeko dena: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Dagoeneko gordeta: %(duration)s"
+
+msgid "Got it"
+msgstr "Ulertu dut"
+
+msgid "You can play until midnight"
+msgstr "Gauerdira arte joka dezakezu"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Hartu atseden nahi duzunean. Gauerdia baino lehen itzuli eta berriz joka dezakezu. Atseden hartzeak ez du jolasteko denbora luzatuko."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "%(time)s arte joka dezakezu"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Hartu atseden nahi duzunean. %(time)s baino lehen itzuli eta berriz joka dezakezu. Atseden hartzeak ez du jolasteko denbora luzatuko."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Honek gordetako denbora (%(duration)s) gauerdira arteko sarbidearekin ordezkatzen du."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Honek oraingo baimena ordezkatzen du, zeina %(time)s(e)tan amaitzen den."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Aplikazioen hautua ekintza honen ondorioz onartutako denbora osoari aplikatuko zaio."

@@ -1,7 +1,7 @@
 # Single approved-time grant execution plan
 
 Task queue: [Ordered task queue](Single-Grant-Task-Queue.md).
-Next task: **001 — [Use one grant on both request screens](Single-Grant-Tasks/001.md)**.
+Next task: **002 — [Check that one grant survives upgrades and recovery](Single-Grant-Tasks/002.md)**.
 
 Implement the [single-grant design](Save-For-Later-Design.md), then verify
 installed enforcement, upgrades and customer journeys. Keep the broker, form

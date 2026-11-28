@@ -1876,3 +1876,31 @@ msgstr "ఆమోదిస్తే దాచే సమయం: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "ఇప్పటికే దాచిన సమయం: %(duration)s"
+
+msgid "Got it"
+msgstr "అర్థమైంది"
+
+msgid "You can play until midnight"
+msgstr "నువ్వు అర్ధరాత్రి వరకు ఆడుకోవచ్చు"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "ఎప్పుడు కావాలంటే అప్పుడు విశ్రాంతి తీసుకో. అర్ధరాత్రికి ముందు తిరిగి వచ్చి ఆడుకోవచ్చు. విరామం తీసుకున్నా ఆడుకునే సమయం పెరగదు."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "నువ్వు %(time)s వరకు ఆడుకోవచ్చు"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "ఎప్పుడు కావాలంటే అప్పుడు విశ్రాంతి తీసుకో. %(time)sకు ముందు తిరిగి వచ్చి ఆడుకోవచ్చు. విరామం తీసుకున్నా ఆడుకునే సమయం పెరగదు."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "దాచిన సమయం (%(duration)s) స్థానంలో అర్ధరాత్రి వరకు వాడటానికి అనుమతి లభిస్తుంది."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "ఇది %(time)sకు ముగిసే ప్రస్తుత అనుమతి స్థానంలో వస్తుంది."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "ఈ చర్య ద్వారా ఆమోదించిన మొత్తం సమయానికి యాప్‌ల ఎంపిక వర్తిస్తుంది."

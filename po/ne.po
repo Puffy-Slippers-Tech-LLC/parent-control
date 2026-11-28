@@ -1876,3 +1876,31 @@ msgstr "स्वीकृत भएमा बचत हुने समय: %(d
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "पहिले नै बचत गरिएको समय: %(duration)s"
+
+msgid "Got it"
+msgstr "बुझेँ"
+
+msgid "You can play until midnight"
+msgstr "तिमी मध्यरात सम्म खेल्न सक्छौ"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "मन लाग्दा विश्राम गर। तिमी मध्यरात अघि फर्केर खेल्न सक्छौ। विश्राम गर्दा खेल्ने समय बढ्दैन।"
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "तिमी %(time)s सम्म खेल्न सक्छौ"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "मन लाग्दा विश्राम गर। तिमी %(time)s अघि फर्केर खेल्न सक्छौ। विश्राम गर्दा खेल्ने समय बढ्दैन।"
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "यसले बचत गरिएको समय (%(duration)s) लाई मध्यरातसम्मको पहुँचले बदल्छ।"
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "यसले हालको अनुमति बदल्छ, जुन %(time)s मा सकिन्छ।"
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "एपको छनोट यसबाट स्वीकृत हुने सबै समयमा लागू हुन्छ।"

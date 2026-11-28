@@ -1873,3 +1873,31 @@ msgstr "Tallennetaan, jos hyväksytään: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Jo tallennettu: %(duration)s"
+
+msgid "Got it"
+msgstr "Selvä"
+
+msgid "You can play until midnight"
+msgstr "Voit pelata keskiyöhön asti"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Pidä tauko milloin haluat. Voit palata pelaamaan ennen keskiyötä. Tauko ei pidennä peliaikaa."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Voit pelata klo %(time)s asti"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Pidä tauko milloin haluat. Voit palata pelaamaan ennen klo %(time)s. Tauko ei pidennä peliaikaa."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Tämä korvaa %(duration)s säästettyä aikaa käyttöoikeudella keskiyöhön asti."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Tämä korvaa nykyisen luvan, joka päättyy klo %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Sovellusvalinta koskee kaikkea tämän luvan myötä käytettävissä olevaa aikaa."

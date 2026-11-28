@@ -162,10 +162,14 @@ the broker resolves and revalidates it.
 `LogEvent` is intentionally role-scoped: a front end cannot choose another
 component's log, and no D-Bus caller may write the broker component log.
 
-`GetGrantStatus` reports usable and saved time separately and can queue recovery
-for an unfinished transfer. `GetTimeStatus` continues to measure usable desktop
-time. The three saved-time mutations require a current record revision, enabled
-screen-time control and a bound local session. The
+`GetGrantStatus` projects one settled grant into the existing running and saved
+fields. At most one amount is positive. Both fixed-request estimate fields
+report the [same estimate](Screen-Time.md#saved-time-transfers). An unresolved
+transfer or native state conflict returns recovery pending and can queue
+reconciliation. With no request to estimate, `GetTimeStatus` continues to
+measure usable desktop time.
+`RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current
+record revision, enabled screen-time control and a bound local session. The
 [D-Bus introspection](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)
 defines the current request and reply shapes.
 
@@ -253,18 +257,30 @@ the wait, and an active retried check uses the same remote cancellation path.
 Native-agent readiness and translated approval still need installed qualification.
 
 `RequestAccess` is restricted to the configured kiosk UID.
-`RequestOwnAccess` derives its target from the child caller, and rejects a child
-whose screen-time control is disabled. Both paths validate the requested
-duration, approver, target, and saved preference snapshot before invoking a
-dedicated interactive Polkit action.
+`RequestOwnAccess` derives its target from the child caller and requires
+enabled screen-time control. `RequestDeferredAccess` derives its surface from
+the caller and requires a fixed duration. All three validate the requested
+duration, approver, target, and saved preference and grant snapshots before
+invoking a dedicated interactive Polkit action. Immediate and deferred
+approvals and timer actions share the
+[grant transition rules](Screen-Time.md#saved-time-transfers). Approval to run
+and **Use saved time** use native activation and verified app-policy effects.
+Approval to save and **Pause timer** share the native stop for a running grant.
+Without a running timer, **Save & use later** needs one durable store write.
+Pausing retains the grant's app choice and follows the ordinary expiry policy
+at session entry. Deferred approval stores the new choice for later use.
+The deferred reply reports successful lock disposition. A failed pause fails
+the entire approval, and the legacy `pause_error` reply field stays empty.
 
 The broker supplies the selected administrator username as an action detail.
 It also supplies the complete product-owned approval message through PolicyKit's
 supported [`polkit.message` detail](https://polkit.pages.freedesktop.org/polkit/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html).
 The GTK-independent shared gettext loader uses the signed-in child's saved
 language for child requests and the selected child's saved language for kiosk
-requests. Message operands come only from broker-validated request data. Duration
-units and plurals, rest-of-day and optional soft-app access are translated across
+requests. Message operands come only from broker-validated request data. The
+message describes the selected action, any deadline or saved balance being
+replaced, and the soft-app choice for the whole resulting grant. Duration units
+and plurals, rest-of-day and optional soft-app access are translated across
 the supported catalogue. The account label stays in `target-account`, expanded
 once by PolicyKit after translation so user data is not interpreted as properties.
 Empty/unsupported selections and missing entries preserve the shared loader's
@@ -365,17 +381,13 @@ bridge or writing a grant after disable. Both request-preference methods and
 and approval checks for stale preferences; other settings writes retain their
 existing boundaries.
 
-The broker resolves a child's pending transfer under this lock before admitting
-ordinary grant and policy mutations for that child. It uses the same recovery
-path at startup and for work queued by saved-time status reads. A revisioned
-request must refresh its revision after recovery changes the record. The lock
-also spans the parent's approval prompt, so another child's mutation can return
-`Busy` while the prompt is open. See [saved-time serialization](../Save-For-Later-Design.md#serialization-and-status-reads).
-
-Revoke and an enablement transition withdraw saved time and pending grant
-effects durably before changing the native policy. Recovery may still repair
-temporary time settings, and cannot republish a withdrawn grant. A rollback of
-the later native change does not restore the withdrawn saved balance.
+The broker resolves a child's pending transfer or native conflict under this
+lock before admitting ordinary grant and policy mutations for that child. It
+uses the same [recovery path](State.md#saved-time-grant-records) at startup and
+for work queued by grant status reads. A revisioned request refreshes its
+revision after recovery changes the record. After a lost reply, refresh status
+before retrying. The lock also spans the parent's approval prompt, so another
+child's mutation can return `Busy` while the prompt is open.
 
 For a request that keeps soft blocks enabled, the broker writes and verifies the
 complete hard-and-soft filter, terminates matching apps owned by the selected
@@ -399,12 +411,13 @@ restores the complete old account state. Once termination may have changed a
 process, that side effect cannot be rolled back; failure instead restores the
 old time values, keeps the strict filter active, and reports the failure. A
 rollback read-back failure is reported distinctly.
-Revocation and a control toggle durably clear the saved balance, fixed-grant
-tracking and any transfer intent before changing the account. An interrupted
-redemption may leave native time settings that the broker repairs after the
-clear using a record that cannot replay the grant. Native rollback leaves the
-clear in place. Changing the allowance while control stays enabled preserves
-the saved balance and current grant.
+Revocation and a control toggle durably withdraw the grant record and pending
+grant effects before changing native policy. During recovery, Revoke remains
+available. An interrupted start may leave native time settings that the broker
+repairs after the clear using a record that cannot replay the grant. Native
+rollback leaves the clear in place. Changing the allowance while control stays
+enabled keeps a saved grant or the current deadline and applies the
+[fixed-credit cap](Screen-Time.md#saved-time-transfers) on a decrease.
 Time-state commit and rollback share the verified
 [native transition bridge](Screen-Time.md#screen-time-model), preserving the
 original daily schedule as well as limit type, daily allowance and grant.
@@ -443,9 +456,13 @@ rechecked through admission. No later session is adopted, and neither process
 start identities nor agent generations are pinned by this implementation.
 
 Authentication success yields a scoped approval while its worker context and
-lifecycle subscriptions remain alive. Usage queries, termination preflight,
-account/approver/preference revalidation and all four reversible account
-snapshots precede `_apply(..., admit=...)`'s first possible write.
+lifecycle subscriptions remain alive. Usage queries, applicable termination
+preflight and account snapshots, and account, approver, preferences and grant
+revalidation precede the first possible effect. Approval binds the observed
+record revision, native grant tuple and replacement terms. Ordinary time
+elapsing recalculates the result. A changed source, a newly required lock
+confirmation, or an elapsed local midnight shown to the parent requires fresh
+consent.
 `_PendingAuthorization.admit()` drains queued events, checks the original bus
 name, display and session, drains again and claims its single local latch.
 Observed departure followed by return cancels the old request. This is worker
@@ -459,13 +476,14 @@ after authentication, the approval is invalidated locally and late read results
 cannot authorize effects. Owned cleanup and subscription disposal finish before
 the transaction slot is released. A fresh request needs fresh authentication.
 
-After admission, only the original child, duration and soft-app choice may
-finish under the existing verified-write, termination and rollback rules.
-Admission permits an attempt; it is no success receipt. A broker crash/restart
-does not replay approval or prove a grant. A later form may read actual time
-granted to the child but cannot inherit the old prompt, confirmation or
-authorization. Human decision/password time has no machine deadline; current
-startup retries and cleanup bounds remain scoped to their own operations under
+After admission, only the original session, child, duration, action and
+soft-app choice may finish under the verified-write, termination and rollback
+rules. The broker's own confirmed lock after admission lets the original
+operation finish. Admission permits an attempt. After restart the broker
+resolves any durable transfer using its verified source and destination. A
+later form may read actual time granted to the child and needs fresh
+authentication for a new request. Human decision/password time has no machine
+deadline. Startup retries and cleanup bounds remain scoped to their operations under
 the [lifecycle timing boundary](Lifecycle.md#machine-work-and-human-pauses).
 
 Cancellation, late-result and once-only host checks do not establish installed

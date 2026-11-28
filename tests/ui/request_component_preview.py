@@ -213,31 +213,41 @@ class Broker:
             return self.grant_error("RecoveryPending")
         revision, daily, running, saved, mode = self.grant(uid)
         now = self.grant_evaluated_at
-        beyond = max(0, running - daily)
+        beyond = max(0, running - daily) if mode == "fixed" else 0
         usable = max(daily, running)
+        estimate = daily + beyond + saved + requested if requested else 0
         return Reply((revision, now, daily, running, beyond, saved, usable, usable + saved,
-                      mode, now + running if running else 0, usable + requested if requested else 0,
-                      saved + requested + (beyond if mode == "fixed" else 0) if requested else 0))
+                      mode, now + running if running else 0, estimate, estimate))
 
     def grant(self, uid):
         if uid in self.grants:
             return self.grants[uid]
-        if self.scenario == "approved-combined" and uid == 1002:
-            return 6, 0, 0, 480, "none"
+        if self.scenario == "approved-saved":
+            return ((5, 48 * 60, 0, 58 * 60 + 15, "none") if uid == 1001
+                    else (6, 0, 0, 480, "none"))
         if self.scenario == "approved-covered":
             return 5, 720, 600, 0, "fixed"
         if self.scenario == "approved-deadline":
-            return 5, 0, 3600, 0, "deadline"
-        if self.scenario in {"approved-running", "approved-combined",
-                             "deferred-partial", "pause-stale", "pause-after-lock"}:
-            return 5, 720, 1800, 1200 if self.scenario == "approved-combined" else 0, "fixed"
+            now = self.grant_evaluated_at
+            local = time.localtime(now + 15 * 60)
+            end = int(time.mktime((local.tm_year, local.tm_mon, local.tm_mday + 1,
+                                   0, 0, 0, 0, 0, -1)))
+            return 5, 0, end - now, 0, "deadline"
+        if self.scenario == "approved-other-deadline":
+            remaining = 3600
+            if time.localtime(self.grant_evaluated_at + remaining).tm_hour == 0:
+                remaining += 3600
+            return 5, 0, remaining, 0, "deadline"
+        if self.scenario in {"approved-running", "deferred-pause-failed",
+                             "pause-stale", "pause-after-lock"}:
+            return 5, 720, 1800, 0, "fixed"
         if self.scenario == "approved-retry":
             return 5, 720, 0, 0, "none"
         if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
         if self.scenario == "two-hours-grant-only":
             return 5, 0, 0, 0, "none"
-        return 5, 47 * 60 if uid == 1001 else 0, 900, 0, "deadline"
+        return (5, 47 * 60, 0, 0, "none") if uid == 1001 else (5, 0, 900, 0, "fixed")
 
     def grant_mutation(self, method, values):
         uid, *_, revision = values
@@ -249,10 +259,10 @@ class Broker:
                 return self.grant_error("Stale")
             if self.scenario == "pause-after-lock":
                 return self.grant_error("BackendFailure")
-            self.grants[uid] = (revision + 1, daily, 0, saved + max(0, running - daily), "none")
+            self.grants[uid] = (revision + 1, daily, 0, max(0, running - daily), "none")
             return Reply(())
         if method == "UseSavedTime":
-            self.grants[uid] = (revision + 1, daily, max(daily, running) + saved, 0, "fixed")
+            self.grants[uid] = (revision + 1, daily, daily + saved, 0, "fixed")
             if self.scenario == "redeem-lost" and revision == 5:
                 self.redeem_status_read = self.status_reads + 1
                 return Reply(error=Gio.DBusError.new_for_dbus_error(
@@ -261,15 +271,12 @@ class Broker:
         _approver, requested, _soft = values[1:-1]
         if self.scenario == "deferred-cancelled":
             return Reply((REQUEST_ID, "cancelled", ""))
-        if self.scenario == "deferred-partial":
-            self.grants[uid] = (revision + 1, daily, running, saved + requested, mode)
+        if self.scenario == "deferred-pause-failed":
             error = "BackendFailure" if os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1" else "DesktopInUse"
-            return Reply((REQUEST_ID, "saved_pause_error",
-                          f"com.puffyslippers.OhNoParentControl1.Error.{error}"))
-        pausing = mode == "fixed" and running > daily
-        self.grants[uid] = (revision + 1, daily, 0 if pausing else running,
-                            saved + requested + (running - daily if pausing else 0),
-                            "none" if pausing else mode)
+            return self.grant_error(error)
+        pausing = mode != "none"
+        carry = max(0, running - daily) if mode == "fixed" else saved
+        self.grants[uid] = (revision + 1, daily, 0, carry + requested, "none")
         return Reply((REQUEST_ID, "saved_paused" if pausing else "saved", ""))
 
     def reply(self, method, values):

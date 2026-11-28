@@ -184,6 +184,12 @@ NO_APPROVED_TIME = gettext('No approved time available')
 COVERED_BY_DAILY_TIME = gettext("Covered by today's daily time")
 # Translators: time is a local clock time, for example 21:30.
 APPROVED_UNTIL = gettext('Approved until %(time)s')
+PLAY_UNTIL_MIDNIGHT = gettext('You can play until midnight')
+DEADLINE_PAUSE_MIDNIGHT = gettext('Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer.')
+# Translators: time is the local clock time when playtime ends, for example 21:30.
+PLAY_UNTIL_TIME = gettext('You can play until %(time)s')
+DEADLINE_PAUSE_TIME = gettext('Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer.')
+GOT_IT = gettext('Got it')
 ADD_SAVED_TIME_TO_TIMER = gettext('Add saved time to the timer')
 LOADING_TIME_STATUS = gettext('Loading time status…')
 TIME_STATUS_UNAVAILABLE = gettext('Time status unavailable')
@@ -371,6 +377,11 @@ POLKIT_GRANT_SOFT_APPS = gettext('Grant access to %(target)s\nfor %(duration)s\n
 POLKIT_APPROVE_NOW = gettext('Start the approved time now.')
 # Translators: PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
 POLKIT_APPROVE_LATER = gettext('Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used.')
+# Translators: duration is the current amount of saved time that approval will replace.
+POLKIT_REPLACES_SAVED = gettext('This replaces %(duration)s of saved time with access until midnight.')
+# Translators: time is the local clock time when the existing approval ends.
+POLKIT_REPLACES_DEADLINE = gettext('This replaces the current approval, which ends at %(time)s.')
+POLKIT_GRANT_SOFT_SCOPE = gettext('The app choice applies to all of the resulting approved time.')
 # Translators: Separator between nonzero hour, minute and second duration units.
 DURATION_LIST_SEPARATOR = pgettext('duration list separator', ', ')
 SELECT_ACCOUNT = gettext('Select an account to manage')

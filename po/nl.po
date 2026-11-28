@@ -1876,3 +1876,31 @@ msgstr "Bewaard bij goedkeuring: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Al bewaard: %(duration)s"
+
+msgid "Got it"
+msgstr "Begrepen"
+
+msgid "You can play until midnight"
+msgstr "Je kunt spelen tot middernacht"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Neem pauze wanneer je wilt. Je kunt vóór middernacht terugkomen om verder te spelen. Pauzeren verlengt je speeltijd niet."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Je kunt spelen tot %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Neem pauze wanneer je wilt. Je kunt vóór %(time)s terugkomen om verder te spelen. Pauzeren verlengt je speeltijd niet."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Hiermee wordt %(duration)s bewaarde tijd vervangen door toegang tot middernacht."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Hiermee wordt de huidige toestemming vervangen, die om %(time)s eindigt."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "De appkeuze geldt voor de volledige resulterende goedgekeurde tijd."

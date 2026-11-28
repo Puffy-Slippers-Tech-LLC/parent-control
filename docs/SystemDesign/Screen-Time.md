@@ -309,13 +309,9 @@ Malcontent's `RequestExtension` method because its combined time/app approval
 requires one broker-verified transaction. It writes the public AccountsService
 `ActiveExtension` property `(tu)` directly with a positive duration.
 
-For fixed-duration requests, the broker computes the duration stored in
-`ActiveExtension = (issued_at_epoch_seconds, duration_seconds)` as follows:
-
-```text
-duration_seconds = max(Daily allowance remaining, One-time grant remaining)
-                  + Additional one-time grant
-```
+`ActiveExtension = (issued_at_epoch_seconds, duration_seconds)` holds the live
+elapsed timer. Fixed approvals and saved-time actions calculate one destination
+under the [transfer rules](#saved-time-transfers).
 
 The Parent App uses `GetTimeStatus` for the remaining operands and calculated
 total. It does not read the AccountsService grant directly: cross-account
@@ -337,10 +333,11 @@ or invalid timezone fails the calculation. This avoids retaining only the
 approval's current fixed offset. Seasonal customer acceptance still belongs to
 the paired calendar cases; fixed elapsed grants do not use this midnight calculation.
 
-Rest-of-day replaces the current grant with that midnight deadline; it does
-not take the maximum with an existing later expiry. Fixed requests can carry
-past midnight. Grant time is elapsed wall-clock time, including time spent
-locked, signed out, suspended or powered off, rather than a paused usage bank.
+Rest-of-day replaces the entire current grant with that midnight deadline,
+even when a running or saved grant offers more time. Fixed timers can carry
+past midnight. Running time elapses while locked, signed out, suspended or
+powered off. A paused fixed grant stores seconds that remain available when
+the child starts the timer again.
 The broker captures issuance time before applying account changes and stopping
 required apps. `ActiveExtension` is written last, but the duration is already
 running by then; completion and the UI confirmation do not reset its start.
@@ -350,12 +347,11 @@ time and merge overlaps before subtraction, so concurrent/overlapping recorded
 intervals are not counted twice. Unavailable usage is an error, not zero use.
 
 During uninterrupted activity, completed records omit the current interval.
-Child-overlay estimates and fixed approvals therefore cap that recorded-use
-daily operand with a fresh native effective balance before taking the maximum
-with the broker-owned grant. The native value can only reduce the recorded-use
-operand; it cannot increase policy, replace the live grant or supply the
-authenticated additional interval. Rest-of-day and zero-daily-limit requests
-need no native cap.
+Child-overlay estimates and fixed starts may cap the recorded-use daily operand
+with a fresh native effective balance where it shortens access. The cap may
+lower time contributed by the daily allowance. It supplies no fixed credit or
+authenticated additional interval. Capture completed usage to determine time
+that will be saved. Rest-of-day and zero-daily-limit requests need no native cap.
 
 The extension exports the read-only product interface
 `com.puffyslippers.OhNoParentControl.NativeTime1.GetDeadline() -> (t)` at
@@ -398,14 +394,36 @@ Parent uses `GetGrantStatus` to show saved time separately and retains
 
 ### Saved-time transfers
 
-With daily time `D`, running grant time `A` and saved time `S`, usable time
-is `max(D, A)`. Saved time adds to that amount only when used, when the
-broker writes a new elapsed grant of `max(D, A) + S`. A pause saves
-`max(0, A - D)` at the transfer boundary. The broker recognizes a fixed
-grant from its recorded tuple. An unrecognized or rest-of-day tuple runs
-as a deadline grant without Pause. The
-[single-grant redesign](../Save-For-Later-Design.md#state-and-time-arithmetic)
-proposes exclusive running and saved states.
+Let `D` be remaining daily time, `A` the live timer's remaining time and `N`
+the new fixed seconds. Usable time is `max(D, A)`. The approved fixed credit
+`B` is the saved amount for a paused grant. For a tracked running fixed timer,
+`B` is `max(0, A - D)` limited by the stored credit ceiling. A deadline,
+including an unmatched native timer, contributes zero fixed credit.
+Use trusted recorded daily time to determine `B`. A child-supplied native cap
+can shorten the daily operand in a displayed estimate or a new timer without
+increasing `B`.
+
+- Both fixed request modes estimate `D + B + N`.
+- A fixed approval commits credit `B + N`. **Request & use now** starts a timer
+  of `D + B + N`, or `max(D, A) + N` when adding to a running fixed timer. The
+  extra elapsed time retained in that case does not increase the credit ceiling.
+- **Save & use later** stores `B + N` and ends any running grant in the same
+  recoverable transfer. A running fixed grant covered by the daily allowance
+  can contribute zero credit while the new seconds are still saved. A later
+  fixed approval replaces a running deadline with the newly approved fixed time
+  in the selected state.
+- **Pause timer** saves positive `B` at cutover. A deadline's pause action
+  opens an explanation in the form. **Use saved time** consumes the paused grant
+  and starts at `D + B`.
+
+The per-request limit is unchanged. Running and paused fixed credit share a
+24-hour accumulated limit, allowing the full balance to start even with the
+largest permitted daily allowance. Check known bounds before authentication or
+locking, and verify the destination before commit. A daily allowance edit keeps
+the native deadline. A decrease caps the fixed credit at its remainder under the
+old allowance using trusted usage. Recovery adopts the lower ceiling when the
+new allowance was saved and retains the prior ceiling when the edit stopped
+before that point. Daily renewal adds no fixed credit.
 
 Pause and kiosk redemption first observe the qualifying graphical locks and
 completed usage records. GNOME's Switch User locks the session and completes a
@@ -416,9 +434,14 @@ completed record within a five-second budget per session. It refuses a transfer
 when capture fails, even if a lock already took effect. Overlay redemption
 uses the current native deadline cap without locking.
 
-Pause uses a five-second transfer window from the overlay lock request or the
-kiosk's completed usage observation. An unlock after capture and before the
-grant ends can leave up to five seconds of daily use uncredited. An
+Pause and deferred replacement of a running grant use the verified native
+cutover. The broker publishes one saved grant after the live timer has ended.
+A timer that expires naturally before cutover contributes zero. The transfer
+uses the daily allowance for the local date at cutover. If the source
+survives a failed transfer, it remains the sole grant. The new approval adds
+no credit. The five-second cutover window starts at the overlay's lock request
+or the kiosk's completed usage observation. An unlock after capture and before
+the grant ends can leave up to five seconds of daily use uncredited. An
 AccountsService write or read-back stall can overrun the window and is reported
 through the [pause overrun diagnostic](Logging-and-Feedback.md#schema-and-field-provenance).
 At the shortened grant's deadline, GNOME Shell shows its

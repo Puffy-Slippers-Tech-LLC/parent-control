@@ -77,8 +77,7 @@ class GrantView:
     saved_seconds: int = 0
     running_end: int = 0
     requested_seconds: int = 0
-    immediate_estimate: int = 0
-    deferred_estimate: int = 0
+    estimate_seconds: int = 0
     revision: int = 0
     evaluated_at: int = 0
 
@@ -101,12 +100,11 @@ class FooterMenu(Gtk.Button):
     yaw applies to them; a popover surface would stay flat.
     """
 
-    def __init__(self, identity, *, overlay, anchor, frame, opens_up=False):
-        super().__init__(icon_name="pan-up-symbolic" if opens_up else "pan-down-symbolic")
+    def __init__(self, identity, *, overlay, anchor, frame):
+        super().__init__(icon_name="pan-up-symbolic")
         self._overlay = overlay
         self._anchor = anchor
         self._frame = frame
-        self._opens_up = opens_up
         self.add_css_class("oh-no-parent-control-request-menu")
         describe_control(self, m.MORE_REQUEST_OPTIONS, m.MORE_REQUEST_OPTIONS,
                          automation_id=identity)
@@ -118,9 +116,8 @@ class FooterMenu(Gtk.Button):
         # A rotated square overlaps the bubble edge and points at the chevron.
         self._tail = Gtk.Box(can_target=False)
         self._tail.add_css_class("oh-no-parent-control-request-menu-tail")
-        if opens_up:
-            self.panel.add_css_class("opens-up")
-            self._tail.add_css_class("opens-up")
+        self.panel.add_css_class("opens-up")
+        self._tail.add_css_class("opens-up")
         self.panel.bind_property("visible", self._tail, "visible",
                                  GObject.BindingFlags.SYNC_CREATE)
         overlay.add_overlay(self._tail)
@@ -137,8 +134,7 @@ class FooterMenu(Gtk.Button):
         chevron_valid, chevron = self.compute_bounds(overlay.get_child())
         if not (anchor_valid and frame_valid and chevron_valid):
             return False
-        edge = (int(frame.get_y()) - 4 if self._opens_up
-                else int(frame.get_y() + frame.get_height()) + 4)
+        edge = int(frame.get_y()) - 4
         if child is self._tail:
             size = child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
             allocation.x = int(chevron.get_x() + (chevron.get_width() - size) / 2)
@@ -149,7 +145,7 @@ class FooterMenu(Gtk.Button):
         allocation.x = int(anchor.get_x())
         allocation.width = int(chevron.get_x() + chevron.get_width()) - allocation.x
         allocation.height = child.measure(Gtk.Orientation.VERTICAL, allocation.width)[1]
-        allocation.y = edge - allocation.height if self._opens_up else edge
+        allocation.y = edge - allocation.height
         return True
 
     def is_open(self):
@@ -491,7 +487,7 @@ class RequestContent(MetalBoard):
         self._grant_feedback = None
         self._grant_actions = {}
         self._opening_tab_pending = False
-        self._lock_dialog = None
+        self._grant_dialog = None
         self._tabs = {}
         self._lock_child_selector = lock_child_selector
         self._selection_store = selection_store
@@ -697,7 +693,7 @@ class RequestContent(MetalBoard):
         self._request_actions = Gtk.Stack(hexpand=True)
         actions_frame = ArmoredBox(hexpand=True, armor_kind="cancel")
         self._request_actions.add_named(self._build_request_split(actions_frame), "request")
-        self._request_actions.add_named(self._build_approved_actions(actions_frame), "approved")
+        self._request_actions.add_named(self._build_approved_actions(), "approved")
         actions_frame.add_css_class("oh-no-parent-control-request-split")
         actions_frame.append(self._request_actions)
 
@@ -748,9 +744,6 @@ class RequestContent(MetalBoard):
         status_inner.add_css_class("oh-no-parent-control-status-inner")
         status_inner.set_overflow(Gtk.Overflow.VISIBLE)
         status_inner.append(self._status)
-        self._already_saved = self._approved_label("kiosk-request-already-saved", xalign=0)
-        self._already_saved.add_css_class("oh-no-parent-control-status")
-        status_inner.append(self._already_saved)
         self._request_retry = self._action_button(m.TRY_AGAIN, "kiosk-request-retry",
                                                    lambda *_: self._run_grant_action("retry"))
         self._request_retry.set_halign(Gtk.Align.START)
@@ -853,17 +846,16 @@ class RequestContent(MetalBoard):
     def _build_request_split(self, frame):
         split = Gtk.Box(spacing=3)
         split.append(self._request)
-        self._request_menu = self._footer_menu(
-            "kiosk-request-menu", self._request, frame, opens_up=True)
+        self._request_menu = FooterMenu(
+            "kiosk-request-menu", overlay=self._form_overlay, anchor=self._request, frame=frame)
         split.append(self._request_menu)
-        self._save_for_later = self._menu_option(
+        self._save_for_later = self._action_button(
             m.REQUEST_SAVE_FOR_LATER, "kiosk-request-save-for-later", self._save_requested)
-        self._save_hint = self._approved_label("kiosk-request-save-hint")
+        self._save_for_later.add_css_class("oh-no-parent-control-request-menu-option")
         self._request_menu.panel.append(self._save_for_later)
-        self._request_menu.panel.append(self._save_hint)
         return split
 
-    def _build_approved_actions(self, frame):
+    def _build_approved_actions(self):
         self._approved_primary = Gtk.Stack(hexpand=True)
         self._request_more = self._footer_button(
             m.REQUEST_MORE_TIME, "request-more", self._return_to_request)
@@ -873,15 +865,7 @@ class RequestContent(MetalBoard):
         self._retry = self._footer_button(
             m.TRY_AGAIN, "retry", lambda *_: self._run_grant_action("retry"))
 
-        split = Gtk.Box(spacing=3)
-        split.append(self._approved_primary)
-        self._approved_menu = self._footer_menu(
-            "kiosk-approved-menu", self._approved_primary, frame)
-        self._pause_option = self._menu_option(
-            m.PAUSE_TIMER, "kiosk-approved-menu-pause", self._pause_requested)
-        self._approved_menu.panel.append(self._pause_option)
-        split.append(self._approved_menu)
-        return split
+        return self._approved_primary
 
     def _footer_button(self, caption, name, clicked):
         button = localized(
@@ -895,24 +879,15 @@ class RequestContent(MetalBoard):
         self._approved_primary.add_named(button, name)
         return button
 
-    def _footer_menu(self, identity, anchor, frame, *, opens_up=False):
-        return FooterMenu(identity, overlay=self._form_overlay, anchor=anchor,
-                          frame=frame, opens_up=opens_up)
-
-    def _menu_option(self, caption, identity, clicked):
-        button = self._action_button(caption, identity, clicked)
-        button.add_css_class("oh-no-parent-control-request-menu-option")
-        return button
-
     def dismiss_request_menu(self):
-        return self._request_menu.popdown() or self._approved_menu.popdown()
+        return self._request_menu.popdown()
 
     def dismiss_account_choices(self):
         return self._accounts.collapse() or self._approvers.collapse()
 
     def _dismiss_floating_on_click(self, _gesture, _press_count, x, y):
         target = self._form_overlay.pick(x, y, Gtk.PickFlags.DEFAULT)
-        for control in (self._accounts, self._approvers, self._request_menu, self._approved_menu):
+        for control in (self._accounts, self._approvers, self._request_menu):
             control.dismiss_unless_target(target)
 
     def _build_approved_page(self):
@@ -941,9 +916,6 @@ class RequestContent(MetalBoard):
         for widget in (self._running_status, self._running_balance, self._pause_hint):
             self._running_row.append(widget)
         body.append(self._running_row)
-        self._daily_balance = self._balance_label("daily", "daily_seconds")
-        body.append(self._daily_balance)
-
         self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         self._saved_row.append(self._approved_label("kiosk-approved-saved-title", m.SAVED_FOR_LATER))
         self._saved_balance = self._balance_label("saved", "saved_seconds")
@@ -951,6 +923,8 @@ class RequestContent(MetalBoard):
         hint = m.ADD_IT_TO_YOUR_TIME_NOW if self._lock_child_selector else m.START_TIMER_AND_RETURN_TO_SIGN_IN
         self._saved_row.append(self._approved_label("kiosk-approved-saved-hint", hint))
         body.append(self._saved_row)
+        self._daily_balance = self._balance_label("daily", "daily_seconds")
+        body.append(self._daily_balance)
         return page
 
     def _return_to_request(self, _button):
@@ -1009,7 +983,8 @@ class RequestContent(MetalBoard):
             elapsed = now - view.evaluated_at
             daily = max(0, view.daily_seconds - elapsed) if self._lock_child_selector else view.daily_seconds
             running = max(0, view.running_end - now)
-            return replace(view, daily_seconds=daily, running_seconds=max(0, running - daily),
+            beyond_daily = min(view.running_seconds, max(0, running - daily))
+            return replace(view, daily_seconds=daily, running_seconds=beyond_daily,
                            running_mode=view.running_mode if running else "none")
         return None
 
@@ -1035,29 +1010,28 @@ class RequestContent(MetalBoard):
 
         running = view is not None and view.running_mode != "none"
         fixed = running and view.running_mode == "fixed"
-        can_pause = fixed and view.running_seconds > 0
+        show_balance = fixed and view.running_seconds > 0
+        deadline = running and view.running_mode == "deadline"
         saved = view is not None and view.saved_seconds > 0
         daily = view is not None and view.daily_seconds > 0
         self._running_row.set_visible(running)
-        self._running_balance.set_visible(can_pause)
+        self._running_balance.set_visible(show_balance)
         self._daily_balance.set_visible(daily)
         self._saved_row.set_visible(saved)
-        self._pause_hint.set_visible(can_pause)
+        self._pause_hint.set_visible(show_balance)
 
         running_status = ""
         if fixed:
-            running_status = m.TIMER_RUNNING if can_pause else m.COVERED_BY_DAILY_TIME
-        elif running:
-            deadline = GLib.DateTime.new_from_unix_local(view.running_end)
-            running_status = m.APPROVED_UNTIL % {"time": deadline.format("%H:%M")}
+            running_status = m.TIMER_RUNNING if show_balance else m.COVERED_BY_DAILY_TIME
+        elif deadline:
+            end = GLib.DateTime.new_from_unix_local(view.running_end)
+            running_status = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
         set_text(self._running_status, "label", running_status)
-        set_text(self._running_balance, "label", format_duration(view.running_seconds) if can_pause else "")
+        set_text(self._running_balance, "label", format_duration(view.running_seconds) if show_balance else "")
         set_text(self._saved_balance, "label", format_duration(view.saved_seconds) if saved else "")
         set_text(self._daily_balance, "label", m.TODAYS_DAILY_TIME % {
             "duration": format_duration(view.daily_seconds)} if daily else "")
-        if saved:
-            set_text(self._use_saved.get_child(), "label", m.ADD_SAVED_TIME_TO_TIMER if running else m.USE_SAVED_TIME)
-        self._render_approved_actions(state, can_pause, saved)
+        self._render_approved_actions(state, show_balance or deadline, saved)
 
     def _render_approved_actions(self, state, can_pause, saved):
         retry = state in {"busy", "unavailable", "recovery"}
@@ -1066,15 +1040,9 @@ class RequestContent(MetalBoard):
         self._request_retry.set_sensitive(can_retry)
         self._request_retry.set_visible(retry)
         self._use_saved.set_sensitive(bool(saved and self._grant_actions.get("use_saved")))
-        pause_available = bool(can_pause and self._grant_actions.get("pause"))
-        self._pause.set_sensitive(pause_available)
-        self._approved_menu.set_sensitive(pause_available)
-        show_pause_menu = saved and can_pause
-        if not show_pause_menu:
-            self._approved_menu.popdown()
+        self._pause.set_sensitive(bool(can_pause and self._grant_actions.get("pause")))
         if state == "pending":
             return
-        self._approved_menu.set_visible(show_pause_menu)
 
         primary = "request-more"
         if saved:
@@ -1100,52 +1068,40 @@ class RequestContent(MetalBoard):
         view = self._displayed_grant()
         if not seconds or view is None:
             return
-        if self._lock_child_selector and view.running_mode == "fixed":
-            self._confirm_lock("save_for_later", view.deferred_estimate, view.revision)
+        if self._lock_child_selector and view.running_mode != "none":
+            carry = view.running_seconds if view.running_mode == "fixed" else 0
+            self._confirm_lock("save_for_later", seconds + carry, view.revision)
         else:
             self._run_grant_action("save_for_later")
 
     def _pause_requested(self, _button):
         self.dismiss_request_menu()
         view = self._displayed_grant()
-        if view is None or view.running_mode != "fixed" or view.running_seconds <= 0:
+        if view is None:
             return
-        if self._lock_child_selector:
-            self._confirm_lock("pause", view.saved_seconds + view.running_seconds, view.revision)
-        else:
-            self._run_grant_action("pause")
+        if view.running_mode == "deadline":
+            end = GLib.DateTime.new_from_unix_local(view.running_end)
+            if end.format("%H:%M:%S") == "00:00:00":
+                title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
+            else:
+                operands = {"time": end.format("%H:%M")}
+                title = m.PLAY_UNTIL_TIME % operands
+                body = m.DEADLINE_PAUSE_TIME % operands
+            self._show_grant_dialog("kiosk-deadline", "kiosk-deadline-explanation",
+                                    title, body, m.GOT_IT)
+        elif view.running_mode == "fixed" and view.running_seconds > 0:
+            if self._lock_child_selector:
+                self._confirm_lock("pause", view.running_seconds, view.revision)
+            else:
+                self._run_grant_action("pause")
 
     def _confirm_lock(self, action, seconds, revision):
-        if self._lock_dialog is not None:
-            return
         saving = action == "save_for_later"
         account = self.selected_child_account()
         title = m.SAVE_AND_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
-        dialog = Gtk.Window(transient_for=self.get_root(), modal=True,
-                            decorated=False, destroy_with_parent=True)
-        self._lock_dialog = dialog
-        set_automation_id(dialog, "kiosk-lock-confirmation")
-        set_text(dialog, "title", title)
-        dialog.add_css_class("oh-no-parent-control-language-dialog")
-        dialog.set_default_size(360 if saving else 400, -1)
-        board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
-                          margin_start=18, margin_end=18, margin_top=18, margin_bottom=18)
-        heading = self._approved_label("kiosk-lock-title", title)
-        heading.add_css_class("oh-no-parent-control-page-title")
-        content.append(heading)
-        detail = self._approved_label("kiosk-lock-body", m.LOCK_CONFIRMATION_BODY % {
-            "duration": format_duration(seconds)}, xalign=0)
-        detail.set_max_width_chars(38)
-        content.append(detail)
+        body = m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
 
-        def close(*_args):
-            self._lock_dialog = None
-            dialog.destroy()
-            return True
-
-        def confirm(_button):
-            close()
+        def confirm():
             source = self._save_for_later if saving else self._pause
             if (source.is_sensitive() and account == self.selected_child_account()
                     and revision == self.grant_revision()):
@@ -1153,17 +1109,54 @@ class RequestContent(MetalBoard):
             elif self.grant_revision() is not None:
                 self.set_grant_feedback(m.TIME_STATUS_CHANGED)
 
+        self._show_grant_dialog(
+            "kiosk-lock", "kiosk-lock-confirmation", title, body,
+            m.CANCEL if saving else m.CANCEL_2,
+            confirm=(m.CONTINUE if saving else m.PAUSE_AND_LOCK, confirm),
+        )
+
+    def _show_grant_dialog(self, prefix, identity, title, body, dismiss_text, *, confirm=None):
+        if self._grant_dialog is not None:
+            return
+        dialog = Gtk.Window(transient_for=self.get_root(), modal=True,
+                            decorated=False, destroy_with_parent=True)
+        self._grant_dialog = dialog
+        set_automation_id(dialog, identity)
+        set_text(dialog, "title", title)
+        dialog.add_css_class("oh-no-parent-control-language-dialog")
+        dialog.set_default_size(400, -1)
+        board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                          margin_start=18, margin_end=18, margin_top=18, margin_bottom=18)
+        heading = self._approved_label(f"{prefix}-title", title)
+        heading.add_css_class("oh-no-parent-control-page-title")
+        content.append(heading)
+        detail = self._approved_label(f"{prefix}-body", body, xalign=0)
+        detail.set_max_width_chars(38)
+        content.append(detail)
+
+        def close(*_args):
+            self._grant_dialog = None
+            dialog.destroy()
+            return True
+
         actions = Gtk.Box(spacing=6, homogeneous=True)
-        cancel = self._action_button(m.CANCEL if saving else m.CANCEL_2,
-                                     "kiosk-lock-cancel", close, primary=False)
-        actions.append(cancel)
-        actions.append(self._action_button(m.CONTINUE if saving else m.PAUSE_AND_LOCK,
-                                          "kiosk-lock-confirm", confirm))
+        dismiss = self._action_button(dismiss_text, f"{prefix}-{'cancel' if confirm else 'dismiss'}",
+                                      close, primary=confirm is None)
+        actions.append(dismiss)
+        if confirm is not None:
+            caption, callback = confirm
+
+            def confirmed(_button):
+                close()
+                callback()
+
+            actions.append(self._action_button(caption, f"{prefix}-confirm", confirmed))
         content.append(actions)
         board.append(content)
         dialog.set_child(board)
-        dialog.set_default_widget(cancel)
-        dialog.set_focus(cancel)
+        dialog.set_default_widget(dismiss)
+        dialog.set_focus(dismiss)
         bind_ui(dialog, activate=lambda: dialog.emit("activate-default"))
         dialog.connect("close-request", close)
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -1349,8 +1342,6 @@ class RequestContent(MetalBoard):
         self._update_controls()
 
     def _update_status(self):
-        saved_message = ""
-        save_hint = ""
         if not self._accounts_loaded or not self._approvers_loaded:
             message = m.LOADING_ACCOUNTS
         elif not self._account_uids:
@@ -1372,38 +1363,18 @@ class RequestContent(MetalBoard):
             message = self._grant_feedback
         else:
             try:
-                _uid, _child, _approver, seconds, _soft = self.selected()
+                self.selected()
             except ValueError as error:
                 message = error.args[0]
             else:
                 message = self._time_estimate
                 if message is None and self._grant_state == "loading":
                     message = m.LOADING_TIME_STATUS
-                view = self._grant_view
-                if view is not None:
-                    if view.saved_seconds:
-                        saved_message = m.ALREADY_SAVED % {"duration": format_duration(view.saved_seconds)}
-                    if seconds and seconds == view.requested_seconds:
-                        if view.immediate_estimate:
-                            message = m.ESTIMATED_REMAINING_TIME_FORMAT_DURATION_SECONDS_S % {
-                                "format_duration_seconds": format_duration(view.immediate_estimate)}
-                        save_hint = (m.SAVED_IF_APPROVED % {"duration": format_duration(view.deferred_estimate)}
-                                     if view.deferred_estimate else m.REQUEST_UNAVAILABLE)
-                    elif seconds:
-                        save_hint = m.LOADING_TIME_STATUS
-        if self._ui_duration_value() == "0":
-            save_hint = m.REST_OF_DAY_CANNOT_BE_SAVED
-        elif self._validation_error is None and self._grant_state == "unavailable":
-            save_hint = m.TIME_STATUS_UNAVAILABLE
         if message is None:
             message = m.ESTIMATED_REMAINING_TIME_FORMAT_DURATION_SECONDS_S % {
                 'format_duration_seconds': '',
             }
         set_text(self._status, 'label', message)
-        set_text(self._already_saved, "label", saved_message)
-        self._already_saved.set_visible(bool(saved_message))
-        set_text(self._save_hint, "label", save_hint)
-        self._save_hint.set_visible(bool(save_hint))
         if self._validation_error and message == self._validation_error:
             self._status.add_css_class("oh-no-parent-control-error")
         else:
@@ -1701,7 +1672,7 @@ class RequestContent(MetalBoard):
         save_allowed = (self._request.get_sensitive() and self._grant_state == "ready"
                         and self._ui_duration_value() != "0" and self._grant_actions.get("save_for_later")
                         and (choice is None or (
-                            choice[1] == view.requested_seconds and view.deferred_estimate > 0)))
+                            choice[1] == view.requested_seconds and view.estimate_seconds > 0)))
         self._save_for_later.set_sensitive(bool(save_allowed))
 
     def _update_controls(self):

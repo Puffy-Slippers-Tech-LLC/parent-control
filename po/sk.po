@@ -1882,3 +1882,31 @@ msgstr "Odloží sa po schválení: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Už odložené: %(duration)s"
+
+msgid "Got it"
+msgstr "Rozumiem"
+
+msgid "You can play until midnight"
+msgstr "Môžeš hrať do polnoci"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Urob si prestávku, kedykoľvek chceš. Môžeš sa vrátiť a hrať ešte pred polnocou. Prestávka čas na hranie nepredĺži."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Môžeš hrať do %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Urob si prestávku, kedykoľvek chceš. Môžeš sa vrátiť a hrať ešte pred %(time)s. Prestávka čas na hranie nepredĺži."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Týmto sa uložený čas (%(duration)s) nahradí prístupom do polnoci."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Týmto sa nahradí aktuálne schválenie, ktoré končí o %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Výber aplikácií platí počas celého výsledného schváleného času."

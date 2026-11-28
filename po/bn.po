@@ -1873,3 +1873,31 @@ msgstr "অনুমোদন পেলে সংরক্ষিত হবে: %
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "ইতিমধ্যে সংরক্ষিত: %(duration)s"
+
+msgid "Got it"
+msgstr "বুঝেছি"
+
+msgid "You can play until midnight"
+msgstr "তুমি মধ্যরাত পর্যন্ত খেলতে পারো"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "যখন ইচ্ছা বিরতি নাও। তুমি মধ্যরাতের আগে ফিরে এসে খেলতে পারো। বিরতি নিলে খেলার সময় বাড়বে না।"
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "তুমি %(time)s পর্যন্ত খেলতে পারো"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "যখন ইচ্ছা বিরতি নাও। তুমি %(time)s-এর আগে ফিরে এসে খেলতে পারো। বিরতি নিলে খেলার সময় বাড়বে না।"
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "এতে জমিয়ে রাখা %(duration)s সময়ের বদলে মধ্যরাত পর্যন্ত ব্যবহারের অনুমতি দেওয়া হবে।"
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "এটি বর্তমান অনুমতির জায়গা নেবে, যা %(time)s-এ শেষ হয়।"
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "অ্যাপের পছন্দ এই পদক্ষেপের ফলে অনুমোদিত পুরো সময়ের জন্য প্রযোজ্য হবে।"

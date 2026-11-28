@@ -1870,3 +1870,31 @@ msgstr "Onaylanırsa saklanacak süre: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Zaten saklanan süre: %(duration)s"
+
+msgid "Got it"
+msgstr "Anladım"
+
+msgid "You can play until midnight"
+msgstr "gece yarısına kadar oynayabilirsin"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "İstediğin zaman ara ver. Gece yarısından önce dönüp oynayabilirsin. Ara vermek oyun süresini uzatmaz."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "saat %(time)s’a kadar oynayabilirsin"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "İstediğin zaman ara ver. Saat %(time)s’dan önce dönüp oynayabilirsin. Ara vermek oyun süresini uzatmaz."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Bu işlem %(duration)s kayıtlı süreyi gece yarısına kadar erişimle değiştirir."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Bu işlem saat %(time)s itibarıyla sona erecek mevcut onayın yerine geçer."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Uygulama seçimi, bu işlem sonucunda onaylanan sürenin tamamı için geçerlidir."

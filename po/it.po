@@ -1871,3 +1871,31 @@ msgstr "Verrà salvato se approvato: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Già salvato: %(duration)s"
+
+msgid "Got it"
+msgstr "Ho capito"
+
+msgid "You can play until midnight"
+msgstr "Puoi giocare fino a mezzanotte"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Fai una pausa quando vuoi. Puoi tornare a giocare prima di mezzanotte. Mettere in pausa non allunga il tempo di gioco."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Puoi giocare fino a %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Fai una pausa quando vuoi. Puoi tornare a giocare prima di %(time)s. Mettere in pausa non allunga il tempo di gioco."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Questa operazione sostituisce %(duration)s di tempo salvato con l’accesso fino a mezzanotte."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Questa operazione sostituisce l’autorizzazione attuale, che termina alle %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "La scelta delle app si applica a tutto il tempo approvato risultante."

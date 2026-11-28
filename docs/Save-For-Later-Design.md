@@ -1,9 +1,10 @@
 # One approved-time grant per child
 
-This is the proposed redesign for the shared request form in the kiosk and
-child overlay. The [functional specification](Specification.md#saving-pausing-and-using-approved-time)
-and [test recipes](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
-describe the installed behavior until the redesign ships.
+This design defines the single-grant flow shared by the kiosk and child overlay.
+The [functional specification](Specification.md#saving-pausing-and-using-approved-time)
+owns the product requirements. [Task 002](Single-Grant-Tasks/002.md) owns
+installed engineering qualification and [task 003](Single-Grant-Tasks/003.md)
+owns the installed customer recipes and acceptance.
 
 ## Customer contract
 

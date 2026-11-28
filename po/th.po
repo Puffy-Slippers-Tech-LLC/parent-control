@@ -1870,3 +1870,31 @@ msgstr "เวลาที่จะเก็บไว้หากอนุมั
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "เวลาที่เก็บไว้แล้ว: %(duration)s"
+
+msgid "Got it"
+msgstr "เข้าใจแล้ว"
+
+msgid "You can play until midnight"
+msgstr "เล่นได้จนถึง เที่ยงคืน"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "พักเมื่อไหร่ก็ได้ แล้วกลับมาเล่นก่อน เที่ยงคืน ได้ การพักไม่ได้ทำให้เวลาเล่นนานขึ้น"
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "เล่นได้จนถึง %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "พักเมื่อไหร่ก็ได้ แล้วกลับมาเล่นก่อน %(time)s ได้ การพักไม่ได้ทำให้เวลาเล่นนานขึ้น"
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "การดำเนินการนี้จะแทนที่เวลาที่บันทึกไว้ (%(duration)s) ด้วยสิทธิ์เข้าถึงจนถึงเที่ยงคืน"
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "การดำเนินการนี้จะแทนที่การอนุญาตปัจจุบัน ซึ่งสิ้นสุดเวลา %(time)s"
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "แอปที่เลือกจะมีผลตลอดเวลาที่ได้รับอนุญาตจากการดำเนินการนี้"

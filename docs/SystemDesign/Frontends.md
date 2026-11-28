@@ -61,22 +61,31 @@ selection and human password-entry time do not gate request lifetime.
 Both surfaces use the same Request time and Approved time pages. The overlay
 opens on Request time. On kiosk entry a ready snapshot with saved time for the
 initial child selects Approved time. The request split menu offers **Save & use
-later** for fixed durations. The shared form binds actions and asynchronous status
-to the selected child and the broker revision. During a mutation it suspends
-tab and action input. Busy, unavailable and recovering states offer a retry.
+later** as its only option and disables it for **Rest of the day**. Both
+request actions share the footer estimate, which adds remaining daily time,
+running or saved fixed credit, and the requested duration. For **Rest of the
+day**, the footer shows that access ends at midnight. The form binds actions
+and asynchronous status to the selected child and the broker revision.
+During a mutation it suspends tab and action input. Busy, unavailable and
+recovering states offer a retry.
 
-Deferred approval and pause at the kiosk stay in the form and refresh the
-balances. Deferred approval without a pause also stays in the overlay.
-Overlay pause and deferred approval with a running fixed timer ask for lock
-confirmation, defaulting to Cancel. A successful pause closes the overlay
-after locking. A failed pause after deferred approval shows its own feedback
-alongside the refreshed balance. Using saved time shows Timer running and
-closes the overlay or returns to sign-in. The overlay requests a countdown
-refresh bound to the process the panel started. See the
+Approved time shows one grant and one action. An available fixed timer
+offers **Pause timer**, a saved grant offers **Use saved time**, and an empty
+or daily-covered grant offers **Request more time**. Positive daily time
+appears on a secondary line. A deadline shows its end time and **Pause
+timer** opens an informational dialog. **Got it** and Escape dismiss the
+dialog without changing the grant or locking the screen.
+
+Deferred approval and fixed pause at the kiosk stay in the form and refresh
+the balance. Deferred approval without a lock also stays in the overlay.
+Pausing a fixed timer or deferring an approval that ends any running timer
+from the overlay asks for lock confirmation, defaulting to Cancel. The
+overlay closes after a successful lock and transfer. A failed deferred
+transfer shows the error and refreshes status. Using saved time shows
+**Timer running** and closes the overlay or returns to sign-in. The overlay
+requests a countdown refresh bound to the process the panel started. The
 [public IDs](../TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)
-for the current controls and the
-[single-grant redesign](../Save-For-Later-Design.md#gui-specification-and-supplied-drafts)
-for the proposed UI.
+identify the controls.
 
 The hidden, publicly readable desktop entry for application ID
 `com.puffyslippers.OhNoParentControl.ChildRequest` supplies the overlay's dock
@@ -441,7 +450,8 @@ their maximum, including zero operands. Saved time has a separate amount and
 availability state. With control off, zero daily/total is
 not itself an access restriction.
 
-Fixed request estimates query `GetTimeStatus` with additional seconds.
+The request form uses the combined estimate from `GetGrantStatus` with
+additional seconds. It falls back to `GetTimeStatus` with an older broker.
 Interactive changes debounce 250 ms; completed preference/approver loads queue
 immediately. Reads are asynchronous/serialized, discard superseded replies and
 refresh every 30 idle seconds. Rest-of-day says until midnight. Higher-priority

@@ -1876,3 +1876,31 @@ msgstr "Spart ved godkjenning: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Allereie spart: %(duration)s"
+
+msgid "Got it"
+msgstr "Skjønar"
+
+msgid "You can play until midnight"
+msgstr "Du kan spele fram til midnatt"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Ta ein pause når du vil. Du kan kome tilbake og spele før midnatt. Ein pause gjer ikkje speletida lengre."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Du kan spele fram til %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Ta ein pause når du vil. Du kan kome tilbake og spele før %(time)s. Ein pause gjer ikkje speletida lengre."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "Dette erstattar %(duration)s lagra tid med tilgang fram til midnatt."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "Dette erstattar den gjeldande godkjenninga, som sluttar kl. %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Appvalet gjeld for all godkjend tid som følgjer av dette."

@@ -304,8 +304,8 @@ The ownership of runtime state is deliberately split:
 | Personal language selection | Product preference record, `personal.language` | Per-user presentation intent |
 | Configured screen-time and app choices | Product preference record | Durable parent intent |
 | `AppFilter` | AccountsService | Live launcher/Flatpak blocklist derived from preferences |
-| `ActiveExtension` | AccountsService | Current one-time grant |
-| Saved time, last fixed tuple and transfer intent | Broker-private grant record | Approved time for later and recovery of interrupted transfers |
+| `ActiveExtension` | AccountsService | Live elapsed timer used by the OS for access |
+| Fixed-credit ceiling, paused grant and transfer intent | Broker-private grant record | Fixed credit, saved time and recovery of interrupted grant transitions |
 | Usage intervals and estimates | `malcontent-timerd` | Measured daily use |
 | Product countdown deadline | Broker calculation from native/timer observations and the live grant | Derived monotonic deadline, retained only in extension memory |
 | UID-scoped native deny rules | fapolicyd | Live execution policy derived from `AppFilter` and saved patterns |
@@ -322,20 +322,55 @@ the preference record.
 ### Saved-time grant records
 
 [grant_store.py](../../broker/oh_no_parent_control/grant_store.py) keeps one
-schema-1 record per child at `/var/lib/oh-no-parent-control/grants/N.json`, in a
+schema-2 record per child at `/var/lib/oh-no-parent-control/grants/N.json`, in a
 root-only directory with mode-`0600` regular records, using the shared validated
-reader and atomic, fsynced writer. A record holds `version`, `uid`, `username`,
-`revision`, the last `fixed` tuple with its app choice and pause-ended marker, the
-`saved` balance with its own app choice, and an optional pause or redemption
-`intent`. A withdrawal can leave a temporary `bridge_repair` entry containing
-only information to restore native time settings. Reads distinguish an absent
-record (revision 0), a record bound to
-another account, unsupported or unsafe data, and a valid empty record. Every
-write and clear issues the next revision; a write based on an older revision is
-refused. Clears keep an empty record rather than deleting the file, and unsupported
-data is never replaced. The
-[single-grant redesign](../Save-For-Later-Design.md#persistent-state-and-recoverable-transactions)
-proposes the successor record shape and upgrade rules.
+reader and atomic, fsynced writer. `version`, `uid`, `username` and `revision`
+identify the record. A settled record tracks one running fixed tuple with its
+credit ceiling or one paused fixed balance, with one current soft-app choice.
+A retired tuple may remain as evidence for session-entry app policy. The
+optional `deadline` tuple identifies a deadline already observed by the broker
+and records the app choice for product approvals.
+The live timer itself comes from AccountsService. An optional `intent` records
+the source and destination of an unsettled transfer. Activation tracks whether
+the native write may have started, the original app filter for the source,
+and any required restoration after a definite activation failure. If the source
+was paused, the rollback records its cutover before changing native time and
+counts exposure only through that verified cutover or the destination deadline.
+A pending
+`daily_credit_edit` binds a reduced fixed ceiling to the committed allowance.
+A withdrawal can
+leave a `bridge_repair` entry with the information to restore native time
+settings. The reader distinguishes an absent record (revision 0), an account
+mismatch, unsupported or unsafe data, and a valid empty record. Every write and
+clear issues the next revision and rejects stale writers. Clears keep an empty
+record, and unsupported data remains intact.
+
+The broker publishes saved time after verifying the live timer has ended. It
+reserves paused credit before making a new running timer visible and keeps the
+original destination deadline during recovery. Recovery preserves the prior
+paused grant when the new timer expired before its native write began. Unverified
+transfers withhold settled status and grant actions. Revocation, a control
+toggle or account invalidation withdraws credit and prevents pending work from
+restoring it.
+
+[Package migration](Data-Migration.md#package-lifecycle) converts schema 1 on
+disk. The broker resolves old intents and native time repairs before checking
+for legacy coexistence. The first trusted sample supplies the credit ceiling
+for an older tracked fixed timer that has no ceiling. When migration marked
+saved time that may coexist with a running timer, the broker reserves the
+saved amount while it checks live state. A trusted sample and a representable
+fixed total allow one verified pause cutover, with the stricter app choice.
+The upgrade performs no lock on an active desktop. If the timer is a deadline
+or the merge cannot safely finish, the live timer runs to its original expiry
+before the broker publishes the saved grant. During reconciliation the result
+is recovery pending and Revoke remains available.
+
+An unmatched live native tuple acts as a deadline and carries zero fixed
+credit. If a new native timer appears while a settled grant is paused, the
+broker rechecks the tuple and verifies its removal before restoring settled
+paused status or allowing a grant action. Native admission reads the live OS
+timer independently of the broker lock. Installed qualification of the native
+conflict, including **Ignore**, belongs to [task 002](../Single-Grant-Tasks/002.md).
 
 The broker checks the account binding before using a saved-time record. It
 clears records for confirmed missing, ineligible or renamed accounts under the

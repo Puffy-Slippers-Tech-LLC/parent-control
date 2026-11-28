@@ -1867,3 +1867,31 @@ msgstr "승인되면 저장될 시간: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "이미 저장된 시간: %(duration)s"
+
+msgid "Got it"
+msgstr "알겠어요"
+
+msgid "You can play until midnight"
+msgstr "자정까지 놀 수 있어요"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "쉬고 싶을 때 언제든 쉬어도 돼요. 자정 전에 돌아와서 다시 놀 수 있어요. 쉰다고 놀 수 있는 시간이 늘어나지는 않아요."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "%(time)s까지 놀 수 있어요"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "쉬고 싶을 때 언제든 쉬어도 돼요. %(time)s 전에 돌아와서 다시 놀 수 있어요. 쉰다고 놀 수 있는 시간이 늘어나지는 않아요."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "저장한 시간(%(duration)s)이 자정까지 이용할 수 있는 권한으로 바뀝니다."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "%(time)s에 끝나는 현재 승인이 이번 승인으로 바뀝니다."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "앱 선택은 이 작업으로 승인되는 전체 시간에 적용됩니다."

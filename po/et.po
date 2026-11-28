@@ -1873,3 +1873,31 @@ msgstr "Salvestatakse kinnitamisel: %(duration)s"
 #, python-format
 msgid "Already saved: %(duration)s"
 msgstr "Juba salvestatud: %(duration)s"
+
+msgid "Got it"
+msgstr "Sain aru"
+
+msgid "You can play until midnight"
+msgstr "Sa võid mängida kuni südaööni"
+
+msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
+msgstr "Tee paus, millal tahad. Võid enne südaööd tagasi tulla ja edasi mängida. Paus ei pikenda mänguaega."
+
+#, python-format
+msgid "You can play until %(time)s"
+msgstr "Sa võid mängida kuni %(time)s"
+
+#, python-format
+msgid "Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer."
+msgstr "Tee paus, millal tahad. Võid enne %(time)s tagasi tulla ja edasi mängida. Paus ei pikenda mänguaega."
+
+#, python-format
+msgid "This replaces %(duration)s of saved time with access until midnight."
+msgstr "See asendab %(duration)s salvestatud aega ligipääsuga kuni südaööni."
+
+#, python-format
+msgid "This replaces the current approval, which ends at %(time)s."
+msgstr "See asendab praeguse loa, mis lõpeb kell %(time)s."
+
+msgid "The app choice applies to all of the resulting approved time."
+msgstr "Rakenduste valik kehtib kogu selle tulemusel kinnitatud aja kohta."

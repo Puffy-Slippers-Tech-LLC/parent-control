@@ -867,6 +867,58 @@ class ArmoredBox(Gtk.Box):
         )
 
 
+class RequestFlyout(ArmoredBox):
+    """An iron frame with a continuous rim around its chevron pointer."""
+
+    def __init__(self, chevron):
+        super().__init__(
+            orientation=Gtk.Orientation.VERTICAL, armor_kind="cancel",
+            css_classes=["oh-no-parent-control-request-split",
+                         "oh-no-parent-control-request-menu-panel"],
+        )
+        self._chevron = chevron
+
+    def do_snapshot(self, snapshot):
+        style = self.get_style_context()
+        padding, border = style.get_padding(), style.get_border()
+        rim = 1.5
+        left = rim - padding.left - border.left
+        top = rim - padding.top - border.top
+        right = self.get_width() + padding.right + border.right - rim
+        bottom = self.get_height() + padding.bottom + border.bottom - rim
+
+        corner = 3
+        pointer = 8
+        valid, bounds = self._chevron.compute_bounds(self)
+        center = bounds.get_x() + bounds.get_width() / 2 if valid else right
+        center = max(left + corner + pointer, min(center, right - corner - pointer))
+        context = snapshot.append_cairo(Graphene.Rect().init(
+            left - rim, top - rim, right - left + 2 * rim, bottom - top + pointer + 2 * rim,
+        ))
+        context.move_to(left + corner, top)
+        for x, y in (
+            (right - corner, top), (right, top + corner), (right, bottom - corner),
+            (right - corner, bottom), (center + pointer, bottom), (center, bottom + pointer),
+            (center - pointer, bottom), (left + corner, bottom), (left, bottom - corner),
+            (left, top + corner),
+        ):
+            context.line_to(x, y)
+        context.close_path()
+        context.set_source_rgb(0.17, 0.19, 0.16)
+        context.fill_preserve()
+        context.set_line_join(cairo.LINE_JOIN_BEVEL)
+        context.set_line_width(2 * rim)
+        context.set_source_rgb(0.11, 0.13, 0.10)
+        context.stroke_preserve()
+        highlight = cairo.LinearGradient(0, top, 0, bottom + pointer)
+        highlight.add_color_stop_rgb(0, 0.96, 0.97, 0.92)
+        highlight.add_color_stop_rgb(1, 0.77, 0.82, 0.74)
+        context.set_line_width(2)
+        context.set_source(highlight)
+        context.stroke()
+        super().do_snapshot(snapshot)
+
+
 class HudIconFrame(Gtk.Overlay):
     """A compact illuminated HUD chassis around a pixel-art menu icon."""
 

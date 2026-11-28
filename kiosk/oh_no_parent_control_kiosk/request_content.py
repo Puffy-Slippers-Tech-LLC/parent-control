@@ -17,14 +17,14 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, GLib, GObject, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
-    MetalBoard, MetalPanel, PixelIcon, PlateTab,
+    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout,
 )
 from broker.oh_no_parent_control.preferences import (
     DEFAULT_TIME_GRANT_PRESETS, MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES,
@@ -108,44 +108,28 @@ class FooterMenu(Gtk.Button):
         self.add_css_class("oh-no-parent-control-request-menu")
         describe_control(self, m.MORE_REQUEST_OPTIONS, m.MORE_REQUEST_OPTIONS,
                          automation_id=identity)
-        self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.panel = RequestFlyout(self)
         set_automation_id(self.panel, f"{identity}-popover")
-        self.panel.add_css_class("oh-no-parent-control-request-menu-panel")
         self.panel.set_visible(False)
         overlay.add_overlay(self.panel)
-        # A rotated square overlaps the bubble edge and points at the chevron.
-        self._tail = Gtk.Box(can_target=False)
-        self._tail.add_css_class("oh-no-parent-control-request-menu-tail")
-        self.panel.add_css_class("opens-up")
-        self._tail.add_css_class("opens-up")
-        self.panel.bind_property("visible", self._tail, "visible",
-                                 GObject.BindingFlags.SYNC_CREATE)
-        overlay.add_overlay(self._tail)
         overlay.connect("get-child-position", self._position_panel)
         self.connect("clicked", lambda _button: self.popdown() or self.popup())
         self.connect("unmap", lambda _button: self.popdown())
         bind_ui(self, get_value=self.is_open, set_value=self._set_open)
 
     def _position_panel(self, overlay, child, allocation):
-        if child is not self.panel and child is not self._tail:
+        if child is not self.panel:
             return False
         anchor_valid, anchor = self._anchor.compute_bounds(overlay.get_child())
         frame_valid, frame = self._frame.compute_bounds(overlay.get_child())
         chevron_valid, chevron = self.compute_bounds(overlay.get_child())
         if not (anchor_valid and frame_valid and chevron_valid):
             return False
-        edge = int(frame.get_y()) - 4
-        if child is self._tail:
-            size = child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
-            allocation.x = int(chevron.get_x() + (chevron.get_width() - size) / 2)
-            allocation.y = edge - size // 2
-            allocation.width = allocation.height = size
-            return True
         # Span from the primary action's left edge to the chevron's right edge.
         allocation.x = int(anchor.get_x())
         allocation.width = int(chevron.get_x() + chevron.get_width()) - allocation.x
         allocation.height = child.measure(Gtk.Orientation.VERTICAL, allocation.width)[1]
-        allocation.y = edge - allocation.height
+        allocation.y = int(frame.get_y()) - 4 - allocation.height
         return True
 
     def is_open(self):
@@ -849,9 +833,8 @@ class RequestContent(MetalBoard):
         self._request_menu = FooterMenu(
             "kiosk-request-menu", overlay=self._form_overlay, anchor=self._request, frame=frame)
         split.append(self._request_menu)
-        self._save_for_later = self._action_button(
+        self._save_for_later = self._split_button(
             m.REQUEST_SAVE_FOR_LATER, "kiosk-request-save-for-later", self._save_requested)
-        self._save_for_later.add_css_class("oh-no-parent-control-request-menu-option")
         self._request_menu.panel.append(self._save_for_later)
         return split
 
@@ -877,6 +860,19 @@ class RequestContent(MetalBoard):
         button.add_css_class("oh-no-parent-control-request-button")
         button.connect("clicked", clicked)
         self._approved_primary.add_named(button, name)
+        return button
+
+    @staticmethod
+    def _split_button(caption, identity, clicked):
+        """A plain request button; its iron split frame carries the clamps."""
+        button = localized(
+            Gtk.Button, hexpand=True,
+            child=localized(Gtk.Label, label=caption, wrap=True,
+                            wrap_mode=Pango.WrapMode.WORD_CHAR, justify=Gtk.Justification.CENTER),
+        )
+        set_automation_id(button, identity)
+        button.add_css_class("oh-no-parent-control-request-button")
+        button.connect("clicked", clicked)
         return button
 
     def dismiss_request_menu(self):

@@ -302,24 +302,20 @@ owner and rechecks the run identity before persisting a private `watch-closed`
 marker inside that run. Readers omit dismissed idle tiles, including after
 restart; execution checkpoints and artifacts are preserved. New runs remain visible.
 
-Global **View** and **SSH** switches start off and affect all current live
-launchers on an explicit click, independently of scope, layout or tile visibility.
-The bridge requires the complete `watch_launchers` inventory and preflights
-all targets before dispatch. Disconnected sources, unusable live controls
-and recording guards surface a failure. Adapters and running controllers must
-use current code. Opening Watch or reconnecting does not
-change launcher settings; future launchers keep their own defaults.
-Each toggle resolves a request such as
-`{"protocol":1,"launcher_action":{"root":"launcher-id","run":"run-identity","kind":"watch-view","value":"off"}}`
-(or `kind: "watch-ssh"`, with `value: "on"` or `"off"`). The adapter checks a
-live `run-tests`/`fix-tests` publication and strips saved Watch and lifecycle
-options before appending the selected Watch option, preserving the other live
-setting. The extension dispatches the resolved public command in the background
-without a confirmation dialog. Its bootstrap supplies `ONPC_WATCH_RUN` so public
-admission refuses an exited or replaced owner instead of starting tests.
-Failures report any partial success and restore the toolbar switch. Global SSH
-off hides command text and disables tile SSH switches without changing their
-saved on/off state; global View off shows `View disabled` in image areas.
+Global **View** and **SSH** switches load the extension host's saved preferences
+and default to off when that file is absent. They apply to live `run-tests` and
+`fix-tests` launchers independently of scope, layout or tile visibility. The
+bridge uses the `watch_launchers` inventory to send both settings to each
+target. The source-side command revalidates the exact publication under its
+launcher gate before saving the runtime policy. A run that exits or is replaced
+before the save is skipped. While visible, Watch applies the saved preferences
+as sources connect or new launchers appear.
+
+Disconnected sources on an explicit toggle, runtime write failures, and recording
+guards surface an error. Watch keeps any preferences it successfully saved on
+the extension host. A local save failure restores the toolbar switch. Global
+SSH off hides command text and disables tile SSH switches without changing their
+saved on/off state. Global View off shows `View disabled` in image areas.
 
 An explicit click requests
 `{"protocol":1,"launcher_action":{"root":"run-section-id","run":"run-identity","kind":"stop"}}`

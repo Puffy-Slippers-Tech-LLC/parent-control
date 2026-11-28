@@ -1,0 +1,7 @@
+# Single approved-time grant task queue
+
+| Done | ID | Task | Requires | Scope | Estimate |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | 001 | [Use one grant on both request screens](Single-Grant-Tasks/001.md) | Baseline | Product changes, affected host checks, independent backend review and package build | 2–4 h |
+| [ ] | 002 | [Check that one grant survives upgrades and recovery](Single-Grant-Tasks/002.md) | 001 | Installed upgrade, removal, lock and native-conflict engineering checks on myserver | 2–4 h |
+| [ ] | 003 | [Verify that children can request, pause and use their time](Single-Grant-Tasks/003.md) | 002 | Updated customer journeys 267–271 and live acceptance on myserver | 2–4 h |

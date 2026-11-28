@@ -166,8 +166,8 @@ component's log, and no D-Bus caller may write the broker component log.
 for an unfinished transfer. `GetTimeStatus` continues to measure usable desktop
 time. The three saved-time mutations require a current record revision, enabled
 screen-time control and a bound local session. The
-[saved-time wire contract](../Save-For-Later-Design.md#wire-contract) defines the
-replies and errors.
+[D-Bus introspection](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)
+defines the current request and reply shapes.
 
 The broker derives kiosk or child rules from the sender credentials and binds
 the sender to the expected local, active, unlocked logind session. It

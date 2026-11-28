@@ -252,7 +252,7 @@ The shortened tuple from a pause is treated as expired at session entry even
 if its final seconds are still active in AccountsService. Session entry waits
 within a finite deadline if the same child's pause is still resolving. The app
 policy change is part of session entry. See the
-[pause protocol](../Save-For-Later-Design.md#the-pause-step).
+[saved-time transfer window](Screen-Time.md#saved-time-transfers).
 There is no expiry worker that immediately rewrites policy: periodic native
 reconciliation mirrors the live filter. While daily time remains, natural grant
 expiry alone neither locks the desktop nor restores omitted soft blocks.
@@ -264,7 +264,7 @@ deferred approval sets the saved balance's soft-app choice. A manual pause
 carries the running choice only when the saved balance was empty. Redemption
 applies that choice against the parent's current saved rules with the same
 verified filter and termination rules as immediate approval. A newly hard
-blocked app stays blocked. See the [operation effects](../Save-For-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations).
+blocked app stays blocked.
 
 App saves install complete saved policy even during a soft-app exception and
 serialize with approval, revocation and session preparation. Preferences precede

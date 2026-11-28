@@ -118,6 +118,10 @@ the separate technical checks described in the system design.
 
 ### Saving, pausing and using approved time
 
+The requirements below describe the installed behavior. The
+[single-grant redesign](Save-For-Later-Design.md) describes the proposed
+replacement.
+
 - [ONPC-CORE-SAVED-001] Both request forms have Request time and Approved time tabs. Approved time distinguishes today's daily time, a running grant and time saved for later. At station entry the form opens on Approved time when the initially selected child has saved time. Otherwise it opens on Request time, as the overlay does. For a fixed request, the split menu offers **Save & use later** with the selected parent's authentication. Rest of the day can be approved for immediate use only. Immediate approval leaves any saved balance available for later.
 - [ONPC-CORE-SAVED-002] **Save & use later** adds the approved minutes to the child's saved balance without starting those minutes or applying their app permission. If a fixed grant is running, the form also attempts to pause it. The overlay asks for lock confirmation before the parent prompt in that case. With no running fixed grant, a successful save shows the balance on Approved time and leaves the form open. If the newly approved minutes are saved but the pause fails, the form reports the pause failure separately.
 - [ONPC-CORE-SAVED-003] Pause timer is available for a running fixed grant with time beyond the remaining daily allowance. Pausing adds only the approved time beyond that allowance to the saved balance and leaves daily time available. A deadline grant, including Rest of the day, offers no Pause timer action. In the overlay, cancelling the lock confirmation leaves the timer running. Confirming a successful pause locks the child's desktop and closes the overlay. At the station a successful pause stays on the form and refreshes the balance.

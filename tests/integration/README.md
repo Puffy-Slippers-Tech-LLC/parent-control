@@ -1608,7 +1608,21 @@ The selector is explicit and isolated; ordinary current-package or upgrade
 selections do not add it. Its passing result qualifies inputs, without granting
 candidate-upgrade or customer GUI acceptance.
 
-`package` → `test_saved_grant_update` (ID **320**) is another explicit, isolated
+### Saved-time engineering checks
+
+`saved-time-lock::test_saved_time_lock_before_capture` (system **321**)
+verifies the installed lock and completed-usage capture used by a kiosk pause.
+It compares ordinary switching with a raw VT switch, observes the relevant
+logind and usage calls, and checks the saved balance against the recorded
+usage. The [screen-time design](../../docs/SystemDesign/Screen-Time.md#saved-time-transfers)
+owns the timing bounds.
+
+The [removal and rollback histories](#running-the-current-installed-suite)
+verify that interrupted removal preserves the saved record and pending pause
+until rollback resolves it against the restored native grant. Completed removal
+clears saved time, and reinstall and purge do not restore it.
+
+`package` → `test_saved_grant_update` (ID **320**) is an explicit, isolated
 engineering history on the same `previous-policy`, `installed` and `rebooted`
 phases and `--match-activation` update. Bare and package-wide selections never
 add it, so the default 287/288 selection is unchanged. The previous package

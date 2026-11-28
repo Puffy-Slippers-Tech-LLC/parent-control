@@ -57,10 +57,15 @@ Startup uses live filters plus saved patterns/extension enablement; it does not
 replay all saved daily/app choices after removal cleared live state. Reapplying
 Parent controls projects retained choices; removed grants are never recreated.
 
-The saved-time check resolves interrupted transfers and clears records for
-accounts that have disappeared or become ineligible. If the broker cannot
-verify a transfer's result, the record stays available for a later recovery
-attempt. See [recovery and invalidation](../Save-For-Later-Design.md#revisions-recovery-and-invalidation).
+The saved-time check attempts to resolve interrupted transfers and clears records for
+accounts that have disappeared or become ineligible. Upgrade preserves valid
+records and validates their schema before starting the upgraded broker. If the
+broker cannot verify a transfer's result, the record stays available for a later recovery
+attempt. Recovery is serialized with policy operations, while PAM and GDM use
+native live time. An already published grant can become visible to admission
+before the broker completes recovery. See
+[recovery and invalidation](../Save-For-Later-Design.md#revisions-recovery-and-invalidation)
+and [removal retirement](Package-Removal.md#payload-and-reversible-enforcement-cleanup).
 
 Normal operation starts [extension enablement monitoring](Screen-Time.md#extension-enablement-monitoring)
 for eligible child sessions. Session/account lifecycle notifications refresh the

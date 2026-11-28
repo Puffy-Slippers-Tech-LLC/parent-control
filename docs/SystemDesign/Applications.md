@@ -259,6 +259,13 @@ expiry alone neither locks the desktop nor restores omitted soft blocks.
 
 ## Policy boundaries
 
+Deferred approval and pause leave the live app filter in place. The most recent
+deferred approval sets the saved balance's soft-app choice. A manual pause
+carries the running choice only when the saved balance was empty. Redemption
+applies that choice against the parent's current saved rules with the same
+verified filter and termination rules as immediate approval. A newly hard
+blocked app stays blocked. See the [operation effects](../Save-For-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations).
+
 App saves install complete saved policy even during a soft-app exception and
 serialize with approval, revocation and session preparation. Preferences precede
 filter reconciliation so rendering sees new patterns. Before termination,

@@ -342,6 +342,11 @@ same lock as other grant writes. A failed lookup leaves the record available for
 validation on a later attempt. A status read can queue that work while leaving
 the record untouched itself.
 
+UID and username bind the record to an observed account identity. They cannot
+distinguish a replacement account created with both identifiers unchanged
+while the broker is offline. A temporary loss of eligibility that ends between
+checks can also go undetected. See the [account-binding boundary](../Threat-Model.md#saved-time-boundaries).
+
 A missing child record loads validated defaults; a record is created on save.
 Defaults disable screen-time control, set a zero daily limit, leave apps allowed,
 and select a 30-minute request with a 0.1-minute custom value, soft apps blocked,

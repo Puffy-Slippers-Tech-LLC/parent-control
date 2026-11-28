@@ -2,26 +2,20 @@
 
 ## Status and reading route
 
-This is the proposed end-to-end implementation design for **deferred approval
-and manual pause/resume in both the kiosk and the child overlay**. It records
-the agreed customer behavior and GUI direction from the design discussion, plus
-the engineering decisions needed to implement them. No feature implementation
-or installed acceptance is claimed by this document or its draft images.
-All design decisions, including transfer accounting, account binding, external
-grants, balance arithmetic, app-policy timing and surface behavior, are settled
-and [recorded below](#resolved-design-decisions). The
-[native qualification gate](#native-qualification-gate) has verified the
-platform behavior the design depends on, on the supported system.
+Deferred approval, pause and use of saved time are implemented in the kiosk
+and child overlay. This design records the transfer protocols, the original GUI
+drafts and the [resolved design decisions](#resolved-design-decisions).
+The [specification](Specification.md#saving-pausing-and-using-approved-time)
+owns customer behavior. The [execution queue](Save-For-Later-Task-Queue.md)
+records installed results and the retained-desktop rerun waiver. Test bindings
+and variant details live in the [saved-time recipes](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk).
 
-Start product work at [System design](System-Design.md), then use the
-[execution plan](Save-For-Later.md) for task order and this design for feature
-behavior. The current [specification](Specification.md),
+Start product work at [System design](System-Design.md). The
 [screen-time design](SystemDesign/Screen-Time.md),
 [broker transactions](SystemDesign/Broker.md#authorization-and-grant-transactions),
-[state ownership](SystemDesign/State.md), and
-[front ends](SystemDesign/Frontends.md) describe the pre-feature implementation.
-Update their affected contracts when implementing this design; do not present
-the proposed behavior as already shipped.
+[state ownership](SystemDesign/State.md#saved-time-grant-records) and
+[front ends](SystemDesign/Frontends.md#approved-time-on-both-request-surfaces)
+describe their respective parts of the implementation.
 
 The feature does not require changes to GDM, GNOME Shell internals, PAM ordering,
 or Malcontent's meaning of an active extension. It locks a child session only
@@ -38,7 +32,8 @@ through logind's public session lock.
 - Requesting time for later adds the new minutes to saved time. If a
   fixed-duration grant is running, the same request then pauses it and saves its
   remaining time beyond today's daily allowance. If that pause fails, the new
-  minutes stay saved, the timer keeps running, and the result says so.
+  minutes stay saved and the form reports the pause result separately. An
+  uncertain transfer is resolved by recovery.
 - Both surfaces can pause a running fixed-duration grant without another parent
   approval. In the child overlay, Pause first asks for confirmation and then
   locks the screen immediately, so the child cannot keep using the session on
@@ -734,12 +729,10 @@ as a zero balance or silently substitute an immediate request for a deferred one
 
 ## Persistent state and recoverable transactions
 
-Create a separate broker-owned, versioned runtime store, proposed location
-`/var/lib/oh-no-parent-control/grants/<uid>.json`. It is not request-selector
-state and does not belong in the preferences JSON. Use a root-only directory and
-mode-0600 regular records; validate ownership, bounds, schema, duplicate keys,
-symlinks, and account identity. The broker's existing StateDirectory covers this
-location; do not broaden its filesystem/network sandbox.
+The separate broker-owned runtime store uses
+`/var/lib/oh-no-parent-control/grants/<uid>.json` under the broker's existing
+StateDirectory. The [state owner](SystemDesign/State.md#saved-time-grant-records)
+describes its schema, permissions and atomic writes.
 
 Record the schema version, UID and username, a revision, the last tuple the
 broker wrote as fixed with its app choice and whether a pause ended it, the
@@ -753,10 +746,10 @@ time, the recovery intent, and the identity of the last fixed tuple.
 ### Account binding
 
 Key records by UID, as preference records already are, and store the username.
-The broker has no account-deletion observer, so it validates lazily: at every
-record read, a record is invalid when the live account is missing, no longer
-eligible, or has a different username. Package removal also invalidates it; an
-ordinary reboot does not. The residual risk is documented: an account deleted
+The broker validates records against live account identity at startup and when
+checking the record for reads or mutations. A record is invalid when the live
+account is missing, no longer eligible, or has a different username. Completed
+package removal clears the record. The residual risk is documented: an account deleted
 and recreated while the broker is down, with the same UID and username, inherits
 saved time, just as it already inherits preferences. An eligibility lapse that
 ends before the next record check is also unobservable. When a status read
@@ -934,21 +927,14 @@ saved entitlements, retaining ordinary parent preferences as today.
 Reinstallation must not resurrect them. Purge deletes the runtime store. Package
 upgrade preserves valid records; pending intents are recovered as above.
 
-Package removal leaves the grant store untouched while removal can still be
-aborted. `abort-remove` restores the live tuple as today, and the untouched
-record plus ordinary recovery reconcile with it. When removal completes,
-invalidate the store at the point where the existing flow drops its rollback
-material. Retry and reinstall must preserve the distinction between aborted and
-completed removal.
+The [package removal contract](SystemDesign/Package-Removal.md#payload-and-reversible-enforcement-cleanup)
+preserves grant records through reversible cleanup and retires them at
+finalization. After `abort-remove` restores the live tuple, normal recovery
+reconciles the preserved record with that tuple.
 
-Give this store its own format constant, validator, migration registry, and pass
-in `migrate_all_state()` following [Data migration](SystemDesign/Data-Migration.md).
-Do not insert AccountsService reads into pure JSON migration. Include
-cleanup/recovery in provisioning/removal and classify package activation using
-the existing classifier. Broker changes require process restart; kiosk and
-overlay changes require new frontend/session loading according to that
-classifier. This design introduces no PAM profile change or new reboot
-requirement by itself.
+The store has a separate version and validation pass under
+[Data migration](SystemDesign/Data-Migration.md). Package changes use the
+existing [activation classifier](SystemDesign/Lifecycle.md#package-activation-and-session-renewal).
 
 ## Resolved design decisions
 
@@ -1018,10 +1004,10 @@ interfaces only:
 Items 2 and 3 ran in a disposable guest without the product, using the
 distribution's Malcontent timer, so they measure platform behavior. The child
 extension can only add usage checkpoints. Installed customer acceptance
-exercises the same paths with the product. The Fedora targets were not part of
-this qualification; an installed engineering check of the kiosk-rule lock
-before capture, including a raw VT switch, runs on every supported target
-before the customer journeys.
+exercises the same paths with the product. The later
+[installed lock-before-capture check](../tests/integration/README.md#saved-time-engineering-checks)
+passed on Ubuntu 26.04 and Fedora Workstation 44 and 45. It uses the product
+and covers the raw VT switch.
 
 A later failure of these behaviors is a platform mismatch to diagnose and report
 through public interfaces. It does not reopen this design, and the product never
@@ -1029,18 +1015,18 @@ patches Shell state or relaxes the public-API and child-password boundaries.
 
 ## Implementation map
 
-| Boundary | Current entry points and required work |
+| Boundary | Current entry points |
 | --- | --- |
-| Grant policy/arithmetic | [core.py](../broker/oh_no_parent_control/core.py): request paths, time status, CalculateOwnRemainingTime, revoke, toggle, PrepareOwnSession; add the save, pause and redeem transitions, reuse the approval effect path for redemption, and add PrepareOwnSession's ended-tuple comparison |
-| Live backend | [adapters.py](../broker/oh_no_parent_control/adapters.py): retain verified AccountsService property writes and usage identities; add the bounded R' write and the logind session lock |
-| Persistent grant state | Add a focused store/transition module alongside [preferences.py](../broker/oh_no_parent_control/preferences.py); extend [data_migration.py](../broker/oh_no_parent_control/data_migration.py) for the separate state family |
+| Grant policy/arithmetic | [core.py](../broker/oh_no_parent_control/core.py) owns approval, pause, redemption, withdrawal and recovery. Session preparation compares the pause-ended tuple. |
+| Live backend | [adapters.py](../broker/oh_no_parent_control/adapters.py) owns verified AccountsService writes and usage identities. [authorization.py](../broker/oh_no_parent_control/authorization.py) binds logind sessions and the native lock. |
+| Persistent grant state | [grant_store.py](../broker/oh_no_parent_control/grant_store.py) owns the separate records. [data_migration.py](../broker/oh_no_parent_control/data_migration.py) validates them before upgraded broker activation. |
 | D-Bus | [service.py](../broker/oh_no_parent_control/service.py) and [installed introspection](../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml): three additive mutating methods and GetGrantStatus with caller-derived rules, worker dispatch, errors, recovery readiness |
 | Authentication and identity | [authorization.py](../broker/oh_no_parent_control/authorization.py), kiosk Polkit policy/template/rendering: session resolution without the sessionless path; bind saved/immediate intent to the selected-parent prompt on both surfaces; retain cancellation and identity checks |
 | Shared GTK content | [request_content.py](../kiosk/oh_no_parent_control_kiosk/request_content.py): tab header, approved states, split menu, lock confirmation and accessibility on both surfaces |
 | GTK orchestration | [main.py](../kiosk/oh_no_parent_control_kiosk/main.py): request modes, status polling, immutable target binding, pause/redeem callbacks, per-surface success navigation, recovery UI |
 | Parent management | [client.py](../parent/oh_no_parent_control_parent/client.py), [main.py](../parent/oh_no_parent_control_parent/main.py): saved/running explanation and revoke enablement |
 | Child panel | [remainingTimeIndicator.js](../child/remainingTimeIndicator.js): active-only countdown; refresh immediately after an overlay mutation |
-| Package lifecycle | [uninstall.py](../broker/oh_no_parent_control/uninstall.py), [preinst](../debian/preinst), [postinst](../debian/postinst), [package_activation.py](../debian/package_activation.py), [Makefile](../Makefile): invalidate the grant store when removal completes, source inventory, activation |
+| Package lifecycle | [Upgrade activation](SystemDesign/Lifecycle.md#package-activation-and-session-renewal) and [grant-store retirement](SystemDesign/Package-Removal.md#payload-and-reversible-enforcement-cleanup) govern the installed state. |
 | Diagnostics | [grant_diagnostics.py](../broker/oh_no_parent_control/grant_diagnostics.py) and shared event catalogue: distinguish pause and deferred approval from revoke/expiry, redemption from new parent approval, and record lock outcomes and accounting overruns |
 
 Events may contain approved operation categories, seconds, surface, revisions,
@@ -1051,13 +1037,10 @@ pause as revocation.
 
 ## Verification and acceptance
 
-Follow the [test-automation map](TestAutomation/README.md) and
-[scenario inventory](../tests/e2e/scenarios.json). Register the three customer
-cases separately and compose shared blocks for selecting tabs, reading time
-state, requesting deferred approval, pausing, confirming the overlay lock,
-redeeming, switching sessions, and comparing balances. Follow composition
-preflight before live attempts. Do not advance the existing E2E queue or claim
-case completion from this design.
+The [test-automation map](TestAutomation/README.md#saved-time-coverage) maps the
+three customer journeys to five registered variants and the independent installed
+engineering checks. The [execution queue](Save-For-Later-Task-Queue.md) owns
+the historical verdicts.
 
 ### Engineering regressions
 
@@ -1158,5 +1141,6 @@ documentation and its reference images alone do not require a package build.
 
 ## Implementation tracking
 
-The [execution plan](Save-For-Later.md) owns sequencing and completion. The
-task briefs link to the applicable design and acceptance requirements above.
+The [execution plan](Save-For-Later.md) and its queue record sequencing and
+completion. Use the canonical recipes and installed runner guide for future
+changes.

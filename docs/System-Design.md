@@ -38,7 +38,7 @@ changing approval or commit behavior. A preference schema change needs
 | Preferences and configuration | [State](SystemDesign/State.md) | [Schemas, defaults, and authorities](SystemDesign/State.md#persistent-and-derived-state) |
 | Localization and personal language | [Localization](SystemDesign/Localization.md) | [Infrastructure](SystemDesign/Localization.md#localization-infrastructure), [settings backend](SystemDesign/Localization.md#language-user-settings-backend), [settings GUI](SystemDesign/Localization.md#language-user-settings-gui), [translation lifecycle](SystemDesign/Localization.md#translation-lifecycle-and-shared-ui) |
 | Saved-data compatibility and upgrades | [Data migration](SystemDesign/Data-Migration.md) | [Package ordering and retries](SystemDesign/Data-Migration.md#package-lifecycle), [adding migrations](SystemDesign/Data-Migration.md#adding-a-preference-migration), [safety](SystemDesign/Data-Migration.md#safety-contract) |
-| Time limits and child sessions | [Screen time](SystemDesign/Screen-Time.md) | [Enablement](SystemDesign/Screen-Time.md#screen-time-model), [calculations and usage](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities), [countdown/lock/PAM](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement) |
+| Time limits and child sessions | [Screen time](SystemDesign/Screen-Time.md) | [Enablement](SystemDesign/Screen-Time.md#screen-time-model), [calculations and usage](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities), [saved-time transfers](SystemDesign/Screen-Time.md#saved-time-transfers), [countdown/lock/PAM](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement) |
 | Proposed weekly bedtime backend | [Bedtime](SystemDesign/Bedtime.md) | Broker bedtime check over existing Malcontent daily/grant APIs, PAM and child guard; not implemented |
 | Application enforcement | [Application policy](SystemDesign/Applications.md) | [Catalog](SystemDesign/Applications.md#application-policy-and-enforcement), [process matching](SystemDesign/Applications.md#running-application-identity), [execution rules](SystemDesign/Applications.md#live-filter-and-execution-rules), [session reconciliation](SystemDesign/Applications.md#session-entry-reconciliation) |
 | Parent, child overlay, kiosk UI | [Front ends](SystemDesign/Frontends.md) | [Shared form and flows](SystemDesign/Frontends.md#main-flows), [remembered selectors](SystemDesign/Frontends.md#request-selector-state) |
@@ -54,7 +54,7 @@ changing approval or commit behavior. A preference schema change needs
 | --- | --- |
 | Parent GTK app (`parent/`) | Child discovery; Screen Limits and App Limits; automatic saves, matching/filtering, time status and grant revocation; Help, About and feedback |
 | Child GNOME Shell extension (`child/`) | Countdown, expiry lock, session-preparation requests, request-overlay and error-report launch, and a per-user countdown-animation context-menu preference; no separate settings window |
-| Shared GTK request form (`kiosk/`) | Fullscreen child overlay and dedicated request-only kiosk session; account selection, time estimate, approval, remembered choices, results and error reports |
+| Shared GTK request form (`kiosk/`) | Fullscreen child overlay and dedicated request-only kiosk session with immediate and deferred approval, pause, and use of saved time |
 | Shared UI (`common/oh_no_parent_control_ui/`) | About, legal/help links, accessible control descriptions, duration formatting, rich feedback editor, attachments, diagnostic validation and HTTPS submission |
 | Root broker (`broker/`) | Caller validation, account/catalog discovery, preference storage, time calculations, approval/revocation, app termination, OS adapters and bounded diagnostics |
 | OS integrations | AccountsService live filters/limits/grants, Malcontent usage and PAM checks, fapolicyd native execution rules, GNOME locking/extension activation, Polkit authentication and the restricted kiosk session |
@@ -65,9 +65,9 @@ privileged writes. Front ends access private preferences only through the
 broker. Parent startup tests the shared `ListManagedUsers` permission, which
 allows administrators and the configured kiosk UID; policy management methods
 apply their separate administrator check. The restricted kiosk session provides
-no Parent launch route. The Parent App reads remaining time through
-`GetTimeStatus`; it does not directly read another account's AccountsService
-grant. The broker reads that grant and runs a fixed usage helper as the selected child for status, or
+no Parent launch route. The Parent App reads usable and saved time through
+`GetGrantStatus`, with `GetTimeStatus` as the legacy usable-time route. The
+broker reads the AccountsService grant and runs a fixed usage helper as the selected child for status, or
 as the authenticated approver during a fixed-duration approval. The child
 extension supplies native and public timer endpoints; the broker selects the
 timing source, combines it with the live grant and returns a monotonic deadline
@@ -155,13 +155,15 @@ does not imply retaining its soft-app exception:
 | Save app policy | Unchanged | Complete newly saved blocks | Terminate newly blocked targets/patterns and soft-to-hard transitions |
 | Approve with soft apps excluded | Replace using the request calculation | Complete saved blocks | Terminate all matching blocked apps before writing the grant |
 | Approve with soft apps included | Replace using the request calculation | Hard blocks only | No termination, including already-open hard-blocked apps |
+| Approve for later or pause | Saved balance grows. A successful pause shortens the running fixed grant | A paused grant follows the session-entry restoration rule | No immediate termination |
+| Use saved time | Consume the saved balance and add its seconds to current usable time | Apply the saved choice to the current parent policy | Same termination rules as immediate approval |
 | Revoke | Cleared, including an already empty grant | Complete saved blocks | Terminate all matching blocked apps; daily time is unchanged |
 | Grant expires naturally | Expired record remains | No immediate product filter write | No termination; lock only when total usable time is exhausted |
-| Prepare session with a nonzero expired grant | Expired record remains | Complete saved blocks | Terminate all matching blocked apps |
+| Prepare session with an expired or pause-ended grant | Existing record remains | Complete saved blocks | Terminate all matching blocked apps |
 | Prepare session with an active grant or zero-duration record | Unchanged | Unchanged | No termination |
 
 The broker's revocation method does not require an active grant. The Parent
-button is available while idle when its last loaded **total** remaining time is
+button is available while idle when its last loaded usable or saved time is
 positive or soft-blocked apps are still running as the selected child, including
 in a locked desktop with zero time. Daily-only time can also make it available.
 Failure/rollback behavior is specified

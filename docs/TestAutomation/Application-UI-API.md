@@ -207,7 +207,7 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-request-save-for-later`, `kiosk-request-save-hint` | Deferred request action in the open menu and its estimate or availability explanation. Rest of the day disables the action. |
 | `kiosk-approved-page`, `kiosk-approved-status` | Approved time page and canonical `ready`, `empty`, `loading`, `unavailable`, `busy`, `recovery`, `pending` or `disabled` state. Displayed messages are translated. |
 | `kiosk-approved-feedback` | Translated error from the last action, visible alongside refreshed balances when available |
-| `kiosk-approved-running`, `kiosk-approved-saved`, `kiosk-approved-daily` | Canonical seconds and translated display text for the running time beyond daily time, saved time and daily time. Unavailable snapshots have no seconds value. |
+| `kiosk-approved-running`, `kiosk-approved-saved`, `kiosk-approved-daily` | Canonical seconds and translated display text for the running time beyond daily time, saved time and daily time. A ready empty balance has a zero value. An unavailable snapshot has no seconds value. Read the status and action availability as well. |
 | `kiosk-approved-running-status`, `kiosk-approved-pause-hint`, `kiosk-approved-saved-title`, `kiosk-approved-saved-hint` | Translated running and saved row captions and hints |
 | `kiosk-approved-pause`, `kiosk-approved-use-saved`, `kiosk-approved-retry`, `kiosk-approved-request-more` | Primary Approved time footer actions, shown according to status, balance and screen-time control. Request more time switches tabs. |
 | `kiosk-approved-menu`, `kiosk-approved-menu-pause` | When both time actions are available, open the footer menu by activation or get/set its boolean open state. Activate its Pause timer option to pause. |
@@ -251,6 +251,10 @@ saved approval can succeed while its pause fails, so read the feedback too.
 The approving-parent selector and duration fields belong to the request page.
 Both pages share the selected child and the form's Cancel action. Escape
 dismisses the split menu or lock confirmation before it can close the form.
+Tests that open a station with saved time must read the current page or select
+the required page explicitly. Use `kiosk-result-title` and the destination
+surface to verify redemption, and read Approved time again to verify the
+balance after a pause or deferred approval.
 
 On the shared child/kiosk Preferences surface, `language-dialog.getValue()`
 returns an opaque 32-character lowercase hexadecimal lifetime token. It stays

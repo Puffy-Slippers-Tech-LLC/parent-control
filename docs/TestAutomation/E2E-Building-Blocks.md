@@ -1564,6 +1564,8 @@ deferred approval, overlay redemption and kiosk pause.
 The [saved-time recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
 combine these actions with password entry, the public countdown and real use
 of a soft-blocked app. Case 267 qualifies return to a retained desktop.
+The [feature queue](../Save-For-Later-Task-Queue.md) records the scope of that
+pass and the later form-check failure with its developer waiver.
 Case 268 uses the guarded [customer reboot route](#customer-reboot-continuity)
 and fresh password denial and success. Both cases measure the transfer and
 redemption intervals. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which

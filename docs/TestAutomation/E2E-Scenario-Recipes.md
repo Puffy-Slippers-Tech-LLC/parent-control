@@ -15,6 +15,12 @@ a complete scenario result; the inventory owns readiness.
 
 ## Save and use a running grant at the kiosk
 
+Across the saved-time recipes, explicitly select the requested page after
+opening or reopening the station. With an initial saved balance, the station
+can already be on Approved time. Read the chosen child's canonical balances
+and the action availability after each transfer. Observe the native sign-in or
+lock surface independently of the form's result.
+
 Case **267**, `E2E-066/saved-time-retained-unlock`, covers the retained desktop
 branch of [Scenario 1](../Save-For-Later-Design.md#scenario-1-approve-in-the-kiosk-save-the-combined-grant-use-it-later).
 

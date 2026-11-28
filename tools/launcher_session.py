@@ -9,7 +9,9 @@ from collections import deque
 from rich.console import Console
 from rich.text import Text
 
-from launcher_render import COMPACT_LINE, SCROLLBACK_CHARACTERS, clean, retained_tail
+from launcher_render import (
+    COMPACT_LINE, SCROLLBACK_CHARACTERS, STATUS_PREFIX, clean, retained_tail, status_records,
+)
 
 
 ACTIVITY_HEADING = re.compile(r'^• (?:Ran |Explored$|(?:Tool|Search) (?:working|complete)$|'
@@ -37,6 +39,7 @@ class SessionPanel:
         self.transcript = deque()
         self.conversation = deque()
         self.conversation_prose = False
+        self.conversation_prompt = False
         self.pending = ''
         self.details = []
         self.question = None
@@ -73,7 +76,9 @@ class SessionPanel:
                     prose.append(line)
             # Activities hidden in Simplified must not evict its conversation.
             # Bound visible prose independently of the expanded activity history.
-            self.conversation = retained_tail([*self.conversation, *prose])
+            self.conversation = retained_tail([
+                *self.conversation, *self.without_status_records(prose, incremental=True),
+            ])
         self.transcript = retained_tail([*self.transcript, *lines])
 
     def visible_lines(self, logs, *, incremental=False):
@@ -236,6 +241,44 @@ class SessionPanel:
         # or infer a provider from a native model name.
         return ' '.join(filter(None, (self.chat_state.get('model'), self.chat_state.get('effort'))))
 
+    def without_status_records(self, lines, *, incremental=False):
+        """Remove retained agent metadata while preserving styled conversation."""
+        developer_prompt = self.conversation_prompt if incremental else None
+        for line in lines:
+            if line.startswith(COMPACT_LINE):
+                yield line
+                continue
+            if '• ' in line:
+                plain = self.line_text(line).plain
+                if plain.startswith('• '):
+                    developer_prompt = plain == '• You'
+            if developer_prompt is not False or STATUS_PREFIX not in line:
+                yield line
+                continue
+            text = self.line_text(line)
+            if not text.plain.startswith(('• ', '  ')):
+                yield line
+                continue
+            body = text[2:]
+            parts = []
+            cursor = 0
+            for start, end, _ in status_records(body.plain):
+                parts.append(body[cursor:start])
+                cursor = end
+            if not parts:
+                yield line
+                continue
+            parts.append(body[cursor:])
+            body = Text().join(parts)
+            prose = body.plain.strip()
+            if prose:
+                start = body.plain.index(prose)
+                with self.console.capture() as capture:
+                    self.console.print(text[:2] + body[start:start + len(prose)], end='', soft_wrap=True)
+                yield capture.get()
+        if incremental:
+            self.conversation_prompt = developer_prompt
+
     def webview(self, *, simplified=None):
         """Expose the shared transcript/composer to a native webview host."""
         simplified = self.simplified if simplified is None else simplified
@@ -251,13 +294,18 @@ class SessionPanel:
             logs = list(source) if self.hide_tool_results else self.visible_lines(source)
             if simplified:
                 logs = self.simplified_lines(logs) if logs else None
+                if logs is not None and not self.hide_tool_results:
+                    logs = list(self.without_status_records(logs))
             self.webview_cache[simplified] = signature, logs
         logs = self.webview_cache[simplified][1]
         if simplified and self.hide_tool_results:
-            logs = [*(self.conversation or self.text_output or []),
+            conversation = self.conversation or self.without_status_records(self.text_output or [])
+            logs = [*conversation,
                     *(line for line in logs or [] if line.startswith(COMPACT_LINE))]
-        if logs is None:
+        elif logs is None:
             logs = self.text_output or []
+            if simplified:
+                logs = self.without_status_records(logs)
         return dict(lines=[*logs, *self.details, *self.streaming_lines], working=self.working(),
                     model=self.model_label(),
                     simplified=simplified)

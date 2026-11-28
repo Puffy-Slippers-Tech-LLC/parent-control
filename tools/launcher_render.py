@@ -33,7 +33,25 @@ SCROLLBACK_CHARACTERS = 256 * 1024
 SESSION_LINE = '\033]777;onpc-session\007'
 # Simplified activity rows stay on one physical line at every viewport width.
 COMPACT_LINE = '\033]777;onpc-compact\007'
+STATUS_PREFIX = 'LAUNCHER_STATUS '
+STATUS_RECORD = re.compile(r'(?<!\S)' + re.escape(STATUS_PREFIX) + r'\s*(?=\{)')
 BLUE = '#0066ff'
+
+
+def status_records(text):
+    """Yield the range and payload of each launcher status record."""
+    if STATUS_PREFIX not in text:
+        return
+    decoder = json.JSONDecoder()
+    end = 0
+    for match in STATUS_RECORD.finditer(text):
+        if match.start() < end:
+            continue
+        try:
+            value, end = decoder.raw_decode(text, match.end())
+        except (ValueError, RecursionError):
+            continue
+        yield match.start(), end, value
 
 
 def retained_tail(lines):

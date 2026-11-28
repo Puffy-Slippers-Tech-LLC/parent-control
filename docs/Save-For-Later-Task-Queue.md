@@ -32,5 +32,5 @@ recorded native qualification.
 | [x] | 027 | Let long test runs finish without being cut off | Baseline | Claude session command time limit for waiting test runs | Done. New Claude sessions allow one command up to four hours. Source and launcher unit checks passed. |
 | [x] | 020 | Pause and reuse approved time at the kiosk without losing seconds | 017, 023, 027 | Scenario 2 repeated transfers and saved-only revocation | Done: case 269 passed on all three targets, and cleanup finished. |
 | [x] | 021 | Pause from the child overlay and use the time from the kiosk | 017 | Scenario 3 pause variant: lock confirmation, shield, and kiosk return | Done: case 270 passed on all three targets, and cleanup finished. |
-| [ ] | 024 | [Save and use approved time alongside daily time from the child overlay](Save-For-Later-Tasks/024.md) | 021 | Scenario 3 daily-time variant: save, use, app policy, and deferral | 2–3 h |
+| [x] | 024 | Save and use approved time alongside daily time from the child overlay | 021 | Scenario 3 daily-time variant: save, use, app policy, and deferral | Done. Case 271 passed on all three targets and cleanup finished. |
 | [ ] | 022 | [Bring the specification and test records up to date](Save-For-Later-Tasks/022.md) | 015, 016, 019, 020, 024 | Reconcile shipped behavior, ownership, security, and coverage documentation | 45–90 min |

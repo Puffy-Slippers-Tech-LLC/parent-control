@@ -146,8 +146,14 @@ OPERATION_LABELS = {
     'kiosk-saved-pause': 'Pausing the timer at the station',
     'kiosk-saved-disabled': 'Reading Approved time for a child without screen limits',
     'kiosk-saved-rest-of-day': 'Checking that Rest of the day cannot be saved',
+    'overlay-saved-tab-request': 'Opening the child form’s Request time tab',
     'overlay-saved-tab-approved': 'Opening the child form’s Approved time tab',
     'overlay-saved-read': 'Reading the child form’s approved and saved time',
+    'overlay-saved-use': 'Using the saved time from the child form',
+    'overlay-saved-shell-open': 'Opening the Shell approval to save time for later',
+    'overlay-saved-lock-shell-open': 'Confirming save and lock, then opening the Shell approval',
+    'overlay-saved-approval-success': 'Reading the saved time after approval in the child form',
+    'overlay-saved-approval-paused': 'Observing the child form close after approval paused the timer',
     'overlay-saved-pause': 'Pausing the timer from the child form',
     'overlay-saved-lock-cancel': 'Cancelling the pause and lock confirmation',
     'overlay-saved-lock-confirm': 'Confirming pause and lock from the child form',
@@ -1585,7 +1591,7 @@ class UiObservations:
                     if first:
                         self.lock_recipient_checked = time.monotonic()
                 shell_index = getattr(self, 'shell_approval_index', 0)
-                if (operation == 'overlay-shell-open'
+                if (operation in ('overlay-shell-open', *accessible_ui.SHELL_SAVED_OPENINGS)
                         and shell_index == len(accessible_ui.SHELL_APPROVAL_ORDER)
                         and getattr(self, 'shell_returned', False)
                         and previous_operation == 'overlay-request-estimate'):
@@ -1621,10 +1627,16 @@ class UiObservations:
                     if shell_index == 0:
                         self.shell_rejection = operation == accessible_ui.SHELL_REJECTION_ORDER[0]
                         self.shell_hebrew = operation == accessible_ui.SHELL_HEBREW_APPROVAL_ORDER[0]
+                        self.shell_saved = (operation if operation in accessible_ui.SHELL_SAVED_OPENINGS
+                                            else None)
                     order = (accessible_ui.SHELL_REJECTION_ORDER if getattr(self, 'shell_rejection', False) else
                              accessible_ui.SHELL_HEBREW_APPROVAL_ORDER if getattr(self, 'shell_hebrew', False) else
                              accessible_ui.SHELL_APPROVAL_ORDER)
-                    if not getattr(self, 'shell_rejection', False) and not getattr(self, 'shell_hebrew', False) \
+                    if getattr(self, 'shell_saved', None):
+                        # The deferred opening and result replace the ends of the same order.
+                        order = (self.shell_saved, *order[1:-1],
+                                 accessible_ui.SHELL_SAVED_OPENINGS[self.shell_saved])
+                    elif not getattr(self, 'shell_rejection', False) and not getattr(self, 'shell_hebrew', False) \
                             and operation == 'overlay-approval-immediate':
                         order = (*order[:-1], operation)
                     require(shell_index < len(order) and operation == order[shell_index],
@@ -2891,7 +2903,11 @@ class UiObservations:
         if operation in accessible_ui.SHELL_APPROVAL_OPERATIONS:
             require(type(result) is dict and set(result) == {*expected, 'approval'}, 'ui:shell-response')
             value = result['approval']
-            if operation in accessible_ui.SHELL_SUCCESS_OPERATIONS:
+            if operation in accessible_ui.SHELL_SAVED_RESULTS:
+                require(value == {'approved': True, 'saved': True,
+                                  **({'overlay_closed': True} if operation == 'overlay-saved-approval-paused' else {})}
+                        and all(type(item) is bool for item in value.values()), 'ui:shell-saved-result')
+            elif operation in accessible_ui.SHELL_SUCCESS_OPERATIONS:
                 require(value == {'approved': True, 'form_success': True,
                                   **({'immediate_exit': True} if operation == 'overlay-approval-immediate' else {})}
                         and all(type(item) is bool for item in value.values()), 'ui:shell-result')

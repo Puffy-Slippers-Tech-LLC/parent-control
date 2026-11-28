@@ -1,7 +1,7 @@
 # Save approved time for later execution plan
 
 Task queue: [Ordered task queue](Save-For-Later-Task-Queue.md).
-Next task: **024 — [Save and use approved time alongside daily time from the child overlay](Save-For-Later-Tasks/024.md)**.
+Next task: **022 — [Bring the specification and test records up to date](Save-For-Later-Tasks/022.md)**.
 
 Implement deferred parent approval, manual pause, and use of saved time in the
 kiosk and child overlay. The [feature design](Save-For-Later-Design.md) retains

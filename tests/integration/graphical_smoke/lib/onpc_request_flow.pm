@@ -949,6 +949,63 @@ sub saved_time_overlay_pause {
     $journey->finish();
 }
 
+sub saved_time_overlay_daily {
+    onpc_progress::operation('Saving and using approved time beside daily time from the child overlay');
+    my ($exchange, $declared, $challenges, $request) = @_;
+    die 'saved-time-overlay-daily:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,1';
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-overlay-daily', review => 0);
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+    my %requests = (save => [@$request], defer => ['child', 'parent', 60, 1],
+                    more => ['child', 'parent', 120, 0]);
+    my $approve = sub {
+        my ($name, $exit) = @_;
+        my $section = $journey->scope($name);
+        $section->{overlay_request} = $requests{$name};
+        prepare($section, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent',
+                @{$requests{$name}}[2, 3], 'overlay');
+        $exit ? overlay_approve($section, $exit) : shell_approve($section, 'automatic');
+    };
+
+    onpc_parent::set_allowance($journey, 'gdm', 'parent', 'fresh', 'new', 'child', 0, 30, 1);
+    my $apps = [['H', 'match-hard-precise', 'conditional'], ['S', 'match-soft-wildcard', 'conditional']];
+    onpc_app_rows::named_app_set($journey, 'desktop', 'same-user', 'retained', 'child', $apps, 'rules');
+    onpc_gdm::sign_in_challenge($journey, 'fresh',
+        'fresh-installed-greeter', 'fresh-child-focused', 'fresh-desktop');
+    $journey->seen('fresh-session');
+    overlay_entry($journey, 'initial', 'command');
+    $journey->seen($_) for qw(initial-tab initial-read initial-request-tab);
+    $approve->('save');
+    $journey->seen($_) for qw(saved-read saved-unlocked saved-cancel saved-closed);
+
+    onpc_parent::open_for_child($journey, 'desktop', 'retained', 'retained', 'child', 'edit');
+    $journey->seen($_) for qw(edit-apps edit-save edit-access edit-match edit-soft-access);
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'child', 'retained', 'success', 'child-return', 'parent');
+    $journey->seen('before-countdown');
+    overlay_entry($journey, 'use', 'command');
+    $journey->seen($_) for qw(use-tab use-read use-saved used-countdown);
+    my $soft = $journey->scope('soft');
+    onpc_app_rows::native_usable_app($soft, 'command', $soft->seen('desktop'), 'child', 'S');
+    $journey->seen($_) for qw(soft-close soft-closed);
+    onpc_app_rows::native_blocked_app($journey->scope('hard'), 'H');
+
+    overlay_entry($journey, 'defer', 'command');
+    $journey->seen($_) for qw(defer-tab defer-read defer-request-tab);
+    $approve->('defer');
+    onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'success', 'relock');
+    $journey->seen($_) for qw(relock-closed daily-countdown);
+    overlay_entry($journey, 'after', 'command');
+    $journey->seen($_) for qw(after-tab after-read after-request-tab);
+
+    $approve->('more', 'automatic');
+    $journey->seen('more-countdown');
+    overlay_entry($journey, 'kept', 'command');
+    $journey->seen($_) for qw(kept-tab kept-read kept-cancel kept-closed);
+    $journey->finish();
+}
+
 sub kiosk_delayed_approval {
     onpc_progress::operation('Approving two station requests while preserving [Child user] work');
     my ($exchange, $declared, $challenges, $binding, $balance) = @_;
@@ -1112,6 +1169,7 @@ sub shell_approve {
                 && join(',', @{$journey->{overlay_request}}) eq 'child,parent,300,0'
                 && $exit eq 'automatic'
             || onpc_password::game_permission_request($journey, 'overlay') && $exit eq 'automatic'
+            || onpc_password::saved_time_daily_request($journey) && $exit eq 'automatic'
             || onpc_password::minecraft_access_request($journey) && $exit eq 'automatic'
             || onpc_password::lunar_access_request($journey) && $exit eq 'automatic'
             || ($journey->{prefix} // '') =~ /\Adelayed-approval-(?:first|second)\z/

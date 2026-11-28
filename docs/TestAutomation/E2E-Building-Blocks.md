@@ -1573,6 +1573,16 @@ with the overlay through `AccessibleUI.invoke_saved_pause`. Case 270 reuses
 the overlay Pause and lock at zero daily time, reveals the exhausted-time shield
 and uses the saved time at the kiosk.
 
+Case 271 adds the overlay's deferred approval and redemption. The
+`overlay-saved-shell-open` and `overlay-saved-lock-shell-open` openings share
+`AccessibleUI.submit_saved_request` with the kiosk, confirm the save-and-lock
+prompt when a fixed grant runs, and require the save-for-later mode in the
+Shell prompt. The rest of the Shell approval order is unchanged.
+`overlay-saved-approval-success` waits for the saved balance in the open form.
+`overlay-saved-approval-paused` waits for the overlay to close. The worker
+then observes the native lock separately. `AccessibleUI.overlay_saved_use`
+requires Timer running and then the overlay closing.
+
 #### Overlay Shell prompt and Cancel qualification
 
 `overlay_prompt.PLAN` / `OverlayPromptJourney`,

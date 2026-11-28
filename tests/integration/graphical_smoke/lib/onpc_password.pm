@@ -162,6 +162,17 @@ sub lunar_access_request {
             'other-child,parent,900,' . ($row eq 'included' ? '1' : '0');
 }
 
+# Case 271's three fixed overlay requests: save 15, defer 1, then approve 2 minutes now.
+sub saved_time_daily_request {
+    my ($journey) = @_;
+    return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey';
+    my ($row) = ($journey->{prefix} // '') =~ /\Asaved-time-overlay-daily-(save|defer|more)\z/;
+    my %bindings = (save => 'child,parent,900,1', defer => 'child,parent,60,1', more => 'child,parent,120,0');
+    return defined($row) && ($journey->{stage_prefix} // '') eq "$row-"
+        && ref($journey->{overlay_request}) eq 'ARRAY'
+        && join(',', @{$journey->{overlay_request}}) eq $bindings{$row};
+}
+
 sub game_permission_request {
     my ($journey, $surface) = @_;
     return 0 unless @_ == 2 && ref($journey) eq 'onpc_journey'
@@ -450,8 +461,9 @@ sub enter_overlay_shell_password {
         my $lunar_access = lunar_access_request($journey);
         my $homework = homework_request($journey, 'overlay');
         my $family = family_request($journey, 'overlay');
+        my $saved_daily = saved_time_daily_request($journey);
         my $composed = (($journey->{prefix} // '') eq 'overlay-approval-return'
-            || $delayed || $panel || $lock_recovery || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family) && !$reject;
+            || $delayed || $panel || $lock_recovery || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily) && !$reject;
         my $role = 'parent';
         if ($composed) {
             my $binding = $journey->{overlay_request};
@@ -464,7 +476,7 @@ sub enter_overlay_shell_password {
         }
         die 'secret:challenge' if $baseline && (($journey->{stage_prefix} // '') ne
             'overlay-' . ($reject ? 'rejection' : 'approval') . '-');
-        my $id = ($baseline || $delayed || $temporary_access || $offline || $game_permission || $minecraft_access || $lunar_access || $homework || $family ? $journey->{stage_prefix} : '')
+        my $id = ($baseline || $delayed || $temporary_access || $offline || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily ? $journey->{stage_prefix} : '')
             . 'overlay-shell-' . ($reject ? 'rejection' : 'approval');
         die 'secret:challenge' unless (@_ == 1 || $reject) && ref($journey) eq 'onpc_journey'
             && $prefix =~ /\A[a-z][a-z0-9-]*\z/

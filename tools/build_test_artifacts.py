@@ -66,6 +66,10 @@ NO_ACTION_VERSIONS = {
 }
 NO_ACTION_RPM_RELEASES = {'previous': '0.1.dev', 'current': '0.2.dev'}
 DEB_ACTIVATION_SUFFIX = '~activation1'
+# Last reviewed package source before the single-grant redesign. Both sources
+# initially report product 2.1, so give its private test binary a lower revision.
+SAVED_GRANT_SCHEMA1_COMMIT = '0be15fa5433d4375ee9ad522f1ced5254f1683f9'
+SAVED_GRANT_SCHEMA1_RPM_RELEASE = '0.0.1.dev'
 # Finite process profile: retain today's packaging and payload, with
 # only the actual pre-55a2c1ea broker module in the older package. No invented
 # product logic or activation manifest is written by the fixture builder.
@@ -245,11 +249,13 @@ def _target_metadata(metadata, source_root, target, rpm_release='0.1.dev'):
 
 def _build(output, source_root, source_paths, source_digest, metadata, *, package_format, reuse=None,
            rpm_release='0.1.dev', build_target=None, architecture='x86_64', container_image=None,
-           cache_fixtures=False):
+           cache_fixtures=False, saved_grant_schema1=False):
     if package_format not in ('deb', 'rpm'):
         raise ArtifactError('unsupported package format')
     target = build_targets.get(build_target or ('fedora44' if package_format == 'rpm' else 'ubuntu26.04'),
                                architecture, package_format)
+    if saved_grant_schema1 and package_format == 'rpm':
+        rpm_release = SAVED_GRANT_SCHEMA1_RPM_RELEASE
     output = _require_empty_output(output)
     reuse = reuse or {}
     _target_metadata(metadata, source_root, target, rpm_release)
@@ -296,6 +302,8 @@ def _build(output, source_root, source_paths, source_digest, metadata, *, packag
                 packages = sorted(package_output.glob('oh-no-parent-control-[0-9]*.x86_64.rpm'))
             else:
                 from tools import build_package
+                if saved_grant_schema1:
+                    lower_debian_source_version(source_copy)
                 # Historical releases predate the container recipe. Use the
                 # maintained prepared environment without altering their sources.
                 build_package.build(source_copy, target.architecture, destination=package_output,
@@ -420,6 +428,18 @@ def historical_identity(root, revision):
             'digest_sha256': package_inputs.digest(root, selected), 'file_count': len(selected)}
 
 
+def debian_source_version(root):
+    return _run(['dpkg-parsechangelog', '-l' + str(root / 'debian/changelog'),
+                 '-S', 'Version']).stdout.strip()
+
+
+def lower_debian_source_version(root):
+    changelog = root / 'debian/changelog'
+    version = debian_source_version(root)
+    changelog.write_text(changelog.read_text().replace(
+        '(' + version + ')', '(' + version + DEB_ACTIVATION_SUFFIX + ')', 1))
+
+
 def build_no_action(output, *, package_format, build_target=None, architecture='x86_64'):
     """Build increasing native packages from the same product payload."""
     build_activation(output, package_format=package_format, profile='none',
@@ -466,11 +486,7 @@ def activation_source(baseline=None, module=None, *, repository=None, package_fo
             # Debian takes its version from the changelog, rather than a
             # separate RPM Release input. Give only the private predecessor a
             # lower native version; keep today's packaging and product logic.
-            changelog = root / 'debian/changelog'
-            version = _run(['dpkg-parsechangelog', '-l' + str(changelog),
-                            '-S', 'Version']).stdout.strip()
-            changelog.write_text(changelog.read_text().replace(
-                '(' + version + ')', '(' + version + DEB_ACTIVATION_SUFFIX + ')', 1))
+            lower_debian_source_version(root)
         yield root
 
 
@@ -592,13 +608,21 @@ def adapt_prior_rpm_installer(root):
     return True
 
 
-def build_upgrade(output, *, package_format, build_target=None, architecture='x86_64', upgrade_from=None):
-    """Finite genuine release/current preparation; no fabricated predecessor."""
+def build_upgrade(output, *, package_format, build_target=None, architecture='x86_64', upgrade_from=None,
+                  saved_grant_schema1=False):
+    """Prepare a current package paired with a genuine earlier product payload."""
     from upgrade_package_cache import prepare_current, prepare_release
 
+    if upgrade_from is not None and saved_grant_schema1:
+        raise ArtifactError('saved-grant schema 1 inputs select their own predecessor')
     revision = upgrade_history.main_revision(REPOSITORY) if upgrade_from else None
-    release = (matrix_release(REPOSITORY, package_format, upgrade_from, revision=revision) if upgrade_from else
-               _require_previous_release(package_format))
+    if saved_grant_schema1:
+        previous_source = historical_source(SAVED_GRANT_SCHEMA1_COMMIT)
+    else:
+        release = (matrix_release(REPOSITORY, package_format, upgrade_from, revision=revision) if upgrade_from else
+                   _require_previous_release(package_format))
+        previous_source = released_source(package_format=package_format,
+                                          **({'release': release} if upgrade_from else {}))
     output = _require_empty_output(output)
     target = build_targets.get(build_target or ('fedora44' if package_format == 'rpm' else 'ubuntu26.04'),
                                architecture, package_format)
@@ -613,8 +637,9 @@ def build_upgrade(output, *, package_format, build_target=None, architecture='x8
                         lambda container_image=None: _build(current, root, paths,
                             metadata['source']['digest_sha256'], metadata,
                             container_image=container_image, cache_fixtures=True, **target_options))
-    with released_source(package_format=package_format, **({'release': release} if upgrade_from else {})) as root:
-        source = release_identity(root, release, named=bool(upgrade_from))
+    with previous_source as root:
+        source = (historical_identity(root, SAVED_GRANT_SCHEMA1_COMMIT) if saved_grant_schema1 else
+                  release_identity(root, release, named=bool(upgrade_from)))
         previous = output / 'previous'
 
         def build_previous(*, package=None, metadata=None):
@@ -622,11 +647,15 @@ def build_upgrade(output, *, package_format, build_target=None, architecture='x8
             if package is not None:
                 reuse['package'] = package
             _build(previous, root, package_inputs.paths(root), source['digest_sha256'],
-                   metadata or _historical_upgrade_metadata(source), reuse=reuse, **target_options)
+                   metadata or _historical_upgrade_metadata(source), reuse=reuse,
+                   saved_grant_schema1=saved_grant_schema1, **target_options)
             verify_upgrade(output)
             return verify(previous)
 
-        prepare_release(builder, previous, target, source, build_previous)
+        if saved_grant_schema1:
+            build_previous()
+        else:
+            prepare_release(builder, previous, target, source, build_previous)
 
 
 def _historical_upgrade_metadata(source):
@@ -727,6 +756,7 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
     target = build_targets.get(current_inputs.get('build_target',
         'fedora44' if package_format == 'rpm' else 'ubuntu26.04'),
         current_inputs.get('target_architecture', 'x86_64'), package_format)
+    saved_grant_schema1 = previous['source'].get('revision') == SAVED_GRANT_SCHEMA1_COMMIT
     historical_no_action = previous['source'].get('revision') == NO_ACTION_REVISIONS['previous']
     process = 'process_baseline' in previous['source']
     session = 'session_baseline' in previous['source']
@@ -737,12 +767,23 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
                      and not activation_profile)
     no_action = historical_no_action or rpm_no_action or deb_no_action
     release_name = previous['source'].get('release_name')
-    if release_name is not None and (no_action or activation_profile):
+    if release_name is not None and (no_action or activation_profile or saved_grant_schema1):
         raise ArtifactError('ambiguous upgrade test source')
     main = upgrade_history.main_revision(repository) if release_name is not None else None
     release_version = release['version']
     prior_fedora44_only = True
-    if activation_profile or deb_no_action:
+    if saved_grant_schema1:
+        with historical_source(SAVED_GRANT_SCHEMA1_COMMIT, repository=repository) as root:
+            if previous['source'] != historical_identity(root, SAVED_GRANT_SCHEMA1_COMMIT):
+                raise ArtifactError('saved-grant schema 1 source identity mismatch')
+            if package_format == 'rpm':
+                from tools.build_rpm import metadata as rpm_metadata
+                version = rpm_metadata(root, SAVED_GRANT_SCHEMA1_RPM_RELEASE)[0]
+                release_version = f'0:{version}-{SAVED_GRANT_SCHEMA1_RPM_RELEASE}{target.dist}'
+                prior_fedora44_only = False
+            else:
+                release_version = debian_source_version(root) + DEB_ACTIVATION_SUFFIX
+    elif activation_profile or deb_no_action:
         if historical_no_action or sum((process, session, reboot, deb_no_action)) != 1:
             raise ArtifactError('ambiguous activation profile')
         profile = 'reboot' if reboot else 'session' if session else 'process' if process else 'none'
@@ -785,8 +826,7 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
                         root / 'rpm/oh-no-parent-control.spec.in').read_text()
                     release_version = f'0:{release_name[1:]}-0.1.dev{target.dist}'
                 else:
-                    release_version = _run(['dpkg-parsechangelog', '-l' + str(root / 'debian/changelog'),
-                                            '-S', 'Version']).stdout.strip()
+                    release_version = debian_source_version(root)
     current_source = {key: value for key, value in current['source'].items()
                       if not (rpm_no_action or (activation_profile and package_format == 'rpm')) or key != 'rpm_release'}
     with (historical_source(main, repository=repository) if main else nullcontext(repository)) as root:
@@ -799,8 +839,7 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
             current_version = rpm_metadata(root, '0.1.dev')[0]
             expected = f'0:{current_version}-0.1.dev{target.dist}'
         else:
-            expected = _run(['dpkg-parsechangelog', '-l' + str(root / 'debian/changelog'),
-                             '-S', 'Version']).stdout.strip()
+            expected = debian_source_version(root)
     identities = {}
     for label, directory, manifest in (('current', current_root, current),
                                        ('previous', output / 'previous', previous)):
@@ -1003,6 +1042,8 @@ def main() -> int:
     parser.add_argument('--upgrade-inputs', action='store_true',
                         help='build pinned genuine prior-release/current inputs for the selected format')
     parser.add_argument('--upgrade-from', help='dated earlier product release tag for --upgrade-inputs')
+    parser.add_argument('--saved-grant-schema1-inputs', action='store_true',
+                        help='build the pinned saved-grant schema 1 and current packages')
     parser.add_argument('--no-action-inputs', action='store_true',
                         help='build the finite version-only update with no activation')
     parser.add_argument('--process-inputs', action='store_true',
@@ -1029,6 +1070,7 @@ def main() -> int:
         if arguments.matrix:
             if (arguments.output is None or arguments.package_format or arguments.build_target
                     or arguments.reuse or arguments.upgrade_inputs or arguments.no_action_inputs
+                    or arguments.saved_grant_schema1_inputs
                     or arguments.native_inputs or arguments.verify_native_inputs or arguments.verify
                     or arguments.compare or arguments.process_inputs or arguments.session_inputs or arguments.reboot_inputs
                     or arguments.architecture != 'x86_64'):
@@ -1038,6 +1080,7 @@ def main() -> int:
         if arguments.process_inputs or arguments.session_inputs or arguments.reboot_inputs:
             if (arguments.output is None or arguments.verify or arguments.compare or arguments.reuse
                     or arguments.upgrade_inputs or arguments.no_action_inputs or arguments.native_inputs
+                    or arguments.saved_grant_schema1_inputs
                     or arguments.verify_native_inputs
                     or sum((arguments.process_inputs, arguments.session_inputs, arguments.reboot_inputs)) != 1):
                 raise ArtifactError('activation inputs require only --output and --package-format')
@@ -1048,7 +1091,8 @@ def main() -> int:
             return 0
         if arguments.no_action_inputs:
             if (arguments.output is None or arguments.verify or arguments.compare or arguments.reuse
-                    or arguments.upgrade_inputs or arguments.native_inputs or arguments.verify_native_inputs):
+                    or arguments.upgrade_inputs or arguments.native_inputs or arguments.verify_native_inputs
+                    or arguments.saved_grant_schema1_inputs):
                 raise ArtifactError('--no-action-inputs requires only --output and --package-format')
             build_no_action(arguments.output, package_format=arguments.package_format,
                             build_target=arguments.build_target, architecture=arguments.architecture)
@@ -1056,19 +1100,21 @@ def main() -> int:
         if arguments.native_inputs or arguments.verify_native_inputs:
             from tools.native_transaction_inputs import prepare, verify as verify_native
             if (arguments.output is None or arguments.verify or arguments.compare or
-                    arguments.reuse or arguments.upgrade_inputs or
+                    arguments.reuse or arguments.upgrade_inputs or arguments.saved_grant_schema1_inputs or
                     arguments.native_inputs and arguments.verify_native_inputs):
                 raise ArtifactError('native inputs require only --output and an explicit build format')
             if arguments.verify_native_inputs:
                 verify_native(arguments.output, package_format=arguments.package_format)
             else:
                 prepare(arguments.output, package_format=arguments.package_format)
-        elif arguments.upgrade_inputs:
-            if arguments.output is None or arguments.verify or arguments.compare or arguments.reuse:
-                raise ArtifactError('--upgrade-inputs requires --output and --package-format')
+        elif arguments.upgrade_inputs or arguments.saved_grant_schema1_inputs:
+            if (arguments.output is None or arguments.verify or arguments.compare or arguments.reuse
+                    or arguments.upgrade_inputs and arguments.saved_grant_schema1_inputs):
+                raise ArtifactError('upgrade inputs require one source profile, --output and --package-format')
             build_upgrade(arguments.output, package_format=arguments.package_format,
                           build_target=arguments.build_target, architecture=arguments.architecture,
-                          upgrade_from=arguments.upgrade_from)
+                          upgrade_from=arguments.upgrade_from,
+                          saved_grant_schema1=arguments.saved_grant_schema1_inputs)
         elif arguments.reuse:
             if arguments.output is None or arguments.verify or arguments.compare:
                 raise ArtifactError('--reuse requires only --output')

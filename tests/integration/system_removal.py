@@ -37,7 +37,8 @@ GENERATED_POLICY = ('/etc/fapolicyd/rules.d/01-oh-no-parent-control-deny.rules',
                     '/etc/fapolicyd/rules.d/89-oh-no-parent-control.rules')
 GRANTS = Path('/var/lib/oh-no-parent-control/grants')
 RETIRED_GRANTS = GRANTS.with_name('grants.removed')
-SAVED_SECONDS = 137
+REMOVAL_GRANT_SECONDS = 2 * 60 * 60  # Keep the source live through retries and reboot.
+FIXED_CREDIT_SECONDS = 137
 
 
 def state_path():
@@ -99,34 +100,41 @@ def installed_grant_store():
     return grant_store
 
 
-def seed_saved_time(child, *, pending=True):
-    """Stage a saved grant and, for rollback, a pause just before its native write."""
+def seed_removal_grant(child, *, mode):
+    """Stage one grant or an interrupted pause before its native write."""
     module = installed_grant_store()
-    FixedGrant, PauseIntent, SavedBalance = module.FixedGrant, module.PauseIntent, module.SavedBalance
     username = pwd.getpwuid(child).pw_name
     store = module.GrantStore(GRANTS)
     current = store.load(child, username)
     live = tuple(account_property(child, LIMITS, 'ActiveExtension'))
-    guest.require(not current.has_state and live[0] > 0 and live[1] > 1,
-                  'removal:saved-time-fixture-not-fresh')
-    saved = SavedBalance(SAVED_SECONDS, False)
-    # The source stays live. Normal startup must abandon this pending write
-    # after its boundary, keeping the original saved balance and fixed tuple.
-    intent = (PauseIntent(live, (live[0], 1), SavedBalance(saved.seconds + live[1] - 1, False))
-              if pending else None)
-    written = store.write(replace(current, saved=saved, fixed=FixedGrant(live, False), intent=intent))
+    guest.require(not current.has_state, 'removal:grant-fixture-not-fresh')
+    paused = module.SavedBalance(FIXED_CREDIT_SECONDS, False)
+    if mode == 'paused':
+        guest.require(live == (0, 0), 'removal:paused-fixture-native-grant')
+        fixture = replace(current, saved=paused)
+    else:
+        guest.require(mode in ('fixed', 'pending-pause') and live[0] > 0 and
+                      live[1] == REMOVAL_GRANT_SECONDS, 'removal:fixed-fixture-native-grant')
+        fixed = module.FixedGrant(live, False, credit_seconds=FIXED_CREDIT_SECONDS)
+        fixture = replace(current, fixed=fixed)
+        if mode == 'pending-pause':
+            # The cutover passes with the source still live. Recovery must
+            # discard the intent and keep the original fixed grant.
+            intent = module.PauseIntent(live, (live[0], 1), paused)
+            fixture = replace(fixture, intent=intent)
+    written = store.write(fixture)
     observed, digest = grant_record(child)
-    guest.require(observed == written.document(), 'removal:saved-time-fixture-readback')
+    guest.require(observed == written.document(), 'removal:grant-fixture-readback')
     return observed, digest
 
 
-def verify_pending_saved_time(child, digest):
-    guest.require(grant_record(child)[1] == digest, 'rollback:saved-time-or-intent-changed')
+def verify_pending_pause(child, digest):
+    guest.require(grant_record(child)[1] == digest, 'rollback:pending-pause-changed')
 
 
-def verify_saved_balance(accounts, *, seconds, revision=None):
+def grant_status(accounts):
     # A read can overlap the broker's normal policy reconciliation after boot.
-    # Retry only the documented transient Busy reply before checking the balance.
+    # Retry only the documented transient Busy reply.
     deadline = time.monotonic() + 30
     while True:
         reply = call(accounts['parent'], 'GetGrantStatus', '(uu)', (accounts['child'], 0))
@@ -135,29 +143,38 @@ def verify_saved_balance(accounts, *, seconds, revision=None):
         guest.require(time.monotonic() < deadline, 'removal:grant-status-still-busy')
         time.sleep(0.25)
     status = accepted(reply, category='removal:grant-status-unavailable')
-    guest.require(len(status) == 12 and status[5] == seconds and
-                  (revision is None or status[0] == revision),
-                  'removal:unexpected-saved-balance-or-revision')
+    guest.require(len(status) == 12, 'removal:grant-status-shape')
     return status
 
 
-def verify_recovered_saved_time(accounts, before):
+def verify_running_grant(accounts, expected):
+    fixed = expected['fixed']
+    native = [fixed['issued_at'], fixed['duration']]
+    revision, at, daily, running, credit, saved, usable, total, mode, end, _, _ = grant_status(accounts)
+    guest.require(revision == expected['revision'] and mode == 'fixed' and end == sum(native) and
+                  running == end - at > 0 and saved == 0 and
+                  credit == min(fixed['credit_seconds'], max(0, running - daily)) and
+                  total == usable == max(daily, running) and
+                  account_property(accounts['child'], LIMITS, 'ActiveExtension') == native,
+                  'removal:running-fixed-grant-changed')
+
+
+def verify_recovered_grant(accounts, before):
     child = accounts['child']
     expected = dict(before, intent=None, revision=before['revision'] + 1)
-    verify_saved_balance(accounts, seconds=SAVED_SECONDS, revision=expected['revision'])
+    verify_running_grant(accounts, expected)
     after, digest = grant_record(child)
-    guest.require(after == expected and
-                  account_property(child, LIMITS, 'ActiveExtension') ==
-                  [before['fixed']['issued_at'], before['fixed']['duration']],
-                  'rollback:saved-time-recovery-changed-entitlements')
+    guest.require(after == expected, 'rollback:pause-recovery-changed-fixed-grant')
     return digest
 
 
 def verify_reinstalled_grants(accounts):
     child = accounts['child']
+    revision, _, _, running, credit, saved, _, _, mode, end, _, _ = grant_status(accounts)
+    guest.require((revision, running, credit, saved, mode, end) == (0, 0, 0, 0, 'none', 0),
+                  'removal:reinstall-replayed-grant-status')
     guest.require(not os.path.lexists(GRANTS / f'{child}.json') and
-                  not os.path.lexists(RETIRED_GRANTS), 'removal:reinstall-replayed-saved-time')
-    verify_saved_balance(accounts, seconds=0, revision=0)
+                  not os.path.lexists(RETIRED_GRANTS), 'removal:reinstall-replayed-grant-store')
 
 
 def verify_other_account(state, *, purged=False, category='removal:other-account-changed'):
@@ -332,7 +349,7 @@ def verify_removed(state, *, purged=False, record=None):
     guest.require(session_limits(uid) == (0, 0, [0, 0]) and
                   account_property(uid, 'com.endlessm.ParentalControls.AppFilter',
                                    'AppFilter') == [False, []], 'removal:restrictions-remain')
-    if state.get('saved_time_fixture'):
+    if state.get('grant_fixture'):
         guest.require(not os.path.lexists(GRANTS) and not os.path.lexists(RETIRED_GRANTS),
                       'removal:grant-store-remains')
     if purged:
@@ -459,8 +476,8 @@ def removed_launch_failure_diagnostics(uid, *, variant='command'):
         guest.commands.last_returncode = previous_returncode
 
 
-def configure_restrictions(accounts, *, variant='command'):
-    """Make policy, one-time access and shared choices observably nondefault."""
+def configure_restrictions(accounts, *, variant='command', grant_seconds=600):
+    """Make policy and shared choices nondefault, optionally with native time."""
     parent, child = accounts['parent'], accounts['child']
     # These dependent setup calls share one guarded administrator connection;
     # the readback and all later removal observations remain fresh.
@@ -474,8 +491,9 @@ def configure_restrictions(accounts, *, variant='command'):
                                       allow_soft_blocked_apps=True, kiosk_muted=False,
                                       child_muted=False)
         accepted(caller.call('SetPreferences', '(us)', (child, json.dumps(preferences))))
-    from system_session_expiry import grant
-    grant(child, 600)
+    if grant_seconds is not None:
+        from system_session_expiry import grant
+        grant(child, grant_seconds)
     guest.require(EXTENSION in extension_lists(child)[0], 'removal:extension-not-configured')
     observe_launch(child, False, variant=variant)
     observe_launch(accounts['other'], True, variant=variant)
@@ -889,7 +907,7 @@ def aborted_cleanup_rollback_retry(record):
         raise
     verify_gates(record)
     probe('login', 'other', 0, 'rollback.other-before', record)
-    configure_restrictions(accounts, variant=variant)
+    configure_restrictions(accounts, variant=variant, grant_seconds=REMOVAL_GRANT_SECONDS)
     kiosk = pwd.getpwnam(PRODUCT)
     wait_kiosk_inactive(kiosk)
     guest.retain_identity_for_redaction(kiosk.pw_uid)
@@ -921,8 +939,8 @@ def aborted_cleanup_rollback_retry(record):
                        extension_lists(accounts[role])) for role in ('parent', 'other')}
     from system_removal_faults import interruption_fault
     check_remove_preflight()
-    pending, pending_digest = seed_saved_time(child)
-    state['saved_time_fixture'] = pending
+    pending, pending_digest = seed_removal_grant(child, mode='pending-pause')
+    state['grant_fixture'] = pending
     with interruption_fault('pam-restoration', record) as fault:
         output, status = observe_aborted_transaction(child, expected, saved, record)
         fault.verify_triggered()
@@ -940,7 +958,7 @@ def aborted_cleanup_rollback_retry(record):
         guest.require(account_digest(child) == policy and extension_lists(child) == extensions and
                       all((Path(name).read_bytes() if os.path.lexists(name) else None) == value
                           for name, value in generated.items()), 'rollback:enforcement-not-restored')
-        verify_pending_saved_time(child, pending_digest)
+        verify_pending_pause(child, pending_digest)
         verify_other_account(state)
         guest.require(extension_lists(accounts['other']) == other_extensions,
                       'rollback:other-extension-changed')
@@ -1030,7 +1048,7 @@ def rollback_rearmed_rebooted(record):
                   'rollback:rearm-reboot-not-observed')
     guest.installed()
     child, parent = state['accounts']['child'], state['accounts']['parent']
-    verify_recovered_saved_time(state['accounts'], state['saved_time_fixture'])
+    verify_recovered_grant(state['accounts'], state['grant_fixture'])
     guest.require(current_expiry() == rearm['expires'] and
                   account_digest(child) == rearm['policy'] and
                   extension_lists(child) == rearm['extensions'],
@@ -1202,7 +1220,7 @@ def verify_durable_interval(state, recovery, saved, record, *, conflict=None):
            'owned-account-and-expiry-record-retained; vendor-account-expiry-denied; exact-vendor-PAM-retained; ordinary-users-allowed; legacy-MAC-absent')
 
 
-def focused_recovery_start(record, variant, state_key, *, native_variant='command'):
+def focused_recovery_start(record, variant, state_key, *, native_variant='command', grant_seconds=600):
     """Shared fresh controls and independent removal oracle for focused histories."""
     guest.guard()
     guest.enable_diagnostics()
@@ -1230,7 +1248,7 @@ def focused_recovery_start(record, variant, state_key, *, native_variant='comman
     for service in ('gdm-password', 'systemd-user'):
         for role in ('ordinary', 'other'):
             durable_probe(service, role, 'account', 0, service + '.' + role + '.before', record)
-    configure_restrictions(accounts, variant=native_variant)
+    configure_restrictions(accounts, variant=native_variant, grant_seconds=grant_seconds)
     kiosk = pwd.getpwnam(PRODUCT)
     wait_kiosk_inactive(kiosk)
     guest.retain_identity_for_redaction(kiosk.pw_uid)
@@ -1466,7 +1484,7 @@ def observe_rpm_reinstall(state, recovery, generated, pending_digest, record):
                     sample['restored'] = restored
                     sample['state_read_seconds'] = round(time.monotonic() - sample_started, 6)
                     guest.require(restored, 'rpm-posterase:enforcement-not-restored-before-release')
-                    verify_pending_saved_time(state['accounts']['child'], pending_digest)
+                    verify_pending_pause(state['accounts']['child'], pending_digest)
                     launch_started = time.monotonic()
                     observe_launch(state['accounts']['child'], False,
                                    variant=state.get('native_variant', 'command'))
@@ -1507,7 +1525,7 @@ def rpm_posterase_recovery(record):
     from system_kiosk_admission import probe, verify_gates
     from system_removal_identity import identity_filesystem_conflict
     state, recovery, saved, before, generated = focused_recovery_start(
-        record, 'rpm-posterase', 'rpm_posterase')
+        record, 'rpm-posterase', 'rpm_posterase', grant_seconds=REMOVAL_GRANT_SECONDS)
     child = state['accounts']['child']
     recovery['ordinary_native'] = {
         role: account_digest(value['uid'], include_preferences=False)
@@ -1520,8 +1538,8 @@ def rpm_posterase_recovery(record):
     provenance = private_recovery_record(Path(
         '/var/lib/oh-no-parent-control/fedora-execution-policy.json'))
     check_remove_preflight()
-    pending, pending_digest = seed_saved_time(child)
-    state['saved_time_fixture'] = pending
+    pending, pending_digest = seed_removal_grant(child, mode='pending-pause')
+    state['grant_fixture'] = pending
     with identity_filesystem_conflict('home-mount', state['accounts']['other'], record) as conflict:
         output = guest.commands.run(['/usr/bin/oh-no-parent-control-purge', '--yes'],
                                     check=False, timeout=1800, merge_stderr=True)
@@ -1535,7 +1553,7 @@ def rpm_posterase_recovery(record):
             '/var/lib/oh-no-parent-control/uninstall-enforcement.json'))
         guest.require(json.loads(snapshot.contents) == {'version': 1, 'accounts': [snapshot_account]},
                       'rpm-posterase:rollback-snapshot-not-retained')
-        verify_pending_saved_time(child, pending_digest)
+        verify_pending_pause(child, pending_digest)
         mask = Path('/run/systemd/system/oh-no-parent-control-broker.service')
         guest.require(fault_file_identity(Path(
             '/var/lib/oh-no-parent-control/uninstall-broker-mask'))[-1] == b'' and
@@ -1590,7 +1608,7 @@ def rpm_posterase_reinstalled_rebooted(record):
     guest.require(recovery['variant'] == 'rpm-posterase' and boot() != recovery['boot'] and
                   guest.reboot_cleared(), 'rpm-posterase:retry-identity-or-boot')
     guest.installed()
-    verify_recovered_saved_time(state['accounts'], state['saved_time_fixture'])
+    verify_recovered_grant(state['accounts'], state['grant_fixture'])
     verify_surviving_identity(state, recovery, record)
     guest.require(current_expiry() == recovery['expires'] and
                   account_digest(state['accounts']['child']) == recovery['policy'] and
@@ -1987,20 +2005,20 @@ def remove(record):
     try:
         for role in ('child', 'other'):
             observe_launch(accounts[role], True, variant=variant)
-        configure_restrictions(accounts, variant=variant)
+        configure_restrictions(accounts, variant=variant, grant_seconds=REMOVAL_GRANT_SECONDS)
     except guest.GuestError:
         if guest.package_path().suffix == '.rpm':
             restriction_failure_diagnostics()
         raise
     verify_active_kiosk_refusal(record, accounts)
     fedora = guest.package_path().suffix == '.rpm'
-    saved_digest = verify_inflight_admission_refusal(record, accounts, variant=variant)
+    grant_digest = verify_inflight_admission_refusal(record, accounts, variant=variant)
     hook = foreign_integration_refusals(record, accounts, other, fedora=fedora)
     if fedora:
-        seed_saved_time(child, pending=False)
-        verify_saved_balance(accounts, seconds=SAVED_SECONDS)
+        fixed, _ = seed_removal_grant(child, mode='fixed')
+        verify_running_grant(accounts, fixed)
     else:
-        guest.require(grant_record(child)[1] == saved_digest, 'removal:retry-changed-saved-time')
+        guest.require(grant_record(child)[1] == grant_digest, 'removal:retry-changed-fixed-grant')
     config = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())
     kiosk = pwd.getpwuid(config['kiosk_uid'])
     guest.require(kiosk.pw_name == PRODUCT and kiosk.pw_dir == '/home/' + PRODUCT,
@@ -2008,7 +2026,7 @@ def remove(record):
     guest.retain_identity_for_redaction(kiosk.pw_uid)
     state = {'accounts': accounts, 'other': other, 'other_policy': other_policy,
              'native_variant': variant,
-             'saved_time_fixture': True,
+             'grant_fixture': True,
              'preferences': preference_digest(child),
              'defaults': defaults,
              'other_extensions': other_extensions,
@@ -2107,11 +2125,10 @@ def verify_loaded_confinement():
     guest.guard()
     suffix = guest.package_path().suffix
     guest.require(suffix in ('.deb', '.rpm'), 'removal:package-format')
-    integration = runpy.run_path('/usr/lib/oh-no-parent-control/lifecycle/distro_pam.py')
-    try:
-        integration['runtime_ready']('fedora' if suffix == '.rpm' else 'ubuntu')
-    except ValueError:
-        raise guest.GuestError('removal:kiosk-pam-not-ready') from None
+    distribution = 'fedora' if suffix == '.rpm' else 'ubuntu'
+    guest.commands.run(['/usr/libexec/oh-no-parent-control-distro-pam',
+                        '--distribution', distribution, 'verify'], check=False, merge_stderr=False)
+    guest.require(guest.commands.last_returncode == 0, 'removal:kiosk-pam-not-ready')
 
 
 def check_remove_preflight():
@@ -2160,7 +2177,7 @@ def verify_inflight_admission_refusal(record, accounts, *, variant='command'):
     lease_info = lease.lstat()
     fedora = guest.package_path().suffix == '.rpm'
     if not fedora:
-        pending, pending_digest = seed_saved_time(accounts['child'])
+        pending, pending_digest = seed_removal_grant(accounts['child'], mode='pending-pause')
     with held_account(record) as pid:
         process = Path('/proc') / str(pid)
         pidfd = os.pidfd_open(pid)
@@ -2209,7 +2226,7 @@ def verify_inflight_admission_refusal(record, accounts, *, variant='command'):
                               for role, digest in policies.items()),
                           'removal:inflight-refusal-changed-policy')
             if not fedora:
-                verify_pending_saved_time(accounts['child'], pending_digest)
+                verify_pending_pause(accounts['child'], pending_digest)
             # Exercise both an allowed ordinary launch and the existing child
             # denial while the same root handle is still alive.
             observe_launch(accounts['other'], True, variant=variant)
@@ -2263,7 +2280,7 @@ def verify_inflight_admission_refusal(record, accounts, *, variant='command'):
     record('onpc.removal.inflight-admission-restored',
            'native-configuration-complete; exact-PAM-ownership-and-enforcement-restored; owned-mask-released')
     if not fedora:
-        return verify_recovered_saved_time(accounts, pending)
+        return verify_recovered_grant(accounts, pending)
 
 
 def verify_active_kiosk_refusal(record, accounts):
@@ -2441,9 +2458,13 @@ def reinstalled_rebooted(record):
     record('onpc.removal.reinstall', 'payload-verified; readiness-passed; preferences-retained; grant-cleared')
     # Exercise the package-delivered action while its payload is installed;
     # the action owns native package removal and its subsequent guarded purge.
-    configure_restrictions(state['accounts'], variant=state.get('native_variant', 'command'))
-    seed_saved_time(state['accounts']['child'], pending=False)
-    verify_saved_balance(state['accounts'], seconds=SAVED_SECONDS)
+    configure_restrictions(state['accounts'], variant=state.get('native_variant', 'command'),
+                           grant_seconds=None)
+    paused, _ = seed_removal_grant(state['accounts']['child'], mode='paused')
+    revision, _, _, running, credit, saved, _, _, mode, end, _, _ = grant_status(state['accounts'])
+    guest.require((revision, running, credit, saved, mode, end) ==
+                  (paused['revision'], 0, 0, FIXED_CREDIT_SECONDS, 'none', 0),
+                  'purge:paused-grant-fixture-unavailable')
     state['purged_boot'] = boot()
     save_state(state)
     purge_path_diagnostics(record, 'before-purge')

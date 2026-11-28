@@ -1876,6 +1876,11 @@ CHILD_DESKTOP_OPERATIONS |= CHILD_LOCK_OPERATIONS
 NAMED_CHILD_OPERATIONS |= frozenset(('child-lock-curtain', 'child-lock-reveal-ready',
                                     'child-lock-time-denied', 'child-lock-time-denial-ready'))
 OPERATIONS |= LOCK_SURFACE_OPERATIONS
+NATIVE_IGNORE = 'child-lock-native-ignore'
+NATIVE_IGNORE_READY = 'child-lock-native-ignore-ready'
+NATIVE_IGNORE_OPERATIONS = frozenset({NATIVE_IGNORE, NATIVE_IGNORE_READY})
+OPERATIONS |= NATIVE_IGNORE_OPERATIONS
+CHILD_DESKTOP_OPERATIONS |= NATIVE_IGNORE_OPERATIONS
 
 
 class UiError(RuntimeError):
@@ -9671,8 +9676,8 @@ class AccessibleUI:
         require(len(fields) <= 1, 'ui:lock-field-ambiguous')
         if entry == 'restriction':
             # Shell 50's native parental-control shield replaces the password
-            # input at zero time. Observe it; Ignore requests an extension and
-            # must never be activated as a dismissal or authentication route.
+            # input at zero time. Only the explicit extension request operation
+            # activates Ignore.
             require(not fields, 'ui:lock-restriction-password')
             texts = [facts[node]['name'] for node in controls
                      if facts[node]['role'] == 'label' and facts[node]['showing']]
@@ -9716,6 +9721,70 @@ class AccessibleUI:
         # read-only operation within one deadline, never just its initial tree.
         return self.wait(lambda: self._lock_surface(operation, child=child), 'lock-surface',
                          prompt_in_predicate=True)
+
+    def native_ignore(self, *, submit):
+        """Inspect or submit Ignore on the bound GNOME Shell time-limit shield."""
+        session, pid = self.native_ignore_binding
+        self.lock_role, self.lock_child = 'child', CHILD
+        uid = os.getuid()
+
+        def target():
+            restriction = self.shell_lock_snapshot(uid, 'restriction')
+            if restriction is None:
+                if submit:
+                    return None
+                curtain = self.shell_lock_snapshot(uid, 'curtain')
+                if curtain is None:
+                    return None
+                require(curtain[0].get_process_id() == pid and self.require_lock_session(uid) == session,
+                        'ui:native-ignore-owner-changed')
+                return 'curtain'
+            owner, window, _, (nodes, edges, _, facts) = restriction
+            require(owner.get_process_id() == pid and self.require_lock_session(uid) == session,
+                    'ui:native-ignore-owner-changed')
+            matches = [node for node in self.snapshot_scope(nodes, edges, window)
+                       if facts[node]['role'] in ('button', 'push button')
+                       and facts[node]['showing'] and facts[node]['name'] == 'Ignore']
+            require(len(matches) == 1 and self.has_state(matches[0], self.api.StateType.SENSITIVE),
+                    'ui:native-ignore-control-unavailable')
+            return matches[0]
+
+        try:
+            observed = self.wait(target, 'native-ignore-restriction', prompt_in_predicate=True)
+        except UiError as error:
+            if submit and str(error) == 'ui:timeout:native-ignore-restriction':
+                # Classify a missed reveal without reading or entering credentials.
+                try:
+                    still_curtain = self.shell_lock_snapshot(uid, 'curtain') is not None
+                    print(json.dumps({'event': 'ui-native-ignore-reveal', 'curtain': still_curtain}),
+                          file=sys.stderr, flush=True)
+                except UiError:
+                    pass
+            raise
+        if not submit:
+            if observed == 'curtain':
+                return {'entry': 'curtain'}
+            return {'entry': 'restriction', 'focused': self.has_state(observed, self.api.StateType.FOCUSED)}
+        require(observed.get_process_id() == pid and self.require_lock_session(uid) == session,
+                'ui:native-ignore-session-changed')
+        action = observed.get_action_iface()
+        if action is not None and self.api.Action.get_n_actions(action):
+            self._invoke_target(observed)
+            return {'submitted': True}
+
+        # Shell St.Button can expose public focus without an activation action.
+        # A fresh focused-target proof is required before the controller's Enter.
+        if not self.has_state(observed, self.api.StateType.FOCUSED):
+            component = observed.get_component_iface()
+            require(component is not None and component.grab_focus(), 'ui:native-ignore-focus-unavailable')
+
+        def focused():
+            current = target()
+            require(current is None or current == observed, 'ui:native-ignore-control-changed')
+            return current is not None and self.has_state(current, self.api.StateType.FOCUSED)
+
+        self.wait(focused, 'native-ignore-focus', prompt_in_predicate=True)
+        return {'submitted': False, 'focused': True}
 
     def _lock_surface(self, operation, *, child=CHILD):
         self.lock_role = 'child' if operation in CHILD_LOCK_OPERATIONS else 'parent'
@@ -16341,6 +16410,8 @@ class AccessibleUI:
                        else 'request'] = value
         elif operation in LOCK_SURFACE_OPERATIONS:
             result['lock'] = self.lock_surface(operation, child=child)
+        elif operation in NATIVE_IGNORE_OPERATIONS:
+            result['lock'] = self.native_ignore(submit=operation == NATIVE_IGNORE)
         elif operation in RESTART_OPERATIONS:
             surface, action = RESTART_OPERATIONS[operation]
             value = self.restart_operation(surface, action)
@@ -18034,6 +18105,12 @@ def main():
                 'ui:boot-identity')
         boot = hashlib.sha256(raw).hexdigest()
         require(not expected or expected == boot, 'ui:boot-changed')
+    native_ignore_binding = None
+    if sys.argv[1] in NATIVE_IGNORE_OPERATIONS:
+        require(len(sys.argv) == 5 and sys.argv[3] == boot, 'ui:native-ignore-boot-binding')
+        match = re.fullmatch(r'([a-zA-Z0-9]{1,32}):([1-9][0-9]{0,9})', sys.argv[4])
+        require(match is not None, 'ui:native-ignore-session-binding')
+        native_ignore_binding = match[1], int(match[2])
     if sys.argv[1] in GREETER_RETURN_READS and 'GREETER_RETURN_PROGRAM' in globals():
         wait_for_greeter_return(GREETER_RETURN_PROGRAM)
         return
@@ -18119,6 +18196,7 @@ def main():
         # reacquisition and the deadline; nested UI waits cannot renew it.
         ui.timeout = 0
     ui.branch_owner = branch_owner
+    ui.native_ignore_binding = native_ignore_binding
     ui.management_parent = MANAGEMENT_PARENTS[management_parent or 'parent']
     ui.overlay_request = overlay_request
     ui.kiosk_request = kiosk_request
@@ -18158,7 +18236,8 @@ def main():
     ui.expected_mate_challenge = (sys.argv[4] if len(sys.argv) == 5 and not trace_argument
         and not diagnostic_binding and not reminder_binding and not overlay_reminder_binding
         and not binding_reminder_binding and not natural_expiry_binding
-        and not countdown_session_binding and sys.argv[1] not in NATURAL_REMINDER_OPERATIONS else None)
+        and not countdown_session_binding and native_ignore_binding is None
+        and sys.argv[1] not in NATURAL_REMINDER_OPERATIONS else None)
     require(ui.expected_mate_challenge is None or (
         sys.argv[1] in MATE_APPROVAL_OPERATIONS | SHELL_APPROVAL_OPERATIONS | {'overlay-pending-close', 'kiosk-pending-close'} and
         re.fullmatch(r'[0-9a-f]{64}', ui.expected_mate_challenge)), 'ui:mate-binding')

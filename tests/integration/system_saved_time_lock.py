@@ -1,5 +1,6 @@
 """Observe installed kiosk pause and SSH admission against real logind and Malcontent."""
 
+from configparser import ConfigParser
 from contextlib import contextmanager
 from datetime import datetime
 import json
@@ -13,15 +14,18 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 
 from gi.repository import Gio, GLib
 
 import system_guest as guest
-from system_assertions import accepted, account_property, call, session_limits
-from system_caller import FixturePassword, PersistentCaller, SessionCaller, TextAgent
+from system_assertions import accepted, account_property, call, session_limits, validation_stage
+from system_caller import FixturePassword, PersistentCaller, SessionCaller, TextAgent, pinned_process_subject
 from system_extension_monitor import Shell
-from system_graphical_expiry import child_session, wait_for
-from system_session_expiry import LIMITS, identities, installed_manager
+from system_graphical_expiry import TIMER_UNIT, child_session, wait_for
+from system_product_failures import allow_product_fault
+from system_removal import grant_record
+from system_session_expiry import LIMITS, grant, identities, installed_manager
 from system_usage_checkpoint import (TIMER, Trace, bus_identity, covered, is_call,
                                      is_reply, merge, shell_senders, values)
 
@@ -31,10 +35,15 @@ SESSION = LOGIN + '.Session'
 PROPERTIES = 'org.freedesktop.DBus.Properties'
 ACCOUNTS = 'org.freedesktop.Accounts'
 ALLOWANCE_MINUTES = 120
+APPROVED_SECONDS = 1800
 AWAY_SECONDS = 8
 LOCK_TIMEOUT_SECONDS = 5
 TRANSFER_MARGIN_SECONDS = 5
 VT = '6'
+BUSY = guest.BUS + '.Error.Busy'
+RECOVERY_PENDING = guest.BUS + '.Error.RecoveryPending'
+TIMER_CHILD = TIMER + '.Child'
+TIMER_PATH = '/org/freedesktop/MalcontentTimer1'
 
 
 def prepare():
@@ -85,7 +94,7 @@ def approve(kiosk, accounts):
     password.install(parent)
     with TextAgent(kiosk) as agent:
         kiosk.send({'kind': 'call', 'method': 'RequestAccess', 'signature': '(uuub)',
-                    'args': (child, parent, 600, False)})
+                    'args': (child, parent, APPROVED_SECONDS, False)})
         agent.prompt(parent, pwd.getpwnam('onpc-parent-casey').pw_uid)
         agent.authenticate(password)
         result = accepted(kiosk.receive(), category='pause-capture:initial-approval-failed')
@@ -133,10 +142,13 @@ def pause_trace(kiosk, child, revision, session_path, owners, other_readers):
     return result, locks, locked_reads, queries, writes, session_checks
 
 
-def check_pause(kiosk, child, session, path, owners, other_readers, record, *, away=None):
+def check_pause(kiosk, child, session, path, owners, other_readers, record, *,
+                away=None, switch_checkpoint=None):
     before = grant_status(kiosk, child)
     source = account_property(child, LIMITS, 'ActiveExtension')
-    guest.require(before[8] == 'fixed' and before[9] == sum(source),
+    fixed = grant_record(child)[0]['fixed']
+    ceiling = fixed['credit_seconds']
+    guest.require(type(ceiling) is int and ceiling > 0 and before[8] == 'fixed' and before[9] == sum(source),
                   'pause-capture:running-fixed-fixture')
     result, locks, locked_reads, queries, writes, session_checks = pause_trace(
         kiosk, child, before[0], path, owners, other_readers)
@@ -157,6 +169,11 @@ def check_pause(kiosk, child, session, path, owners, other_readers, record, *, a
                            if query['monotonic'] > lock_read['monotonic'] and any(
                                min_end <= end <= int(reply['wall']) and end not in old_ends
                                for _, end in usage)), None)
+        if qualifying is None:
+            print(json.dumps({'event': 'pause-capture-raw-lock', 'reply': result.get('error'),
+                              'successful-usage-replies-after-lock': sum(
+                                  query['monotonic'] > lock_read['monotonic'] for query, _, _ in queries),
+                              'native-writes': len(writes)}, sort_keys=True), flush=True)
         guest.require(qualifying is not None, 'pause-capture:missing-fresh-completed-usage-after-lock')
         usage_reply, completed = qualifying
         latency = usage_reply['monotonic'] - lock['monotonic']
@@ -169,9 +186,10 @@ def check_pause(kiosk, child, session, path, owners, other_readers, record, *, a
         guest.require(not locks and locked_reads and len(queries) == 1,
                       'pause-capture:already-locked-session-required-another-lock-or-usage-poll')
         _, usage_reply, completed = queries[0]
-        guest.require(completed and max(end for _, end in completed) <
-                      int(usage_reply['wall']) - LOCK_TIMEOUT_SECONDS,
-                      'pause-capture:already-locked-record-was-still-fresh')
+        first, last = switch_checkpoint
+        guest.require(any(start <= first and last <= end for start, end in merge(completed))
+                      and last < int(usage_reply['wall']) - LOCK_TIMEOUT_SECONDS,
+                      'pause-capture:ordinary-switch-checkpoint-was-missing-or-too-fresh')
 
     accepted(result, category=f'pause-capture:{label}-pause-did-not-succeed')
     guest.require(len(writes) == 1 and usage_reply['monotonic'] < writes[0]['monotonic'],
@@ -187,9 +205,10 @@ def check_pause(kiosk, child, session, path, owners, other_readers, record, *, a
                   'pause-capture:grant-boundary-not-set-after-usage-observation')
     after = grant_status(kiosk, child)
     elapsed_daily = daily_remaining(completed, captured_second)
-    expected = sum(source) - boundary - elapsed_daily
+    expected = min(ceiling, sum(source) - boundary - elapsed_daily)
     guest.require(expected > 0 and after[0] > before[0] and after[2] == elapsed_daily
-                  and after[5] == before[5] + expected,
+                  and after[3:6] == [0, 0, before[5] + expected]
+                  and after[8:10] == ['none', 0],
                   'pause-capture:saved-balance-does-not-match-completed-usage')
     if away:
         # At the same stop boundary, treating the switched-away seconds as
@@ -200,7 +219,198 @@ def check_pause(kiosk, child, session, path, owners, other_readers, record, *, a
     guest.require(session_properties(session, 'Active', 'LockedHint') ==
                   {'Active': 'no', 'LockedHint': 'yes'}, 'pause-capture:child-desktop-not-locked')
     record(f'onpc.pause-capture.{label}', 'passed')
-    return after[0], usage_reply['wall']
+    return after
+
+
+def switch_to_greeter(child, session, reader, record):
+    prior = {end for _, end in child_usage(reader)}
+    guest.require(session_properties(session, 'User', 'Active', 'LockedHint') ==
+                  {'User': str(child), 'Active': 'yes', 'LockedHint': 'no'},
+                  'pause-capture:ordinary-switch-source-not-ready')
+    locking_at = int(time.time())
+    command = ['/usr/bin/python3', '-I', str(guest.PAYLOAD / 'session-control')]
+    result = json.loads(guest.run([*command, 'child-switch-user'], timeout=185))
+    guest.require(result.get('outcome') == 'passed' and result.get('destination') == 'greeter'
+                  and result.get('source_retained') is True,
+                  'pause-capture:ordinary-switch-did-not-show-greeter')
+    wait_for(lambda: session_properties(session, 'User', 'Active', 'LockedHint') ==
+             {'User': str(child), 'Active': 'no', 'LockedHint': 'yes'},
+             'pause-capture:ordinary-switch-did-not-lock-and-retain-child', timeout=15)
+
+    def completed():
+        return next(((start, end) for start, end in child_usage(reader)
+                     if locking_at - 1 <= end <= int(time.time()) and end not in prior), None)
+
+    checkpoint = wait_for(completed, 'pause-capture:ordinary-switch-did-not-complete-usage', timeout=30)
+    record('onpc.pause-capture.ordinary-switch', 'retained-lock-and-completed-usage')
+    return checkpoint
+
+
+def check_capture_failure(kiosk, child, record):
+    before = grant_status(kiosk, child)
+    source = account_property(child, LIMITS, 'ActiveExtension')
+    stored = grant_record(child)[1]
+    guest.require(before[8:10] == ['fixed', sum(source)] and before[5] == 0
+                  and sum(source) - time.time() >= 300, 'pause-capture:failure-source-not-live')
+
+    activation = ConfigParser()
+    activation.read(f'/usr/share/dbus-1/system-services/{TIMER}.service')
+    guest.require(activation.get('D-BUS Service', 'SystemdService', fallback=None) == TIMER_UNIT,
+                  'pause-capture:unexpected-timer-activation-unit')
+    mask = guest.runtime_service_mask(TIMER_UNIT, category='pause-capture:timer-fault')
+    try:
+        guest.run(['systemctl', 'stop', TIMER_UNIT])
+        properties = guest.parse_properties(guest.run(['systemctl', 'show', TIMER_UNIT,
+            '-p', 'ActiveState', '-p', 'MainPID']), ('ActiveState', 'MainPID'),
+            category='pause-capture:timer-state')
+        guest.require(properties['ActiveState'] in ('inactive', 'failed') and
+                      properties['MainPID'] == '0', 'pause-capture:timer-not-stopped')
+        with allow_product_fault('broker', 'backend'):
+            reply = kiosk.call('PauseGrant', '(ut)', (child, before[0]))
+        guest.require(reply == {'error': guest.BUS + '.Error.BackendFailure'},
+                      'pause-capture:unavailable-usage-did-not-refuse-pause')
+        guest.require(account_property(child, LIMITS, 'ActiveExtension') == source
+                      and grant_record(child)[1] == stored,
+                      'pause-capture:failed-capture-changed-source-or-saved-record')
+    finally:
+        guest.remove_runtime_service_mask(TIMER_UNIT, mask, category='pause-capture:timer-fault')
+        guest.run(['systemctl', 'start', TIMER_UNIT], timeout=30)
+
+    after = grant_status(kiosk, child)
+    guest.require(after[0] == before[0] and after[3] > 0 and after[5] == 0
+                  and after[8:10] == before[8:10], 'pause-capture:failed-capture-lost-fixed-source')
+    record('onpc.pause-capture.failed-capture', 'native-tuple-and-fixed-record-unchanged; no-saved-time')
+
+
+def check_native_conflict(kiosk, child, paused, start_native, record, label):
+    stored = grant_record(child)[1]
+    guest.require(paused[3:5] == [0, 0] and paused[5] > 0
+                  and paused[8:10] == ['none', 0], 'pause-capture:native-conflict-start-not-paused')
+    native = start_native()
+    guest.require(sum(native) > time.time() and native[1] > 0
+                  and account_property(child, LIMITS, 'ActiveExtension') == native,
+                  'pause-capture:native-conflict-not-live')
+
+    # This status read independently observes the new tuple and queues recovery.
+    # A settled response to this read would publish the conflicting state.
+    requested = 60
+    reply = kiosk.call('GetGrantStatus', '(uu)', (child, requested))
+    guest.require(reply == {'error': RECOVERY_PENDING},
+                  'pause-capture:broker-published-settled-status-during-conflict')
+
+    def settled():
+        reply = kiosk.call('GetGrantStatus', '(uu)', (child, requested))
+        if reply.get('error') in (BUSY, RECOVERY_PENDING):
+            return None
+        return accepted(reply, category='pause-capture:native-conflict-recovery-status')
+
+    after = wait_for(settled, 'pause-capture:native-conflict-did-not-settle', timeout=40)
+    guest.require(time.time() < sum(native)
+                  and account_property(child, LIMITS, 'ActiveExtension') == [0, 0]
+                  and grant_record(child)[1] == stored and after[0] == paused[0]
+                  and after[3:6] == [0, 0, paused[5]] and after[8:10] == ['none', 0]
+                  and after[7] == after[2] + paused[5]
+                  and after[10:] == [after[7] + requested] * 2,
+                  'pause-capture:native-conflict-changed-saved-grant-or-added-fixed-credit')
+    record(f'onpc.pause-capture.{label}', 'recovery-pending; native-tuple-cleared; exact-saved-grant')
+
+
+@contextmanager
+def native_ignore_agent(shell, child, session, pid, senders):
+    """Register the existing test agent for this exact Shell process only."""
+    descriptor = os.pidfd_open(pid)
+    try:
+        def subject():
+            owner = bus_identity(shell.bus, 'GetNameOwner', 'org.gnome.Shell')
+            guest.require(bus_identity(shell.bus, 'GetConnectionUnixProcessID', owner) == pid
+                          and Path(f'/proc/{pid}').stat().st_uid == child
+                          and session_properties(session, 'User', 'Active', 'LockedHint') ==
+                              {'User': str(child), 'Active': 'yes', 'LockedHint': 'yes'},
+                          'pause-capture:native-ignore-agent-subject-changed')
+            return pinned_process_subject(pid, descriptor)
+
+        target = SimpleNamespace(name=senders[0], uid=child, agent_subject=subject)
+        with TextAgent(target) as agent:
+            subject()
+            yield agent
+    finally:
+        os.close(descriptor)
+
+
+def request_native_ignore(shell, child, session, parent):
+    guest.require(session_properties(session, 'User', 'Active', 'LockedHint') ==
+                  {'User': str(child), 'Active': 'yes', 'LockedHint': 'yes'},
+                  'pause-capture:native-ignore-child-session-not-foreground-locked')
+    shell_owner = bus_identity(shell.bus, 'GetNameOwner', 'org.gnome.Shell')
+    pid = bus_identity(shell.bus, 'GetConnectionUnixProcessID', shell_owner)
+    boot = guest.sha(Path('/proc/sys/kernel/random/boot_id'))
+    adapter = guest.PAYLOAD / 'accessible_ui.py'
+    guest.require(adapter.is_file(), 'pause-capture:native-ignore-adapter-not-staged')
+
+    def ui(operation):
+        try:
+            result = json.loads(guest.run(['/usr/bin/python3', '-I', str(adapter),
+                operation, '', boot, f'{session}:{pid}'], timeout=65))
+        except guest.CommandError as error:
+            raise guest.GuestError(f'pause-capture:{operation}-unavailable') from error
+        guest.require(result.get('operation') == operation and result.get('outcome') == 'passed'
+                      and isinstance(result.get('lock'), dict), 'pause-capture:native-ignore-ui-result')
+        return result['lock']
+
+    entry = ui('child-lock-native-ignore-ready').get('entry')
+    guest.require(entry in ('curtain', 'restriction'), 'pause-capture:native-ignore-entry')
+    senders = shell_senders(shell, child)
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    password = FixturePassword()
+    password.install(parent)
+    # Use the ordinary Polkit authorization for the genuine Shell request.
+    # The process agent confines fixture credentials to its private terminal.
+    with native_ignore_agent(shell, child, session, pid, senders) as agent, Trace() as trace:
+        if entry == 'curtain':
+            # The controller owns physical keys; the guest action independently
+            # reacquires the resulting restriction before it submits Ignore.
+            # Keep input requests out of pytest's replayed failure transcript.
+            print(f'\nONPC-SAVED-TIME-IGNORE reveal {boot} {session}:{pid}',
+                  file=sys.__stdout__, flush=True)
+        started = int(time.time())
+        submitted = ui('child-lock-native-ignore')
+        if submitted == {'submitted': False, 'focused': True}:
+            print(f'\nONPC-SAVED-TIME-IGNORE activate {boot} {session}:{pid}',
+                  file=sys.__stdout__, flush=True)
+        else:
+            guest.require(submitted == {'submitted': True}, 'pause-capture:native-ignore-input-unconfirmed')
+        request = trace.until(lambda row: row['kind'] == 1 and row['sender'] in senders
+                             and row['path'] == TIMER_PATH
+                             and row['interface'] == TIMER_CHILD and row['member'] == 'RequestExtension', timeout=45)
+        guest.require(request is not None and values(request, '(ssta{sv})') == ('login-session', '', 0, {}),
+                      'pause-capture:native-ignore-request-not-observed')
+        # The well-known timer may activate for this call after normal idle
+        # exit. Admit only a reply from its current, independently read owner.
+        reply = trace.until(lambda row: row['kind'] in (2, 3) and
+                            row['destination'] == request['sender'] and row['reply_serial'] == request['serial'])
+        owner = bus_identity(system, 'GetNameOwner', TIMER)
+        guest.require(reply is not None and reply['kind'] == 2 and reply['sender'] == owner
+                      and request['destination'] in (TIMER, owner),
+                      'pause-capture:native-ignore-request-refused-by-provider')
+        cookie, = values(reply, '(o)')
+        print('onpc-system: stage=saved-time-lock native-ignore=request-observed', flush=True)
+        agent.prompt_for_action('org.freedesktop.Malcontent.SessionLimits.Extend', parent)
+        agent.authenticate(password)
+
+        def related(row):
+            return (row['kind'] == 4 and row['sender'] == owner and row['path'] == TIMER_PATH
+                    and row['interface'] == TIMER_CHILD and row['member'] == 'ExtensionResponse'
+                    and values(row, '(boa{sv})')[1] == cookie)
+
+        response = trace.until(related, timeout=180)
+        guest.require(response is not None and values(response, '(boa{sv})')[0] is True,
+                      'pause-capture:native-ignore-approval-unavailable')
+        guest.require(bus_identity(system, 'GetNameOwner', TIMER) == owner,
+                      'pause-capture:native-ignore-timer-owner-changed')
+        native = account_property(child, LIMITS, 'ActiveExtension')
+        guest.require(started <= native[0] <= int(response['wall']) and sum(native) > time.time(),
+                      'pause-capture:native-ignore-no-live-deadline')
+        return native
 
 
 def listed_child_sessions(uid):
@@ -400,63 +610,117 @@ def verify_ssh_admission(record, scratch):
     guest.require(guest.run(['getenforce']) == 'Enforcing', 'ssh-admission:selinux-not-enforcing')
 
 
-def verify(record, scratch):
+@contextmanager
+def observe_pause(child, reader, kiosk):
+    session, _ = wait_for(lambda: child_session(child), 'pause-capture:child-autologin')
+    manager = installed_manager()
+    account, _ = manager._account(child)
+    wait_for(lambda: manager._shell_owner(account), 'pause-capture:child-shell-not-ready')
+    address = wait_for(lambda: manager._live_session_address(account), 'pause-capture:child-bus')
+    shell = Shell(account, address)
+    try:
+        other_readers = {*shell_senders(shell, child), reader.name}
+        system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        path, = system.call_sync(LOGIN, '/org/freedesktop/login1', LOGIN + '.Manager',
+            'GetSession', GLib.Variant('(s)', (session,)), GLib.VariantType.new('(o)'),
+            Gio.DBusCallFlags.NONE, 5000, None).unpack()
+
+        def pause(record, **observations):
+            child_usage(reader)
+            owners = tuple(bus_identity(system, 'GetNameOwner', name)
+                           for name in (guest.BUS, LOGIN, TIMER))
+            return check_pause(kiosk, child, session, path, owners, other_readers, record, **observations)
+
+        yield session, shell, pause
+    finally:
+        shell.close()
+
+
+@contextmanager
+def raw_switch(session, reader):
+    props = session_properties(session, 'Seat', 'Active', 'LockedHint', 'VTNr')
+    original_vt = props['VTNr']
+    guest.require(props['Seat'] == 'seat0' and props['Active'] == 'yes' and
+                  props['LockedHint'] == 'no' and original_vt.isdecimal()
+                  and original_vt != VT and guest.run(['fgconsole']) == original_vt,
+                  'pause-capture:child-not-on-foreground-vt')
+    terminals = [row.split()[1] for row in guest.run(['who']).splitlines() if row.strip()]
+    guest.require('tty' + VT not in terminals, 'pause-capture:destination-vt-in-use')
+    guest.run(['chvt', VT], timeout=10)
+    try:
+        wait_for(lambda: session_properties(session, 'Active', 'LockedHint') ==
+                 {'Active': 'no', 'LockedHint': 'no'}, 'pause-capture:raw-vt-did-not-retain-unlocked-child')
+        away_start = math.ceil(time.time())
+        time.sleep(AWAY_SECONDS)
+        away_end = int(time.time())
+        prior = child_usage(reader)
+        guest.require(away_end > away_start and all(
+            end <= away_start or start >= away_end for start, end in prior),
+            'pause-capture:raw-vt-produced-completed-usage')
+        guest.require(session_properties(session, 'Active', 'LockedHint') ==
+                      {'Active': 'no', 'LockedHint': 'no'}, 'pause-capture:child-locked-before-pause')
+        yield away_start, away_end, prior
+    finally:
+        guest.require(guest.run(['fgconsole']) == VT, 'pause-capture:owned-vt-replaced')
+        guest.run(['chvt', original_vt], timeout=10)
+        guest.require(guest.run(['fgconsole']) == original_vt, 'pause-capture:vt-not-restored')
+
+
+def verify(record, scratch, *, raw):
     guest.guard()
     accounts = identities()
     child = accounts['child']
     kiosk_uid = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
-    session, _ = wait_for(lambda: child_session(child), 'pause-capture:child-autologin')
-    manager = installed_manager()
-    account, _ = manager._account(child)
-    address = wait_for(lambda: manager._live_session_address(account), 'pause-capture:child-bus')
-    shell = Shell(account, address)
-    try:
-        other_readers = shell_senders(shell, child)
-        system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-        with SessionCaller(kiosk_uid) as kiosk, PersistentCaller(child) as reader:
-            approve(kiosk, accounts)
-            child_usage(reader)
-            owners = tuple(bus_identity(system, 'GetNameOwner', name) for name in (guest.BUS, LOGIN, TIMER))
-            path, = system.call_sync(LOGIN, '/org/freedesktop/login1', LOGIN + '.Manager',
-                'GetSession', GLib.Variant('(s)', (session,)), GLib.VariantType.new('(o)'),
-                Gio.DBusCallFlags.NONE, 5000, None).unpack()
-            other_readers = {*other_readers, reader.name}
-            props = session_properties(session, 'Seat', 'Active', 'LockedHint', 'VTNr')
-            original_vt = props['VTNr']
-            guest.require(props['Seat'] == 'seat0' and props['Active'] == 'yes' and
-                          props['LockedHint'] == 'no' and original_vt.isdecimal()
-                          and original_vt != VT and guest.run(['fgconsole']) == original_vt,
-                          'pause-capture:child-not-on-foreground-vt')
-            terminals = [row.split()[1] for row in guest.run(['who']).splitlines() if row.strip()]
-            guest.require('tty' + VT not in terminals, 'pause-capture:destination-vt-in-use')
-            guest.run(['chvt', VT], timeout=10)
-            try:
-                wait_for(lambda: session_properties(session, 'Active', 'LockedHint') ==
-                         {'Active': 'no', 'LockedHint': 'no'}, 'pause-capture:raw-vt-did-not-retain-unlocked-child')
-                away_start = math.ceil(time.time())
-                time.sleep(AWAY_SECONDS)
-                away_end = int(time.time())
-                prior = child_usage(reader)
-                guest.require(away_end > away_start and all(
-                    end <= away_start or start >= away_end for start, end in prior),
-                    'pause-capture:raw-vt-produced-completed-usage')
-                guest.require(session_properties(session, 'Active', 'LockedHint') ==
-                              {'Active': 'no', 'LockedHint': 'no'}, 'pause-capture:child-locked-before-pause')
-                revision, first_capture = check_pause(kiosk, child, session, path, owners,
-                    other_readers, record, away=(away_start, away_end, prior))
-                wait_for(lambda: time.time() >= first_capture + LOCK_TIMEOUT_SECONDS + 2,
-                         'pause-capture:prior-record-did-not-age', timeout=15)
-                accepted(kiosk.call('UseSavedTime', '(ut)', (child, revision)),
-                         category='pause-capture:cannot-start-second-fixed-grant')
+    with SessionCaller(kiosk_uid) as kiosk, PersistentCaller(child) as reader:
+        with observe_pause(child, reader, kiosk) as (session, shell, pause):
+            if raw:
+                with validation_stage('saved-time-lock', 'raw-switch-and-native-conflict', record=record):
+                    approve(kiosk, accounts)
+                    with raw_switch(session, reader) as away:
+                        paused = pause(record, away=away)
+
+                        def setup_native_conflict():
+                            deadline = grant(child, 1800)
+                            native = account_property(child, LIMITS, 'ActiveExtension')
+                            guest.require(sum(native) == deadline, 'pause-capture:native-fixture-replaced')
+                            return native
+
+                        check_native_conflict(kiosk, child, paused, setup_native_conflict, record,
+                                              'native-fixture-conflict')
+                        accepted(kiosk.call('UseSavedTime', '(ut)', (child, paused[0])),
+                                 category='pause-capture:cannot-restart-saved-grant')
+                return
+
+            with validation_stage('saved-time-lock', 'ordinary-switch-and-capture-failure', record=record):
+                checkpoint = switch_to_greeter(child, session, reader, record)
+                check_capture_failure(kiosk, child, record)
+                wait_for(lambda: time.time() >= checkpoint[1] + LOCK_TIMEOUT_SECONDS + 2,
+                         'pause-capture:ordinary-switch-record-did-not-age', timeout=15)
                 with child_ssh_identity(child, scratch) as ssh, child_ssh(child, ssh) as active:
-                    check_pause(kiosk, child, session, path, owners, other_readers, record)
+                    paused = pause(record, switch_checkpoint=checkpoint)
                     guest.require(ssh_sessions(child) == active, 'pause-capture:pause-ended-child-ssh-session')
-            finally:
-                guest.require(guest.run(['fgconsole']) == VT, 'pause-capture:owned-vt-replaced')
-                guest.run(['chvt', original_vt], timeout=10)
-                guest.require(guest.run(['fgconsole']) == original_vt, 'pause-capture:vt-not-restored')
-    finally:
-        shell.close()
+
+            with validation_stage('saved-time-lock', 'native-ignore', record=record):
+                # Match the configured-zero denial history: change the limit
+                # before the retained child returns to the foreground.
+                accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, 0)),
+                         category='pause-capture:native-ignore-cannot-exhaust-daily-time')
+                current = grant_status(kiosk, child)
+                guest.require(current[2] == 0, 'pause-capture:native-ignore-daily-time-remains')
+                guest.require(current[5] == paused[5], 'pause-capture:native-ignore-saved-time-changed')
+                # Pausing ends the native timer at the cutover. AccountsService
+                # can still report the expired tuple until the next native grant.
+                guest.require(sum(account_property(child, LIMITS, 'ActiveExtension')) <= time.time(),
+                              'pause-capture:native-ignore-live-timer-before-action')
+                entry = json.loads(guest.run(['/usr/bin/python3', '-I',
+                    str(guest.PAYLOAD / 'session-control'), 'child-enter-locked'], timeout=185))
+                guest.require(entry.get('outcome') == 'passed' and entry.get('destination') == 'locked'
+                              and entry.get('source_retained') is True,
+                              'pause-capture:native-ignore-child-not-foregrounded')
+                child_usage(reader)
+                check_native_conflict(kiosk, child, current,
+                                      lambda: request_native_ignore(shell, child, session, accounts['parent']),
+                                      record, 'native-ignore-conflict')
 
 
 if __name__ == '__main__':

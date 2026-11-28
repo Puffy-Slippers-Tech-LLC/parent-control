@@ -2646,21 +2646,23 @@
   "320": {
     "summary": "Keep saved time and running grants through a package update",
     "steps": [
-      "With a package that can save time, save time for one child, restart the service and leave a second child's pause unfinished just before the update.",
-      "Or, with the newest earlier release, approve extra time for a child before saved time existed.",
-      "Update parental control, then restart the computer.",
-      "Check both children's time again; after the earlier release, save newly approved time for later."
+      "With the older saved-time release, save time for one child and leave a second child's pause unfinished with a desktop still active.",
+      "With the release before saved time, approve extra time for a child.",
+      "Update parental control and restart the computer. Check saved time and let the active desktop reach a normal lock or expiry.",
+      "After updating from the release before saved time, approve more time to use immediately."
     ],
-    "expected": "Saved time and its app choice stay exact, the unfinished pause resolves once without adding time, and an older grant keeps running as a grant that cannot be paused. Newly saved time is stored separately. Engineering check only."
+    "expected": "Saved time and its app choice survive. The update leaves the active desktop unlocked, and the unfinished transfer resolves once to one grant. The timer from the release before saved time keeps its original deadline until immediate approval replaces it. Engineering check only."
   },
   "321": {
     "summary": "Check that pausing captures all usage on every target",
     "steps": [
       "Leave a child desktop unlocked and switch away without using the desktop's switch-user action.",
       "Pause approved time from the request-station account and observe the desktop lock, completed usage and saved balance.",
-      "Use the saved time and pause again with the desktop already locked and a child SSH session still connected."
+      "Start the saved time while the desktop is locked. Restart, use the ordinary switch-user action, then try pausing with the usage service unavailable.",
+      "Restore the usage service and pause with a child SSH session still connected.",
+      "Show the native time-limit shield while the grant is paused and choose Ignore."
     ],
-    "expected": "The pause waits for the lock and completed usage before transferring the balance. The time spent switched away counts as used. An already locked desktop needs no new lock or usage record, and the SSH session does not block the pause."
+    "expected": "The pause waits for the lock and completed usage. The switched-away time counts as used. A failed capture keeps the running grant intact and saves no minutes. The ordinary switch lets a pause use the completed record while SSH stays connected. The broker withholds a settled result until it clears the native deadline, keeping the saved grant exact."
   },
   "322": {
     "summary": "Let children with time sign in through SSH on Fedora",

@@ -103,6 +103,41 @@ test('dock tooltip counts down each second while the minute label stays stable',
     }
 });
 
+test('the dock displays the approved-time total while a grant is paused', async () => {
+    const reads = [];
+    const indicator = createIndicator({formatRemainingTime, Main: {sessionMode: {}},
+        getOwnSavedTotal: () => new Promise((resolve, reject) => reads.push({resolve, reject})),
+    });
+    const animationTimes = [];
+    Object.assign(indicator, {
+        _brokerOwner: ':1.42', _savedTotalRefreshId: 1,
+        _label: {}, _tooltip: {visible: false}, _requestButton: {},
+        _clearCountdownWarning() {}, _syncOrientation: () => false,
+        _updateRequestIcon: seconds => animationTimes.push(seconds),
+        _text: (key, values) => `${key}:${values.time}`,
+        _sync() { this._updateLabel(6 * 60); },
+    });
+    const first = indicator.refreshSavedTotal();
+    await indicator.refreshSavedTotal();
+    assert.equal(reads.length, 1, 'a refresh coalesces while the status call is active');
+    reads.shift().resolve(42 * 60 + 9);
+    await first;
+    assert.equal(indicator._label.text, '00:42');
+    assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:42:09');
+    assert.equal(indicator._displayedSeconds(6 * 60), 42 * 60 + 9);
+    reads.shift().reject(new Error('RecoveryPending'));
+    await new Promise(setImmediate);
+    assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:06:00');
+
+    const previousSession = indicator.refreshSavedTotal();
+    indicator._clearSavedTotal();
+    reads.shift().resolve(999);
+    await previousSession;
+    indicator._updateLabel(5 * 60 + 59);
+    assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:05:59');
+    assert.deepEqual(animationTimes, [360, 360, 359]);
+});
+
 test('tooltip follows hover, stays on the monitor, and hides during interaction', () => {
     const indicator = createIndicator({
         Main: {layoutManager: {
@@ -548,11 +583,17 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     vm.runInContext(source, context, {filename: 'gnomeApplicationUiAdapter.js'});
     const indicator = {
         container: {visible: true},
+        _statusLoaded: true,
+        _displayedSeconds: () => 160,
+        _remainingSeconds: () => 40,
         _settings: {is_writable: () => true},
         _requestButton: {visible: true, reactive: true, checked: false,
             get_parent: () => indicator.container, get_accessible: () => ({get_description: () => ''})},
     };
     const adapter = new context.GnomeApplicationUiAdapter(indicator);
+    const controls = adapter.elements('child-screen-time-indicator');
+    assert.equal(controls.find(control => control.id === 'child-remaining-time').getValue(), 160);
+    assert.equal(controls.find(control => control.id === 'child-screen-time-indicator').getReminderState().seconds, 40);
     const assertAvailability = available => {
         const [surface] = adapter.listSurfaces();
         assert.equal(surface.visible, available);

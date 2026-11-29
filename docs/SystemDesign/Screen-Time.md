@@ -463,7 +463,11 @@ through the [pause overrun diagnostic](Logging-and-Feedback.md#schema-and-field-
 At the shortened grant's deadline, GNOME Shell shows its
 ordinary exhausted-time shield if daily time is depleted. Once redemption
 provides usable time, the retained session returns to the normal password
-unlock path. The child's countdown and PAM use only current usable time.
+unlock path. The child's lock and reminders use current usable time, as does
+PAM. While time is saved, the dock displays the `GetGrantStatus` total shared
+with Approved time and Parent. It refreshes after timing changes, session
+preparation, and every 30 seconds while the child desktop is open.
+When the saved balance cannot be verified, the dock shows usable time.
 
 ## Countdown and expiry enforcement
 
@@ -493,8 +497,9 @@ temporary read failure. At expiry, deduplicated diagnostics record whether the
 estimate and daily limit are loaded, whether Shell is already in lock/greeter
 mode, and whether a lock request is pending. These contain no account/session
 identifiers; a separate fixed message records each actual Lock request.
-The tooltip retains the full time explanation on compact panels, displaying
-`HH:MM:SS` and counting down every second. The
+The tooltip displays `HH:MM:SS` on compact panels. It counts down every second
+while showing usable time and displays the broker's sampled total while a grant
+is paused. The
 [right-click preference](Frontends.md#child-panel-preference) controls only
 countdown effects, not the estimate, request action or enforcement.
 
@@ -521,6 +526,9 @@ signal, session-mode transitions, overlay completion and broker-owner changes
 refresh the calculation. The running overlay can also request a refresh with an
 empty session-bus signal. The extension checks that the bus sender is the live
 overlay process it started and uses its usual broker calculation for usable time.
+An independently opened overlay can refresh the displayed broker total through
+the same signal. A display refresh reads `GetGrantStatus` without invalidating
+the usable-time deadline.
 GNOME's existing deadline notifications cover
 session-limit/grant changes, inactivity/resume and clock adjustments; no new
 event framework or expiry scheduler is added. Pending reads coalesce, and a

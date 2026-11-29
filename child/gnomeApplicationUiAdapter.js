@@ -134,7 +134,7 @@ export class GnomeApplicationUiAdapter {
             }),
             element('child-remaining-time', 'label', {
                 getText: () => indicator._label.text,
-                getValue: () => this._remainingSeconds(),
+                getValue: () => this._remainingSeconds(indicator._displayedSeconds()),
             }),
             element('child-request-tooltip', 'label', {
                 getText: () => indicator._tooltip.text,
@@ -156,10 +156,9 @@ export class GnomeApplicationUiAdapter {
         ];
     }
 
-    _remainingSeconds() {
+    _remainingSeconds(remaining = this._indicator._remainingSeconds()) {
         if (!this._indicator._preview && !this._indicator._statusLoaded)
             throw new Error('Remaining time is unavailable');
-        const remaining = this._indicator._remainingSeconds();
         if (!Number.isSafeInteger(remaining))
             throw new Error('Remaining time is unavailable');
         // A past deadline represents zero remaining time, including hidden reads.

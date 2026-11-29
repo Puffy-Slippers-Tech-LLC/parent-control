@@ -4291,6 +4291,35 @@ def redemption(saved_time_session, tmp_path):
     return state
 
 
+def test_approved_time_uses_the_same_balance_for_child_kiosk_and_parent(redemption):
+    state = redemption
+    seed_record(state.store, saved=SavedBalance(900, True))
+    state.usage.query_native_deadline.return_value = 125_000_000  # 25 seconds of live daily time
+
+    def status(caller, requested=0):
+        return state.broker.get_grant_status(
+            caller, 1001, requested, schedule_recovery=lambda _: pytest.fail("unsettled"),
+        )
+
+    kiosk = status(991)
+    assert status(1003) == status(1001) == kiosk
+    assert (kiosk.daily_remaining_seconds, kiosk.saved_seconds, kiosk.total_seconds) == (120, 900, 1020)
+    assert kiosk.running_mode == "none"
+    state.usage.query_native_deadline.assert_not_called()
+
+    child = status(1001, 300)
+    assert child.estimate_seconds == 25 + 900 + 300
+    assert replace(child, estimate_seconds=0) == kiosk
+    legacy = state.broker.get_time_status(1001, 1001, 300)
+    assert legacy.daily_allowance_remaining_seconds == 25
+    assert legacy.calculated_active_extension_seconds == child.estimate_seconds
+
+    state.usage.query_native_deadline.side_effect = NativeDeadlineSuspended
+    assert status(1001, 300) == kiosk
+    with pytest.raises(Busy):
+        state.broker.get_time_status(1001, 1001, 300)
+
+
 def test_overlay_starts_saved_time_after_daily_time_and_applies_current_hard_blocks(redemption):
     state = redemption
     state.usage.query_native_deadline.return_value = 125_000_000  # D capped at 25 s

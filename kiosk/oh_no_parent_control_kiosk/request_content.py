@@ -80,7 +80,7 @@ class GrantView:
     saved_seconds: int = 0
     running_end: int = 0
     requested_seconds: int = 0
-    estimate_seconds: int = 0
+    can_save: bool = False
     revision: int = 0
     evaluated_at: int = 0
 
@@ -471,6 +471,7 @@ class RequestContent(MetalBoard):
         self._grant_state = "unavailable"
         self._grant_view = None
         self._grant_pending_message = m.UPDATING_APPROVED_TIME
+        self._approved_state = "loading"
         self._approved_remaining_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
@@ -897,7 +898,7 @@ class RequestContent(MetalBoard):
                        css_classes=["oh-no-parent-control-approved-content"])
         page.append(body)
         self._approved_status = self._approved_label("kiosk-approved-status")
-        bind_ui(self._approved_status, get_value=self._approved_display_state)
+        bind_ui(self._approved_status, get_value=lambda: self._approved_state)
         self._approved_status.set_margin_top(4)
         body.append(self._approved_status)
         self._approved_feedback = self._approved_label("kiosk-approved-feedback")
@@ -922,21 +923,17 @@ class RequestContent(MetalBoard):
         self._running_status = self._approved_label("kiosk-approved-running-status")
         self._running_status.set_halign(Gtk.Align.CENTER)
         self._running_status.add_css_class("oh-no-parent-control-approved-state")
-        overlay = self._lock_child_selector
-        pause_hint = m.SAVE_REMAINING_TIME_FOR_LATER if overlay else m.KIOSK_PAUSE_TIMER_HINT
-        self._pause_hint = self._approved_label("kiosk-approved-pause-hint", pause_hint)
+        self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
         self._pause_hint.add_css_class("oh-no-parent-control-approved-hint")
         self._running_row.append(self._running_status)
         self._running_row.append(self._pause_hint)
         body.append(self._running_row)
         self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        title = m.SAVED_FOR_LATER if overlay else m.TIMER_PAUSED
-        saved_title = self._approved_label("kiosk-approved-saved-title", title)
+        saved_title = self._approved_label("kiosk-approved-saved-title", m.TIMER_PAUSED)
         saved_title.set_halign(Gtk.Align.CENTER)
         saved_title.add_css_class("oh-no-parent-control-approved-state")
         self._saved_row.append(saved_title)
-        hint = m.ADD_IT_TO_YOUR_TIME_NOW if overlay else m.KIOSK_START_TIMER_HINT
-        saved_hint = self._approved_label("kiosk-approved-saved-hint", hint)
+        saved_hint = self._approved_label("kiosk-approved-saved-hint", m.ADD_IT_TO_YOUR_TIME_NOW)
         saved_hint.add_css_class("oh-no-parent-control-approved-hint")
         self._saved_row.append(saved_hint)
         body.append(self._saved_row)
@@ -975,32 +972,27 @@ class RequestContent(MetalBoard):
             if status.saved_seconds > 0:
                 self.select_tab("approved")
 
-    def _approved_display_state(self):
+    def _approved_display_state(self, view):
         if self._screen_time_limit_enabled is False:
             return "disabled"
         if not self._controls_enabled:
             return "pending"
         if self._screen_time_limit_enabled is None:
             return "unavailable" if self._accounts_loaded and not self._account_uids else "loading"
-        if self._grant_state == "ready":
-            view = self._displayed_grant()
-            if view.running_mode == "none" and not view.saved_seconds:
-                return "empty"
+        if view is not None and view.running_mode == "none" and not view.saved_seconds:
+            return "empty"
         return self._grant_state
 
     def _displayed_grant(self):
         if (self._controls_enabled and self._screen_time_limit_enabled is True
                 and self._grant_state == "ready"):
             view = self._grant_view
-            if not view.evaluated_at:
+            if view.running_mode == "none" or not view.evaluated_at:
                 return view
             now = max(view.evaluated_at, int(time.time()))
-            elapsed = now - view.evaluated_at
-            daily = max(0, view.daily_seconds - elapsed) if self._lock_child_selector else view.daily_seconds
             running = max(0, view.running_end - now)
-            pausable = min(view.pausable_seconds, max(0, running - daily))
-            spent = (elapsed_running_grant_seconds(view.evaluated_at, now, view.grant_remaining_seconds)
-                     if view.running_mode != "none" else 0)
+            pausable = min(view.pausable_seconds, max(0, running - view.daily_seconds))
+            spent = elapsed_running_grant_seconds(view.evaluated_at, now, view.grant_remaining_seconds)
             return replace(view, total_seconds=view.total_seconds - spent, pausable_seconds=pausable,
                            running_mode=view.running_mode if running else "none")
         return None
@@ -1020,8 +1012,8 @@ class RequestContent(MetalBoard):
         self._update_status()
 
     def _render_approved(self):
-        state = self._approved_display_state()
         view = self._displayed_grant()
+        state = self._approved_state = self._approved_display_state(view)
         total = view.total_seconds if view is not None else None
         self._approved_remaining_seconds = total
         if state == "pending":
@@ -1331,8 +1323,7 @@ class RequestContent(MetalBoard):
                                  identities=self._account_uids)
         self._accounts_loaded = True
         if parsed:
-            remembered = (self._selection_store.preferred("child_uid")
-                          if self._selection_store and not self._lock_child_selector else 0)
+            remembered = self._selection_store.preferred("child_uid") if self._selection_store else 0
             self._accounts.set_selected(
                 self._account_uids.index(remembered) if remembered in self._account_uids else 0,
             )
@@ -1425,10 +1416,9 @@ class RequestContent(MetalBoard):
 
     def _account_changed(self, *_args):
         index = self._accounts.get_selected()
-        if (self._accounts_loaded and index < len(self._account_uids)
-                and self._selection_store and not self._lock_child_selector):
-            self._selection_store.remember("child_uid", self._account_uids[index])
         if self._accounts_loaded and index < len(self._account_uids):
+            if self._selection_store:
+                self._selection_store.remember("child_uid", self._account_uids[index])
             self._opening_tab_pending = False
             self._screen_time_limit_enabled = None
             self._validation_error = None
@@ -1692,7 +1682,7 @@ class RequestContent(MetalBoard):
         save_allowed = (self._request.get_sensitive() and self._grant_state == "ready"
                         and self._ui_duration_value() != "0" and self._grant_actions.get("save_for_later")
                         and (choice is None or (
-                            choice[1] == view.requested_seconds and view.estimate_seconds > 0)))
+                            choice[1] == view.requested_seconds and view.can_save)))
         self._save_for_later.set_sensitive(bool(save_allowed))
 
     def _update_controls(self):

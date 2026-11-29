@@ -338,7 +338,7 @@ DOM selectors, supply HTML or bypass attachment/submission validation. It uses
 | --- | --- |
 | `child-screen-time-indicator` | Panel surface metadata |
 | `child-request-button` | Open the ordinary child request overlay; translated action text |
-| `child-remaining-time` | Canonical remaining seconds and localized displayed text |
+| `child-remaining-time` | Canonical seconds and localized text for the displayed balance, including saved time |
 | `child-request-tooltip` | Localized tooltip text |
 | `child-countdown-menu` | Open the ordinary context menu |
 | `child-countdown-animation-toggle` | Boolean get/set or toggle; same preference handler updates the actual menu control even without opening its popup |
@@ -370,7 +370,7 @@ surface at the `child-panel` endpoint, independently of panel visibility. Both
 live reminders and previews refuse input during lock and greeter transitions.
 
 The `getReminderState` operation on `child-screen-time-indicator` returns the
-panel's remaining seconds, a guest monotonic timestamp in microseconds, the
+panel's usable countdown seconds, a guest monotonic timestamp in microseconds, the
 notification controller generation, the current delivery and the most recent
 delivery in one read. The current delivery
 is null after closure. The most recent delivery retains its presentation

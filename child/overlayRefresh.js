@@ -4,15 +4,19 @@ import GLib from 'gi://GLib';
 export const OVERLAY_BUS_NAME = 'com.puffyslippers.OhNoParentControl.ChildRequest';
 export const OVERLAY_OBJECT_PATH = '/com/puffyslippers/OhNoParentControl/ChildRequest';
 
-export function watchOverlayRefresh(connection, currentProcess, refresh) {
+export function watchOverlayRefresh(connection, currentProcess, refresh, refreshDisplay) {
     const dbus = 'org.freedesktop.DBus';
     return connection.signal_subscribe(OVERLAY_BUS_NAME,
         'com.puffyslippers.OhNoParentControl.ChildRequest1', 'CountdownChanged',
         OVERLAY_OBJECT_PATH, null, Gio.DBusSignalFlags.NONE,
         (bus, sender, _path, _interface, _signal, parameters) => {
-            const process = currentProcess();
-            if (!process?.get_identifier() || parameters.n_children() !== 0)
+            if (parameters.n_children() !== 0)
                 return;
+            const process = currentProcess();
+            if (!process?.get_identifier()) {
+                refreshDisplay();
+                return;
+            }
 
             // An overlay activated through GApplication may be a separate,
             // already-running primary instance. Verify the actual sender PID.
@@ -23,12 +27,15 @@ export function watchOverlayRefresh(connection, currentProcess, refresh) {
                     try {
                         [pid] = bus.call_finish(result).deepUnpack();
                     } catch (_error) {
-                        return; // The sender can disconnect during lookup.
+                        refreshDisplay();
+                        return;
                     }
                     // Gio clears the identifier at exit, even before wait_async
                     // dispatches the extension's completion callback.
                     if (process === currentProcess() && process.get_identifier() === String(pid))
                         refresh();
+                    else
+                        refreshDisplay();
                 });
         });
 }

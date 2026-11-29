@@ -1005,7 +1005,22 @@ class ServiceContractTests(unittest.TestCase):
             ROOT / "data/dbus-1/com.puffyslippers.OhNoParentControl1.xml"
         ).read_text(encoding="utf-8")
 
-        self.assertEqual(signatures(INTROSPECTION_XML), signatures(canonical))
+        methods = signatures(INTROSPECTION_XML)
+        self.assertEqual(methods, signatures(canonical))
+        self.assertEqual(methods["GetGrantStatus"], (
+            ("target_uid", "u", "in"),
+            ("requested_seconds", "u", "in"),
+            ("revision", "t", "out"),
+            ("evaluated_at_epoch_seconds", "t", "out"),
+            ("daily_remaining_seconds", "u", "out"),
+            ("grant_remaining_seconds", "u", "out"),
+            ("total_seconds", "u", "out"),
+            ("running_beyond_daily_seconds", "u", "out"),
+            ("saved_seconds", "u", "out"),
+            ("running_mode", "s", "out"),
+            ("running_end_epoch_seconds", "t", "out"),
+            ("estimate_seconds", "u", "out"),
+        ))
 
     def test_own_request_derives_target_from_caller(self):
         method = signatures(INTROSPECTION_XML)["RequestOwnAccess"]

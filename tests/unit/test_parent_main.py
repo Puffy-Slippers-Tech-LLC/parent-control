@@ -11,7 +11,7 @@ from common.oh_no_parent_control_ui import messages as m
 
 from parent.oh_no_parent_control_parent.main import (
     ACCOUNT_REFRESH_SECONDS, APPLICATION_ICON_NAME, APP_LIST_STATES, CATALOG_ROW_BATCH_SIZE, CUSTOM_DAILY_LIMIT_INDEX, DAILY_LIMIT_PRESETS, MATCH_RULES, MAX_TIME_STATUS_RETRIES, STATES, ParentAccountSelector, ParentWindow, _can_start, _daily_limit_label, _daily_limit_selection, _minutes_label,
-    _time_status_subtitle,
+    _project_running_time_status, _time_status_subtitle,
     _daily_limit_keyboard_selection,
 )
 
@@ -1199,21 +1199,75 @@ class ParentWindowTests(unittest.TestCase):
 
     def test_time_explanation_shows_both_amounts_and_remaining_time(self):
         status = {
-            "daily_allowance_remaining_seconds": 0,
-            "one_time_grant_remaining_seconds": 10 * 60,
-            "additional_one_time_grant_seconds": 0,
-            "calculated_active_extension_seconds": 10 * 60,
+            "daily_remaining_seconds": 0,
+            "grant_remaining_seconds": 10 * 60,
+            "total_seconds": 10 * 60,
+            "saved_seconds": 0,
+            "running_mode": "none",
         }
         self.assertEqual(_time_status_subtitle(status), (
             "Daily allowance remaining: <b>0m</b>\nOne-time grant remaining: <b>10m</b>\n"
-            "<b>Remaining time: 10m</b> — the larger of the two amounts."
+            "<b>Remaining time: 10m</b> — daily allowance plus one-time grant."
         ))
-        status["daily_allowance_remaining_seconds"] = 31 * 60
-        status["calculated_active_extension_seconds"] = 31 * 60
+        status.update(daily_remaining_seconds=31 * 60, total_seconds=41 * 60,
+                      saved_seconds=10 * 60)
         self.assertEqual(_time_status_subtitle(status), (
-            "Daily allowance remaining: <b>31m</b>\nOne-time grant remaining: <b>10m</b>\n"
-            "<b>Remaining time: 31m</b> — the larger of the two amounts."
+            "Daily allowance remaining: <b>31m</b>\nOne-time grant remaining: <b>10m</b> (Saved for later)\n"
+            "<b>Remaining time: 41m</b> — daily allowance plus one-time grant."
         ))
+
+    def test_running_time_projection_preserves_daily_and_saved_balances_until_refresh(self):
+        for mode in ("fixed", "deadline"):
+            status = {
+                "daily_remaining_seconds": 30,
+                "grant_remaining_seconds": 22,
+                "total_seconds": 52,
+                "saved_seconds": 7,
+                "running_mode": mode,
+                "evaluated_at_epoch_seconds": 1000,
+                "running_end_epoch_seconds": 1045,
+            }
+            for now, grant, displayed_mode in ((999, 22, mode), (1003, 19, mode),
+                                               (1015, 7, mode), (1045, 7, "none")):
+                with self.subTest(mode=mode, now=now):
+                    displayed = _project_running_time_status(status, now)
+                    self.assertEqual(displayed["daily_remaining_seconds"], 30)
+                    self.assertEqual(displayed["saved_seconds"], 7)
+                    self.assertEqual(displayed["grant_remaining_seconds"], grant)
+                    self.assertEqual(displayed["total_seconds"], 30 + grant)
+                    self.assertEqual(displayed["running_mode"], displayed_mode)
+                    self.assertEqual(displayed["running_end_epoch_seconds"], 1045)
+
+        status.update(saved_seconds=0, grant_remaining_seconds=15, total_seconds=45)
+        covered = _project_running_time_status(status, 1015)
+        ended = _project_running_time_status(status, 1045)
+        self.assertIn("Covered by today's daily time", str(_time_status_subtitle(covered)))
+        self.assertNotIn("Covered by", str(_time_status_subtitle(ended)))
+
+    def test_countdown_reaching_zero_requests_the_running_app_check_when_idle(self):
+        status = {
+            "daily_remaining_seconds": 0,
+            "grant_remaining_seconds": 5,
+            "total_seconds": 5,
+            "saved_seconds": 0,
+            "running_mode": "fixed",
+            "evaluated_at_epoch_seconds": 1000,
+            "running_end_epoch_seconds": 1005,
+        }
+        window = SimpleNamespace(
+            _remaining_time_seconds=5, _time_status_tick_id=71,
+            _render_time_status=mock.Mock(), _set_apps_sensitive=mock.Mock(),
+            _load_time_status=mock.Mock(), _loading=False, _save_in_progress=True,
+            _system_shutting_down=False,
+        )
+        with mock.patch("parent.oh_no_parent_control_parent.main.time.time", return_value=1005):
+            self.assertEqual(ParentWindow._tick_time_status(window, status), GLib.SOURCE_CONTINUE)
+            self.assertEqual(window._render_time_status.call_args.args[0]["total_seconds"], 0)
+            window._load_time_status.assert_not_called()
+            window._save_in_progress = False
+            self.assertEqual(ParentWindow._tick_time_status(window, status), GLib.SOURCE_REMOVE)
+        window._load_time_status.assert_called_once_with()
+        self.assertEqual(window._time_status_tick_id, 0)
 
     def test_revoke_confirmation_discloses_that_the_child_is_locked(self):
         source = inspect.getsource(ParentWindow._show_revoke_dialog)
@@ -1262,18 +1316,21 @@ class ParentWindowTests(unittest.TestCase):
             def set_label(self, _label):
                 pass
 
-        window = type("WindowHarness", (), {})()
+        window = type("WindowHarness", (), {
+            "_cancel_time_status_tick": ParentWindow._cancel_time_status_tick,
+            "_render_time_status": ParentWindow._render_time_status,
+        })()
         window._time_status_loading = True
         window._time_status_refresh_pending = False
         window._time_status_retry_id = 0
         window._time_status_retry_count = 0
+        window._time_status_tick_id = 0
         window._cancel_time_status_retry = lambda: None
         window._load_pending_time_status_refresh = lambda: None
         window._selected_uid = lambda: 1001
         window._time_status_value = Label()
         window._time_explanation = Label()
-        window._saved_time_value = Label()
-        window._saved_time = SimpleNamespace(set_subtitle=lambda _value: None)
+        window._time_status = mock.Mock()
         window._time_status_retry = FakeVisibleWidget()
         window._preferences = {"daily_time_limit_minutes": 0}
         window._loading = False
@@ -1287,11 +1344,11 @@ class ParentWindowTests(unittest.TestCase):
         )
 
         status = {
-            "daily_allowance_remaining_seconds": 0,
-            "one_time_grant_remaining_seconds": 0,
-            "additional_one_time_grant_seconds": 0,
-            "calculated_active_extension_seconds": 0,
+            "daily_remaining_seconds": 0,
+            "grant_remaining_seconds": 0,
+            "total_seconds": 0,
             "saved_seconds": 0,
+            "running_mode": "none",
         }
         ParentWindow._time_status_loaded(window, status)
         self.assertEqual(window._remaining_time_seconds, 0)
@@ -1312,8 +1369,11 @@ class ParentWindowTests(unittest.TestCase):
         self.assertTrue(window._revoke.sensitive)
         ParentWindow._time_status_loaded(window, status)
         self.assertFalse(window._revoke.sensitive)
-        status["calculated_active_extension_seconds"] = 60
-        ParentWindow._time_status_loaded(window, status)
+        status.update(daily_remaining_seconds=30, grant_remaining_seconds=60,
+                      total_seconds=90, saved_seconds=60)
+        with mock.patch("parent.oh_no_parent_control_parent.main.LOG.info") as log:
+            ParentWindow._time_status_loaded(window, status)
+        log.assert_called_once_with("parent.013", daily=30, grant=60, additional=0, calculated=90)
         self.assertTrue(window._revoke.sensitive)
 
     def test_transient_time_status_failure_retries_with_an_explicit_busy_state(self):

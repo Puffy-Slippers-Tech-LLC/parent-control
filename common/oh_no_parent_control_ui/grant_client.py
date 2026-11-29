@@ -10,7 +10,7 @@ from gi.repository import Gio, GLib
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
 OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
-GRANT_STATUS_SIGNATURE = "(ttuuuuuustuu)"
+GRANT_STATUS_SIGNATURE = "(ttuuuuustu)"
 STATUS_TIMEOUT_MS = 30_000
 TRANSFER_TIMEOUT_MS = 120_000
 # G_MAXINT disables Gio's timeout while the approver decides.
@@ -21,21 +21,24 @@ class GrantStatus(NamedTuple):
     revision: int
     evaluated_at_epoch_seconds: int
     daily_remaining_seconds: int
-    running_remaining_seconds: int
+    grant_remaining_seconds: int
+    total_seconds: int
     running_beyond_daily_seconds: int
     saved_seconds: int
-    usable_seconds: int
-    total_seconds: int
     running_mode: str
     running_end_epoch_seconds: int
-    immediate_estimate_seconds: int
-    deferred_estimate_seconds: int
+    estimate_seconds: int
 
 
 class DeferredApproval(NamedTuple):
     correlation_id: str
     result_code: str
     pause_error: str
+
+
+def elapsed_running_grant_seconds(evaluated_at: int, now: int, grant_seconds: int) -> int:
+    """Advance a broker countdown sample for display between reads."""
+    return min(max(0, grant_seconds), max(0, now - evaluated_at))
 
 
 def saved_time_method_missing(error):

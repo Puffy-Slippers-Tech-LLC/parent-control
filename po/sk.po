@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Zostávajúci denný čas: <b>%(daily)s</b>\nZostávajúci jednorazovo udelený čas: <b>%(grant)s</b>\n<b>Zostávajúci čas: %(remaining)s</b> — väčšia z týchto dvoch hodnôt."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Zostávajúci denný čas: <b>%(daily)s</b>\nZostávajúci jednorazovo udelený čas: <b>%(grant)s</b>\n<b>Zostávajúci čas: %(remaining)s</b> — súčet denného a jednorazovo udeleného času."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Zostávajúci denný čas: <b>%(daily)s</b>\nZostávajúci jednorazovo udelený čas: <b>%(grant)s</b> (%(state)s)\n<b>Zostávajúci čas: %(remaining)s</b> — súčet denného a jednorazovo udeleného času."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1786,8 +1790,8 @@ msgstr "Požiadať a použiť teraz"
 msgid "More request options"
 msgstr "Ďalšie možnosti žiadosti"
 
-msgid "Save & use later"
-msgstr "Uložiť a použiť neskôr"
+msgid "Request & Use Later"
+msgstr "Požiadať a použiť neskôr"
 
 msgid "Rest of the day can't be saved."
 msgstr "Zvyšok dňa sa nedá odložiť na neskôr."
@@ -1829,8 +1833,8 @@ msgstr "Skontrolujte, pozastavte alebo obnovte svoj čas."
 msgid "Pause and lock the screen?"
 msgstr "Pozastaviť časovač a zamknúť obrazovku?"
 
-msgid "Save for later and lock?"
-msgstr "Odložiť čas na neskôr a zamknúť obrazovku?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Zamknúť obrazovku a pokračovať voľbou „Požiadať a použiť neskôr“?"
 
 #, python-format
 msgid ""

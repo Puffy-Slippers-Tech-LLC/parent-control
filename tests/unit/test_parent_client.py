@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from gi.repository import Gio, GLib
 
@@ -17,7 +18,7 @@ class FakeConnection:
     """An administrator without retained AccountsService authorization."""
 
     def __init__(self, status=(1800, 600, 300, 2100), error=None,
-                 grant_status=(2**40, 1234, 30, 90, 60, 600, 90, 690, "fixed", 1324, 390, 960),
+                 grant_status=(2**40, 1234, 30, 60, 90, 40, 0, "fixed", 1324, 390),
                  grant_error=None):
         self.status = status
         self.error = error
@@ -60,7 +61,7 @@ class FakeConnection:
         if name == BUS_NAME and method == "GetGrantStatus":
             if self.grant_error is not None:
                 raise self.grant_error
-            return GLib.Variant("(ttuuuuuustuu)", self.grant_status)
+            return GLib.Variant("(ttuuuuustu)", self.grant_status)
         if name == BUS_NAME and method == "HasRunningSoftBlockedApps":
             return GLib.Variant("(b)", (True,))
         if name == BUS_NAME and method == "ListRunningSoftBlockedApps":
@@ -168,45 +169,55 @@ class ParentClientTests(unittest.TestCase):
             ("GetTimeStatus", (1002, 0)),
         ])
 
-    def test_grant_status_distinguishes_desktop_and_saved_time(self):
+    def test_grant_status_distinguishes_displayed_contribution_from_pausable_credit(self):
         connection = FakeConnection()
 
         status = BrokerClient(connection).get_grant_status(1001, 300)
 
         self.assertEqual(status.revision, 2**40)
-        self.assertEqual(status.usable_seconds, 90)
-        self.assertEqual(status.saved_seconds, 600)
-        self.assertEqual(status.total_seconds, 690)
-        self.assertEqual(status.deferred_estimate_seconds, 960)
+        self.assertEqual(status.grant_remaining_seconds, 60)
+        self.assertEqual(status.running_beyond_daily_seconds, 40)
+        self.assertEqual(status.total_seconds, 90)
+        self.assertEqual(status.estimate_seconds, 390)
         self.assertEqual(connection.calls[0][3:6],
-                         ("GetGrantStatus", (1001, 300), "(ttuuuuuustuu)"))
+                         ("GetGrantStatus", (1001, 300), "(ttuuuuustu)"))
         self.assertEqual(connection.timeouts, [30_000])
 
-    def test_older_broker_keeps_time_status_with_saved_time_unavailable(self):
-        connection = FakeConnection(grant_error=Gio.DBusError.new_for_dbus_error(
-            "org.freedesktop.DBus.Error.UnknownMethod", "unknown method",
-        ))
+    def test_older_broker_projects_only_the_grant_contribution_without_state(self):
+        connection = FakeConnection(
+            status=(1800, 2100, 0, 2100), grant_error=Gio.DBusError.new_for_dbus_error(
+                "org.freedesktop.DBus.Error.UnknownMethod", "unknown method"),
+        )
         client = BrokerClient(connection)
 
-        status = client.get_screen_time_status(1001)
-        self.assertIsNone(status["saved_seconds"])
-        self.assertEqual(status["calculated_active_extension_seconds"], 2100)
-        self.assertEqual([call[3] for call in connection.calls], ["GetGrantStatus", "GetTimeStatus"])
+        with mock.patch("parent.oh_no_parent_control_parent.client.time.time", return_value=1000):
+            status = client.get_screen_time_status(1001)
+        self.assertEqual(status, {
+            "evaluated_at_epoch_seconds": 1000,
+            "daily_remaining_seconds": 1800, "grant_remaining_seconds": 300, "total_seconds": 2100,
+            "running_mode": "none", "running_end_epoch_seconds": 3100,
+            "saved_seconds": 0, "has_running_soft_blocked_apps": False,
+        })
+        self.assertEqual([call[3:5] for call in connection.calls], [
+            ("GetGrantStatus", (1001, 0)), ("GetTimeStatus", (1001, 0)),
+        ])
 
-    def test_screen_time_status_keeps_saved_out_of_usable_and_checks_apps_at_zero(self):
+    def test_screen_time_status_includes_saved_time_and_checks_apps_at_zero_total(self):
         connection = FakeConnection(
-            grant_status=(1, 1234, 0, 0, 0, 600, 0, 600, "none", 0, 0, 0),
+            grant_status=(1, 1234, 0, 600, 600, 0, 600, "none", 0, 0),
         )
         client = BrokerClient(connection)
 
         status = client.get_screen_time_status(1001)
-        self.assertEqual(status["calculated_active_extension_seconds"], 0)
+        self.assertEqual(status["evaluated_at_epoch_seconds"], 1234)
+        self.assertEqual(status["total_seconds"], 600)
+        self.assertEqual(status["grant_remaining_seconds"], 600)
         self.assertEqual(status["saved_seconds"], 600)
         self.assertEqual([call[3:5] for call in connection.calls], [
             ("GetGrantStatus", (1001, 0)),
         ])
 
-        connection.grant_status = (2, 1240, 0, 0, 0, 0, 0, 0, "none", 0, 0, 0)
+        connection.grant_status = (2, 1240, 0, 0, 0, 0, 0, "none", 0, 0)
         status = client.get_screen_time_status(1001)
         self.assertEqual(status["saved_seconds"], 0)
         self.assertTrue(status["has_running_soft_blocked_apps"])

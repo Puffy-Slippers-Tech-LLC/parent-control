@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Hạn mức hằng ngày còn lại: <b>%(daily)s</b>\nQuyền cấp một lần còn lại: <b>%(grant)s</b>\n<b>Thời gian còn lại: %(remaining)s</b> — giá trị lớn hơn trong hai khoảng thời gian."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Hạn mức hằng ngày còn lại: <b>%(daily)s</b>\nQuyền cấp một lần còn lại: <b>%(grant)s</b>\n<b>Thời gian còn lại: %(remaining)s</b> — hạn mức hằng ngày cộng thời gian được cấp một lần."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Hạn mức hằng ngày còn lại: <b>%(daily)s</b>\nQuyền cấp một lần còn lại: <b>%(grant)s</b> (%(state)s)\n<b>Thời gian còn lại: %(remaining)s</b> — hạn mức hằng ngày cộng thời gian được cấp một lần."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1774,8 +1778,8 @@ msgstr "Xin và dùng ngay"
 msgid "More request options"
 msgstr "Các tùy chọn yêu cầu khác"
 
-msgid "Save & use later"
-msgstr "Lưu và dùng sau"
+msgid "Request & Use Later"
+msgstr "Xin và dùng sau"
 
 msgid "Rest of the day can't be saved."
 msgstr "Không thể để dành phần còn lại của ngày."
@@ -1817,8 +1821,8 @@ msgstr "Xem, tạm dừng hoặc tiếp tục thời gian của bạn."
 msgid "Pause and lock the screen?"
 msgstr "Tạm dừng đếm giờ và khóa màn hình?"
 
-msgid "Save for later and lock?"
-msgstr "Để dành thời gian và khóa màn hình?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Khóa màn hình để tiếp tục với “Xin và dùng sau”?"
 
 #, python-format
 msgid ""

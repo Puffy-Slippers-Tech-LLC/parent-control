@@ -152,10 +152,9 @@ this service neither collects passwords nor injects attachments into application
 | `parent-screen-limit-toggle` | Boolean get/set; normal policy save |
 | `parent-daily-limit-selector`, alias `parent-daily-limit` | Get/set offered duration such as `15m`, `60m`, or `custom`; `setText` also accepts exact offered `m`/`h` tokens; choices enumerate presets |
 | `parent-custom-daily-limit` | Text/value get/set and Enter activation; both setters normalize explicit whole-minute duration tokens to digits (`15m` to `15`); ordinary 0–1439 validation remains |
-| `parent-time-status` | Boolean expansion value |
-| `parent-time-remaining`, `parent-time-explanation` | Public current remaining-time text and explanation |
-| `parent-time-saved`, `parent-time-saved-status` | Saved time amount and availability, separate from usable time |
-| `parent-time-retry` | Retry the time status read when available |
+| `parent-time-status` | Boolean expansion value. The row subtitle describes the read failure, saved-time availability or time left today. |
+| `parent-time-remaining`, `parent-time-explanation` | Today's total and its translated explanation with daily balance, grant contribution and any grant state |
+| `parent-time-retry` | Retry the time status read from the time row when available |
 | `parent-revoke-button` | Open ordinary revocation confirmation |
 | `parent-revoke-dialog`, `parent-revoke-warning`, `parent-revoke-cancel`, `parent-revoke-confirm` | Confirmation surface, explanation and native response actions |
 | `parent-revoke-saved-warning` | Confirmation text explaining that revocation clears saved time |
@@ -206,13 +205,13 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-request-save-for-later` | Sole action in the open menu. Rest of the day disables it. |
 | `kiosk-approved-page`, `kiosk-approved-status` | Approved time page and canonical `ready`, `empty`, `loading`, `unavailable`, `busy`, `recovery`, `pending` or `disabled` state. Displayed messages are translated. |
 | `kiosk-approved-feedback` | Translated error from the last action, visible alongside refreshed balances when available |
-| `kiosk-approved-running`, `kiosk-approved-saved`, `kiosk-approved-daily` | Canonical seconds and translated display text for the remaining running fixed credit, saved time and daily time. At most one grant balance is visible. A ready empty balance has a zero value. An unavailable snapshot has no seconds value. Read the status and action availability as well. |
+| `kiosk-approved-remaining-title`, `kiosk-approved-remaining` | Localized heading and formatted total remaining time from the broker. The amount exposes canonical seconds. An unavailable snapshot has no seconds value. Read the grant status and action availability as well. |
 | `kiosk-approved-running-status`, `kiosk-approved-pause-hint`, `kiosk-approved-saved-title`, `kiosk-approved-saved-hint` | Translated running and saved row captions and hints |
 | `kiosk-approved-footer-hint` | Static translated hint in the shared footer plate, visible only on Approved time |
 | `kiosk-approved-pause`, `kiosk-approved-use-saved`, `kiosk-approved-retry`, `kiosk-approved-request-more` | Approved time footer actions, one visible according to status and grant state. Request more time switches tabs. Pause timer opens the deadline explanation for a deadline grant. |
 | `kiosk-deadline-explanation`, `kiosk-deadline-title`, `kiosk-deadline-body`, `kiosk-deadline-dismiss` | Informational modal on both surfaces, owned by `kiosk-request-window`. Got it, close and Escape return to Approved time without changing the grant or locking the session. |
 | `kiosk-lock-confirmation`, `kiosk-lock-title`, `kiosk-lock-body` | Overlay-only modal owned by `kiosk-request-window`. Close cancels, and activation uses the dialog's default action, Cancel. |
-| `kiosk-lock-cancel`, `kiosk-lock-confirm` | Dismiss the dialog or continue the current Pause and lock / Save for later and lock operation. Bind to `kiosk-lock-confirmation`. |
+| `kiosk-lock-cancel`, `kiosk-lock-confirm` | Dismiss the dialog or continue the **Pause timer** or **Request & Use Later** operation. Bind to `kiosk-lock-confirmation`. |
 | `kiosk-menu-button` | `setValue` commands `preferences`/`about`, `whats-new` with current Child notes, plus `help` in overlay; preview additionally offers `change-screens`; `getChoices` reflects actual availability |
 | `kiosk-menu-item-<key>` | Actual menu item action |
 | `kiosk-result-title`, `kiosk-result-detail`, `kiosk-result-child-<uid>`, `kiosk-result-action` | Result readback and dismissal action |

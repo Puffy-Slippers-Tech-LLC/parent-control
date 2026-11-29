@@ -88,11 +88,15 @@ msgstr "Oh No! Parent Control が正常に動作するように、コンピュ�
 msgid "Search languages"
 msgstr "言語を検索"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許可された時間の残り：<b>%(grant)s</b>\n<b>利用可能な残り時間：%(remaining)s</b>（長い方を適用）"
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許可された時間の残り：<b>%(grant)s</b>\n<b>利用可能な残り時間：%(remaining)s</b>（1日の利用可能時間と一時的に許可された時間の合計）"
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許可された時間の残り：<b>%(grant)s</b>（%(state)s）\n<b>利用可能な残り時間：%(remaining)s</b>（1日の利用可能時間と一時的に許可された時間の合計）"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1772,8 +1776,8 @@ msgstr "リクエストして今すぐ使う"
 msgid "More request options"
 msgstr "その他のリクエストオプション"
 
-msgid "Save & use later"
-msgstr "保存して後で使う"
+msgid "Request & Use Later"
+msgstr "リクエストして後で使う"
 
 msgid "Rest of the day can't be saved."
 msgstr "「今日の残りすべて」は保存できません。"
@@ -1815,8 +1819,8 @@ msgstr "時間の確認・一時停止・再開ができます。"
 msgid "Pause and lock the screen?"
 msgstr "タイマーを一時停止して画面をロックしますか？"
 
-msgid "Save for later and lock?"
-msgstr "時間を保存して画面をロックしますか？"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "「リクエストして後で使う」を進めるために画面をロックしますか？"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

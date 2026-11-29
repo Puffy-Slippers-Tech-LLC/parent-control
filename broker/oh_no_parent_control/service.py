@@ -285,15 +285,13 @@ INTROSPECTION_XML = f"""
       <arg name="revision" type="t" direction="out"/>
       <arg name="evaluated_at_epoch_seconds" type="t" direction="out"/>
       <arg name="daily_remaining_seconds" type="u" direction="out"/>
-      <arg name="running_remaining_seconds" type="u" direction="out"/>
+      <arg name="grant_remaining_seconds" type="u" direction="out"/>
+      <arg name="total_seconds" type="u" direction="out"/>
       <arg name="running_beyond_daily_seconds" type="u" direction="out"/>
       <arg name="saved_seconds" type="u" direction="out"/>
-      <arg name="usable_seconds" type="u" direction="out"/>
-      <arg name="total_seconds" type="u" direction="out"/>
       <arg name="running_mode" type="s" direction="out"/>
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
-      <arg name="immediate_estimate_seconds" type="u" direction="out"/>
-      <arg name="deferred_estimate_seconds" type="u" direction="out"/>
+      <arg name="estimate_seconds" type="u" direction="out"/>
     </method>
   </interface>
 </node>
@@ -1033,19 +1031,17 @@ class Service:
                 status = self.broker.get_grant_status(
                     caller_uid, *args, schedule_recovery=self._schedule_grant_recovery,
                 )
-                value = GLib.Variant("(ttuuuuuustuu)", (
+                value = GLib.Variant("(ttuuuuustu)", (
                     status.revision,
                     status.evaluated_at_epoch_seconds,
                     status.daily_remaining_seconds,
-                    status.running_remaining_seconds,
+                    status.grant_remaining_seconds,
+                    status.total_seconds,
                     status.running_beyond_daily_seconds,
                     status.saved_seconds,
-                    status.usable_seconds,
-                    status.total_seconds,
                     status.running_mode,
                     status.running_end_epoch_seconds,
-                    status.immediate_estimate_seconds,
-                    status.deferred_estimate_seconds,
+                    status.estimate_seconds,
                 ))
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)

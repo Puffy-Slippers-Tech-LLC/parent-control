@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n % 100 != 1 && n % 100 != 21 && n % 100 != 31 && n % 100 != 41 && n % 100 != 51 && n % 100 != 61 && n % 100 != 71 && n % 100 != 81 && n % 100 != 91);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Daglegur tími eftir: <b>%(daily)s</b>\nEinskiptisheimild eftir: <b>%(grant)s</b>\n<b>Tími eftir: %(remaining)s</b> — hærri talan af þessum tveimur."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Daglegur tími eftir: <b>%(daily)s</b>\nEinskiptisheimild eftir: <b>%(grant)s</b>\n<b>Tími eftir: %(remaining)s</b> — daglegur tími að viðbættri einskiptisheimild."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Daglegur tími eftir: <b>%(daily)s</b>\nEinskiptisheimild eftir: <b>%(grant)s</b> (%(state)s)\n<b>Tími eftir: %(remaining)s</b> — daglegur tími að viðbættri einskiptisheimild."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Biðja um og nota strax"
 msgid "More request options"
 msgstr "Fleiri valkostir fyrir beiðni"
 
-msgid "Save & use later"
-msgstr "Vista og nota seinna"
+msgid "Request & Use Later"
+msgstr "Biðja um tíma og nota hann seinna"
 
 msgid "Rest of the day can't be saved."
 msgstr "Ekki er hægt að vista valkostinn „Það sem eftir er af deginum“."
@@ -1823,8 +1827,8 @@ msgstr "Skoðaðu tímann þinn, gerðu hlé eða haltu áfram."
 msgid "Pause and lock the screen?"
 msgstr "Gera hlé á tímamælinum og læsa skjánum?"
 
-msgid "Save for later and lock?"
-msgstr "Vista til seinna og læsa skjánum?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Læsa skjánum til að halda áfram með „Biðja um tíma og nota hann seinna“?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

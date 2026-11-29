@@ -110,6 +110,10 @@ class DailyCreditEdit:
     daily_limit_minutes: int
     credit_seconds: int
     previous_native_limit: int | None = None
+    destination: GrantTuple | None = None
+    publication_started: bool = False
+    clear_verified: bool = False
+    daily_undo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +164,14 @@ class GrantRecord:
                 "daily_limit_minutes": edit.daily_limit_minutes, "credit_seconds": edit.credit_seconds,
                 "previous_native_limit": edit.previous_native_limit,
             }
+            if edit.destination is not None:
+                document["daily_credit_edit"]["destination"] = _tuple_document(edit.destination)
+            if edit.destination is not None or edit.publication_started is not False:
+                document["daily_credit_edit"]["publication_started"] = edit.publication_started
+            if edit.clear_verified is not False:
+                document["daily_credit_edit"]["clear_verified"] = edit.clear_verified
+            if edit.daily_undo is not None:
+                document["daily_credit_edit"]["daily_undo"] = edit.daily_undo
         return document
 
 
@@ -398,16 +410,49 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
                      "activation rollback cutover")
     daily_credit_edit = None
     if "daily_credit_edit" in raw:
-        entry = _object(raw["daily_credit_edit"], {"daily_limit_minutes", "credit_seconds",
-                                                  "previous_native_limit"}, "daily credit edit")
+        entry = raw["daily_credit_edit"]
+        keys = {"daily_limit_minutes", "credit_seconds", "previous_native_limit"}
+        if isinstance(entry, dict) and "destination" in entry:
+            keys.update(("destination", "publication_started"))
+            if "clear_verified" in entry:
+                keys.add("clear_verified")
+        if isinstance(entry, dict) and "daily_undo" in entry:
+            keys.add("daily_undo")
+        entry = _object(entry, keys, "daily credit edit")
         if (fixed is None or fixed.ended_by_pause or fixed.credit_seconds is None or
                 saved is not None or intent is not None or deadline is not None or bridge_repair is not None):
             raise GrantStoreError("grant record has a daily credit edit without its running fixed grant")
+        previous_limit = entry["previous_native_limit"]
+        if previous_limit is not None:
+            previous_limit = _integer(previous_limit, 0, UINT32_MAX, "previous native daily limit")
+        daily_undo = entry.get("daily_undo")
+        if "daily_undo" in entry and (previous_limit is None or daily_undo not in ("started", "complete")):
+            raise GrantStoreError("grant record has invalid daily limit undo progress")
+        destination = None
+        publication_started = False
+        maximum_credit = fixed.credit_seconds
+        if "destination" in entry:
+            destination = _parse_tuple(entry["destination"], "daily edit destination", running=False)
+            publication_started = _boolean(entry["publication_started"], "daily edit publication phase")
+            issued, duration = destination
+            if (previous_limit is None or destination == fixed.grant or
+                    (destination != (0, 0) and
+                     (not issued or not duration or sum(destination) > UINT64_MAX or
+                      not fixed.grant[0] <= issued < sum(fixed.grant)))):
+                raise GrantStoreError("grant record has an invalid daily edit destination")
+            maximum_credit = min(maximum_credit, duration, sum(fixed.grant) - issued)
+        clear_verified = _boolean(entry.get("clear_verified", False), "daily edit clear verification")
+        if "clear_verified" in entry and (destination != (0, 0) or (clear_verified and not publication_started)):
+            raise GrantStoreError("grant record has invalid daily edit clear verification")
         daily_credit_edit = DailyCreditEdit(
-            _integer(entry["daily_limit_minutes"], 0, MAX_DAILY_LIMIT_MINUTES, "new daily limit"),
-            _integer(entry["credit_seconds"], 0, fixed.credit_seconds, "reduced fixed credit"),
-            None if entry["previous_native_limit"] is None else
-            _integer(entry["previous_native_limit"], 0, UINT32_MAX, "previous native daily limit"),
+            daily_limit_minutes=_integer(entry["daily_limit_minutes"], 0, MAX_DAILY_LIMIT_MINUTES,
+                                         "new daily limit"),
+            credit_seconds=_integer(entry["credit_seconds"], 0, maximum_credit, "reduced fixed credit"),
+            previous_native_limit=previous_limit,
+            destination=destination,
+            publication_started=publication_started,
+            clear_verified=clear_verified,
+            daily_undo=daily_undo,
         )
     return GrantRecord(
         uid=_integer(raw["uid"], 0, UINT32_MAX, "UID"),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 import pytest
 from tests.support.events import read_events
@@ -34,6 +35,12 @@ def start_parent(launch_ui, ui, wait, *, launcher="parent_component_preview",
 def wait_parent_ready(ui, wait):
     wait(lambda: ui.state("parent-screen-limit-toggle", ui.api.StateType.SENSITIVE),
          "Parent screen-time controls load")
+
+
+def remaining_time_explanation(daily, grant, total, state=""):
+    state = f" ({state})" if state else ""
+    return (f"Daily allowance remaining: {daily}\nOne-time grant remaining: {grant}{state}\n"
+            f"Remaining time: {total} — daily allowance plus one-time grant.")
 
 
 def test_parent_opens_main_shell_before_startup_check_completes(
@@ -234,12 +241,13 @@ def test_parent_time_status_retries(
     )
 
 
-@pytest.mark.parametrize("scenario, detail", (
-    ("status-busy", "Time controls are busy."),
-    ("status-unavailable", "Time status unavailable"),
+@pytest.mark.parametrize("scenario, detail, can_revoke", (
+    ("status-busy", "Time controls are busy.", False),
+    ("status-unavailable", "Time status unavailable", False),
+    ("status-recovery", "Updating approved time…", True),
 ))
 def test_parent_time_status_reports_unavailable_and_can_retry(
-        launch_ui, automation, wait_for_accessible_state, tmp_path, scenario, detail):
+        launch_ui, automation, wait_for_accessible_state, tmp_path, scenario, detail, can_revoke):
     path = tmp_path / "status-events.jsonl"
     release = tmp_path / "status-release"
     ui = start_parent(launch_ui, automation, wait_for_accessible_state,
@@ -249,15 +257,17 @@ def test_parent_time_status_reports_unavailable_and_can_retry(
         sum(event["event"] == "get_screen_time_status" for event in read_events(path)) == 4,
         "remaining time can be retried after bounded automatic attempts",
     )
-    assert ui.text("parent-time-remaining") == ui.text("parent-time-saved") == "Unavailable"
-    assert detail in ui.target("parent-time-saved-status").get_description()
-    assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
+    assert ui.text("parent-time-remaining") == "Unavailable"
+    assert detail in ui.getText("parent-time-status")
+    assert detail in ui.target("parent-time-status").get_description()
+    assert ui.target("parent-time-retry").snapshot()["parent_id"] == "parent-time-status"
+    assert ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE) is can_revoke
     assert not ui.showing("feedback-dialog")
     release.touch()
     ui.activate("parent-time-retry")
     wait_for_accessible_state(
         lambda: ui.text("parent-time-remaining") == "47m" and
-        ui.text("parent-time-saved") == "0m" and not ui.showing("parent-time-retry"),
+        "Time left for today" in ui.getText("parent-time-status") and not ui.showing("parent-time-retry"),
         "retry restores both balances",
     )
 
@@ -281,15 +291,16 @@ def test_parent_ignores_time_status_for_previously_selected_child(
         release.touch()
         wait_for_accessible_state(lambda: status_requested(1002),
                                   "second child's status request starts after the late reply")
-        assert not ui.showing("parent-time-saved")
+        assert not ui.showing("parent-time-remaining")
         assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
     finally:
         release.touch()
         next_release.touch()
     wait_for_accessible_state(
-        lambda: ui.showing("parent-time-saved") and ui.text("parent-time-saved") == "0m",
+        lambda: ui.showing("parent-time-remaining") and ui.text("parent-time-remaining") == "47m",
         "only the selected child's balance is displayed",
     )
+    assert "Saved for later" not in ui.text("parent-time-explanation")
 
 
 @pytest.mark.parametrize("succeeds", (True, False), ids=("cleared", "failed"))
@@ -302,8 +313,9 @@ def test_parent_can_revoke_saved_only_time(
                       events_path=path, loading_release=release)
     wait_for_accessible_state(lambda: ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE),
                               "saved time enables Revoke")
-    assert ui.text("parent-time-remaining") == "0m"
-    assert ui.text("parent-time-saved") == "8m"
+    assert ui.text("parent-time-remaining") == "8m"
+    assert "The child can start this time later." in ui.getText("parent-time-status")
+    assert "One-time grant remaining: 8m (Saved for later)" in ui.text("parent-time-explanation")
     ui.activate("parent-revoke-button")
     wait_for_accessible_state(lambda: ui.showing("parent-revoke-dialog"),
                               "existing confirmation is shown")
@@ -316,23 +328,23 @@ def test_parent_can_revoke_saved_only_time(
                             for event in read_events(path)),
                 "confirmed revoke is pending for the selected child",
             )
-            assert ui.text("parent-time-saved") == "Loading…"
+            assert ui.text("parent-time-remaining") == "Loading…"
             assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
         finally:
             release.touch()
-        wait_for_accessible_state(lambda: ui.text("parent-time-saved") == "0m",
+        wait_for_accessible_state(lambda: ui.text("parent-time-remaining") == "0m",
                                   "revocation refreshes the saved balance")
+        assert "Saved for later" not in ui.text("parent-time-explanation")
         assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
     else:
         wait_for_accessible_state(lambda: ui.showing("feedback-dialog"),
                                   "the failed revoke opens the usual error report")
         ui.activate("feedback-close")
         wait_for_accessible_state(
-            lambda: ui.text("parent-time-saved") == "8m" and
+            lambda: ui.text("parent-time-remaining") == "8m" and
             ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE),
             "the refreshed saved balance can still be revoked",
         )
-    assert ui.text("parent-time-remaining") == "0m"
 
 
 def test_parent_zero_balance_keeps_revoke_unavailable_with_limits_on_and_off(
@@ -343,6 +355,7 @@ def test_parent_zero_balance_keeps_revoke_unavailable_with_limits_on_and_off(
     wait_parent_ready(ui, wait_for_accessible_state)
     wait_for_accessible_state(lambda: ui.text('parent-time-remaining') == '0m',
                               'the zero balance is loaded')
+    assert ui.text('parent-time-explanation') == remaining_time_explanation('0m', '0m', '0m')
     assert ui.state('parent-screen-limit-toggle', ui.api.StateType.CHECKED)
     assert not ui.state('parent-revoke-button', ui.api.StateType.SENSITIVE)
     ui.activate('parent-screen-limit-toggle')
@@ -885,7 +898,7 @@ def test_parent_app_search_rule_edit_and_revocation_confirmation(
     from tests.e2e.accessible_ui import AccessibleUI, CHILD, EXISTING_CHILD
     path = tmp_path / "app-events.jsonl"
     ui = start_parent(launch_ui, automation, wait_for_accessible_state,
-                      events_path=path, scenario="normal" if running else "no-running-apps")
+                      events_path=path, scenario="mixed" if running else "no-running-apps")
     wait_parent_ready(ui, wait_for_accessible_state)
     ui.activate("parent-page-app-limits")
     wait_for_accessible_state(
@@ -922,7 +935,9 @@ def test_parent_app_search_rule_edit_and_revocation_confirmation(
         dispatch=lambda: GLib.MainContext.default().iteration(False),
     )
     before_settings = reader.settings(CHILD)
-    before_balances = reader.reach_time_explanation(CHILD)
+    before_balances = ui.text("parent-time-explanation")
+    if running:
+        assert before_balances == remaining_time_explanation("47m", "15m", "1h 2m", "Timer running")
     reader.open_revoke_warning(CHILD)
     wait_for_accessible_state(lambda: ui.showing("parent-revoke-dialog"),
                               "revoke confirmation opens")
@@ -940,10 +955,18 @@ def test_parent_app_search_rule_edit_and_revocation_confirmation(
         assert ui.find("parent-revoke-apps") is None
     reader.cancel_revoke(CHILD)
     assert reader.settings(CHILD) == before_settings
-    after_balances = reader.reach_time_explanation(CHILD)
-    assert all(after_balances[key] == before_balances[key] for key in ('daily', 'one_time', 'total'))
+    assert ui.text("parent-time-explanation") == before_balances
     assert all(record['event'] != 'revoke_one_time_grant' for record in read_events(path))
-    before_saved = reader.saved_revoke_balances(CHILD)
+
+    def read_policy():
+        reader.reload_revoke_settings(CHILD)
+        reader.parent_page(CHILD, 'App Limits')
+        apps = reader.app_rows(CHILD)
+        rules = [ui.getValue(identity + '-match-rule') for identity, _access, _match in apps]
+        reader.parent_page(CHILD, 'Screen Limits')
+        return reader.settings(CHILD), apps, rules
+
+    before_saved = read_policy()
     reader.open_revoke_warning(CHILD)
     reader.confirm_revoke(CHILD, confirm=True)
     wait_for_accessible_state(
@@ -951,8 +974,8 @@ def test_parent_app_search_rule_edit_and_revocation_confirmation(
                     for record in read_events(path)),
         "confirmed revocation reaches broker",
     )
-    after_saved = reader.saved_revoke_balances(CHILD)
-    assert all(after_saved[key] == before_saved[key] for key in ('settings', 'apps', 'rules'))
+    assert read_policy() == before_saved
+    assert ui.text("parent-time-explanation") == remaining_time_explanation("47m", "0m", "47m")
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
@@ -969,51 +992,61 @@ def test_shared_request_preview_smoke(
     assert ('help' in commands) is overlay
 
 
-@pytest.mark.parametrize("scenario, daily, running, usable, saved, balances", (
-    ("mixed", "47m", "15m", "47m", "8m", [2820, 900, 2820]),
-    ("daily-only", "47m", "0m", "47m", "0m", [2820, 0, 2820]),
-    ("grant-only", "0m", "15m", "15m", "0m", [0, 900, 900]),
-    ("exact-hours", "0m", "2h", "2h", "0m", [0, 7200, 7200]),
-    ("daily-exhausted", "0m", "15m", "15m", "0m", [0, 900, 900]),
-    ("status-old-broker", "47m", "15m", "47m", "Unavailable", [2820, 900, 2820]),
+@pytest.mark.parametrize("scenario, daily, grant, total, state", (
+    ("mixed", "47m", "15m", "1h 2m", "Timer running"),
+    ("daily-only", "47m", "0m", "47m", ""),
+    ("normal", "47m", "0m", "47m", "Covered by today's daily time"),
+    ("exact-hours", "0m", "2h", "2h", "Timer running"),
+    ("deadline", "47m", "15m", "1h 2m", "Approved until 21:30"),
+    ("status-old-broker", "47m", "15m", "1h 2m", ""),
 ))
 def test_parent_remaining_time_explanation(
         launch_ui, automation, wait_for_accessible_state,
-        scenario, daily, running, usable, saved, balances):
-    from gi.repository import GLib
-    from tests.e2e.accessible_ui import AccessibleUI, CHILD, EXISTING_CHILD
+        scenario, daily, grant, total, state):
     ui = start_parent(launch_ui, automation, wait_for_accessible_state,
                       scenario=scenario)
-    expected = (f"Daily allowance remaining: {daily}\nOne-time grant remaining: {running}\n"
-                f"Remaining time: {usable} — the larger of the two amounts.")
+    expected = remaining_time_explanation(daily, grant, total, state)
     wait_for_accessible_state(lambda: ui.text("parent-time-explanation") == expected,
                               "remaining-time explanation is public")
-    assert ui.text("parent-time-remaining") == usable
-    assert ui.text("parent-time-saved") == saved
+    assert ui.text("parent-time-remaining") == total
+    assert ui.absent("parent-time-saved", within="parent-window")
+    assert ui.absent("parent-time-saved-status", within="parent-window")
     wait_for_accessible_state(lambda: ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE),
-                              "positive usable time enables Revoke")
-    reader = AccessibleUI(
-        ui.api, timeout=10, query_errors=ui.query_errors,
-        owner_pids=ui.owner_pids, application_ids=ui.application_ids,
-        application_owners=ui.application_owners,
-        application_owner_history=ui.application_owner_history,
-        fixture_uids={CHILD: 1001, EXISTING_CHILD: 1002},
-        dispatch=lambda: GLib.MainContext.default().iteration(False),
-    )
+                              "positive displayed time enables Revoke")
     ui.activate("parent-time-calculation-collapse")
     wait_for_accessible_state(lambda: not ui.showing("parent-time-explanation"),
                               "collapsed explanation is not showing")
     ui.setValue("parent-time-status", True)
     wait_for_accessible_state(lambda: ui.showing("parent-time-explanation"),
                               "explicit expansion shows the explanation")
-    first = reader.time_explanation(CHILD)
-    ui.activate("parent-time-calculation-collapse")
-    wait_for_accessible_state(lambda: not ui.showing("parent-time-explanation"),
-                              "PARENT09 starts independently collapsed")
-    assert not ui.showing("parent-time-explanation")
-    reached = reader.reach_time_explanation(CHILD)
-    for result in (first, reached):
-        assert [result[key]['seconds'] for key in ('daily', 'one_time', 'total')] == balances
-        assert result['expanded'] is True
-    assert ui.showing("parent-time-explanation")
+    assert ui.getValue("parent-time-status") is True
     assert ui.text("parent-time-explanation") == expected
+
+
+@pytest.mark.parametrize(("scenario", "state"), (
+    ("started-saved-timer", "Timer running"),
+    ("legacy-timer", ""),
+))
+def test_parent_running_saved_timer_counts_down_between_broker_reads(
+        launch_ui, automation, wait_for_accessible_state, tmp_path, scenario, state):
+    path = tmp_path / "parent-events.jsonl"
+    ui = start_parent(launch_ui, automation, wait_for_accessible_state, scenario=scenario, events_path=path)
+    wait_parent_ready(ui, wait_for_accessible_state)
+
+    observed = []
+
+    def read_countdown():
+        total = ui.text("parent-time-remaining")
+        match = re.fullmatch(r"1h 1m ([0-9]+)s", total)
+        if not match or not ui.showing("parent-time-explanation"):
+            return False
+        seconds = int(match[1])
+        expected = remaining_time_explanation("47m", f"14m {seconds}s", total, state)
+        if ui.text("parent-time-explanation") != expected:
+            return False
+        if not observed:
+            observed.append(seconds)
+        return seconds < observed[0]
+
+    wait_for_accessible_state(read_countdown, "both public time displays count down together")
+    assert sum(record["event"] == "get_screen_time_status" for record in read_events(path)) == 1

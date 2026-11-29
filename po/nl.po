@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Resterend dagelijks tijdbudget: <b>%(daily)s</b>\nResterende eenmalige toekenning: <b>%(grant)s</b>\n<b>Resterende tijd: %(remaining)s</b> — het grootste van de twee tijdswaarden."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Resterend dagelijks tijdbudget: <b>%(daily)s</b>\nResterende eenmalige toekenning: <b>%(grant)s</b>\n<b>Resterende tijd: %(remaining)s</b> — dagelijks tijdbudget plus eenmalig toegekende tijd."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Resterend dagelijks tijdbudget: <b>%(daily)s</b>\nResterende eenmalige toekenning: <b>%(grant)s</b> (%(state)s)\n<b>Resterende tijd: %(remaining)s</b> — dagelijks tijdbudget plus eenmalig toegekende tijd."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Aanvragen en nu gebruiken"
 msgid "More request options"
 msgstr "Meer aanvraagopties"
 
-msgid "Save & use later"
-msgstr "Bewaren en later gebruiken"
+msgid "Request & Use Later"
+msgstr "Aanvragen en later gebruiken"
 
 msgid "Rest of the day can't be saved."
 msgstr "De rest van de dag kan niet worden bewaard."
@@ -1823,8 +1827,8 @@ msgstr "Bekijk, pauzeer of hervat je tijd."
 msgid "Pause and lock the screen?"
 msgstr "Timer pauzeren en scherm vergrendelen?"
 
-msgid "Save for later and lock?"
-msgstr "Bewaren voor later en scherm vergrendelen?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Scherm vergrendelen om door te gaan met ‘Aanvragen en later gebruiken’?"
 
 #, python-format
 msgid ""

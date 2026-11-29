@@ -336,8 +336,16 @@ the native write may have started, the original app filter for the source,
 and any required restoration after a definite activation failure. If the source
 was paused, the rollback records its cutover before changing native time and
 counts exposure only through that verified cutover or the destination deadline.
-A pending
-`daily_credit_edit` binds a reduced fixed ceiling to the committed allowance.
+A pending `daily_credit_edit` stores the target allowance, previous native
+limit, bounded credit ceiling and, for a retime, the destination tuple and
+whether its native write may have started. A cleared destination also
+records whether the broker verified its publication. The record consumes that
+verification before reviving the original timer and tracks daily-limit undo
+separately. The fixed record holds the original tuple and credit until commit. A missing
+destination is the legacy or preference-only ceiling edit. A cleared
+destination settles by removing the fixed record. The verified destination
+and edit removal settle in one record write after the preference commits.
+See [allowance edit recovery](Broker.md#authorization-and-grant-transactions).
 A withdrawal can
 leave a `bridge_repair` entry with the information to restore native time
 settings. The reader distinguishes an absent record (revision 0), an account

@@ -110,7 +110,7 @@ class RollbackFailure(BrokerError):
 
 
 class NativeGrantRefused(BackendFailure):
-    """The native service replied that it did not accept a grant write."""
+    """A grant-dependent write was refused before dispatch or by the native service."""
 
 
 class NativeDeadlineSuspended(RuntimeError):
@@ -174,15 +174,14 @@ class GrantStatus:
     revision: int
     evaluated_at_epoch_seconds: int
     daily_remaining_seconds: int
+    grant_remaining_seconds: int
+    total_seconds: int
     running_remaining_seconds: int
     running_beyond_daily_seconds: int
     saved_seconds: int
-    usable_seconds: int
-    total_seconds: int
     running_mode: str
     running_end_epoch_seconds: int
-    immediate_estimate_seconds: int
-    deferred_estimate_seconds: int
+    estimate_seconds: int
 
 
 @dataclass(frozen=True)
@@ -278,7 +277,9 @@ class Accounts(Protocol):
                               limit: int) -> tuple[str, list[tuple[int, str]]]: ...
     def get_user(self, uid: int) -> UserAccount: ...
     def bind_grant_mutations(self, uid: int, username: str, *,
-                             publication_deadline: int | None = None) -> AbstractContextManager[None]: ...
+                             publication_deadline: int | None = None,
+                             expected_extension: GrantTuple | None = None,
+                             require_active_extension: bool = False) -> AbstractContextManager[None]: ...
     def get_filter(self, target_uid: int) -> tuple[bool, tuple[str, ...]]: ...
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
     def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
@@ -286,15 +287,16 @@ class Accounts(Protocol):
     def set_extension(self, target_uid: int, value: GrantTuple, *,
                       deadline: float | None = None, wall_deadline: float | None = None) -> None: ...
     def get_limit_type(self, target_uid: int) -> int: ...
-    def set_limit_type(self, target_uid: int, value: int) -> None: ...
+    def set_limit_type(self, target_uid: int, value: int, *, require_inactive_extension: bool = False) -> None: ...
     def get_daily_limit(self, target_uid: int) -> int: ...
-    def set_daily_limit(self, target_uid: int, value: int) -> None: ...
+    def set_daily_limit(self, target_uid: int, value: int, *, expected: int | None = None) -> bool: ...
     def get_daily_schedule(self, target_uid: int) -> tuple[int, int]: ...
     def set_daily_schedule(self, target_uid: int, value: tuple[int, int]) -> None: ...
 
 
 class Preferences(Protocol):
     def load(self, uid: int) -> dict: ...
+    def load_committed_daily_allowance(self, uid: int, minutes: int) -> dict | None: ...
     def save(self, uid: int, preferences: object) -> dict: ...
     def update_request(self, uid: int, selected: str, custom: float,
                        allow_soft: bool, last_selected_approver_uid: int = 0,
@@ -910,7 +912,7 @@ class Broker:
             status = self.get_grant_status(caller_uid, target_uid, additional_seconds,
                                            schedule_recovery=schedule_recovery)
             return TimeStatus(status.daily_remaining_seconds, status.running_remaining_seconds,
-                              additional_seconds, status.immediate_estimate_seconds)
+                              additional_seconds, status.estimate_seconds)
         return self._time_status(target.uid, additional_seconds,
                                  own=caller_uid == target.uid)
 
@@ -971,8 +973,8 @@ class Broker:
             running_end = sum(live) if running else 0
             beyond_daily = self._running_credit(record, mode, trusted_daily, running)
             saved = record.saved.seconds if record.saved else 0
-            usable = max(daily, running)
-            total = usable + saved
+            grant_remaining = saved + beyond_daily_seconds(daily, running)
+            total = daily + grant_remaining
             if total > UINT32_MAX or running_end > UINT64_MAX:
                 raise ValueError("grant status is outside the supported range")
         except (KeyError, TypeError, ValueError, OverflowError, OSError) as error:
@@ -992,8 +994,8 @@ class Broker:
             raise Busy("the native grant changed during the status read")
         check_transaction()
         return GrantStatus(
-            record.revision, evaluated_at, daily, running, beyond_daily, saved, usable, total,
-            mode, running_end, estimate, estimate,
+            record.revision, evaluated_at, daily, grant_remaining, total, running,
+            beyond_daily, saved, mode, running_end, estimate,
         )
 
     @staticmethod
@@ -1630,7 +1632,7 @@ class Broker:
             self._fence_grant(record)
         elif record is not None and not self._grant_is_fenced(record):
             if record.daily_credit_edit is not None:
-                record = self._settle_daily_credit_edit(record)
+                record = self._settle_daily_credit_edit(record, withdrawing=True)
             if record.bridge_repair is not None:
                 self._repair_grant_bridge(record)
                 self._check_grant_account(config, target)
@@ -2680,7 +2682,7 @@ class Broker:
                 if self._accounts.get_filter(target.uid) != old_filter:
                     raise RuntimeError("app-filter rollback read-back mismatch")
                 if capped is not None and self._preferences.load(target.uid) == current:
-                    self._settle_daily_credit_edit(capped)
+                    self._settle_daily_credit_edit(capped, committed=False)
             except Exception as rollback_error:
                 failure = RollbackFailure("app-filter rollback could not be verified")
                 emit_backend_failure(failure, original=rollback_error)
@@ -2690,7 +2692,7 @@ class Broker:
                 raise
             raise public_error from error
         if capped is not None:
-            self._settle_daily_credit_edit(capped)
+            self._settle_daily_credit_edit(capped, committed=True)
         return saved
 
     def update_request_preferences(self, caller_uid: int, target_uid: int,
@@ -2767,6 +2769,8 @@ class Broker:
             current = self._preferences.load(target.uid)
             previous = current["parent_control_enabled"]
             extension_changed = enabled != previous
+            allowance_changed = (enabled and not extension_changed and
+                                 daily_limit_minutes != current["daily_time_limit_minutes"])
             record = None
             if extension_changed:
                 self._withdraw_saved_time(config, target)
@@ -2782,8 +2786,8 @@ class Broker:
             old_daily_schedule = self._accounts.get_daily_schedule(target.uid)
             old_filter = self._accounts.get_filter(target.uid)
             old_extension = self._accounts.get_extension(target.uid)
-            capped = self._stage_daily_credit_edit(record, current, daily_limit_minutes, live=old_extension,
-                                                   previous_native_limit=old_daily_limit)
+            pending = self._stage_daily_credit_edit(record, current, daily_limit_minutes, live=old_extension,
+                                                    previous_native_limit=old_daily_limit)
             LOG.info("core.parent-control-state", previous=previous, requested=enabled, changed=extension_changed)
             if not enabled and not extension_changed:
                 issued, duration = old_extension
@@ -2799,52 +2803,82 @@ class Broker:
                 undo_switch_recovery = self._extensions.set_enabled(
                     target.uid, enabled, recover_global_switch=True,
                 )
+            desired_limit_type = DAILY_LIMIT_FLAG if enabled else 0
+            desired_daily_limit = daily_limit_minutes * 60 if enabled else 0
+            expected_extension = (0, 0) if extension_changed else None
+            publication_attempted = False
             preferences_save_started = False
             try:
-                desired_limit_type = DAILY_LIMIT_FLAG if enabled else 0
-                desired_daily_limit = daily_limit_minutes * 60 if enabled else 0
-                # App access is independent from screen time. Reapply the
-                # saved blocklist so a toggle cannot retain a temporary
-                # soft-block exception (or another stale live filter).
-                if not enabled:
-                    stage = entering("time-state")
-                    self._write_time_state(
-                        target.uid, desired_limit_type, desired_daily_limit,
-                        old_daily_schedule, (0, 0) if extension_changed else old_extension,
-                    )
-                else:
-                    stage = entering("daily-limit")
-                    self._accounts.set_daily_limit(target.uid, desired_daily_limit)
-                    if self._accounts.get_daily_limit(target.uid) != desired_daily_limit:
-                        raise BackendFailure("daily-limit verification failed")
-                    if extension_changed:
-                        stage = entering("grant")
-                        self._write_extension(target.uid, (0, 0))
-                    stage = entering("limit-type")
-                    self._accounts.set_limit_type(target.uid, desired_limit_type)
-                    if self._accounts.get_limit_type(target.uid) != desired_limit_type:
-                        raise BackendFailure("limit-type verification failed")
-                stage = entering("app-filter")
-                self._accounts.set_filter(target.uid, desired_filter)
+                with ExitStack() as effects:
+                    if pending is not None:
+                        effects.enter_context(self._accounts.bind_grant_mutations(pending.uid, pending.username))
+                        self._check_record_account(pending)
+                    if not enabled:
+                        stage = entering("time-state")
+                        self._write_time_state(
+                            target.uid, desired_limit_type, desired_daily_limit,
+                            old_daily_schedule, (0, 0) if extension_changed else old_extension,
+                        )
+                    else:
+                        stage = entering("daily-limit")
+                        self._accounts.set_daily_limit(target.uid, desired_daily_limit)
+                        if self._accounts.get_daily_limit(target.uid) != desired_daily_limit:
+                            raise BackendFailure("daily-limit verification failed")
+                        if extension_changed:
+                            stage = entering("grant")
+                            self._write_extension(target.uid, (0, 0))
+                        elif pending is not None:
+                            stage = entering("grant")
+                            self._check_daily_credit_source(pending)
+                            pending = self._set_daily_credit_publication(pending, True)
+                            expected_extension = pending.daily_credit_edit.destination
+                            with self._accounts.bind_grant_mutations(
+                                pending.uid, pending.username, expected_extension=pending.fixed.grant,
+                                require_active_extension=True,
+                            ):
+                                self._check_daily_credit_source(pending)
+                                publication_attempted = True
+                                try:
+                                    self._write_extension(target.uid, expected_extension)
+                                except NativeGrantRefused:
+                                    publication_attempted = False
+                                    raise
+                            if expected_extension == (0, 0):
+                                pending = self._set_daily_credit_publication(pending, True, clear_verified=True)
+                        stage = entering("limit-type")
+                        self._accounts.set_limit_type(target.uid, desired_limit_type)
+                        if self._accounts.get_limit_type(target.uid) != desired_limit_type:
+                            raise BackendFailure("limit-type verification failed")
+                    # Reapply the saved blocklist without terminating apps.
+                    stage = entering("app-filter")
+                    self._accounts.set_filter(target.uid, desired_filter)
 
-                stage = entering("verify")
-                if (self._accounts.get_limit_type(target.uid) != desired_limit_type or
-                        self._accounts.get_daily_limit(target.uid) != desired_daily_limit or
-                        self._accounts.get_daily_schedule(target.uid) != old_daily_schedule):
-                    raise BackendFailure("parent-control account verification failed")
-                if self._accounts.get_filter(target.uid) != desired_filter:
-                    raise BackendFailure("app-filter verification failed")
-                if (extension_changed and
-                        self._accounts.get_extension(target.uid) != (0, 0)):
-                    raise BackendFailure("parent-control account verification failed")
+                    stage = entering("verify")
+                    if (self._accounts.get_limit_type(target.uid) != desired_limit_type or
+                            self._accounts.get_daily_limit(target.uid) != desired_daily_limit or
+                            self._accounts.get_daily_schedule(target.uid) != old_daily_schedule):
+                        raise BackendFailure("parent-control account verification failed")
+                    if self._accounts.get_filter(target.uid) != desired_filter:
+                        raise BackendFailure("app-filter verification failed")
+                    if pending is not None:
+                        self._check_record_account(pending)
+                    if (expected_extension is not None and
+                            self._accounts.get_extension(target.uid) != expected_extension):
+                        raise BackendFailure("parent-control account verification failed")
 
-                requested = {**current, "parent_control_enabled": enabled,
-                             "daily_time_limit_minutes": daily_limit_minutes}
-                preferences_save_started = True
-                stage = entering("preferences")
-                saved = self._preferences.save(target.uid, requested)
+                    requested = {**current, "parent_control_enabled": enabled,
+                                 "daily_time_limit_minutes": daily_limit_minutes}
+                    stage = entering("preferences")
+                    preferences_save_started = True
+                    saved = self._preferences.save(target.uid, requested)
                 LOG.info("core.017", enabled=enabled)
                 LOG.info("core.parent-control-stage", stage="commit", outcome="accepted")
+            except GrantAccountChanged:
+                if pending is not None:
+                    self._reject_invalid_grant(pending)
+                raise
+            except _GrantAccountInvalidated:
+                raise
             except Exception as error:
                 if isinstance(error, (OSError, RuntimeError, PreferencesError)):
                     if not (isinstance(error, BackendFailure) and error.expected):
@@ -2854,21 +2888,68 @@ class Broker:
                 LOG.warning("core.parent-control-stage", stage=stage, outcome="failed")
                 LOG.warning("core.018", error_type=error_code(error))
                 record_exception(error)
+                if pending is not None and preferences_save_started:
+                    try:
+                        saved = self._preferences.load_committed_daily_allowance(target.uid, daily_limit_minutes)
+                    except Exception as read_error:
+                        raise RecoveryPending("the daily allowance commit could not be verified") from read_error
+                    if saved is not None:
+                        self._settle_daily_credit_edit(pending, committed=True)
+                        return saved
                 rollback_error = None
                 try:
                     entering("rollback-account")
-                    self._restore(
-                        target.uid, old_limit_type, old_daily_limit, old_filter,
-                        old_extension, old_daily_schedule, None,
-                    )
+                    if allowance_changed:
+                        with self._accounts.bind_grant_mutations(target.uid, target.username):
+                            if pending is not None:
+                                self._check_record_account(pending)
+                            # A daily limit ignored under a disabled snapshot
+                            # may be exhausted under the attempted active type.
+                            disabled_first = pending is None and old_limit_type == 0
+                            policy_limit_type = None if disabled_first else old_limit_type
+                            try:
+                                if disabled_first:
+                                    try:
+                                        self._restore_parent_control_limit_type(target.uid, old_limit_type)
+                                    except NativeGrantRefused:
+                                        # The guard verified a current timer, so
+                                        # its access supports daily rollback.
+                                        self._restore_daily_limit(target.uid, old_daily_limit, desired_daily_limit)
+                                        raise
+                                if pending is None:
+                                    self._restore_daily_limit(target.uid, old_daily_limit, desired_daily_limit)
+                                else:
+                                    pending = self._undo_uncommitted_daily_credit(
+                                        pending, publication_attempted=publication_attempted,
+                                    )
+                            except (GrantAccountChanged, _GrantAccountInvalidated):
+                                raise
+                            except Exception:
+                                self._restore_parent_control_policy(target.uid, policy_limit_type, old_filter)
+                                raise
+                            else:
+                                self._restore_parent_control_policy(target.uid, policy_limit_type, old_filter)
+                            if pending is not None:
+                                self._write_grant_record(pending, replace(pending, daily_credit_edit=None))
+                    else:
+                        self._restore(
+                            target.uid, old_limit_type, old_daily_limit, old_filter,
+                            old_extension, old_daily_schedule, None,
+                        )
                     LOG.info("core.parent-control-stage", stage="rollback-account", outcome="accepted")
+                except GrantAccountChanged:
+                    if pending is not None:
+                        self._reject_invalid_grant(pending)
+                    raise
+                except _GrantAccountInvalidated:
+                    raise
                 except Exception as caught:
                     emit_failure_once("broker", "backend", caught)
                     LOG.error("core.parent-control-stage", stage="rollback-account", outcome="failed")
                     record_exception(caught)
                     rollback_error = caught
                 try:
-                    if preferences_save_started:
+                    if preferences_save_started and pending is None:
                         entering("rollback-preferences")
                         self._preferences.save(target.uid, current)
                         if self._preferences.load(target.uid) != current:
@@ -2879,12 +2960,6 @@ class Broker:
                     LOG.error("core.parent-control-stage", stage="rollback-preferences", outcome="failed")
                     record_exception(caught)
                     rollback_error = rollback_error or caught
-                if capped is not None and rollback_error is None:
-                    try:
-                        self._settle_daily_credit_edit(capped)
-                    except (BrokerError, GrantStoreError) as caught:
-                        record_exception(caught)
-                        rollback_error = caught
                 try:
                     if extension_changed:
                         entering("rollback-extension")
@@ -2904,8 +2979,8 @@ class Broker:
                     emit_backend_failure(failure, original=rollback_error)
                     raise failure from rollback_error
                 raise
-            if capped is not None:
-                self._settle_daily_credit_edit(capped)
+            if pending is not None:
+                self._settle_daily_credit_edit(pending, committed=True)
             return saved
         except ExecutionPolicyError as error:
             failure = BackendFailure(
@@ -2928,8 +3003,10 @@ class Broker:
 
     def _stage_daily_credit_edit(self, record, preferences, daily_limit_minutes, *,
                                  live=None, previous_native_limit=None):
-        if (record is None or not preferences["parent_control_enabled"] or
-                daily_limit_minutes >= preferences["daily_time_limit_minutes"] or
+        old_minutes = preferences["daily_time_limit_minutes"]
+        retime = previous_native_limit is not None
+        if (record is None or not preferences["parent_control_enabled"] or daily_limit_minutes == old_minutes or
+                (not retime and daily_limit_minutes > old_minutes) or
                 record.fixed is None or record.fixed.ended_by_pause):
             return None
         if live is None:
@@ -2939,39 +3016,175 @@ class Broker:
         usage = self._saved_time_usage(record.uid)
         now = self._now()
         evaluated = int(now.timestamp())
+        if retime and not live[0] <= evaluated < sum(live):
+            return None
         daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated, None)
         remaining = remaining_seconds(live, evaluated)
         if not remaining:
             return None
-        credit = self._running_credit(record, "fixed", daily, remaining)
-        if credit == record.fixed.credit_seconds:
-            return None
+        destination = None
+        if retime:
+            requested = {**preferences, "daily_time_limit_minutes": daily_limit_minutes}
+            new_daily = self._daily_remaining_from_usage(requested, usage, now, evaluated, None)
+            delta = new_daily - daily
+            if delta == 0:
+                return None
+            duration = max(0, remaining + delta)
+            destination = self._activation_tuple(live, evaluated, duration) if duration else (0, 0)
+            credit = min(record.fixed.credit_seconds, remaining, duration)
+        else:
+            credit = self._running_credit(record, "fixed", daily, remaining)
+            if credit == record.fixed.credit_seconds:
+                return None
         if self._read_live_grant(record.uid) != live:
             raise Stale("the grant changed while editing the daily allowance")
         self._check_record_account(record)
-        edit = DailyCreditEdit(daily_limit_minutes, credit, previous_native_limit)
+        edit = DailyCreditEdit(daily_limit_minutes, credit, previous_native_limit, destination)
         return self._write_grant_record(record, replace(record, daily_credit_edit=edit))
 
-    def _settle_daily_credit_edit(self, record):
+    def _check_daily_credit_source(self, record: GrantRecord) -> None:
+        source = record.fixed.grant
+        self._check_record_account(record)
+        if (self._read_live_grant(record.uid) != source or
+                not source[0] <= self._now().timestamp() < sum(source)):
+            raise Stale("the grant ended or changed while editing the daily allowance")
+
+    def _set_daily_credit_publication(self, record: GrantRecord, started: bool, *,
+                                      clear_verified: bool = False) -> GrantRecord:
+        return self._update_daily_credit_edit(record, publication_started=started, clear_verified=clear_verified)
+
+    def _update_daily_credit_edit(self, record: GrantRecord, **changes) -> GrantRecord:
+        edit = replace(record.daily_credit_edit, **changes)
+        return self._write_grant_record(record, replace(record, daily_credit_edit=edit))
+
+    def _read_daily_credit_publication(self, record: GrantRecord, *, clear_verified: bool = False) -> GrantRecord:
+        # A failed directory sync can leave the requested phase visible.
+        observed = self._grant_store.load(record.uid, record.username)
+        marked = replace(record.daily_credit_edit, publication_started=True, clear_verified=clear_verified)
+        if observed not in (record, replace(record, revision=record.revision + 1, daily_credit_edit=marked)):
+            raise GrantStoreError("daily credit edit changed during rollback")
+        return observed
+
+    def _restore_daily_limit(self, uid: int, previous: int, attempted: int) -> None:
+        if previous == attempted or not self._accounts.set_daily_limit(uid, previous, expected=attempted):
+            return
+        observed = self._accounts.get_daily_limit(uid)
+        if type(observed) is not int or observed != previous:
+            raise BackendFailure("daily-allowance recovery could not be verified")
+
+    def _restore_parent_control_limit_type(self, uid: int, limit_type: int) -> None:
+        if self._accounts.get_limit_type(uid) != limit_type:
+            self._accounts.set_limit_type(uid, limit_type, require_inactive_extension=limit_type == 0)
+            if self._accounts.get_limit_type(uid) != limit_type:
+                raise BackendFailure("limit-type rollback could not be verified")
+
+    def _restore_parent_control_policy(self, uid: int, limit_type: int | None, app_filter) -> None:
+        def restore_filter():
+            self._accounts.set_filter(uid, app_filter)
+            if self._accounts.get_filter(uid) != app_filter:
+                raise BackendFailure("app-filter rollback could not be verified")
+
+        try:
+            if limit_type is not None:
+                self._restore_parent_control_limit_type(uid, limit_type)
+        except (GrantAccountChanged, _GrantAccountInvalidated):
+            raise
+        except Exception:
+            restore_filter()
+            raise
+        restore_filter()
+
+    def _undo_daily_credit_limit(self, record: GrantRecord, *, withdrawing: bool) -> GrantRecord:
+        edit = record.daily_credit_edit
+        previous, attempted = edit.previous_native_limit, edit.daily_limit_minutes * 60
+        if previous is None or previous == attempted or edit.daily_undo == "complete":
+            return record
+        if edit.daily_undo == "started":
+            observed = self._accounts.get_daily_limit(record.uid)
+            if type(observed) is not int or not 0 <= observed <= UINT32_MAX:
+                raise BackendFailure("daily-allowance recovery could not be verified")
+            # A matching attempted value could be a newer native policy.
+            if observed == attempted and not withdrawing:
+                raise RecoveryPending("the daily-allowance rollback result is uncertain")
+        else:
+            record = self._update_daily_credit_edit(record, daily_undo="started")
+            try:
+                self._restore_daily_limit(record.uid, previous, attempted)
+            except GrantAccountChanged:
+                self._reject_invalid_grant(record)
+        return self._update_daily_credit_edit(record, daily_undo="complete")
+
+    def _undo_daily_credit_edit(self, record: GrantRecord, *, withdrawing: bool = False) -> GrantRecord:
+        record = self._undo_daily_credit_limit(record, withdrawing=withdrawing)
+        edit = record.daily_credit_edit
+        if withdrawing or not edit.publication_started:
+            return record
+        try:
+            self._check_record_account(record)
+            if self._read_live_grant(record.uid) != edit.destination:
+                return record
+            source = record.fixed.grant
+            if edit.destination == (0, 0):
+                if not edit.clear_verified:
+                    # The same zero tuple can come from a different writer.
+                    if self._now().timestamp() < sum(source):
+                        raise RecoveryPending("the grant clear could not be attributed to the daily allowance edit")
+                    return record
+                self._grant_store.confirm_durable(record)
+                # Consume proof before publishing the source. A later zero
+                # might be an independent clear after this restoration.
+                record = self._update_daily_credit_edit(record, clear_verified=False)
+            with self._accounts.bind_grant_mutations(record.uid, record.username,
+                                                   expected_extension=edit.destination):
+                self._write_extension(record.uid, source)
+        except GrantAccountChanged:
+            self._reject_invalid_grant(record)
+        return record
+
+    def _undo_uncommitted_daily_credit(self, record: GrantRecord, *, publication_attempted: bool) -> GrantRecord:
+        edit = record.daily_credit_edit
+        try:
+            if not publication_attempted:
+                if not edit.publication_started:
+                    record = self._read_daily_credit_publication(record)
+                if record.daily_credit_edit.publication_started:
+                    record = self._set_daily_credit_publication(record, False)
+            elif edit.destination == (0, 0) and not edit.clear_verified:
+                record = self._read_daily_credit_publication(record, clear_verified=True)
+        except (GrantAccountChanged, _GrantAccountInvalidated):
+            raise
+        except Exception:
+            self._undo_daily_credit_limit(record, withdrawing=False)
+            raise
+        record = self._undo_daily_credit_edit(record)
+        if publication_attempted:
+            record = self._set_daily_credit_publication(record, False)
+        return record
+
+    def _settle_daily_credit_edit(self, record, *, committed=None, withdrawing=False):
         edit = record.daily_credit_edit
         try:
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 self._check_record_account(record)
-                preferences = self._load_request_preferences(record.uid)
-                committed = preferences["daily_time_limit_minutes"] == edit.daily_limit_minutes
-                fixed = replace(record.fixed, credit_seconds=edit.credit_seconds) if committed else record.fixed
-                if not committed and edit.previous_native_limit is not None:
-                    native_limit = self._accounts.get_daily_limit(record.uid)
-                    if native_limit == edit.daily_limit_minutes * 60 and native_limit != edit.previous_native_limit:
-                        self._accounts.set_daily_limit(record.uid, edit.previous_native_limit)
-                        if self._accounts.get_daily_limit(record.uid) != edit.previous_native_limit:
-                            raise BackendFailure("daily-allowance recovery could not be verified")
+                if committed is None:
+                    committed = self._preferences.load_committed_daily_allowance(
+                        record.uid, edit.daily_limit_minutes,
+                    ) is not None
+                fixed = record.fixed
+                if not committed:
+                    record = self._undo_daily_credit_edit(record, withdrawing=withdrawing)
+                elif edit.destination is None or edit.publication_started:
+                    if edit.destination == (0, 0):
+                        fixed = None
+                    else:
+                        fixed = replace(fixed, grant=edit.destination or fixed.grant,
+                                        credit_seconds=edit.credit_seconds)
                 return self._write_grant_record(record, replace(record, fixed=fixed, daily_credit_edit=None))
         except GrantAccountChanged:
             self._reject_invalid_grant(record)
         except _GrantAccountInvalidated:
             raise
-        except (OSError, RuntimeError) as error:
+        except Exception as error:
             raise RecoveryPending("the daily allowance edit is awaiting recovery") from error
 
     def revoke_one_time_grant(self, caller_uid: int, target_uid: int) -> None:
@@ -3293,6 +3506,10 @@ class Broker:
                 except ValueError as error:
                     raise InvalidRequest("approval would exceed the approved-time limit") from error
                 duration = max(daily, remaining if mode == "fixed" else 0, daily + previous) + seconds
+                if mode == "fixed":
+                    ceiling = record.fixed.credit_seconds
+                    retained = remaining if ceiling is None else min(ceiling, remaining)
+                    credit = min(MAX_SAVED_SECONDS, duration, retained + seconds)
             LOG.info("core.grant-calculation", request=correlation_id, daily=daily, grant=remaining,
                      additional=seconds, calculated=duration)
         else:

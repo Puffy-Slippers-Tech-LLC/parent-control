@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Күнделікті бөлінген уақыт қалдығы: <b>%(daily)s</b>\nБір реттік рұқсат қалдығы: <b>%(grant)s</b>\n<b>Қалған уақыт: %(remaining)s</b> — осы екі мәннің үлкені."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Күнделікті бөлінген уақыт қалдығы: <b>%(daily)s</b>\nБір реттік рұқсат қалдығы: <b>%(grant)s</b>\n<b>Қалған уақыт: %(remaining)s</b> — күнделікті бөлінген уақыт пен бір рет берілген уақыттың қосындысы."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Күнделікті бөлінген уақыт қалдығы: <b>%(daily)s</b>\nБір реттік рұқсат қалдығы: <b>%(grant)s</b> (%(state)s)\n<b>Қалған уақыт: %(remaining)s</b> — күнделікті бөлінген уақыт пен бір рет берілген уақыттың қосындысы."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1774,8 +1778,8 @@ msgstr "Сұрау және қазір пайдалану"
 msgid "More request options"
 msgstr "Сұраудың басқа нұсқалары"
 
-msgid "Save & use later"
-msgstr "Сақтап, кейін пайдалану"
+msgid "Request & Use Later"
+msgstr "Сұрау және кейін пайдалану"
 
 msgid "Rest of the day can't be saved."
 msgstr "«Күннің қалған бөлігі» нұсқасын сақтау мүмкін емес."
@@ -1817,8 +1821,8 @@ msgstr "Уақытты көру, тоқтату немесе жалғастыр�
 msgid "Pause and lock the screen?"
 msgstr "Таймерді уақытша тоқтатып, экранды құлыптау керек пе?"
 
-msgid "Save for later and lock?"
-msgstr "Кейінге сақтап, экранды құлыптау керек пе?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "«Сұрау және кейін пайдалану» әрекетін жалғастыру үшін экранды құлыптау керек пе?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

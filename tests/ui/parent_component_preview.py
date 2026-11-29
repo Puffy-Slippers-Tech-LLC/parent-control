@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 import time
 
-from gi.repository import Gio
+from gi.repository import Gio, GLib
 
 from parent.oh_no_parent_control_parent.client import BUS_NAME
 from parent.oh_no_parent_control_parent.main import Application
@@ -45,6 +45,7 @@ class ScriptedParentBroker:
                           "saved-revoke-fails"}:
             self._preferences[1001]["daily_time_limit_minutes"] = 0
         self._status_attempts = 0
+        self._running_end = None
         self._revoked = set()
         self._events_path = os.environ.get("ONPC_PARENT_COMPONENT_EVENTS_PATH")
         self._whats_new_seen = False
@@ -152,11 +153,12 @@ class ScriptedParentBroker:
     def get_screen_time_status(self, uid):
         self._status_attempts += 1
         self._record("get_screen_time_status", uid=uid, attempt=self._status_attempts)
-        if self._mode in {"status-unavailable", "status-busy"}:
+        held_failure = {"status-unavailable": "BackendFailure", "status-busy": "Busy",
+                        "status-recovery": "RecoveryPending"}.get(self._mode)
+        if held_failure:
             if not Path(os.environ["ONPC_PARENT_COMPONENT_LOADING_RELEASE"]).is_file():
-                kind = "Busy" if self._mode == "status-busy" else "BackendFailure"
                 raise Gio.DBusError.new_for_dbus_error(
-                    f"{BUS_NAME}.Error.{kind}", "temporarily unavailable",
+                    f"{BUS_NAME}.Error.{held_failure}", "temporarily unavailable",
                 )
         if self._mode == "status-retries" and self._status_attempts < 3:
             kind = "Busy" if self._status_attempts == 1 else "RecoveryPending"
@@ -165,24 +167,44 @@ class ScriptedParentBroker:
         daily = 0 if saved_only or self._mode in {
             "grant-only", "daily-exhausted", "exact-hours", "zero-total",
         } else 47 * 60
-        grant = 2 * 60 * 60 if self._mode == "exact-hours" else 15 * 60
-        if saved_only or uid in self._revoked or self._mode in {"zero-total", "daily-only"}:
-            grant = 0
-        saved = 0
-        if uid not in self._revoked and (saved_only or self._mode == "mixed"):
-            saved = 8 * 60
-        if self._mode == "status-old-broker":
-            saved = None
+        grant = saved = end = 0
+        evaluated = None
+        mode = "none"
+        if uid not in self._revoked:
+            if saved_only:
+                grant = saved = 8 * 60
+            elif self._mode == "deadline":
+                grant, mode = 15 * 60, "deadline"
+                end = GLib.DateTime.new_local(2026, 11, 28, 21, 30, 0).to_unix()
+            elif self._mode == "status-old-broker":
+                grant = 15 * 60
+            elif self._mode in {"started-saved-timer", "legacy-timer"} and uid == 1001:
+                evaluated = int(time.time())
+                if self._running_end is None:
+                    self._running_end = evaluated + daily + 15 * 60
+                if self._running_end > evaluated:
+                    end = self._running_end
+                    mode = "fixed" if self._mode == "started-saved-timer" else "none"
+                    grant = max(0, end - evaluated - daily)
+            elif self._mode not in {"zero-total", "daily-only"}:
+                mode = "fixed"
+                if self._mode == "exact-hours":
+                    grant = 2 * 60 * 60
+                elif daily == 0 or self._mode == "mixed":
+                    grant = 15 * 60
         if self._mode == "status-stale-child":
             self._wait_for_loading_release("" if uid == 1001 else ".next")
             if uid == 1001:
-                saved = 8 * 60
+                grant = saved = 8 * 60
+                mode = "none"
         return {
-            "daily_allowance_remaining_seconds": daily,
-            "one_time_grant_remaining_seconds": grant,
-            "additional_one_time_grant_seconds": 0,
-            "calculated_active_extension_seconds": max(daily, grant),
+            "evaluated_at_epoch_seconds": evaluated,
+            "daily_remaining_seconds": daily,
+            "grant_remaining_seconds": grant,
+            "total_seconds": daily + grant,
             "saved_seconds": saved,
+            "running_mode": mode,
+            "running_end_epoch_seconds": end,
         }
 
     def set_preferences(self, uid, value):

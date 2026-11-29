@@ -6,7 +6,10 @@ Named operands remain data; all frontends use the same gettext domain.
 
 from .message import gettext, ngettext, pgettext
 
-DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B = gettext('Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts.')
+# Translators: daily, grant and remaining are localized durations. Remaining is their sum.
+PARENT_TIME_EXPLANATION = gettext('Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant.')
+# Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+PARENT_TIME_EXPLANATION_WITH_STATE = gettext('Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant.')
 ALWAYS_ALLOWED = gettext('Always Allowed')
 HARD_BLOCKED = gettext('Hard Blocked')
 SOFT_BLOCKED = gettext('Soft Blocked')
@@ -162,7 +165,7 @@ REQUEST_MORE_TIME = gettext('Request more time')
 APPROVED_TIME = gettext('Approved time')
 REQUEST_USE_NOW = gettext('Request & use now')
 MORE_REQUEST_OPTIONS = gettext('More request options')
-REQUEST_SAVE_FOR_LATER = gettext('Save & use later')
+REQUEST_SAVE_FOR_LATER = gettext('Request & Use Later')
 REST_OF_DAY_CANNOT_BE_SAVED = gettext("Rest of the day can't be saved.")
 SAVED_FOR_LATER = gettext('Saved for later')
 CHILD_CAN_START_SAVED_TIME_LATER = gettext('The child can start this time later.')
@@ -178,7 +181,7 @@ TODAYS_DAILY_TIME = gettext("Today's daily time: %(duration)s")
 # Translators: Static hint in the Approved time footer, read by children. Keep it short and friendly.
 APPROVED_TIME_FOOTER_HINT = gettext('Check, pause or resume your time.')
 PAUSE_AND_LOCK_QUESTION = gettext('Pause and lock the screen?')
-SAVE_AND_LOCK_QUESTION = gettext('Save for later and lock?')
+SAVE_AND_LOCK_QUESTION = gettext('Lock the screen for Request & Use Later?')
 # Translators: duration is the estimated total saved screen time after this action.
 LOCK_CONFIRMATION_BODY = gettext('About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station.')
 PAUSE_AND_LOCK = gettext('PAUSE & LOCK')

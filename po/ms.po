@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Baki peruntukan harian: <b>%(daily)s</b>\nBaki pemberian sekali sahaja: <b>%(grant)s</b>\n<b>Baki masa: %(remaining)s</b> — nilai yang lebih besar daripada kedua-dua tempoh."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Baki peruntukan harian: <b>%(daily)s</b>\nBaki pemberian sekali sahaja: <b>%(grant)s</b>\n<b>Baki masa: %(remaining)s</b> — peruntukan harian ditambah masa yang dibenarkan sekali sahaja."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Baki peruntukan harian: <b>%(daily)s</b>\nBaki pemberian sekali sahaja: <b>%(grant)s</b> (%(state)s)\n<b>Baki masa: %(remaining)s</b> — peruntukan harian ditambah masa yang dibenarkan sekali sahaja."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1774,8 +1778,8 @@ msgstr "Minta dan guna sekarang"
 msgid "More request options"
 msgstr "Pilihan permintaan lain"
 
-msgid "Save & use later"
-msgstr "Simpan & guna kemudian"
+msgid "Request & Use Later"
+msgstr "Minta dan guna kemudian"
 
 msgid "Rest of the day can't be saved."
 msgstr "Baki hari ini tidak boleh disimpan."
@@ -1817,8 +1821,8 @@ msgstr "Semak, jeda atau sambung masa anda."
 msgid "Pause and lock the screen?"
 msgstr "Jeda pemasa dan kunci skrin?"
 
-msgid "Save for later and lock?"
-msgstr "Simpan untuk kemudian dan kunci skrin?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Kunci skrin untuk meneruskan pilihan “Minta dan guna kemudian”?"
 
 #, python-format
 msgid ""

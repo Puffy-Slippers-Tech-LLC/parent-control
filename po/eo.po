@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Restanta ĉiutaga tempo: <b>%(daily)s</b>\nRestanta unufoja tempopermeso: <b>%(grant)s</b>\n<b>Restanta tempo: %(remaining)s</b> — la pli granda el la du kvantoj."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Restanta ĉiutaga tempo: <b>%(daily)s</b>\nRestanta unufoja tempopermeso: <b>%(grant)s</b>\n<b>Restanta tempo: %(remaining)s</b> — ĉiutaga tempo plus unufoje permesita tempo."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Restanta ĉiutaga tempo: <b>%(daily)s</b>\nRestanta unufoja tempopermeso: <b>%(grant)s</b> (%(state)s)\n<b>Restanta tempo: %(remaining)s</b> — ĉiutaga tempo plus unufoje permesita tempo."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Peti kaj uzi nun"
 msgid "More request options"
 msgstr "Pliaj petopcioj"
 
-msgid "Save & use later"
-msgstr "Konservi kaj uzi poste"
+msgid "Request & Use Later"
+msgstr "Peti kaj uzi poste"
 
 msgid "Rest of the day can't be saved."
 msgstr "La opcio «Resto de la tago» ne estas konservebla."
@@ -1823,8 +1827,8 @@ msgstr "Kontrolu, paŭzigu aŭ daŭrigu vian tempon."
 msgid "Pause and lock the screen?"
 msgstr "Ĉu paŭzigi la tempigilon kaj ŝlosi la ekranon?"
 
-msgid "Save for later and lock?"
-msgstr "Ĉu konservi por poste kaj ŝlosi la ekranon?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Ĉu ŝlosi la ekranon por daŭrigi per «Peti kaj uzi poste»?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

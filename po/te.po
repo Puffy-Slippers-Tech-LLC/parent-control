@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "మిగిలిన రోజువారీ కేటాయింపు: <b>%(daily)s</b>\nఒక్కసారి అనుమతిలో మిగిలిన సమయం: <b>%(grant)s</b>\n<b>మిగిలిన సమయం: %(remaining)s</b> — ఈ రెండింటిలో ఎక్కువ మొత్తం."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "మిగిలిన రోజువారీ కేటాయింపు: <b>%(daily)s</b>\nఒక్కసారి అనుమతిలో మిగిలిన సమయం: <b>%(grant)s</b>\n<b>మిగిలిన సమయం: %(remaining)s</b> — రోజువారీ కేటాయింపు, ఒక్కసారి అనుమతించిన సమయం కలిపిన మొత్తం."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "మిగిలిన రోజువారీ కేటాయింపు: <b>%(daily)s</b>\nఒక్కసారి అనుమతిలో మిగిలిన సమయం: <b>%(grant)s</b> (%(state)s)\n<b>మిగిలిన సమయం: %(remaining)s</b> — రోజువారీ కేటాయింపు, ఒక్కసారి అనుమతించిన సమయం కలిపిన మొత్తం."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "అడిగి ఇప్పుడే వాడండి"
 msgid "More request options"
 msgstr "అభ్యర్థనకు మరిన్ని ఎంపికలు"
 
-msgid "Save & use later"
-msgstr "దాచి తర్వాత వాడండి"
+msgid "Request & Use Later"
+msgstr "అడిగి తర్వాత వాడండి"
 
 msgid "Rest of the day can't be saved."
 msgstr "రోజులో మిగిలిన భాగాన్ని తర్వాత కోసం దాచలేరు."
@@ -1823,8 +1827,8 @@ msgstr "సమయాన్ని చూడండి, ఆపండి లేద�
 msgid "Pause and lock the screen?"
 msgstr "టైమర్‌ను ఆపి తెరకు తాళం వేయాలా?"
 
-msgid "Save for later and lock?"
-msgstr "తర్వాత కోసం దాచి తెరకు తాళం వేయాలా?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "“అడిగి తర్వాత వాడండి” ఎంపికతో కొనసాగడానికి తెరకు తాళం వేయాలా?"
 
 #, python-format
 msgid ""

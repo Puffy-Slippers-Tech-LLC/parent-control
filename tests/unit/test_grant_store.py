@@ -8,7 +8,7 @@ import pytest
 
 from oh_no_parent_control.data_migration import MigrationError, migrate_all_state
 from oh_no_parent_control.grant_store import (
-    FORMAT_VERSION, MAX_CREDIT_SECONDS, UINT64_MAX, FixedGrant, GrantAccountError,
+    FORMAT_VERSION, MAX_CREDIT_SECONDS, UINT64_MAX, DailyCreditEdit, FixedGrant, GrantAccountError,
     GrantRecord, GrantStore, GrantStoreError, PauseIntent, RedeemIntent, SavedBalance,
     beyond_daily_seconds, merged_saved_seconds, remaining_seconds, running_mode,
 )
@@ -52,6 +52,62 @@ def test_absent_record_reads_as_revision_zero_without_creating_storage(directory
     assert record == GrantRecord(UID, USERNAME)
     assert (record.revision, record.saved, record.fixed, record.intent) == (0, None, None, None)
     assert not directory.exists()
+
+
+def test_daily_credit_edit_accepts_legacy_and_retimed_records_and_rejects_invalid_destinations(directory):
+    store = GrantStore(directory)
+    source = (1_700_000_000, 1200)
+    fixed = FixedGrant(source, True, credit_seconds=600)
+    record = replace(store.load(UID, USERNAME), fixed=fixed)
+    cap_only = store.write(replace(record, daily_credit_edit=DailyCreditEdit(10, 300, 1800)))
+    assert "destination" not in cap_only.document()["daily_credit_edit"]
+    assert "publication_started" not in cap_only.document()["daily_credit_edit"]
+    assert "clear_verified" not in cap_only.document()["daily_credit_edit"]
+    assert "daily_undo" not in cap_only.document()["daily_credit_edit"]
+    assert store.load(UID, USERNAME) == cap_only
+
+    issued_at = source[0] + 900
+    edit = DailyCreditEdit(10, 300, 1800, (issued_at, 420))
+    pending = store.write(replace(cap_only, daily_credit_edit=edit))
+    assert store.load(UID, USERNAME) == pending
+    assert pending.daily_credit_edit.publication_started is False
+    pending = store.write(replace(pending, daily_credit_edit=replace(edit, publication_started=True)))
+    assert store.load(UID, USERNAME) == pending
+    assert pending.daily_credit_edit.publication_started is True
+    assert "clear_verified" not in pending.document()["daily_credit_edit"]
+    for invalid in (
+        replace(edit, destination=(0, 1)),
+        replace(edit, destination=(issued_at, 0)),
+        replace(edit, destination=(UINT64_MAX, 1)),
+        replace(edit, destination=source),
+        replace(edit, destination=(source[0] - 1, 420)),
+        replace(edit, previous_native_limit=None),
+        replace(edit, credit_seconds=301),
+        replace(edit, destination=(0, 0)),
+        replace(edit, publication_started=1),
+        replace(edit, destination=None, publication_started=True),
+        replace(edit, publication_started=True, clear_verified=True),
+        replace(edit, destination=(0, 0), credit_seconds=0, clear_verified=True),
+        replace(edit, destination=(0, 0), credit_seconds=0, publication_started=True, clear_verified=1),
+        replace(edit, destination=None, previous_native_limit=None, daily_undo="complete"),
+        replace(edit, daily_undo=True),
+    ):
+        with pytest.raises(GrantStoreError):
+            store.write(replace(pending, daily_credit_edit=invalid))
+    with pytest.raises(GrantStoreError):
+        store.write(replace(pending, saved=SavedBalance(60, False)))
+    assert store.load(UID, USERNAME) == pending
+
+    cleared = store.write(replace(pending, daily_credit_edit=replace(edit, destination=(0, 0), credit_seconds=0)))
+    assert store.load(UID, USERNAME) == cleared
+    assert not cleared.daily_credit_edit.clear_verified
+    verified_edit = replace(cleared.daily_credit_edit, publication_started=True, clear_verified=True)
+    verified = store.write(replace(cleared, daily_credit_edit=verified_edit))
+    assert verified.daily_credit_edit == verified_edit
+    assert store.load(UID, USERNAME) == verified
+    for phase in ("started", "complete"):
+        verified = store.write(replace(verified, daily_credit_edit=replace(verified_edit, daily_undo=phase)))
+        assert store.load(UID, USERNAME).daily_credit_edit.daily_undo == phase
 
 
 def test_records_round_trip_atomically_with_private_modes_and_new_revisions(directory):

@@ -6,10 +6,11 @@ state; failure flags and callbacks are explicit test inputs.
 
 from datetime import datetime
 from contextlib import contextmanager
+from time import time
 from zoneinfo import ZoneInfo
 
 from oh_no_parent_control.config import validate
-from oh_no_parent_control.core import Broker, UserAccount
+from oh_no_parent_control.core import Broker, NativeGrantRefused, UserAccount
 from oh_no_parent_control.preferences import default_preferences, validate_preferences, validate_language
 from tests.support.configuration import valid_config
 
@@ -110,7 +111,8 @@ class Accounts:
         return self.users[uid]
 
     @contextmanager
-    def bind_grant_mutations(self, uid, username, *, publication_deadline=None):
+    def bind_grant_mutations(self, uid, username, *, publication_deadline=None,
+                             expected_extension=None, require_active_extension=False):
         yield
 
     def get_filter(self, uid):
@@ -140,7 +142,11 @@ class Accounts:
         self.events.append(("get_limit_type", uid))
         return self.limit_type
 
-    def set_limit_type(self, uid, value):
+    def set_limit_type(self, uid, value, *, require_inactive_extension=False):
+        if require_inactive_extension:
+            issued, duration = self.extension
+            if issued <= time() < issued + duration:
+                raise NativeGrantRefused("native limits cannot be disabled while a timer is running")
         self.events.append(("set_limit_type", uid, value))
         if self.fail_limit_type and value != self.limit_type:
             raise RuntimeError("failed")
@@ -150,9 +156,12 @@ class Accounts:
         self.events.append(("get_daily_limit", uid))
         return self.daily_limit
 
-    def set_daily_limit(self, uid, value):
+    def set_daily_limit(self, uid, value, *, expected=None):
+        if expected is not None and self.daily_limit != expected:
+            return False
         self.events.append(("set_daily_limit", uid, value))
         self.daily_limit = value
+        return True
 
     def get_daily_schedule(self, uid):
         self.events.append(("get_daily_schedule", uid))
@@ -179,6 +188,10 @@ class Preferences:
 
     def load(self, uid):
         return validate_preferences(self.values.get(uid, default_preferences()))
+
+    def load_committed_daily_allowance(self, uid, minutes):
+        current = self.load(uid)
+        return current if current["daily_time_limit_minutes"] == minutes else None
 
     def save(self, uid, value):
         normalized = validate_preferences(value)

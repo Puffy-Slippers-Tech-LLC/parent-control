@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "ദിവസേന അനുവദിച്ച സമയത്തിൽ ബാക്കി: <b>%(daily)s</b>\nഒറ്റത്തവണ അനുമതിയിൽ ബാക്കി: <b>%(grant)s</b>\n<b>ബാക്കിയുള്ള സമയം: %(remaining)s</b> — രണ്ടിൽ വലിയ അളവ്."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "ദിവസേന അനുവദിച്ച സമയത്തിൽ ബാക്കി: <b>%(daily)s</b>\nഒറ്റത്തവണ അനുമതിയിൽ ബാക്കി: <b>%(grant)s</b>\n<b>ബാക്കിയുള്ള സമയം: %(remaining)s</b> — ദിവസേന അനുവദിച്ച സമയവും ഒറ്റത്തവണ അനുവദിച്ച സമയവും ചേർന്നത്."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "ദിവസേന അനുവദിച്ച സമയത്തിൽ ബാക്കി: <b>%(daily)s</b>\nഒറ്റത്തവണ അനുമതിയിൽ ബാക്കി: <b>%(grant)s</b> (%(state)s)\n<b>ബാക്കിയുള്ള സമയം: %(remaining)s</b> — ദിവസേന അനുവദിച്ച സമയവും ഒറ്റത്തവണ അനുവദിച്ച സമയവും ചേർന്നത്."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "ആവശ്യപ്പെട്ട് ഇപ്പോൾ ഉപയോ�
 msgid "More request options"
 msgstr "കൂടുതൽ അഭ്യർത്ഥനാ ഓപ്ഷനുകൾ"
 
-msgid "Save & use later"
-msgstr "സൂക്ഷിച്ച് പിന്നീട് ഉപയോഗിക്കുക"
+msgid "Request & Use Later"
+msgstr "ആവശ്യപ്പെട്ട് പിന്നീട് ഉപയോഗിക്കുക"
 
 msgid "Rest of the day can't be saved."
 msgstr "ദിവസത്തിന്റെ ബാക്കി സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കാനാവില്ല."
@@ -1823,8 +1827,8 @@ msgstr "സമയം കാണുക, നിർത്തുക അല്ലെ�
 msgid "Pause and lock the screen?"
 msgstr "ടൈമർ നിർത്തി സ്ക്രീൻ പൂട്ടണോ?"
 
-msgid "Save for later and lock?"
-msgstr "സമയം പിന്നീടത്തേക്ക് സൂക്ഷിച്ച് സ്ക്രീൻ പൂട്ടണോ?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "“ആവശ്യപ്പെട്ട് പിന്നീട് ഉപയോഗിക്കുക” തുടരാൻ സ്ക്രീൻ പൂട്ടണോ?"
 
 #, python-format
 msgid ""

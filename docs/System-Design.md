@@ -65,8 +65,9 @@ privileged writes. Front ends access private preferences only through the
 broker. Parent startup tests the shared `ListManagedUsers` permission, which
 allows administrators and the configured kiosk UID; policy management methods
 apply their separate administrator check. The restricted kiosk session provides
-no Parent launch route. The Parent App reads usable and saved time through
-`GetGrantStatus`, with `GetTimeStatus` as the legacy usable-time route. The
+no Parent launch route. The Parent App reads the remaining daily balance, grant
+contribution and their sum through `GetGrantStatus`. Older brokers provide the
+legacy daily and usable balances through `GetTimeStatus`. The
 broker reads the AccountsService grant and runs a fixed usage helper as the selected child for status, or
 as the authenticated approver during a fixed-duration approval. The child
 extension supplies native and public timer endpoints; the broker selects the
@@ -151,7 +152,7 @@ does not imply retaining its soft-app exception:
 | Operation | One-time grant | Live app policy | Running apps owned by the selected child |
 | --- | --- | --- | --- |
 | Turn screen-time control on or off | Cleared on the toggle transition | Complete saved hard and soft blocks | No termination |
-| Edit the allowance while control stays on | Preserved | Complete saved blocks | No termination |
+| Edit the allowance while control stays on | Shift a running fixed timer by the sampled change in daily balance. Keep saved time or a deadline. | Complete saved blocks | No termination |
 | Save app policy | Unchanged | Complete newly saved blocks | Terminate newly blocked targets/patterns and soft-to-hard transitions |
 | Approve with soft apps excluded | Replace using the request calculation | Complete saved blocks | Terminate all matching blocked apps before writing the grant |
 | Approve with soft apps included | Replace using the request calculation | Hard blocks only | No termination, including already-open hard-blocked apps |
@@ -163,9 +164,9 @@ does not imply retaining its soft-app exception:
 | Prepare session with an active grant or zero-duration record | Unchanged | Unchanged | No termination |
 
 The broker's revocation method does not require an active grant. The Parent
-button is available while idle when its last loaded usable or saved time is
-positive or soft-blocked apps are still running as the selected child, including
-in a locked desktop with zero time. Daily-only time can also make it available.
+button is available while idle when its last displayed total is positive, grant
+recovery is pending, or soft-blocked apps are still running as the selected
+child, including in a locked desktop with zero time.
 Failure/rollback behavior is specified
 in [Broker transactions](SystemDesign/Broker.md#authorization-and-grant-transactions).
 

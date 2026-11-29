@@ -21,6 +21,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
+from common.oh_no_parent_control_ui.grant_client import elapsed_running_grant_seconds
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
@@ -72,8 +73,10 @@ class GrantView:
     """Display values from one status read for the selected child."""
 
     daily_seconds: int = 0
+    total_seconds: int = 0
+    grant_remaining_seconds: int = 0
     running_mode: str = "none"
-    running_seconds: int = 0  # Approved time beyond today's daily time.
+    pausable_seconds: int = 0
     saved_seconds: int = 0
     running_end: int = 0
     requested_seconds: int = 0
@@ -468,6 +471,7 @@ class RequestContent(MetalBoard):
         self._validation_error = None
         self._grant_state = "unavailable"
         self._grant_view = None
+        self._approved_remaining_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
         self._opening_tab_pending = False
@@ -899,35 +903,32 @@ class RequestContent(MetalBoard):
         self._approved_feedback.add_css_class("oh-no-parent-control-error")
         body.append(self._approved_feedback)
 
+        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        self._remaining_row.append(self._approved_label(
+            "kiosk-approved-remaining-title", m.TODAY_S_REMAINING_TIME))
+        self._remaining_balance = self._approved_label("kiosk-approved-remaining")
+        self._remaining_balance.add_css_class("oh-no-parent-control-approved-balance")
+        bind_ui(self._remaining_balance, get_value=lambda: self._approved_remaining_seconds)
+        self._remaining_row.append(self._remaining_balance)
+        body.append(self._remaining_row)
+
         self._running_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         self._running_status = self._approved_label("kiosk-approved-running-status")
-        self._running_balance = self._balance_label("running", "running_seconds")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint",
                                                m.SAVE_REMAINING_TIME_FOR_LATER)
-        for widget in (self._running_status, self._running_balance, self._pause_hint):
-            self._running_row.append(widget)
+        self._running_row.append(self._running_status)
+        self._running_row.append(self._pause_hint)
         body.append(self._running_row)
         self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         self._saved_row.append(self._approved_label("kiosk-approved-saved-title", m.SAVED_FOR_LATER))
-        self._saved_balance = self._balance_label("saved", "saved_seconds")
-        self._saved_row.append(self._saved_balance)
         hint = m.ADD_IT_TO_YOUR_TIME_NOW if self._lock_child_selector else m.START_TIMER_AND_RETURN_TO_SIGN_IN
         self._saved_row.append(self._approved_label("kiosk-approved-saved-hint", hint))
         body.append(self._saved_row)
-        self._daily_balance = self._balance_label("daily", "daily_seconds")
-        body.append(self._daily_balance)
         return page
 
     def _return_to_request(self, _button):
         self.select_tab("request")
         self._tabs["request"].grab_focus()
-
-    def _balance_label(self, name, field):
-        label = self._approved_label(f"kiosk-approved-{name}")
-        if name != "daily":
-            label.add_css_class("oh-no-parent-control-approved-balance")
-        bind_ui(label, get_value=lambda: getattr(self._displayed_grant(), field, None))
-        return label
 
     def set_grant_actions(self, *, save_for_later, pause, use_saved, retry):
         """Attach the window's action handlers to this view."""
@@ -974,8 +975,10 @@ class RequestContent(MetalBoard):
             elapsed = now - view.evaluated_at
             daily = max(0, view.daily_seconds - elapsed) if self._lock_child_selector else view.daily_seconds
             running = max(0, view.running_end - now)
-            beyond_daily = min(view.running_seconds, max(0, running - daily))
-            return replace(view, daily_seconds=daily, running_seconds=beyond_daily,
+            pausable = min(view.pausable_seconds, max(0, running - daily))
+            spent = (elapsed_running_grant_seconds(view.evaluated_at, now, view.grant_remaining_seconds)
+                     if view.running_mode != "none" else 0)
+            return replace(view, total_seconds=view.total_seconds - spent, pausable_seconds=pausable,
                            running_mode=view.running_mode if running else "none")
         return None
 
@@ -996,33 +999,31 @@ class RequestContent(MetalBoard):
     def _render_approved(self):
         state = self._approved_display_state()
         view = self._displayed_grant()
-        set_text(self._approved_status, "label", GRANT_STATUS_TEXT.get(state, ""))
-        self._approved_status.set_visible(state != "ready")
+        total = view.total_seconds if view is not None else None
+        self._approved_remaining_seconds = total
+        message = "" if state == "empty" and total else GRANT_STATUS_TEXT.get(state, "")
+        set_text(self._approved_status, "label", message)
+        self._approved_status.set_visible(bool(message))
+        self._remaining_row.set_visible(total is not None)
+        set_text(self._remaining_balance, "label", format_duration(total) if total is not None else "")
 
         running = view is not None and view.running_mode != "none"
         fixed = running and view.running_mode == "fixed"
-        show_balance = fixed and view.running_seconds > 0
+        can_pause = fixed and view.pausable_seconds > 0
         deadline = running and view.running_mode == "deadline"
         saved = view is not None and view.saved_seconds > 0
-        daily = view is not None and view.daily_seconds > 0
         self._running_row.set_visible(running)
-        self._running_balance.set_visible(show_balance)
-        self._daily_balance.set_visible(daily)
         self._saved_row.set_visible(saved)
-        self._pause_hint.set_visible(show_balance)
+        self._pause_hint.set_visible(can_pause)
 
         running_status = ""
         if fixed:
-            running_status = m.TIMER_RUNNING if show_balance else m.COVERED_BY_DAILY_TIME
+            running_status = m.TIMER_RUNNING if can_pause else m.COVERED_BY_DAILY_TIME
         elif deadline:
             end = GLib.DateTime.new_from_unix_local(view.running_end)
             running_status = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
         set_text(self._running_status, "label", running_status)
-        set_text(self._running_balance, "label", format_duration(view.running_seconds) if show_balance else "")
-        set_text(self._saved_balance, "label", format_duration(view.saved_seconds) if saved else "")
-        set_text(self._daily_balance, "label", m.TODAYS_DAILY_TIME % {
-            "duration": format_duration(view.daily_seconds)} if daily else "")
-        self._render_approved_actions(state, show_balance or deadline, saved)
+        self._render_approved_actions(state, can_pause or deadline, saved)
 
     def _render_approved_actions(self, state, can_pause, saved):
         retry = state in {"busy", "unavailable", "recovery"}
@@ -1060,7 +1061,7 @@ class RequestContent(MetalBoard):
         if not seconds or view is None:
             return
         if self._lock_child_selector and view.running_mode != "none":
-            carry = view.running_seconds if view.running_mode == "fixed" else 0
+            carry = view.pausable_seconds if view.running_mode == "fixed" else 0
             self._confirm_lock("save_for_later", seconds + carry, view.revision)
         else:
             self._run_grant_action("save_for_later")
@@ -1080,9 +1081,9 @@ class RequestContent(MetalBoard):
                 body = m.DEADLINE_PAUSE_TIME % operands
             self._show_grant_dialog("kiosk-deadline", "kiosk-deadline-explanation",
                                     title, body, m.GOT_IT)
-        elif view.running_mode == "fixed" and view.running_seconds > 0:
+        elif view.running_mode == "fixed" and view.pausable_seconds > 0:
             if self._lock_child_selector:
-                self._confirm_lock("pause", view.running_seconds, view.revision)
+                self._confirm_lock("pause", view.pausable_seconds, view.revision)
             else:
                 self._run_grant_action("pause")
 

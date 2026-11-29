@@ -39,6 +39,7 @@ from common.oh_no_parent_control_ui.duration import format_duration, parse_durat
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
 from common.oh_no_parent_control_ui.app_policy import replacement_policy_ids
 from common.oh_no_parent_control_ui.feedback import FeedbackDialog
+from common.oh_no_parent_control_ui.grant_client import elapsed_running_grant_seconds
 from common.oh_no_parent_control_ui.errors import (
     ErrorHandler, GENERIC_TITLE, GENERIC_DETAIL, install_exception_hooks,
     record_frontend_failure, show_startup_error, show_update_required,
@@ -149,12 +150,37 @@ def _daily_limit_keyboard_selection(text):
 
 
 def _time_status_subtitle(status):
-    grant = format_duration(status["one_time_grant_remaining_seconds"])
-    daily = format_duration(status["daily_allowance_remaining_seconds"])
-    remaining = format_duration(status["calculated_active_extension_seconds"])
-    return (
-        m.DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B % {'daily': daily, 'grant': grant, 'remaining': remaining}
+    values = {
+        "daily": format_duration(status["daily_remaining_seconds"]),
+        "grant": format_duration(status["grant_remaining_seconds"]),
+        "remaining": format_duration(status["total_seconds"]),
+    }
+    mode = status["running_mode"]
+    if status["saved_seconds"]:
+        values["state"] = m.SAVED_FOR_LATER
+    elif mode in {"fixed", "deadline"}:
+        if status["grant_remaining_seconds"] == 0:
+            values["state"] = m.COVERED_BY_DAILY_TIME
+        elif mode == "fixed":
+            values["state"] = m.TIMER_RUNNING
+        else:
+            end = GLib.DateTime.new_from_unix_local(status["running_end_epoch_seconds"])
+            values["state"] = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
+    pattern = (m.PARENT_TIME_EXPLANATION_WITH_STATE if "state" in values
+               else m.PARENT_TIME_EXPLANATION)
+    return pattern % values
+
+
+def _project_running_time_status(status, now):
+    # Recorded daily time and saved time only change on a fresh broker read.
+    elapsed = elapsed_running_grant_seconds(
+        status["evaluated_at_epoch_seconds"], now,
+        status["grant_remaining_seconds"] - status["saved_seconds"],
     )
+    running = now < status["running_end_epoch_seconds"]
+    return dict(status, grant_remaining_seconds=status["grant_remaining_seconds"] - elapsed,
+                total_seconds=status["total_seconds"] - elapsed,
+                running_mode=status["running_mode"] if running else "none")
 
 
 def _app_automation_key(app_id):
@@ -404,10 +430,11 @@ class ParentWindow(Adw.ApplicationWindow):
         self._time_status_refresh_pending = False
         self._time_status_retry_id = 0
         self._time_status_retry_count = 0
+        self._time_status_tick_id = 0
         self._remaining_time_seconds = None
-        self._saved_time_seconds = None
         self._screen_time_ready = False
         self._has_running_soft_blocked_apps = False
+        self._time_status_can_revoke = False
         self._app_catalog = None
         self._app_catalog_uid = None
         self._app_catalogs = {}
@@ -976,28 +1003,18 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         set_automation_id(self._time_status_value, "parent-time-remaining")
         self._time_status.add_suffix(self._time_status_value)
-        self._time_status.add_row(self._time_calculation_panel())
-        screen_limit_rows.append(self._time_status)
-        self._saved_time = localized(Adw.ActionRow,
-            title=m.SAVED_FOR_LATER,
-        )
-        set_automation_id(self._saved_time, "parent-time-saved-status")
-        self._saved_time.add_prefix(self._setting_icon("document-save-symbolic"))
-        self._saved_time_value = localized(Gtk.Label, label=m.LOADING,
-                                           valign=Gtk.Align.CENTER)
-        set_automation_id(self._saved_time_value, "parent-time-saved")
-        self._saved_time.add_suffix(self._saved_time_value)
         self._time_status_retry = localized(Gtk.Button, label=m.TRY_AGAIN,
                                             visible=False, valign=Gtk.Align.CENTER)
         set_automation_id(self._time_status_retry, "parent-time-retry")
         self._time_status_retry.connect("clicked", self._retry_time_status_now)
-        self._saved_time.add_suffix(self._time_status_retry)
-        screen_limit_rows.append(self._saved_time)
+        self._time_status.add_suffix(self._time_status_retry)
+        self._time_status.add_row(self._time_calculation_panel())
+        screen_limit_rows.append(self._time_status)
         screen_limits.append(screen_limit_rows)
 
         screen_blank = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
                                css_classes=["screen-limits-card"])
-        for _ in range(4):
+        for _ in range(3):
             screen_blank.append(Gtk.Box(height_request=65,
                                         css_classes=["parent-blank-row"]))
         screen_blank.append(Gtk.Box(height_request=110,
@@ -2210,16 +2227,22 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         self._load_time_status()
 
-    def _set_time_status_unreadable(self, value, *, detail="", can_retry=False, can_revoke=False):
+    def _set_time_status_unreadable(self, value, *, detail=m.TIME_LEFT_FOR_TODAY,
+                                    can_retry=False, can_revoke=False):
+        self._cancel_time_status_tick()
         self._remaining_time_seconds = None
-        self._saved_time_seconds = None
         self._has_running_soft_blocked_apps = False
         self._time_status_can_revoke = can_revoke
         set_text(self._time_status_value, 'label', value)
         set_text(self._time_explanation, 'label', "—")
-        set_text(self._saved_time_value, 'label', value)
-        set_text(self._saved_time, 'subtitle', detail)
+        ParentWindow._set_time_status_detail(self, detail)
         self._time_status_retry.set_visible(can_retry)
+
+    def _set_time_status_detail(self, detail):
+        set_text(self._time_status, 'subtitle', detail)
+        accessible_text(self._time_status, [Gtk.AccessibleProperty.DESCRIPTION], [
+            m.EXPAND_OR_COLLAPSE_THE_DAILY_AND_ONE_TIME_REMAINING_TIME_CALCULA + "\n" + detail,
+        ])
 
     def _reset_time_status(self, value=m.LOADING):
         # A read started before this selection or mutation cannot publish.
@@ -2239,7 +2262,8 @@ class ParentWindow(Adw.ApplicationWindow):
             self._cancel_time_status_retry()
             self._time_status_retry_count = 0
         self._time_status_loading = True
-        self._time_status_retry.set_visible(False)
+        if not self._time_status_can_revoke:
+            self._time_status_retry.set_visible(False)
         generation = self._time_status_generation
         self._run(
             lambda: self._client.get_screen_time_status(uid),
@@ -2259,29 +2283,56 @@ class ParentWindow(Adw.ApplicationWindow):
     def _time_status_loaded(self, status):
         self._cancel_time_status_retry()
         self._time_status_retry_count = 0
-        self._remaining_time_seconds = status["calculated_active_extension_seconds"]
-        self._saved_time_seconds = status["saved_seconds"]
+        self._cancel_time_status_tick()
+        displayed = status
+        evaluated = status.get("evaluated_at_epoch_seconds")
+        if evaluated is not None and status["running_end_epoch_seconds"] > evaluated:
+            displayed = _project_running_time_status(status, int(time.time()))
+            self._time_status_tick_id = GLib.timeout_add_seconds(1, self._tick_time_status, status)
         self._time_status_can_revoke = False
         self._has_running_soft_blocked_apps = status.get("has_running_soft_blocked_apps", False)
-        set_text(self._time_status_value, 'label', format_duration(self._remaining_time_seconds))
-        set_text(self._time_explanation, 'label', _time_status_subtitle(status))
-        set_text(self._saved_time_value, 'label',
-                 format_duration(self._saved_time_seconds)
-                 if self._saved_time_seconds is not None else m.UNAVAILABLE)
-        set_text(self._saved_time, 'subtitle',
-                 m.CHILD_CAN_START_SAVED_TIME_LATER if self._saved_time_seconds else "")
+        self._render_time_status(displayed)
+        detail = m.CHILD_CAN_START_SAVED_TIME_LATER if status["saved_seconds"] else m.TIME_LEFT_FOR_TODAY
+        ParentWindow._set_time_status_detail(self, detail)
         self._time_status_retry.set_visible(False)
         LOG.info(
             "parent.013",
-            daily=status["daily_allowance_remaining_seconds"],
-            grant=status["one_time_grant_remaining_seconds"],
-            additional=status["additional_one_time_grant_seconds"],
-            calculated=status["calculated_active_extension_seconds"],
+            daily=displayed["daily_remaining_seconds"],
+            grant=displayed["grant_remaining_seconds"],
+            additional=0,
+            calculated=self._remaining_time_seconds,
         )
         self._set_apps_sensitive(True)
         self._screen_time_ready = True
         ParentWindow._reveal_screen(self)
         self._load_pending_time_status_refresh()
+
+    def _render_time_status(self, status):
+        self._remaining_time_seconds = status["total_seconds"]
+        set_text(self._time_status_value, 'label', format_duration(self._remaining_time_seconds))
+        set_text(self._time_explanation, 'label', _time_status_subtitle(status))
+
+    def _tick_time_status(self, status):
+        now = int(time.time())
+        displayed = _project_running_time_status(status, now)
+        running = now < status["running_end_epoch_seconds"]
+        if not running or displayed["total_seconds"] != self._remaining_time_seconds:
+            self._render_time_status(displayed)
+        if running:
+            return GLib.SOURCE_CONTINUE
+        if displayed["total_seconds"] == 0:
+            self._set_apps_sensitive(True)
+            if self._loading or self._save_in_progress or self._system_shutting_down:
+                return GLib.SOURCE_CONTINUE
+            # Reuse the settled zero-time running-app check and recovery path.
+            self._load_time_status()
+        self._time_status_tick_id = 0
+        return GLib.SOURCE_REMOVE
+
+    def _cancel_time_status_tick(self):
+        if self._time_status_tick_id:
+            GLib.source_remove(self._time_status_tick_id)
+            self._time_status_tick_id = 0
 
     def _time_status_failed(self, uid, error):
         LOG.warning("parent.014", error_type=error_code(error))
@@ -2317,7 +2368,8 @@ class ParentWindow(Adw.ApplicationWindow):
 
     def _retry_time_status_now(self, *_args):
         if self._selected_uid() is not None and not self._loading and not self._time_status_loading:
-            self._set_time_status_unreadable(m.LOADING)
+            if not self._time_status_can_revoke:
+                self._set_time_status_unreadable(m.LOADING)
             self._load_time_status()
 
     def _retry_time_status(self):
@@ -2419,6 +2471,7 @@ class ParentWindow(Adw.ApplicationWindow):
             self._whats_new_wait_id = 0
         self._policy_warnings_closed = True
         self._cancel_time_status_retry()
+        self._cancel_time_status_tick()
         self._cancel_custom_daily_limit_save()
         if self._time_status_refresh_id:
             GLib.source_remove(self._time_status_refresh_id)
@@ -2437,7 +2490,6 @@ class ParentWindow(Adw.ApplicationWindow):
             getattr(self, "_app_catalog", []) is not None and
             (getattr(self, "_time_status_can_revoke", False) or
              (getattr(self, "_remaining_time_seconds", None) or 0) > 0 or
-             (getattr(self, "_saved_time_seconds", None) or 0) > 0 or
              getattr(self, "_has_running_soft_blocked_apps", False))
         )
         self._enabled.set_sensitive(idle and self._selected_uid() is not None)

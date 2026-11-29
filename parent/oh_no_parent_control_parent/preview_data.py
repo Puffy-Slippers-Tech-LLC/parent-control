@@ -130,13 +130,15 @@ class PreviewBrokerClient:
                 if policy["state"] == "conditional"]
 
     def get_screen_time_status(self, uid):
-        grant = 0 if uid in self._revoked else 15 * 60
+        daily = 47 * 60
+        saved = 0 if uid in self._revoked else 8 * 60
         return {
-            "daily_allowance_remaining_seconds": 47 * 60,
-            "one_time_grant_remaining_seconds": grant,
-            "additional_one_time_grant_seconds": 0,
-            "calculated_active_extension_seconds": 47 * 60,
-            "saved_seconds": 0 if uid in self._revoked else 8 * 60,
+            "daily_remaining_seconds": daily,
+            "grant_remaining_seconds": saved,
+            "total_seconds": daily + saved,
+            "saved_seconds": saved,
+            "running_mode": "none",
+            "running_end_epoch_seconds": 0,
         }
 
     def set_preferences(self, uid, value):

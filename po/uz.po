@@ -16,11 +16,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Kunlik ajratilgan vaqtdan qolgan: <b>%(daily)s</b>\nBir martalik ruxsatdan qolgan: <b>%(grant)s</b>\n<b>Qolgan vaqt: %(remaining)s</b> — ikki qiymatning kattasi."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Kunlik ajratilgan vaqtdan qolgan: <b>%(daily)s</b>\nBir martalik ruxsatdan qolgan: <b>%(grant)s</b>\n<b>Qolgan vaqt: %(remaining)s</b> — kunlik ajratilgan vaqt va bir martalik ruxsat etilgan vaqt yig‘indisi."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Kunlik ajratilgan vaqtdan qolgan: <b>%(daily)s</b>\nBir martalik ruxsatdan qolgan: <b>%(grant)s</b> (%(state)s)\n<b>Qolgan vaqt: %(remaining)s</b> — kunlik ajratilgan vaqt va bir martalik ruxsat etilgan vaqt yig‘indisi."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1775,8 +1779,8 @@ msgstr "So‘rash va hozir ishlatish"
 msgid "More request options"
 msgstr "Boshqa so‘rov variantlari"
 
-msgid "Save & use later"
-msgstr "Saqlash va keyin ishlatish"
+msgid "Request & Use Later"
+msgstr "So‘rash va keyin ishlatish"
 
 msgid "Rest of the day can't be saved."
 msgstr "Kunning qolgan qismini keyinga saqlab bo‘lmaydi."
@@ -1818,8 +1822,8 @@ msgstr "Vaqtni ko‘rish, to‘xtatish yoki davom ettirish."
 msgid "Pause and lock the screen?"
 msgstr "Taymer vaqtincha to‘xtatilsin va ekran qulflansinmi?"
 
-msgid "Save for later and lock?"
-msgstr "Vaqt keyinga saqlansin va ekran qulflansinmi?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "“So‘rash va keyin ishlatish” amalini davom ettirish uchun ekran qulflansinmi?"
 
 #, python-format
 msgid ""

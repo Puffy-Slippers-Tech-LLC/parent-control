@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Temps jornalièr restant: <b>%(daily)s</b>\nTemps ponctual restant: <b>%(grant)s</b>\n<b>Temps restant: %(remaining)s</b> — la mai granda de las doas valors."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Temps jornalièr restant: <b>%(daily)s</b>\nTemps ponctual restant: <b>%(grant)s</b>\n<b>Temps restant: %(remaining)s</b> — temps jornalièr mai temps ponctual."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Temps jornalièr restant: <b>%(daily)s</b>\nTemps ponctual restant: <b>%(grant)s</b> (%(state)s)\n<b>Temps restant: %(remaining)s</b> — temps jornalièr mai temps ponctual."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Demandar e utilizar ara"
 msgid "More request options"
 msgstr "Mai d’opcions de demanda"
 
-msgid "Save & use later"
-msgstr "Gardar e utilizar mai tard"
+msgid "Request & Use Later"
+msgstr "Demandar e utilizar mai tard"
 
 msgid "Rest of the day can't be saved."
 msgstr "La rèsta del jorn se pòt pas gardar per mai tard."
@@ -1823,8 +1827,8 @@ msgstr "Veire, metre en pausa o reprendre vòstre temps."
 msgid "Pause and lock the screen?"
 msgstr "Metre en pausa e verrolhar l’ecran?"
 
-msgid "Save for later and lock?"
-msgstr "Gardar per mai tard e verrolhar l’ecran?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Verrolhar l’ecran per contunhar amb «Demandar e utilizar mai tard»?"
 
 #, python-format
 msgid ""

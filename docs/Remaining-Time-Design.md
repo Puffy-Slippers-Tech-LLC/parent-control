@@ -1,13 +1,13 @@
 # Remaining-time execution plan
 
 Task queue: [Ordered task queue](Remaining-Time-Task-Queue.md).
-Next task: **001 — [Show both time balances and preserve fixed time when the allowance changes](Remaining-Time-Tasks/001.md)**.
+Next task: **002 — [Verify the time balances and allowance changes on installed desktops](Remaining-Time-Tasks/002.md)**.
 
 Parent shows today's daily balance plus the one-time grant contribution,
 including saved time. Changing an enabled allowance preserves the sampled
 fixed-time contribution. The product owner approved the customer rules on
-2026-11-28. Task 001 implements both phases, with the display and status reply
-first. Task 002 updates and runs the installed journeys.
+2026-11-28. Task 001 implemented both phases. Task 002 updates and runs the
+installed journeys.
 
 ## VM placement and parallelism
 

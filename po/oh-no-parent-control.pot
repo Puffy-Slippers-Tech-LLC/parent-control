@@ -35,7 +35,7 @@ msgid "More request options"
 msgstr ""
 
 #. Shared message: REQUEST_SAVE_FOR_LATER
-msgid "Save & use later"
+msgid "Request & Use Later"
 msgstr ""
 
 #. Shared message: REST_OF_DAY_CANNOT_BE_SAVED
@@ -90,7 +90,7 @@ msgid "Pause and lock the screen?"
 msgstr ""
 
 #. Shared message: SAVE_AND_LOCK_QUESTION
-msgid "Save for later and lock?"
+msgid "Lock the screen for Request & Use Later?"
 msgstr ""
 
 #. Shared message: LOCK_CONFIRMATION_BODY
@@ -156,10 +156,14 @@ msgstr ""
 msgid "Already saved: %(duration)s"
 msgstr ""
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr ""
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr ""
 
 #. Revoke confirmation: only currently running apps with a temporary soft block.

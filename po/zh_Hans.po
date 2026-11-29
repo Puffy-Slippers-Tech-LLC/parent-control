@@ -88,11 +88,15 @@ msgstr "请重启计算机，以使 Oh No! Parent Control 正常工作。"
 msgid "Search languages"
 msgstr "搜索语言"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "每日可用时间剩余：<b>%(daily)s</b>\n临时授权时间剩余：<b>%(grant)s</b>\n<b>剩余可用时间：%(remaining)s</b>，取两者中的较大值。"
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "每日可用时间剩余：<b>%(daily)s</b>\n临时授权时间剩余：<b>%(grant)s</b>\n<b>剩余可用时间：%(remaining)s</b>，即每日可用时间加上临时授权时间。"
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "每日可用时间剩余：<b>%(daily)s</b>\n临时授权时间剩余：<b>%(grant)s</b>（%(state)s）\n<b>剩余可用时间：%(remaining)s</b>，即每日可用时间加上临时授权时间。"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1772,8 +1776,8 @@ msgstr "请求并立即使用"
 msgid "More request options"
 msgstr "更多请求选项"
 
-msgid "Save & use later"
-msgstr "保存并稍后使用"
+msgid "Request & Use Later"
+msgstr "请求并稍后使用"
 
 msgid "Rest of the day can't be saved."
 msgstr "今天剩余时间无法留待以后使用。"
@@ -1815,8 +1819,8 @@ msgstr "查看、暂停或继续你的时间。"
 msgid "Pause and lock the screen?"
 msgstr "暂停计时器并锁定屏幕？"
 
-msgid "Save for later and lock?"
-msgstr "留待以后使用并锁定屏幕？"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "要锁定屏幕以继续“请求并稍后使用”吗？"
 
 #, python-format
 msgid ""

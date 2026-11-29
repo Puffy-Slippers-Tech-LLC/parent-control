@@ -13,7 +13,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import decode
 from common.oh_no_parent_control_ui.grant_client import GrantStatus, RequestGrantClient
 from oh_no_parent_control_kiosk.main import RequestWindow, _time_estimate_label
 from oh_no_parent_control_kiosk.model import RequestState
-from oh_no_parent_control_kiosk.request_content import RequestContent
+from oh_no_parent_control_kiosk.request_content import GrantView, RequestContent
 from tests.support.objects import bind_methods
 from oh_no_parent_control_kiosk.agent_locale import KioskAgentLocale, agent_environment, UNIT
 from oh_no_parent_control_kiosk.session_logout import KioskLogout
@@ -609,22 +609,22 @@ def test_request_snapshot_and_each_async_stage_are_single_use(overlay):
 def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     connection = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        "(ttuuuuuustuu)", (2**40, 1234, 30, 0, 0, 600, 30, 630, "none", 0, 930, 930),
+        "(ttuuuuustu)", (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930),
     )
     done = Mock()
 
     RequestGrantClient(connection).get_grant_status(1001, 300, done)
     _, _, _, method, parameters, reply_type, _, timeout, _, callback = connection.call.call_args.args
     assert (method, parameters.unpack(), reply_type.dup_string(), timeout) == (
-        "GetGrantStatus", (1001, 300), "(ttuuuuuustuu)", 30_000,
+        "GetGrantStatus", (1001, 300), "(ttuuuuustu)", 30_000,
     )
     callback(connection, object())
 
     status, error = done.call_args.args
     assert error is None
-    assert (status.revision, status.running_mode, status.saved_seconds, status.usable_seconds,
-            status.immediate_estimate_seconds, status.deferred_estimate_seconds) == (
-        2**40, "none", 600, 30, 930, 930,
+    assert (status.revision, status.running_mode, status.saved_seconds,
+            status.total_seconds, status.estimate_seconds) == (
+        2**40, "none", 600, 630, 930,
     )
 
 
@@ -1112,18 +1112,38 @@ def test_superseded_grant_status_cannot_publish_a_balance_or_error(error):
     form = window._request_content
     form.grant_status_selection.return_value = (1002, 600)
     window._estimate_revision += 1
-    status = GrantStatus(5, 1234, 30, 0, 0, 600, 30, 630, "none", 0, 930, 930)
+    status = GrantStatus(5, 1234, 30, 600, 630, 0, 600, "none", 0, 930)
     old_done(status if error is None else None, error)
 
     form.set_grant_status.assert_not_called()
     window._errors.capture.assert_not_called()
     uid, requested, done = client.get_grant_status.call_args.args
     assert (uid, requested) == (1002, 600)
-    done(status._replace(revision=8, saved_seconds=10, total_seconds=40,
-                         immediate_estimate_seconds=640, deferred_estimate_seconds=640), None)
+    done(status._replace(revision=8, grant_remaining_seconds=10, saved_seconds=10,
+                         total_seconds=40, estimate_seconds=640), None)
     state, view = form.set_grant_status.call_args.args
     assert (state, view.revision, view.saved_seconds, view.requested_seconds) == ("ready", 8, 10, 600)
+    assert (view.total_seconds, view.grant_remaining_seconds) == (40, 10)
     form.set_time_estimate.assert_called_once_with("Estimated remaining time: 10m 40s")
+
+
+def test_overlay_total_ticks_until_running_contribution_is_spent(monkeypatch):
+    clock = SimpleNamespace(time=Mock(return_value=1238))
+    monkeypatch.setattr('oh_no_parent_control_kiosk.request_content.time', clock)
+    form = bind_methods(SimpleNamespace(
+        _controls_enabled=True, _screen_time_limit_enabled=True, _grant_state="ready",
+        _lock_child_selector=True, _grant_view=GrantView(
+            evaluated_at=1234, daily_seconds=90, total_seconds=120, grant_remaining_seconds=30,
+            running_end=1354, running_mode="fixed", pausable_seconds=10,
+        ),
+    ), RequestContent, ("_displayed_grant",))
+
+    assert form._displayed_grant().total_seconds == 116
+    clock.time.return_value = 1274
+    assert form._displayed_grant().total_seconds == 90
+    clock.time.return_value = 1354
+    expired = form._displayed_grant()
+    assert (expired.total_seconds, expired.running_mode, expired.pausable_seconds) == (90, "none", 0)
 
 
 def test_periodic_refresh_updates_estimate_and_recovers_after_failure():

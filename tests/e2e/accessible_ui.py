@@ -1373,7 +1373,8 @@ def chinese_mate_texts(provider_version=None):
     require(version in ('1.26.1', '1.28.1'), 'ui:mate-native-version')
     return {'recipient': 'onpc-parent-jamie 的密码(P)：',
             'message': '允许 Jordan (Child) 访问\n时长为 1 分钟、15 秒\n\n'
-                       '✓ 允许使用可临时解除封锁的应用\n\n立即开始使用已批准的时长。',
+                       '✓ 允许使用可临时解除封锁的应用\n\n立即开始使用已批准的时长。\n\n'
+                       '应用选择适用于此次操作后获准使用的全部时间。',
             'cancel': '取消' if version == '1.28.1' else '取消(C)', 'authenticate': '授权(A)',
             'explanation': ('一个程序正试图执行一个需要特权的动作。要求授权为超级用户以执行该动作。'
                             if version == '1.28.1' else
@@ -1422,7 +1423,7 @@ SHELL_REQUEST_LANGUAGES = frozenset({'en', 'he'})
 OVERLAY_REQUEST_MINUTES = {0: None, 30: '0.5', 60: '1', 75: '1.25', 120: '2',
                            150: '2.5', 180: '3', 300: '5', 600: '10', 900: '15',
                            1200: '20', 1800: None}
-OVERLAY_REQUEST_DURATIONS = {30: '30 seconds', 60: '1 minute', 75: '1 minute, 15 seconds',
+OVERLAY_REQUEST_DURATIONS = {0: 'Rest of the day', 30: '30 seconds', 60: '1 minute', 75: '1 minute, 15 seconds',
                             120: '2 minutes', 150: '2 minutes, 30 seconds',
                             180: '3 minutes', 300: '5 minutes', 900: '15 minutes'}
 OVERLAY_BOUND_OPERATIONS = frozenset({*SHELL_APPROVAL_ORDER, *OVERLAY_NATIVE_OPERATIONS, *OVERLAY_OPERATIONS,
@@ -1451,7 +1452,7 @@ def overlay_request_values(value):
 
 KIOSK_REQUEST_MINUTES = {**OVERLAY_REQUEST_MINUTES, 0: None, 6: '0.1', 240: '4', 480: '8', 600: '10',
                          1200: '20', 7200: '120'}
-KIOSK_REQUEST_DURATIONS = {**OVERLAY_REQUEST_DURATIONS, 0: 'Rest of the day', 6: '6 seconds', 240: '4 minutes',
+KIOSK_REQUEST_DURATIONS = {**OVERLAY_REQUEST_DURATIONS, 6: '6 seconds', 240: '4 minutes',
                           480: '8 minutes', 600: '10 minutes', 1200: '20 minutes', 7200: '2 hours'}
 BOUND_MATE_ORDER = tuple('kiosk-bound-mate-' + suffix for suffix in
                         ('open', 'qualified', 'rechecked', 'submit-success'))
@@ -1464,12 +1465,17 @@ KIOSK_VALID_OPERATIONS |= {'kiosk-request-estimate'}
 # child; deferred approval submits through the split menu's save action.
 SAVED_MATE_ORDER = tuple('kiosk-saved-mate-' + suffix for suffix in
                          ('open', 'qualified', 'rechecked', 'submit-success'))
+KIOSK_DEADLINE_CANCEL = 'kiosk-mate-deadline-cancel'
+MATE_OPERATIONS |= {KIOSK_DEADLINE_CANCEL}
+KIOSK_BOUND_OPERATIONS |= {KIOSK_DEADLINE_CANCEL}
 SAVED_TIME_OPERATIONS = {
     'kiosk-saved-tab-request': ('kiosk', 'tab', 'request'),
     'kiosk-saved-tab-approved': ('kiosk', 'tab', 'approved'),
     'kiosk-saved-read': ('kiosk', 'read', None),
+    'kiosk-saved-read-after-recovery': ('kiosk', 'read-after-recovery', None),
     'kiosk-saved-use': ('kiosk', 'use', None),
     'kiosk-saved-pause': ('kiosk', 'pause', None),
+    'kiosk-saved-deadline-explanation': ('kiosk', 'deadline-explanation', None),
     'kiosk-saved-disabled': ('kiosk', 'disabled', None),
     'kiosk-saved-rest-of-day': ('kiosk', 'rest-of-day', None),
     'overlay-saved-tab-request': ('overlay', 'tab', 'request'),
@@ -1477,6 +1483,7 @@ SAVED_TIME_OPERATIONS = {
     'overlay-saved-read': ('overlay', 'read', None),
     'overlay-saved-use': ('overlay', 'use', None),
     'overlay-saved-pause': ('overlay', 'pause', None),
+    'overlay-saved-deadline-explanation': ('overlay', 'deadline-explanation', None),
     'overlay-saved-lock-cancel': ('overlay', 'lock-cancel', None),
     'overlay-saved-lock-confirm': ('overlay', 'lock-confirm', None),
 }
@@ -1537,6 +1544,12 @@ def shell_request_matches(text, child, seconds, soft, language):
     This deliberately does not use the product's message formatter as an oracle.
     """
     text = normalize_shell_request(text)
+    if seconds == 0:
+        status = '✓ Soft-blocked apps allowed' if soft else '✗ Soft-blocked not allowed'
+        return language == 'en' and text == normalize_shell_request(
+            f'Grant access to {child}\nfor Rest of the day\n\n{status}\n\n'
+            'Start the approved time now.\n\n'
+            'The app choice applies to all of the resulting approved time.')
     names = [name for name in (CHILD, EXISTING_CHILD)
              for _match in re.finditer(r'(?<!\w)' + re.escape(name.casefold()) + r'(?!\w)', text)]
     if names != [child]:
@@ -1983,6 +1996,7 @@ def owned_surface_id(identity):
         ('feedback-', 'feedback-dialog'),
         ('parent-', 'parent-window'),
         ('kiosk-lock-', 'kiosk-lock-confirmation'),
+        ('kiosk-deadline-', 'kiosk-deadline-explanation'),
         ('kiosk-', 'kiosk-request-window'),
         ('child-countdown-', 'child-countdown-menu'),
         ('child-', 'child-screen-time-indicator'),
@@ -2901,6 +2915,7 @@ class AccessibleUI:
                     ('language-dialog',) if identity in ('reminder-editor-dialog', 'preset-editor-dialog') else
                     ('parent-window', 'kiosk-request-window') if identity == 'language-dialog' else
                     ('kiosk-request-window',) if identity in ('preview-screen-dialog',
+                                                              'kiosk-deadline-explanation',
                                                               'kiosk-lock-confirmation') else
                     tuple(value for value in primary if value != 'parent-access-denied-window'))
         if nodes is None or snapshot is None:
@@ -12627,14 +12642,26 @@ class AccessibleUI:
                            + ('✓ Vorübergehend freigebbare Apps erlaubt' if request['allow_soft'] else
                               '✗ Vorübergehend freigebbare Apps nicht erlaubt'))
         if texts:
-            message = texts['message']
+            messages = (texts['message'],)
         else:
             mode = ('Die genehmigte Zeit jetzt starten.' if language == 'de' else
                     'Save the approved time for later. This pauses any running fixed-duration '
                     'grant. The app choice applies when the saved time is used.' if deferred else
                     'Start the approved time now.')
             message += '\n\n' + mode
-        require(labels.count(message) == 1, 'ui:mate-request-context-missing')
+            scope = ('Die App-Auswahl gilt für die gesamte dadurch genehmigte Zeit.' if language == 'de'
+                     else 'The app choice applies to all of the resulting approved time.')
+            messages = (message + '\n\n' + scope,)
+            if language == 'en' and request == bound_request and request is not None:
+                # These are the only extra paragraphs the selected request can
+                # acquire when it replaces an existing approval.
+                replacement = (r'This replaces (?:\d+ (?:hours?|minutes?|seconds?)(?:, )?)+'
+                               r' of saved time with access until midnight\.'
+                               if request['duration_seconds'] == 0 else
+                               r'This replaces the current approval, which ends at \d{2}:\d{2}\.')
+                messages += tuple(label for label in set(labels) if re.fullmatch(
+                    re.escape(message + '\n\n') + replacement + re.escape('\n\n' + scope), label))
+        require(sum(label in messages for label in labels) == 1, 'ui:mate-request-context-missing')
         if texts:
             require(labels.count(texts['explanation']) == 1, 'ui:mate-native-explanation')
             authenticators = [node for node in controls if facts[node]['role'] in ('push button', 'button')
@@ -12841,7 +12868,7 @@ class AccessibleUI:
         """Approved time page: canonical balances and actionable controls, no input."""
         balances = {name: 'kiosk-approved-' + name for name in ('running', 'saved', 'daily')}
         targets = self.saved_time_targets(('kiosk-request-tabs', 'kiosk-approved-status',
-            'kiosk-approved-menu', *balances.values(), *SAVED_TIME_ACTIONS.values()),
+            *balances.values(), *SAVED_TIME_ACTIONS.values()),
             overlay=overlay, child=child)
         state = targets['kiosk-approved-status'].getValue()
         require(state in ('ready', 'empty', 'loading', 'unavailable', 'busy', 'recovery',
@@ -12856,7 +12883,6 @@ class AccessibleUI:
                  'actions': {name: self.available(targets[identity])
                              for name, identity in SAVED_TIME_ACTIONS.items()},
                  'observed_monotonic_ns': time.monotonic_ns()}
-        value['actions']['pause'] |= self.available(targets['kiosk-approved-menu'])
         require(value['tab'] == 'approved' and all(
             value[name + '_seconds'] is None or type(value[name + '_seconds']) is int
             and 0 <= value[name + '_seconds'] <= 86400 for name in balances),
@@ -12880,6 +12906,24 @@ class AccessibleUI:
             'kiosk-request-tabs'].getValue() == name, 'saved-time-tab')
         return {'surface': 'child-overlay' if overlay else 'kiosk', 'tab': name}
 
+    def kiosk_saved_read_after_recovery(self):
+        """Read the expired grant again if the station offers a recovery retry."""
+        def read():
+            return self.saved_time_state(overlay=False)
+
+        value = self.wait(read, 'saved-time-read')
+        if value['state'] != 'recovery':
+            return value
+        require(value['actions']['retry'], 'ui:saved-time-recovery-unavailable')
+        target = self.saved_time_targets(('kiosk-approved-retry',), overlay=False)
+        self._invoke_target(target['kiosk-approved-retry'])
+
+        def settled():
+            value = read()
+            return value if value is not None and value['state'] not in ('recovery', 'busy') else None
+
+        return self.wait(settled, 'saved-time-recovered')
+
     def submit_saved_request(self, *, overlay=False, confirm_lock=False):
         """Open the split menu and activate Save & use later once.
 
@@ -12895,13 +12939,11 @@ class AccessibleUI:
         self.input_uncertain = False
 
         def action():
-            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-save-for-later',
-                                               'kiosk-request-save-hint'), overlay=overlay)
+            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-save-for-later'),
+                                              overlay=overlay)
             require(targets['kiosk-request-menu'].getValue() is True, 'ui:saved-menu-closed')
             save = targets['kiosk-request-save-for-later']
-            # The deferred estimate arrives with the selected duration's status.
-            return save if self.available(save) and self.showing(
-                targets['kiosk-request-save-hint']) else None
+            return save if self.available(save) else None
         self._invoke_target(self.wait(action, 'saved-request-action'))
         if confirm_lock:
             dialog = self.wait(lambda: self.overlay_lock_dialog(child=child, saving=True),
@@ -12965,15 +13007,14 @@ class AccessibleUI:
 
         def restricted():
             targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-save-for-later',
-                                               'kiosk-request-save-hint', 'kiosk-duration-choices'),
+                                               'kiosk-duration-choices'),
                                               overlay=False)
-            hint = targets['kiosk-request-save-hint']
-            if not (targets['kiosk-request-menu'].getValue() is True and self.showing(hint)):
+            if targets['kiosk-request-menu'].getValue() is not True:
                 return None
             require(targets['kiosk-duration-choices'].getValue() == '0'
                     and self.has_state(targets['kiosk-request-save-for-later'], self.api.StateType.VISIBLE)
-                    and not self.has_state(targets['kiosk-request-save-for-later'], self.api.StateType.SENSITIVE)
-                    and hint.get_name() == "Rest of the day can't be saved.", 'ui:saved-rest-of-day')
+                    and not self.has_state(targets['kiosk-request-save-for-later'], self.api.StateType.SENSITIVE),
+                    'ui:saved-rest-of-day')
             return True
         self.wait(restricted, 'saved-rest-of-day')
         self.input_uncertain = True
@@ -12983,7 +13024,7 @@ class AccessibleUI:
                                                   overlay=False)['kiosk-request-menu'].getValue() is False,
                   'saved-menu-dismissed')
         return {'duration': 'rest-of-day', 'save_available': False,
-                'explanation': 'rest-of-day', 'menu_dismissed': True, 'form_open': True}
+                'menu_dismissed': True, 'form_open': True}
 
     def kiosk_saved_use(self):
         """Use saved time once; the kiosk confirms the running timer, then exits."""
@@ -13029,22 +13070,60 @@ class AccessibleUI:
         return targets
 
     def invoke_saved_pause(self, *, overlay):
-        """Activate Pause timer once: the footer action, or its menu beside saved time."""
-        child = self.saved_time_child(overlay)
+        """Activate the bound child's single Pause timer action."""
         before = self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
         require(before['state'] == 'ready' and before['actions']['pause'],
                 'ui:saved-time-pause-unavailable')
-        primary, menu, option = ('kiosk-approved-pause', 'kiosk-approved-menu',
-                                 'kiosk-approved-menu-pause')
-        targets = self.saved_time_targets((primary, menu, option), overlay=overlay, child=child)
-        if self.available(targets[menu]):
-            if not targets[menu].getValue():
-                self._invoke_target(targets[menu])
-            targets = self.saved_time_targets((option,), overlay=overlay, child=child)
-            self._invoke_target(targets[option])
-        else:
-            self._invoke_target(targets[primary])
+        target = self.saved_time_targets(('kiosk-approved-pause',), overlay=overlay)
+        self._invoke_target(target['kiosk-approved-pause'])
         return before
+
+    def saved_deadline_explanation(self, *, overlay):
+        """Open the midnight explanation and dismiss it through its owned action."""
+        child = self.saved_time_child(overlay)
+        identity = 'kiosk-deadline-explanation'
+
+        def dialog():
+            observation = self.read_snapshot()
+            self.request_surface(observation, overlay=overlay, child=child)
+            app = self.snapshot_matches(CHILD_APPLICATION if overlay else KIOSK_APPLICATION,
+                                        observation[0], showing=False, identities=observation[2])
+            node = self.snapshot_owned_target(identity, root=app, observation=observation)
+            return node, observation
+
+        def midnight():
+            status = self.saved_time_targets(('kiosk-approved-running-status',), overlay=overlay)
+            caption = status['kiosk-approved-running-status']
+            require(self.showing(caption) and caption.get_name() == 'Approved until 00:00',
+                    'ui:saved-midnight-deadline')
+
+        require(dialog()[0] is None, 'ui:saved-deadline-already-open')
+        midnight()
+        before = self.invoke_saved_pause(overlay=overlay)
+
+        def dismissal():
+            node, observation = dialog()
+            if node is None:
+                return None
+            title, body, dismiss = (self.snapshot_owned_target('kiosk-deadline-' + control,
+                root=node, observation=observation) for control in ('title', 'body', 'dismiss'))
+            require(self.has_state(node, self.api.StateType.MODAL)
+                    and all(control is not None for control in (title, body, dismiss))
+                    and title.get_name() == 'You can play until midnight'
+                    and body.get_name() == 'Take a break whenever you like. You can come back and '
+                    'play before midnight. Pausing won’t make playtime last longer.'
+                    and self.available(dismiss), 'ui:saved-deadline-explanation')
+            return dismiss
+
+        self._invoke_target(self.wait(dismissal, 'saved-deadline-explanation'))
+        self.wait(lambda: dialog()[0] is None, 'saved-deadline-dismissed')
+        midnight()
+        after = self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
+        require(all(value['state'] == 'ready' and value['saved_seconds'] == 0
+                    and value['running_seconds'] == 0
+                    and value['actions']['pause'] and not value['actions']['use_saved']
+                    for value in (before, after)), 'ui:saved-midnight-balance')
+        return {'before': before, 'after': after, 'ends_at': '00:00'}
 
     def kiosk_saved_pause(self):
         """Pause at the station: no prompt, the running seconds become saved time."""
@@ -13125,6 +13204,10 @@ class AccessibleUI:
                 return self.select_request_tab(tab, overlay=overlay)
             if action == 'read':
                 return self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
+            if action == 'deadline-explanation':
+                return self.saved_deadline_explanation(overlay=overlay)
+            if action == 'read-after-recovery':
+                return self.kiosk_saved_read_after_recovery()
             if overlay:
                 return self.overlay_saved_operation(action)
             return {'use': self.kiosk_saved_use, 'pause': self.kiosk_saved_pause,
@@ -13700,12 +13783,16 @@ class AccessibleUI:
                 raise UiError('ui:mate-refusal-accepted')
         return list(CHINESE_MATE_REFUSALS if texts else MATE_REFUSALS)
 
-    def kiosk_mate_cancel(self, *, refusals=False, binding=None):
+    def kiosk_mate_cancel(self, *, refusals=False, binding=None, deadline=False):
         """One owned Request, guarded Cancel, complete absence and form readback."""
         require(not self.input_uncertain, 'ui:uncertain-input')
-        require(binding is None or binding in MULTIPLE_MATE_BINDINGS and not refusals,
+        require((binding is None or binding in MULTIPLE_MATE_BINDINGS and not refusals)
+                and (not deadline or (binding is None and not refusals
+                     and self.kiosk_request == ('child', 'parent', 0, False))),
                 'ui:mate-binding')
         child, approver = MULTIPLE_MATE_BINDINGS[binding] if binding else (CHILD, PARENT)
+        options = ({'request': kiosk_request_facts(self.kiosk_request)} if deadline else
+                   {'binding': binding} if binding else {})
         estimate_prefix = 'Estimated remaining time: '
 
         def estimate_kind(message):
@@ -13728,6 +13815,8 @@ class AccessibleUI:
                   file=sys.stderr, flush=True)
 
         def form(phase):
+            if deadline:
+                return self.kiosk_valid_choice('kiosk-request-estimate')['request']
             if binding is None:
                 return self.kiosk_valid_choice('kiosk-valid-fraction-soft-read')['request']
             value = self.kiosk_request_form(enabled=True,
@@ -13763,7 +13852,7 @@ class AccessibleUI:
             return value
 
         def prompt(**kwargs):
-            return self.mate_prompt(pid, **kwargs, **({'binding': binding} if binding else {}))
+            return self.mate_prompt(pid, **kwargs, **options)
 
         before = form('before-request')
         pid = self.mate_agent_pid()
@@ -13774,7 +13863,7 @@ class AccessibleUI:
             started = time.monotonic()
             self._invoke_target(target)
             self.invalidate_observation()
-            pid, challenge = self.wait_mate_prompt(binding=binding)
+            pid, challenge = self.wait_mate_prompt(**options)
             print(json.dumps({'event': 'mate-prompt-latency',
                               'request_to_observed_prompt_ms': round(
                                   (time.monotonic() - started) * 1000, 3)}, sort_keys=True),
@@ -13807,8 +13896,8 @@ class AccessibleUI:
             require(after == before, 'ui:mate-form-changed')
             return {'provider': provider, 'child': CHILD_IDENTITIES[child],
                     'approver': APPROVER_IDENTITIES[approver],
-                    'duration_seconds': 1800 if binding else 75,
-                    'allow_soft': binding is None, 'cancelled': True,
+                    'duration_seconds': 0 if deadline else 1800 if binding else 75,
+                    'allow_soft': binding is None and not deadline, 'cancelled': True,
                     'unchanged_form': True, 'no_error': True, 'refusals': refusals,
                     'rejected_proofs': rejected, 'challenge_id': challenge_id,
                     'same_challenge_rechecked': True}
@@ -17208,7 +17297,8 @@ class AccessibleUI:
             result['initial'] = self.initial_kiosk_presentation('form')
         elif operation in MATE_OPERATIONS:
             result['mate'] = self.kiosk_mate_cancel(refusals=operation == 'kiosk-mate-refusals-cancel',
-                binding=operation if operation in MULTIPLE_MATE_BINDINGS else None)
+                binding=operation if operation in MULTIPLE_MATE_BINDINGS else None,
+                deadline=operation == KIOSK_DEADLINE_CANCEL)
         elif operation in ('parent-kiosk-valid-refused', 'parent-kiosk-invalid-refused'):
             try:
                 self.kiosk_valid_target('kiosk-request-submit' if operation ==

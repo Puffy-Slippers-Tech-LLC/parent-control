@@ -4,7 +4,7 @@ from accessible_ui import NAMED_CHILD_OPERATIONS
 from countdown import CountdownSample
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, fresh_desktop, native_activity_entry, native_usable_app,
-                            prefixed_stages, rejected_gdm_return, station_entry)
+                            prefixed_stages, rejected_gdm_return)
 from journey_checks import require_zero_grant
 from kiosk_approved_flow import approved_request
 from named_app_set import named_app_set
@@ -21,7 +21,8 @@ from saved_time_retained_unlock import (APPS, DEFERRED_SECONDS, EXPIRE, INITIAL_
 FULL_REQUEST = ('child', 'parent', INITIAL_SECONDS, True)
 CANCELLED_REQUEST = ('child', 'parent', 75, True)
 EXTRA_REQUEST = ('child', 'parent', DEFERRED_SECONDS, True)
-MAXIMUM_SAVED_SECONDS = 2 * INITIAL_SECONDS + DEFERRED_SECONDS
+COMBINED_RUNNING_SECONDS = 2 * INITIAL_SECONDS
+MAXIMUM_SAVED_SECONDS = COMBINED_RUNNING_SECONDS + DEFERRED_SECONDS
 
 
 def deferred_approval(prefix):
@@ -81,7 +82,8 @@ REDEEM = {
     **native_activity_entry('activity', child='child'),
     **prefixed_stages('soft', native_usable_app('command', child='child', role='S')),
 }
-SCREENS = {**RUNNING, **SAVE_AND_REBOOT, **REDEEM, **EXPIRE}
+AFTER_EXPIRY = {**EXPIRE, 'after-read': 'ui:kiosk-saved-read-after-recovery'}
+SCREENS = {**RUNNING, **SAVE_AND_REBOOT, **REDEEM, **AFTER_EXPIRY}
 LOGIN_STAGES = (*fresh_desktop('parent'), *prefixed_stages('reboot-parent', fresh_desktop('parent')),
                 *prefixed_stages('denied', fresh_desktop('child', 'time-denied')),
                 *prefixed_stages('fresh', fresh_desktop('child')))
@@ -90,7 +92,7 @@ PLAN = JourneyPlan(
     prefix='saved-time-reboot-fresh-login', worker_mode='saved_time_fresh_login', screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: f'step-{index}' for index, screens in enumerate(
-                (RUNNING, SAVE_AND_REBOOT, REDEEM, EXPIRE), 1) for stage in screens},
+                (RUNNING, SAVE_AND_REBOOT, REDEEM, AFTER_EXPIRY), 1) for stage in screens},
             'installed-greeter': 'start'},
     advance_after={'running-reread': 'step-2', 'reuse-read': 'step-3', 'soft-submitted': 'step-4'},
     stage_actions={'desktop': 'native-verify', 'running-read': 'real-interval',
@@ -121,6 +123,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
             **fixture_actions(include_refusal=False, profile='activity'),
             'real-interval': interval_action(2), 'natural-expiry': self.natural_expiry,
         } if actions is None else actions)
+        self.immediate_approval_bounds = None
         self.running = None
         self.transfer = None
         self.saved = None
@@ -145,12 +148,26 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
             self.check_balance(value, saved=0, running=0)
         elif stage in ('first-saved-read', 'cancel-saved-read'):
             self.check_balance(value, saved=INITIAL_SECONDS, running=0)
+        elif stage == 'immediate-approval-success':
+            self.immediate_approval_bounds = self.ui.read_bounds
         elif stage in ('running-read', 'running-reread'):
             seconds = value['running_seconds']
-            require(type(seconds) is int and 45 <= seconds <= INITIAL_SECONDS,
+            require(type(seconds) is int and 45 <= seconds <= COMBINED_RUNNING_SECONDS,
                     'saved-time:immediate-running-grant')
-            self.check_balance(value, saved=INITIAL_SECONDS, running=seconds)
-            if stage == 'running-reread':
+            self.check_balance(value, saved=0, running=seconds)
+            if stage == 'running-read':
+                low, high = elapsed_interval(self.immediate_approval_bounds, self.ui.read_bounds,
+                                             maximum_seconds=COMBINED_RUNNING_SECONDS)
+                # The bracket must detect omission of the saved three minutes.
+                require(high - low + 2 * SECONDS_MARGIN < INITIAL_SECONDS,
+                        'saved-time:immediate-approval-precision')
+                deduction = COMBINED_RUNNING_SECONDS - seconds
+                require(low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
+                        'saved-time:immediate-combined-grant')
+                observed['comparison'] = {'approved_seconds': COMBINED_RUNNING_SECONDS,
+                                          'deducted_seconds': deduction,
+                                          'elapsed_interval_seconds': elapsed_result(low, high)}
+            else:
                 before, bounds = self.running
                 low, high = elapsed_interval(bounds, self.ui.read_bounds)
                 decrease = before - seconds
@@ -163,12 +180,12 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
             self.transfer = self.ui.read_bounds
         elif stage == 'combined-read':
             self.saved = value['saved_seconds']
-            require(type(self.saved) is int and INITIAL_SECONDS + DEFERRED_SECONDS < self.saved
+            require(type(self.saved) is int and DEFERRED_SECONDS < self.saved
                     <= MAXIMUM_SAVED_SECONDS, 'saved-time:combined-balance')
             self.check_balance(value, saved=self.saved, running=0)
             before, bounds = self.running
             low, high = elapsed_interval(bounds, self.transfer)
-            transferred = self.saved - INITIAL_SECONDS - DEFERRED_SECONDS
+            transferred = self.saved - DEFERRED_SECONDS
             require(before - high - TRANSFER_LEAD_SECONDS - SECONDS_MARGIN <= transferred
                     <= before - low - TRANSFER_LEAD_SECONDS + SECONDS_MARGIN,
                     'saved-time:transfer-conservation')

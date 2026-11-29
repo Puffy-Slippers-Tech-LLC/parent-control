@@ -1531,7 +1531,8 @@ are unnecessary.
 Use `AccessibleUI.select_request_tab` to activate the owned Request time
 or Approved time tab. Read `AccessibleUI.saved_time_state` separately for
 running approved seconds beyond daily time, saved seconds, daily seconds and
-enabled actions. Both operations use the shared form's public IDs and bind
+enabled actions. The single Pause, Use saved time or Request more time action
+is bound directly through its public ID. Both operations bind
 the selected child. The overlay also verifies the signed-in child session.
 
 The fixed `check_e2e_saved_time_controls` selector runs two independent
@@ -1565,12 +1566,24 @@ combine these actions with password entry, the public countdown and real use
 of a soft-blocked app. Case 267 covers return to a retained desktop.
 Case 268 uses the guarded [customer reboot route](#customer-reboot-continuity)
 and fresh password denial and success. Both cases measure the transfer and
-redemption intervals. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which
+redemption intervals. Case 268 also measures the single timer started by
+immediate approval when saved time exists. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which
 activates the station's Pause timer, refuses any authentication prompt and
 waits for saved seconds with no running time. It shares the Pause activation
 with the overlay through `AccessibleUI.invoke_saved_pause`. Case 270 reuses
 the overlay Pause and lock at zero daily time, reveals the exhausted-time shield
 and uses the saved time at the kiosk.
+
+Case 269 uses `AccessibleUI.kiosk_mate_cancel` with its finite Rest of the day
+binding before approving the same request and independently checking the saved
+balance and midnight deadline. Cases 269 and 271 use
+`AccessibleUI.saved_deadline_explanation` to open the public Pause action,
+verify the owned midnight explanation and dismiss it through Got it. They
+compare the displayed deadline and fixed and saved balances before and after,
+and separately check the child's session. The overlay also measures the desktop
+countdown before opening and after dismissing the explanation. The
+[case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)
+own the distinct input histories.
 
 Case 271 adds the overlay's deferred approval and redemption. The
 `overlay-saved-shell-open` and `overlay-saved-lock-shell-open` openings share
@@ -1580,7 +1593,8 @@ Shell prompt. The rest of the Shell approval order is unchanged.
 `overlay-saved-approval-success` waits for the saved balance in the open form.
 `overlay-saved-approval-paused` waits for the overlay to close. The worker
 then observes the native lock separately. `AccessibleUI.overlay_saved_use`
-requires Timer running and then the overlay closing.
+requires Timer running and then the overlay closing. Immediate approval from
+paused starts the saved and new minutes together alongside daily time.
 
 #### Overlay Shell prompt and Cancel qualification
 

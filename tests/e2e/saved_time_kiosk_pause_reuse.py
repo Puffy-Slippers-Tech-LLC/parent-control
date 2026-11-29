@@ -18,6 +18,8 @@ GRANT_SECONDS = 240
 MINIMUM_RUNNING_SECONDS = 15
 STABLE_WAIT_SECONDS = 15
 REST_OF_DAY = ('child', 'parent', 0, False)
+DEADLINE_SAVED_SECONDS = 180
+SAVE_BEFORE_DEADLINE = ('child', 'parent', DEADLINE_SAVED_SECONDS, False)
 
 
 def approved_time(prefix):
@@ -85,14 +87,29 @@ REVOKE = {
     'revoked-read': 'ui:kiosk-saved-read',
 }
 DEADLINE = {
+    'save-request-tab': 'ui:kiosk-saved-tab-request',
+    'save-new-choices': 'ui:kiosk-request-select',
+    'save-new-estimate': 'ui:kiosk-request-estimate',
+    **{f'save-approval-{stage}': f'ui:kiosk-saved-mate-{operation}' for stage, operation in (
+        ('open', 'open'), ('qualified', 'qualified'), ('rechecked', 'rechecked'),
+        ('success', 'submit-success'))},
+    'deadline-saved-read': 'ui:kiosk-saved-read',
+    'cancel-request-tab': 'ui:kiosk-saved-tab-request',
+    'cancel-new-choices': 'ui:kiosk-request-select',
+    'cancel-new-estimate': 'ui:kiosk-request-estimate',
+    'cancel-prompt': 'ui:kiosk-mate-deadline-cancel',
+    'cancel-approved-tab': 'ui:kiosk-saved-tab-approved',
+    'deadline-cancelled-read': 'ui:kiosk-saved-read',
     'final-request-tab': 'ui:kiosk-saved-tab-request',
     **prefixed_stages('final', {
         'new-choices': 'ui:kiosk-request-select', 'new-estimate': 'ui:kiosk-request-estimate',
         **approved_request(child='fixture-child', approver='fixture-parent', duration_seconds=0,
                            allow_soft=False, exit='automatic', explicit=True)}),
     **approved_time('deadline'),
+    'deadline-explanation': 'ui:kiosk-saved-deadline-explanation',
     'deadline-cancel': 'ui:kiosk-request-cancel',
     'deadline-returned': 'ui:gdm-station-returned',
+    'deadline-retained-locked': 'system:child-retained-locked',
 }
 GROUPS = (FIRST_PAUSE, TRANSFERS, REVOKE, DEADLINE)
 SCREENS = {stage: tag for screens in GROUPS for stage, tag in screens.items()}
@@ -117,19 +134,21 @@ PLAN = JourneyPlan(
                 'revoke-parent': ('parent', 'revoke-parent-recipient-qualified',
                                   'revoke-parent-recipient-rechecked')},
     kiosk_request=REST_OF_DAY,
+    kiosk_requests={stage: SAVE_BEFORE_DEADLINE for stage in DEADLINE if stage.startswith('save-')},
     # Rest of the day must end well after the journey, not at a nearby midnight.
     ordinary_daytime=True,
     assertions_after={'reuse-read': 'pause-saves-stable-balance',
                       'pause-third': 'transfers-conserve-granted-seconds',
                       'other-after': 'other-child-unchanged',
                       'revoked-read': 'revoked-saved-time-unavailable',
-                      'deadline-read': 'deadline-grant-offers-no-pause'},
+                      'deadline-cancelled-read': 'deadline-cancel-preserves-saved-time',
+                      'deadline-retained-locked': 'deadline-explanation-preserves-grant'},
 )
 RUNNING_READS = ('running-read', 'running-reread', 'second-read', 'third-read')
 PAUSES = ('pause-first', 'pause-second', 'pause-third')
 SAVED_READS = ('paused-reread', 'reuse-read')
 SESSION_STAGES = ('first-retained-locked', 'paused-retained-locked', 'retained-entry-guard',
-                  'first-identity', 'again-retained-locked')
+                  'first-identity', 'again-retained-locked', 'deadline-retained-locked')
 
 
 class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
@@ -156,6 +175,13 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
                 and value['actions']['use_saved'] is bool(saved)
                 and value['actions']['pause'] is (running is None and not saved),
                 'saved-time:pause-reuse-balance')
+
+    @staticmethod
+    def check_deadline(value):
+        require(value['child'] == 'fixture-child' and value['state'] == 'ready'
+                and value['daily_seconds'] == value['saved_seconds'] == value['running_seconds'] == 0
+                and value['actions']['pause'] and not value['actions']['use_saved'],
+                'saved-time:kiosk-midnight-balance')
 
     def redeemed(self, seconds, bounds):
         """Compare a later reading of a redeemed grant with its elapsed interval."""
@@ -230,17 +256,21 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
             require(balances['daily']['seconds'] == 0, 'saved-time:revoke-daily')
         elif stage == 'revoked-read':
             self.check_balance(value, saved=0, running=0)
+        elif stage in ('deadline-saved-read', 'deadline-cancelled-read'):
+            self.check_balance(value, saved=DEADLINE_SAVED_SECONDS, running=0)
+        elif stage == 'cancel-prompt':
+            require(ui['mate']['cancelled'] and ui['mate']['duration_seconds'] == 0,
+                    'saved-time:rest-of-day-cancel')
         elif stage == 'final-new-estimate':
             choice = ui['valid_choice']['request']
             require(choice['child'] == 'fixture-child' and choice['approver'] == 'fixture-parent'
                     and choice['duration_seconds'] == 0 and choice['allow_soft'] is False,
                     'saved-time:rest-of-day-request')
         elif stage == 'deadline-read':
-            # Time until midnight runs, but a deadline grant cannot be paused.
-            require(value['child'] == 'fixture-child' and value['state'] == 'ready'
-                    and value['saved_seconds'] == 0 and type(value['running_seconds']) is int
-                    and value['running_seconds'] > 0 and not value['actions']['pause']
-                    and not value['actions']['use_saved'], 'saved-time:deadline-pause')
+            self.check_deadline(value)
+        elif stage == 'deadline-explanation':
+            for sample in (value['before'], value['after']):
+                self.check_deadline(sample)
 
 
 def execute(recorder, context):

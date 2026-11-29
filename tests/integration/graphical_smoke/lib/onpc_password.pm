@@ -162,12 +162,13 @@ sub lunar_access_request {
             'other-child,parent,900,' . ($row eq 'included' ? '1' : '0');
 }
 
-# Case 271's three fixed overlay requests: save 15, defer 1, then approve 2 minutes now.
+# Case 271's finite overlay requests.
 sub saved_time_daily_request {
     my ($journey) = @_;
     return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey';
-    my ($row) = ($journey->{prefix} // '') =~ /\Asaved-time-overlay-daily-(save|defer|more)\z/;
-    my %bindings = (save => 'child,parent,900,1', defer => 'child,parent,60,1', more => 'child,parent,120,0');
+    my ($row) = ($journey->{prefix} // '') =~ /\Asaved-time-overlay-daily-(save|defer|more|deadline)\z/;
+    my %bindings = (save => 'child,parent,900,1', defer => 'child,parent,60,1',
+                    more => 'child,parent,120,0', deadline => 'child,parent,0,0');
     return defined($row) && ($journey->{stage_prefix} // '') eq "$row-"
         && ref($journey->{overlay_request}) eq 'ARRAY'
         && join(',', @{$journey->{overlay_request}}) eq $bindings{$row};
@@ -291,6 +292,9 @@ sub enter_kiosk_mate_password {
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
                     ($1 eq 'extra' ? 'child,parent,60,1' : 'child,parent,180,1');
+            $saved_time ||= ($journey->{prefix} // '') eq 'saved-time-kiosk-pause-reuse-save'
+                && ($journey->{stage_prefix} // '') eq 'save-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,180,0';
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $calendar || $game || $reminders || $saved_work || $saved_time ||
@@ -470,7 +474,8 @@ sub enter_overlay_shell_password {
             die 'secret:challenge' unless ref($binding) eq 'ARRAY' && @$binding == 4
                 && $binding->[0] =~ /\A(?:child|other-child)\z/
                 && $binding->[1] =~ /\A(?:parent|other-parent)\z/
-                && $binding->[2] =~ /\A(?:30|60|75|120|150|180|300|900)\z/
+                && ($binding->[2] =~ /\A(?:30|60|75|120|150|180|300|900)\z/
+                    || $saved_daily && $binding->[2] eq '0')
                 && ($binding->[3] == 0 || $binding->[3] == 1);
             $role = $binding->[1];
         }

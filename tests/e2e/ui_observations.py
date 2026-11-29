@@ -144,6 +144,8 @@ OPERATION_LABELS = {
     'kiosk-saved-read': 'Reading the station’s approved and saved time',
     'kiosk-saved-use': 'Using the saved time at the station',
     'kiosk-saved-pause': 'Pausing the timer at the station',
+    'kiosk-saved-deadline-explanation': 'Checking the midnight explanation at the station',
+    'kiosk-saved-read-after-recovery': 'Reading the station’s balances after grant expiry',
     'kiosk-saved-disabled': 'Reading Approved time for a child without screen limits',
     'kiosk-saved-rest-of-day': 'Checking that Rest of the day cannot be saved',
     'overlay-saved-tab-request': 'Opening the child form’s Request time tab',
@@ -155,6 +157,7 @@ OPERATION_LABELS = {
     'overlay-saved-approval-success': 'Reading the saved time after approval in the child form',
     'overlay-saved-approval-paused': 'Observing the child form close after approval paused the timer',
     'overlay-saved-pause': 'Pausing the timer from the child form',
+    'overlay-saved-deadline-explanation': 'Checking the midnight explanation on the child desktop',
     'overlay-saved-lock-cancel': 'Cancelling the pause and lock confirmation',
     'overlay-saved-lock-confirm': 'Confirming pause and lock from the child form',
     'kiosk-request-select': 'Choosing the child, parent and requested time at the station',
@@ -973,7 +976,7 @@ def saved_time_result(operation, value):
     surface = 'child-overlay' if surface == 'overlay' else surface
     if action == 'tab':
         require(value == {'surface': surface, 'tab': tab}, 'ui:saved-time-tab')
-    elif action == 'read':
+    elif action in ('read', 'read-after-recovery'):
         saved_time_state(value, surface)
     elif action == 'use':
         require(type(value) is dict and set(value) == {'used', 'saved_seconds', 'result'}
@@ -987,8 +990,16 @@ def saved_time_result(operation, value):
                 and saved_time_actions(value['actions']), 'ui:saved-time-disabled')
     elif action == 'rest-of-day':
         require(value == {'duration': 'rest-of-day', 'save_available': False,
-                          'explanation': 'rest-of-day', 'menu_dismissed': True, 'form_open': True},
+                          'menu_dismissed': True, 'form_open': True},
                 'ui:saved-time-rest-of-day')
+    elif action == 'deadline-explanation':
+        require(type(value) is dict and set(value) == {'before', 'after', 'ends_at'}
+                and value['ends_at'] == '00:00',
+                'ui:saved-time-deadline-explanation')
+        before, after = (saved_time_state(value[stage], surface) for stage in ('before', 'after'))
+        require(before['child'] == after['child']
+                and before['observed_monotonic_ns'] < after['observed_monotonic_ns'],
+                'ui:saved-time-deadline-samples')
     elif action == 'pause' and surface == 'kiosk':
         require(type(value) is dict and set(value) == {'paused', 'running_seconds', 'time'}
                 and value['paused'] is True
@@ -3438,6 +3449,9 @@ class UiObservations:
                 projection.update(child=accessible_ui.CHILD_IDENTITIES[child],
                                   approver=accessible_ui.APPROVER_IDENTITIES[approver],
                                   duration_seconds=1800, allow_soft=False)
+            elif operation == accessible_ui.KIOSK_DEADLINE_CANCEL:
+                require(self.kiosk_request == ('child', 'parent', 0, False), 'ui:mate-request-binding')
+                projection.update(duration_seconds=0, allow_soft=False)
             require(type(value) is dict and set(value) == {*projection, 'provider', 'challenge_id'}
                     and all(value[key] == item and type(value[key]) is type(item)
                             for key, item in projection.items()), 'ui:mate-response')

@@ -910,12 +910,30 @@ sub saved_time_kiosk_pause_reuse {
     onpc_desktop_session::switch_user($leaving, $leaving->seen('desktop'));
     $visit->('revoked', qw(other-after revoked-child revoked-tab revoked-read));
 
+    my $save = $journey->scope('save');
+    $save->{kiosk_request} = ['child', 'parent', 180, 0];
+    $save->seen('request-tab');
+    prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 180, 0, 'kiosk');
+    $save->consume_observation('approval-open', $save->seen('approval-open'));
+    onpc_password::enter_kiosk_mate_password($save, 'bound-request');
+    $save->consume_observation('approval-success', $save->seen('approval-success'));
+    $journey->seen('deadline-saved-read');
+
+    my $cancel = $journey->scope('cancel');
+    $cancel->{kiosk_request} = $binding;
+    $cancel->seen('request-tab');
+    prepare($cancel, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 0, 0, 'kiosk');
+    $cancel->consume_observation('prompt', $cancel->seen('prompt'));
+    $cancel->seen('approved-tab');
+    $journey->seen('deadline-cancelled-read');
+
     my $final = $journey->scope('final');
     $final->{kiosk_request} = $binding;
     $final->seen('request-tab');
     prepare($final, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 0, 0, 'kiosk');
     approve($final, 'fixture-child', 'fixture-parent', 0, 0, 'automatic');
-    $visit->('deadline', qw(deadline-child deadline-tab deadline-read deadline-cancel deadline-returned));
+    $visit->('deadline', qw(deadline-child deadline-tab deadline-read deadline-explanation
+                          deadline-cancel deadline-returned deadline-retained-locked));
     $journey->finish();
 }
 
@@ -959,7 +977,7 @@ sub saved_time_overlay_daily {
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
     my %requests = (save => [@$request], defer => ['child', 'parent', 60, 1],
-                    more => ['child', 'parent', 120, 0]);
+                    more => ['child', 'parent', 120, 0], deadline => ['child', 'parent', 0, 0]);
     my $approve = sub {
         my ($name, $exit) = @_;
         my $section = $journey->scope($name);
@@ -1001,8 +1019,13 @@ sub saved_time_overlay_daily {
 
     $approve->('more', 'automatic');
     $journey->seen('more-countdown');
-    overlay_entry($journey, 'kept', 'command');
-    $journey->seen($_) for qw(kept-tab kept-read kept-cancel kept-closed);
+    overlay_entry($journey, 'combined', 'command');
+    $journey->seen($_) for qw(combined-tab combined-read combined-request-tab);
+    $approve->('deadline', 'automatic');
+    $journey->seen('deadline-before-countdown');
+    overlay_entry($journey, 'deadline', 'command');
+    $journey->seen($_) for qw(deadline-tab deadline-explanation deadline-cancel deadline-closed
+                              deadline-unlocked deadline-countdown);
     $journey->finish();
 }
 
@@ -1436,7 +1459,9 @@ sub prepare {
             && ($prefix eq 'open' || $prefix eq 'new') && ($entry eq 'open' || $entry eq 'new')
             && ($child eq 'fixture-child' || $child eq 'existing-fixture-child')
             && ($approver eq 'fixture-parent' || $approver eq 'other-fixture-parent')
-            && $seconds =~ /\A(?:30|60|75|120|150|180|300|900)\z/ && ($soft == 0 || $soft == 1)
+            && ($seconds =~ /\A(?:30|60|75|120|150|180|300|900)\z/
+                || $seconds eq '0' && onpc_password::saved_time_daily_request($journey))
+            && ($soft == 0 || $soft == 1)
             && ref($journey->{overlay_request}) eq 'ARRAY'
             && $journey->{overlay_request}[0] eq ($child eq 'fixture-child' ? 'child' : 'other-child')
             && $journey->{overlay_request}[1] eq ($approver eq 'fixture-parent' ? 'parent' : 'other-parent')

@@ -134,7 +134,7 @@ class SavedTimeOverlayPauseJourney(GrantOnlyProfileJourney):
         elif stage == 'running-read':
             self.running = (self.check_running(value), self.ui.read_bounds)
         elif stage == 'pause-cancelled':
-            # Cancel locks and saves nothing; the grant keeps counting down.
+            # Cancel leaves the desktop unlocked and the grant running.
             seconds = self.check_running(value['time'])
             before, bounds = self.running
             low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)

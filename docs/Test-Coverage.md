@@ -2203,8 +2203,8 @@ Variant: return: retained unlock
 
 **Steps:**
 
-- At zero daily time, approve a three-minute fixed grant. For retained unlock, open child activity and switch to the kiosk. For fresh login, first save three minutes without starting the timer, cancel an immediate request, then approve three immediate minutes and verify the saved balance remains. Read the running balance twice before deferred approval.
-- Authenticate the selected parent for one custom minute with soft-blocked apps included. Compare the saved total with the running time at transfer plus the approved minute and any previous saved balance. For fresh login, reboot and verify the same balance. Confirm saved time alone leaves access restricted and reread the unchanged saved balance after the attempt.
+- At zero daily time, approve a three-minute fixed grant. For retained unlock, open child activity and switch to the kiosk. For fresh login, save three minutes, cancel an immediate request and verify the balance is unchanged. Approve three minutes now and measure one combined timer. Read the running balance twice before deferred approval.
+- Authenticate the selected parent for one custom minute with soft-blocked apps included. Compare the single saved balance with the running remainder at transfer plus the approved minute. For fresh login, reboot and verify the same balance. Confirm saved time alone leaves access restricted and reread the unchanged saved balance after the attempt.
 - Start saved time once and observe return to sign-in. Use ordinary child credentials and verify that the countdown reflects the elapsed time. Confirm the original desktop for retained unlock or a fresh desktop after reboot, and use the soft-blocked activity.
 - Let the original redeemed allowance expire naturally, verify the native time restriction, and confirm that the saved balance is gone and cannot be started again.
 
@@ -2218,8 +2218,8 @@ Variant: return: fresh login
 
 **Steps:**
 
-- At zero daily time, approve a three-minute fixed grant. For retained unlock, open child activity and switch to the kiosk. For fresh login, first save three minutes without starting the timer, cancel an immediate request, then approve three immediate minutes and verify the saved balance remains. Read the running balance twice before deferred approval.
-- Authenticate the selected parent for one custom minute with soft-blocked apps included. Compare the saved total with the running time at transfer plus the approved minute and any previous saved balance. For fresh login, reboot and verify the same balance. Confirm saved time alone leaves access restricted and reread the unchanged saved balance after the attempt.
+- At zero daily time, approve a three-minute fixed grant. For retained unlock, open child activity and switch to the kiosk. For fresh login, save three minutes, cancel an immediate request and verify the balance is unchanged. Approve three minutes now and measure one combined timer. Read the running balance twice before deferred approval.
+- Authenticate the selected parent for one custom minute with soft-blocked apps included. Compare the single saved balance with the running remainder at transfer plus the approved minute. For fresh login, reboot and verify the same balance. Confirm saved time alone leaves access restricted and reread the unchanged saved balance after the attempt.
 - Start saved time once and observe return to sign-in. Use ordinary child credentials and verify that the countdown reflects the elapsed time. Confirm the original desktop for retained unlock or a fresh desktop after reboot, and use the soft-blocked activity.
 - Let the original redeemed allowance expire naturally, verify the native time restriction, and confirm that the saved balance is gone and cannot be started again.
 
@@ -2236,7 +2236,7 @@ Variant: surface: kiosk
 - At zero daily time, approve a four-minute fixed grant. The child signs in and switches to the kiosk. Read the running balance twice, then pause it without a parent prompt. Wait, leave the station and return; read the other child's Approved time and the same saved balance.
 - Use saved time, unlock the retained desktop with the normal password and compare the countdown. Return to the kiosk, pause and use the time again, then return once more and pause it a third time. Compare each reading with the measured running intervals.
 - In Parent, revoke the saved-only balance. Reopen the station, confirm the other child's Approved time is unchanged and Use saved time is unavailable.
-- Approve Rest of the day and verify that the running deadline grant offers no Pause.
+- Save three minutes, cancel Rest of the day at the parent prompt and read the unchanged saved balance. Approve Rest of the day to replace it with time until midnight. Open the Pause timer explanation and dismiss it, then verify the same end time and retained session.
 
 ### Scenario 270
 
@@ -2251,7 +2251,7 @@ Variant: daily time: none
 - Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes saved for later with daily time left.
 - Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps.
 - Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay.
-- Use the saved time at the kiosk and unlock the same desktop, or submit one immediate approval in the overlay, and compare the countdown and balances.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
 
 ### Scenario 271
 
@@ -2266,7 +2266,7 @@ Variant: daily time: remaining
 - Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes saved for later with daily time left.
 - Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps.
 - Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay.
-- Use the saved time at the kiosk and unlock the same desktop, or submit one immediate approval in the overlay, and compare the countdown and balances.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
 
 <div style="color: gray">
 

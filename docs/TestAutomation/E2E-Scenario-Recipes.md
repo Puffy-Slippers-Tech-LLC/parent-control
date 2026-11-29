@@ -15,9 +15,8 @@ a complete scenario result; the inventory owns readiness.
 
 ## Save and use a running grant at the kiosk
 
-These recipes exercise the installed behavior. The immediate-approval
-assertions in cases 268 and 271 will need to change when the
-[single-grant redesign](../Save-For-Later-Design.md) is implemented.
+These recipes exercise the [single-grant behavior](../Save-For-Later-Design.md)
+on the installed request surfaces.
 
 Across the saved-time recipes, explicitly select the requested page after
 opening or reopening the station. With an initial saved balance, the station
@@ -65,13 +64,14 @@ Prepare the same child app rules and zero daily time. Start at sign-in with no
 child desktop and verify an empty Approved time page. Approve three fixed
 minutes for later and require exactly 180 saved seconds and zero running
 seconds. Cancel a 75-second immediate request at the native parent prompt and
-require the same balance. Approve a separate immediate three-minute request,
-observe the kiosk return to sign-in and reenter. Require the saved 180 seconds
-alongside a running grant and measure its decrease before the transfer.
+require the same balance. Approve an immediate three-minute request, observe
+the kiosk return to sign-in and reenter. Require one running timer of 360
+seconds less the bracketed elapsed time, with zero saved seconds. Measure its
+decrease before the transfer.
 
-Save one custom minute with soft apps included. Require the previous saved
-180 seconds plus 60 new seconds and the remaining grant at the same measured
-transfer boundary as in the retained branch. After normal kiosk exit, request
+Save one custom minute with soft apps included. Require the remaining running
+grant plus 60 seconds at the same measured transfer boundary as in the
+retained branch. After normal kiosk exit, request
 one ordinary reboot using the [customer reboot route](../../tests/e2e/README.md#customer-reboot-observation-boundary).
 Require a changed boot and fresh sign-in, then read the same saved balance with
 zero running time. Try one fresh child password entry and require the normal
@@ -83,7 +83,9 @@ fresh password entry to the child desktop. Compare the public countdown with
 the saved seconds less the interval between redemption and the panel read. Use
 the soft-blocked activity, observe the original allowance expire and require
 the existing restriction. Reopen the kiosk and verify the saved balance is
-empty. Keep all observations in the same attempt and restore the owned baseline.
+empty. If the page is still recovering the expired timer, use its Retry control
+once before reading the balances. Keep all observations in the same attempt and
+restore the owned baseline.
 
 ## Pause and reuse approved time at the kiosk
 
@@ -114,9 +116,13 @@ lengthened for navigation.
 Cancel to sign-in. Jamie unlocks the retained Parent window, reselects Riley,
 requires zero daily and one-time time, and confirms Revoke. Switch to the kiosk,
 require Jordan's identical Approved time and Riley's empty page without Use
-saved time. Approve Rest of the day without soft apps in the same form and
-observe the automatic return. Reopen the kiosk and require running time, no
-saved time and no Pause. End at sign-in and restore the owned baseline.
+saved time. Save three minutes without soft apps. Cancel a Rest of the day
+request at the parent prompt and require the same 180 saved seconds. Approve
+Rest of the day without soft apps and observe the automatic return. Reopen
+the kiosk and require a single midnight grant with zero saved seconds. Open
+the enabled Pause timer explanation and dismiss it. Compare the end time
+before and after and confirm Riley's original desktop is still locked after
+returning to sign-in. Restore the owned baseline.
 
 ## Pause from the child overlay and use the time at the kiosk
 
@@ -174,9 +180,14 @@ and daily allowance both count down until the lock records the child's usage.
 Require the saved balance to match the redeemed 900 seconds plus 60 seconds,
 accounting for the measured approval interval, five-second transfer window and
 two-second sampling allowance. Require zero running time and a countdown matching
-daily time only. Approve two minutes now, soft apps excluded, and require running
-time with the saved balance unchanged. The 3,600-second attempt budget includes
-preparation and cleanup. End by restoring the owned baseline.
+daily time only. Approve two minutes now, soft apps excluded. Read the desktop
+countdown and Approved time again. Both must account for the saved balance plus
+120 seconds on one running timer and the remaining daily allowance. Approve
+Rest of the day from the same form. Sample the desktop countdown, then reopen
+Approved time, open Pause timer and dismiss the midnight explanation. Require
+the same displayed midnight deadline. Close the overlay normally and verify
+that the original desktop stays unlocked and its countdown still ends at midnight. The
+3,600-second budget includes preparation and cleanup. Restore the owned baseline.
 
 <a id="c04b-baseline-public-use-slice"></a>
 

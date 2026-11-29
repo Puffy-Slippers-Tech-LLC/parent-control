@@ -79,7 +79,9 @@ timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
-the balance. Deferred approval without a lock also stays in the overlay.
+the balance. The kiosk shows **Pausing timer** through the balance refresh
+and **Starting timer** while it starts saved time. Deferred approval without a
+lock also stays in the overlay.
 Pausing a fixed timer or deferring an approval that ends any running timer
 from the overlay asks for lock confirmation, defaulting to Cancel. The
 overlay closes after a successful lock and transfer. A failed deferred

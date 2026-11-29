@@ -1799,6 +1799,9 @@ msgstr "Možnost „Zbytek dne“ nelze uložit."
 msgid "Saved for later"
 msgstr "Uloženo na později"
 
+msgid "Timer paused"
+msgstr "Časovač je pozastavený"
+
 msgid "The child can start this time later."
 msgstr "Dítě může tento čas začít využívat později."
 
@@ -1808,8 +1811,8 @@ msgstr "Tím se také vymaže uložený čas."
 msgid "Use saved time"
 msgstr "Využít uložený čas"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Spusťte časovač a vraťte se na přihlašovací obrazovku."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klikni na velké zelené tlačítko a spusť časovač. Pak se můžeš znovu přihlásit!"
 
 msgid "Add it to your time now."
 msgstr "Přidejte si uložený čas hned."
@@ -1822,6 +1825,9 @@ msgstr "Pozastavit časovač"
 
 msgid "Save the remaining time for later."
 msgstr "Uložte zbývající čas na později."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klikni na velké zelené tlačítko a pozastav časovač. Zbývající čas můžeš využít později!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1867,6 +1873,12 @@ msgstr "Ovládání času je zaneprázdněné. Zkuste to znovu."
 
 msgid "Updating approved time…"
 msgstr "Aktualizuje se schválený čas…"
+
+msgid "Pausing timer"
+msgstr "Časovač se pozastavuje"
+
+msgid "Starting timer"
+msgstr "Časovač se spouští"
 
 msgid "The time status changed. Try again."
 msgstr "Stav času se změnil. Zkus to znovu."

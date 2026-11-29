@@ -1799,6 +1799,9 @@ msgstr "Restul zilei nu poate fi păstrat pentru mai târziu."
 msgid "Saved for later"
 msgstr "Păstrat pentru mai târziu"
 
+msgid "Timer paused"
+msgstr "Cronometrul este pe pauză"
+
 msgid "The child can start this time later."
 msgstr "Copilul poate începe să folosească acest timp mai târziu."
 
@@ -1808,8 +1811,8 @@ msgstr "Această acțiune șterge și timpul păstrat."
 msgid "Use saved time"
 msgstr "Folosește timpul păstrat"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Pornește temporizatorul și revino la ecranul de autentificare."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Apasă pe butonul verde mare ca să pornești cronometrul. Apoi te poți conecta din nou!"
 
 msgid "Add it to your time now."
 msgstr "Adaugă-l acum la timpul tău disponibil."
@@ -1822,6 +1825,9 @@ msgstr "Pune temporizatorul pe pauză"
 
 msgid "Save the remaining time for later."
 msgstr "Păstrează timpul rămas pentru mai târziu."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Apasă pe butonul verde mare ca să pui cronometrul pe pauză. Poți folosi mai târziu timpul rămas!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1870,6 +1876,12 @@ msgstr "Controalele de timp sunt ocupate. Încearcă din nou."
 
 msgid "Updating approved time…"
 msgstr "Se actualizează timpul aprobat…"
+
+msgid "Pausing timer"
+msgstr "Se pune cronometrul pe pauză"
+
+msgid "Starting timer"
+msgstr "Se pornește cronometrul"
 
 msgid "The time status changed. Try again."
 msgstr "Starea timpului s-a schimbat. Încearcă din nou."

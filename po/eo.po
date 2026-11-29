@@ -1793,6 +1793,9 @@ msgstr "La opcio «Resto de la tago» ne estas konservebla."
 msgid "Saved for later"
 msgstr "Konservita por poste"
 
+msgid "Timer paused"
+msgstr "Tempigilo paŭzita"
+
 msgid "The child can start this time later."
 msgstr "La infano povas ekuzi ĉi tiun tempon poste."
 
@@ -1802,8 +1805,8 @@ msgstr "Tio ankaŭ forigas la konservitan tempon."
 msgid "Use saved time"
 msgstr "Uzi konservitan tempon"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Startigu la tempigilon kaj revenu al la ensaluta ekrano."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon. Poste vi povas denove ensaluti!"
 
 msgid "Add it to your time now."
 msgstr "Nun aldonu la konservitan tempon al via tempo."
@@ -1816,6 +1819,9 @@ msgstr "Paŭzigi la tempigilon"
 
 msgid "Save the remaining time for later."
 msgstr "Konservu la restantan tempon por poste."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Alklaku la grandan verdan butonon por paŭzigi vian tempigilon. Vi povas uzi la reston de via tempo poste!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "La temporegiloj estas okupataj. Provu denove."
 
 msgid "Updating approved time…"
 msgstr "Ĝisdatigante la aprobitan tempon…"
+
+msgid "Pausing timer"
+msgstr "Paŭzigante tempigilon"
+
+msgid "Starting timer"
+msgstr "Startigante tempigilon"
 
 msgid "The time status changed. Try again."
 msgstr "La tempostato ŝanĝiĝis. Provu denove."

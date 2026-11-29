@@ -1787,6 +1787,9 @@ msgstr "ไม่สามารถเก็บเวลาที่เหลื
 msgid "Saved for later"
 msgstr "เก็บไว้ใช้ภายหลัง"
 
+msgid "Timer paused"
+msgstr "ตัวจับเวลาหยุดชั่วคราว"
+
 msgid "The child can start this time later."
 msgstr "เด็กสามารถเริ่มใช้เวลานี้ในภายหลังได้"
 
@@ -1796,8 +1799,8 @@ msgstr "การดำเนินการนี้จะลบเวลาท
 msgid "Use saved time"
 msgstr "ใช้เวลาที่เก็บไว้"
 
-msgid "Start the timer and return to sign-in."
-msgstr "เริ่มตัวจับเวลาและกลับไปยังหน้าลงชื่อเข้าใช้"
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อเริ่มตัวจับเวลา แล้วก็ลงชื่อเข้าใช้อีกครั้งได้เลย!"
 
 msgid "Add it to your time now."
 msgstr "เพิ่มเวลานี้เข้าในเวลาที่คุณใช้ได้ตอนนี้"
@@ -1810,6 +1813,9 @@ msgstr "พักตัวจับเวลา"
 
 msgid "Save the remaining time for later."
 msgstr "เก็บเวลาที่เหลือไว้ใช้ภายหลัง"
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อหยุดตัวจับเวลาชั่วคราว เวลาที่เหลือเก็บไว้ใช้ทีหลังได้!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1858,6 +1864,12 @@ msgstr "ระบบควบคุมเวลากำลังทำงาน
 
 msgid "Updating approved time…"
 msgstr "กำลังอัปเดตเวลาที่อนุมัติ…"
+
+msgid "Pausing timer"
+msgstr "กำลังหยุดตัวจับเวลาชั่วคราว"
+
+msgid "Starting timer"
+msgstr "กำลังเริ่มตัวจับเวลา"
 
 msgid "The time status changed. Try again."
 msgstr "สถานะเวลาเปลี่ยนไปแล้ว โปรดลองอีกครั้ง"

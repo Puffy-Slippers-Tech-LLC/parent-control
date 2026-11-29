@@ -1785,6 +1785,9 @@ msgstr "今天剩余时间无法留待以后使用。"
 msgid "Saved for later"
 msgstr "已留待以后使用"
 
+msgid "Timer paused"
+msgstr "计时器已暂停"
+
 msgid "The child can start this time later."
 msgstr "孩子可以稍后开始使用这段时间。"
 
@@ -1794,8 +1797,8 @@ msgstr "这也会清除已保留的时间。"
 msgid "Use saved time"
 msgstr "使用留存的时间"
 
-msgid "Start the timer and return to sign-in."
-msgstr "启动计时器并返回登录界面。"
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "点击绿色大按钮开始计时。然后就可以重新登录啦！"
 
 msgid "Add it to your time now."
 msgstr "立即将这段时间加到你的可用时间中。"
@@ -1808,6 +1811,9 @@ msgstr "暂停计时器"
 
 msgid "Save the remaining time for later."
 msgstr "将剩余时间留待以后使用。"
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "点击绿色大按钮暂停计时。剩下的时间可以留到以后用！"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1856,6 +1862,12 @@ msgstr "时间控制正忙，请重试。"
 
 msgid "Updating approved time…"
 msgstr "正在更新已批准的时间…"
+
+msgid "Pausing timer"
+msgstr "正在暂停计时"
+
+msgid "Starting timer"
+msgstr "正在开始计时"
 
 msgid "The time status changed. Try again."
 msgstr "时间状态已更改。请重试。"

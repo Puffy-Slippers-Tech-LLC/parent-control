@@ -82,7 +82,7 @@ from the overlay, the overlay locks and closes as it does for Pause.
 | Running fixed grant with approved time left | **Timer running** | **Pause timer** |
 | Running fixed grant covered by the daily allowance | **Covered by today's daily time** | **Request more time** |
 | Running deadline | **Approved until HH:MM** | **Pause timer** (opens an explanation) |
-| Saved grant | **Saved for later** | **Use saved time** |
+| Saved grant | **Timer paused** at the station, **Saved for later** in the overlay | **Use saved time** |
 | Empty | **No approved time available** | **Request more time** |
 
 The page shows the remaining-time total supplied by the broker. For example,

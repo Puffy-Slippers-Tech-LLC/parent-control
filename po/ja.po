@@ -1785,6 +1785,9 @@ msgstr "「今日の残りすべて」は保存できません。"
 msgid "Saved for later"
 msgstr "後で使うために保存済み"
 
+msgid "Timer paused"
+msgstr "タイマーは一時停止中"
+
 msgid "The child can start this time later."
 msgstr "お子さまは後でこの時間を使い始めることができます。"
 
@@ -1794,8 +1797,8 @@ msgstr "保存済みの時間も消去されます。"
 msgid "Use saved time"
 msgstr "保存した時間を使う"
 
-msgid "Start the timer and return to sign-in."
-msgstr "タイマーを開始して、ログイン画面に戻ります。"
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "大きな緑のボタンをクリックしてタイマーをスタートしよう。そのあと、またサインインできるよ！"
 
 msgid "Add it to your time now."
 msgstr "保存した時間を今すぐ利用時間に追加します。"
@@ -1808,6 +1811,9 @@ msgstr "タイマーを一時停止"
 
 msgid "Save the remaining time for later."
 msgstr "残り時間を後で使えるように保存します。"
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "大きな緑のボタンをクリックしてタイマーを一時停止しよう。残った時間はあとで使えるよ！"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1853,6 +1859,12 @@ msgstr "時間の操作を処理中です。もう一度お試しください。
 
 msgid "Updating approved time…"
 msgstr "許可された時間を更新中…"
+
+msgid "Pausing timer"
+msgstr "タイマーを一時停止しています"
+
+msgid "Starting timer"
+msgstr "タイマーを開始しています"
 
 msgid "The time status changed. Try again."
 msgstr "時間の状態が変わりました。もう一度試してください。"

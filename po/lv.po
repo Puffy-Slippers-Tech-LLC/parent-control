@@ -1799,6 +1799,9 @@ msgstr "Atlikušo dienas daļu nevar saglabāt."
 msgid "Saved for later"
 msgstr "Saglabāts vēlākam laikam"
 
+msgid "Timer paused"
+msgstr "Taimeris ir pauzē"
+
 msgid "The child can start this time later."
 msgstr "Bērns var sākt izmantot šo laiku vēlāk."
 
@@ -1808,8 +1811,8 @@ msgstr "Tiks dzēsts arī saglabātais laiks."
 msgid "Use saved time"
 msgstr "Izmantot saglabāto laiku"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Palaidiet taimeri un atgriezieties pie pierakstīšanās ekrāna."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri. Pēc tam varēsi atkal pierakstīties!"
 
 msgid "Add it to your time now."
 msgstr "Pievienojiet to savam pieejamajam laikam tūlīt."
@@ -1822,6 +1825,9 @@ msgstr "Apturēt taimeri"
 
 msgid "Save the remaining time for later."
 msgstr "Saglabājiet atlikušo laiku vēlākam laikam."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Noklikšķini uz lielās zaļās pogas, lai apturētu taimeri. Atlikušo laiku varēsi izmantot vēlāk!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1870,6 +1876,12 @@ msgstr "Laika vadība pašlaik ir aizņemta. Mēģiniet vēlreiz."
 
 msgid "Updating approved time…"
 msgstr "Atjaunina apstiprināto laiku…"
+
+msgid "Pausing timer"
+msgstr "Taimeris tiek apturēts"
+
+msgid "Starting timer"
+msgstr "Taimeris tiek palaists"
 
 msgid "The time status changed. Try again."
 msgstr "Laika statuss ir mainījies. Mēģini vēlreiz."

@@ -1793,6 +1793,9 @@ msgstr "రోజులో మిగిలిన భాగాన్ని తర
 msgid "Saved for later"
 msgstr "తర్వాత కోసం దాచినది"
 
+msgid "Timer paused"
+msgstr "టైమర్ తాత్కాలికంగా ఆగింది"
+
 msgid "The child can start this time later."
 msgstr "పిల్లలు ఈ సమయాన్ని తర్వాత ఉపయోగించడం ప్రారంభించవచ్చు."
 
@@ -1802,8 +1805,8 @@ msgstr "దీంతో దాచిన సమయం కూడా తొలగ�
 msgid "Use saved time"
 msgstr "దాచిన సమయాన్ని వాడండి"
 
-msgid "Start the timer and return to sign-in."
-msgstr "టైమర్‌ను ప్రారంభించి ప్రవేశ తెరకు తిరిగివెళ్లండి."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "టైమర్‌ను ప్రారంభించడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి. తర్వాత మళ్లీ సైన్ ఇన్ చేయవచ్చు!"
 
 msgid "Add it to your time now."
 msgstr "దీన్ని ఇప్పుడే మీకు అందుబాటులో ఉన్న సమయానికి జోడించండి."
@@ -1816,6 +1819,9 @@ msgstr "టైమర్‌ను తాత్కాలికంగా ఆపం�
 
 msgid "Save the remaining time for later."
 msgstr "మిగిలిన సమయాన్ని తర్వాత కోసం దాచండి."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "టైమర్‌ను తాత్కాలికంగా ఆపడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి. మిగిలిన సమయాన్ని తర్వాత ఉపయోగించవచ్చు!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1864,6 +1870,12 @@ msgstr "సమయ నియంత్రణలు ప్రస్తుతం వ
 
 msgid "Updating approved time…"
 msgstr "ఆమోదించిన సమయం నవీకరించబడుతోంది…"
+
+msgid "Pausing timer"
+msgstr "టైమర్ తాత్కాలికంగా ఆగుతోంది"
+
+msgid "Starting timer"
+msgstr "టైమర్ ప్రారంభమవుతోంది"
 
 msgid "The time status changed. Try again."
 msgstr "సమయం స్థితి మారింది. మళ్లీ ప్రయత్నించండి."

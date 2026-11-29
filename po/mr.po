@@ -1793,6 +1793,9 @@ msgstr "दिवसाचा उरलेला भाग नंतरसाठ
 msgid "Saved for later"
 msgstr "नंतरसाठी जतन केलेला वेळ"
 
+msgid "Timer paused"
+msgstr "टायमर थांबवला आहे"
+
 msgid "The child can start this time later."
 msgstr "मूल हा वेळ नंतर वापरायला सुरुवात करू शकते."
 
@@ -1802,8 +1805,8 @@ msgstr "यामुळे जतन केलेला वेळही का�
 msgid "Use saved time"
 msgstr "जतन केलेला वेळ वापरा"
 
-msgid "Start the timer and return to sign-in."
-msgstr "टायमर सुरू करा आणि साइन इनच्या पडद्यावर परत जा."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "टायमर सुरू करण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर. मग तुला पुन्हा साइन इन करता येईल!"
 
 msgid "Add it to your time now."
 msgstr "हा वेळ तुमच्या उपलब्ध वेळेत आताच जोडा."
@@ -1816,6 +1819,9 @@ msgstr "टायमर तात्पुरता थांबवा"
 
 msgid "Save the remaining time for later."
 msgstr "उरलेला वेळ नंतरसाठी जतन करा."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "टायमर तात्पुरता थांबवण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर. उरलेला वेळ तुला नंतर वापरता येईल!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1864,6 +1870,12 @@ msgstr "वेळेची नियंत्रणे व्यस्त आह
 
 msgid "Updating approved time…"
 msgstr "मंजूर वेळ अद्ययावत होत आहे…"
+
+msgid "Pausing timer"
+msgstr "टायमर तात्पुरता थांबवत आहे"
+
+msgid "Starting timer"
+msgstr "टायमर सुरू करत आहे"
 
 msgid "The time status changed. Try again."
 msgstr "वेळेची स्थिती बदलली आहे. पुन्हा प्रयत्न करा."

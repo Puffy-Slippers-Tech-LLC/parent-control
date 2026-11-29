@@ -1793,6 +1793,9 @@ msgstr "Ekki er hægt að vista valkostinn „Það sem eftir er af deginum“."
 msgid "Saved for later"
 msgstr "Vistað til seinna"
 
+msgid "Timer paused"
+msgstr "Tímamælir í bið"
+
 msgid "The child can start this time later."
 msgstr "Barnið getur byrjað að nota þennan tíma síðar."
 
@@ -1802,8 +1805,8 @@ msgstr "Þetta hreinsar einnig vistaðan tíma."
 msgid "Use saved time"
 msgstr "Nota vistaðan tíma"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Ræstu tímamælinn og farðu aftur á innskráningarskjáinn."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn. Þá geturðu skráð þig inn aftur!"
 
 msgid "Add it to your time now."
 msgstr "Bættu vistaða tímanum við tímann þinn núna."
@@ -1816,6 +1819,9 @@ msgstr "Gera hlé á tímamæli"
 
 msgid "Save the remaining time for later."
 msgstr "Vistaðu tímann sem eftir er til seinna."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Smelltu á stóra græna hnappinn til að gera hlé á tímamælinum. Þú getur notað afganginn af tímanum seinna!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Tímastýringin er upptekin. Reyndu aftur."
 
 msgid "Updating approved time…"
 msgstr "Uppfæri samþykktan tíma…"
+
+msgid "Pausing timer"
+msgstr "Geri hlé á tímamælinum"
+
+msgid "Starting timer"
+msgstr "Ræsi tímamælinn"
 
 msgid "The time status changed. Try again."
 msgstr "Staða tímans hefur breyst. Reyndu aftur."

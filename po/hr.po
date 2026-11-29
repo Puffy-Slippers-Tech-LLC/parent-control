@@ -1799,6 +1799,9 @@ msgstr "Opciju „Ostatak dana” nije moguće spremiti."
 msgid "Saved for later"
 msgstr "Spremljeno za kasnije"
 
+msgid "Timer paused"
+msgstr "Mjerač vremena je pauziran"
+
 msgid "The child can start this time later."
 msgstr "Dijete može početi koristiti ovo vrijeme kasnije."
 
@@ -1808,8 +1811,8 @@ msgstr "Time se briše i spremljeno vrijeme."
 msgid "Use saved time"
 msgstr "Iskoristi spremljeno vrijeme"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Pokreni mjerač vremena i vrati se na zaslon za prijavu."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klikni veliki zeleni gumb da pokreneš mjerač vremena. Zatim se možeš ponovno prijaviti!"
 
 msgid "Add it to your time now."
 msgstr "Odmah dodaj spremljeno vrijeme svojem vremenu."
@@ -1822,6 +1825,9 @@ msgstr "Pauziraj mjerač vremena"
 
 msgid "Save the remaining time for later."
 msgstr "Spremi preostalo vrijeme za kasnije."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klikni veliki zeleni gumb da pauziraš mjerač vremena. Ostatak vremena možeš iskoristiti kasnije!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1867,6 +1873,12 @@ msgstr "Kontrole vremena su zauzete. Pokušaj ponovno."
 
 msgid "Updating approved time…"
 msgstr "Ažurira se odobreno vrijeme…"
+
+msgid "Pausing timer"
+msgstr "Pauziranje mjerača vremena"
+
+msgid "Starting timer"
+msgstr "Pokretanje mjerača vremena"
 
 msgid "The time status changed. Try again."
 msgstr "Stanje vremena se promijenilo. Pokušaj ponovno."

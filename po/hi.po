@@ -1793,6 +1793,9 @@ msgstr "‘दिन का शेष समय’ सहेजा नहीं 
 msgid "Saved for later"
 msgstr "बाद के लिए सहेजा गया"
 
+msgid "Timer paused"
+msgstr "टाइमर रुका हुआ है"
+
 msgid "The child can start this time later."
 msgstr "बच्चा इस समय का इस्तेमाल बाद में शुरू कर सकता है।"
 
@@ -1802,8 +1805,8 @@ msgstr "इससे सहेजा गया समय भी मिट जा
 msgid "Use saved time"
 msgstr "सहेजा गया समय इस्तेमाल करें"
 
-msgid "Start the timer and return to sign-in."
-msgstr "टाइमर शुरू करें और साइन-इन स्क्रीन पर लौटें।"
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "अपना टाइमर शुरू करने के लिए बड़े हरे बटन पर क्लिक करो। फिर तुम दोबारा साइन इन कर सकते हो!"
 
 msgid "Add it to your time now."
 msgstr "सहेजा गया समय अभी अपने समय में जोड़ें।"
@@ -1816,6 +1819,9 @@ msgstr "टाइमर रोकें"
 
 msgid "Save the remaining time for later."
 msgstr "बचा हुआ समय बाद के लिए सहेजें।"
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "अपना टाइमर रोकने के लिए बड़े हरे बटन पर क्लिक करो। तुम अपना बचा हुआ समय बाद में इस्तेमाल कर सकते हो!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "समय के नियंत्रण व्यस्त हैं�
 
 msgid "Updating approved time…"
 msgstr "स्वीकृत समय अपडेट हो रहा है…"
+
+msgid "Pausing timer"
+msgstr "टाइमर रोका जा रहा है"
+
+msgid "Starting timer"
+msgstr "टाइमर शुरू हो रहा है"
 
 msgid "The time status changed. Try again."
 msgstr "समय की स्थिति बदल गई है। फिर कोशिश करें।"

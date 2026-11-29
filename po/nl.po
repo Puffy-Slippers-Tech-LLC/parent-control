@@ -1793,6 +1793,9 @@ msgstr "De rest van de dag kan niet worden bewaard."
 msgid "Saved for later"
 msgstr "Bewaard voor later"
 
+msgid "Timer paused"
+msgstr "Timer gepauzeerd"
+
 msgid "The child can start this time later."
 msgstr "Het kind kan deze tijd later gaan gebruiken."
 
@@ -1802,8 +1805,8 @@ msgstr "Hierdoor wordt ook de bewaarde tijd gewist."
 msgid "Use saved time"
 msgstr "Bewaarde tijd gebruiken"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Start de timer en ga terug naar het aanmeldscherm."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
 
 msgid "Add it to your time now."
 msgstr "Voeg deze tijd nu toe aan je beschikbare tijd."
@@ -1816,6 +1819,9 @@ msgstr "Timer pauzeren"
 
 msgid "Save the remaining time for later."
 msgstr "Bewaar de resterende tijd voor later."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klik op de grote groene knop om je timer te pauzeren. De rest van je tijd kun je later gebruiken!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1864,6 +1870,12 @@ msgstr "Er wordt al een andere actie voor tijdbeheer uitgevoerd. Probeer het opn
 
 msgid "Updating approved time…"
 msgstr "Goedgekeurde tijd bijwerken…"
+
+msgid "Pausing timer"
+msgstr "Timer wordt gepauzeerd"
+
+msgid "Starting timer"
+msgstr "Timer wordt gestart"
 
 msgid "The time status changed. Try again."
 msgstr "De tijdstatus is gewijzigd. Probeer het opnieuw."

@@ -1797,6 +1797,9 @@ msgstr "Нельзя сохранить время до конца дня на �
 msgid "Saved for later"
 msgstr "Сохранено на потом"
 
+msgid "Timer paused"
+msgstr "Таймер на паузе"
+
 msgid "The child can start this time later."
 msgstr "Ребёнок может начать использовать это время позже."
 
@@ -1806,8 +1809,8 @@ msgstr "Сохранённое время также будет удалено."
 msgid "Use saved time"
 msgstr "Использовать сохранённое время"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Запустите таймер и вернитесь на экран входа."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Нажми большую зелёную кнопку, чтобы запустить таймер. Потом можно снова войти в систему!"
 
 msgid "Add it to your time now."
 msgstr "Добавьте это время к доступному времени прямо сейчас."
@@ -1820,6 +1823,9 @@ msgstr "Приостановить таймер"
 
 msgid "Save the remaining time for later."
 msgstr "Сохраните оставшееся время на потом."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Нажми большую зелёную кнопку, чтобы поставить таймер на паузу. Оставшееся время можно использовать позже!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1868,6 +1874,12 @@ msgstr "Выполняется другая операция с лимитом �
 
 msgid "Updating approved time…"
 msgstr "Обновление одобренного времени…"
+
+msgid "Pausing timer"
+msgstr "Ставим таймер на паузу"
+
+msgid "Starting timer"
+msgstr "Запускаем таймер"
 
 msgid "The time status changed. Try again."
 msgstr "Состояние времени изменилось. Повтори попытку."

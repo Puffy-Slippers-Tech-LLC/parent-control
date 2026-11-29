@@ -1797,6 +1797,9 @@ msgstr "Nie można zachować reszty dnia na później."
 msgid "Saved for later"
 msgstr "Zachowano na później"
 
+msgid "Timer paused"
+msgstr "Minutnik wstrzymany"
+
 msgid "The child can start this time later."
 msgstr "Dziecko może zacząć korzystać z tego czasu później."
 
@@ -1806,8 +1809,8 @@ msgstr "To spowoduje również usunięcie zachowanego czasu."
 msgid "Use saved time"
 msgstr "Użyj zachowanego czasu"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Uruchom licznik i wróć do ekranu logowania."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Kliknij duży zielony przycisk, aby uruchomić minutnik. Potem możesz się znowu zalogować!"
 
 msgid "Add it to your time now."
 msgstr "Dodaj ten czas do dostępnego czasu już teraz."
@@ -1820,6 +1823,9 @@ msgstr "Wstrzymaj licznik"
 
 msgid "Save the remaining time for later."
 msgstr "Zachowaj pozostały czas na później."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Kliknij duży zielony przycisk, aby wstrzymać minutnik. Pozostały czas możesz wykorzystać później!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1868,6 +1874,12 @@ msgstr "Trwa inna operacja związana z czasem. Spróbuj ponownie."
 
 msgid "Updating approved time…"
 msgstr "Aktualizowanie zatwierdzonego czasu…"
+
+msgid "Pausing timer"
+msgstr "Wstrzymywanie minutnika"
+
+msgid "Starting timer"
+msgstr "Uruchamianie minutnika"
 
 msgid "The time status changed. Try again."
 msgstr "Stan czasu się zmienił. Spróbuj ponownie."

@@ -130,6 +130,8 @@ class Broker:
         if ((self.scenario in {"slow-request", "deferred-cancelled"} and method.startswith("Request"))
                 or (self.scenario == "approved-running" and method == "PauseGrant")):
             release_path = os.environ["ONPC_REQUEST_COMPONENT_REQUEST_RELEASE"]
+        elif method == "UseSavedTime":
+            release_path = os.environ.get("ONPC_REQUEST_COMPONENT_REQUEST_RELEASE")
         elif method == "GetGrantStatus" and (
                 self.scenario == "denied-with-delayed-saved-time"
                 or (self.scenario == "approved-running" and values[0] in self.grants)):

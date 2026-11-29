@@ -1817,6 +1817,9 @@ msgstr "لا يمكن حفظ الوقت عند اختيار «بقية اليو�
 msgid "Saved for later"
 msgstr "محفوظ لوقت لاحق"
 
+msgid "Timer paused"
+msgstr "المؤقّت متوقف مؤقتًا"
+
 msgid "The child can start this time later."
 msgstr "يمكن للطفل بدء استخدام هذا الوقت لاحقًا."
 
@@ -1826,8 +1829,8 @@ msgstr "سيؤدي هذا أيضًا إلى مسح الوقت المحفوظ."
 msgid "Use saved time"
 msgstr "استخدم الوقت المحفوظ"
 
-msgid "Start the timer and return to sign-in."
-msgstr "ابدأ تشغيل المؤقت وارجع إلى شاشة تسجيل الدخول."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّت. بعدها يمكنك تسجيل الدخول مرة أخرى!"
 
 msgid "Add it to your time now."
 msgstr "أضف الوقت المحفوظ إلى وقتك الآن."
@@ -1840,6 +1843,9 @@ msgstr "أوقف المؤقت مؤقتًا"
 
 msgid "Save the remaining time for later."
 msgstr "احفظ الوقت المتبقي لاستخدامه لاحقًا."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "اضغط على الزر الأخضر الكبير لإيقاف المؤقّت مؤقتًا. يمكنك استخدام بقية وقتك لاحقًا!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1885,6 +1891,12 @@ msgstr "عناصر التحكم في الوقت مشغولة. حاول مجدد�
 
 msgid "Updating approved time…"
 msgstr "جارٍ تحديث الوقت الموافق عليه…"
+
+msgid "Pausing timer"
+msgstr "جارٍ إيقاف المؤقّت مؤقتًا"
+
+msgid "Starting timer"
+msgstr "جارٍ بدء المؤقّت"
 
 msgid "The time status changed. Try again."
 msgstr "تغيّرت حالة الوقت. حاول مرة أخرى."

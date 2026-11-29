@@ -1791,6 +1791,9 @@ msgstr "L’option « Reste de la journée » ne peut pas être enregistrée."
 msgid "Saved for later"
 msgstr "Enregistré pour plus tard"
 
+msgid "Timer paused"
+msgstr "Minuteur en pause"
+
 msgid "The child can start this time later."
 msgstr "L’enfant peut commencer à utiliser ce temps plus tard."
 
@@ -1800,8 +1803,8 @@ msgstr "Cette action efface également le temps enregistré."
 msgid "Use saved time"
 msgstr "Utiliser le temps enregistré"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Démarrez le minuteur et revenez à l’écran de connexion."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Clique sur le gros bouton vert pour démarrer ton minuteur. Ensuite, tu pourras te reconnecter !"
 
 msgid "Add it to your time now."
 msgstr "Ajoutez le temps enregistré à votre temps dès maintenant."
@@ -1814,6 +1817,9 @@ msgstr "Mettre le minuteur en pause"
 
 msgid "Save the remaining time for later."
 msgstr "Enregistrez le temps restant pour plus tard."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Clique sur le gros bouton vert pour mettre ton minuteur en pause. Tu pourras utiliser le temps qu’il te reste plus tard !"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1859,6 +1865,12 @@ msgstr "Les commandes de temps sont occupées. Réessayez."
 
 msgid "Updating approved time…"
 msgstr "Mise à jour du temps accordé…"
+
+msgid "Pausing timer"
+msgstr "Mise en pause du minuteur"
+
+msgid "Starting timer"
+msgstr "Démarrage du minuteur"
 
 msgid "The time status changed. Try again."
 msgstr "L’état du temps a changé. Réessaie."

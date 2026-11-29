@@ -1787,6 +1787,9 @@ msgstr "„დღის დარჩენილი ნაწილის“ შ
 msgid "Saved for later"
 msgstr "შენახულია მოგვიანებით გამოსაყენებლად"
 
+msgid "Timer paused"
+msgstr "ტაიმერი შეჩერებულია"
+
 msgid "The child can start this time later."
 msgstr "ბავშვს შეუძლია ამ დროის გამოყენება მოგვიანებით დაიწყოს."
 
@@ -1796,8 +1799,8 @@ msgstr "ეს შენახულ დროსაც წაშლის."
 msgid "Use saved time"
 msgstr "გამოიყენეთ შენახული დრო"
 
-msgid "Start the timer and return to sign-in."
-msgstr "გაუშვით ტაიმერი და დაბრუნდით შესვლის ეკრანზე."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის ჩასართავად. ამის შემდეგ შესვლას ისევ შეძლებ!"
 
 msgid "Add it to your time now."
 msgstr "შენახული დრო ახლავე დაამატეთ თქვენს დროს."
@@ -1810,6 +1813,9 @@ msgstr "დროებით შეაჩერეთ ტაიმერი"
 
 msgid "Save the remaining time for later."
 msgstr "დარჩენილი დრო მოგვიანებით გამოსაყენებლად შეინახეთ."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის შესაჩერებლად. დარჩენილი დრო შეგიძლია მოგვიანებით გამოიყენო!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1855,6 +1861,12 @@ msgstr "დროის მართვის საშუალებები 
 
 msgid "Updating approved time…"
 msgstr "დამტკიცებული დრო ახლდება…"
+
+msgid "Pausing timer"
+msgstr "ტაიმერი ჩერდება"
+
+msgid "Starting timer"
+msgstr "ტაიმერი ირთვება"
 
 msgid "The time status changed. Try again."
 msgstr "დროის მდგომარეობა შეიცვალა. სცადე ხელახლა."

@@ -1793,6 +1793,9 @@ msgstr "‘দিনের বাকি সময়’ সংরক্ষণ �
 msgid "Saved for later"
 msgstr "পরে ব্যবহারের জন্য সংরক্ষিত"
 
+msgid "Timer paused"
+msgstr "টাইমার থামানো আছে"
+
 msgid "The child can start this time later."
 msgstr "শিশু পরে এই সময় ব্যবহার শুরু করতে পারে।"
 
@@ -1802,8 +1805,8 @@ msgstr "এতে সংরক্ষিত সময়ও মুছে যা�
 msgid "Use saved time"
 msgstr "সংরক্ষিত সময় ব্যবহার করুন"
 
-msgid "Start the timer and return to sign-in."
-msgstr "টাইমার চালু করে সাইন-ইন পর্দায় ফিরে যান।"
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "টাইমার চালু করতে বড় সবুজ বোতামে ক্লিক করো। তারপর আবার সাইন ইন করতে পারবে!"
 
 msgid "Add it to your time now."
 msgstr "সংরক্ষিত সময় এখনই আপনার সময়ের সঙ্গে যোগ করুন।"
@@ -1816,6 +1819,9 @@ msgstr "টাইমার সাময়িকভাবে থামান"
 
 msgid "Save the remaining time for later."
 msgstr "বাকি সময় পরে ব্যবহারের জন্য সংরক্ষণ করুন।"
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "টাইমার সাময়িকভাবে থামাতে বড় সবুজ বোতামে ক্লিক করো। বাকি সময়টা পরে ব্যবহার করতে পারবে!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "সময় নিয়ন্ত্রণ ব্যস্ত। আব
 
 msgid "Updating approved time…"
 msgstr "অনুমোদিত সময় হালনাগাদ হচ্ছে…"
+
+msgid "Pausing timer"
+msgstr "টাইমার সাময়িকভাবে থামানো হচ্ছে"
+
+msgid "Starting timer"
+msgstr "টাইমার চালু হচ্ছে"
 
 msgid "The time status changed. Try again."
 msgstr "সময়ের অবস্থা বদলেছে। আবার চেষ্টা করো।"

@@ -1793,6 +1793,9 @@ msgstr "No es pot desar «La resta del dia»."
 msgid "Saved for later"
 msgstr "Desat per a més endavant"
 
+msgid "Timer paused"
+msgstr "Temporitzador en pausa"
+
 msgid "The child can start this time later."
 msgstr "L’infant pot començar a fer servir aquest temps més endavant."
 
@@ -1802,8 +1805,8 @@ msgstr "Això també elimina el temps desat."
 msgid "Use saved time"
 msgstr "Fes servir el temps desat"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Engega el temporitzador i torna a la pantalla d’inici de sessió."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Fes clic al botó verd gran per engegar el temporitzador. Després podràs tornar a iniciar sessió!"
 
 msgid "Add it to your time now."
 msgstr "Afegeix el temps desat al teu temps ara mateix."
@@ -1816,6 +1819,9 @@ msgstr "Posa en pausa el temporitzador"
 
 msgid "Save the remaining time for later."
 msgstr "Desa el temps restant per a més endavant."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Fes clic al botó verd gran per posar el temporitzador en pausa. Podràs fer servir el temps que et queda més tard!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Els controls de temps estan ocupats. Torna-ho a provar."
 
 msgid "Updating approved time…"
 msgstr "S’està actualitzant el temps aprovat…"
+
+msgid "Pausing timer"
+msgstr "S’està posant el temporitzador en pausa"
+
+msgid "Starting timer"
+msgstr "S’està engegant el temporitzador"
 
 msgid "The time status changed. Try again."
 msgstr "L’estat del temps ha canviat. Torna-ho a provar."

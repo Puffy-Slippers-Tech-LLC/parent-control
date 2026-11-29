@@ -1793,6 +1793,9 @@ msgstr "„A nap hátralévő része” nem menthető."
 msgid "Saved for later"
 msgstr "Későbbre mentve"
 
+msgid "Timer paused"
+msgstr "Az időzítő szünetel"
+
 msgid "The child can start this time later."
 msgstr "A gyermek később is elkezdheti használni ezt az időt."
 
@@ -1802,8 +1805,8 @@ msgstr "Ezzel a mentett idő is törlődik."
 msgid "Use saved time"
 msgstr "Mentett idő használata"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Indítsd el az időzítőt, és térj vissza a bejelentkezési képernyőre."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Kattints a nagy zöld gombra az időzítő indításához. Utána újra bejelentkezhetsz!"
 
 msgid "Add it to your time now."
 msgstr "Add hozzá most a mentett időt a rendelkezésedre álló időhöz."
@@ -1816,6 +1819,9 @@ msgstr "Időzítő szüneteltetése"
 
 msgid "Save the remaining time for later."
 msgstr "Mentsd el a hátralévő időt későbbre."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Kattints a nagy zöld gombra az időzítő szüneteltetéséhez. A maradék idődet később is felhasználhatod!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Az idővezérlők foglaltak. Próbáld újra."
 
 msgid "Updating approved time…"
 msgstr "Jóváhagyott idő frissítése…"
+
+msgid "Pausing timer"
+msgstr "Az időzítő szüneteltetése"
+
+msgid "Starting timer"
+msgstr "Az időzítő indítása"
 
 msgid "The time status changed. Try again."
 msgstr "Az idő állapota megváltozott. Próbáld újra."

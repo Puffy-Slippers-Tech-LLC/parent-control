@@ -236,10 +236,13 @@ def lock_confirmation(ui):
     return request_modal(ui, "kiosk-lock-confirmation")
 
 
-def assert_lock_confirmation_copy(modal, title, duration):
+def assert_lock_confirmation_copy(modal, title, sampled_minutes):
     assert modal.getText("kiosk-lock-title") == title
     body = modal.getText("kiosk-lock-body")
-    assert f"About {duration} will be saved." in body
+    duration = re.match(r"About (\d+)m(?: ([1-5]?\d)s)? will be saved\.", body)
+    assert duration is not None, body
+    seconds = 60 * int(duration[1]) + int(duration[2] or 0)
+    assert 60 * (sampled_minutes - 1) <= seconds <= 60 * sampled_minutes, body
     assert all(detail in body for detail in ("lock now", "password", "Approved time", "request station"))
 
 
@@ -311,7 +314,8 @@ def test_approved_time_tabs_preserve_request_choices_and_show_one_remaining_tota
     assert len(calls(path, "GetGrantStatus")) == reads
     for component in ("running", "saved", "daily"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
-    assert ui.getText("kiosk-approved-saved-title") == ("Saved for later" if overlay else "Timer paused")
+    assert ui.getText("kiosk-approved-saved-title") == "Timer paused"
+    assert ui.getText("kiosk-approved-saved-hint") == "Add it to your time now."
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
     assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
@@ -363,7 +367,6 @@ def test_approved_time_pause_pending_and_saved_balance(
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
     assert ui.getText("kiosk-approved-pause-hint") == (
-        "Save the remaining time for later." if overlay else
         "Click the big green button to pause your timer. You can use the rest of your time later!"
     )
     assert 1740 <= ui.getValue("kiosk-approved-remaining") <= 1800
@@ -374,7 +377,7 @@ def test_approved_time_pause_pending_and_saved_balance(
         ui.activate("kiosk-approved-pause")
         if overlay:
             modal = lock_confirmation(ui)
-            assert_lock_confirmation_copy(modal, "Pause and lock the screen?", "18m")
+            assert_lock_confirmation_copy(modal, "Pause and lock the screen?", 18)
             modal.activate(modal.id)
             wait_for_confirmation_closed(ui, wait)
             assert ui.getValue("kiosk-request-tabs") == "approved"
@@ -391,7 +394,7 @@ def test_approved_time_pause_pending_and_saved_balance(
             assert modal.getText("kiosk-lock-confirm") == "PAUSE & LOCK"
             modal.activate("kiosk-lock-confirm")
         wait_for_confirmation_closed(ui, wait)
-        approved_status(ui, wait, "pending", text="Updating approved time…" if overlay else "Pausing timer")
+        approved_status(ui, wait, "pending", text="Pausing timer")
         assert not ui.showing("kiosk-approved-remaining")
         assert [item["values"] for item in calls(path, "PauseGrant")] == [[1001, 5]]
         assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
@@ -423,9 +426,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     assert not ui.showing("kiosk-approved-running-status")
     assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
-    assert ui.getText("kiosk-approved-saved-hint") == (
-        "Click the big green button to start your timer. Then you can sign in again!"
-    )
+    assert ui.getText("kiosk-approved-saved-hint") == "Add it to your time now."
     ui.activate("kiosk-approved-use-saved")
     assert [item["values"] for item in calls(path, "UseSavedTime")] == [[1001, 6]]
     wait(lambda: ui.showing("kiosk-result-title")
@@ -564,7 +565,7 @@ def test_save_for_later_menu_dismisses_or_dispatches_selected_action(
     assert ui.getValue("kiosk-request-menu") is False
     if overlay:
         modal = lock_confirmation(ui)
-        assert_lock_confirmation_copy(modal, "Lock the screen for Request & Use Later?", "48m")
+        assert_lock_confirmation_copy(modal, "Lock the screen for Request & Use Later?", 48)
         assert modal.getText("kiosk-lock-cancel") == "Cancel"
         modal.activate("kiosk-lock-cancel")
         wait_for_confirmation_closed(ui, wait)
@@ -603,7 +604,7 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     assert not events(path, "close_overlay") and not events(path, "logout")
     try:
         ui.activate("kiosk-approved-use-saved")
-        approved_status(ui, wait, "pending", text="Updating approved time…" if overlay else "Starting timer")
+        approved_status(ui, wait, "pending", text="Starting timer")
     finally:
         release.touch()
     wait(lambda: ui.showing("kiosk-result-title")

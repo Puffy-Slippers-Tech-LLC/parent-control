@@ -6,6 +6,7 @@ import {diagnosticEnvelope} from '../../child/diagnosticEvents.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL(
     '../../common/oh_no_parent_control_ui/diagnostic_catalog.json', import.meta.url)));
+const overlayRefreshStubs = {OVERLAY_BUS_NAME: 'test.ChildRequest', watchOverlayRefresh: () => 0};
 
 function harness({brokenLogging = false} = {}) {
     const calls = [];
@@ -195,6 +196,7 @@ test('production extension uses live state while the separate preview supplies f
     let previewLanguage = 'de';
     let requestDone;
     const context = vm.createContext({
+        ...overlayRefreshStubs,
         Extension: class { getSettings() { return {}; } },
         ChildErrorHandler: class { report(error) { throw error; } },
         GnomeApplicationUiAdapter: class { close() {} },
@@ -289,6 +291,7 @@ test('production extension uses live state while the separate preview supplies f
 test('suppression startup/reporting and shutdown failures cannot disable the enforcer', () => {
     let destroyed = false;
     const context = vm.createContext({
+        ...overlayRefreshStubs,
         Extension: class { getSettings() { return {}; } },
         Main: {timeLimitsManager: {}, sessionMode: {}, layoutManager: {connectObject() {}}},
         LockedSessionFocus: class { close() {} },

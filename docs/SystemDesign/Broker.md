@@ -166,8 +166,13 @@ component's log, and no D-Bus caller may write the broker component log.
 time, daily balance, grant contribution and total, pausable fixed credit and
 saved seconds, timer mode and endpoint, and one fixed-request estimate shared
 by both actions. The [time calculation](Screen-Time.md#saved-time-transfers)
-defines the display amounts and the separate pausable credit. An unresolved
-transfer, allowance edit or native state conflict returns recovery pending
+defines the display amounts and the separate pausable credit. The shared
+balance uses completed usage for every caller. When estimating a new request
+for the signed-in child, the native deadline can lower the daily operand of
+the estimate. If that deadline is unavailable, the reply still includes the
+settled balance. A zero estimate means its duration could not be calculated
+or the request would exceed the credit ceiling. An unresolved transfer, allowance
+edit or native state conflict returns recovery pending
 and can queue reconciliation. With no request to estimate, `GetTimeStatus`
 continues to measure usable desktop time.
 `RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current

@@ -798,13 +798,16 @@ def test_own_grant_status_uses_one_evaluation_time_during_usage_processing(saved
     monkeypatch.setattr(state.usage, "query_usage", delayed_usage)
     monkeypatch.setattr(state.usage, "query_native_deadline", lambda _uid: (started_monotonic + 50) * 1_000_000)
 
-    status = grant_status(state.client)
+    status = grant_status(state.client, requested_seconds=300)
     assert elapsed == 30
     evaluated_at = status[1]
     assert evaluated_at in (started_at, started_at + elapsed)
     evaluation_delay = evaluated_at - started_at
-    assert status[2:6] == (50 - evaluation_delay, 40, 90 - evaluation_delay, 0)
+    assert status[2:6] == (105, 0, 105, 0)
     assert status[7:9] == ("fixed", started_at + 90)
+    assert status[9] == 350 - evaluation_delay
+    elapsed = 0
+    assert status[:9] == grant_status(state.client_for(KIOSK_UID), requested_seconds=300)[:9]
 
 
 def test_deferred_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_in_use(saved_time_bus):

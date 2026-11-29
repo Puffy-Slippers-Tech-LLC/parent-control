@@ -82,7 +82,7 @@ from the overlay, the overlay locks and closes as it does for Pause.
 | Running fixed grant with approved time left | **Timer running** | **Pause timer** |
 | Running fixed grant covered by the daily allowance | **Covered by today's daily time** | **Request more time** |
 | Running deadline | **Approved until HH:MM** | **Pause timer** (opens an explanation) |
-| Saved grant | **Timer paused** at the station, **Saved for later** in the overlay | **Use saved time** |
+| Saved grant | **Timer paused** | **Use saved time** |
 | Empty | **No approved time available** | **Request more time** |
 
 The page shows the remaining-time total supplied by the broker. For example,
@@ -150,8 +150,8 @@ saved**.
 ### Scenario 1: approve in the kiosk, save the combined grant, use it later
 
 With zero daily time and 18m left on a fixed timer at the cutover, Jamie
-approves another 20m with **Request & Use Later**. The kiosk shows **Saved for
-later** with 38m. Waiting and rebooting leave that amount intact. **Use saved
+approves another 20m with **Request & Use Later**. The kiosk shows **Timer
+paused** with 38m. Waiting and rebooting leave that amount intact. **Use saved
 time** starts the 38m and returns to sign-in.
 
 ### Scenario 2: pause existing granted time in the kiosk, then use it later

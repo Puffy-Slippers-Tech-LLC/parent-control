@@ -69,9 +69,10 @@ and asynchronous status to the selected child and the broker revision.
 During a mutation it suspends tab and action input. Busy, unavailable and
 recovering states offer a retry.
 
-Approved time shows the remaining-time total returned by the broker as one
-amount, with the grant's state and action. The client advances a running
-contribution between reads for display. The broker calculates balances and
+Approved time uses the same view, messages and timer-state projection in both
+forms. It shows the broker's remaining-time total as one amount with the
+grant's state and action. The client advances a running contribution between
+reads for display. The broker calculates balances and
 confirms pausable credit at cutover. An available fixed timer offers **Pause
 timer**, a saved grant offers **Use saved time**, and an empty or daily-covered
 grant offers **Request more time**. A deadline shows its end time and **Pause
@@ -79,15 +80,16 @@ timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
-the balance. The kiosk shows **Pausing timer** through the balance refresh
-and **Starting timer** while it starts saved time. Deferred approval without a
-lock also stays in the overlay.
+the balance. Both forms show **Pausing timer** and **Starting timer** while
+those actions are pending. A saved grant shows **Timer paused**. Deferred
+approval without a lock also stays in the overlay.
 Pausing a fixed timer or deferring an approval that ends any running timer
 from the overlay asks for lock confirmation, defaulting to Cancel. The
 overlay closes after a successful lock and transfer. A failed deferred
 transfer shows the error and refreshes status. Using saved time shows
 **Timer running** and closes the overlay or returns to sign-in. The overlay
-requests a countdown refresh bound to the process the panel started. The
+requests a balance refresh through its registered session-bus name. The panel
+also refreshes the usable-time deadline when it started that overlay process. The
 [public IDs](../TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)
 identify the controls.
 
@@ -477,12 +479,13 @@ immediately. Reads are asynchronous/serialized, discard superseded replies and
 refresh every 30 idle seconds. Rest-of-day says until midnight. Higher-priority
 validation/loading/approval messages win. Estimate failure never blocks submission;
 approval recalculates the real grant. Disposal removes timers and invalidates reads.
-Unavailable estimates stay in the footer and retain structured diagnostics without
-opening a modal error report. When locking suspends the child session's native
-deadline, the broker returns a retryable `Busy` status for the overlay estimate.
-The next normal refresh can recover the estimate. If this occurs during a fixed
-approval, the broker cancels the request before any policy change. Other estimate,
-preference-save and approval failures retain their ordinary reporting.
+Unavailable estimates stay in the footer. `GetGrantStatus` still supplies
+the balance if the native deadline is suspended or unavailable. The form uses
+the broker's fixed-credit limit to enable an eligible deferred request while its
+estimate is unavailable and to identify an over-limit request. The legacy
+`GetTimeStatus` estimate returns `Busy` if the deadline is suspended. If suspension occurs during a
+fixed approval, the broker cancels the request before any policy change. Other
+estimate, preference-save and approval failures retain their ordinary reporting.
 
 ## Request-selector state
 

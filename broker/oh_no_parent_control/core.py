@@ -30,7 +30,7 @@ from .display_config import read_monitors_config
 from .grant_store import (
     MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
     GrantStore, GrantStoreError, GrantTuple, PauseIntent, RedeemIntent, RedeemTimeState, SavedBalance,
-    beyond_daily_seconds, merged_saved_seconds, remaining_seconds, running_mode,
+    beyond_daily_seconds, fixed_credit_fits, merged_saved_seconds, remaining_seconds, running_mode,
 )
 from .whats_new import WhatsNewCatalog, WhatsNewError
 from .preferences import (
@@ -909,9 +909,11 @@ class Broker:
         if caller_uid != target.uid and not self._can_manage_or_kiosk(config, caller_uid):
             raise AccessDenied("caller cannot inspect time for this account")
         if additional_seconds and self._grant_store is not None:
-            status = self.get_grant_status(caller_uid, target_uid, additional_seconds,
-                                           schedule_recovery=schedule_recovery)
-            return TimeStatus(status.daily_remaining_seconds, status.running_remaining_seconds,
+            status, estimate_daily = self._get_grant_status(
+                caller_uid, target_uid, additional_seconds,
+                schedule_recovery=schedule_recovery, require_estimate=True,
+            )
+            return TimeStatus(estimate_daily, status.running_remaining_seconds,
                               additional_seconds, status.estimate_seconds)
         return self._time_status(target.uid, additional_seconds,
                                  own=caller_uid == target.uid)
@@ -920,6 +922,16 @@ class Broker:
             self, caller_uid: int, target_uid: int, requested_seconds: int = 0, *,
             schedule_recovery: Callable[[int], None],
     ) -> GrantStatus:
+        status, _ = self._get_grant_status(
+            caller_uid, target_uid, requested_seconds,
+            schedule_recovery=schedule_recovery, require_estimate=False,
+        )
+        return status
+
+    def _get_grant_status(
+            self, caller_uid: int, target_uid: int, requested_seconds: int, *,
+            schedule_recovery: Callable[[int], None], require_estimate: bool,
+    ) -> tuple[GrantStatus, int]:
         config = self._load_config()
         own = caller_uid == target_uid
         if not (own or caller_uid == config.kiosk_uid or
@@ -942,7 +954,20 @@ class Broker:
         try:
             preferences = self._preferences.load(target.uid)
             usage = self._timer_usage.query_usage(target.uid)
-            native_deadline = self._native_deadline(target.uid, preferences) if own else None
+            native_deadline = None
+            estimate_available = True
+            if own and requested_seconds:
+                try:
+                    native_deadline = self._native_deadline(target.uid, preferences)
+                except NativeDeadlineSuspended:
+                    if require_estimate:
+                        raise
+                    estimate_available = False
+                except Exception as error:
+                    if require_estimate:
+                        raise
+                    LOG.warning("core.009", stage="usage", error_type=error_code(error))
+                    estimate_available = False
             live = self._read_live_grant(target.uid)
             now = self._now()
             evaluated_monotonic = self._monotonic() if native_deadline is not None else None
@@ -957,12 +982,7 @@ class Broker:
             evaluated_at = int(now.timestamp())
             if not 0 <= evaluated_at <= UINT64_MAX:
                 raise ValueError("evaluation time is outside the supported range")
-            daily = self._daily_remaining_from_usage(
-                preferences, usage, now, evaluated_at, native_deadline,
-                evaluated_monotonic=evaluated_monotonic,
-            )
-            trusted_daily = (daily if native_deadline is None else
-                             self._daily_remaining_from_usage(preferences, usage, now, evaluated_at, None))
+            daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated_at, None)
             running = remaining_seconds(live, evaluated_at) if live[1] else 0
             mode = running_mode(record, live, running)
             if self._grant_needs_reconciliation(record, live, running, mode):
@@ -971,7 +991,7 @@ class Broker:
             if mode == "none":
                 running = 0
             running_end = sum(live) if running else 0
-            beyond_daily = self._running_credit(record, mode, trusted_daily, running)
+            beyond_daily = self._running_credit(record, mode, daily, running)
             saved = record.saved.seconds if record.saved else 0
             grant_remaining = saved + beyond_daily_seconds(daily, running)
             total = daily + grant_remaining
@@ -980,9 +1000,11 @@ class Broker:
         except (KeyError, TypeError, ValueError, OverflowError, OSError) as error:
             raise BackendFailure("remaining-time status is invalid") from error
 
+        # Only the estimate can account for unfinished usage in the child's session.
+        estimate_daily = self._cap_daily_remaining(daily, native_deadline, evaluated_monotonic)
         estimate = 0
-        if requested_seconds and beyond_daily + saved + requested_seconds <= MAX_SAVED_SECONDS:
-            estimate = daily + beyond_daily + saved + requested_seconds
+        if estimate_available and requested_seconds and fixed_credit_fits(beyond_daily + saved, requested_seconds):
+            estimate = estimate_daily + beyond_daily + saved + requested_seconds
         current_target, _ = self._read_grant_record_for_status(
             config, target_uid, schedule_recovery=schedule_recovery,
             expected_revision=record.revision,
@@ -993,10 +1015,11 @@ class Broker:
             schedule_recovery(target_uid)
             raise Busy("the native grant changed during the status read")
         check_transaction()
-        return GrantStatus(
+        status = GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate,
         )
+        return status, estimate_daily
 
     @staticmethod
     def _running_credit(record: GrantRecord, mode: str, daily: int, remaining: int) -> int:
@@ -1115,8 +1138,7 @@ class Broker:
 
     def _daily_remaining_from_usage(
             self, preferences: dict, usage_entries: UsageIntervals, now: datetime,
-            now_seconds: int, native_deadline: int | None, *,
-            evaluated_monotonic: float | None = None,
+            now_seconds: int, native_deadline: int | None,
     ) -> int:
         daily_limit_seconds = (
             preferences["daily_time_limit_minutes"] * 60
@@ -1136,6 +1158,10 @@ class Broker:
                 today_intervals.append((clipped_start, clipped_end))
         used_today = sum(end - start for start, end in _merge_usage_intervals(today_intervals))
         daily_remaining = max(0, daily_limit_seconds - used_today)
+        return self._cap_daily_remaining(daily_remaining, native_deadline)
+
+    def _cap_daily_remaining(self, daily_remaining: int, native_deadline: int | None,
+                             evaluated_monotonic: float | None = None) -> int:
         if native_deadline is not None:
             # Completed records omit uninterrupted activity. The child's fresh
             # native deadline may only reduce that operand; the live grant and
@@ -3370,7 +3396,7 @@ class Broker:
                 # Reject before authentication when even the minimum credit cannot fit.
                 max_daily = preferences["daily_time_limit_minutes"] * 60
                 minimum_credit = self._running_credit(record, mode, max_daily, remaining)
-                if seconds and saved + minimum_credit + seconds > MAX_SAVED_SECONDS:
+                if seconds and not fixed_credit_fits(saved + minimum_credit, seconds):
                     raise InvalidRequest("approval would exceed the approved-time limit")
 
                 deadline = None

@@ -1146,6 +1146,23 @@ def test_overlay_total_ticks_until_running_contribution_is_spent(monkeypatch):
     assert (expired.total_seconds, expired.running_mode, expired.pausable_seconds) == (90, "none", 0)
 
 
+@pytest.mark.parametrize(("saved", "message", "can_save"), (
+    (900, "Time estimate unavailable", True),
+    (24 * 60 * 60, "Request unavailable", False),
+))
+def test_unavailable_estimate_keeps_approved_time_and_checks_credit_limit(saved, message, can_save):
+    window = estimate_window()
+    window._grant_client.get_grant_status.side_effect = None
+    window._refresh_time_estimate()
+    _, _, done = window._grant_client.get_grant_status.call_args.args
+    done(GrantStatus(5, 1234, 30, saved, 30 + saved, 0, saved, "none", 0, 0), None)
+
+    form = window._request_content
+    form.set_time_estimate.assert_called_once_with(message)
+    state, view = form.set_grant_status.call_args.args
+    assert (state, view.total_seconds, view.can_save) == ("ready", 30 + saved, can_save)
+
+
 def test_periodic_refresh_updates_estimate_and_recovers_after_failure():
     window = estimate_window()
     window._refresh_time_estimate()
@@ -1162,11 +1179,12 @@ def test_periodic_refresh_updates_estimate_and_recovers_after_failure():
     )
 
 
-def test_overlay_estimate_recovers_from_busy_without_reporting_a_fault():
-    window = scheduled_estimate_window(overlay=True)
+@pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
+def test_estimate_recovers_from_busy_without_reporting_a_fault(overlay):
+    window = scheduled_estimate_window(overlay=overlay)
     window._refresh_time_estimate()
     error = Gio.DBusError.new_for_dbus_error(
-        "com.puffyslippers.OhNoParentControl1.Error.Busy", "session locked")
+        "com.puffyslippers.OhNoParentControl1.Error.Busy", "time status busy")
     reply(window, error=error)
     window._request_content.set_time_estimate.assert_called_with("Time estimate unavailable")
     window._errors.capture.assert_not_called()

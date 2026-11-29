@@ -45,6 +45,7 @@ from common.oh_no_parent_control_ui.grant_client import (
     BUS_NAME, OBJECT_PATH, INTERFACE, REQUEST_TIMEOUT_MS, STATUS_TIMEOUT_MS,
     RequestGrantClient, call_broker_async,
 )
+from broker.oh_no_parent_control.grant_store import fixed_credit_fits
 
 from .model import RequestState, public_error
 from .preference_dialog import PreferencesDialog
@@ -2013,7 +2014,7 @@ class RequestWindow(Adw.ApplicationWindow):
                 self._request_content.set_time_estimate(_time_estimate_label(combined))
             self._request_content.set_grant_status("ready", GrantView(
                 daily_seconds=daily, total_seconds=daily,
-                requested_seconds=requested, estimate_seconds=combined))
+                requested_seconds=requested, can_save=True))
             return GLib.SOURCE_CONTINUE
         selection = self._request_content.grant_status_selection()
         if selection is None:
@@ -2051,9 +2052,11 @@ class RequestWindow(Adw.ApplicationWindow):
         if status is not None:
             self._grant_retry_step = None
             combined = status.estimate_seconds
+            fixed_credit = status.saved_seconds + status.running_beyond_daily_seconds
+            can_save = fixed_credit_fits(fixed_credit, requested)
             if requested:
-                self._request_content.set_time_estimate(
-                    _time_estimate_label(combined) if combined else m.REQUEST_UNAVAILABLE)
+                message = m.TIME_ESTIMATE_UNAVAILABLE if can_save else m.REQUEST_UNAVAILABLE
+                self._request_content.set_time_estimate(_time_estimate_label(combined) if combined else message)
             self._request_content.set_grant_status("ready", GrantView(
                 daily_seconds=status.daily_remaining_seconds,
                 total_seconds=status.total_seconds,
@@ -2063,15 +2066,12 @@ class RequestWindow(Adw.ApplicationWindow):
                 saved_seconds=status.saved_seconds,
                 running_end=status.running_end_epoch_seconds,
                 requested_seconds=requested,
-                estimate_seconds=combined,
+                can_save=can_save,
                 revision=status.revision,
                 evaluated_at=status.evaluated_at_epoch_seconds,
             ))
-            if requested:
-                fixed_credit = status.saved_seconds
-                if status.running_mode == "fixed":
-                    fixed_credit = status.running_beyond_daily_seconds
-                self._log_estimate(status.daily_remaining_seconds, fixed_credit, requested, combined)
+            if requested and combined:
+                self._log_estimate(combined - fixed_credit - requested, fixed_credit, requested, combined)
             return
         if error is None:
             self._request_content.set_grant_status("unavailable")
@@ -2134,7 +2134,7 @@ class RequestWindow(Adw.ApplicationWindow):
     def _show_estimate_failure(self, error):
         LOG.warning("kiosk.023", error_type=error_code(error))
         # Estimate failures stay in the form and can recover on the next read.
-        if not (self._child_overlay and _grant_error_kind(error) == "Busy"):
+        if _grant_error_kind(error) != "Busy":
             self._errors.capture(error, m.TIME_ESTIMATE_UNAVAILABLE,
                                  m.THE_ESTIMATED_REMAINING_TIME_COULD_NOT_BE_LOADED)
         self._request_content.set_time_estimate(m.TIME_ESTIMATE_UNAVAILABLE)
@@ -2399,8 +2399,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._request_stage = 'approval'
         self._set_request_controls(False)
         self._request_content.set_grant_feedback(None)
-        self._request_content.set_grant_status(
-            "pending", pending_message=m.UPDATING_APPROVED_TIME if self._child_overlay else progress_message)
+        self._request_content.set_grant_status("pending", pending_message=progress_message)
         try:
             transfer(account[0], grant_revision, lambda reply, error: self._grant_mutation_done(
                 action, revision, reply, error))

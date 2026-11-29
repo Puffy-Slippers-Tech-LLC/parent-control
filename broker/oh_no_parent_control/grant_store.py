@@ -496,6 +496,10 @@ def beyond_daily_seconds(daily: int, running: int) -> int:
     return max(0, _seconds(running) - _seconds(daily))
 
 
+def fixed_credit_fits(current: int, additional: int) -> bool:
+    return current + additional <= MAX_CREDIT_SECONDS
+
+
 def merged_saved_seconds(saved: int, added: int) -> int:
     """Combine two fixed amounts within the running and paused credit limit."""
     return _seconds(_seconds(saved) + _seconds(added), MAX_CREDIT_SECONDS)

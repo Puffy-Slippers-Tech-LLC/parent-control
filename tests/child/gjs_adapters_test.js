@@ -14,7 +14,7 @@ async function checkOverlayRefresh() {
     const daemon = Gio.Subprocess.new(['dbus-daemon', '--session', '--nofork', '--print-address=1',
         `--address=unix:abstract=onpc-child-${GLib.uuid_string_random()}`], Gio.SubprocessFlags.STDOUT_PIPE);
     let bus, subscription, process;
-    let identityChecks = 0, refreshes = 0;
+    let identityChecks = 0, refreshes = 0, displayRefreshes = 0;
     const interfaceName = 'com.puffyslippers.OhNoParentControl.ChildRequest1';
     const requestName = `bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
         'org.freedesktop.DBus', 'RequestName', new GLib.Variant('(su)', [${JSON.stringify(OVERLAY_BUS_NAME)}, 0]),
@@ -51,11 +51,12 @@ async function checkOverlayRefresh() {
         subscription = watchOverlayRefresh(bus, () => {
             identityChecks++;
             return process;
-        }, () => refreshes++);
+        }, () => refreshes++, () => displayRefreshes++);
 
         process = launchOverlay(true);
         await waitForChecks(2);
         assertEqual(refreshes, 1, 'started overlay refreshes while its process is still running');
+        assertEqual(displayRefreshes, 0, 'one refresh handles the panel-launched overlay');
 
         // An independent process can own the application name, as happens
         // when the panel launched a secondary GApplication instance.
@@ -68,7 +69,8 @@ async function checkOverlayRefresh() {
                 null, Gio.DBusCallFlags.NONE, 2000, null);
             foreign.emit_signal(null, OVERLAY_OBJECT_PATH, interfaceName, 'CountdownChanged', null);
             await waitForChecks(4);
-            assertEqual(refreshes, 1, 'another process owning the application name cannot refresh');
+            assertEqual(refreshes, 1, 'an independently launched overlay cannot refresh the deadline');
+            assertEqual(displayRefreshes, 1, 'an independently launched overlay can refresh the display');
         } finally {
             foreign.close_sync(null);
         }
@@ -78,7 +80,7 @@ async function checkOverlayRefresh() {
         process = launchOverlay(false);
         process.wait_check(null); // Deliver the queued signal after this process is reaped.
         await waitForChecks(5);
-        assertEqual(refreshes, 1, 'an exited overlay cannot refresh');
+        assertEqual(refreshes, 1, 'an exited overlay cannot refresh the deadline');
     } finally {
         if (process?.get_identifier()) {
             process.force_exit();

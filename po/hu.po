@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Hátralévő napi időkeret: <b>%(daily)s</b>\nHátralévő egyszeri engedélyezett idő: <b>%(grant)s</b>\n<b>Hátralévő idő: %(remaining)s</b> — a két érték közül a nagyobb."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Hátralévő napi időkeret: <b>%(daily)s</b>\nHátralévő egyszeri engedélyezett idő: <b>%(grant)s</b>\n<b>Hátralévő idő: %(remaining)s</b> — a napi időkeret és az egyszeri engedélyezett idő összege."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Hátralévő napi időkeret: <b>%(daily)s</b>\nHátralévő egyszeri engedélyezett idő: <b>%(grant)s</b> (%(state)s)\n<b>Hátralévő idő: %(remaining)s</b> — a napi időkeret és az egyszeri engedélyezett idő összege."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Kérés és azonnali használat"
 msgid "More request options"
 msgstr "További kérési lehetőségek"
 
-msgid "Save & use later"
-msgstr "Mentés és későbbi használat"
+msgid "Request & Use Later"
+msgstr "Kérés és későbbi használat"
 
 msgid "Rest of the day can't be saved."
 msgstr "„A nap hátralévő része” nem menthető."
@@ -1823,8 +1827,8 @@ msgstr "Nézd meg, szüneteltesd vagy folytasd az idődet."
 msgid "Pause and lock the screen?"
 msgstr "Szünetelteted az időzítőt és zárolod a képernyőt?"
 
-msgid "Save for later and lock?"
-msgstr "Elmented az időt későbbre és zárolod a képernyőt?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Zárolod a képernyőt a „Kérés és későbbi használat” művelethez?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

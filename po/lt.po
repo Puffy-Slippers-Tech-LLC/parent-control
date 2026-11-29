@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Likęs dienos laikas: <b>%(daily)s</b>\nLikęs vienkartinis laikas: <b>%(grant)s</b>\n<b>Likęs laikas: %(remaining)s</b> — didesnė iš šių dviejų reikšmių."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Likęs dienos laikas: <b>%(daily)s</b>\nLikęs vienkartinis laikas: <b>%(grant)s</b>\n<b>Likęs laikas: %(remaining)s</b> — dienos laiko ir vienkartinio laiko suma."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Likęs dienos laikas: <b>%(daily)s</b>\nLikęs vienkartinis laikas: <b>%(grant)s</b> (%(state)s)\n<b>Likęs laikas: %(remaining)s</b> — dienos laiko ir vienkartinio laiko suma."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1786,8 +1790,8 @@ msgstr "Prašyti ir naudoti dabar"
 msgid "More request options"
 msgstr "Daugiau prašymo parinkčių"
 
-msgid "Save & use later"
-msgstr "Išsaugoti ir naudoti vėliau"
+msgid "Request & Use Later"
+msgstr "Prašyti ir naudoti vėliau"
 
 msgid "Rest of the day can't be saved."
 msgstr "Parinkties „Likusi dienos dalis“ išsaugoti negalima."
@@ -1829,8 +1833,8 @@ msgstr "Peržiūrėti, pristabdyti arba tęsti laiką."
 msgid "Pause and lock the screen?"
 msgstr "Pristabdyti laikmatį ir užrakinti ekraną?"
 
-msgid "Save for later and lock?"
-msgstr "Išsaugoti laiką vėlesniam naudojimui ir užrakinti ekraną?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Užrakinti ekraną norint tęsti veiksmą „Prašyti ir naudoti vėliau“?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

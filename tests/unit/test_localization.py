@@ -260,6 +260,7 @@ def production_catalogues(tmp_path_factory):
 
 def test_catalogue_choices_have_unique_ids_names_and_packaged_metadata(production_catalogues):
     import re
+    from common.oh_no_parent_control_ui import messages as m
     ids = [language for language, _name in SUPPORTED_LANGUAGES]
     assert len(ids) == len(set(ids))
     assert ids[:10] == ['en', 'de', 'es', 'fr', 'pt-BR', 'zh-Hans', 'ru', 'it', 'pl', 'ja']
@@ -273,6 +274,8 @@ def test_catalogue_choices_have_unique_ids_names_and_packaged_metadata(productio
         assert translations.info()['language'] == language.replace('-', '_')
         assert translations.gettext('Untranslated') == 'Untranslated'
         assert translations.gettext('Search languages') != 'Search languages' or language == 'en'
+        for explanation in (m.PARENT_TIME_EXPLANATION, m.PARENT_TIME_EXPLANATION_WITH_STATE):
+            assert translations.gettext(explanation.source) != explanation.source or language == 'en'
     assert {language for language in ids if language_direction(language) == 'rtl'} == {
         'ar', 'fa', 'he', 'ug', 'ur',
     }

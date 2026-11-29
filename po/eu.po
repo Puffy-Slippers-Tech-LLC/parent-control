@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Eguneko kuotatik geratzen dena: <b>%(daily)s</b>\nBehin bakarreko baimenetik geratzen dena: <b>%(grant)s</b>\n<b>Geratzen den denbora: %(remaining)s</b> — bi kopuruetako handiena."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Eguneko kuotatik geratzen dena: <b>%(daily)s</b>\nBehin bakarreko baimenetik geratzen dena: <b>%(grant)s</b>\n<b>Geratzen den denbora: %(remaining)s</b> — eguneko kuota gehi behin bakarreko baimena."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Eguneko kuotatik geratzen dena: <b>%(daily)s</b>\nBehin bakarreko baimenetik geratzen dena: <b>%(grant)s</b> (%(state)s)\n<b>Geratzen den denbora: %(remaining)s</b> — eguneko kuota gehi behin bakarreko baimena."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Eskatu eta erabili orain"
 msgid "More request options"
 msgstr "Eskaera egiteko aukera gehiago"
 
-msgid "Save & use later"
-msgstr "Gorde eta erabili geroago"
+msgid "Request & Use Later"
+msgstr "Eskatu eta erabili geroago"
 
 msgid "Rest of the day can't be saved."
 msgstr "Ezin da «Egunaren gainerakoa» aukera gorde."
@@ -1823,8 +1827,8 @@ msgstr "Ikusi, pausatu edo berrabiarazi zure denbora."
 msgid "Pause and lock the screen?"
 msgstr "Tenporizadorea pausatu eta pantaila blokeatu?"
 
-msgid "Save for later and lock?"
-msgstr "Denbora gerorako gorde eta pantaila blokeatu?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Pantaila blokeatu «Eskatu eta erabili geroago» aukerarekin jarraitzeko?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

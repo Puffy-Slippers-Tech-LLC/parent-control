@@ -213,20 +213,26 @@ class Broker:
             return self.grant_error("RecoveryPending")
         revision, daily, running, saved, mode = self.grant(uid)
         now = self.grant_evaluated_at
-        beyond = max(0, running - daily) if mode == "fixed" else 0
-        usable = max(daily, running)
+        excess = max(0, running - daily)
+        beyond = excess if mode == "fixed" else 0
+        if self.scenario == "approved-redeemed":
+            beyond = min(beyond, 18 * 60)
+        grant = excess + saved
         estimate = daily + beyond + saved + requested if requested else 0
-        return Reply((revision, now, daily, running, beyond, saved, usable, usable + saved,
-                      mode, now + running if running else 0, estimate, estimate))
+        return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
+                      mode, now + running if running else 0, estimate))
 
     def grant(self, uid):
         if uid in self.grants:
             return self.grants[uid]
         if self.scenario == "approved-saved":
-            return ((5, 48 * 60, 0, 58 * 60 + 15, "none") if uid == 1001
+            return ((5, 7 * 60 + 54, 0, 65 * 60 + 9, "none") if uid == 1001
                     else (6, 0, 0, 480, "none"))
         if self.scenario == "approved-covered":
             return 5, 720, 600, 0, "fixed"
+        if self.scenario == "approved-redeemed":
+            # A fresh daily sample leaves a minute of timer time above the saved credit ceiling.
+            return 5, 720, 1860, 0, "fixed"
         if self.scenario == "approved-deadline":
             now = self.grant_evaluated_at
             local = time.localtime(now + 15 * 60)

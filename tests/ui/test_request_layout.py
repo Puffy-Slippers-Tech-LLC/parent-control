@@ -84,11 +84,11 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
     )
     ui.activate("kiosk-tab-approved")
     wait_for_accessible_state(
-        lambda: ui.showing("kiosk-approved-saved")
-        and ui.getValue("kiosk-approved-saved") == 58 * 60 + 15,
-        "scaled Approved time page publishes the saved balance",
+        lambda: ui.showing("kiosk-approved-remaining")
+        and ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3,
+        "scaled Approved time page publishes the remaining time",
     )
-    assert not ui.showing("kiosk-approved-running")
+    assert ui.showing("kiosk-approved-use-saved")
     ui.activate("kiosk-tab-request")
     ui.activate("kiosk-request-menu")
     assert ui.showing("kiosk-request-save-for-later")

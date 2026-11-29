@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "დარჩენილი დღიური დრო: <b>%(daily)s</b>\nდარჩენილი ერთჯერადი დრო: <b>%(grant)s</b>\n<b>დარჩენილი დრო: %(remaining)s</b> — ამ ორიდან უფრო დიდი მნიშვნელობა."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "დარჩენილი დღიური დრო: <b>%(daily)s</b>\nდარჩენილი ერთჯერადი დრო: <b>%(grant)s</b>\n<b>დარჩენილი დრო: %(remaining)s</b> — დღიური და ერთჯერადი დროის ჯამი."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "დარჩენილი დღიური დრო: <b>%(daily)s</b>\nდარჩენილი ერთჯერადი დრო: <b>%(grant)s</b> (%(state)s)\n<b>დარჩენილი დრო: %(remaining)s</b> — დღიური და ერთჯერადი დროის ჯამი."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1774,8 +1778,8 @@ msgstr "მოითხოვეთ და გამოიყენეთ ახ
 msgid "More request options"
 msgstr "მოთხოვნის სხვა ვარიანტები"
 
-msgid "Save & use later"
-msgstr "შენახვა და მოგვიანებით გამოყენება"
+msgid "Request & Use Later"
+msgstr "მოითხოვეთ და გამოიყენეთ მოგვიანებით"
 
 msgid "Rest of the day can't be saved."
 msgstr "„დღის დარჩენილი ნაწილის“ შენახვა შეუძლებელია."
@@ -1817,8 +1821,8 @@ msgstr "შეამოწმეთ, შეაჩერეთ ან გან�
 msgid "Pause and lock the screen?"
 msgstr "დროებით შევაჩეროთ ტაიმერი და დავბლოკოთ ეკრანი?"
 
-msgid "Save for later and lock?"
-msgstr "შევინახოთ დრო მოგვიანებით გამოსაყენებლად და დავბლოკოთ ეკრანი?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "დაიბლოკოს ეკრანი „მოითხოვეთ და გამოიყენეთ მოგვიანებით“ მოქმედების გასაგრძელებლად?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

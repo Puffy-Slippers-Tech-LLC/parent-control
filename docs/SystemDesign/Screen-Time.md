@@ -389,13 +389,18 @@ identities cross that diagnostic boundary. The helper
 is loaded on its next invocation (`none` activation); adapter logging changes
 activate with the broker's `process-restart` classification.
 
-Parent uses `GetGrantStatus` to show saved time separately and retains
-`GetTimeStatus(uu) -> (uuuu)` for usable-time compatibility.
+Parent uses `GetGrantStatus` to show the daily balance and the one-time grant
+contribution and retains `GetTimeStatus(uu) -> (uuuu)` for compatibility.
 
 ### Saved-time transfers
 
-Let `D` be remaining daily time, `A` the live timer's remaining time and `N`
-the new fixed seconds. Usable time is `max(D, A)`. The approved fixed credit
+Let `D` be remaining daily time, `A` the live timer's remaining time, `S` the
+saved balance and `N` the new fixed seconds. In one settled sample Parent
+shows `D`, `S + max(0, A - D)`, and their sum. An absent timer or saved grant
+contributes zero. A deadline contributes only its excess over daily time.
+Usable time is `max(D, A)`. Parent's trusted recorded-use sample can lag an
+open usage interval. Recording it may change the two balances even at the
+same elapsed point. The approved fixed credit
 `B` is the saved amount for a paused grant. For a tracked running fixed timer,
 `B` is `max(0, A - D)` limited by the stored credit ceiling. A deadline,
 including an unmatched native timer, contributes zero fixed credit.
@@ -404,10 +409,13 @@ can shorten the daily operand in a displayed estimate or a new timer without
 increasing `B`.
 
 - Both fixed request modes estimate `D + B + N`.
-- A fixed approval commits credit `B + N`. **Request & use now** starts a timer
-  of `D + B + N`, or `max(D, A) + N` when adding to a running fixed timer. The
-  extra elapsed time retained in that case does not increase the credit ceiling.
-- **Save & use later** stores `B + N` and ends any running grant in the same
+- **Request & use now** starts a timer of `D + B + N`, or `max(D, A) + N`
+  when adding to a running fixed timer. The measured `B + N` must fit the
+  credit limit. When extending a running fixed timer, carry forward the
+  smaller of its prior ceiling and its remaining seconds, then add `N`.
+  Bound the result by the credit limit and destination duration. This
+  preserves credit that a later usage capture may confirm.
+- **Request & Use Later** stores `B + N` and ends any running grant in the same
   recoverable transfer. A running fixed grant covered by the daily allowance
   can contribute zero credit while the new seconds are still saved. A later
   fixed approval replaces a running deadline with the newly approved fixed time
@@ -419,11 +427,19 @@ increasing `B`.
 The per-request limit is unchanged. Running and paused fixed credit share a
 24-hour accumulated limit, allowing the full balance to start even with the
 largest permitted daily allowance. Check known bounds before authentication or
-locking, and verify the destination before commit. A daily allowance edit keeps
-the native deadline. A decrease caps the fixed credit at its remainder under the
-old allowance using trusted usage. Recovery adopts the lower ceiling when the
-new allowance was saved and retains the prior ceiling when the edit stopped
-before that point. Daily renewal adds no fixed credit.
+locking, and verify the destination before commit. When `SetParentControl`
+edits an enabled allowance with a tracked fixed timer, measure old and new
+daily balances against one trusted usage sample and evaluate `A` at the same
+instant. If the difference `delta` is nonzero, set a timer of
+`max(0, A + delta)` beginning at that instant, or clear it when the result is
+zero. Time spent writing the policy consumes time on the destination. Keep
+the app choice and limit the prior ceiling to the smaller of source and
+destination duration. This preserves the fixed contribution at the sample,
+including a timer currently covered by the daily allowance. A saved grant
+keeps its balance and a deadline keeps its endpoint. For an allowance change,
+`SetPreferences` updates the preference record and keeps its credit-cap path.
+The [allowance transaction](Broker.md#authorization-and-grant-transactions)
+owns commit and undo. Daily renewal adds no fixed credit.
 
 Pause and kiosk redemption first observe the qualifying graphical locks and
 completed usage records. GNOME's Switch User locks the session and completes a

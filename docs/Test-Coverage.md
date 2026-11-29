@@ -8,9 +8,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 5799 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
-| Private D-Bus component | 267 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
-| UI | 338 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
+| Unit, property and contract | 5858 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Private D-Bus component | 270 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
+| UI | 342 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
 | Child Node | 10 | — | — | — | Checks child extension JavaScript logic in Node.js. |
 | Child GJS | 1 | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 143 | 145 | 145 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6418** | **271** | **262** | **262** |  |
+| **Total** | **6484** | **271** | **262** | **262** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 

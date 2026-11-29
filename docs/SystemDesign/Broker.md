@@ -10,7 +10,7 @@ Implementation: [service.py](../../broker/oh_no_parent_control/service.py), [cor
 ## Runtime hierarchy and trust boundaries
 
 Front ends do not read or write the private preference files. The parent reads
-remaining time through the broker's `GetTimeStatus` method. The broker checks
+remaining time through the broker's `GetGrantStatus` method. The broker checks
 the current caller and selected child before reading the AccountsService grant
 and querying Malcontent usage under the child's own identity. This avoids a
 separate AccountsService authentication requirement during periodic refresh.
@@ -162,12 +162,14 @@ the broker resolves and revalidates it.
 `LogEvent` is intentionally role-scoped: a front end cannot choose another
 component's log, and no D-Bus caller may write the broker component log.
 
-`GetGrantStatus` projects one settled grant into the existing running and saved
-fields. At most one amount is positive. Both fixed-request estimate fields
-report the [same estimate](Screen-Time.md#saved-time-transfers). An unresolved
-transfer or native state conflict returns recovery pending and can queue
-reconciliation. With no request to estimate, `GetTimeStatus` continues to
-measure usable desktop time.
+`GetGrantStatus(uu) -> (ttuuuuustu)` returns the settled revision and evaluation
+time, daily balance, grant contribution and total, pausable fixed credit and
+saved seconds, timer mode and endpoint, and one fixed-request estimate shared
+by both actions. The [time calculation](Screen-Time.md#saved-time-transfers)
+defines the display amounts and the separate pausable credit. An unresolved
+transfer, allowance edit or native state conflict returns recovery pending
+and can queue reconciliation. With no request to estimate, `GetTimeStatus`
+continues to measure usable desktop time.
 `RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current
 record revision, enabled screen-time control and a bound local session. The
 [D-Bus introspection](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)
@@ -266,7 +268,7 @@ approvals and timer actions share the
 [grant transition rules](Screen-Time.md#saved-time-transfers). Approval to run
 and **Use saved time** use native activation and verified app-policy effects.
 Approval to save and **Pause timer** share the native stop for a running grant.
-Without a running timer, **Save & use later** needs one durable store write.
+Without a running timer, **Request & Use Later** needs one durable store write.
 Pausing retains the grant's app choice and follows the ordinary expiry policy
 at session entry. Deferred approval stores the new choice for later use.
 The deferred reply reports successful lock disposition. A failed pause fails
@@ -415,12 +417,34 @@ Revocation and a control toggle durably withdraw the grant record and pending
 grant effects before changing native policy. During recovery, Revoke remains
 available. An interrupted start may leave native time settings that the broker
 repairs after the clear using a record that cannot replay the grant. Native
-rollback leaves the clear in place. Changing the allowance while control stays
-enabled keeps a saved grant or the current deadline and applies the
-[fixed-credit cap](Screen-Time.md#saved-time-transfers) on a decrease.
-Time-state commit and rollback share the verified
-[native transition bridge](Screen-Time.md#screen-time-model), preserving the
-original daily schedule as well as limit type, daily allowance and grant.
+rollback leaves the clear in place. Changing the allowance through
+`SetParentControl` while control stays enabled keeps saved time or a deadline
+and shifts a running fixed timer by the sampled change in daily balance.
+The broker stages the [allowance edit](State.md#saved-time-grant-records) before
+writing native policy. It verifies the new daily limit, rechecks the bound
+account and the exact, still-running source before admitting the destination
+write. The native adapter checks the source tuple and its active interval
+again on the resolved account immediately before dispatch. The broker
+verifies native effects before saving the preference. If a
+preference save has an uncertain outcome, it reads the stored allowance to
+determine commit and confirms durability before settling a visible commit.
+After commit, record settlement adopts the destination without replaying the
+native write. Ordinary reconciliation handles later native changes or expiry.
+Before commit, guarded rollback restores the previous native limit when it
+still holds the attempted value, and the timer's original endpoint when the
+live tuple still matches a destination whose write may have started. A
+cleared tuple can also come from another writer. Undo restores access after
+a clear only when the broker durably recorded its verification of the write.
+The broker consumes that verification before reinstalling the original timer.
+An ambiguous clear stays pending while the original grant could still allow
+access. Its expiry, Revoke or a control toggle can settle it. A different
+live timer is left to reconciliation. The record tracks daily-limit rollback
+separately so later recovery of the timer leaves newer daily limits alone.
+When restoring an unrestricted account, the broker restores disabled native
+limits before restoring a zero allowance. The broker attempts native time
+rollback independently of app-policy rollback. Unverified edits withhold
+settled balances. Other time-state transitions use the
+verified [native transition bridge](Screen-Time.md#screen-time-model).
 
 `HasRunningSoftBlockedApps` is an administrator-only read for an eligible child.
 It resolves saved soft-block targets and patterns through the same native,

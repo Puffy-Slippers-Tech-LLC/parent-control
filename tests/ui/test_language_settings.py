@@ -1,6 +1,7 @@
 """Localization's chooser contract through real GTK and shared E2E actions."""
 
 import json
+import re
 
 import pytest
 
@@ -885,14 +886,43 @@ def assert_no_policy_or_request_writes(path, *, expected_results=0):
 @pytest.mark.parametrize('selected_language', ['zh-Hans', 'he'])
 def test_enabled_parent_language_reader_keeps_real_gtk_names_and_numeric_balances(
         launch_ui, automation, wait_for_accessible_state, tmp_path, selected_language):
-    from tests.e2e.accessible_ui import CHILD, EXISTING_CHILD
+    from tests.e2e.accessible_ui import CHILD, EXISTING_CHILD, duration_projection
     ui, wait = automation, wait_for_accessible_state
     path = launch_language(launch_ui, tmp_path, 'parent', language='en')
     wait(lambda: ui.showing('parent-language-ready'), 'saved startup ready')
     reader = ui.reader
     reader.fixture_uids = {CHILD: 1001, EXISTING_CHILD: 1002}
+
+    def read_state(language):
+        reader.parent_save_snapshot(CHILD, True)
+        expected = {
+            'en': ('1 hour', 'Daily allowance remaining: 47m\n'
+                   "One-time grant remaining: 0m (Covered by today's daily time)\n"
+                   'Remaining time: 47m — daily allowance plus one-time grant.'),
+            'zh-Hans': ('1 小时', '每日可用时间剩余：47分钟\n'
+                        '临时授权时间剩余：0分钟（已包含在今天的每日可用时间内）\n'
+                        '剩余可用时间：47分钟，即每日可用时间加上临时授权时间。'),
+            'he': ('1 שעה', 'יתרה מהמכסה היומית: 47דק׳\n'
+                   'יתרה מההקצאה החד־פעמית: 0דק׳ (כלול בזמן היומי של היום)\n'
+                   'הזמן שנותר: 47דק׳ — סכום המכסה היומית וההקצאה החד־פעמית.'),
+        }[language]
+        assert ui.getText('parent-daily-limit-selector') == expected[0]
+        assert ui.getValue('parent-daily-limit-selector') == '60m'
+        assert ui.absent('language-dialog', within='parent-window')
+        text = ui.text('parent-time-explanation')
+        assert text == expected[1]
+        amounts = re.findall(r'[0-9]+(?:分钟|דק׳|m)', text)
+        assert [duration_projection(amount, language=language)['seconds'] for amount in amounts] == [2820, 0, 2820]
+        assert ui.text('parent-time-remaining') == amounts[-1]
+        management = reader.parent_language_management()
+        reader.parent_page(CHILD, 'App Limits')
+        rows = reader.app_rows(CHILD, include_names=True)
+        assert rows and all(row[3] for row in rows)
+        reader.parent_page(CHILD, 'Screen Limits')
+        return management, rows
+
     reader.allowance_preset(CHILD, 60, action='select')
-    original = reader.parent_language_state(child=CHILD, enabled=True, language='en')
+    _, original_rows = read_state('en')
     reader.open_language_preferences('parent')
     reader.choose_language('parent', selected_language)
     reader.save_language('parent')
@@ -901,27 +931,17 @@ def test_enabled_parent_language_reader_keeps_real_gtk_names_and_numeric_balance
         reader.child_highlighted(account)
         assert reader.run(f'parent-language-{name}-selected', '')['child_selection'] == {
             'child': 'fixture-child' if account == CHILD else 'existing-fixture-child'}
-    translated = reader.parent_language_state(child=CHILD, enabled=True, language=selected_language)
+    translated, translated_rows = read_state(selected_language)
     expected = {'zh-Hans': ('限制屏幕时间', {'限制屏幕时间', '每日可用时间', '今日剩余时间'}),
                 'he': ('מגבלת זמן מסך', {'מגבלת זמן מסך', 'מכסת זמן יומית', 'הזמן שנותר היום'})}[selected_language]
     assert translated['management'] == expected[0]
     assert expected[1] <= set(translated['management_labels'])
-    if selected_language == 'he':
-        assert [translated['balances'][key]['text'] for key in ('daily', 'one_time', 'total')] == [
-            '47דק׳', '15דק׳', '47דק׳']
-    for key in ('child', 'account_name', 'limit_enabled', 'allowance_minutes', 'rows', 'app_names'):
-        assert translated[key] == original[key]
-    assert translated['account_name'] == CHILD and translated['allowance_minutes'] == 60
-    assert translated['app_names']
-    for value in (original, translated):
-        assert [value['balances'][key]['seconds'] for key in ('daily', 'one_time', 'total')] == [2820, 900, 2820]
-        assert value['chooser_absent'] is True
+    assert translated_rows == original_rows
     reader.open_language_preferences('parent')
     reader.choose_language('parent', 'en')
     reader.save_language('parent')
-    restored = reader.parent_language_state(child=CHILD, enabled=True, language='en')
-    for key in ('child', 'account_name', 'limit_enabled', 'allowance_minutes', 'rows', 'app_names'):
-        assert restored[key] == original[key]
+    _, restored_rows = read_state('en')
+    assert restored_rows == original_rows
     writes = [event for event in read_events(path) if event['event'] == 'set_parent_control']
     assert len(writes) == 1 and writes[0]['daily_limit_minutes'] == 60
 

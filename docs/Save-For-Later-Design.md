@@ -20,7 +20,7 @@ or is saved. The table applies to fixed-duration requests.
 | Action | No grant | Fixed timer running | Saved for later | Deadline running |
 | --- | --- | --- | --- | --- |
 | **Request & use now** | Start the new minutes | Add the new minutes and keep running | Start the saved plus new minutes | Replace the deadline with the new fixed timer |
-| **Save & use later** | Save the new minutes | Pause and save the remainder plus the new minutes | Add the new minutes to the saved grant | Replace the deadline with the new minutes saved |
+| **Request & Use Later** | Save the new minutes | Pause and save the remainder plus the new minutes | Add the new minutes to the saved grant | Replace the deadline with the new minutes saved |
 | **Pause timer** | — | Save the remaining approved time | — | Explain when playtime ends |
 | **Use saved time** | — | — | Start the whole saved amount | — |
 
@@ -40,7 +40,7 @@ verified failure before replacement preserves the prior grant.
 This approval covers the remainder of today. Near midnight, the resulting
 interval can be shorter than the grant it replaces. It ends at midnight
 regardless of how much the child uses. **Pause timer** opens an explanation
-and leaves the end time in place. **Save & use later** is unavailable for
+and leaves the end time in place. **Request & Use Later** is unavailable for
 **Rest of the day**. A later fixed approval replaces an active deadline with
 the requested fixed minutes in the chosen state. The parent sees that the
 deadline will end. Only fixed-duration credit carries forward into further
@@ -60,38 +60,38 @@ The overlay opens on Request time.
 For a fixed-duration request, show one **Estimated remaining time** line in
 the footer. It combines today's remaining daily time, the existing fixed
 grant (running or saved), and the requested minutes. Use the same estimate
-for **Request & use now** and **Save & use later**. For example, 1h 18m
+for **Request & use now** and **Request & Use Later**. For example, 1h 18m
 including the request plus 58m 15s saved shows **Estimated remaining time:
 2h 16m 15s**. Opening the flyout keeps that estimate in the footer. The
-flyout contains only the **Save & use later** button.
+flyout contains only the **Request & Use Later** button.
 
 **Rest of the day** shows the local midnight deadline in the footer and
-disables **Save & use later**. The parent prompt identifies any deadline or
+disables **Request & Use Later**. The parent prompt identifies any deadline or
 saved balance being replaced, the selected action, and its app-policy
 effect. Loading, validation and request status use the same footer line.
 
 An immediate approval closes the overlay or returns the kiosk to sign-in after
 the usual confirmation. The timer is already running. A successful deferred
-approval shows the saved amount on Approved time. If it ends a running grant
+approval shows the updated total and saved state on Approved time. If it ends a running grant
 from the overlay, the overlay locks and closes as it does for Pause.
 
 ### Approved time
 
 | State | Display | Action |
 | --- | --- | --- |
-| Running fixed grant with approved time left | **Timer running** and the remaining approved time | **Pause timer** |
+| Running fixed grant with approved time left | **Timer running** | **Pause timer** |
 | Running fixed grant covered by the daily allowance | **Covered by today's daily time** | **Request more time** |
 | Running deadline | **Approved until HH:MM** | **Pause timer** (opens an explanation) |
-| Saved grant | **Saved for later** and the saved amount | **Use saved time** |
+| Saved grant | **Saved for later** | **Use saved time** |
 | Empty | **No approved time available** | **Request more time** |
 
-Daily time, when positive, appears on a secondary line. Approved time has one
-grant display and one action. Remove **Add saved time to the timer** and the
-Approved time split menu. Busy, unavailable, or recovering status uses the
+The page shows the remaining-time total supplied by the broker. For example,
+1h 5m 9s saved and 7m 54s of daily time display as one amount of **1h 13m 3s**.
+The amount advances from the broker's sample while a timer contributes to it.
+Busy, unavailable, or recovering status uses the
 existing progress or retry treatment. Refresh after each action and bind replies
 to the selected child.
 
-![Saved layout reference](images/save-for-later/approved-time-saved.png)
 ![Running layout reference](images/save-for-later/approved-time-running.png)
 
 The drafts illustrate layout. The table defines the display and actions. Reuse
@@ -116,7 +116,7 @@ Reuse the same dialog for other deadline grants with their actual end time.
 ### Overlay lock confirmation
 
 For a running fixed grant, **Pause timer** asks the child to confirm the
-lock. **Save & use later** asks before the parent prompt when it would end
+lock. **Request & Use Later** asks before the parent prompt when it would end
 a running grant. The broker locks after the required confirmations and
 approval. Cancelling leaves the grant as it was, subject to elapsed time.
 If a failure occurs after the screen locks, the refreshed form shows the
@@ -150,7 +150,7 @@ saved**.
 ### Scenario 1: approve in the kiosk, save the combined grant, use it later
 
 With zero daily time and 18m left on a fixed timer at the cutover, Jamie
-approves another 20m with **Save & use later**. The kiosk shows **Saved for
+approves another 20m with **Request & Use Later**. The kiosk shows **Saved for
 later** with 38m. Waiting and rebooting leave that amount intact. **Use saved
 time** starts the 38m and returns to sign-in.
 
@@ -182,20 +182,24 @@ credit. For a paused grant, `B` is the saved amount. Otherwise `B` is zero.
 
 - The fixed-request footer estimates `D + B + N` in either request mode.
   It includes approved time that will be saved if the child chooses later.
-- A fixed approval commits `B + N` in the selected state. A new fixed timer
-  runs for `D + B + N`. When extending a running fixed grant, keep any
-  existing usable time with `max(D, A) + N`. Only `B + N` can later be saved.
+- A deferred fixed approval saves `B + N`. A new fixed timer runs for
+  `D + B + N`. Extending a running fixed grant retains usable time with
+  `max(D, A) + N` and carries forward prior fixed credit that a later usage
+  capture may confirm, subject to the
+  [credit ceiling](SystemDesign/Screen-Time.md#saved-time-transfers).
 - An actual pause saves `B` at the cutover and requires a positive `B`.
   A deferred approval may save `N` even when daily time covers the running
   grant, once that grant has ended.
 - **Use saved time** starts a timer of `D + B`.
 
 Usable time stays `max(D, A)`. Paused time contributes only after it starts.
-Running time elapses through lock, sign-out, suspend and reboot. A daily
-allowance edit keeps the native deadline. If a fixed timer is running when
-the allowance decreases, cap its credit at the remainder under the old
-allowance using trusted usage. Commit that cap with the edit so elapsed time
-cannot become bankable again. Daily renewal grants no fixed credit.
+Running time elapses through lock, sign-out, suspend and reboot. Parent includes
+saved time in the one-time grant contribution. Editing an enabled allowance
+shifts a running fixed timer by the sampled change in daily balance. Saved
+seconds and local deadlines stay as they were. See the
+[allowance calculation](SystemDesign/Screen-Time.md#saved-time-transfers)
+and [commit and recovery rules](SystemDesign/Broker.md#authorization-and-grant-transactions).
+Daily renewal grants no fixed credit.
 
 Keep the per-request bounds. Use one accumulated-credit limit for running
 and paused time that leaves room for the largest daily allowance in the
@@ -306,7 +310,7 @@ Ignore path, before release.
 The grant carries one soft-app choice. The latest approval's choice applies to
 the whole resulting grant. The parent prompt makes that scope explicit. Pause
 keeps the choice and follows the existing natural-expiry policy on session
-entry. Save & use later stores the choice without applying it. Starting saved
+entry. **Request & Use Later** stores the choice without applying it. Starting saved
 time applies that choice to the parent's current rules. Current hard blocks
 remain in force. Revoke clears the grant and follows the
 [existing strict-policy and termination rules](SystemDesign/Broker.md#authorization-and-grant-transactions).

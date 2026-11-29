@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "शेष दैनिक समय: <b>%(daily)s</b>\nशेष एकबारगी अनुमति: <b>%(grant)s</b>\n<b>शेष समय: %(remaining)s</b> — दोनों में से अधिक समय।"
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "शेष दैनिक समय: <b>%(daily)s</b>\nशेष एकबारगी अनुमति: <b>%(grant)s</b>\n<b>शेष समय: %(remaining)s</b> — दैनिक समय और एकबारगी अनुमति का योग।"
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "शेष दैनिक समय: <b>%(daily)s</b>\nशेष एकबारगी अनुमति: <b>%(grant)s</b> (%(state)s)\n<b>शेष समय: %(remaining)s</b> — दैनिक समय और एकबारगी अनुमति का योग।"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "समय माँगें और अभी इस्तेमाल �
 msgid "More request options"
 msgstr "अनुरोध के और विकल्प"
 
-msgid "Save & use later"
-msgstr "सहेजें और बाद में उपयोग करें"
+msgid "Request & Use Later"
+msgstr "समय माँगें और बाद में इस्तेमाल करें"
 
 msgid "Rest of the day can't be saved."
 msgstr "‘दिन का शेष समय’ सहेजा नहीं जा सकता।"
@@ -1823,8 +1827,8 @@ msgstr "अपना समय देखें, रोकें या फिर
 msgid "Pause and lock the screen?"
 msgstr "टाइमर रोकें और स्क्रीन लॉक करें?"
 
-msgid "Save for later and lock?"
-msgstr "समय बाद के लिए सहेजें और स्क्रीन लॉक करें?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "‘समय माँगें और बाद में इस्तेमाल करें’ के साथ आगे बढ़ने के लिए स्क्रीन लॉक करें?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

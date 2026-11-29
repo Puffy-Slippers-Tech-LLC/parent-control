@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Kalan günlük süre hakkı: <b>%(daily)s</b>\nKalan tek seferlik izin: <b>%(grant)s</b>\n<b>Kalan süre: %(remaining)s</b> — iki miktarın büyük olanı."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Kalan günlük süre hakkı: <b>%(daily)s</b>\nKalan tek seferlik izin: <b>%(grant)s</b>\n<b>Kalan süre: %(remaining)s</b> — günlük süre hakkı ile tek seferlik iznin toplamı."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Kalan günlük süre hakkı: <b>%(daily)s</b>\nKalan tek seferlik izin: <b>%(grant)s</b> (%(state)s)\n<b>Kalan süre: %(remaining)s</b> — günlük süre hakkı ile tek seferlik iznin toplamı."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1774,8 +1778,8 @@ msgstr "İste ve şimdi kullan"
 msgid "More request options"
 msgstr "Diğer istek seçenekleri"
 
-msgid "Save & use later"
-msgstr "Sakla ve sonra kullan"
+msgid "Request & Use Later"
+msgstr "İste ve sonra kullan"
 
 msgid "Rest of the day can't be saved."
 msgstr "Günün geri kalanı sonraya saklanamaz."
@@ -1817,8 +1821,8 @@ msgstr "Sürenizi görün, duraklatın veya devam ettirin."
 msgid "Pause and lock the screen?"
 msgstr "Zamanlayıcı duraklatılsın ve ekran kilitlensin mi?"
 
-msgid "Save for later and lock?"
-msgstr "Süre sonraya saklansın ve ekran kilitlensin mi?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "“İste ve sonra kullan” işlemini sürdürmek için ekran kilitlensin mi?"
 
 #, python-format
 msgid ""

@@ -15,11 +15,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Shared message: DAILY_ALLOWANCE_REMAINING_B_DAILY_S_B_ONE_TIME_GRANT_REMAINING_B
-#. Preserve named operands and any markup; operands are supplied by the owning UI.
+#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
 #, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — the larger of the two amounts."
-msgstr "Resterende daglig tid: <b>%(daily)s</b>\nResterende engangsbevilling: <b>%(grant)s</b>\n<b>Resterende tid: %(remaining)s</b> — den største af de to værdier."
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Resterende daglig tid: <b>%(daily)s</b>\nResterende engangsbevilling: <b>%(grant)s</b>\n<b>Resterende tid: %(remaining)s</b> — daglig tid plus engangsbevilget tid."
+
+#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
+#, python-format
+msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
+msgstr "Resterende daglig tid: <b>%(daily)s</b>\nResterende engangsbevilling: <b>%(grant)s</b> (%(state)s)\n<b>Resterende tid: %(remaining)s</b> — daglig tid plus engangsbevilget tid."
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
@@ -1780,8 +1784,8 @@ msgstr "Anmod og brug nu"
 msgid "More request options"
 msgstr "Flere anmodningsmuligheder"
 
-msgid "Save & use later"
-msgstr "Gem og brug senere"
+msgid "Request & Use Later"
+msgstr "Anmod og brug senere"
 
 msgid "Rest of the day can't be saved."
 msgstr "»Resten af dagen« kan ikke gemmes."
@@ -1823,8 +1827,8 @@ msgstr "Tjek, sæt på pause eller genoptag din tid."
 msgid "Pause and lock the screen?"
 msgstr "Sæt timeren på pause, og lås skærmen?"
 
-msgid "Save for later and lock?"
-msgstr "Gem til senere, og lås skærmen?"
+msgid "Lock the screen for Request & Use Later?"
+msgstr "Vil du låse skærmen for at fortsætte med »Anmod og brug senere«?"
 
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from common.oh_no_parent_control_ui.diagnostic_events import get_logger, error_code
 from common.oh_no_parent_control_ui.diagnostic_events import record_payload, record_exception, gio_error_category
 from common.oh_no_parent_control_ui.errors import broker_reboot_required
@@ -145,15 +146,30 @@ class BrokerClient:
         """Read the balances and the running-app fallback used by Parent."""
         grant = self.get_grant_status(uid)
         if grant is None:
-            return {**self.get_time_status(uid), "saved_seconds": None}
+            legacy = self.get_time_status(uid, 0)
+            daily = legacy["daily_allowance_remaining_seconds"]
+            total = legacy["calculated_active_extension_seconds"]
+            evaluated = int(time.time())
+            return {
+                "evaluated_at_epoch_seconds": evaluated,
+                "daily_remaining_seconds": daily,
+                "grant_remaining_seconds": total - daily,
+                "total_seconds": total,
+                "saved_seconds": 0,
+                "running_mode": "none",
+                "running_end_epoch_seconds": evaluated + total if total > daily else 0,
+                "has_running_soft_blocked_apps": legacy.get("has_running_soft_blocked_apps", False),
+            }
         return {
-            "daily_allowance_remaining_seconds": grant.daily_remaining_seconds,
-            "one_time_grant_remaining_seconds": grant.running_remaining_seconds,
-            "additional_one_time_grant_seconds": 0,
-            "calculated_active_extension_seconds": grant.usable_seconds,
+            "evaluated_at_epoch_seconds": grant.evaluated_at_epoch_seconds,
+            "daily_remaining_seconds": grant.daily_remaining_seconds,
+            "grant_remaining_seconds": grant.grant_remaining_seconds,
+            "total_seconds": grant.total_seconds,
             "saved_seconds": grant.saved_seconds,
+            "running_mode": grant.running_mode,
+            "running_end_epoch_seconds": grant.running_end_epoch_seconds,
             "has_running_soft_blocked_apps": (
-                grant.usable_seconds == grant.saved_seconds == 0
+                grant.total_seconds == 0
                 and self._has_running_soft_blocked_apps(uid)
             ),
         }

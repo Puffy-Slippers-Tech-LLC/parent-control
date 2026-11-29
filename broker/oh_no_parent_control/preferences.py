@@ -342,6 +342,16 @@ class PreferenceStore:
     def load(self, uid: int) -> dict:
         return self._load_validated(uid)[1]
 
+    def load_committed_daily_allowance(self, uid: int, minutes: int) -> dict | None:
+        """Return a matching preference only after its directory entry is durable."""
+        with self._write_lock:
+            current = self.load(uid)
+            if current["daily_time_limit_minutes"] != minutes:
+                return None
+            self._path(uid).stat()  # An absent record can read as the default allowance.
+            self._sync_directory()
+            return current
+
     def _load_validated(self, uid: int) -> tuple[object, dict]:
         raw = self._load_record(uid)
         try:
@@ -437,11 +447,7 @@ class PreferenceStore:
                 os.fsync(stream.fileno())
             os.chmod(temporary, 0o600)
             os.replace(temporary, path)
-            directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+            self._sync_directory()
         except OSError as error:
             LOG.error("preferences.005", error_type=error_code(error))
             raise
@@ -451,6 +457,13 @@ class PreferenceStore:
         LOG.info("preferences.006")
         self._durable_records[uid] = self._file_identity(uid)
         return normalized
+
+    def _sync_directory(self) -> None:
+        directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
 
     def update_request(self, uid: int, selected: str, custom: float,
                        allow_soft: bool, last_selected_approver_uid: int = 0,
@@ -486,7 +499,8 @@ class PreferenceStore:
             raise PreferencesError("invalid request sound surface")
         if type(muted) is not bool:
             raise PreferencesError("sound muted state must be boolean")
-        current = self.load(uid)
-        key = "kiosk_muted" if surface == "kiosk" else "child_muted"
-        current["request"] = {**current["request"], key: muted}
-        return self.save(uid, current)
+        with self._write_lock:
+            current = self.load(uid)
+            key = "kiosk_muted" if surface == "kiosk" else "child_muted"
+            current["request"][key] = muted
+            return self.save(uid, current)

@@ -2012,7 +2012,8 @@ class RequestWindow(Adw.ApplicationWindow):
             if combined:
                 self._request_content.set_time_estimate(_time_estimate_label(combined))
             self._request_content.set_grant_status("ready", GrantView(
-                daily_seconds=daily, requested_seconds=requested, estimate_seconds=combined))
+                daily_seconds=daily, total_seconds=daily,
+                requested_seconds=requested, estimate_seconds=combined))
             return GLib.SOURCE_CONTINUE
         selection = self._request_content.grant_status_selection()
         if selection is None:
@@ -2049,14 +2050,16 @@ class RequestWindow(Adw.ApplicationWindow):
         _uid, requested = selection
         if status is not None:
             self._grant_retry_step = None
-            combined = status.immediate_estimate_seconds
+            combined = status.estimate_seconds
             if requested:
                 self._request_content.set_time_estimate(
                     _time_estimate_label(combined) if combined else m.REQUEST_UNAVAILABLE)
             self._request_content.set_grant_status("ready", GrantView(
                 daily_seconds=status.daily_remaining_seconds,
+                total_seconds=status.total_seconds,
+                grant_remaining_seconds=status.grant_remaining_seconds,
                 running_mode=status.running_mode,
-                running_seconds=status.running_beyond_daily_seconds,
+                pausable_seconds=status.running_beyond_daily_seconds,
                 saved_seconds=status.saved_seconds,
                 running_end=status.running_end_epoch_seconds,
                 requested_seconds=requested,

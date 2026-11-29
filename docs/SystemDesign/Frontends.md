@@ -60,8 +60,8 @@ selection and human password-entry time do not gate request lifetime.
 
 Both surfaces use the same Request time and Approved time pages. The overlay
 opens on Request time. On kiosk entry a ready snapshot with saved time for the
-initial child selects Approved time. The request split menu offers **Save & use
-later** as its only option and disables it for **Rest of the day**. Both
+initial child selects Approved time. The request split menu offers **Request &
+Use Later** as its only option and disables it for **Rest of the day**. Both
 request actions share the footer estimate, which adds remaining daily time,
 running or saved fixed credit, and the requested duration. For **Rest of the
 day**, the footer shows that access ends at midnight. The form binds actions
@@ -69,10 +69,12 @@ and asynchronous status to the selected child and the broker revision.
 During a mutation it suspends tab and action input. Busy, unavailable and
 recovering states offer a retry.
 
-Approved time shows one grant and one action. An available fixed timer
-offers **Pause timer**, a saved grant offers **Use saved time**, and an empty
-or daily-covered grant offers **Request more time**. Positive daily time
-appears on a secondary line. A deadline shows its end time and **Pause
+Approved time shows the remaining-time total returned by the broker as one
+amount, with the grant's state and action. The client advances a running
+contribution between reads for display. The broker calculates balances and
+confirms pausable credit at cutover. An available fixed timer offers **Pause
+timer**, a saved grant offers **Use saved time**, and an empty or daily-covered
+grant offers **Request more time**. A deadline shows its end time and **Pause
 timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
@@ -318,9 +320,10 @@ controls. Time status refreshes every 30 seconds.
 An invalid-target background status error first checks the current eligible
 account list. Confirmed absence triggers account refresh instead of an error
 report for the removed child; other errors retain normal reporting.
-Revoke is available when idle with positive usable or saved time, or running
-soft-blocked apps, including zero-time locked desktops. The confirmation
-explains when it clears saved time. Revocation leaves daily allowance intact.
+Revoke is available when idle with a positive displayed total, pending grant
+recovery, or running soft-blocked apps, including zero-time locked desktops.
+The confirmation explains when it clears saved time. Revocation leaves daily
+allowance intact.
 
 App Limits caches each child's loaded catalogue for the window's lifetime and
 reuses it when switching children, rebuilding rows with freshly loaded policies.
@@ -445,10 +448,25 @@ Logs contain fixed state/error codes, excluding device names/debug text.
 ## Remaining-time explanations
 
 The shared duration formatter preserves partial minutes with seconds and uses
-compact hours/minutes. Parent always shows daily remaining, grant remaining and
-their maximum, including zero operands. Saved time has a separate amount and
-availability state. With control off, zero daily/total is
-not itself an access restriction.
+compact hours/minutes. Parent uses one `GetGrantStatus` sample for the daily
+balance, grant contribution and their sum, including zero amounts. The grant
+line identifies a saved balance, running fixed timer, approval until the local
+end time, or a timer covered by daily time. An empty grant has no state label.
+Between status reads, Parent updates the running contribution and total from
+that sample and timer endpoint each second. Daily and saved balances come from
+the broker's recorded sample. At zero total, Parent refreshes through the
+usual running soft-blocked app check.
+An `UnknownMethod` reply falls back to `GetTimeStatus` with zero additional
+seconds. The legacy daily and calculated values supply the daily balance and
+total, and their difference supplies the grant contribution without a state.
+Parent starts the legacy countdown from the received timer balance.
+Other errors follow the ordinary retry path. The time row offers **Try again**
+after a read failure. Its subtitle shows the failure, **The child can start
+this time later.** for a saved grant, or **Time left for today**. Pending
+recovery shows **Updating approved time…**
+with retry and Revoke available. With control off, a zero total imposes no
+screen-time restriction. The `parent.013` event records the displayed daily
+balance, grant contribution and total, with zero additional seconds.
 
 The request form uses the combined estimate from `GetGrantStatus` with
 additional seconds. It falls back to `GetTimeStatus` with an older broker.

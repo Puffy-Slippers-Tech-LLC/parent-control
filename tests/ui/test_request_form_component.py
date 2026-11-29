@@ -213,6 +213,16 @@ def approved_status(ui, wait, expected, *, text=None):
         assert ui.getText("kiosk-approved-status") == text
 
 
+def assert_running_total_ticks(ui, wait, path):
+    balance = "kiosk-approved-remaining"
+    initial_seconds = ui.getValue(balance)
+    initial_text = ui.getText(balance)
+    initial_reads = len(calls(path, "GetGrantStatus"))
+    wait(lambda: ui.getValue(balance) < initial_seconds and ui.getText(balance) != initial_text,
+         "remaining time counts down without a status refresh")
+    assert len(calls(path, "GetGrantStatus")) == initial_reads
+
+
 def request_modal(ui, identity):
     client = ui.target("kiosk-request-window").client
     modal = client.getSurfaceById(identity)
@@ -241,21 +251,21 @@ def wait_for_confirmation_closed(ui, wait, identity="kiosk-lock-confirmation"):
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_grant(
+def test_approved_time_tabs_preserve_request_choices_and_show_one_remaining_total(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     ui, wait = request_ui, wait_for_accessible_state
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-saved")
     if not overlay:
         wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "kiosk opens on Approved time")
-        assert ui.showing("kiosk-approved-saved")
+        assert ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3
         ui.setValue("kiosk-request-tabs", "request")
-    estimate = "Estimated remaining time: 2h 16m 15s"
+    estimate = "Estimated remaining time: 1h 43m 3s"
     status(ui, wait, estimate)
     ui.activate("kiosk-request-menu")
     menu = ui.target("kiosk-request-menu-popover")
     assert menu.get_child_count() == 1
     assert menu.get_child_at_index(0).identity == "kiosk-request-save-for-later"
-    assert ui.getText("kiosk-request-save-for-later") == "Save & use later"
+    assert ui.getText("kiosk-request-save-for-later") == "Request & Use Later"
     assert ui.getText("kiosk-request-status") == estimate
     assert ui.absent("kiosk-request-save-hint", within="kiosk-request-window")
     assert ui.absent("kiosk-request-already-saved", within="kiosk-request-window")
@@ -275,9 +285,10 @@ def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_g
     ui.setValue("kiosk-custom-duration-units", "hours")
     ui.setText("kiosk-custom-duration", "1.25")
     ui.setValue("kiosk-soft-apps-toggle", True)
-    status(ui, wait, "Estimated remaining time: 3h 1m 15s")
+    status(ui, wait, "Estimated remaining time: 2h 28m 3s")
     assert ui.getValue("kiosk-request-tabs") == "request"
 
+    reads = len(calls(path, "GetGrantStatus"))
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
     assert ui.getValue("kiosk-request-tabs") == "approved"
@@ -294,9 +305,13 @@ def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_g
     assert ui.showing("kiosk-child-selector")
     assert ui.getValue("kiosk-child-selector") == "1001"
     assert ui.state("kiosk-child-selector", ui.api.StateType.SENSITIVE) is (not overlay)
-    assert not ui.showing("kiosk-approved-running")
-    assert ui.getValue("kiosk-approved-saved") == 58 * 60 + 15
-    assert ui.getText("kiosk-approved-saved") == "58m 15s"
+    assert ui.getText("kiosk-approved-remaining-title") == "Today's remaining time"
+    assert ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3
+    assert ui.getText("kiosk-approved-remaining") == "1h 13m 3s"
+    assert len(calls(path, "GetGrantStatus")) == reads
+    for component in ("running", "saved", "daily"):
+        assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
+    assert ui.getText("kiosk-approved-saved-title") == "Saved for later"
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
     assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
@@ -328,10 +343,10 @@ def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_g
         status(ui, wait, "Estimated remaining time: 38m")
         assert ui.getValue("kiosk-request-tabs") == "request"
         ui.setValue("kiosk-request-tabs", "approved")
-        wait(lambda: ui.showing("kiosk-approved-saved")
-             and ui.getValue("kiosk-approved-saved") == 480, "new child's saved balance")
+        wait(lambda: ui.showing("kiosk-approved-remaining")
+             and ui.getValue("kiosk-approved-remaining") == 480, "new child's remaining time")
         assert ui.getValue("kiosk-request-tabs") == "approved"
-        assert not ui.showing("kiosk-approved-running")
+        assert ui.showing("kiosk-approved-use-saved")
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
@@ -347,9 +362,9 @@ def test_approved_time_pause_pending_and_saved_balance(
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
-    assert 1020 <= ui.getValue("kiosk-approved-running") <= 1080
-    assert 660 <= ui.getValue("kiosk-approved-daily") <= 720
+    assert 1740 <= ui.getValue("kiosk-approved-remaining") <= 1800
     assert not ui.showing("kiosk-approved-use-saved")
+    assert_running_total_ticks(ui, wait, path)
 
     try:
         ui.activate("kiosk-approved-pause")
@@ -373,6 +388,7 @@ def test_approved_time_pause_pending_and_saved_balance(
             modal.activate("kiosk-lock-confirm")
         wait_for_confirmation_closed(ui, wait)
         approved_status(ui, wait, "pending", text="Updating approved time…")
+        assert not ui.showing("kiosk-approved-remaining")
         assert [item["values"] for item in calls(path, "PauseGrant")] == [[1001, 5]]
         assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
         assert not ui.state("kiosk-child-selector", ui.api.StateType.SENSITIVE)
@@ -400,8 +416,8 @@ def test_approved_time_pause_pending_and_saved_balance(
     finally:
         refresh_release.touch()
     approved_status(ui, wait, "ready")
-    assert not ui.showing("kiosk-approved-running")
-    assert ui.getValue("kiosk-approved-saved") == 1080
+    assert not ui.showing("kiosk-approved-running-status")
+    assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "Add it to your time now." if overlay else "Start the timer and return to sign-in."
@@ -413,6 +429,18 @@ def test_approved_time_pause_pending_and_saved_balance(
     wait(lambda: bool(events(path, "logout")), "started timer returns to sign-in")
 
 
+def test_approved_time_counts_down_on_kiosk_reentry_after_using_saved_time(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path):
+    ui, wait = request_ui, wait_for_accessible_state
+    path = open_request(launch_ui, tmp_path, ui, wait, overlay=False, scenario="approved-redeemed")
+    ready(ui, wait)
+    ui.activate("kiosk-tab-approved")
+    approved_status(ui, wait, "ready")
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert 1800 < ui.getValue("kiosk-approved-remaining") <= 1860
+    assert_running_total_ticks(ui, wait, path)
+
+
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
 def test_approved_time_fixed_grant_covered_by_daily_time(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
@@ -422,8 +450,7 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Covered by today's daily time"
-    assert 660 <= ui.getValue("kiosk-approved-daily") <= 720
-    assert not ui.showing("kiosk-approved-running")
+    assert ui.getValue("kiosk-approved-remaining") == 720
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
     assert ui.getText("kiosk-approved-request-more") == "Request more time"
@@ -445,8 +472,7 @@ def test_deadline_pause_explains_the_time_without_changing_the_grant_or_session(
     if scenario == "approved-deadline":
         assert match[1] == "00:00"
     when = "midnight" if scenario == "approved-deadline" else match[1]
-    assert not ui.showing("kiosk-approved-running")
-    assert not ui.showing("kiosk-approved-saved")
+    assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")
     assert ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
     ui.activate("kiosk-approved-pause")
@@ -477,9 +503,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     ready(ui, wait)
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "unavailable", text="Time status unavailable")
-    assert not ui.showing("kiosk-approved-running")
-    assert not ui.showing("kiosk-approved-saved")
-    assert not ui.showing("kiosk-approved-daily")
+    assert not ui.showing("kiosk-approved-remaining")
     ui.activate("kiosk-approved-retry")
     approved_status(ui, wait, "busy", text="Time controls are busy. Try again.")
     assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
@@ -489,12 +513,13 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
     ui.activate("kiosk-approved-retry")
-    approved_status(ui, wait, "empty", text="No approved time available")
+    approved_status(ui, wait, "empty")
+    assert not ui.showing("kiosk-approved-status")
     assert len(calls(path, "GetGrantStatus")) == 5
     assert not ui.showing("kiosk-approved-retry")
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
-    assert 660 <= ui.getValue("kiosk-approved-daily") <= 720
+    assert ui.getValue("kiosk-approved-remaining") == 720
     assert ui.getText("kiosk-approved-request-more") == "Request more time"
     assert ui.target("kiosk-approved-request-more").get_parent() == ui.target("kiosk-request-actions")
     ui.activate("kiosk-approved-request-more")
@@ -535,7 +560,7 @@ def test_save_for_later_menu_dismisses_or_dispatches_selected_action(
     assert ui.getValue("kiosk-request-menu") is False
     if overlay:
         modal = lock_confirmation(ui)
-        assert_lock_confirmation_copy(modal, "Save for later and lock?", "48m")
+        assert_lock_confirmation_copy(modal, "Lock the screen for Request & Use Later?", "48m")
         assert modal.getText("kiosk-lock-cancel") == "Cancel"
         modal.activate("kiosk-lock-cancel")
         wait_for_confirmation_closed(ui, wait)
@@ -553,7 +578,7 @@ def test_save_for_later_menu_dismisses_or_dispatches_selected_action(
     else:
         approved_status(ui, wait, "ready")
         assert ui.getValue("kiosk-request-tabs") == "approved"
-        assert ui.getValue("kiosk-approved-saved") == 2880
+        assert ui.getValue("kiosk-approved-remaining") == 3600
         assert not events(path, "logout")
 
 
@@ -568,7 +593,7 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     ui.activate("kiosk-request-save-for-later")
     approved_status(ui, wait, "ready")
     assert ui.getValue("kiosk-request-tabs") == "approved"
-    assert ui.getValue("kiosk-approved-saved") == 1800
+    assert ui.getValue("kiosk-approved-remaining") == 4620
     assert len(events(path, "countdown-refresh")) == int(overlay)
     assert not events(path, "close_overlay") and not events(path, "logout")
     ui.activate("kiosk-approved-use-saved")
@@ -624,8 +649,9 @@ def test_deferred_approval_with_pause_failure_preserves_only_the_running_time(
     assert ui.getValue("kiosk-request-tabs") == "request"
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
-    assert not ui.showing("kiosk-approved-saved")
+    assert not ui.showing("kiosk-approved-use-saved")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert 1740 <= ui.getValue("kiosk-approved-remaining") <= 1800
     assert ui.getText("kiosk-approved-feedback") == feedback
     assert not events(path, "close_overlay") and not events(path, "logout")
     assert not events(path, "countdown-refresh")
@@ -658,11 +684,12 @@ def test_lost_redemption_reply_rereads_after_recovery_without_using_twice(
     ui, wait = request_ui, wait_for_accessible_state
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=False, scenario="redeem-lost")
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "kiosk opens on Approved time")
-    assert ui.getValue("kiosk-approved-saved") == 480
+    assert ui.getValue("kiosk-approved-remaining") == 480
     ui.activate("kiosk-approved-use-saved")
     approved_status(ui, wait, "ready")
-    wait(lambda: ui.showing("kiosk-approved-running"), "recovered running balance is visible")
-    assert not ui.showing("kiosk-approved-saved")
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert ui.getValue("kiosk-approved-remaining") > 0
+    assert not ui.showing("kiosk-approved-use-saved")
     assert [item["values"] for item in calls(path, "UseSavedTime")] == [[1001, 5]]
     assert len(calls(path, "GetGrantStatus")) >= 3
 
@@ -679,7 +706,7 @@ def test_shared_loading_keeps_controls_disabled_until_preferences_arrive(
         assert not request_ui.state("kiosk-request-submit", request_ui.api.StateType.SENSITIVE)
         request_ui.activate("kiosk-tab-approved")
         approved_status(request_ui, wait_for_accessible_state, "loading", text="Loading time status…")
-        assert not request_ui.showing("kiosk-approved-saved")
+        assert not request_ui.showing("kiosk-approved-remaining")
         request_ui.activate("kiosk-tab-request")
         assert not events(path, "preferences-ready")
         assert not events(path, "preferences-release-timeout")
@@ -1116,6 +1143,12 @@ def test_footer_special_cases_keep_requests_available(
         assert not request_ui.state("kiosk-request-save-for-later", request_ui.api.StateType.SENSITIVE)
         assert request_ui.getText("kiosk-request-status") == expected
         assert not calls(path, "GetTimeStatus")
+    if scenario == "two-hours-grant-only":
+        request_ui.activate("kiosk-tab-approved")
+        approved_status(request_ui, wait_for_accessible_state, "empty",
+                        text="No approved time available")
+        assert request_ui.getValue("kiosk-approved-remaining") == 0
+        assert request_ui.getText("kiosk-approved-remaining") == "0m"
 
 
 def test_footer_estimate_changes_with_selected_child(
@@ -1142,7 +1175,7 @@ def test_older_broker_reports_saved_time_unavailable_and_can_still_approve_now(
     ui.setValue("kiosk-request-menu", False)
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "unavailable", text="Time status unavailable")
-    assert not ui.showing("kiosk-approved-saved")
+    assert not ui.showing("kiosk-approved-remaining")
     assert not ui.showing("kiosk-approved-pause")
     ui.activate("kiosk-tab-request")
     ui.activate("kiosk-request-submit")

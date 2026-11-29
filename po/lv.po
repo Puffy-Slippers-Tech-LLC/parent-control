@@ -1823,6 +1823,9 @@ msgstr "Saglabājiet atlikušo laiku vēlākam laikam."
 msgid "Today's daily time: %(duration)s"
 msgstr "Šodien atļautais laiks: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Pārbaudiet, apturiet vai atsāciet savu laiku."
+
 msgid "Pause and lock the screen?"
 msgstr "Apturēt taimeri un bloķēt ekrānu?"
 

@@ -280,6 +280,9 @@ msgstr "Save the remaining time for later."
 msgid "Today's daily time: %(duration)s"
 msgstr "Today's daily time: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Check, pause or resume your time."
+
 msgid "Pause and lock the screen?"
 msgstr "Pause and lock the screen?"
 

@@ -1823,6 +1823,9 @@ msgstr "Išsaugokite likusį laiką vėlesniam naudojimui."
 msgid "Today's daily time: %(duration)s"
 msgstr "Šiandienos dienos laikas: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Peržiūrėti, pristabdyti arba tęsti laiką."
+
 msgid "Pause and lock the screen?"
 msgstr "Pristabdyti laikmatį ir užrakinti ekraną?"
 

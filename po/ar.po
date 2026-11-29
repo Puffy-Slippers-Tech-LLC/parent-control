@@ -1841,6 +1841,9 @@ msgstr "احفظ الوقت المتبقي لاستخدامه لاحقًا."
 msgid "Today's daily time: %(duration)s"
 msgstr "الوقت اليومي المتبقي اليوم: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "تحقّق من وقتك أو أوقفه مؤقتًا أو استأنفه."
+
 msgid "Pause and lock the screen?"
 msgstr "هل تريد إيقاف المؤقت مؤقتًا وقفل الشاشة؟"
 

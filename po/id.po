@@ -1811,6 +1811,9 @@ msgstr "Simpan waktu yang tersisa untuk nanti."
 msgid "Today's daily time: %(duration)s"
 msgstr "Waktu harian hari ini: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Cek, jeda, atau lanjutkan waktumu."
+
 msgid "Pause and lock the screen?"
 msgstr "Jeda pewaktu dan kunci layar?"
 

@@ -1817,6 +1817,9 @@ msgstr "باقی وقت بعد کے لیے محفوظ کریں۔"
 msgid "Today's daily time: %(duration)s"
 msgstr "آج کا مختص وقت: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "اپنا وقت دیکھیں، روکیں یا دوبارہ شروع کریں۔"
+
 msgid "Pause and lock the screen?"
 msgstr "ٹائمر روک کر اسکرین لاک کریں؟"
 

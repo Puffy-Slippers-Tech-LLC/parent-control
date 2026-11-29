@@ -1811,6 +1811,9 @@ msgstr "قالغان ۋاقىتنى كېيىنگە ساقلاڭ."
 msgid "Today's daily time: %(duration)s"
 msgstr "بۈگۈنكى كۈندىلىك ۋاقىت: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "ۋاقتىڭىزنى كۆرۈڭ، توختىتىڭ ياكى داۋاملاشتۇرۇڭ."
+
 msgid "Pause and lock the screen?"
 msgstr "ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىپ ئېكراننى قۇلۇپلامسىز؟"
 

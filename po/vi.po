@@ -1811,6 +1811,9 @@ msgstr "Để dành thời gian còn lại để dùng sau."
 msgid "Today's daily time: %(duration)s"
 msgstr "Hạn mức thời gian hôm nay: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Xem, tạm dừng hoặc tiếp tục thời gian của bạn."
+
 msgid "Pause and lock the screen?"
 msgstr "Tạm dừng đếm giờ và khóa màn hình?"
 

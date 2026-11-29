@@ -1812,6 +1812,9 @@ msgstr "Qolgan vaqtni keyinga saqlang."
 msgid "Today's daily time: %(duration)s"
 msgstr "Bugunga ajratilgan vaqt: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Vaqtni ko‘rish, to‘xtatish yoki davom ettirish."
+
 msgid "Pause and lock the screen?"
 msgstr "Taymer vaqtincha to‘xtatilsin va ekran qulflansinmi?"
 

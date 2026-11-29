@@ -1823,6 +1823,9 @@ msgstr "Păstrează timpul rămas pentru mai târziu."
 msgid "Today's daily time: %(duration)s"
 msgstr "Timpul alocat pentru azi: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Verifică, pune pe pauză sau reia timpul tău."
+
 msgid "Pause and lock the screen?"
 msgstr "Pui temporizatorul pe pauză și blochezi ecranul?"
 

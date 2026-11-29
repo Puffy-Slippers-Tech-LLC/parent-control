@@ -1817,6 +1817,9 @@ msgstr "उरलेला वेळ नंतरसाठी जतन कर�
 msgid "Today's daily time: %(duration)s"
 msgstr "आजचा दैनिक वेळ: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "तुमचा वेळ पाहा, थांबवा किंवा पुन्हा सुरू करा."
+
 msgid "Pause and lock the screen?"
 msgstr "टायमर थांबवून पडदा लॉक करायचा का?"
 

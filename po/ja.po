@@ -1809,6 +1809,9 @@ msgstr "残り時間を後で使えるように保存します。"
 msgid "Today's daily time: %(duration)s"
 msgstr "今日の通常の利用時間：%(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "時間の確認・一時停止・再開ができます。"
+
 msgid "Pause and lock the screen?"
 msgstr "タイマーを一時停止して画面をロックしますか？"
 

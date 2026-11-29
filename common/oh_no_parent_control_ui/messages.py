@@ -175,6 +175,8 @@ PAUSE_TIMER = gettext('Pause timer')
 SAVE_REMAINING_TIME_FOR_LATER = gettext('Save the remaining time for later.')
 # Translators: duration is a localized amount of remaining screen time.
 TODAYS_DAILY_TIME = gettext("Today's daily time: %(duration)s")
+# Translators: Static hint in the Approved time footer, read by children. Keep it short and friendly.
+APPROVED_TIME_FOOTER_HINT = gettext('Check, pause or resume your time.')
 PAUSE_AND_LOCK_QUESTION = gettext('Pause and lock the screen?')
 SAVE_AND_LOCK_QUESTION = gettext('Save for later and lock?')
 # Translators: duration is the estimated total saved screen time after this action.

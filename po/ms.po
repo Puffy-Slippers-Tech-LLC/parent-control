@@ -1811,6 +1811,9 @@ msgstr "Simpan baki masa untuk digunakan kemudian."
 msgid "Today's daily time: %(duration)s"
 msgstr "Peruntukan masa hari ini: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Semak, jeda atau sambung masa anda."
+
 msgid "Pause and lock the screen?"
 msgstr "Jeda pemasa dan kunci skrin?"
 

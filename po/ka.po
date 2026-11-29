@@ -1811,6 +1811,9 @@ msgstr "დარჩენილი დრო მოგვიანებით 
 msgid "Today's daily time: %(duration)s"
 msgstr "დღევანდელი დღიური დრო: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "შეამოწმეთ, შეაჩერეთ ან განაახლეთ თქვენი დრო."
+
 msgid "Pause and lock the screen?"
 msgstr "დროებით შევაჩეროთ ტაიმერი და დავბლოკოთ ეკრანი?"
 

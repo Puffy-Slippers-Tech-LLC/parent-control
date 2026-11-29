@@ -288,6 +288,8 @@ def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_g
     assert not ui.showing("kiosk-approver-selector")
     assert not ui.showing("kiosk-request-submit")
     assert not ui.showing("kiosk-request-status")
+    assert ui.showing("kiosk-request-status-panel")
+    assert ui.getText("kiosk-approved-footer-hint") == "Check, pause or resume your time."
     assert ui.showing("kiosk-request-cancel")
     assert ui.showing("kiosk-child-selector")
     assert ui.getValue("kiosk-child-selector") == "1001"
@@ -304,6 +306,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_the_single_saved_g
     assert ui.getValue("kiosk-tab-request") is True
     assert ui.showing("kiosk-request-submit")
     assert ui.showing("kiosk-request-status")
+    assert not ui.showing("kiosk-approved-footer-hint")
     assert ui.showing("kiosk-approver-selector")
     assert ui.getValue("kiosk-approver-selector") == "1010"
     assert ui.getValue("kiosk-duration") == "custom"

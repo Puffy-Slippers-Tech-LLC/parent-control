@@ -1817,6 +1817,9 @@ msgstr "Gorde geratzen den denbora gerorako."
 msgid "Today's daily time: %(duration)s"
 msgstr "Gaurko eguneroko denbora: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Ikusi, pausatu edo berrabiarazi zure denbora."
+
 msgid "Pause and lock the screen?"
 msgstr "Tenporizadorea pausatu eta pantaila blokeatu?"
 

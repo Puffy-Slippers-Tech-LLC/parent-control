@@ -1817,6 +1817,9 @@ msgstr "ബാക്കിയുള്ള സമയം പിന്നീടത�
 msgid "Today's daily time: %(duration)s"
 msgstr "ഇന്നത്തെ പ്രതിദിന സമയം: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "സമയം കാണുക, നിർത്തുക അല്ലെങ്കിൽ തുടരുക."
+
 msgid "Pause and lock the screen?"
 msgstr "ടൈമർ നിർത്തി സ്ക്രീൻ പൂട്ടണോ?"
 

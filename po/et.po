@@ -1817,6 +1817,9 @@ msgstr "Salvesta järelejäänud aeg hilisemaks."
 msgid "Today's daily time: %(duration)s"
 msgstr "Tänane päevane aeg: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Vaata, peata või jätka oma aega."
+
 msgid "Pause and lock the screen?"
 msgstr "Kas peatada taimer ajutiselt ja lukustada ekraan?"
 

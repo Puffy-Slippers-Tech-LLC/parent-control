@@ -1829,6 +1829,9 @@ msgstr "Сачувај преостало време за касније."
 msgid "Today's daily time: %(duration)s"
 msgstr "Дневно ограничење за данас: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Провери, паузирај или настави своје време."
+
 msgid "Pause and lock the screen?"
 msgstr "Паузирати тајмер и закључати екран?"
 

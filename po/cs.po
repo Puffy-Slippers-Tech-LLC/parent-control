@@ -1823,6 +1823,9 @@ msgstr "Uložte zbývající čas na později."
 msgid "Today's daily time: %(duration)s"
 msgstr "Dnešní denní čas: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Zkontrolujte, pozastavte nebo obnovte svůj čas."
+
 msgid "Pause and lock the screen?"
 msgstr "Pozastavit časovač a zamknout obrazovku?"
 

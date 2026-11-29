@@ -490,21 +490,7 @@ class RequestContent(MetalBoard):
         self._form_overlay.set_child(self._body)
         self.append(self._form_overlay)
         self._body.append(self._build_tab_bar())
-        self._status = localized(Gtk.Label, 
-            label=m.LOADING_REQUEST_DETAILS,
-            wrap=True,
-            hexpand=True,
-            xalign=0,
-            yalign=0.5,
-            valign=Gtk.Align.CENTER,
-        )
-        set_automation_id(self._status, "kiosk-request-status")
-        # Bound wrap at measure time so the footer grows with the caption
-        # instead of clipping a second line against min-height.
-        self._status.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
-        self._status.set_max_width_chars(26)
-        self._status.set_overflow(Gtk.Overflow.VISIBLE)
-        self._status.add_css_class("oh-no-parent-control-status")
+        self._status = self._footer_label("kiosk-request-status", m.LOADING_REQUEST_DETAILS)
 
         self._accounts = GatewayDropDown(
             "child", m.CHILD_ACCOUNT, self._account_changed,
@@ -725,18 +711,21 @@ class RequestContent(MetalBoard):
             valign=Gtk.Align.CENTER,
         )
         set_automation_id(status_inner, "kiosk-request-status-content")
-        status_inner.add_css_class("oh-no-parent-control-status-inner")
         status_inner.set_overflow(Gtk.Overflow.VISIBLE)
         status_inner.append(self._status)
         self._request_retry = self._action_button(m.TRY_AGAIN, "kiosk-request-retry",
                                                    lambda *_: self._run_grant_action("retry"))
         self._request_retry.set_halign(Gtk.Align.START)
         status_inner.append(self._request_retry)
-        status_row.append(status_inner)
-        self._status_pages = Gtk.Stack()
-        self._status_pages.add_named(status_row, "request")
-        self._status_pages.add_named(Gtk.Box(), "approved")
-        self._body.append(self._status_pages)
+        # Both tabs share one footer plate; only its content switches.
+        self._status_pages = Gtk.Stack(valign=Gtk.Align.CENTER)
+        self._status_pages.add_css_class("oh-no-parent-control-status-inner")
+        self._status_pages.set_overflow(Gtk.Overflow.VISIBLE)
+        self._status_pages.add_named(status_inner, "request")
+        self._status_pages.add_named(
+            self._footer_label("kiosk-approved-footer-hint", m.APPROVED_TIME_FOOTER_HINT), "approved")
+        status_row.append(self._status_pages)
+        self._body.append(status_row)
         self._pages.set_visible_child_name("request")
         self._sync_tabs()
         self._update_controls()
@@ -820,6 +809,19 @@ class RequestContent(MetalBoard):
         return button
 
     @staticmethod
+    def _footer_label(identity, message):
+        label = localized(Gtk.Label, label=message, wrap=True, hexpand=True,
+                          xalign=0, yalign=0.5, valign=Gtk.Align.CENTER)
+        set_automation_id(label, identity)
+        # Bound wrap at measure time so the footer grows with the caption
+        # instead of clipping a second line against min-height.
+        label.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
+        label.set_max_width_chars(26)
+        label.set_overflow(Gtk.Overflow.VISIBLE)
+        label.add_css_class("oh-no-parent-control-status")
+        return label
+
+    @staticmethod
     def _approved_label(identity, message="", *, xalign=0.5):
         label = localized(Gtk.Label, label=message, wrap=True, xalign=xalign,
                           wrap_mode=Pango.WrapMode.WORD_CHAR,
@@ -851,14 +853,7 @@ class RequestContent(MetalBoard):
         return self._approved_primary
 
     def _footer_button(self, caption, name, clicked):
-        button = localized(
-            Gtk.Button,
-            child=localized(Gtk.Label, label=caption, wrap=True,
-                            wrap_mode=Pango.WrapMode.WORD_CHAR, justify=Gtk.Justification.CENTER),
-        )
-        set_automation_id(button, f"kiosk-approved-{name}")
-        button.add_css_class("oh-no-parent-control-request-button")
-        button.connect("clicked", clicked)
+        button = self._split_button(caption, f"kiosk-approved-{name}", clicked)
         self._approved_primary.add_named(button, name)
         return button
 

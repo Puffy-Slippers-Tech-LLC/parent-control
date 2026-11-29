@@ -1275,11 +1275,14 @@ class RequestWindow(Adw.ApplicationWindow):
                 child_overlay=self._child_overlay,
             )),
         )
-        if not self._preview or self._interactive_preview:
-            self._request_content.set_grant_actions(
-                save_for_later=self._request_deferred, pause=self._pause_grant,
-                use_saved=self._use_saved_time, retry=self._retry_grant_status,
-            )
+        # The static preview routes Save through its own request path; time
+        # transfers need a broker, which only the interactive preview has.
+        broker = not self._preview or self._interactive_preview
+        self._request_content.set_grant_actions(
+            save_for_later=self._request_deferred, retry=self._retry_grant_status,
+            pause=self._pause_grant if broker else None,
+            use_saved=self._use_saved_time if broker else None,
+        )
         self._request_surface = GatewayAlignedRequest(
             self._request_content, "request",
         )

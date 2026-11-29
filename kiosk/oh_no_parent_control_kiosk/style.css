@@ -173,10 +173,40 @@ button.about-link > label {
       inset 0 0 0 1px #111;
 }
 
+.oh-no-parent-control-approved-content {
+  color: #f1f3f2;
+  font-family: sans-serif;
+  font-size: 15px;
+}
+
+.oh-no-parent-control-approved-title {
+  font-weight: 600;
+}
+
+.oh-no-parent-control-approved-rule {
+  min-height: 1px;
+  background-color: #767e88;
+}
+
 .oh-no-parent-control-approved-balance {
-  color: #a8e599;
-  font-size: 2em;
+  color: #a8f78f;
+  font-family: "Monocraft", "Ubuntu Mono", monospace;
+  font-size: 40px;
   font-weight: bold;
+}
+
+.oh-no-parent-control-approved-state {
+  padding: 2px 14px;
+  border: 1px solid #aacba3;
+  border-radius: 999px;
+  color: #edf5e9;
+  background-color: rgba(142, 192, 125, 0.17);
+  font-weight: 600;
+}
+
+.oh-no-parent-control-approved-hint {
+  margin: 0 9px;
+  line-height: 1.3;
 }
 
 .oh-no-parent-control-status {

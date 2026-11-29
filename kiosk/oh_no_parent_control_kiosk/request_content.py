@@ -886,14 +886,15 @@ class RequestContent(MetalBoard):
             control.dismiss_unless_target(target)
 
     def _build_approved_page(self):
-        page = MetalPanel(orientation=Gtk.Orientation.VERTICAL, spacing=10,
+        page = MetalPanel(orientation=Gtk.Orientation.VERTICAL,
                           panel_kind="well", vexpand=False)
         set_automation_id(page, "kiosk-approved-page")
         page.set_margin_start(10)
         page.set_margin_end(10)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                        vexpand=True, valign=Gtk.Align.CENTER,
-                       margin_start=12, margin_end=12, margin_top=12, margin_bottom=12)
+                       margin_start=24, margin_end=24, margin_top=16, margin_bottom=16,
+                       css_classes=["oh-no-parent-control-approved-content"])
         page.append(body)
         self._approved_status = self._approved_label("kiosk-approved-status")
         bind_ui(self._approved_status, get_value=self._approved_display_state)
@@ -903,30 +904,49 @@ class RequestContent(MetalBoard):
         self._approved_feedback.add_css_class("oh-no-parent-control-error")
         body.append(self._approved_feedback)
 
-        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-        self._remaining_row.append(self._approved_label(
-            "kiosk-approved-remaining-title", m.TODAY_S_REMAINING_TIME))
+        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        heading = Gtk.Box(spacing=12)
+        heading.append(self._approved_heading_rule())
+        title = self._approved_label("kiosk-approved-remaining-title", m.TODAY_S_REMAINING_TIME)
+        title.add_css_class("oh-no-parent-control-approved-title")
+        heading.append(title)
+        heading.append(self._approved_heading_rule())
+        self._remaining_row.append(heading)
         self._remaining_balance = self._approved_label("kiosk-approved-remaining")
         self._remaining_balance.add_css_class("oh-no-parent-control-approved-balance")
         bind_ui(self._remaining_balance, get_value=lambda: self._approved_remaining_seconds)
         self._remaining_row.append(self._remaining_balance)
         body.append(self._remaining_row)
 
-        self._running_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        self._running_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         self._running_status = self._approved_label("kiosk-approved-running-status")
+        self._running_status.set_halign(Gtk.Align.CENTER)
+        self._running_status.add_css_class("oh-no-parent-control-approved-state")
         overlay = self._lock_child_selector
         pause_hint = m.SAVE_REMAINING_TIME_FOR_LATER if overlay else m.KIOSK_PAUSE_TIMER_HINT
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", pause_hint)
+        self._pause_hint.add_css_class("oh-no-parent-control-approved-hint")
         self._running_row.append(self._running_status)
         self._running_row.append(self._pause_hint)
         body.append(self._running_row)
-        self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         title = m.SAVED_FOR_LATER if overlay else m.TIMER_PAUSED
-        self._saved_row.append(self._approved_label("kiosk-approved-saved-title", title))
+        saved_title = self._approved_label("kiosk-approved-saved-title", title)
+        saved_title.set_halign(Gtk.Align.CENTER)
+        saved_title.add_css_class("oh-no-parent-control-approved-state")
+        self._saved_row.append(saved_title)
         hint = m.ADD_IT_TO_YOUR_TIME_NOW if overlay else m.KIOSK_START_TIMER_HINT
-        self._saved_row.append(self._approved_label("kiosk-approved-saved-hint", hint))
+        saved_hint = self._approved_label("kiosk-approved-saved-hint", hint)
+        saved_hint.add_css_class("oh-no-parent-control-approved-hint")
+        self._saved_row.append(saved_hint)
         body.append(self._saved_row)
         return page
+
+    @staticmethod
+    def _approved_heading_rule():
+        return Gtk.Box(hexpand=True, valign=Gtk.Align.CENTER,
+                       accessible_role=Gtk.AccessibleRole.PRESENTATION,
+                       css_classes=["oh-no-parent-control-approved-rule"])
 
     def _return_to_request(self, _button):
         self.select_tab("request")

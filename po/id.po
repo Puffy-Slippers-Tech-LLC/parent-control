@@ -1787,6 +1787,9 @@ msgstr "Opsi “Sisa hari ini” tidak dapat disimpan."
 msgid "Saved for later"
 msgstr "Disimpan untuk nanti"
 
+msgid "Timer paused"
+msgstr "Pengatur waktu dijeda"
+
 msgid "The child can start this time later."
 msgstr "Anak dapat mulai menggunakan waktu ini nanti."
 
@@ -1796,8 +1799,8 @@ msgstr "Tindakan ini juga menghapus waktu yang disimpan."
 msgid "Use saved time"
 msgstr "Gunakan waktu yang disimpan"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Mulai pewaktu dan kembali ke layar masuk."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klik tombol hijau besar untuk memulai pengatur waktumu. Setelah itu, kamu bisa masuk lagi!"
 
 msgid "Add it to your time now."
 msgstr "Tambahkan waktu yang disimpan ke waktumu sekarang."
@@ -1810,6 +1813,9 @@ msgstr "Jeda pewaktu"
 
 msgid "Save the remaining time for later."
 msgstr "Simpan waktu yang tersisa untuk nanti."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klik tombol hijau besar untuk menjeda pengatur waktumu. Kamu bisa memakai sisa waktumu nanti!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1855,6 +1861,12 @@ msgstr "Kontrol waktu sedang sibuk. Coba lagi."
 
 msgid "Updating approved time…"
 msgstr "Memperbarui waktu yang disetujui…"
+
+msgid "Pausing timer"
+msgstr "Menjeda pengatur waktu"
+
+msgid "Starting timer"
+msgstr "Memulai pengatur waktu"
 
 msgid "The time status changed. Try again."
 msgstr "Status waktu telah berubah. Coba lagi."

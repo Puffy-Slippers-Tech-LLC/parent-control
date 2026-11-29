@@ -1787,6 +1787,9 @@ msgstr "«Күннің қалған бөлігі» нұсқасын сақтау
 msgid "Saved for later"
 msgstr "Кейінге сақталған"
 
+msgid "Timer paused"
+msgstr "Таймер кідіртілді"
+
 msgid "The child can start this time later."
 msgstr "Бала бұл уақытты пайдалануды кейінірек бастай алады."
 
@@ -1796,8 +1799,8 @@ msgstr "Бұл әрекет сақталған уақытты да жояды."
 msgid "Use saved time"
 msgstr "Сақталған уақытты пайдалану"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Таймерді іске қосып, кіру экранына оралыңыз."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Таймерді қосу үшін үлкен жасыл түймені бас. Содан кейін қайта кіре аласың!"
 
 msgid "Add it to your time now."
 msgstr "Сақталған уақытты өз уақытыңызға қазір қосыңыз."
@@ -1810,6 +1813,9 @@ msgstr "Таймерді уақытша тоқтату"
 
 msgid "Save the remaining time for later."
 msgstr "Қалған уақытты кейінге сақтаңыз."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Таймерді кідірту үшін үлкен жасыл түймені бас. Қалған уақытыңды кейін пайдалана аласың!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1855,6 +1861,12 @@ msgstr "Уақытты басқару құралдары бос емес. Қай
 
 msgid "Updating approved time…"
 msgstr "Мақұлданған уақыт жаңартылуда…"
+
+msgid "Pausing timer"
+msgstr "Таймер кідіртіліп жатыр"
+
+msgid "Starting timer"
+msgstr "Таймер іске қосылып жатыр"
 
 msgid "The time status changed. Try again."
 msgstr "Уақыт күйі өзгерді. Қайталап көр."

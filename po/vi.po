@@ -1787,6 +1787,9 @@ msgstr "Không thể để dành phần còn lại của ngày."
 msgid "Saved for later"
 msgstr "Đã để dành dùng sau"
 
+msgid "Timer paused"
+msgstr "Bộ đếm giờ đang tạm dừng"
+
 msgid "The child can start this time later."
 msgstr "Trẻ có thể bắt đầu sử dụng thời gian này sau."
 
@@ -1796,8 +1799,8 @@ msgstr "Thao tác này cũng sẽ xóa thời gian đã để dành."
 msgid "Use saved time"
 msgstr "Dùng thời gian đã để dành"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Bắt đầu đếm giờ và quay lại màn hình đăng nhập."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Bấm nút xanh lá lớn để bắt đầu bộ đếm giờ. Sau đó, bạn có thể đăng nhập lại!"
 
 msgid "Add it to your time now."
 msgstr "Cộng ngay khoảng này vào thời gian bạn có thể dùng."
@@ -1810,6 +1813,9 @@ msgstr "Tạm dừng đếm giờ"
 
 msgid "Save the remaining time for later."
 msgstr "Để dành thời gian còn lại để dùng sau."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Bấm nút xanh lá lớn để tạm dừng bộ đếm giờ. Bạn có thể dùng thời gian còn lại sau!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1858,6 +1864,12 @@ msgstr "Điều khiển thời gian đang bận. Hãy thử lại."
 
 msgid "Updating approved time…"
 msgstr "Đang cập nhật thời gian được duyệt…"
+
+msgid "Pausing timer"
+msgstr "Đang tạm dừng bộ đếm giờ"
+
+msgid "Starting timer"
+msgstr "Đang khởi động bộ đếm giờ"
 
 msgid "The time status changed. Try again."
 msgstr "Trạng thái thời gian đã thay đổi. Hãy thử lại."

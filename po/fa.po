@@ -1793,6 +1793,9 @@ msgstr "گزینهٔ «باقی روز» را نمی‌توان ذخیره کر�
 msgid "Saved for later"
 msgstr "ذخیره‌شده برای بعد"
 
+msgid "Timer paused"
+msgstr "زمان‌سنج مکث کرده است"
+
 msgid "The child can start this time later."
 msgstr "کودک می‌تواند استفاده از این زمان را بعداً شروع کند."
 
@@ -1802,8 +1805,8 @@ msgstr "با این کار زمان ذخیره‌شده نیز پاک می‌ش�
 msgid "Use saved time"
 msgstr "استفاده از زمان ذخیره‌شده"
 
-msgid "Start the timer and return to sign-in."
-msgstr "زمان‌سنج را شروع کنید و به صفحهٔ ورود برگردید."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "برای شروع زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن. بعد می‌توانی دوباره وارد شوی!"
 
 msgid "Add it to your time now."
 msgstr "زمان ذخیره‌شده را همین حالا به زمانتان اضافه کنید."
@@ -1816,6 +1819,9 @@ msgstr "توقف موقت زمان‌سنج"
 
 msgid "Save the remaining time for later."
 msgstr "زمان باقی‌مانده را برای بعد ذخیره کنید."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "برای مکث زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن. می‌توانی بقیهٔ وقتت را بعداً استفاده کنی!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "کنترل‌های زمان مشغول‌اند. دوباره تلاش 
 
 msgid "Updating approved time…"
 msgstr "در حال به‌روزرسانی زمان تأییدشده…"
+
+msgid "Pausing timer"
+msgstr "در حال مکث زمان‌سنج"
+
+msgid "Starting timer"
+msgstr "در حال شروع زمان‌سنج"
 
 msgid "The time status changed. Try again."
 msgstr "وضعیت زمان تغییر کرد. دوباره تلاش کن."

@@ -90,7 +90,6 @@ GRANT_STATUS_TEXT = {
     "unavailable": m.TIME_STATUS_UNAVAILABLE,
     "busy": m.TIME_CONTROLS_BUSY,
     "recovery": m.TIME_STATUS_UNAVAILABLE,
-    "pending": m.UPDATING_APPROVED_TIME,
     "disabled": m.SCREEN_LIMIT_IS_NOT_ENABLED_IN_PARENT_APP,
     "empty": m.NO_APPROVED_TIME,
 }
@@ -471,6 +470,7 @@ class RequestContent(MetalBoard):
         self._validation_error = None
         self._grant_state = "unavailable"
         self._grant_view = None
+        self._grant_pending_message = m.UPDATING_APPROVED_TIME
         self._approved_remaining_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
@@ -914,14 +914,16 @@ class RequestContent(MetalBoard):
 
         self._running_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         self._running_status = self._approved_label("kiosk-approved-running-status")
-        self._pause_hint = self._approved_label("kiosk-approved-pause-hint",
-                                               m.SAVE_REMAINING_TIME_FOR_LATER)
+        overlay = self._lock_child_selector
+        pause_hint = m.SAVE_REMAINING_TIME_FOR_LATER if overlay else m.KIOSK_PAUSE_TIMER_HINT
+        self._pause_hint = self._approved_label("kiosk-approved-pause-hint", pause_hint)
         self._running_row.append(self._running_status)
         self._running_row.append(self._pause_hint)
         body.append(self._running_row)
         self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-        self._saved_row.append(self._approved_label("kiosk-approved-saved-title", m.SAVED_FOR_LATER))
-        hint = m.ADD_IT_TO_YOUR_TIME_NOW if self._lock_child_selector else m.START_TIMER_AND_RETURN_TO_SIGN_IN
+        title = m.SAVED_FOR_LATER if overlay else m.TIMER_PAUSED
+        self._saved_row.append(self._approved_label("kiosk-approved-saved-title", title))
+        hint = m.ADD_IT_TO_YOUR_TIME_NOW if overlay else m.KIOSK_START_TIMER_HINT
         self._saved_row.append(self._approved_label("kiosk-approved-saved-hint", hint))
         body.append(self._saved_row)
         return page
@@ -936,7 +938,7 @@ class RequestContent(MetalBoard):
                                    use_saved=use_saved, retry=retry)
         self._update_controls()
 
-    def set_grant_status(self, state, status=None):
+    def set_grant_status(self, state, status=None, *, pending_message=m.UPDATING_APPROVED_TIME):
         """Render a status update already bound to the current account by the caller."""
         if state == "ready":
             if not isinstance(status, GrantView):
@@ -945,6 +947,7 @@ class RequestContent(MetalBoard):
             raise ValueError("invalid time status")
         self._grant_state = state
         self._grant_view = status
+        self._grant_pending_message = pending_message
         self._update_controls()
         self._update_status()
         if state == "ready" and self._opening_tab_pending:
@@ -1001,7 +1004,11 @@ class RequestContent(MetalBoard):
         view = self._displayed_grant()
         total = view.total_seconds if view is not None else None
         self._approved_remaining_seconds = total
-        message = "" if state == "empty" and total else GRANT_STATUS_TEXT.get(state, "")
+        if state == "pending":
+            message = (self._grant_pending_message if self._grant_state == "pending"
+                       else m.UPDATING_APPROVED_TIME)
+        else:
+            message = "" if state == "empty" and total else GRANT_STATUS_TEXT.get(state, "")
         set_text(self._approved_status, "label", message)
         self._approved_status.set_visible(bool(message))
         self._remaining_row.set_visible(total is not None)
@@ -1344,10 +1351,11 @@ class RequestContent(MetalBoard):
             message = m.LOADING_REQUEST_DETAILS
         elif self._screen_time_limit_enabled is False:
             message = m.SCREEN_LIMIT_IS_NOT_ENABLED_IN_PARENT_APP
+        elif self._grant_state == "pending":
+            message = self._grant_pending_message
         elif not self._controls_enabled:
-            message = (m.UPDATING_APPROVED_TIME if self._grant_state == "pending"
-                       else m.WAITING_FOR_APPROVAL)
-        elif self._grant_state in {"busy", "pending", "recovery"}:
+            message = m.WAITING_FOR_APPROVAL
+        elif self._grant_state in {"busy", "recovery"}:
             message = GRANT_STATUS_TEXT[self._grant_state]
         elif self._validation_error:
             message = self._validation_error

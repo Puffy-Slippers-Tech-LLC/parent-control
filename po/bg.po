@@ -1793,6 +1793,9 @@ msgstr "„Остатъкът от деня“ не може да се запа�
 msgid "Saved for later"
 msgstr "Запазено за по-късно"
 
+msgid "Timer paused"
+msgstr "Таймерът е на пауза"
+
 msgid "The child can start this time later."
 msgstr "Детето може да започне да използва това време по-късно."
 
@@ -1802,8 +1805,8 @@ msgstr "Това ще изчисти и запазеното време."
 msgid "Use saved time"
 msgstr "Използвайте запазеното време"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Стартирайте таймера и се върнете към екрана за вход."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Натисни големия зелен бутон, за да стартираш таймера. После можеш да влезеш отново!"
 
 msgid "Add it to your time now."
 msgstr "Добавете запазеното време към времето си сега."
@@ -1816,6 +1819,9 @@ msgstr "Поставете таймера на пауза"
 
 msgid "Save the remaining time for later."
 msgstr "Запазете оставащото време за по-късно."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Натисни големия зелен бутон, за да поставиш таймера на пауза. Можеш да използваш останалото си време по-късно!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Управлението на времето е заето. Опитай
 
 msgid "Updating approved time…"
 msgstr "Одобреното време се обновява…"
+
+msgid "Pausing timer"
+msgstr "Поставяме таймера на пауза"
+
+msgid "Starting timer"
+msgstr "Стартираме таймера"
 
 msgid "The time status changed. Try again."
 msgstr "Състоянието на времето се промени. Опитай отново."

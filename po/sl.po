@@ -1805,6 +1805,9 @@ msgstr "Preostanka dneva ni mogoče shraniti za pozneje."
 msgid "Saved for later"
 msgstr "Shranjeno za pozneje"
 
+msgid "Timer paused"
+msgstr "Časovnik je začasno ustavljen"
+
 msgid "The child can start this time later."
 msgstr "Otrok lahko ta čas začne uporabljati pozneje."
 
@@ -1814,8 +1817,8 @@ msgstr "S tem se izbriše tudi shranjeni čas."
 msgid "Use saved time"
 msgstr "Uporabi shranjeni čas"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Zaženi časovnik in se vrni na prijavni zaslon."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klikni veliki zeleni gumb, da zaženeš časovnik. Potem se lahko znova prijaviš!"
 
 msgid "Add it to your time now."
 msgstr "Ta čas takoj prištej k času, ki ga imaš na voljo."
@@ -1828,6 +1831,9 @@ msgstr "Začasno ustavi časovnik"
 
 msgid "Save the remaining time for later."
 msgstr "Shrani preostali čas za pozneje."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klikni veliki zeleni gumb, da začasno ustaviš časovnik. Preostali čas lahko porabiš pozneje!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1876,6 +1882,12 @@ msgstr "Poteka drug postopek za upravljanje časa. Poskusi znova."
 
 msgid "Updating approved time…"
 msgstr "Posodabljanje odobrenega časa…"
+
+msgid "Pausing timer"
+msgstr "Začasno ustavljanje časovnika"
+
+msgid "Starting timer"
+msgstr "Zaganjanje časovnika"
 
 msgid "The time status changed. Try again."
 msgstr "Stanje časa se je spremenilo. Poskusi znova."

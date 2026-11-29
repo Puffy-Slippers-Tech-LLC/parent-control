@@ -2383,12 +2383,12 @@ class RequestWindow(Adw.ApplicationWindow):
         self._show_error(error)
 
     def _pause_grant(self):
-        self._transfer_grant("pause", self._grant_client.pause_grant)
+        self._transfer_grant("pause", self._grant_client.pause_grant, m.PAUSING_TIMER)
 
     def _use_saved_time(self):
-        self._transfer_grant("use", self._grant_client.use_saved_time)
+        self._transfer_grant("use", self._grant_client.use_saved_time, m.STARTING_TIMER)
 
-    def _transfer_grant(self, action, transfer):
+    def _transfer_grant(self, action, transfer, progress_message):
         account = self._request_content.selected_child_account()
         grant_revision = self._request_content.grant_revision()
         if (self._estimate_closed or account is None or grant_revision is None
@@ -2399,7 +2399,8 @@ class RequestWindow(Adw.ApplicationWindow):
         self._request_stage = 'approval'
         self._set_request_controls(False)
         self._request_content.set_grant_feedback(None)
-        self._request_content.set_grant_status("pending")
+        self._request_content.set_grant_status(
+            "pending", pending_message=m.UPDATING_APPROVED_TIME if self._child_overlay else progress_message)
         try:
             transfer(account[0], grant_revision, lambda reply, error: self._grant_mutation_done(
                 action, revision, reply, error))

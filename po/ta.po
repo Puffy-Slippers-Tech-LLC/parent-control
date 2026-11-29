@@ -1793,6 +1793,9 @@ msgstr "நாளின் மீதமுள்ள பகுதியைப் 
 msgid "Saved for later"
 msgstr "பின்னர் பயன்படுத்தச் சேமிக்கப்பட்டது"
 
+msgid "Timer paused"
+msgstr "டைமர் இடைநிறுத்தப்பட்டுள்ளது"
+
 msgid "The child can start this time later."
 msgstr "குழந்தை இந்த நேரத்தைப் பின்னர் பயன்படுத்தத் தொடங்கலாம்."
 
@@ -1802,8 +1805,8 @@ msgstr "இது சேமித்த நேரத்தையும் நீ
 msgid "Use saved time"
 msgstr "சேமித்த நேரத்தைப் பயன்படுத்தவும்"
 
-msgid "Start the timer and return to sign-in."
-msgstr "நேரக்கணிப்பானைத் தொடங்கி உள்நுழைவுத் திரைக்குத் திரும்பவும்."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். பிறகு மீண்டும் உள்நுழையலாம்!"
 
 msgid "Add it to your time now."
 msgstr "இந்த நேரத்தை இப்போதே உங்களுக்குக் கிடைக்கும் நேரத்துடன் சேர்க்கவும்."
@@ -1816,6 +1819,9 @@ msgstr "நேரக்கணிப்பானை இடைநிறுத்�
 
 msgid "Save the remaining time for later."
 msgstr "மீதமுள்ள நேரத்தைப் பின்னர் பயன்படுத்தச் சேமிக்கவும்."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "டைமரை இடைநிறுத்தப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். மீதமுள்ள நேரத்தைப் பிறகு பயன்படுத்தலாம்!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1864,6 +1870,12 @@ msgstr "நேரக் கட்டுப்பாடுகள் இப்ப�
 
 msgid "Updating approved time…"
 msgstr "அனுமதிக்கப்பட்ட நேரம் புதுப்பிக்கப்படுகிறது…"
+
+msgid "Pausing timer"
+msgstr "டைமர் இடைநிறுத்தப்படுகிறது"
+
+msgid "Starting timer"
+msgstr "டைமர் தொடங்குகிறது"
 
 msgid "The time status changed. Try again."
 msgstr "நேர நிலை மாறிவிட்டது. மீண்டும் முயலவும்."

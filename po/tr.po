@@ -1787,6 +1787,9 @@ msgstr "Günün geri kalanı sonraya saklanamaz."
 msgid "Saved for later"
 msgstr "Sonraya saklandı"
 
+msgid "Timer paused"
+msgstr "Zamanlayıcı duraklatıldı"
+
 msgid "The child can start this time later."
 msgstr "Çocuk bu süreyi daha sonra kullanmaya başlayabilir."
 
@@ -1796,8 +1799,8 @@ msgstr "Bu işlem, saklanan süreyi de siler."
 msgid "Use saved time"
 msgstr "Saklanan süreyi kullan"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Zamanlayıcıyı başlatın ve oturum açma ekranına dönün."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Zamanlayıcını başlatmak için büyük yeşil düğmeye tıkla. Sonra tekrar oturum açabilirsin!"
 
 msgid "Add it to your time now."
 msgstr "Bu süreyi şimdi kullanılabilir sürenize ekleyin."
@@ -1810,6 +1813,9 @@ msgstr "Zamanlayıcıyı duraklat"
 
 msgid "Save the remaining time for later."
 msgstr "Kalan süreyi sonraya saklayın."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Zamanlayıcını duraklatmak için büyük yeşil düğmeye tıkla. Kalan zamanını daha sonra kullanabilirsin!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1858,6 +1864,12 @@ msgstr "Süre denetimleri meşgul. Yeniden deneyin."
 
 msgid "Updating approved time…"
 msgstr "Onaylanan süre güncelleniyor…"
+
+msgid "Pausing timer"
+msgstr "Zamanlayıcı duraklatılıyor"
+
+msgid "Starting timer"
+msgstr "Zamanlayıcı başlatılıyor"
 
 msgid "The time status changed. Try again."
 msgstr "Süre durumu değişti. Tekrar dene."

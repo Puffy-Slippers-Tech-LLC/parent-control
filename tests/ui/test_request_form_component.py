@@ -311,7 +311,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_one_remaining_tota
     assert len(calls(path, "GetGrantStatus")) == reads
     for component in ("running", "saved", "daily"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
-    assert ui.getText("kiosk-approved-saved-title") == "Saved for later"
+    assert ui.getText("kiosk-approved-saved-title") == ("Saved for later" if overlay else "Timer paused")
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
     assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
@@ -362,6 +362,10 @@ def test_approved_time_pause_pending_and_saved_balance(
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert ui.getText("kiosk-approved-pause-hint") == (
+        "Save the remaining time for later." if overlay else
+        "Click the big green button to pause your timer. You can use the rest of your time later!"
+    )
     assert 1740 <= ui.getValue("kiosk-approved-remaining") <= 1800
     assert not ui.showing("kiosk-approved-use-saved")
     assert_running_total_ticks(ui, wait, path)
@@ -387,7 +391,7 @@ def test_approved_time_pause_pending_and_saved_balance(
             assert modal.getText("kiosk-lock-confirm") == "PAUSE & LOCK"
             modal.activate("kiosk-lock-confirm")
         wait_for_confirmation_closed(ui, wait)
-        approved_status(ui, wait, "pending", text="Updating approved time…")
+        approved_status(ui, wait, "pending", text="Updating approved time…" if overlay else "Pausing timer")
         assert not ui.showing("kiosk-approved-remaining")
         assert [item["values"] for item in calls(path, "PauseGrant")] == [[1001, 5]]
         assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
@@ -408,7 +412,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     try:
         wait(lambda: len(calls(path, "GetGrantStatus")) > reads_before_release,
              "the kiosk requests the updated balance")
-        approved_status(ui, wait, "pending", text="Updating approved time…")
+        approved_status(ui, wait, "pending", text="Pausing timer")
         assert ui.showing("kiosk-approved-pause")
         assert ui.getText("kiosk-approved-pause") == "Pause timer"
         assert not ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
@@ -420,7 +424,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.getText("kiosk-approved-saved-hint") == (
-        "Add it to your time now." if overlay else "Start the timer and return to sign-in."
+        "Click the big green button to start your timer. Then you can sign in again!"
     )
     ui.activate("kiosk-approved-use-saved")
     assert [item["values"] for item in calls(path, "UseSavedTime")] == [[1001, 6]]
@@ -586,7 +590,8 @@ def test_save_for_later_menu_dismisses_or_dispatches_selected_action(
 def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     ui, wait = request_ui, wait_for_accessible_state
-    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay)
+    release = tmp_path / "start-timer-release"
+    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, request_release=release)
     status(ui, wait, "Estimated remaining time: 1h 17m")
     ui.activate("kiosk-request-menu")
     assert ui.getText("kiosk-request-status") == "Estimated remaining time: 1h 17m"
@@ -596,7 +601,11 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     assert ui.getValue("kiosk-approved-remaining") == 4620
     assert len(events(path, "countdown-refresh")) == int(overlay)
     assert not events(path, "close_overlay") and not events(path, "logout")
-    ui.activate("kiosk-approved-use-saved")
+    try:
+        ui.activate("kiosk-approved-use-saved")
+        approved_status(ui, wait, "pending", text="Updating approved time…" if overlay else "Starting timer")
+    finally:
+        release.touch()
     wait(lambda: ui.showing("kiosk-result-title")
          and ui.getText("kiosk-result-title") == "Timer running", "timer started confirmation")
     assert len(events(path, "countdown-refresh")) == 2 * int(overlay)

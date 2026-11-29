@@ -1793,6 +1793,9 @@ msgstr "La rèsta del jorn se pòt pas gardar per mai tard."
 msgid "Saved for later"
 msgstr "Gardat per mai tard"
 
+msgid "Timer paused"
+msgstr "Minutador en pausa"
+
 msgid "The child can start this time later."
 msgstr "L’enfant pòt començar a utilizar aqueste temps mai tard."
 
@@ -1802,8 +1805,8 @@ msgstr "Aquò escafa tanben lo temps gardat."
 msgid "Use saved time"
 msgstr "Utilizar lo temps gardat"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Aviar lo temporizador e tornar a l’ecran de connexion."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Clica sul gròs boton verd per aviar ton minutador. Puèi te poiràs connectar tornarmai !"
 
 msgid "Add it to your time now."
 msgstr "Apondètz-lo ara a vòstre temps disponible."
@@ -1816,6 +1819,9 @@ msgstr "Metre lo temporizador en pausa"
 
 msgid "Save the remaining time for later."
 msgstr "Gardatz lo temps restant per mai tard."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Clica sul gròs boton verd per metre ton minutador en pausa. Poiràs utilizar lo temps que te demòra mai tard !"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1864,6 +1870,12 @@ msgstr "Los contraròtles del temps son ocupats. Tornatz ensajar."
 
 msgid "Updating approved time…"
 msgstr "Mesa a jorn del temps aprovat…"
+
+msgid "Pausing timer"
+msgstr "Mesa en pausa del minutador"
+
+msgid "Starting timer"
+msgstr "Aviada del minutador"
 
 msgid "The time status changed. Try again."
 msgstr "L’estat del temps a cambiat. Ensaja tornarmai."

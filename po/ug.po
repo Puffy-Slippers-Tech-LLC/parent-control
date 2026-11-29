@@ -1787,6 +1787,9 @@ msgstr "بۈگۈننىڭ قالغان قىسمىنى كېيىنگە ساقلىغ
 msgid "Saved for later"
 msgstr "كېيىنگە ساقلاندى"
 
+msgid "Timer paused"
+msgstr "ۋاقىت ھېسابلىغۇچ ۋاقىتلىق توختىتىلدى"
+
 msgid "The child can start this time later."
 msgstr "بالا بۇ ۋاقىتنى كېيىن ئىشلىتىشكە باشلىيالايدۇ."
 
@@ -1796,8 +1799,8 @@ msgstr "بۇ مەشغۇلات ساقلانغان ۋاقىتنىمۇ ئۆچۈرى
 msgid "Use saved time"
 msgstr "ساقلانغان ۋاقىتنى ئىشلىتىڭ"
 
-msgid "Start the timer and return to sign-in."
-msgstr "ۋاقىت ھېسابلىغۇچنى قوزغىتىپ، كىرىش ئېكرانىغا قايتىڭ."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "ۋاقىت ھېسابلىغۇچنى باشلاش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك. ئاندىن قايتا كىرەلەيسەن!"
 
 msgid "Add it to your time now."
 msgstr "بۇ ۋاقىتنى ھازىرقى ئىشلىتەلەيدىغان ۋاقتىڭىزغا قوشۇڭ."
@@ -1810,6 +1813,9 @@ msgstr "ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىڭ"
 
 msgid "Save the remaining time for later."
 msgstr "قالغان ۋاقىتنى كېيىنگە ساقلاڭ."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك. قالغان ۋاقتىڭنى كېيىن ئىشلىتەلەيسەن!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1858,6 +1864,12 @@ msgstr "ۋاقىت باشقۇرۇشى ھازىر ئالدىراش. قايتا س
 
 msgid "Updating approved time…"
 msgstr "تەستىقلانغان ۋاقىت يېڭىلىنىۋاتىدۇ…"
+
+msgid "Pausing timer"
+msgstr "ۋاقىت ھېسابلىغۇچ ۋاقىتلىق توختىتىلىۋاتىدۇ"
+
+msgid "Starting timer"
+msgstr "ۋاقىت ھېسابلىغۇچ قوزغىتىلىۋاتىدۇ"
 
 msgid "The time status changed. Try again."
 msgstr "ۋاقىت ھالىتى ئۆزگەردى. قايتا سىناڭ."

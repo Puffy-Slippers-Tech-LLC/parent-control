@@ -1799,6 +1799,9 @@ msgstr "Parinkties „Likusi dienos dalis“ išsaugoti negalima."
 msgid "Saved for later"
 msgstr "Išsaugota vėlesniam naudojimui"
 
+msgid "Timer paused"
+msgstr "Laikmatis pristabdytas"
+
 msgid "The child can start this time later."
 msgstr "Vaikas gali pradėti naudoti šį laiką vėliau."
 
@@ -1808,8 +1811,8 @@ msgstr "Taip pat bus ištrintas išsaugotas laikas."
 msgid "Use saved time"
 msgstr "Naudoti išsaugotą laiką"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Paleiskite laikmatį ir grįžkite į prisijungimo ekraną."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Spustelėk didelį žalią mygtuką ir paleisk laikmatį. Tada galėsi vėl prisijungti!"
 
 msgid "Add it to your time now."
 msgstr "Pridėkite išsaugotą laiką prie savo laiko dabar."
@@ -1822,6 +1825,9 @@ msgstr "Pristabdyti laikmatį"
 
 msgid "Save the remaining time for later."
 msgstr "Išsaugokite likusį laiką vėlesniam naudojimui."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Spustelėk didelį žalią mygtuką ir pristabdyk laikmatį. Likusį laiką galėsi panaudoti vėliau!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1867,6 +1873,12 @@ msgstr "Laiko valdikliai užimti. Bandykite dar kartą."
 
 msgid "Updating approved time…"
 msgstr "Atnaujinamas patvirtintas laikas…"
+
+msgid "Pausing timer"
+msgstr "Laikmatis pristabdomas"
+
+msgid "Starting timer"
+msgstr "Laikmatis paleidžiamas"
 
 msgid "The time status changed. Try again."
 msgstr "Laiko būsena pasikeitė. Bandyk dar kartą."

@@ -1791,6 +1791,9 @@ msgstr "„Rest des Tages“ kann nicht gespeichert werden."
 msgid "Saved for later"
 msgstr "Für später gespeichert"
 
+msgid "Timer paused"
+msgstr "Timer pausiert"
+
 msgid "The child can start this time later."
 msgstr "Das Kind kann diese Zeit später starten."
 
@@ -1800,8 +1803,8 @@ msgstr "Dadurch wird auch die gespeicherte Zeit gelöscht."
 msgid "Use saved time"
 msgstr "Gespeicherte Zeit nutzen"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Starten Sie den Timer und kehren Sie zum Anmeldebildschirm zurück."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. Dann kannst du dich wieder anmelden!"
 
 msgid "Add it to your time now."
 msgstr "Fügen Sie die gespeicherte Zeit jetzt Ihrer verfügbaren Zeit hinzu."
@@ -1814,6 +1817,9 @@ msgstr "Timer pausieren"
 
 msgid "Save the remaining time for later."
 msgstr "Speichern Sie die verbleibende Zeit für später."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer anzuhalten. Den Rest deiner Zeit kannst du später nutzen!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1859,6 +1865,12 @@ msgstr "Die Zeitsteuerung ist beschäftigt. Versuchen Sie es erneut."
 
 msgid "Updating approved time…"
 msgstr "Genehmigte Zeit wird aktualisiert…"
+
+msgid "Pausing timer"
+msgstr "Timer wird pausiert"
+
+msgid "Starting timer"
+msgstr "Timer wird gestartet"
 
 msgid "The time status changed. Try again."
 msgstr "Der Zeitstatus hat sich geändert. Versuche es erneut."

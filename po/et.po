@@ -1793,6 +1793,9 @@ msgstr "Valikut „Ülejäänud päev“ ei saa salvestada."
 msgid "Saved for later"
 msgstr "Hilisemaks salvestatud"
 
+msgid "Timer paused"
+msgstr "Taimer on pausil"
+
 msgid "The child can start this time later."
 msgstr "Laps saab selle aja kasutamist hiljem alustada."
 
@@ -1802,8 +1805,8 @@ msgstr "See kustutab ka salvestatud aja."
 msgid "Use saved time"
 msgstr "Kasuta salvestatud aega"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Käivita taimer ja naase sisselogimiskuvale."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu. Siis saad uuesti sisse logida!"
 
 msgid "Add it to your time now."
 msgstr "Lisa salvestatud aeg kohe oma ajale."
@@ -1816,6 +1819,9 @@ msgstr "Peata taimer ajutiselt"
 
 msgid "Save the remaining time for later."
 msgstr "Salvesta järelejäänud aeg hilisemaks."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Taimeri peatamiseks klõpsa suurt rohelist nuppu. Ülejäänud aega saad kasutada hiljem!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Aja juhtnupud on hõivatud. Proovi uuesti."
 
 msgid "Updating approved time…"
 msgstr "Kinnitatud aja uuendamine…"
+
+msgid "Pausing timer"
+msgstr "Taimeri peatamine"
+
+msgid "Starting timer"
+msgstr "Taimeri käivitamine"
 
 msgid "The time status changed. Try again."
 msgstr "Aja olek muutus. Proovi uuesti."

@@ -1793,6 +1793,9 @@ msgstr "אי אפשר לשמור את האפשרות ״שאר היום״."
 msgid "Saved for later"
 msgstr "נשמר למועד מאוחר יותר"
 
+msgid "Timer paused"
+msgstr "הטיימר בהשהיה"
+
 msgid "The child can start this time later."
 msgstr "הילד יכול להתחיל להשתמש בזמן הזה מאוחר יותר."
 
@@ -1802,8 +1805,8 @@ msgstr "פעולה זו מוחקת גם את הזמן שנשמר."
 msgid "Use saved time"
 msgstr "להשתמש בזמן שנשמר"
 
-msgid "Start the timer and return to sign-in."
-msgstr "יש להפעיל את הטיימר ולחזור למסך הכניסה."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להפעיל את הטיימר. אחר כך אפשר להתחבר שוב!"
 
 msgid "Add it to your time now."
 msgstr "אפשר להוסיף עכשיו את הזמן שנשמר לזמן שלך."
@@ -1816,6 +1819,9 @@ msgstr "להשהות את הטיימר"
 
 msgid "Save the remaining time for later."
 msgstr "אפשר לשמור את הזמן שנותר למועד מאוחר יותר."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להשהות את הטיימר. את הזמן שנשאר אפשר לנצל מאוחר יותר!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "בקרי הזמן תפוסים. כדאי לנסות שוב."
 
 msgid "Updating approved time…"
 msgstr "הזמן שאושר מתעדכן…"
+
+msgid "Pausing timer"
+msgstr "משהים את הטיימר"
+
+msgid "Starting timer"
+msgstr "מפעילים את הטיימר"
 
 msgid "The time status changed. Try again."
 msgstr "מצב הזמן השתנה. אפשר לנסות שוב."

@@ -1793,6 +1793,9 @@ msgstr "»Resten af dagen« kan ikke gemmes."
 msgid "Saved for later"
 msgstr "Gemt til senere"
 
+msgid "Timer paused"
+msgstr "Timer sat på pause"
+
 msgid "The child can start this time later."
 msgstr "Barnet kan begynde at bruge denne tid senere."
 
@@ -1802,8 +1805,8 @@ msgstr "Dette sletter også den gemte tid."
 msgid "Use saved time"
 msgstr "Brug gemt tid"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Start timeren, og vend tilbage til loginskærmen."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klik på den store grønne knap for at starte timeren. Så kan du logge ind igen!"
 
 msgid "Add it to your time now."
 msgstr "Læg den gemte tid til din tid nu."
@@ -1816,6 +1819,9 @@ msgstr "Sæt timeren på pause"
 
 msgid "Save the remaining time for later."
 msgstr "Gem den resterende tid til senere."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klik på den store grønne knap for at sætte timeren på pause. Du kan bruge resten af din tid senere!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Tidsstyringen er optaget. Prøv igen."
 
 msgid "Updating approved time…"
 msgstr "Opdaterer godkendt tid…"
+
+msgid "Pausing timer"
+msgstr "Sætter timeren på pause"
+
+msgid "Starting timer"
+msgstr "Starter timeren"
 
 msgid "The time status changed. Try again."
 msgstr "Tidsstatussen er ændret. Prøv igen."

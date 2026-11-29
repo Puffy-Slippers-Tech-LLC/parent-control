@@ -1793,6 +1793,9 @@ msgstr "”Loppupäivä”-valintaa ei voi tallentaa."
 msgid "Saved for later"
 msgstr "Tallennettu myöhemmäksi"
 
+msgid "Timer paused"
+msgstr "Ajastin on tauolla"
+
 msgid "The child can start this time later."
 msgstr "Lapsi voi ottaa tämän ajan käyttöön myöhemmin."
 
@@ -1802,8 +1805,8 @@ msgstr "Tämä poistaa myös tallennetun ajan."
 msgid "Use saved time"
 msgstr "Käytä tallennettua aikaa"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Käynnistä ajastin ja palaa kirjautumisnäyttöön."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta. Sitten voit kirjautua takaisin sisään!"
 
 msgid "Add it to your time now."
 msgstr "Lisää tallennettu aika käyttöösi heti."
@@ -1816,6 +1819,9 @@ msgstr "Keskeytä ajastin"
 
 msgid "Save the remaining time for later."
 msgstr "Tallenna jäljellä oleva aika myöhempää käyttöä varten."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Keskeytä ajastin napsauttamalla isoa vihreää painiketta. Voit käyttää lopun ajan myöhemmin!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Ajanhallinta on varattu. Yritä uudelleen."
 
 msgid "Updating approved time…"
 msgstr "Päivitetään hyväksyttyä aikaa…"
+
+msgid "Pausing timer"
+msgstr "Ajastin siirtyy tauolle"
+
+msgid "Starting timer"
+msgstr "Ajastin käynnistyy"
 
 msgid "The time status changed. Try again."
 msgstr "Ajan tila muuttui. Yritä uudelleen."

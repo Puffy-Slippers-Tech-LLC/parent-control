@@ -262,6 +262,9 @@ msgstr "Rest of the day can't be saved."
 msgid "Saved for later"
 msgstr "Saved for later"
 
+msgid "Timer paused"
+msgstr "Timer paused"
+
 msgid "The child can start this time later."
 msgstr "The child can start this time later."
 
@@ -271,8 +274,8 @@ msgstr "This also clears saved time."
 msgid "Use saved time"
 msgstr "Use saved time"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Start the timer and return to sign-in."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Click the big green button to start your timer. Then you can sign in again!"
 
 msgid "Add it to your time now."
 msgstr "Add it to your time now."
@@ -285,6 +288,9 @@ msgstr "Pause timer"
 
 msgid "Save the remaining time for later."
 msgstr "Save the remaining time for later."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Click the big green button to pause your timer. You can use the rest of your time later!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -330,6 +336,12 @@ msgstr "Time controls are busy. Try again."
 
 msgid "Updating approved time…"
 msgstr "Updating approved time…"
+
+msgid "Pausing timer"
+msgstr "Pausing timer"
+
+msgid "Starting timer"
+msgstr "Starting timer"
 
 msgid "The time status changed. Try again."
 msgstr "The time status changed. Try again."

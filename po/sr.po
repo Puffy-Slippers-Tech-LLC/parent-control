@@ -1805,6 +1805,9 @@ msgstr "Остатак дана не може да се сачува за кас
 msgid "Saved for later"
 msgstr "Сачувано за касније"
 
+msgid "Timer paused"
+msgstr "Тајмер је паузиран"
+
 msgid "The child can start this time later."
 msgstr "Дете може касније да почне да користи ово време."
 
@@ -1814,8 +1817,8 @@ msgstr "Овим се брише и сачувано време."
 msgid "Use saved time"
 msgstr "Искористи сачувано време"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Покрени тајмер и врати се на екран за пријаву."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Кликни на велико зелено дугме да покренеш тајмер. Онда можеш поново да се пријавиш!"
 
 msgid "Add it to your time now."
 msgstr "Додај ово време свом расположивом времену одмах."
@@ -1828,6 +1831,9 @@ msgstr "Паузирај тајмер"
 
 msgid "Save the remaining time for later."
 msgstr "Сачувај преостало време за касније."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Кликни на велико зелено дугме да паузираш тајмер. Остатак времена можеш да искористиш касније!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1876,6 +1882,12 @@ msgstr "У току је друга радња у вези с временом. 
 
 msgid "Updating approved time…"
 msgstr "Ажурирање одобреног времена…"
+
+msgid "Pausing timer"
+msgstr "Паузирање тајмера"
+
+msgid "Starting timer"
+msgstr "Покретање тајмера"
 
 msgid "The time status changed. Try again."
 msgstr "Стање времена се променило. Покушај поново."

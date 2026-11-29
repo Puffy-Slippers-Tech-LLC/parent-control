@@ -1793,6 +1793,9 @@ msgstr "Resten av dagen kan ikke spares til senere."
 msgid "Saved for later"
 msgstr "Spart til senere"
 
+msgid "Timer paused"
+msgstr "Tidtakeren er på pause"
+
 msgid "The child can start this time later."
 msgstr "Barnet kan begynne å bruke denne tiden senere."
 
@@ -1802,8 +1805,8 @@ msgstr "Dette fjerner også spart tid."
 msgid "Use saved time"
 msgstr "Bruk spart tid"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Start nedtellingen og gå tilbake til innloggingsskjermen."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Klikk på den store grønne knappen for å starte tidtakeren. Så kan du logge inn igjen!"
 
 msgid "Add it to your time now."
 msgstr "Legg den til den tilgjengelige tiden din nå."
@@ -1816,6 +1819,9 @@ msgstr "Sett nedtellingen på pause"
 
 msgid "Save the remaining time for later."
 msgstr "Spar den gjenværende tiden til senere."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Klikk på den store grønne knappen for å sette tidtakeren på pause. Du kan bruke resten av tiden din senere!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1864,6 +1870,12 @@ msgstr "Tidskontrollene er opptatt. Prøv igjen."
 
 msgid "Updating approved time…"
 msgstr "Oppdaterer godkjent tid…"
+
+msgid "Pausing timer"
+msgstr "Setter tidtakeren på pause"
+
+msgid "Starting timer"
+msgstr "Starter tidtakeren"
 
 msgid "The time status changed. Try again."
 msgstr "Tidsstatusen har endret seg. Prøv igjen."

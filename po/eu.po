@@ -1793,6 +1793,9 @@ msgstr "Ezin da «Egunaren gainerakoa» aukera gorde."
 msgid "Saved for later"
 msgstr "Gerorako gordeta"
 
+msgid "Timer paused"
+msgstr "Tenporizadorea pausatuta"
+
 msgid "The child can start this time later."
 msgstr "Haurrak geroago has dezake denbora hau erabiltzen."
 
@@ -1802,8 +1805,8 @@ msgstr "Ekintza honek gordetako denbora ere ezabatzen du."
 msgid "Use saved time"
 msgstr "Erabili gordetako denbora"
 
-msgid "Start the timer and return to sign-in."
-msgstr "Abiarazi tenporizadorea eta itzuli saioa hasteko pantailara."
+msgid "Click the big green button to start your timer. Then you can sign in again!"
+msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko. Gero berriro saioa hasi ahal izango duzu!"
 
 msgid "Add it to your time now."
 msgstr "Gehitu orain gordetako denbora zure denborari."
@@ -1816,6 +1819,9 @@ msgstr "Pausatu tenporizadorea"
 
 msgid "Save the remaining time for later."
 msgstr "Gorde geratzen den denbora gerorako."
+
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
+msgstr "Egin klik botoi berde handian tenporizadorea pausatzeko. Geratzen zaizun denbora geroago erabil dezakezu!"
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -1861,6 +1867,12 @@ msgstr "Denbora-kontrolak lanpetuta daude. Saiatu berriro."
 
 msgid "Updating approved time…"
 msgstr "Onartutako denbora eguneratzen…"
+
+msgid "Pausing timer"
+msgstr "Tenporizadorea pausatzen"
+
+msgid "Starting timer"
+msgstr "Tenporizadorea abiarazten"
 
 msgid "The time status changed. Try again."
 msgstr "Denboraren egoera aldatu da. Saiatu berriro."

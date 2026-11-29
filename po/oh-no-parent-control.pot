@@ -46,6 +46,10 @@ msgstr ""
 msgid "Saved for later"
 msgstr ""
 
+#. Shared message: TIMER_PAUSED
+msgid "Timer paused"
+msgstr ""
+
 msgid "The child can start this time later."
 msgstr ""
 
@@ -56,8 +60,8 @@ msgstr ""
 msgid "Use saved time"
 msgstr ""
 
-#. Shared message: START_TIMER_AND_RETURN_TO_SIGN_IN
-msgid "Start the timer and return to sign-in."
+#. Shared message: KIOSK_START_TIMER_HINT
+msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr ""
 
 #. Shared message: ADD_IT_TO_YOUR_TIME_NOW
@@ -74,6 +78,10 @@ msgstr ""
 
 #. Shared message: SAVE_REMAINING_TIME_FOR_LATER
 msgid "Save the remaining time for later."
+msgstr ""
+
+#. Shared message: KIOSK_PAUSE_TIMER_HINT
+msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr ""
 
 #. Shared message: TODAYS_DAILY_TIME
@@ -133,6 +141,14 @@ msgstr ""
 
 #. Shared message: UPDATING_APPROVED_TIME
 msgid "Updating approved time…"
+msgstr ""
+
+#. Shared message: PAUSING_TIMER
+msgid "Pausing timer"
+msgstr ""
+
+#. Shared message: STARTING_TIMER
+msgid "Starting timer"
 msgstr ""
 
 msgid "The time status changed. Try again."

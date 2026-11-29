@@ -370,7 +370,8 @@ credit. If a new native timer appears while a settled grant is paused, the
 broker rechecks the tuple and verifies its removal before restoring settled
 paused status or allowing a grant action. Native admission reads the live OS
 timer independently of the broker lock. Installed qualification of the native
-conflict, including **Ignore**, belongs to [task 002](../Single-Grant-Tasks/002.md).
+conflict, including **Ignore**, belongs to the
+[saved-time engineering checks](../../tests/integration/README.md#saved-time-engineering-checks).
 
 The broker checks the account binding before using a saved-time record. It
 clears records for confirmed missing, ineligible or renamed accounts under the

@@ -126,8 +126,9 @@ the separate technical checks described in the system design.
 - [ONPC-CORE-SAVED-006] Saved time stays available through kiosk exit, sign-out, service restart and reboot without counting down. With daily time exhausted, a child with saved time cannot sign in or unlock until the grant starts. An interrupted transfer or lost reply calls for a refreshed status before another grant action. Recovery makes the grant available once and keeps the original deadline for a start that already took effect.
 
 The [single-grant design](Save-For-Later-Design.md) gives the full action table.
-Installed engineering checks and customer journeys are owned by
-[task 002](Single-Grant-Tasks/002.md) and [task 003](Single-Grant-Tasks/003.md).
+Installed engineering checks and customer journeys are owned by the
+[saved-time engineering checks](../tests/integration/README.md#saved-time-engineering-checks)
+and the [E2E scenario recipes](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk).
 
 ### Kiosk request lifetime
 

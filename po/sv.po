@@ -1817,6 +1817,9 @@ msgstr "Spara den återstående tiden till senare."
 msgid "Today's daily time: %(duration)s"
 msgstr "Dagens tidskvot: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Kolla, pausa eller fortsätt din tid."
+
 msgid "Pause and lock the screen?"
 msgstr "Pausa timern och låsa skärmen?"
 

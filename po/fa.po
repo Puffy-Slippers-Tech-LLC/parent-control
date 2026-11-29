@@ -1817,6 +1817,9 @@ msgstr "زمان باقی‌مانده را برای بعد ذخیره کنید.
 msgid "Today's daily time: %(duration)s"
 msgstr "زمان روزانهٔ امروز: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "زمانتان را ببینید، متوقف کنید یا ادامه دهید."
+
 msgid "Pause and lock the screen?"
 msgstr "زمان‌سنج موقتاً متوقف و صفحه قفل شود؟"
 

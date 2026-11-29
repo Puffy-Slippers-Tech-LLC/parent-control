@@ -1811,6 +1811,9 @@ msgstr "남은 시간을 나중에 쓰도록 저장합니다."
 msgid "Today's daily time: %(duration)s"
 msgstr "오늘의 일일 허용 시간: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "시간을 확인하고 멈추거나 이어서 쓸 수 있어요."
+
 msgid "Pause and lock the screen?"
 msgstr "타이머를 일시 정지하고 화면을 잠글까요?"
 

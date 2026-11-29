@@ -1817,6 +1817,9 @@ msgstr "Gardatz lo temps restant per mai tard."
 msgid "Today's daily time: %(duration)s"
 msgstr "Temps jornalièr d’uèi: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Veire, metre en pausa o reprendre vòstre temps."
+
 msgid "Pause and lock the screen?"
 msgstr "Metre en pausa e verrolhar l’ecran?"
 

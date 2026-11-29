@@ -1829,6 +1829,9 @@ msgstr "Shrani preostali čas za pozneje."
 msgid "Today's daily time: %(duration)s"
 msgstr "Čas za danes: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Preveri, začasno ustavi ali nadaljuj svoj čas."
+
 msgid "Pause and lock the screen?"
 msgstr "Začasno ustavim časovnik in zaklenem zaslon?"
 

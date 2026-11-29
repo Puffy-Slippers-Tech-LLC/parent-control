@@ -1823,6 +1823,9 @@ msgstr "Захавайце астатні час на потым."
 msgid "Today's daily time: %(duration)s"
 msgstr "Штодзённы час на сёння: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Праверыць, прыпыніць або аднавіць свой час."
+
 msgid "Pause and lock the screen?"
 msgstr "Прыпыніць таймер і заблакіраваць экран?"
 

@@ -1821,6 +1821,9 @@ msgstr "Сохраните оставшееся время на потом."
 msgid "Today's daily time: %(duration)s"
 msgstr "Лимит времени на сегодня: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Проверить, приостановить или возобновить время."
+
 msgid "Pause and lock the screen?"
 msgstr "Приостановить таймер и заблокировать экран?"
 

@@ -1815,6 +1815,9 @@ msgstr "Salva il tempo rimanente per dopo."
 msgid "Today's daily time: %(duration)s"
 msgstr "Tempo giornaliero di oggi: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Controlla, metti in pausa o riprendi il tuo tempo."
+
 msgid "Pause and lock the screen?"
 msgstr "Mettere in pausa il timer e bloccare lo schermo?"
 

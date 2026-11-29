@@ -1817,6 +1817,9 @@ msgstr "Mentsd el a hátralévő időt későbbre."
 msgid "Today's daily time: %(duration)s"
 msgstr "Mai napi időkeret: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Nézd meg, szüneteltesd vagy folytasd az idődet."
+
 msgid "Pause and lock the screen?"
 msgstr "Szünetelteted az időzítőt és zárolod a képernyőt?"
 

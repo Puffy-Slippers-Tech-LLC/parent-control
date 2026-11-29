@@ -81,6 +81,10 @@ msgstr ""
 msgid "Today's daily time: %(duration)s"
 msgstr ""
 
+#. Translators: Static hint in the Approved time footer, read by children. Keep it short and friendly.
+msgid "Check, pause or resume your time."
+msgstr ""
+
 #. Shared message: PAUSE_AND_LOCK_QUESTION
 msgid "Pause and lock the screen?"
 msgstr ""

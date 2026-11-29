@@ -1811,6 +1811,9 @@ msgstr "เก็บเวลาที่เหลือไว้ใช้ภา
 msgid "Today's daily time: %(duration)s"
 msgstr "โควตาเวลาของวันนี้: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "ดู พัก หรือใช้เวลาของคุณต่อ"
+
 msgid "Pause and lock the screen?"
 msgstr "พักตัวจับเวลาและล็อกหน้าจอหรือไม่"
 

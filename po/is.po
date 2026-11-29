@@ -1817,6 +1817,9 @@ msgstr "Vistaðu tímann sem eftir er til seinna."
 msgid "Today's daily time: %(duration)s"
 msgstr "Daglegur tími í dag: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Skoðaðu tímann þinn, gerðu hlé eða haltu áfram."
+
 msgid "Pause and lock the screen?"
 msgstr "Gera hlé á tímamælinum og læsa skjánum?"
 

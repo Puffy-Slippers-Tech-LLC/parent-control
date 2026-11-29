@@ -1811,6 +1811,9 @@ msgstr "Kalan süreyi sonraya saklayın."
 msgid "Today's daily time: %(duration)s"
 msgstr "Bugünkü süre hakkı: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Sürenizi görün, duraklatın veya devam ettirin."
+
 msgid "Pause and lock the screen?"
 msgstr "Zamanlayıcı duraklatılsın ve ekran kilitlensin mi?"
 

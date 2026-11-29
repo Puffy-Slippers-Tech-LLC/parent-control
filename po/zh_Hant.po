@@ -1812,6 +1812,9 @@ msgstr "將剩餘時間保留供日後使用。"
 msgid "Today's daily time: %(duration)s"
 msgstr "今天的每日可用時間：%(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "查看、暫停或繼續你的時間。"
+
 msgid "Pause and lock the screen?"
 msgstr "暫停計時器並鎖定畫面？"
 

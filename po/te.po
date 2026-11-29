@@ -1817,6 +1817,9 @@ msgstr "మిగిలిన సమయాన్ని తర్వాత కో
 msgid "Today's daily time: %(duration)s"
 msgstr "ఈ రోజు కేటాయించిన సమయం: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "సమయాన్ని చూడండి, ఆపండి లేదా కొనసాగించండి."
+
 msgid "Pause and lock the screen?"
 msgstr "టైమర్‌ను ఆపి తెరకు తాళం వేయాలా?"
 

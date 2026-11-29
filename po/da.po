@@ -1817,6 +1817,9 @@ msgstr "Gem den resterende tid til senere."
 msgid "Today's daily time: %(duration)s"
 msgstr "Tilladt tid i dag: %(duration)s"
 
+msgid "Check, pause or resume your time."
+msgstr "Tjek, sæt på pause eller genoptag din tid."
+
 msgid "Pause and lock the screen?"
 msgstr "Sæt timeren på pause, og lås skærmen?"
 

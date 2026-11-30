@@ -27,7 +27,7 @@ from common.oh_no_parent_control_ui.grant_client import (
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
-    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout,
+    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, apply_request_font,
 )
 from broker.oh_no_parent_control.preferences import (
     DEFAULT_TIME_GRANT_PRESETS, MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES,
@@ -481,6 +481,8 @@ class RequestContent(MetalBoard):
         self._grant_pending_message = m.UPDATING_APPROVED_TIME
         self._approved_state = "loading"
         self._approved_remaining_seconds = None
+        self._approved_daily_seconds = None
+        self._approved_grant_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
         self._opening_tab_pending = False
@@ -919,7 +921,7 @@ class RequestContent(MetalBoard):
         self._approved_feedback.add_css_class("oh-no-parent-control-error")
         body.append(self._approved_feedback)
 
-        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         heading = Gtk.Box(spacing=12)
         heading.append(self._approved_heading_rule())
         title = self._approved_label("kiosk-approved-remaining-title", m.TODAY_S_REMAINING_TIME)
@@ -931,6 +933,7 @@ class RequestContent(MetalBoard):
         self._remaining_balance.add_css_class("oh-no-parent-control-approved-balance")
         bind_ui(self._remaining_balance, get_value=lambda: self._approved_remaining_seconds)
         self._remaining_row.append(self._remaining_balance)
+        self._remaining_row.append(self._build_approved_breakdown())
         body.append(self._remaining_row)
 
         self._running_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
@@ -952,6 +955,29 @@ class RequestContent(MetalBoard):
         self._saved_row.append(saved_hint)
         body.append(self._saved_row)
         return page
+
+    def _build_approved_breakdown(self):
+        row = Gtk.CenterBox()
+        daily, self._daily_balance = self._approved_balance_term("daily", m.DAILY_ALLOWANCE_LEFT)
+        grant, self._grant_balance = self._approved_balance_term("grant", m.ONE_TIME_GRANT_LEFT)
+        bind_ui(self._daily_balance, get_value=lambda: self._approved_daily_seconds)
+        bind_ui(self._grant_balance, get_value=lambda: self._approved_grant_seconds)
+        plus = self._approved_label("kiosk-approved-plus", "+")
+        plus.add_css_class("oh-no-parent-control-approved-plus")
+        row.set_start_widget(daily)
+        row.set_center_widget(plus)
+        row.set_end_widget(grant)
+        return row
+
+    def _approved_balance_term(self, name, message):
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.START)
+        amount = self._approved_label(f"kiosk-approved-{name}")
+        amount.add_css_class("oh-no-parent-control-approved-amount")
+        caption = self._approved_label(f"kiosk-approved-{name}-label", message)
+        caption.add_css_class("oh-no-parent-control-approved-caption")
+        column.append(amount)
+        column.append(caption)
+        return column, amount
 
     @staticmethod
     def _approved_heading_rule():
@@ -1070,7 +1096,13 @@ class RequestContent(MetalBoard):
         if allowance:
             total = None if state == "loading" else self._allowance_remaining(view)
         has_allowance = allowance and total is not None and total > 0
+        daily = grant = None
+        if total is not None:
+            daily = total if allowance else view.daily_seconds
+            grant = total - daily
         self._approved_remaining_seconds = total
+        self._approved_daily_seconds = daily
+        self._approved_grant_seconds = grant
         if state == "pending":
             message = (self._grant_pending_message if self._grant_state == "pending"
                        else m.UPDATING_APPROVED_TIME)
@@ -1081,7 +1113,9 @@ class RequestContent(MetalBoard):
         self._approved_feedback.set_visible(bool(self._grant_feedback)
                                             and state not in {"loading", "recovery"})
         self._remaining_row.set_visible(total is not None)
-        set_text(self._remaining_balance, "label", format_duration(total) if total is not None else "")
+        for label, seconds in ((self._remaining_balance, total), (self._daily_balance, daily),
+                               (self._grant_balance, grant)):
+            set_text(label, "label", format_duration(seconds) if seconds is not None else "")
 
         running = view is not None and view.running_mode != "none"
         fixed = running and view.running_mode == "fixed"
@@ -1226,6 +1260,7 @@ class RequestContent(MetalBoard):
         set_automation_id(dialog, identity)
         set_text(dialog, "title", title)
         dialog.add_css_class("oh-no-parent-control-language-dialog")
+        apply_request_font(dialog, context_for(dialog).language)
         dialog.set_default_size(400, -1)
         board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,

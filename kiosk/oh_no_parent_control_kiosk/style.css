@@ -195,6 +195,21 @@ button.about-link > label {
   font-weight: bold;
 }
 
+.oh-no-parent-control-approved-amount {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.oh-no-parent-control-approved-caption {
+  font-size: 13px;
+}
+
+.oh-no-parent-control-approved-plus {
+  margin: 0 8px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
 .oh-no-parent-control-approved-state {
   padding: 2px 14px;
   border: 1px solid #aacba3;
@@ -992,6 +1007,28 @@ button.reminder-delete { color: #ff3535; }
 .onpc-readable-script text {
   font-family: sans-serif;
   letter-spacing: 0;
+}
+
+/* A locale's loaded face goes first. Pango can still use the desktop fallback
+ * for account names and other text outside that face's repertoire. */
+window.onpc-pixel-zh-hans label,
+window.onpc-pixel-zh-hans text {
+  font-family: "Fusion Pixel 10px Prop zh-Hans", sans-serif;
+}
+
+window.onpc-pixel-zh-hant label,
+window.onpc-pixel-zh-hant text {
+  font-family: "Fusion Pixel 10px Prop zh-Hant", sans-serif;
+}
+
+window.onpc-pixel-ja label,
+window.onpc-pixel-ja text {
+  font-family: "Fusion Pixel 10px Prop ja", sans-serif;
+}
+
+window.onpc-pixel-ko label,
+window.onpc-pixel-ko text {
+  font-family: "Fusion Pixel 10px Prop ko", sans-serif;
 }
 
 /* Native names mix scripts even while the chooser previews a Latin language. */

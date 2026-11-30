@@ -226,9 +226,14 @@ when seeding the editable draft; later relabeling preserves it.
 
 Wrap labels and scroll at supported scales. Use logical alignment/direction,
 script-capable fallback fonts and complete combining clusters. Complex-script
-GTK contexts select sans-serif/zero letter spacing privately; chooser native
-names always support mixed scripts. Shell owned labels apply private Pango
-language/direction and reapply after restyling without changing shared contexts.
+GTK contexts select sans-serif and zero letter spacing privately. The shared
+kiosk and overlay request window and its grant dialogs prefer the bundled
+Fusion Pixel OpenType face for Simplified Chinese, Traditional Chinese,
+Japanese or Korean when available. Pango uses the desktop sans-serif fallback
+for missing glyphs, and the request screen uses sans-serif if registration
+fails. Chooser native names always support mixed scripts. Shell owned labels
+apply private Pango language/direction and reapply after restyling without
+changing shared contexts.
 Keep IDs/actions stable and translate accessible text with visible text.
 Images/branding remain language-neutral. RTL additions require layout review.
 

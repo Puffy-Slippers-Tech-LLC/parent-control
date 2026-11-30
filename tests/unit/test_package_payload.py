@@ -57,6 +57,11 @@ def test_payload_excludes_development_files_and_keeps_runtime_assets(production_
         "usr/lib/oh-no-parent-control/kiosk/oh_no_parent_control_kiosk/fonts/OFL.txt",
     ):
         assert path in paths
+    font_dir = "usr/lib/oh-no-parent-control/kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel"
+    for variant in ("zh_hans", "zh_hant", "ja", "ko"):
+        assert f"{font_dir}/fusion-pixel-10px-proportional-{variant}.otf" in paths
+    for license_name in ("OFL.txt", "OFL-Ark-Pixel.txt", "OFL-Boutique-Bitmap.txt", "OFL-Galmuri.txt"):
+        assert f"{font_dir}/{license_name}" in paths
 
 
 def test_selected_kiosk_runtime_replaces_private_framework_payload(production_payload):

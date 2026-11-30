@@ -8,6 +8,7 @@ in ``request_content``.
 from __future__ import annotations
 
 import math
+from functools import cache
 from pathlib import Path
 
 import cairo
@@ -22,6 +23,7 @@ from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, PangoCairo
 
 FORM_FONT_FAMILY = "Monocraft"
 FORM_FONT_FILE = Path(__file__).resolve().parent / "fonts" / "Monocraft.ttf"
+_CJK_FONT_LANGUAGES = ("zh-Hans", "zh-Hant", "ja", "ko")
 BOARD_RIVET_INSET = 12.0
 # Chains terminate on dedicated lugs in the vertical rails, away from the
 # fragile-looking outer vertices. Export both coordinates so the projected
@@ -30,11 +32,31 @@ BOARD_CHAIN_ANCHOR_SIDE_INSET = 12.0
 BOARD_CHAIN_ANCHOR_END_INSET = 34.0
 
 
+@cache
+def _register_font(path: Path) -> bool:
+    try:
+        add_font_file = getattr(PangoCairo.FontMap.get_default(), "add_font_file", None)
+        return add_font_file is not None and path.is_file() and bool(add_font_file(str(path)))
+    except (OSError, GLib.Error):
+        return False
+
+
 def register_form_font() -> bool:
     """Load the bundled form font into the process-wide Pango map."""
-    if not FORM_FONT_FILE.is_file():
-        return False
-    return bool(PangoCairo.FontMap.get_default().add_font_file(str(FORM_FONT_FILE)))
+    return _register_font(FORM_FONT_FILE)
+
+
+def apply_request_font(window: Gtk.Window, language: str) -> None:
+    """Select the bundled CJK face for this window when it can be loaded."""
+    for locale in _CJK_FONT_LANGUAGES:
+        css_class = f"onpc-pixel-{locale.lower()}"
+        if language == locale:
+            variant = locale.lower().replace("-", "_")
+            path = FORM_FONT_FILE.parent / "fusion-pixel" / f"fusion-pixel-10px-proportional-{variant}.otf"
+            if _register_font(path):
+                window.add_css_class(css_class)
+                continue
+        window.remove_css_class(css_class)
 
 
 register_form_font()

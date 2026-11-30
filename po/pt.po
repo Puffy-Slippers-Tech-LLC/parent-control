@@ -1806,6 +1806,9 @@ msgstr "Esta ação também elimina o tempo guardado."
 msgid "Use saved time"
 msgstr "Usar o tempo guardado"
 
+msgid "USE ALLOWANCE"
+msgstr "USAR O TEMPO DIÁRIO"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clica no botão verde grande para iniciares o temporizador. Depois podes voltar a iniciar sessão!"
 

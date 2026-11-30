@@ -293,6 +293,11 @@ INTROSPECTION_XML = f"""
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
       <arg name="estimate_seconds" type="u" direction="out"/>
     </method>
+    <method name="GetAllowanceStatus">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="state" type="s" direction="out"/>
+      <arg name="monotonic_deadline_usec" type="t" direction="out"/>
+    </method>
   </interface>
 </node>
 """
@@ -843,7 +848,8 @@ class Service:
                 target_uid, = parameters.unpack()
                 self.broker.revoke_one_time_grant(caller_uid, target_uid)
                 invocation.return_value(None)
-            elif method in ("RequestDeferredAccess", "PauseGrant", "UseSavedTime", "GetGrantStatus"):
+            elif method in ("RequestDeferredAccess", "PauseGrant", "UseSavedTime", "GetGrantStatus",
+                            "GetAllowanceStatus"):
                 if not self._saved_time_slots.acquire(blocking=False):
                     raise Busy("saved-time service is busy")
                 try:
@@ -1043,6 +1049,8 @@ class Service:
                     status.running_end_epoch_seconds,
                     status.estimate_seconds,
                 ))
+            elif method == "GetAllowanceStatus":
+                value = GLib.Variant("(st)", self.broker.get_allowance_status(caller_uid, *args))
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)
                 value = GLib.Variant("(sss)", (

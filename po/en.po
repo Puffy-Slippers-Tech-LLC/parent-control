@@ -274,6 +274,9 @@ msgstr "This also clears saved time."
 msgid "Use saved time"
 msgstr "Use saved time"
 
+msgid "USE ALLOWANCE"
+msgstr "USE ALLOWANCE"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Click the big green button to start your timer. Then you can sign in again!"
 

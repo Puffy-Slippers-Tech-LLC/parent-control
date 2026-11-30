@@ -1811,6 +1811,9 @@ msgstr "Această acțiune șterge și timpul păstrat."
 msgid "Use saved time"
 msgstr "Folosește timpul păstrat"
 
+msgid "USE ALLOWANCE"
+msgstr "FOLOSEȘTE TIMPUL ZILNIC"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Apasă pe butonul verde mare ca să pornești cronometrul. Apoi te poți conecta din nou!"
 

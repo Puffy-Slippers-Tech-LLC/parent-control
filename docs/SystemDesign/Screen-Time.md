@@ -360,6 +360,11 @@ The extension exports the read-only product interface
 credential/lifecycle guards. This reads the supported native `dailyLimitTime`
 directly, independently of UI controls and retained panel estimates, and returns
 a monotonic-microsecond deadline so helper latency consumes time normally.
+It requires GNOME's parental-controls limit to be enabled and the native
+manager to be running. A zero deadline from that manager reports inactivity,
+including when the desktop is unlocked and idle. Both Approved time forms use
+the broker's [allowance status](Broker.md#broker-interface-and-roles) to show
+this native state during allowance-only use.
 The fixed usage helper's `--native-deadline` mode opens a fresh session-bus
 connection as the exact child, with no service activation. Missing or nonfinite
 native state fails the estimate/approval without account writes. It never

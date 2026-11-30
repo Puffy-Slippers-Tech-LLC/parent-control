@@ -1809,6 +1809,9 @@ msgstr "Сохранённое время также будет удалено."
 msgid "Use saved time"
 msgstr "Использовать сохранённое время"
 
+msgid "USE ALLOWANCE"
+msgstr "ИСПОЛЬЗОВАТЬ ДНЕВНОЕ ВРЕМЯ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Нажми большую зелёную кнопку, чтобы запустить таймер. Потом можно снова войти в систему!"
 

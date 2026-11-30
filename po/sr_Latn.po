@@ -1817,6 +1817,9 @@ msgstr "Ovim se briše i sačuvano vreme."
 msgid "Use saved time"
 msgstr "Iskoristi sačuvano vreme"
 
+msgid "USE ALLOWANCE"
+msgstr "ISKORISTI DNEVNO VREME"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni na veliko zeleno dugme da pokreneš tajmer. Onda možeš ponovo da se prijaviš!"
 

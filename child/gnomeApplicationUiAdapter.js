@@ -1,4 +1,5 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {TimeLimitsState} from 'resource:///org/gnome/shell/misc/timeLimitsManager.js';
 import GLib from 'gi://GLib';
 import {UiError} from './applicationUi.js';
 
@@ -176,11 +177,13 @@ export class GnomeApplicationUiAdapter {
 
     nativeAllowanceDeadline() {
         const manager = Main.timeLimitsManager;
+        if (!this._state().available || !manager.parentalControlsSessionLimitsEnabled ||
+            manager.state === TimeLimitsState.DISABLED)
+            throw new Error('Native remaining time is unavailable');
         const end = manager.dailyLimitTime;
-        const available = this._state().available && manager.dailyLimitEnabled;
-        if (available && end === 0 && (Main.sessionMode.isLocked || Main.sessionMode.isGreeter))
+        if (end === 0)
             throw new UiError('SessionInactive');
-        if (!available || !Number.isFinite(end) || end <= 0)
+        if (!Number.isFinite(end) || end < 0)
             throw new Error('Native remaining time is unavailable');
         // Read the supported native deadline directly, including ongoing use.
         // Never substitute a retained panel estimate or completed usage here.

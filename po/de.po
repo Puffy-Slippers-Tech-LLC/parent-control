@@ -1803,6 +1803,9 @@ msgstr "Dadurch wird auch die gespeicherte Zeit gelöscht."
 msgid "Use saved time"
 msgstr "Gespeicherte Zeit nutzen"
 
+msgid "USE ALLOWANCE"
+msgstr "TAGESKONTINGENT NUTZEN"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. Dann kannst du dich wieder anmelden!"
 

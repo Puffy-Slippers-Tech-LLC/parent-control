@@ -1811,6 +1811,9 @@ msgstr "Taip pat bus ištrintas išsaugotas laikas."
 msgid "Use saved time"
 msgstr "Naudoti išsaugotą laiką"
 
+msgid "USE ALLOWANCE"
+msgstr "NAUDOTI DIENOS LAIKĄ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Spustelėk didelį žalią mygtuką ir paleisk laikmatį. Tada galėsi vėl prisijungti!"
 

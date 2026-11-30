@@ -63,7 +63,12 @@ SETUP = {
 }
 SAVE = {
     **approved_time('initial'),
-    'initial-request-tab': 'ui:overlay-saved-tab-request',
+    'initial-pause': 'ui:overlay-allowance-pause',
+    'initial-confirm': 'ui:overlay-allowance-lock-confirm',
+    'initial-locked': 'ui:child-lock-curtain',
+    'initial-return-greeter': 'system:child-return-greeter',
+    **prefixed_stages('allowance-return', desktop_entry('child', source='gdm', entry='retained')),
+    **overlay_entry('save-reopen', 'command', form_operation='request-overlay-riley-ready'),
     **overlay_request('save', open_operation='ui:overlay-saved-shell-open',
                       result='ui:overlay-saved-approval-success'),
     'saved-read': 'ui:overlay-saved-read',
@@ -114,9 +119,10 @@ IMMEDIATE = {
 }
 GROUPS = ({**SETUP, **SAVE}, REDEEM, DEFER, IMMEDIATE)
 SCREENS = {stage: tag for screens in GROUPS for stage, tag in screens.items()}
-LOGINS = {'': 'parent', 'fresh-': 'child', 'edit-': 'parent', 'child-return-': 'child'}
+LOGINS = {'': 'parent', 'fresh-': 'child', 'allowance-return-': 'child',
+          'edit-': 'parent', 'child-return-': 'child'}
 LOGIN_STAGES = {prefix + stage for prefix, account in LOGINS.items() for stage in fresh_desktop(account)}
-OVERLAY_ENTRIES = {stage for prefix in ('initial', 'use', 'defer', 'after', 'combined', 'deadline')
+OVERLAY_ENTRIES = {stage for prefix in ('initial', 'save-reopen', 'use', 'defer', 'after', 'combined', 'deadline')
                    for stage in overlay_entry(prefix, 'command')}
 RECIPIENTS = {'parent': ('recipient-qualified', 'recipient-rechecked'),
               'child': ('child-recipient-qualified', 'child-recipient-rechecked')}
@@ -195,7 +201,7 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
         if stage == 'fresh-session':
             self.session = system['session_sha256']
             self.usage_started_ns = self.ui.read_bounds[0]
-        elif stage in ('saved-unlocked', 'child-return-entry-guard', 'relock-entry-guard',
+        elif stage in ('allowance-return-entry-guard', 'saved-unlocked', 'child-return-entry-guard', 'relock-entry-guard',
                        'deadline-unlocked'):
             require(self.session is not None and system['session_sha256'] == self.session,
                     'saved-time:overlay-session-replaced')
@@ -206,9 +212,9 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
             require(value['child'] == 'fixture-child' and value['remaining_seconds'] > 0,
                     'saved-time:approved-time-unusable')
         if stage == 'initial-read':
-            require(value['state'] == 'empty' and value['timer_state'] == 'none'
+            require(value['state'] == 'empty' and value['timer_state'] == 'allowance-running'
                     and value['remaining_seconds'] <= DAILY_SECONDS
-                    and not value['actions']['pause'] and not value['actions']['use_saved'],
+                    and value['actions']['pause'] and not value['actions']['use_saved'],
                     'saved-time:initial-balances')
             self.approved = value['remaining_seconds'], self.ui.read_bounds
         elif stage in ('saved-read', 'use-read'):

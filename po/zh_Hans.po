@@ -1797,6 +1797,9 @@ msgstr "这也会清除已保留的时间。"
 msgid "Use saved time"
 msgstr "使用留存的时间"
 
+msgid "USE ALLOWANCE"
+msgstr "使用每日限额"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "点击绿色大按钮开始计时。然后就可以重新登录啦！"
 

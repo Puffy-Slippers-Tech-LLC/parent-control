@@ -1805,6 +1805,9 @@ msgstr "इससे सहेजा गया समय भी मिट जा
 msgid "Use saved time"
 msgstr "सहेजा गया समय इस्तेमाल करें"
 
+msgid "USE ALLOWANCE"
+msgstr "दैनिक समय का उपयोग करें"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "अपना टाइमर शुरू करने के लिए बड़े हरे बटन पर क्लिक करो। फिर तुम दोबारा साइन इन कर सकते हो!"
 

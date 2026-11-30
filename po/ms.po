@@ -1799,6 +1799,9 @@ msgstr "Tindakan ini juga memadamkan masa yang disimpan."
 msgid "Use saved time"
 msgstr "Guna masa yang disimpan"
 
+msgid "USE ALLOWANCE"
+msgstr "GUNAKAN PERUNTUKAN HARIAN"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik butang hijau yang besar untuk memulakan pemasa. Kemudian kamu boleh log masuk semula!"
 

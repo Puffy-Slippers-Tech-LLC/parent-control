@@ -73,15 +73,25 @@ While the balance is being checked, Approved time shows **Loading time status…
 and a disabled **Loading…** button. Busy and unavailable results offer
 **Try again**.
 
-Approved time uses the same view, messages and timer-state projection in both
-forms. It shows the broker's remaining-time total as one amount with the
-grant's state and action. The client advances a running contribution between
+Approved time uses the same view and timer-state projection in both forms.
+It shows the remaining time as one amount with the timer's state and action.
+The client advances a running contribution between
 reads for display. The broker calculates balances and
 confirms pausable credit at cutover. An available fixed timer offers **Pause
-timer**, a saved grant offers **Use saved time**, and an empty or daily-covered
+timer**, a saved grant offers **Use saved time**, and zero time or a daily-covered
 grant offers **Request more time**. A deadline shows its end time and **Pause
 timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
+
+When only daily allowance remains, the visible tab samples the selected child's
+native status every five seconds and counts down locally from a live deadline.
+The form reloads the native status when the child returns to the tab. When
+GNOME first reports idle, the form waits for a fresh recorded balance before
+showing the paused amount. The recorded balance also supplies the amount when
+native status is unavailable. In the overlay, **Pause timer** uses the lock
+confirmation and rechecks that only daily allowance remains before
+calling GNOME's ScreenSaver lock on the overlay's session bus. At the station,
+**USE ALLOWANCE** returns to sign-in with the usual three-second countdown.
 
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer** and **Starting timer** while

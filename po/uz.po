@@ -1800,6 +1800,9 @@ msgstr "Bu amal saqlangan vaqtni ham o‘chiradi."
 msgid "Use saved time"
 msgstr "Saqlangan vaqtni ishlatish"
 
+msgid "USE ALLOWANCE"
+msgstr "KUNLIK VAQTDAN FOYDALANISH"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Taymerni boshlash uchun katta yashil tugmani bos. Keyin yana tizimga kirishing mumkin!"
 

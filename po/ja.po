@@ -1797,6 +1797,9 @@ msgstr "保存済みの時間も消去されます。"
 msgid "Use saved time"
 msgstr "保存した時間を使う"
 
+msgid "USE ALLOWANCE"
+msgstr "毎日の利用時間を使う"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "大きな緑のボタンをクリックしてタイマーをスタートしよう。そのあと、またサインインできるよ！"
 

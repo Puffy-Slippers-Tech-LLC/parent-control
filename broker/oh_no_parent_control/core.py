@@ -929,6 +929,37 @@ class Broker:
         )
         return status
 
+    def get_allowance_status(self, caller_uid: int, target_uid: int) -> tuple[str, int]:
+        """Read how GNOME is accounting for the selected child's allowance."""
+        config = self._load_config()
+        if caller_uid not in (target_uid, config.kiosk_uid):
+            raise AccessDenied("caller cannot inspect allowance for this account")
+        target = self._target(config, target_uid)
+        if self._preferences is None or self._timer_usage is None or self._sessions is None:
+            raise BackendFailure("allowance timer status is unavailable")
+        state, deadline = "unavailable", 0
+        try:
+            preferences = self._preferences.load(target.uid)
+            if not (preferences["parent_control_enabled"] and preferences["daily_time_limit_minutes"] > 0):
+                return "unavailable", 0
+            sessions = self._sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            if any(session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing"
+                   for session in sessions):
+                deadline = self._native_deadline(target.uid, preferences) or 0
+                if deadline:
+                    state = "running"
+            else:
+                state = "paused"
+        except NativeDeadlineSuspended:
+            state = "paused"
+        except Exception as error:
+            raise BackendFailure("allowance timer status is unavailable", expected=True) from error
+        if state != "unavailable" and caller_uid != target_uid:
+            current = self._target(config, target_uid)
+            if current.username != target.username:
+                raise Busy("selected account changed during the status read")
+        return state, deadline
+
     def _get_grant_status(
             self, caller_uid: int, target_uid: int, requested_seconds: int, *,
             schedule_recovery: Callable[[int], None], require_estimate: bool,

@@ -1805,6 +1805,9 @@ msgstr "Hierdoor wordt ook de bewaarde tijd gewist."
 msgid "Use saved time"
 msgstr "Bewaarde tijd gebruiken"
 
+msgid "USE ALLOWANCE"
+msgstr "DAGELIJKSE TIJD GEBRUIKEN"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
 

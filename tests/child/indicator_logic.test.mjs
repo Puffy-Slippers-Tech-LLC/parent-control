@@ -571,9 +571,11 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     // Isolated implementation check of the production adapter. This does not
     // create or claim a public locked/GDM preview or an installed session.
     const sessionMode = {isLocked: false, isGreeter: false};
-    const manager = {dailyLimitEnabled: true, dailyLimitTime: 140,
+    const TimeLimitsState = {DISABLED: 0, ACTIVE: 1};
+    const manager = {parentalControlsSessionLimitsEnabled: true, dailyLimitEnabled: true,
+        state: TimeLimitsState.ACTIVE, dailyLimitTime: 140,
         getCurrentTime: () => 100};
-    const context = vm.createContext({Main: {sessionMode, timeLimitsManager: manager},
+    const context = vm.createContext({Main: {sessionMode, timeLimitsManager: manager}, TimeLimitsState,
         GLib: {get_monotonic_time: () => 5_000_000}, UiError: Error});
     const source = readFileSync(
         new URL('../../child/gnomeApplicationUiAdapter.js', import.meta.url), 'utf8')
@@ -623,14 +625,19 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
     manager.dailyLimitTime = 90;
     assert.equal(adapter.nativeAllowanceDeadline(), 5_000_000, 'expired native time remains zero');
-    for (const unavailable of [0, Number.NaN, Number.POSITIVE_INFINITY]) {
+    manager.dailyLimitTime = 0;
+    assert.throws(() => adapter.nativeAllowanceDeadline(), {message: 'SessionInactive'});
+    manager.state = TimeLimitsState.DISABLED;
+    assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
+    manager.state = TimeLimitsState.ACTIVE;
+    for (const unavailable of [Number.NaN, Number.POSITIVE_INFINITY]) {
         manager.dailyLimitTime = unavailable;
         assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
     }
     manager.dailyLimitTime = 140;
-    manager.dailyLimitEnabled = false;
+    manager.parentalControlsSessionLimitsEnabled = false;
     assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
-    manager.dailyLimitEnabled = true;
+    manager.parentalControlsSessionLimitsEnabled = true;
     adapter.close();
     assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
 });

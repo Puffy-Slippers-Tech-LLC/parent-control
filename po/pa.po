@@ -1805,6 +1805,9 @@ msgstr "ਇਸ ਨਾਲ ਸੰਭਾਲਿਆ ਹੋਇਆ ਸਮਾਂ ਵੀ 
 msgid "Use saved time"
 msgstr "ਸੰਭਾਲਿਆ ਸਮਾਂ ਵਰਤੋ"
 
+msgid "USE ALLOWANCE"
+msgstr "ਰੋਜ਼ਾਨਾ ਮਿਲਿਆ ਸਮਾਂ ਵਰਤੋ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ਟਾਈਮਰ ਚਾਲੂ ਕਰਨ ਲਈ ਵੱਡੇ ਹਰੇ ਬਟਨ ’ਤੇ ਕਲਿੱਕ ਕਰੋ। ਫਿਰ ਤੁਸੀਂ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰ ਸਕਦੇ ਹੋ!"
 

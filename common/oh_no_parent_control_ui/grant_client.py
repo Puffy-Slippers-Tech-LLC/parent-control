@@ -81,6 +81,10 @@ class RequestGrantClient:
             "(sss)", REQUEST_TIMEOUT_MS, done, DeferredApproval,
         )
 
+    def get_allowance_status(self, target_uid, done):
+        self._call("GetAllowanceStatus", GLib.Variant("(u)", (target_uid,)),
+                   "(st)", STATUS_TIMEOUT_MS, done)
+
     def pause_grant(self, target_uid, revision, done):
         self._transfer("PauseGrant", target_uid, revision, done)
 

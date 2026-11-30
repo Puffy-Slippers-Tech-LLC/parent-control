@@ -1792,9 +1792,6 @@ msgstr "समय माँगें और बाद में इस्ते�
 msgid "Rest of the day can't be saved."
 msgstr "‘दिन का शेष समय’ सहेजा नहीं जा सकता।"
 
-msgid "Saved for later"
-msgstr "बाद के लिए सहेजा गया"
-
 msgid "Timer paused"
 msgstr "टाइमर रुका हुआ है"
 

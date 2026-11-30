@@ -1786,9 +1786,6 @@ msgstr "İste ve sonra kullan"
 msgid "Rest of the day can't be saved."
 msgstr "Günün geri kalanı sonraya saklanamaz."
 
-msgid "Saved for later"
-msgstr "Sonraya saklandı"
-
 msgid "Timer paused"
 msgstr "Zamanlayıcı duraklatıldı"
 

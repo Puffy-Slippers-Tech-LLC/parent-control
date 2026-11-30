@@ -155,7 +155,7 @@ OPERATION_LABELS = {
     'overlay-allowance-pause': 'Opening the logout confirmation from the daily allowance',
     'overlay-allowance-logout-confirm': 'Logging out the child desktop from Approved time',
     'overlay-saved-use': 'Using the saved time from the child form',
-    'overlay-saved-shell-open': 'Opening the Shell approval to save time for later',
+    'overlay-saved-shell-open': 'Opening the Shell approval for Request & Use Later',
     'overlay-saved-lock-shell-open': 'Confirming save and lock, then opening the Shell approval',
     'overlay-saved-approval-success': 'Reading the saved time after approval in the child form',
     'overlay-saved-approval-paused': 'Observing the child form close after approval paused the timer',

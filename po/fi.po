@@ -1792,9 +1792,6 @@ msgstr "Pyydä ja käytä myöhemmin"
 msgid "Rest of the day can't be saved."
 msgstr "”Loppupäivä”-valintaa ei voi tallentaa."
 
-msgid "Saved for later"
-msgstr "Tallennettu myöhemmäksi"
-
 msgid "Timer paused"
 msgstr "Ajastin on tauolla"
 

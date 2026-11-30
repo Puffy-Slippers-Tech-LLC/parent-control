@@ -1786,9 +1786,6 @@ msgstr "Xin và dùng sau"
 msgid "Rest of the day can't be saved."
 msgstr "Không thể để dành phần còn lại của ngày."
 
-msgid "Saved for later"
-msgstr "Đã để dành dùng sau"
-
 msgid "Timer paused"
 msgstr "Bộ đếm giờ đang tạm dừng"
 

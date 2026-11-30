@@ -1792,9 +1792,6 @@ msgstr "Küsi ja kasuta hiljem"
 msgid "Rest of the day can't be saved."
 msgstr "Valikut „Ülejäänud päev“ ei saa salvestada."
 
-msgid "Saved for later"
-msgstr "Hilisemaks salvestatud"
-
 msgid "Timer paused"
 msgstr "Taimer on pausil"
 

@@ -125,7 +125,7 @@ the separate technical checks described in the system design.
 - [ONPC-CORE-SAVED-005] Anyone at the open request station can pause or start already-approved time for the selected eligible child without parent or child authentication. The overlay acts only for its signed-in child. The station refuses a timer action that would lock an active unlocked child desktop. Adding new approved minutes or choosing their app permissions requires the selected parent's approval.
 - [ONPC-CORE-SAVED-006] Saved time stays available through kiosk exit, sign-out, service restart and reboot without counting down. With daily time exhausted, a child with saved time cannot sign in or unlock until the grant starts. An interrupted transfer or lost reply calls for a refreshed status before another grant action. Recovery makes the grant available once and keeps the original deadline for a start that already took effect.
 
-The [single-grant design](Save-For-Later-Design.md) gives the full action table.
+The [Request and Use Later design](Request-and-Use-Later-Design.md) gives the full action table.
 Installed engineering checks and customer journeys are owned by the
 [saved-time engineering checks](../tests/integration/README.md#saved-time-engineering-checks)
 and the [E2E scenario recipes](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk).

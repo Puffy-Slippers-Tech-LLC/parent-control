@@ -1798,9 +1798,6 @@ msgstr "Cere și folosește mai târziu"
 msgid "Rest of the day can't be saved."
 msgstr "Restul zilei nu poate fi păstrat pentru mai târziu."
 
-msgid "Saved for later"
-msgstr "Păstrat pentru mai târziu"
-
 msgid "Timer paused"
 msgstr "Cronometrul este pe pauză"
 

@@ -12985,7 +12985,7 @@ class AccessibleUI:
         return self.wait(settled, 'saved-time-recovered')
 
     def submit_saved_request(self, *, overlay=False, confirm_lock=False):
-        """Open the split menu and activate Save & use later once.
+        """Open the split menu and activate Request & Use Later once.
 
         In the overlay a running fixed grant first asks to save and lock;
         confirm_lock requires that confirmation and continues once.
@@ -12999,10 +12999,10 @@ class AccessibleUI:
         self.input_uncertain = False
 
         def action():
-            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-save-for-later'),
+            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-use-later'),
                                               overlay=overlay)
             require(targets['kiosk-request-menu'].getValue() is True, 'ui:saved-menu-closed')
-            save = targets['kiosk-request-save-for-later']
+            save = targets['kiosk-request-use-later']
             return save if self.available(save) else None
         self._invoke_target(self.wait(action, 'saved-request-action'))
         if confirm_lock:
@@ -13066,14 +13066,14 @@ class AccessibleUI:
         self.input_uncertain = False
 
         def restricted():
-            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-save-for-later',
+            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-use-later',
                                                'kiosk-duration-choices'),
                                               overlay=False)
             if targets['kiosk-request-menu'].getValue() is not True:
                 return None
             require(targets['kiosk-duration-choices'].getValue() == '0'
-                    and self.has_state(targets['kiosk-request-save-for-later'], self.api.StateType.VISIBLE)
-                    and not self.has_state(targets['kiosk-request-save-for-later'], self.api.StateType.SENSITIVE),
+                    and self.has_state(targets['kiosk-request-use-later'], self.api.StateType.VISIBLE)
+                    and not self.has_state(targets['kiosk-request-use-later'], self.api.StateType.SENSITIVE),
                     'ui:saved-rest-of-day')
             return True
         self.wait(restricted, 'saved-rest-of-day')
@@ -13546,7 +13546,7 @@ class AccessibleUI:
         require(labels.count(approver) == 1, 'ui:shell-recipient-context-missing')
         messages = [label for label in labels if self.overlay_message_matches(label, language)]
         require(len(messages) == 1, 'ui:shell-request-context-missing')
-        # A deferred request names its save-for-later mode in the same prompt.
+        # The same prompt explains the deferred approval.
         require(not deferred or language == 'en' and
                 'save the approved time for later' in normalize_shell_request(messages[0]),
                 'ui:shell-request-mode')

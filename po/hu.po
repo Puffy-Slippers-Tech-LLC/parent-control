@@ -1792,9 +1792,6 @@ msgstr "Kérés és későbbi használat"
 msgid "Rest of the day can't be saved."
 msgstr "„A nap hátralévő része” nem menthető."
 
-msgid "Saved for later"
-msgstr "Későbbre mentve"
-
 msgid "Timer paused"
 msgstr "Az időzítő szünetel"
 

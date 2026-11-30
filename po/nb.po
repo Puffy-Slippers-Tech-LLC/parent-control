@@ -1792,9 +1792,6 @@ msgstr "Be om tid og bruk den senere"
 msgid "Rest of the day can't be saved."
 msgstr "Resten av dagen kan ikke spares til senere."
 
-msgid "Saved for later"
-msgstr "Spart til senere"
-
 msgid "Timer paused"
 msgstr "Tidtakeren er på pause"
 

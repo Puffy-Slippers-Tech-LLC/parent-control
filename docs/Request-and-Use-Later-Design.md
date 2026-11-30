@@ -1,4 +1,4 @@
-# One approved-time grant per child
+# Request and Use Later design
 
 This design defines the single-grant flow shared by the kiosk and child overlay.
 The [functional specification](Specification.md#saving-pausing-and-using-approved-time)
@@ -10,14 +10,14 @@ own the installed customer journeys.
 
 ## Customer contract
 
-A child has at most one approved-time grant. It is **running**, **saved for
-later** (paused), or absent. Today's daily allowance is independent and remains
-available when approved time is paused.
+A child has at most one approved-time grant. It is **running**, **paused**, or
+absent. Today's daily allowance is independent and remains available when
+approved time is paused.
 
 On **Request time**, the chosen action determines whether the new grant runs
 or is saved. The table applies to fixed-duration requests.
 
-| Action | No grant | Fixed timer running | Saved for later | Deadline running |
+| Action | No grant | Fixed timer running | Paused grant | Deadline running |
 | --- | --- | --- | --- | --- |
 | **Request & use now** | Start the new minutes | Add the new minutes and keep running | Start the saved plus new minutes | Replace the deadline with the new fixed timer |
 | **Request & Use Later** | Save the new minutes | Pause and save the remainder plus the new minutes | Add the new minutes to the saved grant | Replace the deadline with the new minutes saved |
@@ -55,7 +55,7 @@ for the initially selected child.
 
 ### Request time
 
-![Request time layout reference](images/save-for-later/request-more-time.png)
+![Request time layout reference](images/request-and-use-later/request-more-time.png)
 
 For a fixed-duration request, show one **Estimated remaining time** line in
 the footer. It combines today's remaining daily time, the existing fixed
@@ -99,7 +99,7 @@ the [broker](SystemDesign/Broker.md#allowance-pause). **USE ALLOWANCE**
 returns to the overlay's desktop or returns the station to sign-in after the
 three-second countdown. GNOME controls when daily usage is charged.
 
-![Running layout reference](images/save-for-later/approved-time-running.png)
+![Running layout reference](images/request-and-use-later/approved-time-running.png)
 
 The drafts illustrate layout. The table defines the display and actions. Reuse
 the established accessible [control IDs](TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)

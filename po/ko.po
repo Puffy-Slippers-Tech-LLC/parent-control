@@ -1786,9 +1786,6 @@ msgstr "요청하고 나중에 사용하기"
 msgid "Rest of the day can't be saved."
 msgstr "‘오늘 남은 시간 전체’ 옵션은 저장할 수 없습니다."
 
-msgid "Saved for later"
-msgstr "나중을 위해 저장됨"
-
 msgid "Timer paused"
 msgstr "타이머 일시 정지"
 

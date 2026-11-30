@@ -1792,9 +1792,6 @@ msgstr "Eskatu eta erabili geroago"
 msgid "Rest of the day can't be saved."
 msgstr "Ezin da «Egunaren gainerakoa» aukera gorde."
 
-msgid "Saved for later"
-msgstr "Gerorako gordeta"
-
 msgid "Timer paused"
 msgstr "Tenporizadorea pausatuta"
 

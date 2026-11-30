@@ -1792,9 +1792,6 @@ msgstr "ആവശ്യപ്പെട്ട് പിന്നീട് ഉപ�
 msgid "Rest of the day can't be saved."
 msgstr "ദിവസത്തിന്റെ ബാക്കി സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കാനാവില്ല."
 
-msgid "Saved for later"
-msgstr "പിന്നീടത്തേക്ക് സൂക്ഷിച്ച സമയം"
-
 msgid "Timer paused"
 msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തിയിരിക്കുന്നു"
 

@@ -1792,9 +1792,6 @@ msgstr "Demana i fes-lo servir més tard"
 msgid "Rest of the day can't be saved."
 msgstr "No es pot desar «La resta del dia»."
 
-msgid "Saved for later"
-msgstr "Desat per a més endavant"
-
 msgid "Timer paused"
 msgstr "Temporitzador en pausa"
 

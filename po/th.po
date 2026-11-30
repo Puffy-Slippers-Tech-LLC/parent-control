@@ -1786,9 +1786,6 @@ msgstr "ขอและใช้ภายหลัง"
 msgid "Rest of the day can't be saved."
 msgstr "ไม่สามารถเก็บเวลาที่เหลือของวันไว้ใช้ภายหลังได้"
 
-msgid "Saved for later"
-msgstr "เก็บไว้ใช้ภายหลัง"
-
 msgid "Timer paused"
 msgstr "ตัวจับเวลาหยุดชั่วคราว"
 

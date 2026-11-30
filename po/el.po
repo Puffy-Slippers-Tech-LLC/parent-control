@@ -1792,9 +1792,6 @@ msgstr "Ζητήστε και χρησιμοποιήστε αργότερα"
 msgid "Rest of the day can't be saved."
 msgstr "Η επιλογή «Υπόλοιπο ημέρας» δεν μπορεί να αποθηκευτεί."
 
-msgid "Saved for later"
-msgstr "Αποθηκευμένος για αργότερα"
-
 msgid "Timer paused"
 msgstr "Το χρονόμετρο είναι σε παύση"
 

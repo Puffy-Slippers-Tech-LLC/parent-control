@@ -1592,9 +1592,10 @@ Case 271 first verifies the overlay's running daily allowance, confirms Pause
 timer and observes the native lock and GDM return to the same session. It then
 covers deferred approval and redemption. The
 `overlay-saved-shell-open` and `overlay-saved-lock-shell-open` openings share
-`AccessibleUI.submit_saved_request` with the kiosk, confirm the save-and-lock
-prompt when a fixed grant runs, and require the save-for-later mode in the
-Shell prompt. The rest of the Shell approval order is unchanged.
+`AccessibleUI.submit_saved_request` with the kiosk, confirm the **Request & Use
+Later** lock prompt when a fixed grant runs, and verify the deferred approval
+explanation in the Shell prompt. Continue through the standard Shell approval
+sequence.
 `overlay-saved-approval-success` waits for the saved balance in the open form.
 `overlay-saved-approval-paused` waits for the overlay to close. The worker
 then observes the native lock separately. `AccessibleUI.overlay_saved_use`

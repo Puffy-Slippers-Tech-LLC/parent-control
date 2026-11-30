@@ -65,7 +65,7 @@ from .chrome import (
     ABOUT, BOARD_CHAIN_ANCHOR_END_INSET, BOARD_CHAIN_ANCHOR_SIDE_INSET, HELP,
     MENU, GEAR, SPEAKER, SPEAKER_MUTED, ArmoredButton, ArmoredMenuButton, HudIconFrame,
     HudMenuBoard, HudMenuStem, MetalBoard, PixelIcon,
-    paint_board_frame,
+    apply_request_font, paint_board_frame,
 )
 
 # Keep the confirmation visible briefly before returning to GDM or
@@ -1639,12 +1639,14 @@ class RequestWindow(Adw.ApplicationWindow):
         if language == self._applied_language:
             return True
         try:
-            context_for(self).apply(language)
+            context = context_for(self)
+            context.apply(language)
         except (OSError, ValueError) as error:
             self._startup_language_pending = False
             self._stack.set_visible(True)
             self._show_error(error)
             return False
+        apply_request_font(self, context.language)
         self._applied_language = language
         return True
 

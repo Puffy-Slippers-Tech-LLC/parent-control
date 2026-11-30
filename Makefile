@@ -97,6 +97,10 @@ COMMON_SOURCES += grant_client.py
 KIOSK_SOURCES := __init__.py agent_locale.py chrome.py duration_controls.py floating_islands.py preference_dialog.py preset_dialog.py lava.py lava_artwork.py lightning.py main.py model.py request_content.py selection_store.py session_logout.py snowflakes.py thunder.py
 KIOSK_SOURCES += notifications.py display_config.py
 KIOSK_SOURCES += whats_new.py whats_new_dialog.py
+KIOSK_CJK_FONT_ASSETS := $(addprefix kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel/, \
+	fusion-pixel-10px-proportional-zh_hans.otf fusion-pixel-10px-proportional-zh_hant.otf \
+	fusion-pixel-10px-proportional-ja.otf fusion-pixel-10px-proportional-ko.otf \
+	OFL.txt OFL-Ark-Pixel.txt OFL-Boutique-Bitmap.txt OFL-Galmuri.txt)
 PARENT_SOURCES := __init__.py client.py main.py language_dialog.py whats_new_dialog.py release_markdown.py
 BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py catalog.py config.py core.py data_migration.py diagnostics.py execution_policy.py execution_probe.py extension_manager.py extension_monitor.py grant_diagnostics.py grant_store.py logs.py preferences.py probe_channel.py probe_generation.py service.py uninstall.py
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
@@ -147,6 +151,7 @@ PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	$(addprefix broker/oh_no_parent_control/,$(BROKER_SOURCES)) \
 	common/__init__.py $(addprefix common/oh_no_parent_control_ui/,$(COMMON_SOURCES) feedback.css rich_editor/application_ui.js rich_editor/quill.js rich_editor/quill.snow.css rich_editor/quill.js.LICENSE.txt rich_editor/LICENSE) \
 	kiosk/oh-no-parent-control $(addprefix kiosk/oh_no_parent_control_kiosk/,$(KIOSK_SOURCES) style.css kiosk-background-still.png kiosk-background-scenery-clear.png fonts/Monocraft.ttf fonts/OFL.txt) \
+	$(KIOSK_CJK_FONT_ASSETS) \
 	parent/oh-no-parent-control-parent $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES) style.css) \
 	$(addprefix child/,metadata.json stylesheet.css extension.js request-options.json $(EXTENSION_SOURCES) $(EXTENSION_SCHEMA)) \
 	config/config.example.json $(BRANDING_ASSETS) $(PARENT_TITLEBAR_ASSET) data/app_logo_gnome_launcher.png data/kiosk_account_icon.png \
@@ -602,6 +607,8 @@ endif
 	chmod 0644 "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/lava-heat.bin"
 	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/fonts"
 	install -m 0644 kiosk/oh_no_parent_control_kiosk/fonts/Monocraft.ttf kiosk/oh_no_parent_control_kiosk/fonts/OFL.txt "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/fonts/"
+	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel"
+	install -m 0644 $(KIOSK_CJK_FONT_ASSETS) "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel/"
 	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/parent/oh_no_parent_control_parent" "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)" "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)/schemas"
 	install -m 0644 $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES)) parent/oh_no_parent_control_parent/style.css "$(DESTDIR)$(PRODUCT_LIBDIR)/parent/oh_no_parent_control_parent/"
 	# GNOME Shell discovers extensions only when the Shell process starts. Keep

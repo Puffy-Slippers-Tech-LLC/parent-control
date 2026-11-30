@@ -353,9 +353,11 @@ def test_kiosk_language_save_targets_child_and_ignores_reply_after_switch():
 
 def test_unchanged_language_does_not_relabel_widgets():
     window = SimpleNamespace(_applied_language='de', _show_error=Mock(), _child_overlay=True)
-    with patch('oh_no_parent_control_kiosk.main.context_for') as context:
+    with (patch('oh_no_parent_control_kiosk.main.context_for') as context,
+          patch('oh_no_parent_control_kiosk.main.apply_request_font') as apply_font):
         assert RequestWindow._apply_language(window, 'de')
         context.assert_not_called()
+        apply_font.assert_not_called()
         assert RequestWindow._apply_language(window, 'fr')
         context.return_value.apply.assert_called_once_with('fr')
     assert window._applied_language == 'fr'
@@ -369,9 +371,12 @@ def test_unchanged_language_does_not_relabel_widgets():
 def test_kiosk_language_defaults_to_selected_child_desktop(saved, desktop, expected):
     window = SimpleNamespace(_applied_language=None, _show_error=Mock(),
                              _child_overlay=False, _desktop_language=desktop)
-    with patch('oh_no_parent_control_kiosk.main.context_for') as context:
+    with (patch('oh_no_parent_control_kiosk.main.context_for') as context,
+          patch('oh_no_parent_control_kiosk.main.apply_request_font') as apply_font):
+        context.return_value.language = expected
         assert RequestWindow._apply_language(window, saved)
         context.return_value.apply.assert_called_once_with(expected)
+        apply_font.assert_called_once_with(window, expected)
     assert window._applied_language == expected
 
 

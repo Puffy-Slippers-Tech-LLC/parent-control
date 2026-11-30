@@ -1792,9 +1792,6 @@ msgstr "समय माग्नुहोस् र पछि प्रयो�
 msgid "Rest of the day can't be saved."
 msgstr "दिनको बाँकी समय पछिका लागि बचत गर्न मिल्दैन।"
 
-msgid "Saved for later"
-msgstr "पछिका लागि बचत गरिएको"
-
 msgid "Timer paused"
 msgstr "टाइमर रोकिएको छ"
 

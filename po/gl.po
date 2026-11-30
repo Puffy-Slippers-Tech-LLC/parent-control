@@ -1792,9 +1792,6 @@ msgstr "Pedir e usar máis tarde"
 msgid "Rest of the day can't be saved."
 msgstr "Non se pode gardar a opción «Resto do día»."
 
-msgid "Saved for later"
-msgstr "Gardado para máis adiante"
-
 msgid "Timer paused"
 msgstr "Temporizador en pausa"
 

@@ -1786,9 +1786,6 @@ msgstr "Minta dan gunakan nanti"
 msgid "Rest of the day can't be saved."
 msgstr "Opsi “Sisa hari ini” tidak dapat disimpan."
 
-msgid "Saved for later"
-msgstr "Disimpan untuk nanti"
-
 msgid "Timer paused"
 msgstr "Pengatur waktu dijeda"
 

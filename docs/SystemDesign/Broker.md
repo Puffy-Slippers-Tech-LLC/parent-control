@@ -199,7 +199,7 @@ The shared station can pause or use already approved time for its selected
 child without a password. The child path acts only on the sender's own account.
 Only a fresh selected-parent approval can add new minutes or choose their app
 permission, and the Polkit message binds immediate or deferred intent.
-See [caller and session binding](../Save-For-Later-Design.md#caller-and-session-binding).
+See [caller and session binding](../Request-and-Use-Later-Design.md#caller-and-session-binding).
 
 For the language methods, `own` means the caller's account for every role,
 including the kiosk and administrators, rather than a selected child. These

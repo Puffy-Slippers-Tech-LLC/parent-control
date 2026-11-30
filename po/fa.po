@@ -1792,9 +1792,6 @@ msgstr "درخواست و استفاده در زمانی دیگر"
 msgid "Rest of the day can't be saved."
 msgstr "گزینهٔ «باقی روز» را نمی‌توان ذخیره کرد."
 
-msgid "Saved for later"
-msgstr "ذخیره‌شده برای بعد"
-
 msgid "Timer paused"
 msgstr "زمان‌سنج مکث کرده است"
 

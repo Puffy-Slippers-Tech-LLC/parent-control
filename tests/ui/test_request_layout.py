@@ -86,7 +86,7 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
     assert ui.showing("kiosk-approved-use-saved")
     ui.activate("kiosk-tab-request")
     ui.activate("kiosk-request-menu")
-    assert ui.showing("kiosk-request-save-for-later")
+    assert ui.showing("kiosk-request-use-later")
     ui.setValue("kiosk-request-menu", False)
     ui.setValue("kiosk-approver-selector", "1010")
     ui.activate("kiosk-duration-300")

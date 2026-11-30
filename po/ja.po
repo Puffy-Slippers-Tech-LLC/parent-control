@@ -1784,9 +1784,6 @@ msgstr "リクエストして後で使う"
 msgid "Rest of the day can't be saved."
 msgstr "「今日の残りすべて」は保存できません。"
 
-msgid "Saved for later"
-msgstr "後で使うために保存済み"
-
 msgid "Timer paused"
 msgstr "タイマーは一時停止中"
 

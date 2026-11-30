@@ -1786,9 +1786,6 @@ msgstr "მოითხოვეთ და გამოიყენეთ მო
 msgid "Rest of the day can't be saved."
 msgstr "„დღის დარჩენილი ნაწილის“ შენახვა შეუძლებელია."
 
-msgid "Saved for later"
-msgstr "შენახულია მოგვიანებით გამოსაყენებლად"
-
 msgid "Timer paused"
 msgstr "ტაიმერი შეჩერებულია"
 

@@ -1280,11 +1280,11 @@ class RequestWindow(Adw.ApplicationWindow):
                 child_overlay=self._child_overlay,
             )),
         )
-        # The static preview routes Save through its own request path; time
+        # The static preview handles both request actions on its own. Time
         # transfers need a broker, which only the interactive preview has.
         broker = not self._preview or self._interactive_preview
         self._request_content.set_grant_actions(
-            save_for_later=self._request_deferred, retry=self._retry_grant_status,
+            request_use_later=self._request_use_later, retry=self._retry_grant_status,
             pause=self._pause_grant if broker else None,
             use_saved=self._use_saved_time if broker else None,
             pause_allowance=self._pause_allowance if broker else None,
@@ -2267,7 +2267,7 @@ class RequestWindow(Adw.ApplicationWindow):
             self._errors.handle(error, m.SETTINGS_COULD_NOT_BE_SAVED,
                                 m.YOUR_REQUEST_PREFERENCES_COULD_NOT_BE_SAVED_PLEASE_TRY_AGAIN_LAT)
 
-    def _request_deferred(self):
+    def _request_use_later(self):
         revision = self._request_content.grant_revision()
         if revision is not None:
             self._request_access(grant_revision=revision)

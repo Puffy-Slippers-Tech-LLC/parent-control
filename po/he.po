@@ -1792,9 +1792,6 @@ msgstr "לבקש ולהשתמש מאוחר יותר"
 msgid "Rest of the day can't be saved."
 msgstr "אי אפשר לשמור את האפשרות ״שאר היום״."
 
-msgid "Saved for later"
-msgstr "נשמר למועד מאוחר יותר"
-
 msgid "Timer paused"
 msgstr "הטיימר בהשהיה"
 

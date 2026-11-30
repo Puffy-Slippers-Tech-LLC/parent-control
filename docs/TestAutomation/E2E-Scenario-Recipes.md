@@ -15,7 +15,7 @@ a complete scenario result; the inventory owns readiness.
 
 ## Save and use a running grant at the kiosk
 
-These recipes exercise the [single-grant behavior](../Save-For-Later-Design.md)
+These recipes exercise the [single-grant behavior](../Request-and-Use-Later-Design.md)
 on the installed request surfaces.
 
 Across the saved-time recipes, explicitly select the requested page after
@@ -27,7 +27,7 @@ case. Observe the native sign-in or lock surface independently of the form's
 result.
 
 Case **267**, `E2E-066/saved-time-retained-unlock`, covers the retained desktop
-branch of [Scenario 1](../Save-For-Later-Design.md#scenario-1-approve-in-the-kiosk-save-the-combined-grant-use-it-later).
+branch of [Scenario 1](../Request-and-Use-Later-Design.md#scenario-1-approve-in-the-kiosk-save-the-combined-grant-use-it-later).
 
 Prepare Riley's allowed and soft-blocked native activities and Jamie's normal
 approval route before starting the short grant. Enable screen-time control and
@@ -92,7 +92,7 @@ restore the owned baseline.
 ## Pause and reuse approved time at the kiosk
 
 Case **269**, `E2E-067/saved-time-kiosk-pause-reuse`, covers
-[Scenario 2](../Save-For-Later-Design.md#scenario-2-pause-existing-granted-time-in-the-kiosk-then-use-it-later).
+[Scenario 2](../Request-and-Use-Later-Design.md#scenario-2-pause-existing-granted-time-in-the-kiosk-then-use-it-later).
 It composes `saved_time_kiosk_pause_reuse.PLAN` and
 `onpc_request_flow::saved_time_kiosk_pause_reuse`.
 
@@ -130,7 +130,7 @@ returning to sign-in. Restore the owned baseline.
 ## Pause from the child overlay and use the time at the kiosk
 
 Case **270**, `E2E-068/saved-time-overlay-pause`, covers the pause variant of
-[Scenario 3](../Save-For-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay).
+[Scenario 3](../Request-and-Use-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay).
 It composes `saved_time_overlay_pause.PLAN` and
 `onpc_request_flow::saved_time_overlay_pause`. Case 271 covers the
 [daily-time variant](#save-and-use-approved-time-alongside-daily-time-from-the-child-overlay).
@@ -142,7 +142,7 @@ five more minutes, soft apps excluded, through the trusted Shell prompt. Require
 the automatic return and a countdown above 300 and at most 780 seconds.
 
 Reopen the overlay, select Approved time and read the running seconds. Click
-Pause timer and Cancel the [lock confirmation](../Save-For-Later-Design.md#overlay-lock-confirmation).
+Pause timer and Cancel the [lock confirmation](../Request-and-Use-Later-Design.md#overlay-lock-confirmation).
 Require nothing saved, the same unlocked session and a decrease consistent with
 the bracketed elapsed time. Click Pause timer again and choose **PAUSE & LOCK**.
 Wait ten seconds, then reveal the native lock and require the exhausted-time
@@ -160,8 +160,8 @@ preparation and cleanup. End by restoring the owned baseline.
 ## Save and use approved time alongside daily time from the child overlay
 
 Case **271**, `E2E-068/saved-time-overlay-daily`, covers the daily-time variant
-of [Scenario 3](../Save-For-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay)
-and the [saved app choice](../Save-For-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations).
+of [Scenario 3](../Request-and-Use-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay)
+and the [saved app choice](../Request-and-Use-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations).
 It composes `saved_time_overlay_daily.PLAN` and
 `onpc_request_flow::saved_time_overlay_daily`.
 

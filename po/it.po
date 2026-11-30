@@ -1790,9 +1790,6 @@ msgstr "Richiedi e usa più tardi"
 msgid "Rest of the day can't be saved."
 msgstr "L’opzione «Resto della giornata» non si può salvare."
 
-msgid "Saved for later"
-msgstr "Salvato per dopo"
-
 msgid "Timer paused"
 msgstr "Timer in pausa"
 

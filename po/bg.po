@@ -1792,9 +1792,6 @@ msgstr "Поискайте и използвайте по-късно"
 msgid "Rest of the day can't be saved."
 msgstr "„Остатъкът от деня“ не може да се запази."
 
-msgid "Saved for later"
-msgstr "Запазено за по-късно"
-
 msgid "Timer paused"
 msgstr "Таймерът е на пауза"
 

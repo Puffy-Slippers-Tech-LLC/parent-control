@@ -1792,9 +1792,6 @@ msgstr "Biðja um tíma og nota hann seinna"
 msgid "Rest of the day can't be saved."
 msgstr "Ekki er hægt að vista valkostinn „Það sem eftir er af deginum“."
 
-msgid "Saved for later"
-msgstr "Vistað til seinna"
-
 msgid "Timer paused"
 msgstr "Tímamælir í bið"
 

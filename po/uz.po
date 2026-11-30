@@ -1787,9 +1787,6 @@ msgstr "So‘rash va keyin ishlatish"
 msgid "Rest of the day can't be saved."
 msgstr "Kunning qolgan qismini keyinga saqlab bo‘lmaydi."
 
-msgid "Saved for later"
-msgstr "Keyinga saqlangan"
-
 msgid "Timer paused"
 msgstr "Taymer vaqtincha to‘xtatilgan"
 

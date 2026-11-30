@@ -34,16 +34,12 @@ msgstr ""
 msgid "More request options"
 msgstr ""
 
-#. Shared message: REQUEST_SAVE_FOR_LATER
+#. Shared message: REQUEST_USE_LATER
 msgid "Request & Use Later"
 msgstr ""
 
 #. Shared message: REST_OF_DAY_CANNOT_BE_SAVED
 msgid "Rest of the day can't be saved."
-msgstr ""
-
-#. Shared message: SAVED_FOR_LATER
-msgid "Saved for later"
 msgstr ""
 
 #. Shared message: TIMER_PAUSED
@@ -101,7 +97,7 @@ msgstr ""
 msgid "Pause and lock the screen?"
 msgstr ""
 
-#. Shared message: SAVE_AND_LOCK_QUESTION
+#. Shared message: REQUEST_USE_LATER_LOCK_QUESTION
 msgid "Lock the screen for Request & Use Later?"
 msgstr ""
 

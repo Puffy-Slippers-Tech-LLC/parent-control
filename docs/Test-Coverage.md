@@ -2248,7 +2248,7 @@ Variant: daily time: none
 
 **Steps:**
 
-- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes saved for later with daily time left.
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left.
 - Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps.
 - Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay.
 - Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
@@ -2263,7 +2263,7 @@ Variant: daily time: remaining
 
 **Steps:**
 
-- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes saved for later with daily time left.
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left.
 - Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps.
 - Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay.
 - Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.

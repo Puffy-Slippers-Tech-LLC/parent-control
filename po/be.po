@@ -1798,9 +1798,6 @@ msgstr "Запытаць і выкарыстаць пазней"
 msgid "Rest of the day can't be saved."
 msgstr "Час з варыянтам «Да канца дня» нельга захаваць."
 
-msgid "Saved for later"
-msgstr "Захавана на потым"
-
 msgid "Timer paused"
 msgstr "Таймер прыпынены"
 

@@ -1798,9 +1798,6 @@ msgstr "Lūgt un izmantot vēlāk"
 msgid "Rest of the day can't be saved."
 msgstr "Atlikušo dienas daļu nevar saglabāt."
 
-msgid "Saved for later"
-msgstr "Saglabāts vēlākam laikam"
-
 msgid "Timer paused"
 msgstr "Taimeris ir pauzē"
 

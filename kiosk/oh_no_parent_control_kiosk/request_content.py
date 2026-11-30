@@ -854,9 +854,9 @@ class RequestContent(MetalBoard):
         self._request_menu = FooterMenu(
             "kiosk-request-menu", overlay=self._form_overlay, anchor=self._request, frame=frame)
         split.append(self._request_menu)
-        self._save_for_later = self._split_button(
-            m.REQUEST_SAVE_FOR_LATER, "kiosk-request-save-for-later", self._save_requested)
-        self._request_menu.panel.append(self._save_for_later)
+        self._request_use_later = self._split_button(
+            m.REQUEST_USE_LATER, "kiosk-request-use-later", self._request_use_later_clicked)
+        self._request_menu.panel.append(self._request_use_later)
         return split
 
     def _build_approved_actions(self):
@@ -989,10 +989,10 @@ class RequestContent(MetalBoard):
         self.select_tab("request")
         self._tabs["request"].grab_focus()
 
-    def set_grant_actions(self, *, save_for_later, pause, use_saved, retry,
+    def set_grant_actions(self, *, request_use_later, pause, use_saved, retry,
                           pause_allowance=None, use_allowance=None):
         """Attach the window's action handlers to this view."""
-        self._grant_actions = dict(save_for_later=save_for_later, pause=pause,
+        self._grant_actions = dict(request_use_later=request_use_later, pause=pause,
                                    use_saved=use_saved, retry=retry,
                                    pause_allowance=pause_allowance, use_allowance=use_allowance)
         self._update_controls()
@@ -1171,7 +1171,7 @@ class RequestContent(MetalBoard):
         if action is not None:
             action()
 
-    def _save_requested(self, _button):
+    def _request_use_later_clicked(self, _button):
         self.dismiss_request_menu()
         try:
             _uid, _child, _approver, seconds, _soft = self.selected()
@@ -1183,9 +1183,9 @@ class RequestContent(MetalBoard):
             return
         if self._lock_child_selector and view.running_mode != "none":
             carry = view.pausable_seconds if view.running_mode == "fixed" else 0
-            self._confirm_lock("save_for_later", seconds + carry, view.revision)
+            self._confirm_lock("request_use_later", seconds + carry, view.revision)
         else:
-            self._run_grant_action("save_for_later")
+            self._run_grant_action("request_use_later")
 
     def _pause_requested(self, _button):
         self.dismiss_request_menu()
@@ -1230,13 +1230,13 @@ class RequestContent(MetalBoard):
         )
 
     def _confirm_lock(self, action, seconds, revision):
-        saving = action == "save_for_later"
+        saving = action == "request_use_later"
         account = self.selected_child_account()
-        title = m.SAVE_AND_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
+        title = m.REQUEST_USE_LATER_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
         body = m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
 
         def confirm():
-            source = self._save_for_later if saving else self._pause
+            source = self._request_use_later if saving else self._pause
             view = self._displayed_grant()
             matches = view is not None and revision == view.revision and (saving or not view.allowance_only)
             if (source.is_sensitive() and account == self.selected_child_account()
@@ -1576,7 +1576,7 @@ class RequestContent(MetalBoard):
         self._validation_error = None
         if self._grant_feedback:
             self.set_grant_feedback(None)
-        self._update_save_control()
+        self._update_request_use_later_control()
         self._update_status()
         if self._on_values_changed is not None:
             self._on_values_changed()
@@ -1804,14 +1804,15 @@ class RequestContent(MetalBoard):
     def can_cancel(self):
         return self._cancel.is_sensitive()
 
-    def _update_save_control(self):
+    def _update_request_use_later_control(self):
         choice = self.time_estimate_selection()
         view = self._grant_view
-        save_allowed = (self._request.get_sensitive() and self._grant_state == "ready"
-                        and self._ui_duration_value() != "0" and self._grant_actions.get("save_for_later")
-                        and (choice is None or (
-                            choice[1] == view.requested_seconds and view.can_save)))
-        self._save_for_later.set_sensitive(bool(save_allowed))
+        available = (
+            self._request.get_sensitive() and self._grant_state == "ready"
+            and self._ui_duration_value() != "0" and self._grant_actions.get("request_use_later")
+            and (choice is None or (choice[1] == view.requested_seconds and view.can_save))
+        )
+        self._request_use_later.set_sensitive(bool(available))
 
     def _update_controls(self):
         """Apply request availability while always preserving the exit path."""
@@ -1850,5 +1851,5 @@ class RequestContent(MetalBoard):
         self._screen_limit_notice.set_visible(
             self._screen_time_limit_enabled is False
         )
-        self._update_save_control()
+        self._update_request_use_later_control()
         self._render_approved()

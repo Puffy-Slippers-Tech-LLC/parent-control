@@ -1798,9 +1798,6 @@ msgstr "Zatraži i iskoristi kasnije"
 msgid "Rest of the day can't be saved."
 msgstr "Opciju „Ostatak dana” nije moguće spremiti."
 
-msgid "Saved for later"
-msgstr "Spremljeno za kasnije"
-
 msgid "Timer paused"
 msgstr "Mjerač vremena je pauziran"
 

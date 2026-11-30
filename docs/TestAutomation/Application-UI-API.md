@@ -202,7 +202,7 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-request-status`, `kiosk-screen-limit-notice` | Current estimate, progress or validation text. The fixed-request estimate combines daily time, existing fixed credit and requested time for both actions. It stays in the footer when the menu opens. |
 | `kiosk-request-retry` | Reread time status from the request page when it is busy, unavailable or recovering |
 | `kiosk-request-menu` | Open by activation or get/set boolean open state. Closing the split menu leaves the form open. |
-| `kiosk-request-save-for-later` | Sole action in the open menu. Rest of the day disables it. |
+| `kiosk-request-use-later` | **Request & Use Later**, the sole action in the open menu. Rest of the day disables it. |
 | `kiosk-approved-page`, `kiosk-approved-status` | Approved time page and canonical `ready`, `empty`, `loading`, `unavailable`, `busy`, `recovery`, `pending` or `disabled` state. Displayed messages are translated. |
 | `kiosk-approved-feedback` | Translated error from the last action, visible alongside refreshed balances when available |
 | `kiosk-approved-remaining-title`, `kiosk-approved-remaining` | Localized heading and formatted total remaining time from the broker. The amount exposes canonical seconds. An unavailable snapshot has no seconds value. Read the grant status and action availability as well. |

@@ -1529,11 +1529,12 @@ are unnecessary.
 #### Saved-time controls
 
 Use `AccessibleUI.select_request_tab` to activate the owned Request time
-or Approved time tab. Read `AccessibleUI.saved_time_state` separately for
-running approved seconds beyond daily time, saved seconds, daily seconds and
-enabled actions. The single Pause, Use saved time or Request more time action
-is bound directly through its public ID. Both operations bind
-the selected child. The overlay also verifies the signed-in child session.
+or Approved time tab. `AccessibleUI.saved_time_state` reads the displayed total
+in seconds, the timer state from its visible caption, and enabled actions.
+Cases establish daily time independently when comparing grant amounts. The
+single Pause, Use saved time or Request more time action is bound directly
+through its public ID. These operations bind the selected child. The overlay
+also verifies the signed-in child session.
 
 The fixed `check_e2e_saved_time_controls` selector runs two independent
 installed slices through [`SavedTimeControlsJourney`](../../tests/e2e/saved_time_controls.py).
@@ -1541,10 +1542,10 @@ The request station uses the Application UI API, the trusted English MATE
 Polkit prompt and the GDM sign-in return. `AccessibleUI.kiosk_mate_approval`
 opens the split menu for the selected child, binds the deferred mode and
 rechecks the same prompt before submission. The slice checks the disabled-child
-explanation, the Rest of the day restriction, a ten-minute deferred approval
-and the separate balances. `AccessibleUI.kiosk_saved_use` observes Timer running,
-then the worker observes GDM. A second station read confirms redemption is no
-longer available.
+explanation, the Rest of the day restriction, and the displayed total and paused
+state after a ten-minute deferred approval. `AccessibleUI.kiosk_saved_use`
+observes Timer running, then the worker observes GDM. A second station read
+confirms redemption is no longer available.
 
 The child overlay uses the Application UI API and the GNOME Shell lock surface.
 With daily time and a ten-minute fixed grant, `AccessibleUI.overlay_saved_operation`
@@ -1569,7 +1570,7 @@ and fresh password denial and success. Both cases measure the transfer and
 redemption intervals. Case 268 also measures the single timer started by
 immediate approval when saved time exists. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which
 activates the station's Pause timer, refuses any authentication prompt and
-waits for saved seconds with no running time. It shares the Pause activation
+waits for the paused timer and its settled total. It shares the Pause activation
 with the overlay through `AccessibleUI.invoke_saved_pause`. Case 270 reuses
 the overlay Pause and lock at zero daily time, reveals the exhausted-time shield
 and uses the saved time at the kiosk.
@@ -1579,7 +1580,7 @@ binding before approving the same request and independently checking the saved
 balance and midnight deadline. Cases 269 and 271 use
 `AccessibleUI.saved_deadline_explanation` to open the public Pause action,
 verify the owned midnight explanation and dismiss it through Got it. They
-compare the displayed deadline and fixed and saved balances before and after,
+compare the displayed deadline, timer state and total before and after,
 and separately check the child's session. The overlay also measures the desktop
 countdown before opening and after dismissing the explanation. The
 [case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)

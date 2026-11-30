@@ -66,8 +66,12 @@ request actions share the footer estimate, which adds remaining daily time,
 running or saved fixed credit, and the requested duration. For **Rest of the
 day**, the footer shows that access ends at midnight. The form binds actions
 and asynchronous status to the selected child and the broker revision.
-During a mutation it suspends tab and action input. Busy, unavailable and
-recovering states offer a retry.
+During a mutation it suspends tab and action input. Ordinary grant expiry
+returns the remaining daily balance on the first verified read. Status reads
+retry with bounded backoff during broker recovery and after a timer action.
+While the balance is being checked, Approved time shows **Loading time status…**
+and a disabled **Loading…** button. Busy and unavailable results offer
+**Try again**.
 
 Approved time uses the same view, messages and timer-state projection in both
 forms. It shows the broker's remaining-time total as one amount with the

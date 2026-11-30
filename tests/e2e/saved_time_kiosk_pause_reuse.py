@@ -6,7 +6,6 @@ from grant_only_profile import GrantOnlyProfileJourney
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, grant_only_time_profile,
                             prefixed_stages, retained_parent_entry, station_entry)
-from journey_checks import require_zero_grant
 from kiosk_approved_flow import approved_request
 from private_artifacts import require
 from real_interval import interval_action
@@ -165,23 +164,15 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
         self.transfers = []
 
     @staticmethod
-    def check_balance(value, *, saved, running):
-        """Exact saved/zero balances; a positive running value is checked by the caller."""
-        require(value['child'] == 'fixture-child' and value['daily_seconds'] == 0
-                and value['saved_seconds'] == saved
-                and (value['running_seconds'] == running if running is not None
-                     else type(value['running_seconds']) is int and value['running_seconds'] > 0)
-                and value['state'] == ('ready' if saved or running is None else 'empty')
-                and value['actions']['use_saved'] is bool(saved)
-                and value['actions']['pause'] is (running is None and not saved),
+    def check_balance(value, timer, seconds=None):
+        """With zero daily time, Approved time shows the timer's own balance."""
+        remaining = value['remaining_seconds']
+        require(value['child'] == 'fixture-child' and value['timer_state'] == timer
+                and (remaining == seconds if seconds is not None else remaining > 0)
+                and value['state'] == ('empty' if timer == 'none' else 'ready')
+                and value['actions']['use_saved'] is (timer == 'saved')
+                and value['actions']['pause'] is (timer in ('fixed', 'deadline')),
                 'saved-time:pause-reuse-balance')
-
-    @staticmethod
-    def check_deadline(value):
-        require(value['child'] == 'fixture-child' and value['state'] == 'ready'
-                and value['daily_seconds'] == value['saved_seconds'] == value['running_seconds'] == 0
-                and value['actions']['pause'] and not value['actions']['use_saved'],
-                'saved-time:kiosk-midnight-balance')
 
     def redeemed(self, seconds, bounds):
         """Compare a later reading of a redeemed grant with its elapsed interval."""
@@ -203,8 +194,8 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
         ui = observed.get('ui', {})
         value = ui.get('saved_time')
         if stage in RUNNING_READS:
-            self.check_balance(value, saved=0, running=None)
-            seconds = value['running_seconds']
+            self.check_balance(value, 'fixed')
+            seconds = value['remaining_seconds']
             require(MINIMUM_RUNNING_SECONDS <= seconds <= GRANT_SECONDS, 'saved-time:running-grant')
             if stage == 'running-reread':
                 before, bounds = self.running
@@ -220,8 +211,8 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
         elif stage in PAUSES:
             # No parent prompt is accepted while waiting; the page shows saved time only.
             after = value['time']
-            saved = after['saved_seconds']
-            self.check_balance(after, saved=saved, running=0)
+            saved = after['remaining_seconds']
+            self.check_balance(after, 'saved')
             before, bounds = self.running
             low, high = elapsed_interval(bounds, self.ui.read_bounds)
             low += TRANSFER_LEAD_SECONDS
@@ -235,9 +226,9 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
                                       'elapsed_interval_seconds': elapsed_result(low, high),
                                       **({'transfers': list(self.transfers)} if stage == 'pause-third' else {})}
         elif stage in SAVED_READS:
-            self.check_balance(value, saved=self.saved, running=0)
+            self.check_balance(value, 'saved', self.saved)
         elif stage in ('use-first', 'use-second'):
-            require(value['used'] is True and value['saved_seconds'] == self.saved,
+            require(value['used'] is True and value['remaining_seconds'] == self.saved,
                     'saved-time:wrong-redemption-balance')
             self.redemption = self.ui.read_bounds
         elif stage == 'first-countdown':
@@ -252,12 +243,14 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
         elif stage == 'revoke-before':
             # Only saved time remains: no running grant and no daily time.
             balances = ui['revoke_cancel']['balances']
-            require_zero_grant(balances)
-            require(balances['daily']['seconds'] == 0, 'saved-time:revoke-daily')
+            require(balances['daily']['seconds'] == 0
+                    and all(abs(balances[key]['seconds'] - self.saved) < balances[key]['precision_seconds']
+                            for key in ('one_time', 'total')),
+                    'saved-time:revoke-saved-balance')
         elif stage == 'revoked-read':
-            self.check_balance(value, saved=0, running=0)
+            self.check_balance(value, 'none', 0)
         elif stage in ('deadline-saved-read', 'deadline-cancelled-read'):
-            self.check_balance(value, saved=DEADLINE_SAVED_SECONDS, running=0)
+            self.check_balance(value, 'saved', DEADLINE_SAVED_SECONDS)
         elif stage == 'cancel-prompt':
             require(ui['mate']['cancelled'] and ui['mate']['duration_seconds'] == 0,
                     'saved-time:rest-of-day-cancel')
@@ -267,10 +260,10 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
                     and choice['duration_seconds'] == 0 and choice['allow_soft'] is False,
                     'saved-time:rest-of-day-request')
         elif stage == 'deadline-read':
-            self.check_deadline(value)
+            self.check_balance(value, 'deadline')
         elif stage == 'deadline-explanation':
             for sample in (value['before'], value['after']):
-                self.check_deadline(sample)
+                self.check_balance(sample, 'deadline')
 
 
 def execute(recorder, context):

@@ -391,6 +391,10 @@ activate with the broker's `process-restart` classification.
 
 Parent uses `GetGrantStatus` to show the daily balance and the one-time grant
 contribution and retains `GetTimeStatus(uu) -> (uuuu)` for compatibility.
+When the live timer has naturally expired, the broker retires its grant
+tracking under the grant transaction lock before returning the balance and the
+resulting revision. Unsettled transfers, running timers that need tracking and
+state that changes during the read still use the broker's recovery path.
 
 ### Saved-time transfers
 
@@ -442,8 +446,9 @@ The [allowance transaction](Broker.md#authorization-and-grant-transactions)
 owns commit and undo. Daily renewal adds no fixed credit.
 
 Pause and kiosk redemption first observe the qualifying graphical locks and
-completed usage records. GNOME's Switch User locks the session and completes a
-usage record. A raw VT switch can leave the session inactive and unlocked,
+completed usage records. GNOME's Switch User locks the session. Usage capture
+still requires a settled record because [GNOME can keep an interval open](#native-usage-after-switch-user).
+A raw VT switch can leave the session inactive and unlocked,
 with the switched-away interval still counting as use. The broker locks such
 a session through logind's `LockSession` and waits for both `LockedHint` and the
 completed record within a five-second budget per session. It refuses a transfer
@@ -468,6 +473,21 @@ PAM. While time is saved, the dock displays the `GetGrantStatus` total shared
 with Approved time and Parent. It refreshes after timing changes, session
 preparation, and every 30 seconds while the child desktop is open.
 When the saved balance cannot be verified, the dock shows usable time.
+
+### Native usage after Switch User
+
+GNOME Shell 50 can record extra daily usage after the child switches away from
+a locked desktop. [GNOME Session clears the idle hint on lock-screen input](https://github.com/GNOME/gnome-session/blob/50.0/gnome-session/gsm-presence.c#L136-L229).
+[Shell checks the cached logind user `State` and `IdleHint`](https://github.com/GNOME/gnome-shell/blob/50.1/js/misc/timeLimitsManager.js#L559-L582),
+and [logind omits `State` from user property-change signals](https://github.com/systemd/systemd/blob/v259.9/src/login/logind-user-dbus.c#L362-L369).
+The open interval can persist until the next idle transition.
+
+The native accounting fix needs to distinguish lock-screen interaction from
+unlocked desktop activity. GNOME Session [uses idle changes while the shield
+is active for display dimming](https://gitlab.gnome.org/GNOME/gnome-session/-/merge_requests/10).
+Malcontent's public APIs can append and query usage. The broker logs each new
+recorded daily total once the balance is exhausted, so exports retain the
+amount before the display clamps it to zero.
 
 ## Countdown and expiry enforcement
 

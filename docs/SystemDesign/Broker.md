@@ -171,9 +171,11 @@ balance uses completed usage for every caller. When estimating a new request
 for the signed-in child, the native deadline can lower the daily operand of
 the estimate. If that deadline is unavailable, the reply still includes the
 settled balance. A zero estimate means its duration could not be calculated
-or the request would exceed the credit ceiling. An unresolved transfer, allowance
-edit or native state conflict returns recovery pending
-and can queue reconciliation. With no request to estimate, `GetTimeStatus`
+or the request would exceed the credit ceiling. For a naturally expired timer,
+the status read retires private grant tracking under the transaction lock and
+returns the new settled revision. An unresolved transfer, allowance edit or
+native state conflict returns recovery pending and can queue reconciliation.
+With no request to estimate, `GetTimeStatus`
 continues to measure usable desktop time.
 `RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current
 record revision, enabled screen-time control and a bound local session. The

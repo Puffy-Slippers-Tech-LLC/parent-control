@@ -951,15 +951,17 @@ OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily 
 
 
 def saved_time_state(value, surface):
-    """Approved time page projection: canonical states, seconds and actions."""
-    seconds = ('running_seconds', 'saved_seconds', 'daily_seconds')
+    """Approved time page projection: displayed total, timer state and actions."""
     require(type(value) is dict and set(value) == {
-                'surface', 'child', 'tab', 'state', *seconds, 'actions', 'observed_monotonic_ns'}
+                'surface', 'child', 'tab', 'state', 'remaining_seconds', 'timer_state',
+                'actions', 'observed_monotonic_ns'}
             and value['surface'] == surface and value['tab'] == 'approved'
             and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
             and value['state'] in ('ready', 'empty', 'unavailable', 'busy', 'recovery', 'disabled')
-            and all(value[key] is None or type(value[key]) is int and 0 <= value[key] <= 86400
-                    for key in seconds)
+            and value['timer_state'] in ('none', 'fixed', 'covered', 'deadline', 'saved')
+            and (value['state'] == 'ready') == (value['timer_state'] != 'none')
+            and (type(value['remaining_seconds']) is int and 0 <= value['remaining_seconds'] <= 2 * 86400
+                 if value['state'] in ('ready', 'empty') else value['remaining_seconds'] is None)
             and type(value['observed_monotonic_ns']) is int and value['observed_monotonic_ns'] > 0
             and saved_time_actions(value['actions']), 'ui:saved-time-state')
     return value
@@ -979,9 +981,9 @@ def saved_time_result(operation, value):
     elif action in ('read', 'read-after-recovery'):
         saved_time_state(value, surface)
     elif action == 'use':
-        require(type(value) is dict and set(value) == {'used', 'saved_seconds', 'result'}
+        require(type(value) is dict and set(value) == {'used', 'remaining_seconds', 'result'}
                 and value['used'] is True and value['result'] == 'timer-running'
-                and type(value['saved_seconds']) is int and value['saved_seconds'] > 0,
+                and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-use')
     elif action == 'disabled':
         require(type(value) is dict and set(value) == {'child', 'state', 'explanation', 'actions'}
@@ -1001,15 +1003,15 @@ def saved_time_result(operation, value):
                 and before['observed_monotonic_ns'] < after['observed_monotonic_ns'],
                 'ui:saved-time-deadline-samples')
     elif action == 'pause' and surface == 'kiosk':
-        require(type(value) is dict and set(value) == {'paused', 'running_seconds', 'time'}
+        require(type(value) is dict and set(value) == {'paused', 'remaining_seconds', 'time'}
                 and value['paused'] is True
-                and type(value['running_seconds']) is int and value['running_seconds'] > 0,
+                and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-kiosk-pause')
         saved_time_state(value['time'], surface)
     elif action == 'pause':
-        require(type(value) is dict and set(value) == {'confirmation', 'running_seconds'}
+        require(type(value) is dict and set(value) == {'confirmation', 'remaining_seconds'}
                 and value['confirmation'] == 'pause-and-lock'
-                and type(value['running_seconds']) is int and value['running_seconds'] > 0,
+                and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-pause')
     elif action == 'lock-cancel':
         require(type(value) is dict and set(value) == {'cancelled', 'time'}

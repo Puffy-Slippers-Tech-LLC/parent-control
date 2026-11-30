@@ -155,15 +155,24 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
                          actions=fixture_actions(include_refusal=False) if actions is None else actions)
         self.session = None
         self.countdown = None
-        self.unlocked = None
-        self.expected_saved = None
-        self.saved = None
-        self.immediate_approval = None
+        self.approved = None
+        self.resume = None
+        self.deferral_ready = None
         self.midnight_ns = None
         self.deadline_before = None
 
     def sample(self, observed):
         return CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
+
+    def compare_dock(self, value, error, *, running=False):
+        """Read the same public total in the dock and Approved time."""
+        countdown = self.countdown
+        low, high = elapsed_interval(countdown.read_bounds, self.ui.read_bounds,
+                                     maximum_seconds=MAXIMUM_SECONDS)
+        decrease = countdown.countdown.seconds - value['remaining_seconds']
+        require((low if running else 0) - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN, error)
+        return {'dock_seconds': countdown.countdown.seconds, 'approved_seconds': value['remaining_seconds'],
+                'elapsed_interval_seconds': elapsed_result(low, high)}
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -178,104 +187,97 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
         ui = observed.get('ui', {})
         value = ui.get('saved_time')
         if value is not None and 'actions' in value:
-            require(value['child'] == 'fixture-child' and type(value['daily_seconds']) is int
-                    and 0 < value['daily_seconds'] <= DAILY_SECONDS, 'saved-time:daily-time-unusable')
+            require(value['child'] == 'fixture-child' and value['remaining_seconds'] > 0,
+                    'saved-time:approved-time-unusable')
         if stage == 'initial-read':
-            require(value['running_seconds'] == 0 and value['saved_seconds'] == 0
+            require(value['state'] == 'empty' and value['timer_state'] == 'none'
+                    and value['remaining_seconds'] <= DAILY_SECONDS
                     and not value['actions']['pause'] and not value['actions']['use_saved'],
                     'saved-time:initial-balances')
+            self.approved = value['remaining_seconds'], self.ui.read_bounds
         elif stage in ('saved-read', 'use-read'):
-            # A deferred approval saves exactly its minutes, beside daily time.
-            require(value['state'] == 'ready' and value['saved_seconds'] == SAVED_SECONDS
-                    and value['running_seconds'] == 0 and value['actions']['use_saved']
-                    and not value['actions']['pause'], 'saved-time:deferred-balance')
+            before, bounds = self.approved
+            _low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
+            added = SAVED_SECONDS if stage == 'saved-read' else 0
+            total = value['remaining_seconds']
+            require(value['state'] == 'ready' and value['timer_state'] == 'saved'
+                    and SAVED_SECONDS < total <= DAILY_SECONDS + SAVED_SECONDS
+                    and before + added - high - SECONDS_MARGIN <= total <= before + added + SECONDS_MARGIN
+                    and value['actions']['use_saved'] and not value['actions']['pause'],
+                    'saved-time:deferred-balance')
+            if stage == 'use-read':
+                observed['comparison'] = self.compare_dock(value, 'saved-time:paused-dock-total')
+            self.approved = total, self.ui.read_bounds
+        elif stage in ('child-return-child-recipient-rechecked', 'relock-lock-recipient-rechecked'):
+            self.resume = self.ui.read_bounds
         elif stage in ('before-countdown', 'daily-countdown'):
             self.countdown = self.sample(observed)
         elif stage == 'use-saved':
-            require(value['saved_seconds'] == SAVED_SECONDS, 'saved-time:wrong-redemption-balance')
+            before, bounds = self.approved
+            _low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
+            require(value['used'] and 0 <= before - value['remaining_seconds'] <= high + SECONDS_MARGIN,
+                    'saved-time:wrong-redemption-balance')
         elif stage == 'used-countdown':
-            # The saved seconds run beyond the remaining daily time.
-            before, current = self.countdown, self.sample(observed)
-            low, high = elapsed_interval(before.read_bounds, current.read_bounds,
-                                         maximum_seconds=MAXIMUM_SECONDS)
-            increase = current.countdown.seconds - before.countdown.seconds
-            require(SAVED_SECONDS - high - SECONDS_MARGIN <= increase <= SAVED_SECONDS + SECONDS_MARGIN,
+            # Starting the timer makes saved time usable. The display already included it.
+            before, _ = self.approved
+            current = self.sample(observed)
+            # A new timer accounts for daily use in the current open session.
+            low, high = elapsed_interval(self.resume, current.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
+            decrease = before - current.countdown.seconds
+            require(-SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN,
                     'saved-time:overlay-redemption-countdown')
-            observed['comparison'] = {'increase_seconds': increase,
+            observed['comparison'] = {'decrease_seconds': decrease,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
+            self.countdown = current
         elif stage == 'defer-read':
-            seconds = value['running_seconds']
-            require(value['state'] == 'ready' and value['saved_seconds'] == 0
-                    and type(seconds) is int and 0 < seconds <= SAVED_SECONDS + SECONDS_MARGIN
+            require(value['state'] == 'ready' and value['timer_state'] == 'fixed'
                     and value['actions']['pause'] and not value['actions']['use_saved'],
                     'saved-time:redeemed-grant-running')
-        elif stage == 'defer-approval-success':
-            # The grant and daily allowance both count down between redemption
-            # and the lock. At the lock, completed usage catches up with the
-            # active interval. Bracket the transfer using the redeemed balance,
-            # the approval observation and the five-second transfer boundary.
-            started, ended = self.ui.read_bounds
-            approval = (ended - started) / 1e9
-            self.expected_saved = (DEFERRED_SECONDS + SAVED_SECONDS - TRANSFER_LEAD_SECONDS
-                                   - approval - SECONDS_MARGIN,
-                                   DEFERRED_SECONDS + SAVED_SECONDS + SECONDS_MARGIN)
-            observed['comparison'] = {'redeemed_seconds': SAVED_SECONDS,
-                                      'approval_interval_seconds': round(approval, 3)}
-        elif stage == 'relock-unlock-desktop':
-            self.unlocked = self.ui.read_bounds
+            observed['comparison'] = self.compare_dock(value, 'saved-time:redeemed-dock-total', running=True)
+            self.approved = value['remaining_seconds'], self.ui.read_bounds
+        elif stage == 'defer-approval-submit-ready':
+            self.deferral_ready = self.ui.read_bounds
         elif stage == 'after-read':
-            saved = value['saved_seconds']
-            low, high = self.expected_saved
-            require(value['state'] == 'ready' and value['running_seconds'] == 0
-                    and type(saved) is int and low <= saved <= high
+            before, bounds = self.approved
+            # The running total decreases at least until approval is ready. The
+            # final read also brackets cutover and any daily use after unlock.
+            low, _ = elapsed_interval(bounds, self.deferral_ready, maximum_seconds=MAXIMUM_SECONDS)
+            _, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
+            high += TRANSFER_LEAD_SECONDS
+            total = value['remaining_seconds']
+            require(value['state'] == 'ready' and value['timer_state'] == 'saved'
+                    and before + DEFERRED_SECONDS - high - SECONDS_MARGIN <= total
+                    <= before + DEFERRED_SECONDS - low + SECONDS_MARGIN
                     and value['actions']['use_saved'] and not value['actions']['pause'],
                     'saved-time:overlay-deferral-conservation')
-            # Password unlock restores daily time only; saved time stays out of
-            # the countdown. The lock completed the usage record, so both the
-            # countdown and displayed daily time differ by at most the time since unlock.
-            countdown = self.countdown
-            _low, since_unlock = elapsed_interval(self.unlocked, self.ui.read_bounds,
-                                                  maximum_seconds=MAXIMUM_SECONDS)
-            daily = value['daily_seconds']
-            require(abs(countdown.countdown.seconds - daily) <= since_unlock + SECONDS_MARGIN,
-                    'saved-time:daily-only-countdown')
-            self.saved = saved
-            observed['comparison'] = {'saved_seconds': saved, 'expected_saved_seconds': [round(low, 3), high],
-                                      'daily_seconds': daily,
-                                      'countdown_seconds': countdown.countdown.seconds,
-                                      'since_unlock_seconds': round(since_unlock, 3)}
-        elif stage == 'more-approval-success':
-            self.immediate_approval = self.ui.read_bounds
+            observed['comparison'] = self.compare_dock(value, 'saved-time:after-lock-dock-total')
+            self.approved = total, self.ui.read_bounds
         elif stage == 'more-countdown':
-            before, current = self.countdown, self.sample(observed)
-            # The bracket must still distinguish the saved credit from two minutes alone.
-            low, high = current.elapsed_since(before, max_elapsed_seconds=self.saved - 2 * SECONDS_MARGIN - 1)
-            combined = self.saved + IMMEDIATE_SECONDS
-            increase = current.countdown.seconds - before.countdown.seconds
-            require(combined - high - SECONDS_MARGIN <= increase <= combined + SECONDS_MARGIN,
+            before, _ = self.approved
+            current = self.sample(observed)
+            low, high = elapsed_interval(self.resume, current.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
+            increase = current.countdown.seconds - before
+            require(IMMEDIATE_SECONDS - high - SECONDS_MARGIN <= increase <= IMMEDIATE_SECONDS + SECONDS_MARGIN,
                     'saved-time:immediate-approval-countdown')
-            observed['comparison'] = {'combined_seconds': combined, 'increase_seconds': increase,
+            observed['comparison'] = {'increase_seconds': increase,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
+            self.countdown = current
         elif stage == 'combined-read':
-            combined = self.saved + IMMEDIATE_SECONDS
-            low, high = elapsed_interval(self.immediate_approval, self.ui.read_bounds,
-                                         maximum_seconds=MAXIMUM_SECONDS)
-            seconds = value['running_seconds']
-            require(value['state'] == 'ready' and value['saved_seconds'] == 0
-                    and type(seconds) is int and 0 < seconds
-                    and combined - high - SECONDS_MARGIN <= seconds <= combined + SECONDS_MARGIN
+            require(value['state'] == 'ready' and value['timer_state'] == 'fixed'
                     and value['actions']['pause'] and not value['actions']['use_saved'],
                     'saved-time:immediate-approval-combined')
-            observed['comparison'] = {'combined_seconds': combined, 'running_seconds': seconds,
-                                      'elapsed_interval_seconds': elapsed_result(low, high)}
+            observed['comparison'] = self.compare_dock(value, 'saved-time:combined-dock-total', running=True)
         elif stage == 'deadline-new-estimate':
             estimate = ui['valid_choice']
             self.midnight_ns = (estimate['observed_monotonic_ns']
                                 + estimate['seconds_until_midnight'] * 1_000_000_000)
         elif stage == 'deadline-explanation':
             before, after = value['before'], value['after']
-            require(all(state['child'] == 'fixture-child' and 0 < state['daily_seconds'] <= DAILY_SECONDS
-                        for state in (before, after)), 'saved-time:deadline-daily-balance')
+            for state in (before, after):
+                end_ns = state['observed_monotonic_ns'] + state['remaining_seconds'] * 1_000_000_000
+                require(state['child'] == 'fixture-child' and state['timer_state'] == 'deadline'
+                        and abs(end_ns - self.midnight_ns) <= SECONDS_MARGIN * 1_000_000_000,
+                        'saved-time:deadline-approved-time')
         elif stage in ('deadline-before-countdown', 'deadline-countdown'):
             countdown = self.sample(observed).countdown
             end_ns = countdown.observed_monotonic_ns + countdown.seconds * 1_000_000_000

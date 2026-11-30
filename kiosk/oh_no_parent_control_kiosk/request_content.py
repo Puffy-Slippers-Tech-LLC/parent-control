@@ -89,7 +89,7 @@ GRANT_STATUS_TEXT = {
     "loading": m.LOADING_TIME_STATUS,
     "unavailable": m.TIME_STATUS_UNAVAILABLE,
     "busy": m.TIME_CONTROLS_BUSY,
-    "recovery": m.TIME_STATUS_UNAVAILABLE,
+    "recovery": m.LOADING_TIME_STATUS,
     "disabled": m.SCREEN_LIMIT_IS_NOT_ENABLED_IN_PARENT_APP,
     "empty": m.NO_APPROVED_TIME,
 }
@@ -1008,7 +1008,7 @@ class RequestContent(MetalBoard):
     def set_grant_feedback(self, message):
         self._grant_feedback = message
         set_text(self._approved_feedback, "label", message or "")
-        self._approved_feedback.set_visible(bool(message))
+        self._render_approved()
         self._update_status()
 
     def _render_approved(self):
@@ -1023,6 +1023,8 @@ class RequestContent(MetalBoard):
             message = "" if state == "empty" and total else GRANT_STATUS_TEXT.get(state, "")
         set_text(self._approved_status, "label", message)
         self._approved_status.set_visible(bool(message))
+        self._approved_feedback.set_visible(bool(self._grant_feedback)
+                                            and state not in {"loading", "recovery"})
         self._remaining_row.set_visible(total is not None)
         set_text(self._remaining_balance, "label", format_duration(total) if total is not None else "")
 
@@ -1045,9 +1047,10 @@ class RequestContent(MetalBoard):
         self._render_approved_actions(state, can_pause or deadline, saved)
 
     def _render_approved_actions(self, state, can_pause, saved):
-        retry = state in {"busy", "unavailable", "recovery"}
-        can_retry = bool(self._grant_actions.get("retry") and self._account_uids)
-        self._retry.set_sensitive(retry and can_retry)
+        retry = state in {"busy", "unavailable"}
+        loading = state in {"loading", "recovery"}
+        can_retry = bool(retry and self._grant_actions.get("retry") and self._account_uids)
+        self._retry.set_sensitive(can_retry)
         self._request_retry.set_sensitive(can_retry)
         self._request_retry.set_visible(retry)
         self._use_saved.set_sensitive(bool(saved and self._grant_actions.get("use_saved")))
@@ -1060,8 +1063,9 @@ class RequestContent(MetalBoard):
             primary = "use-saved"
         elif can_pause:
             primary = "pause"
-        elif retry:
+        elif retry or loading:
             primary = "retry"
+            set_text(self._retry.get_child(), "label", m.LOADING if loading else m.TRY_AGAIN)
         self._approved_primary.set_visible_child_name(primary)
 
     def _run_grant_action(self, name):

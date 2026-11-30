@@ -82,8 +82,7 @@ REDEEM = {
     **native_activity_entry('activity', child='child'),
     **prefixed_stages('soft', native_usable_app('command', child='child', role='S')),
 }
-AFTER_EXPIRY = {**EXPIRE, 'after-read': 'ui:kiosk-saved-read-after-recovery'}
-SCREENS = {**RUNNING, **SAVE_AND_REBOOT, **REDEEM, **AFTER_EXPIRY}
+SCREENS = {**RUNNING, **SAVE_AND_REBOOT, **REDEEM, **EXPIRE}
 LOGIN_STAGES = (*fresh_desktop('parent'), *prefixed_stages('reboot-parent', fresh_desktop('parent')),
                 *prefixed_stages('denied', fresh_desktop('child', 'time-denied')),
                 *prefixed_stages('fresh', fresh_desktop('child')))
@@ -92,7 +91,7 @@ PLAN = JourneyPlan(
     prefix='saved-time-reboot-fresh-login', worker_mode='saved_time_fresh_login', screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: f'step-{index}' for index, screens in enumerate(
-                (RUNNING, SAVE_AND_REBOOT, REDEEM, AFTER_EXPIRY), 1) for stage in screens},
+                (RUNNING, SAVE_AND_REBOOT, REDEEM, EXPIRE), 1) for stage in screens},
             'installed-greeter': 'start'},
     advance_after={'running-reread': 'step-2', 'reuse-read': 'step-3', 'soft-submitted': 'step-4'},
     stage_actions={'desktop': 'native-verify', 'running-read': 'real-interval',
@@ -132,8 +131,8 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
 
     @staticmethod
     def check_balance(value, *, saved, running):
-        require(value['child'] == 'fixture-child' and value['daily_seconds'] == 0
-                and value['saved_seconds'] == saved and value['running_seconds'] == running
+        require(value['child'] == 'fixture-child' and value['remaining_seconds'] == saved + running
+                and value['timer_state'] == ('saved' if saved else 'fixed' if running else 'none')
                 and value['state'] == ('ready' if saved or running else 'empty')
                 and value['actions']['use_saved'] is bool(saved)
                 and value['actions']['pause'] is bool(running), 'saved-time:fresh-login-balance')
@@ -151,7 +150,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
         elif stage == 'immediate-approval-success':
             self.immediate_approval_bounds = self.ui.read_bounds
         elif stage in ('running-read', 'running-reread'):
-            seconds = value['running_seconds']
+            seconds = value['remaining_seconds']
             require(type(seconds) is int and 45 <= seconds <= COMBINED_RUNNING_SECONDS,
                     'saved-time:immediate-running-grant')
             self.check_balance(value, saved=0, running=seconds)
@@ -179,7 +178,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
         elif stage == 'extra-approval-success':
             self.transfer = self.ui.read_bounds
         elif stage == 'combined-read':
-            self.saved = value['saved_seconds']
+            self.saved = value['remaining_seconds']
             require(type(self.saved) is int and DEFERRED_SECONDS < self.saved
                     <= MAXIMUM_SAVED_SECONDS, 'saved-time:combined-balance')
             self.check_balance(value, saved=self.saved, running=0)
@@ -195,7 +194,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
         elif stage in ('rebooted-read', 'reuse-read'):
             self.check_balance(value, saved=self.saved, running=0)
         elif stage == 'use-saved':
-            require(value['saved_seconds'] == self.saved, 'saved-time:wrong-redemption-balance')
+            require(value['remaining_seconds'] == self.saved, 'saved-time:wrong-redemption-balance')
             self.redemption = self.ui.read_bounds
         elif stage in ('countdown', 'natural-expiry'):
             current = CountdownSample.from_ui(ui, boot_sha256=observed['boot_sha256'])

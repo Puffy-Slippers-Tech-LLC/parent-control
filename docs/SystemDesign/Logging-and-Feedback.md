@@ -407,6 +407,17 @@ operands and local observation time do not expose identity/raw grant timestamps.
 Same-value/intermediate writes and missing history are unknowable. Old
 `unattributed` events remain readable and are not upgraded to external.
 
+`core.grant-status-recovery` records why grant tracking requires reconciliation.
+`core.grant-expiry-settled` records when a status read settles natural expiry.
+`core.daily-usage-exhausted` records the allowance and aggregate native usage in
+seconds before the remaining balance is clamped to zero. Repeated status reads log
+each child's exhausted reading only when it changes. These events omit account
+identities and raw usage intervals.
+The kiosk and child overlay record manual retry requests, automatic retry
+scheduling, and whether that sequence settles, stays busy, or leaves the
+balance unavailable. These events retain only a retry outcome, the automatic
+attempt count, and the surface category.
+
 Catalogue and producers/validators must ship together. Broker readers load on
 process restart, GTK readers on relaunch and child code on session renewal.
 

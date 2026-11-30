@@ -103,12 +103,11 @@ class SavedTimeOverlayPauseJourney(GrantOnlyProfileJourney):
     def check_running(value):
         """A running overlay grant at zero daily time, with nothing saved."""
         require(value['child'] == 'fixture-child' and value['state'] == 'ready'
-                and value['daily_seconds'] == 0 and value['saved_seconds'] == 0
-                and type(value['running_seconds']) is int
-                and 0 < value['running_seconds'] <= MAXIMUM_SECONDS
+                and value['timer_state'] == 'fixed'
+                and 0 < value['remaining_seconds'] <= MAXIMUM_SECONDS
                 and value['actions']['pause'] and not value['actions']['use_saved'],
                 'saved-time:overlay-running-grant')
-        return value['running_seconds']
+        return value['remaining_seconds']
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -145,7 +144,7 @@ class SavedTimeOverlayPauseJourney(GrantOnlyProfileJourney):
             observed['comparison'] = {'decrease_seconds': decrease,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
         elif stage == 'pause-reopen':
-            self.running = (value['running_seconds'], self.ui.read_bounds)
+            self.running = (self.check_running(value), self.ui.read_bounds)
         elif stage == 'pause-confirmed':
             # The broker locks at confirmation and ends the grant five seconds later.
             before, bounds = self.running
@@ -156,17 +155,16 @@ class SavedTimeOverlayPauseJourney(GrantOnlyProfileJourney):
             observed['comparison'] = {'running_before_seconds': before,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
         elif stage == 'station-read':
-            saved = value['saved_seconds']
+            saved = value['remaining_seconds']
             low, high = self.expected_saved
             require(value['child'] == 'fixture-child' and value['state'] == 'ready'
-                    and value['daily_seconds'] == 0 and value['running_seconds'] == 0
-                    and type(saved) is int and 0 < saved and low <= saved <= high
+                    and value['timer_state'] == 'saved' and 0 < saved and low <= saved <= high
                     and value['actions']['use_saved'] and not value['actions']['pause'],
                     'saved-time:overlay-pause-conservation')
             self.saved = saved
             observed['comparison'] = {'saved_seconds': saved, 'expected_saved_seconds': [low, high]}
         elif stage == 'use-saved':
-            require(value['used'] is True and value['saved_seconds'] == self.saved,
+            require(value['used'] is True and value['remaining_seconds'] == self.saved,
                     'saved-time:wrong-redemption-balance')
             self.redemption = self.ui.read_bounds
         elif stage == 'redeemed-countdown':

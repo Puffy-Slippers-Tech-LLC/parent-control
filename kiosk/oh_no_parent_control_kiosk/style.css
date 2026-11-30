@@ -195,21 +195,6 @@ button.about-link > label {
   font-weight: bold;
 }
 
-.oh-no-parent-control-approved-amount {
-  font-size: 18px;
-  font-weight: bold;
-}
-
-.oh-no-parent-control-approved-caption {
-  font-size: 13px;
-}
-
-.oh-no-parent-control-approved-plus {
-  margin: 0 8px;
-  font-size: 24px;
-  font-weight: 600;
-}
-
 .oh-no-parent-control-approved-state {
   padding: 2px 14px;
   border: 1px solid #aacba3;

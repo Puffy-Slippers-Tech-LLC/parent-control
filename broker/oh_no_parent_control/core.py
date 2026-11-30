@@ -946,7 +946,7 @@ class Broker:
         return status
 
     def get_allowance_status(self, caller_uid: int, target_uid: int) -> tuple[str, int]:
-        """Read how GNOME is accounting for the selected child's allowance."""
+        """Read GNOME's daily or combined session deadline for the selected child."""
         config = self._load_config()
         if caller_uid != target_uid and not self._can_manage_or_kiosk(config, caller_uid):
             raise AccessDenied("caller cannot inspect allowance for this account")
@@ -963,15 +963,14 @@ class Broker:
             sessions = self._sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             if any(session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing"
                    for session in sessions):
-                # GNOME's endpoint includes any live grant. Use it only for
-                # a settled allowance without a live grant.
                 grant = self._read_live_grant(target.uid)
-                if grant[1] and remaining_seconds(grant, int(self._now().timestamp())):
-                    return "unavailable", 0
+                live = grant[1] and remaining_seconds(grant, int(self._now().timestamp()))
                 try:
                     deadline = self._native_deadline(target.uid, preferences) or 0
                     if deadline:
-                        state = "running"
+                        # With a live grant GNOME reports combined access, so
+                        # callers must not treat this as the daily deadline.
+                        state = "effective" if live else "running"
                 except NativeDeadlineSuspended:
                     state = "paused"
                 if self._read_live_grant(target.uid) != grant:

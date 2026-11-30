@@ -168,7 +168,7 @@ def test_allowance_status_rechecks_cross_account_access(saved_time_session):
         state.broker.get_allowance_status(1003, 1001)
 
 
-def test_allowance_status_rejects_deadlines_from_active_grants(saved_time_session):
+def test_allowance_status_distinguishes_effective_deadlines_and_rejects_grant_changes(saved_time_session):
     state = saved_time_session
 
     def grant_started(_uid):
@@ -179,9 +179,9 @@ def test_allowance_status_rejects_deadlines_from_active_grants(saved_time_sessio
     with pytest.raises(Busy, match="native grant changed"):
         state.broker.get_allowance_status(1003, 1001)
 
-    state.usage.query_native_deadline.reset_mock()
-    assert state.broker.get_allowance_status(1003, 1001) == ("unavailable", 0)
-    state.usage.query_native_deadline.assert_not_called()
+    state.usage.query_native_deadline.side_effect = None
+    state.usage.query_native_deadline.return_value = 220_000_000
+    assert state.broker.get_allowance_status(1003, 1001) == ("effective", 220_000_000)
 
 
 @pytest.fixture

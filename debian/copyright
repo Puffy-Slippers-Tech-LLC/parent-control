@@ -15,6 +15,17 @@ Files: kiosk/oh_no_parent_control_kiosk/fonts/Monocraft.ttf
 Copyright: 2022 Idrees Hassan <https://github.com/IdreesInc/Monocraft>
 License: OFL-1.1
 
+Files: kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel/*
+Copyright: 2022 TakWolf <https://github.com/TakWolf/fusion-pixel-font>
+           2021 TakWolf (Ark Pixel Font)
+           2026 fancy type foundry (Boutique Bitmap 9x9)
+           2002-2004 COZ (M+ Bitmap Fonts)
+           2019-2025 Lee Minseo (Galmuri)
+License: OFL-1.1
+Comment:
+ Fusion Pixel Font v2026.11.10 is redistributed without modification.
+ Its license and upstream notices are shipped with the font files.
+
 Files: common/oh_no_parent_control_ui/rich_editor/quill.js
        common/oh_no_parent_control_ui/rich_editor/quill.snow.css
        common/oh_no_parent_control_ui/rich_editor/quill.js.LICENSE.txt

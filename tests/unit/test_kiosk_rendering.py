@@ -796,7 +796,10 @@ class KioskRenderingTests(unittest.TestCase):
 
         self.assertIn('set_automation_id(self, "kiosk-request-form")', content)
         self.assertIn('set_automation_id(actions, "kiosk-request-actions")', content)
-        self.assertIn('set_automation_id(self._status, "kiosk-request-status")', content)
+        from oh_no_parent_control_kiosk.request_content import RequestContent
+
+        self.assertIn('self._status = self._footer_label("kiosk-request-status",', content)
+        self.assertIn("set_automation_id(label, identity)", inspect.getsource(RequestContent._footer_label))
         self.assertIn("def _paint_block_texture(", chrome)
         self.assertIn("oh-no-parent-control-account-row-inner", content)
         self.assertIn("oh-no-parent-control-choices-inner", content)
@@ -819,6 +822,25 @@ class KioskRenderingTests(unittest.TestCase):
 
         self.assertEqual(FORM_FONT_FAMILY, "Monocraft")
         self.assertTrue(register_form_font())
+
+    def test_request_font_switches_faces_and_keeps_the_readable_fallback(self):
+        from oh_no_parent_control_kiosk.chrome import PangoCairo, apply_request_font
+
+        classes = {"onpc-readable-script"}
+        window = SimpleNamespace(add_css_class=classes.add, remove_css_class=classes.discard)
+        for language in ("zh-Hans", "zh-Hant", "ja", "ko"):
+            apply_request_font(window, language)
+            self.assertEqual(classes, {"onpc-readable-script", f"onpc-pixel-{language.lower()}"})
+            families = {family.get_name() for family in PangoCairo.FontMap.get_default().list_families()}
+            self.assertIn(f"Fusion Pixel 10px Prop {language}", families)
+
+        with patch("oh_no_parent_control_kiosk.chrome._register_font", return_value=False):
+            apply_request_font(window, "ja")
+        self.assertEqual(classes, {"onpc-readable-script"})
+
+        apply_request_font(window, "ja")
+        apply_request_font(window, "ar")
+        self.assertEqual(classes, {"onpc-readable-script"})
 
     def test_account_selectors_stay_in_the_transformed_form(self):
         source = KIOSK_CONTENT.read_text(encoding="utf-8")

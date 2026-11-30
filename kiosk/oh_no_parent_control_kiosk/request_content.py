@@ -27,7 +27,7 @@ from common.oh_no_parent_control_ui.grant_client import (
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
-    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout,
+    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, apply_request_font,
 )
 from broker.oh_no_parent_control.preferences import (
     DEFAULT_TIME_GRANT_PRESETS, MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES,
@@ -1226,6 +1226,7 @@ class RequestContent(MetalBoard):
         set_automation_id(dialog, identity)
         set_text(dialog, "title", title)
         dialog.add_css_class("oh-no-parent-control-language-dialog")
+        apply_request_font(dialog, context_for(dialog).language)
         dialog.set_default_size(400, -1)
         board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,

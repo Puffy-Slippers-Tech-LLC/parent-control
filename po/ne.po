@@ -1854,9 +1854,6 @@ msgstr "रोक्नुहोस् र लक गर्नुहोस्"
 msgid "No approved time available"
 msgstr "स्वीकृत समय उपलब्ध छैन"
 
-msgid "Covered by today's daily time"
-msgstr "आजका लागि छुट्याइएको समयभित्र पर्छ"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s सम्म स्वीकृत"

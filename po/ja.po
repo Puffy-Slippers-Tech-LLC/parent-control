@@ -1843,9 +1843,6 @@ msgstr "一時停止してロック"
 msgid "No approved time available"
 msgstr "利用できる許可済みの時間はありません"
 
-msgid "Covered by today's daily time"
-msgstr "今日の通常の利用時間内です"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)sまで利用可能"

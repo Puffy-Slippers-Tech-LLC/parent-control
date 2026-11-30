@@ -1851,9 +1851,6 @@ msgstr "PEATA AJUTISELT JA LUKUSTA"
 msgid "No approved time available"
 msgstr "Kinnitatud aega pole saadaval"
 
-msgid "Covered by today's daily time"
-msgstr "Kaetud tänase päevase ajaga"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Kinnitatud kuni %(time)s"

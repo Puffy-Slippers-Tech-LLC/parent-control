@@ -12940,9 +12940,9 @@ class AccessibleUI:
             elif re.fullmatch(r'Approved until (?:[01]\d|2[0-3]):[0-5]\d', caption):
                 timer_state = 'deadline'
             else:
-                timer_state = {'Timer running': 'fixed',
-                               "Covered by today's daily time": 'covered'}.get(caption)
-                require(timer_state is not None, 'ui:saved-time-running-caption')
+                require(caption == 'Timer running', 'ui:saved-time-running-caption')
+                request_more = targets[SAVED_TIME_ACTIONS['request_more']]
+                timer_state = 'covered' if self.showing(request_more) else 'fixed'
         if self.showing(saved):
             require(timer_state == 'none' and saved.get_name() == 'Timer paused',
                     'ui:saved-time-saved-caption')

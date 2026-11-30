@@ -1860,9 +1860,6 @@ msgstr "APTURĒT UN BLOĶĒT"
 msgid "No approved time available"
 msgstr "Nav pieejama apstiprināta laika"
 
-msgid "Covered by today's daily time"
-msgstr "Ietilpst šodien atļautajā laikā"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Apstiprināts līdz %(time)s"

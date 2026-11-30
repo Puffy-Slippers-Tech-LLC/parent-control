@@ -1854,9 +1854,6 @@ msgstr "ఆపి తాళం వేయండి"
 msgid "No approved time available"
 msgstr "ఆమోదించిన సమయం అందుబాటులో లేదు"
 
-msgid "Covered by today's daily time"
-msgstr "ఈ రోజు కేటాయించిన సమయంలోనే ఉంది"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s వరకు ఆమోదించారు"

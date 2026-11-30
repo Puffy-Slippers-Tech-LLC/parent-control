@@ -1849,9 +1849,6 @@ msgstr "METTI IN PAUSA E BLOCCA"
 msgid "No approved time available"
 msgstr "Nessun tempo approvato disponibile"
 
-msgid "Covered by today's daily time"
-msgstr "Coperto dal tempo giornaliero di oggi"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Approvato fino alle %(time)s"

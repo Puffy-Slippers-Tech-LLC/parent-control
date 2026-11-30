@@ -1848,9 +1848,6 @@ msgstr "พักและล็อก"
 msgid "No approved time available"
 msgstr "ไม่มีเวลาที่อนุมัติให้ใช้"
 
-msgid "Covered by today's daily time"
-msgstr "อยู่ในโควตาเวลาของวันนี้"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "อนุมัติถึง %(time)s"

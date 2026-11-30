@@ -1851,9 +1851,6 @@ msgstr "POSA EN PAUSA I BLOCA LA PANTALLA"
 msgid "No approved time available"
 msgstr "No hi ha temps aprovat disponible"
 
-msgid "Covered by today's daily time"
-msgstr "Cobert pel temps diari d’avui"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprovat fins a les %(time)s"

@@ -1849,9 +1849,6 @@ msgstr "METTRE EN PAUSE ET VERROUILLER"
 msgid "No approved time available"
 msgstr "Aucun temps accordé disponible"
 
-msgid "Covered by today's daily time"
-msgstr "Couvert par le temps quotidien d’aujourd’hui"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Accordé jusqu’à %(time)s"

@@ -1846,9 +1846,6 @@ msgstr "暂停并锁定"
 msgid "No approved time available"
 msgstr "没有可用的已批准时间"
 
-msgid "Covered by today's daily time"
-msgstr "已包含在今天的每日可用时间内"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "已批准至 %(time)s"

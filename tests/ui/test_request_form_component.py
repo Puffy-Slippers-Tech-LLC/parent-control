@@ -221,11 +221,14 @@ def approved_status(ui, wait, expected, *, text=None):
 
 def assert_running_total_ticks(ui, wait, path):
     balance = "kiosk-approved-remaining"
+    grant = "kiosk-approved-grant"
     initial_seconds = ui.getValue(balance)
     initial_text = ui.getText(balance)
+    initial_grant = ui.getValue(grant)
     initial_reads = len(calls(path, "GetGrantStatus"))
-    wait(lambda: ui.getValue(balance) < initial_seconds and ui.getText(balance) != initial_text,
-         "remaining time counts down without a status refresh")
+    wait(lambda: ui.getValue(balance) < initial_seconds and ui.getText(balance) != initial_text
+         and ui.getValue(grant) < initial_grant,
+         "remaining time and the one-time grant count down without a status refresh")
     assert len(calls(path, "GetGrantStatus")) == initial_reads
 
 
@@ -271,7 +274,7 @@ def test_daily_allowance_opens_approved_time(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_approved_time_tabs_preserve_request_choices_and_show_one_remaining_total(
+def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_breakdown(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     ui, wait = request_ui, wait_for_accessible_state
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-saved",
@@ -328,8 +331,13 @@ def test_approved_time_tabs_preserve_request_choices_and_show_one_remaining_tota
     assert ui.getText("kiosk-approved-remaining-title") == "Today's remaining time"
     assert ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3
     assert ui.getText("kiosk-approved-remaining") == "1h 13m 3s"
+    assert ui.getText("kiosk-approved-daily-label") == "Daily allowance left"
+    assert ui.getText("kiosk-approved-daily") == "7m 54s"
+    assert ui.getText("kiosk-approved-plus") == "+"
+    assert ui.getText("kiosk-approved-grant-label") == "One-time grant left"
+    assert ui.getText("kiosk-approved-grant") == "1h 5m 9s"
     assert len(calls(path, "GetGrantStatus")) == reads
-    for component in ("running", "saved", "daily"):
+    for component in ("running", "saved"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
     assert ui.getText("kiosk-approved-saved-title") == "Timer paused"
     assert ui.getText("kiosk-approved-saved-hint") == "Add it to your time now."
@@ -367,6 +375,8 @@ def test_approved_time_tabs_preserve_request_choices_and_show_one_remaining_tota
         wait(lambda: ui.showing("kiosk-approved-remaining")
              and ui.getValue("kiosk-approved-remaining") == 480, "new child's remaining time")
         assert ui.getValue("kiosk-request-tabs") == "approved"
+        assert ui.getText("kiosk-approved-daily") == "0m"
+        assert ui.getText("kiosk-approved-grant") == "8m"
         assert ui.showing("kiosk-approved-use-saved")
 
 
@@ -386,6 +396,7 @@ def test_approved_time_pause_pending_and_saved_balance(
         "Click the big green button to pause your timer. You can use the rest of your time later!"
     )
     assert 1740 <= ui.getValue("kiosk-approved-remaining") <= 1800
+    assert ui.getValue("kiosk-approved-daily") == 720
     assert not ui.showing("kiosk-approved-use-saved")
     assert_running_total_ticks(ui, wait, path)
 
@@ -470,8 +481,10 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
                  select_request=False)
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
-    assert ui.getText("kiosk-approved-running-status") == "Covered by today's daily time"
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
     assert ui.getValue("kiosk-approved-remaining") == 720
+    assert ui.getText("kiosk-approved-daily") == "12m"
+    assert ui.getText("kiosk-approved-grant") == "0m"
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
     assert ui.getText("kiosk-approved-request-more") == "Request more time"
@@ -554,14 +567,17 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     if not overlay:
         wait(lambda: timer_status("Timer paused"), "signed-out allowance is paused")
         assert ui.getValue("kiosk-approved-remaining") == 715
+        assert ui.getValue("kiosk-approved-daily") == 715
         assert ui.getText("kiosk-approved-use-allowance") == "USE ALLOWANCE"
         assert not ui.showing("kiosk-approved-pause")
         timer_phase.write_text("running")
     wait(lambda: timer_status("Timer running"), "allowance is running")
     remaining = ui.getValue("kiosk-approved-remaining")
     assert 0 < remaining < 720
-    wait(lambda: 0 < ui.getValue("kiosk-approved-remaining") < remaining,
-         "allowance counts down between status reads")
+    assert ui.getValue("kiosk-approved-grant") == 0
+    wait(lambda: 0 < ui.getValue("kiosk-approved-daily") < remaining
+         and 0 < ui.getValue("kiosk-approved-remaining") < remaining,
+         "daily allowance and remaining time count down between status reads")
     assert ui.getText("kiosk-approved-pause") == "Pause timer"
     assert not ui.showing("kiosk-approved-use-allowance")
     dialog_id = "kiosk-allowance-logout-confirmation"

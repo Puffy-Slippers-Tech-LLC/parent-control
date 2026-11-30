@@ -1848,9 +1848,6 @@ msgstr "DURAKLAT VE KİLİTLE"
 msgid "No approved time available"
 msgstr "Kullanılabilir onaylanmış süre yok"
 
-msgid "Covered by today's daily time"
-msgstr "Bugünkü süre hakkına dahil"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s saatine kadar onaylandı"

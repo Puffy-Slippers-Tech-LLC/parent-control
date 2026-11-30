@@ -320,9 +320,6 @@ msgstr "PAUSE & LOCK"
 msgid "No approved time available"
 msgstr "No approved time available"
 
-msgid "Covered by today's daily time"
-msgstr "Covered by today's daily time"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Approved until %(time)s"

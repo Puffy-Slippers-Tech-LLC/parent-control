@@ -1854,9 +1854,6 @@ msgstr "METRE EN PAUSA E VERROLHAR"
 msgid "No approved time available"
 msgstr "Cap de temps aprovat disponible"
 
-msgid "Covered by today's daily time"
-msgstr "Comprés dins lo temps jornalièr d’uèi"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprovat fins a %(time)s"

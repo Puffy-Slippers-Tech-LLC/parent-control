@@ -1851,9 +1851,6 @@ msgstr "KESKEYTÄ JA LUKITSE"
 msgid "No approved time available"
 msgstr "Hyväksyttyä aikaa ei ole käytettävissä"
 
-msgid "Covered by today's daily time"
-msgstr "Sisältyy tämän päivän päivittäiseen aikaan"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Hyväksytty kello %(time)s asti"

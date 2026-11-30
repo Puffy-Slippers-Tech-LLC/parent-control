@@ -900,13 +900,13 @@ def test_enabled_parent_language_reader_keeps_real_gtk_names_and_numeric_balance
         reader.parent_save_snapshot(CHILD, True)
         expected = {
             'en': ('1 hour', 'Daily allowance left\n47m\n+\n'
-                   "One-time grant left\nCovered by today's daily time\n0m\n=\n"
+                   'One-time grant left\nTimer running\n0m\n=\n'
                    'Total time left\n47m'),
             'zh-Hans': ('1 小时', '每日可用时间剩余\n47分钟\n+\n'
-                        '临时授权时间剩余\n已包含在今天的每日可用时间内\n0分钟\n=\n'
+                        '临时授权时间剩余\n计时器正在运行\n0分钟\n=\n'
                         '总剩余时间\n47分钟'),
             'he': ('1 שעה', 'יתרה מהמכסה היומית\n47דק׳\n+\n'
-                   'יתרה מההקצאה החד־פעמית\nכלול בזמן היומי של היום\n0דק׳\n=\n'
+                   'יתרה מההקצאה החד־פעמית\nהטיימר פועל\n0דק׳\n=\n'
                    'סך הזמן שנותר\n47דק׳'),
         }[language]
         assert ui.getText('parent-daily-limit-selector') == expected[0]

@@ -1855,9 +1855,6 @@ msgstr "PAUSAR E BLOQUEAR"
 msgid "No approved time available"
 msgstr "Não há tempo aprovado disponível"
 
-msgid "Covered by today's daily time"
-msgstr "Incluído no tempo disponível para hoje"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprovado até às %(time)s"

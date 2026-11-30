@@ -1849,9 +1849,6 @@ msgstr "VAQTINCHA TO‘XTATISH VA QULFLASH"
 msgid "No approved time available"
 msgstr "Tasdiqlangan vaqt mavjud emas"
 
-msgid "Covered by today's daily time"
-msgstr "Bugunga ajratilgan vaqt doirasida"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s gacha tasdiqlangan"

@@ -1851,9 +1851,6 @@ msgstr "SZÜNETELTETÉS ÉS ZÁROLÁS"
 msgid "No approved time available"
 msgstr "Nincs elérhető jóváhagyott idő"
 
-msgid "Covered by today's daily time"
-msgstr "A mai napi időkeret fedezi"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Jóváhagyva eddig: %(time)s"

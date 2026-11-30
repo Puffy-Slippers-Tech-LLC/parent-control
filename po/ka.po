@@ -1845,9 +1845,6 @@ msgstr "ᲓᲠᲝᲔᲑᲘᲗ ᲨᲔᲐᲩᲔᲠᲔᲗ ᲓᲐ ᲓᲐᲑᲚᲝᲙ
 msgid "No approved time available"
 msgstr "დამტკიცებული დრო არ არის ხელმისაწვდომი"
 
-msgid "Covered by today's daily time"
-msgstr "დღევანდელი დღიური დრო საკმარისია"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "დამტკიცებულია %(time)s-მდე"

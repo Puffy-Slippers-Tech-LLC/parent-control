@@ -195,7 +195,6 @@ PAUSE_ALLOWANCE_CONFIRMATION = gettext(
     "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. "
     "To keep it, choose Cancel, go back to your desktop and save your work before logging out.")
 NO_APPROVED_TIME = gettext('No approved time available')
-COVERED_BY_DAILY_TIME = gettext("Covered by today's daily time")
 # Translators: time is a local clock time, for example 21:30.
 APPROVED_UNTIL = gettext('Approved until %(time)s')
 PLAY_UNTIL_MIDNIGHT = gettext('You can play until midnight')

@@ -118,10 +118,6 @@ msgstr ""
 msgid "No approved time available"
 msgstr ""
 
-#. Shared message: COVERED_BY_DAILY_TIME
-msgid "Covered by today's daily time"
-msgstr ""
-
 #. Shared message: APPROVED_UNTIL
 #, python-format
 msgid "Approved until %(time)s"

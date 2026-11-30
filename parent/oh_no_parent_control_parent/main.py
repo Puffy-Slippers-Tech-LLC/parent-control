@@ -154,14 +154,11 @@ def _time_breakdown_states(status):
     mode = status["running_mode"]
     if status["saved_seconds"]:
         grant_state = m.TIMER_PAUSED
-    elif mode in {"fixed", "deadline"}:
-        if status["grant_remaining_seconds"] == 0:
-            grant_state = m.COVERED_BY_DAILY_TIME
-        elif mode == "fixed":
-            grant_state = m.TIMER_RUNNING
-        else:
-            end = GLib.DateTime.new_from_unix_local(status["running_end_epoch_seconds"])
-            grant_state = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
+    elif mode == "fixed":
+        grant_state = m.TIMER_RUNNING
+    elif mode == "deadline":
+        end = GLib.DateTime.new_from_unix_local(status["running_end_epoch_seconds"])
+        grant_state = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
     return daily_state, grant_state
 
 

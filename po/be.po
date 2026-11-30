@@ -1857,9 +1857,6 @@ msgstr "ПРЫПЫНІЦЬ І ЗАБЛАКІРАВАЦЬ ЭКРАН"
 msgid "No approved time available"
 msgstr "Няма даступнага ўхваленага часу"
 
-msgid "Covered by today's daily time"
-msgstr "Пакрываецца сённяшнім штодзённым часам"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Ухвалена да %(time)s"

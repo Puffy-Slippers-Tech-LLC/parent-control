@@ -1845,9 +1845,6 @@ msgstr "JEDA DAN KUNCI LAYAR"
 msgid "No approved time available"
 msgstr "Tidak ada waktu yang disetujui"
 
-msgid "Covered by today's daily time"
-msgstr "Tercakup oleh waktu harian hari ini"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Disetujui sampai pukul %(time)s"

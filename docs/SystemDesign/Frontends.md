@@ -76,7 +76,11 @@ and a disabled **Loading…** button. Busy and unavailable results offer
 **Try again**.
 
 Approved time uses the same view and timer-state projection in both forms.
-It shows the remaining time as one amount with the timer's state and action.
+It shows the remaining total above the daily allowance and one-time grant
+contributions, using the same labels and duration formatting as Parent.
+The breakdown follows the displayed total, including during a live daily
+allowance countdown. The timer's state and action accompany the balance.
+A fixed timer shows **Timer running** even when the daily allowance covers it.
 The client advances a running contribution between
 reads for display. The broker calculates balances and
 confirms pausable credit at cutover. An available fixed timer offers **Pause
@@ -479,8 +483,9 @@ when native timing is paused, unavailable or inconsistent with these balances.
 The explanation displays daily allowance plus one-time grant equals total time,
 including zero amounts. Each timer status appears beneath its corresponding row
 label. The one-time grant shows **Timer paused** for a saved balance,
-**Timer running** for a running fixed timer, approval until the local end time,
-or a timer covered by daily time. An empty grant has no state label.
+**Timer running** for a running fixed timer, or approval until the local end time.
+The status follows the timer even when its balance contribution is zero.
+An empty grant has no state label.
 Between status reads, Parent updates the daily balance, grant contribution
 and total each second using the observed deadlines. Saved time comes from the
 recorded sample. Timer expiry refreshes the status, including the usual running

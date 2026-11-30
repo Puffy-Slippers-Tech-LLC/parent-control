@@ -1845,9 +1845,6 @@ msgstr "УАҚЫТША ТОҚТАТУ ЖӘНЕ ҚҰЛЫПТАУ"
 msgid "No approved time available"
 msgstr "Мақұлданған уақыт жоқ"
 
-msgid "Covered by today's daily time"
-msgstr "Бүгінгі күндік уақытқа кіреді"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s дейін мақұлданған"

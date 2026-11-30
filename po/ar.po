@@ -1875,9 +1875,6 @@ msgstr "أوقف المؤقت مؤقتًا واقفل الشاشة"
 msgid "No approved time available"
 msgstr "لا يتوفر وقت موافق عليه"
 
-msgid "Covered by today's daily time"
-msgstr "ضمن الوقت اليومي المتاح اليوم"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "الوقت متاح حتى %(time)s"

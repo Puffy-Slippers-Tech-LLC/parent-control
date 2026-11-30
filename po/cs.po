@@ -1857,9 +1857,6 @@ msgstr "POZASTAVIT A ZAMKNOUT OBRAZOVKU"
 msgid "No approved time available"
 msgstr "Není k dispozici žádný schválený čas"
 
-msgid "Covered by today's daily time"
-msgstr "Pokryto dnešním denním časem"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Schváleno do %(time)s"

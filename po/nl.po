@@ -1854,9 +1854,6 @@ msgstr "PAUZEREN EN VERGRENDELEN"
 msgid "No approved time available"
 msgstr "Geen goedgekeurde tijd beschikbaar"
 
-msgid "Covered by today's daily time"
-msgstr "Valt binnen het tijdbudget voor vandaag"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Goedgekeurd tot %(time)s"

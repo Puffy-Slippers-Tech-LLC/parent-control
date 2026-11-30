@@ -1851,9 +1851,6 @@ msgstr "GERA HLÉ OG LÆSA"
 msgid "No approved time available"
 msgstr "Enginn samþykktur tími í boði"
 
-msgid "Covered by today's daily time"
-msgstr "Innifalið í daglegum tíma dagsins"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Samþykkt til kl. %(time)s"

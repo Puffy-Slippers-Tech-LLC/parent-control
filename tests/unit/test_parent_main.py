@@ -1233,10 +1233,10 @@ class ParentWindowTests(unittest.TestCase):
                     self.assertEqual(displayed["running_mode"], displayed_mode)
                     self.assertEqual(displayed["running_end_epoch_seconds"], 1045)
 
-        status.update(saved_seconds=0, grant_remaining_seconds=15, total_seconds=45)
+        status.update(saved_seconds=0, grant_remaining_seconds=15, total_seconds=45, running_mode="fixed")
         covered, _ = project_screen_time_status(status, 1015, 0)
         ended, _ = project_screen_time_status(status, 1045, 0)
-        self.assertEqual(_time_breakdown_states(covered), ("", m.COVERED_BY_DAILY_TIME))
+        self.assertEqual(_time_breakdown_states(covered), ("", m.TIMER_RUNNING))
         self.assertEqual(_time_breakdown_states(ended), ("", ""))
 
     def test_running_daily_allowance_uses_monotonic_deadline_with_saved_time(self):

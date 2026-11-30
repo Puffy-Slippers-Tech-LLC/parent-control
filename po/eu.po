@@ -1805,6 +1805,9 @@ msgstr "Ekintza honek gordetako denbora ere ezabatzen du."
 msgid "Use saved time"
 msgstr "Erabili gordetako denbora"
 
+msgid "USE ALLOWANCE"
+msgstr "ERABILI EGUNEKO DENBORA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko. Gero berriro saioa hasi ahal izango duzu!"
 

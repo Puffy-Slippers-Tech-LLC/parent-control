@@ -1809,6 +1809,9 @@ msgstr "To spowoduje również usunięcie zachowanego czasu."
 msgid "Use saved time"
 msgstr "Użyj zachowanego czasu"
 
+msgid "USE ALLOWANCE"
+msgstr "UŻYJ DZIENNEGO LIMITU"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Kliknij duży zielony przycisk, aby uruchomić minutnik. Potem możesz się znowu zalogować!"
 

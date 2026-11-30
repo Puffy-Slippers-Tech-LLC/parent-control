@@ -1817,6 +1817,9 @@ msgstr "Ця дія також видалить збережений час."
 msgid "Use saved time"
 msgstr "Використати збережений час"
 
+msgid "USE ALLOWANCE"
+msgstr "ВИКОРИСТАТИ ЩОДЕННИЙ ЧАС"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Натисни велику зелену кнопку, щоб запустити таймер. Тоді зможеш знову ввійти!"
 

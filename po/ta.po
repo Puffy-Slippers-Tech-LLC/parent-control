@@ -1805,6 +1805,9 @@ msgstr "இது சேமித்த நேரத்தையும் நீ
 msgid "Use saved time"
 msgstr "சேமித்த நேரத்தைப் பயன்படுத்தவும்"
 
+msgid "USE ALLOWANCE"
+msgstr "தினசரி ஒதுக்கீட்டைப் பயன்படுத்தவும்"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். பிறகு மீண்டும் உள்நுழையலாம்!"
 

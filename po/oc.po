@@ -1805,6 +1805,9 @@ msgstr "Aquò escafa tanben lo temps gardat."
 msgid "Use saved time"
 msgstr "Utilizar lo temps gardat"
 
+msgid "USE ALLOWANCE"
+msgstr "UTILIZAR LO TEMPS QUOTIDIAN"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clica sul gròs boton verd per aviar ton minutador. Puèi te poiràs connectar tornarmai !"
 

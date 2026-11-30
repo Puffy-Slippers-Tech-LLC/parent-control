@@ -1805,6 +1805,9 @@ msgstr "Dette sletter også den gemte tid."
 msgid "Use saved time"
 msgstr "Brug gemt tid"
 
+msgid "USE ALLOWANCE"
+msgstr "BRUG DAGLIG TID"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik på den store grønne knap for at starte timeren. Så kan du logge ind igen!"
 

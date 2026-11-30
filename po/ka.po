@@ -1799,6 +1799,9 @@ msgstr "ეს შენახულ დროსაც წაშლის."
 msgid "Use saved time"
 msgstr "გამოიყენეთ შენახული დრო"
 
+msgid "USE ALLOWANCE"
+msgstr "დღიური დროის გამოყენება"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის ჩასართავად. ამის შემდეგ შესვლას ისევ შეძლებ!"
 

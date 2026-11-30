@@ -131,6 +131,39 @@ def saved_time_session():
                            clock=clock, monotonic=monotonic, sleep=sleep)
 
 
+def test_allowance_status_reads_native_accounting_even_in_a_locked_session(saved_time_session):
+    state = saved_time_session
+    state.sessions.resolve.return_value = replace(state.child, active=False, locked=True, state="online")
+    state.usage.query_native_deadline.return_value = 200_000_000
+    assert state.broker.get_allowance_status(991, 1001) == ("running", 200_000_000)
+    state.usage.query_native_deadline.side_effect = NativeDeadlineSuspended
+    assert state.broker.get_allowance_status(1001, 1001) == ("paused", 0)
+    state.usage.query_native_deadline.side_effect = OSError
+    with pytest.raises(BackendFailure, match="allowance timer status is unavailable"):
+        state.broker.get_allowance_status(991, 1001)
+    state.usage.query_native_deadline.reset_mock()
+    state.sessions.resolve.return_value = replace(state.child, state="closing")
+    assert state.broker.get_allowance_status(991, 1001) == ("paused", 0)
+    state.usage.query_native_deadline.assert_not_called()
+    state.sessions.lock.assert_not_called()
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+def test_allowance_status_rechecks_cross_account_access(saved_time_session):
+    state = saved_time_session
+    with pytest.raises(AccessDenied):
+        state.broker.get_allowance_status(1002, 1001)
+    state.sessions.for_user.assert_not_called()
+
+    def replaced(uid):
+        state.accounts.users[uid] = replace(state.accounts.users[uid], username="replacement")
+        return 200_000_000
+
+    state.usage.query_native_deadline.side_effect = replaced
+    with pytest.raises(Busy, match="selected account changed"):
+        state.broker.get_allowance_status(991, 1001)
+
+
 @pytest.mark.parametrize("caller_uid", [0, 1002, 1003])
 def test_saved_time_refuses_cross_account_callers_before_target_lookup(saved_time_session, caller_uid):
     fixture = saved_time_session

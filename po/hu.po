@@ -1805,6 +1805,9 @@ msgstr "Ezzel a mentett idő is törlődik."
 msgid "Use saved time"
 msgstr "Mentett idő használata"
 
+msgid "USE ALLOWANCE"
+msgstr "NAPI KERET HASZNÁLATA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Kattints a nagy zöld gombra az időzítő indításához. Utána újra bejelentkezhetsz!"
 

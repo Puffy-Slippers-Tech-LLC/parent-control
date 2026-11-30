@@ -1799,6 +1799,9 @@ msgstr "Thao tác này cũng sẽ xóa thời gian đã để dành."
 msgid "Use saved time"
 msgstr "Dùng thời gian đã để dành"
 
+msgid "USE ALLOWANCE"
+msgstr "DÙNG THỜI GIAN HẰNG NGÀY"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Bấm nút xanh lá lớn để bắt đầu bộ đếm giờ. Sau đó, bạn có thể đăng nhập lại!"
 

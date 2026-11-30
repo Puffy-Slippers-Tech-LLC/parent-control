@@ -143,6 +143,7 @@ OPERATION_LABELS = {
     'kiosk-saved-tab-approved': 'Opening the station’s Approved time tab',
     'kiosk-saved-read': 'Reading the station’s approved and saved time',
     'kiosk-saved-use': 'Using the saved time at the station',
+    'kiosk-use-allowance': 'Using the daily allowance at the station',
     'kiosk-saved-pause': 'Pausing the timer at the station',
     'kiosk-saved-deadline-explanation': 'Checking the midnight explanation at the station',
     'kiosk-saved-read-after-recovery': 'Reading the station’s balances after grant expiry',
@@ -151,6 +152,8 @@ OPERATION_LABELS = {
     'overlay-saved-tab-request': 'Opening the child form’s Request time tab',
     'overlay-saved-tab-approved': 'Opening the child form’s Approved time tab',
     'overlay-saved-read': 'Reading the child form’s approved and saved time',
+    'overlay-allowance-pause': 'Opening the lock confirmation from the daily allowance',
+    'overlay-allowance-lock-confirm': 'Locking the child desktop from Approved time',
     'overlay-saved-use': 'Using the saved time from the child form',
     'overlay-saved-shell-open': 'Opening the Shell approval to save time for later',
     'overlay-saved-lock-shell-open': 'Confirming save and lock, then opening the Shell approval',
@@ -958,8 +961,9 @@ def saved_time_state(value, surface):
             and value['surface'] == surface and value['tab'] == 'approved'
             and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
             and value['state'] in ('ready', 'empty', 'unavailable', 'busy', 'recovery', 'disabled')
-            and value['timer_state'] in ('none', 'fixed', 'covered', 'deadline', 'saved')
-            and (value['state'] == 'ready') == (value['timer_state'] != 'none')
+            and value['timer_state'] in ('none', 'fixed', 'covered', 'deadline', 'saved',
+                                         'allowance-running', 'allowance-paused', 'allowance-unavailable')
+            and (value['state'] == 'ready') == (value['timer_state'] in ('fixed', 'covered', 'deadline', 'saved'))
             and (type(value['remaining_seconds']) is int and 0 <= value['remaining_seconds'] <= 2 * 86400
                  if value['state'] in ('ready', 'empty') else value['remaining_seconds'] is None)
             and type(value['observed_monotonic_ns']) is int and value['observed_monotonic_ns'] > 0
@@ -976,13 +980,15 @@ def saved_time_result(operation, value):
     """Fixed sanitized results of the shared saved-time actions."""
     surface, action, tab = accessible_ui.SAVED_TIME_OPERATIONS[operation]
     surface = 'child-overlay' if surface == 'overlay' else surface
+    action = action.removeprefix('allowance-')
     if action == 'tab':
         require(value == {'surface': surface, 'tab': tab}, 'ui:saved-time-tab')
     elif action in ('read', 'read-after-recovery'):
         saved_time_state(value, surface)
-    elif action == 'use':
+    elif action in ('use', 'use-allowance'):
+        expected = 'return-requested' if action == 'use-allowance' else 'timer-running'
         require(type(value) is dict and set(value) == {'used', 'remaining_seconds', 'result'}
-                and value['used'] is True and value['result'] == 'timer-running'
+                and value['used'] is True and value['result'] == expected
                 and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-use')
     elif action == 'disabled':

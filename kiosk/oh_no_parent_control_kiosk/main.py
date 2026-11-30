@@ -73,6 +73,8 @@ from .chrome import (
 SUCCESS_LOGOUT_DELAY_MS = 3_000
 SUCCESS_COUNTDOWN_SECONDS = SUCCESS_LOGOUT_DELAY_MS // 1_000
 GRANT_STATUS_RETRY_SECONDS = (1, 3, 10)
+ALLOWANCE_STATUS_REFRESH_SECONDS = 5
+PREVIEW_ALLOWANCE_SECONDS = 15 * 60
 CHILD_SUCCESS_TITLE = m.TIME_GRANTED
 CHILD_SUCCESS_COPY = m.TIME_GRANTED_CLOSE
 GATEWAY_EFFECT_FRAME_MS = 33
@@ -1019,6 +1021,8 @@ class RequestWindow(Adw.ApplicationWindow):
         self._grant_retry_step = None
         self._grant_tick_id = 0
         self._grant_methods_missing = False
+        self._allowance_in_flight = False
+        self._allowance_last_read = None
         self._success_logout_source_id = None
         self._success_countdown_remaining = None
         self._success_action_label = None
@@ -1053,7 +1057,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._estimate_refresh_id = GLib.timeout_add_seconds(
             30, self._refresh_time_estimate,
         )
-        self._grant_tick_id = GLib.timeout_add_seconds(1, self._request_content.tick_grant_view)
+        self._grant_tick_id = GLib.timeout_add_seconds(1, self._tick_approved_time)
 
     def _on_destroy(self, *_args):
         self._estimate_closed = True
@@ -1283,6 +1287,8 @@ class RequestWindow(Adw.ApplicationWindow):
             save_for_later=self._request_deferred, retry=self._retry_grant_status,
             pause=self._pause_grant if broker else None,
             use_saved=self._use_saved_time if broker else None,
+            pause_allowance=self._pause_allowance if broker and self._child_overlay else None,
+            use_allowance=self._use_allowance if not self._child_overlay else None,
         )
         self._request_surface = GatewayAlignedRequest(
             self._request_content, "request",
@@ -1995,6 +2001,46 @@ class RequestWindow(Adw.ApplicationWindow):
         self._refresh_time_estimate()
         return GLib.SOURCE_REMOVE
 
+    def _allowance_selection(self):
+        if (not self._estimate_closed and not self._state.in_flight
+                and self._stack.get_visible_child_name() == "request"):
+            selection = self._request_content.allowance_selection()
+            if selection is not None:
+                return self._estimate_revision, *selection
+        return None
+
+    def _tick_approved_time(self):
+        self._request_content.tick_grant_view()
+        selection = self._allowance_selection()
+        if selection is None:
+            self._allowance_last_read = None
+        elif not self._allowance_in_flight:
+            now = time.monotonic()
+            last = self._allowance_last_read
+            if last is None or last[0] != selection or now - last[1] >= ALLOWANCE_STATUS_REFRESH_SECONDS:
+                self._allowance_last_read = selection, now
+                self._allowance_in_flight = True
+                self._read_allowance_status(selection)
+        return GLib.SOURCE_CONTINUE
+
+    def _read_allowance_status(self, selection):
+        if self._preview and not self._interactive_preview:
+            deadline = PROCESS_STARTED_NS // 1_000 + PREVIEW_ALLOWANCE_SECONDS * 1_000_000
+            status = ("running", deadline) if self._child_overlay else ("paused", 0)
+            self._allowance_status_done(selection, status)
+        else:
+            try:
+                self._grant_client.get_allowance_status(selection[1], lambda status, _error:
+                    self._allowance_status_done(selection, status))
+            except Exception:
+                self._allowance_status_done(selection, None)
+
+    def _allowance_status_done(self, selection, status):
+        self._allowance_in_flight = False
+        if self._allowance_selection() == selection:
+            if self._request_content.set_allowance_status(status or ("unavailable", 0)):
+                self._queue_time_estimate(settled=True)
+
     def _refresh_time_estimate(self):
         if self._estimate_closed:
             return GLib.SOURCE_REMOVE
@@ -2008,7 +2054,7 @@ class RequestWindow(Adw.ApplicationWindow):
             return GLib.SOURCE_CONTINUE
         if self._preview and not self._interactive_preview:
             requested = estimate[1] if estimate is not None else 0
-            daily = 15 * 60
+            daily = PREVIEW_ALLOWANCE_SECONDS
             combined = daily + requested if requested else 0
             if combined:
                 self._request_content.set_time_estimate(_time_estimate_label(combined))
@@ -2400,12 +2446,58 @@ class RequestWindow(Adw.ApplicationWindow):
         self._show_error(error)
 
     def _pause_grant(self):
-        self._transfer_grant("pause", self._grant_client.pause_grant, m.PAUSING_TIMER)
+        self._start_time_action("pause", self._grant_client.pause_grant, m.PAUSING_TIMER)
 
     def _use_saved_time(self):
-        self._transfer_grant("use", self._grant_client.use_saved_time, m.STARTING_TIMER)
+        self._start_time_action("use", self._grant_client.use_saved_time, m.STARTING_TIMER)
 
-    def _transfer_grant(self, action, transfer, progress_message):
+    def _pause_allowance(self):
+        self._start_time_action("pause", self._lock_if_allowance, m.PAUSING_TIMER)
+
+    def _lock_if_allowance(self, uid, _grant_revision, done):
+        revision = self._request_revision
+
+        def rechecked(status, error):
+            if not self._request_is_current(revision, 'approval'):
+                return
+            if status is None:
+                done(None, error)
+            elif (status.running_mode != "none" or status.saved_seconds
+                  or status.daily_remaining_seconds <= 0):
+                self._finish_request()
+                self._request_content.set_grant_feedback(m.TIME_STATUS_CHANGED)
+                self._queue_time_estimate(settled=True)
+            else:
+                try:
+                    self._lock_child_session(done)
+                except Exception as error:
+                    done(None, error)
+
+        self._grant_client.get_grant_status(uid, 0, rechecked)
+
+    def _lock_child_session(self, done):
+        connection = self.get_application().get_dbus_connection()
+        if connection is None:
+            raise RuntimeError("child session bus is unavailable")
+
+        def locked(bus, result):
+            try:
+                bus.call_finish(result)
+            except Exception as error:
+                done(None, error)
+            else:
+                done((), None)
+
+        connection.call("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver",
+                        "Lock", None, GLib.VariantType.new("()"), Gio.DBusCallFlags.NO_AUTO_START,
+                        5_000, None, locked)
+
+    def _use_allowance(self):
+        if self._allowance_selection() is not None:
+            self._show_result(m.USE_ALLOWANCE, "")
+            self._schedule_success_logout()
+
+    def _start_time_action(self, action, start, progress_message):
         account = self._request_content.selected_child_account()
         grant_revision = self._request_content.grant_revision()
         if (self._estimate_closed or account is None or grant_revision is None
@@ -2418,7 +2510,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._request_content.set_grant_feedback(None)
         self._request_content.set_grant_status("pending", pending_message=progress_message)
         try:
-            transfer(account[0], grant_revision, lambda reply, error: self._grant_mutation_done(
+            start(account[0], grant_revision, lambda reply, error: self._grant_mutation_done(
                 action, revision, reply, error))
         except Exception as error:
             self._grant_mutation_done(action, revision, None, error)

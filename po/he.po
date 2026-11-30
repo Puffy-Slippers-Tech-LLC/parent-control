@@ -1805,6 +1805,9 @@ msgstr "פעולה זו מוחקת גם את הזמן שנשמר."
 msgid "Use saved time"
 msgstr "להשתמש בזמן שנשמר"
 
+msgid "USE ALLOWANCE"
+msgstr "השתמש בזמן היומי"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להפעיל את הטיימר. אחר כך אפשר להתחבר שוב!"
 

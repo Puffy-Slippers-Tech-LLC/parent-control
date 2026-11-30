@@ -1805,6 +1805,9 @@ msgstr "Tio ankaŭ forigas la konservitan tempon."
 msgid "Use saved time"
 msgstr "Uzi konservitan tempon"
 
+msgid "USE ALLOWANCE"
+msgstr "UZI LA ĈIUTAGAN TEMPON"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon. Poste vi povas denove ensaluti!"
 

@@ -1805,6 +1805,9 @@ msgstr "Αυτό διαγράφει και τον αποθηκευμένο χρ�
 msgid "Use saved time"
 msgstr "Χρησιμοποιήστε τον αποθηκευμένο χρόνο"
 
+msgid "USE ALLOWANCE"
+msgstr "ΧΡΗΣΗ ΗΜΕΡΗΣΙΟΥ ΧΡΟΝΟΥ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο. Μετά μπορείς να συνδεθείς ξανά!"
 

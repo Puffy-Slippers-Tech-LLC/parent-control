@@ -83,6 +83,7 @@ from the overlay, the overlay locks and closes as it does for Pause.
 | Running fixed grant covered by the daily allowance | **Covered by today's daily time** | **Request more time** |
 | Running deadline | **Approved until HH:MM** | **Pause timer** (opens an explanation) |
 | Saved grant | **Timer paused** | **Use saved time** |
+| Daily allowance only | GNOME's running or paused state and remaining allowance | **Pause timer** in the overlay. **USE ALLOWANCE** at the station. |
 | Empty | **No approved time available** | **Request more time** |
 
 The page shows the remaining-time total supplied by the broker. For example,
@@ -91,6 +92,10 @@ The amount advances from the broker's sample while a timer contributes to it.
 Busy, unavailable, or recovering status uses the
 existing progress or retry treatment. Refresh after each action and bind replies
 to the selected child.
+
+For allowance-only, the overlay's confirmation locks the child desktop.
+The station's **USE ALLOWANCE** returns to sign-in after the three-second
+countdown. GNOME controls when daily usage is charged.
 
 ![Running layout reference](images/save-for-later/approved-time-running.png)
 

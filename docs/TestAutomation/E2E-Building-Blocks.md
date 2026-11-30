@@ -1532,7 +1532,7 @@ Use `AccessibleUI.select_request_tab` to activate the owned Request time
 or Approved time tab. `AccessibleUI.saved_time_state` reads the displayed total
 in seconds, the timer state from its visible caption, and enabled actions.
 Cases establish daily time independently when comparing grant amounts. The
-single Pause, Use saved time or Request more time action is bound directly
+single Pause, Use saved time, Use allowance or Request more time action is bound directly
 through its public ID. These operations bind the selected child. The overlay
 also verifies the signed-in child session.
 
@@ -1542,10 +1542,12 @@ The request station uses the Application UI API, the trusted English MATE
 Polkit prompt and the GDM sign-in return. `AccessibleUI.kiosk_mate_approval`
 opens the split menu for the selected child, binds the deferred mode and
 rechecks the same prompt before submission. The slice checks the disabled-child
-explanation, the Rest of the day restriction, and the displayed total and paused
+explanation, the signed-out child's paused allowance and Use allowance return to
+GDM, the Rest of the day restriction, and the displayed total and paused
 state after a ten-minute deferred approval. `AccessibleUI.kiosk_saved_use`
 observes Timer running, then the worker observes GDM. A second station read
-confirms redemption is no longer available.
+confirms redemption is no longer available. The allowance-only station path is
+qualified on Ubuntu 26.04.
 
 The child overlay uses the Application UI API and the GNOME Shell lock surface.
 With daily time and a ten-minute fixed grant, `AccessibleUI.overlay_saved_operation`
@@ -1586,7 +1588,9 @@ countdown before opening and after dismissing the explanation. The
 [case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)
 own the distinct input histories.
 
-Case 271 adds the overlay's deferred approval and redemption. The
+Case 271 first verifies the overlay's running daily allowance, confirms Pause
+timer and observes the native lock and GDM return to the same session. It then
+covers deferred approval and redemption. The
 `overlay-saved-shell-open` and `overlay-saved-lock-shell-open` openings share
 `AccessibleUI.submit_saved_request` with the kiosk, confirm the save-and-lock
 prompt when a fixed grant runs, and require the save-for-later mode in the

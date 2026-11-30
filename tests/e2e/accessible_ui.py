@@ -1474,6 +1474,7 @@ SAVED_TIME_OPERATIONS = {
     'kiosk-saved-read': ('kiosk', 'read', None),
     'kiosk-saved-read-after-recovery': ('kiosk', 'read-after-recovery', None),
     'kiosk-saved-use': ('kiosk', 'use', None),
+    'kiosk-use-allowance': ('kiosk', 'use-allowance', None),
     'kiosk-saved-pause': ('kiosk', 'pause', None),
     'kiosk-saved-deadline-explanation': ('kiosk', 'deadline-explanation', None),
     'kiosk-saved-disabled': ('kiosk', 'disabled', None),
@@ -1486,8 +1487,11 @@ SAVED_TIME_OPERATIONS = {
     'overlay-saved-deadline-explanation': ('overlay', 'deadline-explanation', None),
     'overlay-saved-lock-cancel': ('overlay', 'lock-cancel', None),
     'overlay-saved-lock-confirm': ('overlay', 'lock-confirm', None),
+    'overlay-allowance-pause': ('overlay', 'allowance-pause', None),
+    'overlay-allowance-lock-confirm': ('overlay', 'allowance-lock-confirm', None),
 }
 SAVED_TIME_ACTIONS = {'pause': 'kiosk-approved-pause', 'use_saved': 'kiosk-approved-use-saved',
+                      'use_allowance': 'kiosk-approved-use-allowance',
                       'request_more': 'kiosk-approved-request-more', 'retry': 'kiosk-approved-retry'}
 KIOSK_BOUND_OPERATIONS |= frozenset(SAVED_MATE_ORDER) | frozenset(
     operation for operation, (surface, *_rest) in SAVED_TIME_OPERATIONS.items() if surface == 'kiosk')
@@ -12915,7 +12919,13 @@ class AccessibleUI:
         timer_state = 'none'
         if self.showing(running):
             caption = running.get_name()
-            if re.fullmatch(r'Approved until (?:[01]\d|2[0-3]):[0-5]\d', caption):
+            if state == 'empty':
+                if caption == 'Loading time status…':
+                    return None
+                timer_state = {'Timer running': 'allowance-running', 'Timer paused': 'allowance-paused',
+                               'Time status unavailable': 'allowance-unavailable'}.get(caption)
+                require(timer_state is not None, 'ui:allowance-caption')
+            elif re.fullmatch(r'Approved until (?:[01]\d|2[0-3]):[0-5]\d', caption):
                 timer_state = 'deadline'
             else:
                 timer_state = {'Timer running': 'fixed',
@@ -12925,7 +12935,8 @@ class AccessibleUI:
             require(timer_state == 'none' and saved.get_name() == 'Timer paused',
                     'ui:saved-time-saved-caption')
             timer_state = 'saved'
-        require((state == 'ready') == (timer_state != 'none'), 'ui:saved-time-timer-state')
+        require((state == 'ready') == (timer_state in ('fixed', 'covered', 'deadline', 'saved')),
+                'ui:saved-time-timer-state')
         value = {'surface': 'child-overlay' if overlay else 'kiosk',
                  'child': CHILD_IDENTITIES[child or self.saved_time_child(overlay)],
                  'tab': targets['kiosk-request-tabs'].getValue(), 'state': state,
@@ -13063,13 +13074,23 @@ class AccessibleUI:
         return {'duration': 'rest-of-day', 'save_available': False,
                 'menu_dismissed': True, 'form_open': True}
 
-    def kiosk_saved_use(self):
-        """Use saved time once; the kiosk confirms the running timer, then exits."""
+    def kiosk_saved_use(self, *, allowance=False):
+        """Use the displayed time and observe the owned return-to-sign-in flow."""
         before = self.wait(lambda: self.saved_time_state(overlay=False), 'saved-time-read')
-        require(before['timer_state'] == 'saved' and before['remaining_seconds'] > 0
-                and before['actions']['use_saved'], 'ui:saved-time-use-unavailable')
-        self._invoke_target(self.saved_time_targets(('kiosk-approved-use-saved',), overlay=False)[
-            'kiosk-approved-use-saved'])
+        action = 'use_allowance' if allowance else 'use_saved'
+        states = ('allowance-paused', 'allowance-running') if allowance else ('saved',)
+        require(before['timer_state'] in states and before['remaining_seconds'] > 0
+                and before['actions'][action], 'ui:saved-time-use-unavailable')
+        identity = SAVED_TIME_ACTIONS[action]
+        target = self.saved_time_targets((identity,), overlay=False)[identity]
+        if allowance:
+            require(target.get_name() == 'USE ALLOWANCE', 'ui:use-allowance-caption')
+        self._invoke_target(target)
+        if allowance:
+            # The caller independently observes the greeter. The brief countdown
+            # is covered in the GTK test, without a remote observation race.
+            return {'used': True, 'remaining_seconds': before['remaining_seconds'],
+                    'result': 'return-requested'}
 
         def confirmed():
             window = self.snapshot_owned_target('kiosk-request-window', check_prompt=True)
@@ -13080,7 +13101,7 @@ class AccessibleUI:
         self.wait(confirmed, 'kiosk-saved-used', prompt_in_predicate=True)
         return {'used': True, 'remaining_seconds': before['remaining_seconds'], 'result': 'timer-running'}
 
-    def overlay_lock_dialog(self, *, child, saving=False):
+    def overlay_lock_dialog(self, *, child, saving=False, allowance=False):
         """The modal pause or save-and-lock confirmation, bound to the child's request window."""
         observation = self.read_snapshot()
         nodes, _edges, identities, _facts = observation
@@ -13092,25 +13113,25 @@ class AccessibleUI:
         if dialog is None or not self.showing(dialog):
             return None
         targets = {identity: self.snapshot_owned_target(identity, root=dialog, observation=observation)
-                   for identity in ('kiosk-lock-title', 'kiosk-lock-body',
-                                    'kiosk-lock-cancel', 'kiosk-lock-confirm')}
+                   for identity in ('kiosk-lock-title', 'kiosk-lock-cancel', 'kiosk-lock-confirm')}
+        body = self.snapshot_owned_target('kiosk-lock-body', root=dialog, observation=observation)
         require(self.has_state(dialog, self.api.StateType.MODAL)
                 and all(node is not None for node in targets.values())
                 and targets['kiosk-lock-title'].get_name() == ('Lock the screen for Request & Use Later?' if saving
                                                                else 'Pause and lock the screen?')
-                and re.fullmatch(r'About .+ will be saved\. Your screen will lock now and you’ll '
-                                 r'need your password to return\. Start saved time from Approved '
-                                 r'time here while daily time remains, or at the request station\.',
-                                 targets['kiosk-lock-body'].get_name()) is not None
+                and (body is None if allowance else body is not None and re.fullmatch(
+                    r'About .+ will be saved\. Your screen will lock now and you’ll '
+                    r'need your password to return\. Start saved time from Approved '
+                    r'time here while daily time remains, or at the request station\.', body.get_name()))
                 and self.available(targets['kiosk-lock-cancel'])
                 and self.available(targets['kiosk-lock-confirm']), 'ui:saved-lock-dialog')
         return targets
 
-    def invoke_saved_pause(self, *, overlay):
+    def invoke_saved_pause(self, *, overlay, allowance=False):
         """Activate the bound child's single Pause timer action."""
         before = self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
-        require(before['state'] == 'ready' and before['actions']['pause'],
-                'ui:saved-time-pause-unavailable')
+        expected = before['timer_state'] == 'allowance-running' if allowance else before['state'] == 'ready'
+        require(expected and before['actions']['pause'], 'ui:saved-time-pause-unavailable')
         target = self.saved_time_targets(('kiosk-approved-pause',), overlay=overlay)
         self._invoke_target(target['kiosk-approved-pause'])
         return before
@@ -13211,13 +13232,15 @@ class AccessibleUI:
 
     def overlay_saved_operation(self, action):
         child = self.saved_time_child(True)
+        allowance = action.startswith('allowance-')
+        action = action.removeprefix('allowance-')
         if action == 'use':
             return self.overlay_saved_use(child)
         if action == 'pause':
-            before = self.invoke_saved_pause(overlay=True)
-            self.wait(lambda: self.overlay_lock_dialog(child=child), 'saved-lock-dialog')
+            before = self.invoke_saved_pause(overlay=True, allowance=allowance)
+            self.wait(lambda: self.overlay_lock_dialog(child=child, allowance=allowance), 'saved-lock-dialog')
             return {'confirmation': 'pause-and-lock', 'remaining_seconds': before['remaining_seconds']}
-        targets = self.overlay_lock_dialog(child=child)
+        targets = self.overlay_lock_dialog(child=child, allowance=allowance)
         require(targets is not None, 'ui:saved-lock-dialog')
         self._invoke_target(targets['kiosk-lock-' + action.removeprefix('lock-')])
         if action == 'lock-confirm':
@@ -13245,6 +13268,8 @@ class AccessibleUI:
                 return self.kiosk_saved_read_after_recovery()
             if overlay:
                 return self.overlay_saved_operation(action)
+            if action == 'use-allowance':
+                return self.kiosk_saved_use(allowance=True)
             return {'use': self.kiosk_saved_use, 'pause': self.kiosk_saved_pause,
                     'disabled': self.kiosk_saved_disabled,
                     'rest-of-day': self.kiosk_saved_rest_of_day}[action]()

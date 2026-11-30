@@ -1805,6 +1805,9 @@ msgstr "Tämä poistaa myös tallennetun ajan."
 msgid "Use saved time"
 msgstr "Käytä tallennettua aikaa"
 
+msgid "USE ALLOWANCE"
+msgstr "KÄYTÄ PÄIVITTÄISTÄ AIKAA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta. Sitten voit kirjautua takaisin sisään!"
 

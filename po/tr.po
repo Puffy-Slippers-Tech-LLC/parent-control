@@ -1799,6 +1799,9 @@ msgstr "Bu işlem, saklanan süreyi de siler."
 msgid "Use saved time"
 msgstr "Saklanan süreyi kullan"
 
+msgid "USE ALLOWANCE"
+msgstr "GÜNLÜK SÜREYİ KULLAN"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Zamanlayıcını başlatmak için büyük yeşil düğmeye tıkla. Sonra tekrar oturum açabilirsin!"
 

@@ -26,6 +26,12 @@ KIOSK_SCREENS = {
     **ENTRY, **station_entry(),
     'disabled-read': 'ui:kiosk-saved-disabled',
     'child-selected': 'ui:kiosk-request-child',
+    'allowance-tab': 'ui:kiosk-saved-tab-approved',
+    'allowance-read': 'ui:kiosk-saved-read',
+    'allowance-use': 'ui:kiosk-use-allowance',
+    'allowance-returned': 'ui:gdm-station-returned',
+    **prefixed_stages('defer', station_entry()),
+    'defer-child': 'ui:kiosk-request-child',
     'request-tab': 'ui:kiosk-saved-tab-request',
     'rest-of-day': 'ui:kiosk-saved-rest-of-day',
     'new-choices': 'ui:kiosk-request-select',
@@ -106,6 +112,11 @@ class SavedTimeControlsJourney(KioskRequestJourney):
         if stage == 'disabled-read':
             require(value['child'] == 'existing-fixture-child' and not any(value['actions'].values()),
                     'saved-time:disabled-control')
+        elif stage == 'allowance-read':
+            require(value['timer_state'] == 'allowance-paused' and value['actions']['use_allowance']
+                    and not value['actions']['pause'] and not value['actions']['use_saved']
+                    and value['remaining_seconds'] == self.balance['daily']['seconds'],
+                    'saved-time:kiosk-allowance-paused')
         elif stage == 'saved-read':
             require(value['state'] == 'ready' and value['timer_state'] == 'saved'
                     and value['remaining_seconds'] == self.balance['daily']['seconds'] + SECONDS

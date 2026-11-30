@@ -84,6 +84,10 @@ class GrantView:
     revision: int = 0
     evaluated_at: int = 0
 
+    @property
+    def allowance_only(self):
+        return self.daily_seconds > 0 and self.running_mode == "none" and not self.saved_seconds
+
 
 GRANT_STATUS_TEXT = {
     "loading": m.LOADING_TIME_STATUS,
@@ -470,6 +474,8 @@ class RequestContent(MetalBoard):
         self._validation_error = None
         self._grant_state = "unavailable"
         self._grant_view = None
+        self._allowance_status = (None, 0)
+        self._approved_tab_visit = 0
         self._grant_pending_message = m.UPDATING_APPROVED_TIME
         self._approved_state = "loading"
         self._approved_remaining_seconds = None
@@ -776,8 +782,11 @@ class RequestContent(MetalBoard):
         self._opening_tab_pending = False
         self.dismiss_request_menu()
         self.dismiss_account_choices()
+        self._approved_tab_visit += 1
+        self._allowance_status = (None, 0)
         self._pages.set_visible_child_name(name)
         self._sync_tabs()
+        self._render_approved()
 
     def _sync_tabs(self):
         active = self._pages.get_visible_child_name()
@@ -852,6 +861,8 @@ class RequestContent(MetalBoard):
         self._pause = self._footer_button(m.PAUSE_TIMER, "pause", self._pause_requested)
         self._use_saved = self._footer_button(
             m.USE_SAVED_TIME, "use-saved", lambda *_: self._run_grant_action("use_saved"))
+        self._use_allowance = self._footer_button(
+            m.USE_ALLOWANCE, "use-allowance", lambda *_: self._run_grant_action("use_allowance"))
         self._retry = self._footer_button(
             m.TRY_AGAIN, "retry", lambda *_: self._run_grant_action("retry"))
 
@@ -949,10 +960,12 @@ class RequestContent(MetalBoard):
         self.select_tab("request")
         self._tabs["request"].grab_focus()
 
-    def set_grant_actions(self, *, save_for_later, pause, use_saved, retry):
+    def set_grant_actions(self, *, save_for_later, pause, use_saved, retry,
+                          pause_allowance=None, use_allowance=None):
         """Attach the window's action handlers to this view."""
         self._grant_actions = dict(save_for_later=save_for_later, pause=pause,
-                                   use_saved=use_saved, retry=retry)
+                                   use_saved=use_saved, retry=retry,
+                                   pause_allowance=pause_allowance, use_allowance=use_allowance)
         self._update_controls()
 
     def set_grant_status(self, state, status=None, *, pending_message=m.UPDATING_APPROVED_TIME):
@@ -964,6 +977,10 @@ class RequestContent(MetalBoard):
             raise ValueError("invalid time status")
         self._grant_state = state
         self._grant_view = status
+        if status is None or not status.allowance_only:
+            self._allowance_status = (None, 0)
+        elif self._allowance_status[0] == "settling":
+            self._allowance_status = ("paused", 0)
         self._grant_pending_message = pending_message
         self._update_controls()
         self._update_status()
@@ -980,6 +997,8 @@ class RequestContent(MetalBoard):
         if self._screen_time_limit_enabled is None:
             return "unavailable" if self._accounts_loaded and not self._account_uids else "loading"
         if view is not None and view.running_mode == "none" and not view.saved_seconds:
+            if view.allowance_only and self._allowance_status[0] in (None, "settling"):
+                return "loading"
             return "empty"
         return self._grant_state
 
@@ -1000,6 +1019,32 @@ class RequestContent(MetalBoard):
     def grant_revision(self):
         return self._grant_view.revision if self._displayed_grant() is not None else None
 
+    def allowance_selection(self):
+        view = self._displayed_grant()
+        if self._pages.get_visible_child_name() == "approved" and view and view.allowance_only:
+            account = self.selected_child_account()
+            if account is not None:
+                return account[0], self._approved_tab_visit
+        return None
+
+    def set_allowance_status(self, status):
+        needs_balance = status[0] == "paused"
+        if needs_balance:
+            if self._allowance_status[0] in ("paused", "settling"):
+                return False
+            # A status read cannot settle usage from the interval that just ended.
+            status = ("settling", 0)
+        self._allowance_status = status
+        self._render_approved()
+        return needs_balance
+
+    def _allowance_remaining(self, view):
+        state, deadline = self._allowance_status
+        if state == "running":
+            seconds = max(0, (deadline - GLib.get_monotonic_time() + 999_999) // 1_000_000)
+            return min(view.total_seconds, seconds)
+        return view.total_seconds
+
     def tick_grant_view(self):
         if self._grant_view is not None:
             self._render_approved()
@@ -1015,6 +1060,10 @@ class RequestContent(MetalBoard):
         view = self._displayed_grant()
         state = self._approved_state = self._approved_display_state(view)
         total = view.total_seconds if view is not None else None
+        allowance = view is not None and view.allowance_only
+        if allowance:
+            total = None if state == "loading" else self._allowance_remaining(view)
+        has_allowance = allowance and total is not None and total > 0
         self._approved_remaining_seconds = total
         if state == "pending":
             message = (self._grant_pending_message if self._grant_state == "pending"
@@ -1033,7 +1082,7 @@ class RequestContent(MetalBoard):
         can_pause = fixed and view.pausable_seconds > 0
         deadline = running and view.running_mode == "deadline"
         saved = view is not None and view.saved_seconds > 0
-        self._running_row.set_visible(running)
+        self._running_row.set_visible(running or has_allowance)
         self._saved_row.set_visible(saved)
         self._pause_hint.set_visible(can_pause)
 
@@ -1043,10 +1092,13 @@ class RequestContent(MetalBoard):
         elif deadline:
             end = GLib.DateTime.new_from_unix_local(view.running_end)
             running_status = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
+        elif has_allowance:
+            running_status = {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(
+                self._allowance_status[0], m.TIME_STATUS_UNAVAILABLE)
         set_text(self._running_status, "label", running_status)
-        self._render_approved_actions(state, can_pause or deadline, saved)
+        self._render_approved_actions(state, can_pause or deadline, saved, has_allowance)
 
-    def _render_approved_actions(self, state, can_pause, saved):
+    def _render_approved_actions(self, state, can_pause, saved, allowance):
         retry = state in {"busy", "unavailable"}
         loading = state in {"loading", "recovery"}
         can_retry = bool(retry and self._grant_actions.get("retry") and self._account_uids)
@@ -1054,15 +1106,20 @@ class RequestContent(MetalBoard):
         self._request_retry.set_sensitive(can_retry)
         self._request_retry.set_visible(retry)
         self._use_saved.set_sensitive(bool(saved and self._grant_actions.get("use_saved")))
-        self._pause.set_sensitive(bool(can_pause and self._grant_actions.get("pause")))
+        self._use_allowance.set_sensitive(bool(allowance and self._grant_actions.get("use_allowance")))
+        pause_action = "pause_allowance" if allowance else "pause"
+        pause_visible = can_pause or (allowance and self._lock_child_selector)
+        self._pause.set_sensitive(bool(pause_visible and self._grant_actions.get(pause_action)))
         if state == "pending":
             return
 
         primary = "request-more"
         if saved:
             primary = "use-saved"
-        elif can_pause:
+        elif pause_visible:
             primary = "pause"
+        elif allowance:
+            primary = "use-allowance"
         elif retry or loading:
             primary = "retry"
             set_text(self._retry.get_child(), "label", m.LOADING if loading else m.TRY_AGAIN)
@@ -1109,17 +1166,25 @@ class RequestContent(MetalBoard):
                 self._confirm_lock("pause", view.pausable_seconds, view.revision)
             else:
                 self._run_grant_action("pause")
+        elif self._lock_child_selector and view.allowance_only and self._allowance_remaining(view) > 0:
+            self._confirm_lock("pause_allowance", None, view.revision)
 
     def _confirm_lock(self, action, seconds, revision):
         saving = action == "save_for_later"
+        allowance = action == "pause_allowance"
         account = self.selected_child_account()
         title = m.SAVE_AND_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
-        body = m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
+        body = None if seconds is None else m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
 
         def confirm():
             source = self._save_for_later if saving else self._pause
+            view = self._displayed_grant()
+            # Retiring an expired grant can advance its revision without changing allowance.
+            matches = view is not None and (
+                view.allowance_only if allowance
+                else revision == view.revision and (saving or not view.allowance_only))
             if (source.is_sensitive() and account == self.selected_child_account()
-                    and revision == self.grant_revision()):
+                    and matches):
                 self._run_grant_action(action)
             elif self.grant_revision() is not None:
                 self.set_grant_feedback(m.TIME_STATUS_CHANGED)
@@ -1146,9 +1211,10 @@ class RequestContent(MetalBoard):
         heading = self._approved_label(f"{prefix}-title", title)
         heading.add_css_class("oh-no-parent-control-page-title")
         content.append(heading)
-        detail = self._approved_label(f"{prefix}-body", body, xalign=0)
-        detail.set_max_width_chars(38)
-        content.append(detail)
+        if body:
+            detail = self._approved_label(f"{prefix}-body", body, xalign=0)
+            detail.set_max_width_chars(38)
+            content.append(detail)
 
         def close(*_args):
             self._grant_dialog = None
@@ -1429,6 +1495,7 @@ class RequestContent(MetalBoard):
             self._time_estimate = None
             self._grant_state = "unavailable"
             self._grant_view = None
+            self._allowance_status = (None, 0)
             self.set_grant_feedback(None)
             self._update_ready()
             if self._on_account_selected is not None:

@@ -1800,6 +1800,9 @@ msgstr "這也會清除已保留的時間。"
 msgid "Use saved time"
 msgstr "使用保留的時間"
 
+msgid "USE ALLOWANCE"
+msgstr "使用每日限額"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "按一下綠色大按鈕開始計時。接著就可以重新登入囉！"
 

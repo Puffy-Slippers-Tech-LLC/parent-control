@@ -1805,6 +1805,9 @@ msgstr "با این کار زمان ذخیره‌شده نیز پاک می‌ش�
 msgid "Use saved time"
 msgstr "استفاده از زمان ذخیره‌شده"
 
+msgid "USE ALLOWANCE"
+msgstr "استفاده از سهمیهٔ روزانه"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "برای شروع زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن. بعد می‌توانی دوباره وارد شوی!"
 

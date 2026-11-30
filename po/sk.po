@@ -1811,6 +1811,9 @@ msgstr "Tým sa vymaže aj uložený čas."
 msgid "Use saved time"
 msgstr "Použiť odložený čas"
 
+msgid "USE ALLOWANCE"
+msgstr "POUŽIŤ DENNÝ ČAS"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni na veľké zelené tlačidlo a spusti časovač. Potom sa môžeš znova prihlásiť!"
 

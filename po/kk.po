@@ -1799,6 +1799,9 @@ msgstr "Бұл әрекет сақталған уақытты да жояды."
 msgid "Use saved time"
 msgstr "Сақталған уақытты пайдалану"
 
+msgid "USE ALLOWANCE"
+msgstr "КҮНДЕЛІКТІ УАҚЫТТЫ ПАЙДАЛАНУ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Таймерді қосу үшін үлкен жасыл түймені бас. Содан кейін қайта кіре аласың!"
 

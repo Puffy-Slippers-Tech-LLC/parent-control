@@ -166,8 +166,10 @@ It composes `saved_time_overlay_daily.PLAN` and
 `onpc_request_flow::saved_time_overlay_daily`.
 
 Jamie enables 30 minutes of daily time for Riley and saves H and S as Soft
-apps. Riley signs in. Approved time shows the daily balance without a timer
-caption. Jamie saves 15 minutes for later, soft apps included, through the split
+apps. Riley signs in. Approved time shows the running daily allowance and
+offers Pause timer. Confirm and observe the native lock, then return through
+GDM to the same desktop and reopen the overlay. Jamie saves 15 minutes for
+later, soft apps included, through the split
 menu and the trusted Shell prompt. Approved time stays open with Timer paused
 and shows the added 900 seconds, accounting for elapsed daily time. The same
 session stays unlocked.

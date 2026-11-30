@@ -737,7 +737,9 @@ sub saved_time {
         return;
     }
     onpc_gdm::enter_station($journey, '');
-    $journey->seen($_) for qw(disabled-read child-selected request-tab rest-of-day);
+    $journey->seen($_) for qw(disabled-read child-selected allowance-tab allowance-read allowance-use allowance-returned);
+    onpc_gdm::enter_station($journey->scope('defer'), '');
+    $journey->seen($_) for qw(defer-child request-tab rest-of-day);
     prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 600, 0, 'kiosk');
     $journey->consume_observation('approval-open', $journey->seen('approval-open'));
     onpc_password::enter_kiosk_mate_password($journey, 'bound-request');
@@ -994,7 +996,10 @@ sub saved_time_overlay_daily {
         'fresh-installed-greeter', 'fresh-child-focused', 'fresh-desktop');
     $journey->seen('fresh-session');
     overlay_entry($journey, 'initial', 'command');
-    $journey->seen($_) for qw(initial-tab initial-read initial-request-tab);
+    $journey->seen($_) for qw(initial-tab initial-read initial-pause initial-confirm initial-locked
+                              initial-return-greeter);
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'allowance-return');
+    overlay_entry($journey, 'save-reopen', 'command');
     $approve->('save');
     $journey->seen($_) for qw(saved-read saved-unlocked saved-cancel saved-closed);
 

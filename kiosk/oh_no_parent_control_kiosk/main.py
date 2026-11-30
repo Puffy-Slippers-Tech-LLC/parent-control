@@ -2004,7 +2004,7 @@ class RequestWindow(Adw.ApplicationWindow):
         estimate = self._request_content.time_estimate_selection()
         if estimate is not None and estimate[1] == 0:
             self._request_content.set_time_estimate(m.IF_APPROVED_ACCESS_UNTIL_MIDNIGHT)
-        if self._estimate_in_flight:
+        if self._estimate_in_flight or self._estimate_debounce_id:
             return GLib.SOURCE_CONTINUE
         if self._preview and not self._interactive_preview:
             requested = estimate[1] if estimate is not None else 0
@@ -2050,6 +2050,8 @@ class RequestWindow(Adw.ApplicationWindow):
             return
         _uid, requested = selection
         if status is not None:
+            if self._grant_retry_step:
+                self._log_grant_status_retry("settled")
             self._grant_retry_step = None
             combined = status.estimate_seconds
             fixed_credit = status.saved_seconds + status.running_beyond_daily_seconds
@@ -2081,20 +2083,35 @@ class RequestWindow(Adw.ApplicationWindow):
         if broker_reboot_required(error):
             self._show_error(error)
             return
-        state = {"Busy": "busy", "RecoveryPending": "recovery"}.get(
-            _grant_error_kind(error), "unavailable")
+        kind = _grant_error_kind(error)
+        if kind == "RecoveryPending" and self._grant_retry_step is None:
+            self._grant_retry_step = 0
+        if (kind in {"Busy", "RecoveryPending"} and self._grant_retry_step is not None
+                and self._grant_retry_step < len(GRANT_STATUS_RETRY_SECONDS)
+                and not self._estimate_debounce_id):
+            self._request_content.set_grant_status("recovery")
+            delay = GRANT_STATUS_RETRY_SECONDS[self._grant_retry_step]
+            self._grant_retry_step += 1
+            self._log_grant_status_retry("scheduled-busy" if kind == "Busy" else "scheduled-recovery")
+            self._estimate_debounce_id = GLib.timeout_add_seconds(delay, self._time_estimate_debounced)
+            return
+        state = "busy" if kind == "Busy" else "unavailable"
+        if self._grant_retry_step:
+            self._log_grant_status_retry("still-busy" if state == "busy" else state)
         self._request_content.set_grant_status(state)
         if state == "unavailable":
             self._show_estimate_failure(error)
-        elif (self._grant_retry_step is not None
-              and self._grant_retry_step < len(GRANT_STATUS_RETRY_SECONDS)
-              and not self._estimate_debounce_id):
-            delay = GRANT_STATUS_RETRY_SECONDS[self._grant_retry_step]
-            self._grant_retry_step += 1
-            self._estimate_debounce_id = GLib.timeout_add_seconds(delay, self._time_estimate_debounced)
+
+    def _log_grant_status_retry(self, outcome):
+        LOG.info("kiosk.grant-status-retry", outcome=outcome,
+                 attempt=self._grant_retry_step or 0, overlay=self._child_overlay)
 
     def _retry_grant_status(self):
         self._grant_methods_missing = False
+        if self._grant_retry_step is not None:
+            self._grant_retry_step = 0
+        self._request_content.set_grant_status("recovery")
+        self._log_grant_status_retry("manual")
         self._queue_time_estimate(settled=True)
 
     def _read_legacy_estimate(self, revision, selection):

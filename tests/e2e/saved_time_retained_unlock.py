@@ -90,6 +90,7 @@ EXPIRE = {
     **time_restriction('expired'),
     'retained-after-expiry': 'system:child-retained-locked',
     **approved_time('after'),
+    'after-read': 'ui:kiosk-saved-read-after-recovery',
     'after-cancel': 'ui:kiosk-request-cancel',
     'after-returned': 'ui:gdm-station-returned',
 }
@@ -169,12 +170,11 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
 
         value = observed.get('ui', {}).get('saved_time')
         if stage in ('running-read', 'running-reread', 'saved-read', 'reuse-read', 'after-read'):
-            require(value['child'] == 'fixture-child' and value['daily_seconds'] == 0,
-                    'saved-time:wrong-child-or-daily-balance')
+            require(value['child'] == 'fixture-child', 'saved-time:wrong-child')
         if stage in ('running-read', 'running-reread'):
-            seconds = value['running_seconds']
+            seconds = value['remaining_seconds']
             require(value['state'] == 'ready' and type(seconds) is int and 45 <= seconds <= INITIAL_SECONDS
-                    and value['saved_seconds'] == 0 and value['actions']['pause']
+                    and value['timer_state'] == 'fixed' and value['actions']['pause']
                     and not value['actions']['use_saved'], 'saved-time:initial-running-grant')
             if stage == 'running-reread':
                 before, bounds = self.running
@@ -202,10 +202,10 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
         elif stage == 'approval-success':
             self.transfer = self.ui.read_bounds
         elif stage in ('saved-read', 'reuse-read'):
-            saved = value['saved_seconds']
+            saved = value['remaining_seconds']
             require(value['state'] == 'ready' and type(saved) is int
                     and DEFERRED_SECONDS < saved <= INITIAL_SECONDS + DEFERRED_SECONDS
-                    and value['running_seconds'] == 0 and value['actions']['use_saved']
+                    and value['timer_state'] == 'saved' and value['actions']['use_saved']
                     and not value['actions']['pause'], 'saved-time:saved-without-running-time')
             if stage == 'saved-read':
                 before, bounds = self.running
@@ -224,7 +224,7 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             else:
                 require(saved == self.saved, 'saved-time:changed-across-kiosk-visits')
         elif stage == 'use-saved':
-            require(value['saved_seconds'] == self.saved, 'saved-time:wrong-redemption-balance')
+            require(value['remaining_seconds'] == self.saved, 'saved-time:wrong-redemption-balance')
             self.redemption = self.ui.read_bounds
         elif stage in ('countdown', 'natural-expiry'):
             current = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
@@ -239,8 +239,8 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             if stage == 'natural-expiry':
                 self.expiry_sample = current
         elif stage == 'after-read':
-            require(value['state'] == 'empty' and value['running_seconds'] == 0
-                    and value['saved_seconds'] == 0 and not value['actions']['use_saved'],
+            require(value['state'] == 'empty' and value['timer_state'] == 'none'
+                    and value['remaining_seconds'] == 0 and not value['actions']['use_saved'],
                     'saved-time:spent-balance-reappeared')
 
     @staticmethod

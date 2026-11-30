@@ -20,9 +20,11 @@ on the installed request surfaces.
 
 Across the saved-time recipes, explicitly select the requested page after
 opening or reopening the station. With an initial saved balance, the station
-can already be on Approved time. Read the chosen child's canonical balances
-and the action availability after each transfer. Observe the native sign-in or
-lock surface independently of the form's result.
+can already be on Approved time. Read the chosen child's displayed total,
+timer caption and available action after each transfer. Establish daily time
+in Parent before using the station total to measure the grant in a zero-daily
+case. Observe the native sign-in or lock surface independently of the form's
+result.
 
 Case **267**, `E2E-066/saved-time-retained-unlock`, covers the retained desktop
 branch of [Scenario 1](../Save-For-Later-Design.md#scenario-1-approve-in-the-kiosk-save-the-combined-grant-use-it-later).
@@ -53,8 +55,9 @@ the post-unlock reading. Require a positive deduction and enough time to verify
 the original soft-blocked activity through its public action and result. Use the
 shared [natural-expiry observer](E2E-Building-Blocks.md#natural-enforced-lock-qualification)
 from that redeemed allowance and observe the native time restriction. Reopen the
-kiosk and require zero running, saved and daily balances and no Use saved time
-action. End at sign-in and restore the owned baseline. The 1,800-second attempt
+kiosk, let any automatic recovery settle, and require zero running, saved and
+daily balances and no Use saved time action. End at sign-in and restore the
+owned baseline. The 1,800-second attempt
 budget includes preparation and cleanup. Neither actual grant is lengthened for
 navigation or observation.
 
@@ -83,8 +86,7 @@ fresh password entry to the child desktop. Compare the public countdown with
 the saved seconds less the interval between redemption and the panel read. Use
 the soft-blocked activity, observe the original allowance expire and require
 the existing restriction. Reopen the kiosk and verify the saved balance is
-empty. If the page is still recovering the expired timer, use its Retry control
-once before reading the balances. Keep all observations in the same attempt and
+empty after any automatic recovery. Keep all observations in the same attempt and
 restore the owned baseline.
 
 ## Pause and reuse approved time at the kiosk
@@ -114,7 +116,8 @@ must stay at least 15 running seconds before the transfer; neither use is
 lengthened for navigation.
 
 Cancel to sign-in. Jamie unlocks the retained Parent window, reselects Riley,
-requires zero daily and one-time time, and confirms Revoke. Switch to the kiosk,
+verifies that the one-time line and total equal the saved grant with zero
+daily time, and confirms Revoke. Switch to the kiosk,
 require Jordan's identical Approved time and Riley's empty page without Use
 saved time. Save three minutes without soft apps. Cancel a Rest of the day
 request at the parent prompt and require the same 180 saved seconds. Approve
@@ -163,26 +166,26 @@ It composes `saved_time_overlay_daily.PLAN` and
 `onpc_request_flow::saved_time_overlay_daily`.
 
 Jamie enables 30 minutes of daily time for Riley and saves H and S as Soft
-apps. Riley signs in. The overlay's Approved time shows daily time only, with
-nothing running or saved. Jamie saves 15 minutes for later, soft apps included,
-through the split menu and the trusted Shell prompt. The form stays open on
-exactly 900 saved seconds, and the same session stays unlocked.
+apps. Riley signs in. Approved time shows the daily balance without a timer
+caption. Jamie saves 15 minutes for later, soft apps included, through the split
+menu and the trusted Shell prompt. Approved time stays open with Timer paused
+and shows the added 900 seconds, accounting for elapsed daily time. The same
+session stays unlocked.
 
 Jamie switches in and hardens H, leaving S Soft. Riley returns, reads the
-countdown, and uses saved time in the overlay. Require Timer running and the
-overlay closing. The countdown grows by 900 seconds, less the bracketed
-interval. S opens and H stays blocked through the normal command routes.
+countdown, and uses saved time in the overlay. Compare the countdown with the
+paused total before use. Require Timer running, the overlay closing, and a
+running countdown consistent with that total and the elapsed interval. S opens
+and H stays blocked through the normal command routes.
 
-Reopen Approved time and read the running seconds beyond daily time. Save one
-more minute. Confirm the save-and-lock prompt and approve in Shell. The overlay
-closes and the same session locks. Unlock with the normal password. The grant
-and daily allowance both count down until the lock records the child's usage.
-Require the saved balance to match the redeemed 900 seconds plus 60 seconds,
-accounting for the measured approval interval, five-second transfer window and
-two-second sampling allowance. Require zero running time and a countdown matching
-daily time only. Approve two minutes now, soft apps excluded. Read the desktop
-countdown and Approved time again. Both must account for the saved balance plus
-120 seconds on one running timer and the remaining daily allowance. Approve
+Reopen Approved time and read the running total. Save one more minute. Confirm
+the save-and-lock prompt and approve in Shell. The overlay closes and the same
+session locks. Unlock with the normal password. Require Timer paused and a total
+consistent with adding 60 seconds to the last running total, accounting for the
+measured interval, five-second transfer window and two-second sampling allowance.
+Compare the dock countdown with that paused total. Approve two minutes now,
+soft apps excluded. Read the dock and Approved time again. Both show the combined
+total with the new 120 seconds on a running timer. Approve
 Rest of the day from the same form. Sample the desktop countdown, then reopen
 Approved time, open Pause timer and dismiss the midnight explanation. Require
 the same displayed midnight deadline. Close the overlay normally and verify

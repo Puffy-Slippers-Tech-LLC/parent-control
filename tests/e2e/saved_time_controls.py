@@ -10,6 +10,7 @@ from journey_blocks import fresh_desktop, overlay_entry, parent_management, pref
 from private_artifacts import require
 from request_composition import KioskRequestJourney
 from request_flow import approval_and_return, kiosk_choices
+from saved_time_retained_unlock import SECONDS_MARGIN, elapsed_interval
 
 SECONDS = 600
 CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_seconds=SECONDS, allow_soft=False)
@@ -106,30 +107,32 @@ class SavedTimeControlsJourney(KioskRequestJourney):
             require(value['child'] == 'existing-fixture-child' and not any(value['actions'].values()),
                     'saved-time:disabled-control')
         elif stage == 'saved-read':
-            require(value['state'] == 'ready' and value['saved_seconds'] == SECONDS
-                    and value['running_seconds'] == 0
-                    and value['daily_seconds'] == self.balance['daily']['seconds']
+            require(value['state'] == 'ready' and value['timer_state'] == 'saved'
+                    and value['remaining_seconds'] == self.balance['daily']['seconds'] + SECONDS
                     and value['actions']['use_saved']
                     and not value['actions']['pause'], 'saved-time:saved-balance')
         elif stage == 'use-saved':
-            require(value['saved_seconds'] == SECONDS, 'saved-time:used-balance')
+            require(value['used'] and value['remaining_seconds'] == self.balance['daily']['seconds'] + SECONDS,
+                    'saved-time:used-balance')
         elif stage == 'after-read':
-            # The started grant runs beyond daily time; nothing remains saved.
-            require(value['state'] == 'ready' and value['saved_seconds'] == 0
-                    and 0 < value['running_seconds'] <= SECONDS and value['actions']['pause']
-                    and value['daily_seconds'] == self.balance['daily']['seconds']
-                    and not value['actions']['use_saved'], 'saved-time:used-once')
+            daily = self.balance['daily']['seconds']
+            require(value['state'] == 'ready' and value['timer_state'] == 'fixed'
+                    and daily < value['remaining_seconds'] <= daily + SECONDS
+                    and value['actions']['pause'] and not value['actions']['use_saved'], 'saved-time:used-once')
         elif stage == 'running-read':
-            require(value['state'] == 'ready' and value['saved_seconds'] == 0
-                    and 0 < value['running_seconds'] <= SECONDS and value['actions']['pause']
-                    and 0 < value['daily_seconds'] <= self.balance['daily']['seconds']
-                    and not value['actions']['use_saved'], 'saved-time:running-grant')
-            self.running = value
+            countdown = self.countdowns['countdown']
+            elapsed = (value['observed_monotonic_ns'] - countdown.observed_monotonic_ns) / 1e9
+            require(value['state'] == 'ready' and value['timer_state'] == 'fixed'
+                    and 0 < elapsed < SECONDS
+                    and abs(value['remaining_seconds'] - countdown.seconds + elapsed) <= SECONDS_MARGIN
+                    and value['actions']['pause'] and not value['actions']['use_saved'],
+                    'saved-time:running-grant')
+            self.running = value['remaining_seconds'], self.ui.read_bounds
         elif stage == 'pause-cancelled':
-            # While daily time is used, the time beyond it stays constant.
             after = value['time']
-            require(self.running is not None and after['state'] == 'ready'
-                    and after['saved_seconds'] == 0 and after['actions']['pause']
-                    and 0 < after['daily_seconds'] <= self.running['daily_seconds']
-                    and abs(after['running_seconds'] - self.running['running_seconds']) <= 5,
+            before, bounds = self.running
+            low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=SECONDS)
+            require(value['cancelled'] and after['state'] == 'ready' and after['timer_state'] == 'fixed'
+                    and after['actions']['pause'] and not after['actions']['use_saved']
+                    and low - SECONDS_MARGIN <= before - after['remaining_seconds'] <= high + SECONDS_MARGIN,
                     'saved-time:cancel-kept-running')

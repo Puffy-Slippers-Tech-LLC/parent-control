@@ -59,6 +59,7 @@ def saved_time_events(caplog, tmp_path):
             "grant.deferred-approval", "grant.pause", "grant.redemption", "grant.recovery",
             "grant.lock", "grant.pause-overrun", "core.transaction-busy",
         }
+        selected.update(event for event, _ in expected)
         writer = DailyLogWriter(tmp_path / "logs")
         handler = BrokerFileHandler(writer)
         produced = []
@@ -3257,6 +3258,197 @@ def test_deferred_approval_saves_twenty_minutes_and_eighteen_remaining_at_once(p
     assert state.sessions.lock.call_count == (caller == 1001)
 
 
+@pytest.mark.parametrize("tracking", (
+    "fixed", "deadline", "replaced fixed", "fixed without credit", "deadline beside paused saved time",
+))
+def test_expired_grant_status_returns_a_settled_revision_for_deferred_approval(
+        pause_transaction, saved_time_events, tracking):
+    state = pause_transaction
+    expired = state.accounts.extension = (state.epoch - 60, 60)
+    paused = {"fixed": FixedGrant((state.epoch - 600, 65), True, ended_by_pause=True),
+              "saved": SavedBalance(120, False)}
+    before = seed_record(state.store, **{
+        "fixed": {"fixed": FixedGrant(expired, True)},
+        "deadline": {"deadline": expired},
+        # Another writer replaced the tracked timer before it expired.
+        "replaced fixed": {"fixed": FixedGrant((state.epoch - 600, 300), True)},
+        "fixed without credit": {"fixed": FixedGrant(expired, True), "legacy_saved": False},
+        "deadline beside paused saved time": {"deadline": expired, **paused},
+    }[tracking])
+    # Retirement keeps the paused entry and saved balance.
+    kept = {"fixed": before.fixed} if before.saved else {}
+    held = before.saved.seconds if before.saved else 0
+    queued = []
+
+    status = state.broker.get_grant_status(991, 1001, 300, schedule_recovery=queued.append)
+
+    assert status.revision == before.revision + 1
+    assert (status.daily_remaining_seconds, status.total_seconds, status.estimate_seconds) == (
+        120, 120 + held, 420 + held)
+    assert (status.running_mode, status.running_end_epoch_seconds, status.grant_remaining_seconds,
+            status.running_beyond_daily_seconds, status.saved_seconds) == ("none", 0, held, 0, held)
+    assert state.record() == GrantRecord(1001, "child", status.revision, saved=before.saved, **kept)
+    assert state.broker.get_grant_status(991, 1001, 300, schedule_recovery=queued.append) == status
+    assert "core.grant-status-recovery" not in saved_time_events(("core.grant-expiry-settled", {}))
+    result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, False, status.revision)
+
+    assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", held + 300)
+    assert state.record() == GrantRecord(1001, "child", status.revision + 1,
+                                         saved=SavedBalance(held + 300, False), **kept)
+    assert state.accounts.extension == expired and state.accounts.filter == (False, ("org.example.Game",))
+    state.sessions.lock.assert_not_called()
+    assert queued == state.writes == state.running_apps.calls == []
+
+
+@pytest.mark.parametrize("change", ("native tuple", "wall clock", "persistence failure"))
+def test_grant_status_requires_verified_expiry_retirement(pause_transaction, monkeypatch, saved_time_events, change):
+    state = pause_transaction
+    expired = state.accounts.extension = (state.epoch - 60, 60)
+    before = seed_record(state.store, fixed=FixedGrant(expired, True))
+    read = state.accounts.get_extension
+
+    def change_during_retirement(uid):
+        if state.reads:
+            if change == "native tuple":
+                state.accounts.extension = (state.epoch, 300)
+            elif change == "wall clock":
+                state.broker._now = lambda: state.clock() - timedelta(seconds=1)
+        return read(uid)
+
+    monkeypatch.setattr(state.accounts, "get_extension", change_during_retirement)
+    if change == "persistence failure":
+        monkeypatch.setattr(state.store, "write", mock.Mock(side_effect=GrantStoreError(PRIVATE_DIAGNOSTIC_INPUT)))
+
+    def schedule_recovery(uid):
+        assert not state.broker._request_lock.locked()
+        queued.append(uid)
+
+    queued = []
+    expected = RecoveryPending if change == "persistence failure" else Busy
+    with pytest.raises(expected):
+        state.broker.get_grant_status(991, 1001, schedule_recovery=schedule_recovery)
+
+    assert state.record() == before and state.writes == []
+    assert queued == ([] if change == "wall clock" else [1001])
+    if change == "persistence failure":
+        logged = saved_time_events(("core.grant-status-recovery", {"reason": "expiry-retirement-unverified"}))
+    else:
+        logged = saved_time_events()
+        assert "core.grant-status-recovery" not in logged
+    assert "core.grant-expiry-settled" not in logged
+
+
+@pytest.mark.parametrize("change", ("lock held", "transaction advanced", "record changed", "account renamed"))
+def test_expiry_retirement_refuses_changes_after_the_unlocked_read(
+        pause_transaction, monkeypatch, saved_time_events, change):
+    state = pause_transaction
+    broker = state.broker
+    state.accounts.extension = (state.epoch - 60, 60)
+    before = seed_record(state.store, fixed=FixedGrant(state.accounts.extension, True))
+    calculate = broker._daily_remaining_from_usage
+
+    def change_before_retirement(*args, **kwargs):
+        # Status calculation follows the unlocked reads and precedes the retirement lock.
+        if change == "lock held":
+            broker._request_lock.acquire()
+        elif change == "transaction advanced":
+            assert broker._acquire_request_lock()
+            broker._release_request_lock()
+        elif change == "record changed":
+            state.store.write(state.record())
+        else:
+            state.accounts.users[1001] = replace(state.accounts.users[1001], username="replacement")
+        return calculate(*args, **kwargs)
+
+    def schedule_recovery(uid):
+        assert not broker._request_lock.locked()
+        queued.append(uid)
+
+    monkeypatch.setattr(broker, "_daily_remaining_from_usage", change_before_retirement)
+    queued = []
+    try:
+        with pytest.raises(RecoveryPending if change == "account renamed" else Busy):
+            broker.get_grant_status(991, 1001, schedule_recovery=schedule_recovery)
+    finally:
+        if change == "lock held":
+            broker._request_lock.release()
+
+    revision = before.revision + (change == "record changed")
+    assert state.record() == replace(before, revision=revision) and state.writes == []
+    assert queued == ([1001] if change == "account renamed" else [])
+    expected = {
+        "lock held": [("core.transaction-busy", {"requested": "grant-recovery", "holder": "other",
+                                                 "elapsed_ms": 0, "holder_known": False})],
+        "account renamed": [("core.grant-status-recovery", {"reason": "account-invalidation"})],
+    }.get(change, [])
+    assert "core.grant-expiry-settled" not in saved_time_events(*expected)
+
+
+@pytest.mark.parametrize("failure", ("account deleted", "read unavailable"))
+def test_expired_grant_status_fences_only_confirmed_account_loss(pause_transaction, saved_time_events, failure):
+    state = pause_transaction
+    expired = state.accounts.extension = (state.epoch - 60, 60)
+    before = seed_record(state.store, fixed=FixedGrant(expired, True))
+    child = state.accounts.users[1001]
+    read = state.accounts.get_extension
+    queued = []
+
+    def fail_final_read(uid):
+        if not state.reads:
+            return read(uid)
+        if failure == "read unavailable":
+            raise TimeoutError("extension read timed out")
+        del state.accounts.users[uid]
+        missing = AccountMissing("account does not exist")
+        if binding.called:
+            raise GrantAccountChanged("saved-time account changed") from missing
+        raise missing
+
+    with (
+        mock.patch.object(state.accounts, "bind_grant_mutations",
+                          wraps=state.accounts.bind_grant_mutations) as binding,
+        mock.patch.object(state.accounts, "get_extension", side_effect=fail_final_read),
+        mock.patch.object(state.store, "clear", side_effect=GrantStoreError("store unavailable")),
+    ):
+        expected = AccessDenied if failure == "account deleted" else BackendFailure
+        with pytest.raises(expected):
+            state.broker.get_grant_status(991, 1001, schedule_recovery=queued.append)
+
+    assert queued == [] and state.record() == before
+    state.accounts.users[1001] = child
+    if failure == "account deleted":
+        with pytest.raises(RecoveryPending):
+            state.broker.get_grant_status(991, 1001, schedule_recovery=queued.append)
+        assert queued == [1001]
+        saved_time_events(("core.grant-status-recovery", {"reason": "account-invalidation"}))
+        state.broker.recover_grant(queued.pop())
+    status = state.broker.get_grant_status(991, 1001, schedule_recovery=queued.append)
+    assert state.record() == GrantRecord(1001, "child", before.revision + 1)
+    assert status.revision == before.revision + 1 and queued == state.writes == []
+
+
+def test_expired_fixed_credit_stays_retired_after_restart_and_clock_rewind(pause_transaction):
+    state = pause_transaction
+    expired = state.accounts.extension = (state.epoch - 300, 300)
+    seed_record(state.store, fixed=FixedGrant(expired, True))
+    state.broker.get_grant_status(991, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
+    state.restart()
+    state.broker._now = lambda: state.clock() - timedelta(seconds=180)
+    queued = []
+    with pytest.raises(RecoveryPending):
+        state.broker.get_grant_status(991, 1001, schedule_recovery=queued.append)
+
+    assert queued == [1001]
+    state.broker.recover_grant(queued.pop())
+    status = state.broker.get_grant_status(991, 1001, schedule_recovery=queued.append)
+    assert (status.running_mode, status.grant_remaining_seconds, status.running_beyond_daily_seconds) == (
+        "deadline", 60, 0,
+    )
+    with pytest.raises(Stale, match="no running grant to pause"):
+        state.pause(status.revision)
+    assert state.record().saved is None and state.writes == queued == []
+
+
 def test_deferred_approval_checks_accumulated_limit_and_preserves_daily_allowance(
         pause_transaction, saved_time_events):
     state = pause_transaction
@@ -3301,8 +3493,10 @@ def test_deferred_approval_reports_unconfirmed_store_write(pause_transaction, sa
     with pytest.raises(RecoveryPending):
         state.broker.get_grant_status(991, 1001, schedule_recovery=scheduled.append)
     assert scheduled == [1001]
-    saved_time_events(("grant.deferred-approval", {"surface": "kiosk", "outcome": "failed",
-                                                   "saved_seconds": 0}))
+    saved_time_events(
+        ("grant.deferred-approval", {"surface": "kiosk", "outcome": "failed", "saved_seconds": 0}),
+        ("core.grant-status-recovery", {"reason": "pause-intent"}),
+    )
     state.broker.recover_grant(scheduled.pop())
     assert state.record() == replace(before, revision=before.revision + 2)
     assert state.accounts.extension == state.source
@@ -4028,6 +4222,32 @@ def test_extending_a_fixed_timer_preserves_credit_hidden_by_open_usage(tracked, 
     status = broker.get_grant_status(991, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
     assert (status.daily_remaining_seconds, status.grant_remaining_seconds, status.total_seconds,
             status.running_beyond_daily_seconds) == (600, 1500, 2100, ceiling)
+
+
+def test_grant_status_logs_recovery_cause_and_each_new_unclamped_daily_usage(tracked, caplog):
+    caplog.set_level("INFO")
+    accounts, store, broker = tracked
+    broker._preferences.values[1001]["daily_time_limit_minutes"] = 1
+    accounts.extension = (TRACKING_SECONDS - 100, 400)
+    seed_record(store, fixed=FixedGrant((TRACKING_SECONDS - 400, 100), True))
+    scheduled = []
+    # The dock polls status; only a new exhausted reading is logged again.
+    for used in (364, 364, 30, 364, 400):
+        broker._timer_usage.query_usage.return_value = ((TRACKING_SECONDS - used, TRACKING_SECONDS),)
+        with pytest.raises(RecoveryPending):
+            broker.get_grant_status(991, 1001, schedule_recovery=scheduled.append)
+    assert scheduled == [1001] * 5
+
+    events = [diagnostic_events.decode(record.onpc_payload, component="broker")
+              for record in caplog.records if hasattr(record, "onpc_payload")]
+    recovery = ("core.grant-status-recovery", {"reason": "untracked-deadline"})
+
+    def exhausted(used):
+        return "core.daily-usage-exhausted", {"allowance_seconds": 60, "used_seconds": used}
+
+    assert [(row["event"], row["fields"]) for row in events] == [
+        exhausted(364), recovery, recovery, recovery, exhausted(364), recovery, exhausted(400), recovery,
+    ]
 
 
 @pytest.mark.parametrize("outcome", ("approved", "cancelled", "denied", "midnight passed"))
@@ -5603,7 +5823,8 @@ def test_withdrawal_waits_for_a_live_read_before_choosing_the_daily_cap(
     ("deleted", InvalidRequest), ("promoted", AccessDenied), ("renamed", RecoveryPending),
     ("lookup unavailable", BackendFailure),
 ))
-def test_status_defers_account_invalidation_to_the_serialized_writer(tracked, monkeypatch, change, error):
+def test_status_defers_account_invalidation_to_the_serialized_writer(
+        tracked, monkeypatch, saved_time_events, change, error):
     accounts, store, broker = tracked
     before = seed_record(store, saved=SAVED)
     original_user = accounts.users[1001]
@@ -5630,10 +5851,12 @@ def test_status_defers_account_invalidation_to_the_serialized_writer(tracked, mo
     assert store.load(1001, "child") == before
     if change == "lookup unavailable":
         assert scheduled == []
+        assert "core.grant-status-recovery" not in saved_time_events()
         broker.recover_grant(1001)
         assert store.load(1001, "child") == before
     else:
         assert scheduled == [1001]
+        saved_time_events(("core.grant-status-recovery", {"reason": "account-invalidation"}))
         broker.recover_grant(scheduled.pop())
         record = store.load(1001, accounts.users[1001].username)
         assert record == GrantRecord(1001, record.username, before.revision + 1)

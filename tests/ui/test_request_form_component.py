@@ -514,10 +514,12 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
     assert not ui.state("kiosk-child-selector", ui.api.StateType.SENSITIVE)
     ui.activate("kiosk-approved-retry")
-    approved_status(ui, wait, "recovery", text="Time status unavailable")
+    approved_status(ui, wait, "recovery", text="Loading time status…")
+    assert ui.showing("kiosk-approved-retry")
+    assert ui.getText("kiosk-approved-retry") == "Loading…"
+    assert not ui.state("kiosk-approved-retry", ui.api.StateType.SENSITIVE)
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
-    ui.activate("kiosk-approved-retry")
     approved_status(ui, wait, "empty")
     assert not ui.showing("kiosk-approved-status")
     assert len(calls(path, "GetGrantStatus")) == 5

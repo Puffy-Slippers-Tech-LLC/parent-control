@@ -441,6 +441,7 @@ class Broker:
         self._active_pause: _ActivePause | None = None
         self._transaction_revision = 0
         self._grant_diagnostics = GrantDiagnostics()
+        self._exhausted_daily_usage: dict[int, tuple[int, int] | None] = {}
 
     def _acquire_request_lock(self, diagnostic_kind="other", *, timeout=0):
         if not self._request_lock.acquire(timeout=timeout):
@@ -982,10 +983,16 @@ class Broker:
             evaluated_at = int(now.timestamp())
             if not 0 <= evaluated_at <= UINT64_MAX:
                 raise ValueError("evaluation time is outside the supported range")
-            daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated_at, None)
+            daily = self._daily_remaining_from_usage(
+                preferences, usage, now, evaluated_at, None, report_uid=target.uid,
+            )
             running = remaining_seconds(live, evaluated_at) if live[1] else 0
             mode = running_mode(record, live, running)
-            if self._grant_needs_reconciliation(record, live, running, mode):
+            reason = self._grant_reconciliation_reason(record, live, running, mode)
+            # Recovery would only retire this naturally elapsed timer's tracking.
+            retire_expired = reason == "expired-timer" and not running
+            if reason is not None and not retire_expired:
+                LOG.info("core.grant-status-recovery", reason=reason)
                 schedule_recovery(target_uid)
                 raise RecoveryPending("approved time is awaiting recovery")
             if mode == "none":
@@ -1005,21 +1012,66 @@ class Broker:
         estimate = 0
         if estimate_available and requested_seconds and fixed_credit_fits(beyond_daily + saved, requested_seconds):
             estimate = estimate_daily + beyond_daily + saved + requested_seconds
-        current_target, _ = self._read_grant_record_for_status(
-            config, target_uid, schedule_recovery=schedule_recovery,
-            expected_revision=record.revision,
-        )
-        if current_target.username != target.username:
-            raise Busy("selected account changed during the status read")
-        if self._read_live_grant(target.uid) != live:
-            schedule_recovery(target_uid)
-            raise Busy("the native grant changed during the status read")
-        check_transaction()
+        if retire_expired:
+            record = self._retire_expired_grant_for_status(record, live, transaction_revision, schedule_recovery)
+            LOG.info("core.grant-expiry-settled")
+        else:
+            current_target, _ = self._read_grant_record_for_status(
+                config, target_uid, schedule_recovery=schedule_recovery,
+                expected_revision=record.revision,
+            )
+            if current_target.username != target.username:
+                raise Busy("selected account changed during the status read")
+            if self._read_live_grant(target.uid) != live:
+                schedule_recovery(target_uid)
+                raise Busy("the native grant changed during the status read")
+            check_transaction()
         status = GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate,
         )
         return status, estimate_daily
+
+    def _retire_expired_grant_for_status(
+            self, record: GrantRecord, live: GrantTuple, transaction_revision: int,
+            schedule_recovery: Callable[[int], None],
+    ) -> GrantRecord:
+        # Retire credit before returning a revision: a later wall-clock
+        # correction can make the native tuple current again.
+        if not self._acquire_request_lock("grant-recovery"):
+            raise Busy("another request is already in progress")
+        recovery_requested = False
+
+        def request_recovery(_uid):
+            nonlocal recovery_requested
+            recovery_requested = True
+
+        try:
+            if self._transaction_revision != transaction_revision + 1:
+                raise Busy("another request is already in progress")
+            _, current = self._read_grant_record_for_status(
+                self._load_config(), record.uid, schedule_recovery=request_recovery,
+                expected_revision=record.revision, transaction_locked=True,
+            )
+            if current != record:
+                raise Busy("grant record changed during the status read")
+            with self._accounts.bind_grant_mutations(record.uid, record.username):
+                if self._read_live_grant(record.uid) != live:
+                    request_recovery(record.uid)
+                    raise Busy("the native grant changed during the status read")
+                if self._now().timestamp() < sum(live):
+                    raise Busy("the grant is no longer expired")
+                return self._retire_grant_tracking(record)
+        except GrantAccountChanged:
+            self._reject_invalid_grant(record)
+        except GrantStoreError as error:
+            LOG.info("core.grant-status-recovery", reason="expiry-retirement-unverified")
+            request_recovery(record.uid)
+            raise RecoveryPending("expired grant retirement could not be verified") from error
+        finally:
+            self._release_request_lock()
+            if recovery_requested:
+                schedule_recovery(record.uid)
 
     @staticmethod
     def _running_credit(record: GrantRecord, mode: str, daily: int, remaining: int) -> int:
@@ -1030,12 +1082,19 @@ class Broker:
                    MAX_SAVED_SECONDS if credit is None else credit)
 
     @staticmethod
-    def _grant_needs_reconciliation(record: GrantRecord, live: GrantTuple, remaining: int, mode: str) -> bool:
-        return ((record.saved is not None and (remaining or record.legacy_saved)) or
-                (mode == "none" and (record.deadline is not None or
-                                     (record.fixed is not None and not record.fixed.ended_by_pause))) or
-                (mode == "fixed" and record.fixed.credit_seconds is None) or
-                (mode == "deadline" and record.deadline != live))
+    def _grant_reconciliation_reason(
+            record: GrantRecord, live: GrantTuple, remaining: int, mode: str,
+    ) -> str | None:
+        if record.saved is not None and (remaining or record.legacy_saved):
+            return "saved-time-conflict" if remaining else "legacy-saved-time"
+        if mode == "none" and (record.deadline is not None or
+                               (record.fixed is not None and not record.fixed.ended_by_pause)):
+            return "expired-timer" if live[1] else "cleared-timer"
+        if mode == "fixed" and record.fixed.credit_seconds is None:
+            return "missing-fixed-credit"
+        if mode == "deadline" and record.deadline != live:
+            return "untracked-deadline"
+        return None
 
     def has_running_soft_blocked_apps(self, caller_uid: int, target_uid: int) -> bool:
         config = self._load_config()
@@ -1138,7 +1197,7 @@ class Broker:
 
     def _daily_remaining_from_usage(
             self, preferences: dict, usage_entries: UsageIntervals, now: datetime,
-            now_seconds: int, native_deadline: int | None,
+            now_seconds: int, native_deadline: int | None, *, report_uid: int | None = None,
     ) -> int:
         daily_limit_seconds = (
             preferences["daily_time_limit_minutes"] * 60
@@ -1157,6 +1216,14 @@ class Broker:
             if clipped_end > clipped_start:
                 today_intervals.append((clipped_start, clipped_end))
         used_today = sum(end - start for start, end in _merge_usage_intervals(today_intervals))
+        if report_uid is not None:
+            # Status polling repeats; log each new exhausted reading once.
+            exhausted = (daily_limit_seconds, used_today) if 0 < daily_limit_seconds <= used_today else None
+            if self._exhausted_daily_usage.get(report_uid) != exhausted:
+                self._exhausted_daily_usage[report_uid] = exhausted
+                if exhausted is not None:
+                    LOG.info("core.daily-usage-exhausted", allowance_seconds=daily_limit_seconds,
+                             used_seconds=used_today)
         daily_remaining = max(0, daily_limit_seconds - used_today)
         return self._cap_daily_remaining(daily_remaining, native_deadline)
 
@@ -1435,10 +1502,10 @@ class Broker:
 
     def _read_grant_record_for_status(
             self, config: Configuration, target_uid: int, *, schedule_recovery: Callable[[int], None],
-            expected_revision: int | None = None,
+            expected_revision: int | None = None, transaction_locked: bool = False,
     ) -> tuple[UserAccount, GrantRecord]:
         """Read and validate a status record after caller authorization."""
-        if self._request_lock.locked():
+        if not transaction_locked and self._request_lock.locked():
             raise Busy("another request is already in progress")
         if type(target_uid) is not int or not 0 <= target_uid <= UINT32_MAX:
             raise InvalidRequest("target UID is invalid")
@@ -1469,6 +1536,7 @@ class Broker:
                 self._fence_grant_revisions_locked(
                     target_uid, observation.first_revision, observation.last_revision,
                 )
+            LOG.info("core.grant-status-recovery", reason="account-invalidation")
             schedule_recovery(target_uid)
 
         try:
@@ -1479,12 +1547,19 @@ class Broker:
             if record.username != target.username or self._grant_is_fenced(record):
                 invalidate()
                 raise RecoveryPending("a previous account's saved time is awaiting invalidation")
-            if self._request_lock.locked():
+            if not transaction_locked and self._request_lock.locked():
                 raise Busy("another request is already in progress")
-            if record.intent is not None or record.bridge_repair is not None or record.daily_credit_edit is not None:
-                schedule_recovery(target_uid)
-                raise RecoveryPending("a saved-time transfer is awaiting recovery")
-            return target, record
+            if record.intent is not None:
+                reason = "pause-intent" if isinstance(record.intent, PauseIntent) else "redemption-intent"
+            elif record.bridge_repair is not None:
+                reason = "time-settings-repair"
+            elif record.daily_credit_edit is not None:
+                reason = "daily-credit-edit"
+            else:
+                return target, record
+            LOG.info("core.grant-status-recovery", reason=reason)
+            schedule_recovery(target_uid)
+            raise RecoveryPending("a saved-time transfer is awaiting recovery")
         finally:
             if observation is not None:
                 with self._grant_fence_lock:
@@ -1552,16 +1627,13 @@ class Broker:
         evaluated = int(now.timestamp())
         remaining = remaining_seconds(live, evaluated)
         mode = running_mode(record, live, remaining)
-        if not self._grant_needs_reconciliation(record, live, remaining, mode):
+        if self._grant_reconciliation_reason(record, live, remaining, mode) is None:
             return record
         try:
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 self._check_record_account(record)
                 if mode == "none" and remaining == 0:
-                    fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
-                    return self._write_grant_record(record, replace(record, fixed=fixed, deadline=None,
-                                                                   deadline_allow_soft_blocked_apps=None,
-                                                                   legacy_saved=False))
+                    return self._retire_grant_tracking(record)
                 if record.saved is not None:
                     if record.legacy_saved and mode != "none":
                         if mode == "deadline":
@@ -1599,6 +1671,11 @@ class Broker:
             raise
         except (BrokerError, GrantStoreError) as error:
             raise RecoveryPending("approved time could not be reconciled") from error
+
+    def _retire_grant_tracking(self, record: GrantRecord) -> GrantRecord:
+        fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
+        return self._write_grant_record(record, replace(record, fixed=fixed, deadline=None,
+                                                       deadline_allow_soft_blocked_apps=None, legacy_saved=False))
 
     def recover_grant(self, target_uid: int, *, at_startup: bool = False) -> None:
         """Attempt one freshly read record for startup or a queued status read."""
@@ -3389,7 +3466,7 @@ class Broker:
                 remaining = remaining_seconds(source, int(prompt_at.timestamp()))
                 saved = record.saved.seconds if record is not None and record.saved else 0
                 mode = running_mode(record, source, remaining) if record is not None else "none"
-                if record is not None and self._grant_needs_reconciliation(record, source, remaining, mode):
+                if record is not None and self._grant_reconciliation_reason(record, source, remaining, mode):
                     raise Stale("the approved-time source changed before authorization")
                 midnight = _local_midnight_epoch(prompt_at) if seconds == 0 else None
                 # Completed usage can reduce this upper bound on daily time.

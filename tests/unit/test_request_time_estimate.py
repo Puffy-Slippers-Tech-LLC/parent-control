@@ -48,7 +48,7 @@ def estimate_window():
     ), RequestWindow, (
         "_refresh_time_estimate", "_time_estimate_done", "_finish_time_estimate",
         "_grant_status_done", "_status_is_current", "_read_legacy_estimate",
-        "_show_estimate_failure", "_log_estimate",
+        "_show_estimate_failure", "_log_estimate", "_log_grant_status_retry",
     ))
 
 
@@ -69,6 +69,8 @@ def estimate_scheduler(monkeypatch):
         return callback()
 
     monkeypatch.setattr('oh_no_parent_control_kiosk.main.GLib.timeout_add', add)
+    monkeypatch.setattr('oh_no_parent_control_kiosk.main.GLib.timeout_add_seconds',
+                        lambda delay, callback: add(delay * 1000, callback))
     monkeypatch.setattr('oh_no_parent_control_kiosk.main.GLib.source_remove',
                         lambda source: pending.pop(source, None))
     return SimpleNamespace(pending=pending, delays=delays, fire=fire)
@@ -77,7 +79,7 @@ def estimate_scheduler(monkeypatch):
 def scheduled_estimate_window(overlay=False):
     window = bind_methods(estimate_window(), RequestWindow, (
         '_queue_time_estimate', '_time_estimate_debounced', '_form_values_changed',
-        '_preferences_done', '_approvers_done', '_on_destroy'))
+        '_preferences_done', '_approvers_done', '_on_destroy', '_retry_grant_status'))
     window._child_overlay = overlay
     window._persist_form_values = Mock()
     return window
@@ -132,6 +134,71 @@ def test_edit_replaces_settled_dispatch_with_typing_debounce(estimate_scheduler,
     window._bus_call.assert_called_once()
     assert window._bus_call.call_args.args[1].unpack() == (1001, 600)
     window._persist_form_values.assert_called_once()
+
+
+@pytest.mark.parametrize('busy_during_recovery', (False, True))
+def test_initial_approved_time_recovers_automatically(estimate_scheduler, busy_during_recovery, caplog):
+    caplog.set_level('INFO')
+    window = scheduled_estimate_window()
+    error = Gio.DBusError.new_for_dbus_error(
+        'com.puffyslippers.OhNoParentControl1.Error.RecoveryPending', 'expired grant')
+    status = GrantStatus(5, 1234, 16, 0, 16, 0, 0, 'none', 0, 316)
+    replies = [(None, error)]
+    if busy_during_recovery:
+        busy = Gio.DBusError.new_for_dbus_error(
+            'com.puffyslippers.OhNoParentControl1.Error.Busy', 'recovery in progress')
+        replies.append((None, busy))
+    replies.append((status, None))
+    window._grant_client.get_grant_status.side_effect = lambda _uid, _seconds, done: done(*replies.pop(0))
+
+    window._queue_time_estimate(settled=True)
+    estimate_scheduler.fire()
+    window._request_content.set_grant_status.assert_called_once_with('recovery')
+    assert estimate_scheduler.delays == [0, 1000]
+    if busy_during_recovery:
+        estimate_scheduler.fire()
+        window._request_content.set_grant_status.assert_called_with('recovery')
+        assert estimate_scheduler.delays == [0, 1000, 3000]
+
+    estimate_scheduler.fire()
+    state, view = window._request_content.set_grant_status.call_args.args
+    assert state == 'ready'
+    assert view.total_seconds == 16
+    assert not estimate_scheduler.pending
+    events = [decode(record.onpc_payload) for record in caplog.records]
+    outcomes = ['scheduled-recovery'] + (['scheduled-busy'] if busy_during_recovery else [])
+    expected = [dict(outcome=outcome, attempt=attempt, overlay=False)
+                for attempt, outcome in enumerate(outcomes, 1)]
+    expected.append(dict(outcome='settled', attempt=len(outcomes), overlay=False))
+    assert [event['fields'] for event in events if event['event'] == 'kiosk.grant-status-retry'] == expected
+
+
+def test_approved_time_offers_manual_retry_after_automatic_recovery_exhausts(estimate_scheduler, caplog):
+    caplog.set_level('INFO')
+    window = scheduled_estimate_window()
+    error = Gio.DBusError.new_for_dbus_error(
+        'com.puffyslippers.OhNoParentControl1.Error.RecoveryPending', 'recovery in progress')
+    window._grant_client.get_grant_status.side_effect = lambda _uid, _seconds, done: done(None, error)
+
+    window._queue_time_estimate(settled=True)
+    for _ in range(3):
+        estimate_scheduler.fire()
+        window._request_content.set_grant_status.assert_called_with('recovery')
+    estimate_scheduler.fire()
+    window._request_content.set_grant_status.assert_called_with('unavailable')
+    assert estimate_scheduler.delays == [0, 1000, 3000, 10000]
+    assert not estimate_scheduler.pending
+
+    window._retry_grant_status()
+    window._request_content.set_grant_status.assert_called_with('recovery')
+    estimate_scheduler.fire()
+    assert estimate_scheduler.delays[-2:] == [0, 1000]
+    events = [decode(record.onpc_payload) for record in caplog.records]
+    assert [event['fields'] for event in events if event['event'] == 'kiosk.grant-status-retry'][-3:] == [
+        dict(outcome='unavailable', attempt=3, overlay=False),
+        dict(outcome='manual', attempt=0, overlay=False),
+        dict(outcome='scheduled-recovery', attempt=1, overlay=False),
+    ]
 
 
 @pytest.mark.parametrize('overlay', (False, True))

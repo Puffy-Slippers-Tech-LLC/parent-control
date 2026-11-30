@@ -1798,9 +1798,6 @@ msgstr "Požiadať a použiť neskôr"
 msgid "Rest of the day can't be saved."
 msgstr "Zvyšok dňa sa nedá odložiť na neskôr."
 
-msgid "Saved for later"
-msgstr "Odložené na neskôr"
-
 msgid "Timer paused"
 msgstr "Časovač je pozastavený"
 

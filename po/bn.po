@@ -1792,9 +1792,6 @@ msgstr "অনুরোধ করুন ও পরে ব্যবহার ক�
 msgid "Rest of the day can't be saved."
 msgstr "‘দিনের বাকি সময়’ সংরক্ষণ করা যায় না।"
 
-msgid "Saved for later"
-msgstr "পরে ব্যবহারের জন্য সংরক্ষিত"
-
 msgid "Timer paused"
 msgstr "টাইমার থামানো আছে"
 

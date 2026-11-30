@@ -1792,9 +1792,6 @@ msgstr "கேட்டுப் பின்னர் பயன்படுத�
 msgid "Rest of the day can't be saved."
 msgstr "நாளின் மீதமுள்ள பகுதியைப் பின்னர் பயன்படுத்தச் சேமிக்க முடியாது."
 
-msgid "Saved for later"
-msgstr "பின்னர் பயன்படுத்தச் சேமிக்கப்பட்டது"
-
 msgid "Timer paused"
 msgstr "டைமர் இடைநிறுத்தப்பட்டுள்ளது"
 

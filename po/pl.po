@@ -1796,9 +1796,6 @@ msgstr "Poproś i użyj później"
 msgid "Rest of the day can't be saved."
 msgstr "Nie można zachować reszty dnia na później."
 
-msgid "Saved for later"
-msgstr "Zachowano na później"
-
 msgid "Timer paused"
 msgstr "Minutnik wstrzymany"
 

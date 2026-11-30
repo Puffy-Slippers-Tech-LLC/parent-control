@@ -1787,9 +1787,6 @@ msgstr "提出要求並稍後使用"
 msgid "Rest of the day can't be saved."
 msgstr "今天剩餘時間無法保留供日後使用。"
 
-msgid "Saved for later"
-msgstr "已保留供日後使用"
-
 msgid "Timer paused"
 msgstr "計時器已暫停"
 

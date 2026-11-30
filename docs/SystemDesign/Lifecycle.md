@@ -64,7 +64,7 @@ broker cannot verify a transfer's result, the record stays available for a later
 attempt. Recovery is serialized with policy operations, while PAM and GDM use
 native live time. An already published grant can become visible to admission
 before the broker completes recovery. See
-[recovery and invalidation](../Save-For-Later-Design.md#revisions-recovery-and-invalidation)
+[recovery and invalidation](../Request-and-Use-Later-Design.md#revisions-recovery-and-invalidation)
 and [removal retirement](Package-Removal.md#payload-and-reversible-enforcement-cleanup).
 
 Normal operation starts [extension enablement monitoring](Screen-Time.md#extension-enablement-monitoring)

@@ -1804,9 +1804,6 @@ msgstr "Затражи и искористи касније"
 msgid "Rest of the day can't be saved."
 msgstr "Остатак дана не може да се сачува за касније."
 
-msgid "Saved for later"
-msgstr "Сачувано за касније"
-
 msgid "Timer paused"
 msgstr "Тајмер је паузиран"
 

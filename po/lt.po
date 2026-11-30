@@ -1798,9 +1798,6 @@ msgstr "Prašyti ir naudoti vėliau"
 msgid "Rest of the day can't be saved."
 msgstr "Parinkties „Likusi dienos dalis“ išsaugoti negalima."
 
-msgid "Saved for later"
-msgstr "Išsaugota vėlesniam naudojimui"
-
 msgid "Timer paused"
 msgstr "Laikmatis pristabdytas"
 

@@ -1792,9 +1792,6 @@ msgstr "Aanvragen en later gebruiken"
 msgid "Rest of the day can't be saved."
 msgstr "De rest van de dag kan niet worden bewaard."
 
-msgid "Saved for later"
-msgstr "Bewaard voor later"
-
 msgid "Timer paused"
 msgstr "Timer gepauzeerd"
 

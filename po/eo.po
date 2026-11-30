@@ -1792,9 +1792,6 @@ msgstr "Peti kaj uzi poste"
 msgid "Rest of the day can't be saved."
 msgstr "La opcio «Resto de la tago» ne estas konservebla."
 
-msgid "Saved for later"
-msgstr "Konservita por poste"
-
 msgid "Timer paused"
 msgstr "Tempigilo paŭzita"
 

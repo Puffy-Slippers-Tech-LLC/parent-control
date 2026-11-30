@@ -1792,9 +1792,6 @@ msgstr "विनंती करा आणि नंतर वापरा"
 msgid "Rest of the day can't be saved."
 msgstr "दिवसाचा उरलेला भाग नंतरसाठी जतन करता येत नाही."
 
-msgid "Saved for later"
-msgstr "नंतरसाठी जतन केलेला वेळ"
-
 msgid "Timer paused"
 msgstr "टायमर थांबवला आहे"
 

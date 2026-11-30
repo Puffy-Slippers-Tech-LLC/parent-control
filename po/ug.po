@@ -1786,9 +1786,6 @@ msgstr "ئىلتىماس قىلىپ كېيىن ئىشلىتىڭ"
 msgid "Rest of the day can't be saved."
 msgstr "بۈگۈننىڭ قالغان قىسمىنى كېيىنگە ساقلىغىلى بولمايدۇ."
 
-msgid "Saved for later"
-msgstr "كېيىنگە ساقلاندى"
-
 msgid "Timer paused"
 msgstr "ۋاقىت ھېسابلىغۇچ ۋاقىتلىق توختىتىلدى"
 

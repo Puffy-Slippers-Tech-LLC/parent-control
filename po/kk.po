@@ -1786,9 +1786,6 @@ msgstr "Сұрау және кейін пайдалану"
 msgid "Rest of the day can't be saved."
 msgstr "«Күннің қалған бөлігі» нұсқасын сақтау мүмкін емес."
 
-msgid "Saved for later"
-msgstr "Кейінге сақталған"
-
 msgid "Timer paused"
 msgstr "Таймер кідіртілді"
 

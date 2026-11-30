@@ -1792,9 +1792,6 @@ msgstr "Demandar e utilizar mai tard"
 msgid "Rest of the day can't be saved."
 msgstr "La rèsta del jorn se pòt pas gardar per mai tard."
 
-msgid "Saved for later"
-msgstr "Gardat per mai tard"
-
 msgid "Timer paused"
 msgstr "Minutador en pausa"
 

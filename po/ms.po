@@ -1786,9 +1786,6 @@ msgstr "Minta dan guna kemudian"
 msgid "Rest of the day can't be saved."
 msgstr "Baki hari ini tidak boleh disimpan."
 
-msgid "Saved for later"
-msgstr "Disimpan untuk kemudian"
-
 msgid "Timer paused"
 msgstr "Pemasa dijeda"
 

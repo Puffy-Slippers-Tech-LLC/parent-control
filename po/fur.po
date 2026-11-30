@@ -1792,9 +1792,6 @@ msgstr "Domande e dopre dopo"
 msgid "Rest of the day can't be saved."
 msgstr "No si pues salvâ «Il rest de zornade»."
 
-msgid "Saved for later"
-msgstr "Salvât par dopo"
-
 msgid "Timer paused"
 msgstr "Temporizadôr in pause"
 

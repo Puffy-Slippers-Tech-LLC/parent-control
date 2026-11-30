@@ -1816,9 +1816,6 @@ msgstr "اطلب الوقت واستخدمه لاحقًا"
 msgid "Rest of the day can't be saved."
 msgstr "لا يمكن حفظ الوقت عند اختيار «بقية اليوم»."
 
-msgid "Saved for later"
-msgstr "محفوظ لوقت لاحق"
-
 msgid "Timer paused"
 msgstr "المؤقّت متوقف مؤقتًا"
 

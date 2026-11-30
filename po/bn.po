@@ -1871,11 +1871,11 @@ msgstr "সময় নিয়ন্ত্রণ ব্যস্ত। আব
 msgid "Updating approved time…"
 msgstr "অনুমোদিত সময় হালনাগাদ হচ্ছে…"
 
-msgid "Pausing timer"
-msgstr "টাইমার সাময়িকভাবে থামানো হচ্ছে"
+msgid "Pausing timer…"
+msgstr "টাইমার সাময়িকভাবে থামানো হচ্ছে…"
 
-msgid "Starting timer"
-msgstr "টাইমার চালু হচ্ছে"
+msgid "Starting timer…"
+msgstr "টাইমার চালু হচ্ছে…"
 
 msgid "The time status changed. Try again."
 msgstr "সময়ের অবস্থা বদলেছে। আবার চেষ্টা করো।"
@@ -1924,7 +1924,7 @@ msgstr "এটি বর্তমান অনুমতির জায়গা
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "অ্যাপের পছন্দ এই পদক্ষেপের ফলে অনুমোদিত পুরো সময়ের জন্য প্রযোজ্য হবে।"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "লগ আউট করে বিরতি দাও"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

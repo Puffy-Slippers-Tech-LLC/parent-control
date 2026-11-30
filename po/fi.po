@@ -1871,11 +1871,11 @@ msgstr "Ajanhallinta on varattu. Yritä uudelleen."
 msgid "Updating approved time…"
 msgstr "Päivitetään hyväksyttyä aikaa…"
 
-msgid "Pausing timer"
-msgstr "Ajastin siirtyy tauolle"
+msgid "Pausing timer…"
+msgstr "Ajastin siirtyy tauolle…"
 
-msgid "Starting timer"
-msgstr "Ajastin käynnistyy"
+msgid "Starting timer…"
+msgstr "Ajastin käynnistyy…"
 
 msgid "The time status changed. Try again."
 msgstr "Ajan tila muuttui. Yritä uudelleen."
@@ -1924,8 +1924,8 @@ msgstr "Tämä korvaa nykyisen luvan, joka päättyy klo %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Sovellusvalinta koskee kaikkea tämän luvan myötä käytettävissä olevaa aikaa."
 
-msgid "Log out and pause"
-msgstr "Kirjaudu ulos ja keskeytä ajastin"
+msgid "LOG OUT & PAUSE"
+msgstr "KIRJAUDU ULOS JA KESKEYTÄ AJASTIN"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Sinut kirjataan ulos, ja ajastimesi pysähtyy. Kaikki tallentamaton työ katoaa. Jos haluat säilyttää työsi, valitse Peruuta, palaa työpöydälle ja tallenna työsi ennen uloskirjautumista."

@@ -1874,11 +1874,11 @@ msgstr "Tidskontrollerna är upptagna. Försök igen."
 msgid "Updating approved time…"
 msgstr "Uppdaterar godkänd tid…"
 
-msgid "Pausing timer"
-msgstr "Pausar timern"
+msgid "Pausing timer…"
+msgstr "Pausar timern…"
 
-msgid "Starting timer"
-msgstr "Startar timern"
+msgid "Starting timer…"
+msgstr "Startar timern…"
 
 msgid "The time status changed. Try again."
 msgstr "Tidsstatusen har ändrats. Försök igen."
@@ -1927,8 +1927,8 @@ msgstr "Detta ersätter det nuvarande godkännandet, som upphör kl. %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Appvalet gäller för all godkänd tid som beslutet ger."
 
-msgid "Log out and pause"
-msgstr "Logga ut och pausa"
+msgid "LOG OUT & PAUSE"
+msgstr "LOGGA UT OCH PAUSA"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Du loggas ut och din timer pausas. Allt du inte har sparat går förlorat. Om du vill behålla ditt arbete väljer du Avbryt, går tillbaka till skrivbordet och sparar arbetet innan du loggar ut."

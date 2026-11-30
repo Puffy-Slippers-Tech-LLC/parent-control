@@ -96,7 +96,7 @@ For paused allowance, **USE ALLOWANCE** closes the overlay back to the child's
 desktop or returns the station to sign-in with the usual three-second countdown.
 
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
-the balance. Both forms show **Pausing timer** and **Starting timer** while
+the balance. Both forms show **Pausing timer…** and **Starting timer…** while
 those actions are pending. A saved grant shows **Timer paused**. Deferred
 approval without a lock also stays in the overlay.
 Pausing a fixed timer or deferring an approval that ends any running timer

@@ -1871,11 +1871,11 @@ msgstr "Az idővezérlők foglaltak. Próbáld újra."
 msgid "Updating approved time…"
 msgstr "Jóváhagyott idő frissítése…"
 
-msgid "Pausing timer"
-msgstr "Az időzítő szüneteltetése"
+msgid "Pausing timer…"
+msgstr "Az időzítő szüneteltetése…"
 
-msgid "Starting timer"
-msgstr "Az időzítő indítása"
+msgid "Starting timer…"
+msgstr "Az időzítő indítása…"
 
 msgid "The time status changed. Try again."
 msgstr "Az idő állapota megváltozott. Próbáld újra."
@@ -1924,8 +1924,8 @@ msgstr "Ez felváltja a jelenlegi jóváhagyást, amely %(time)s-kor jár le."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Az alkalmazásválasztás az így jóváhagyott teljes időtartamra vonatkozik."
 
-msgid "Log out and pause"
-msgstr "Kijelentkezés és szüneteltetés"
+msgid "LOG OUT & PAUSE"
+msgstr "KIJELENTKEZÉS ÉS SZÜNETELTETÉS"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "A rendszer kijelentkeztet, és az időzítőd megáll. Minden el nem mentett munkád elveszik. Ha meg szeretnéd tartani, válaszd a „Mégse” gombot, menj vissza az asztalra, és kijelentkezés előtt mentsd el."

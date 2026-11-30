@@ -1869,11 +1869,11 @@ msgstr "Die Zeitsteuerung ist beschäftigt. Versuchen Sie es erneut."
 msgid "Updating approved time…"
 msgstr "Genehmigte Zeit wird aktualisiert…"
 
-msgid "Pausing timer"
-msgstr "Timer wird pausiert"
+msgid "Pausing timer…"
+msgstr "Timer wird pausiert…"
 
-msgid "Starting timer"
-msgstr "Timer wird gestartet"
+msgid "Starting timer…"
+msgstr "Timer wird gestartet…"
 
 msgid "The time status changed. Try again."
 msgstr "Der Zeitstatus hat sich geändert. Versuche es erneut."
@@ -1922,8 +1922,8 @@ msgstr "Dadurch wird die aktuelle Genehmigung ersetzt, die um %(time)s endet."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Die App-Auswahl gilt für die gesamte dadurch genehmigte Zeit."
 
-msgid "Log out and pause"
-msgstr "Abmelden und Timer pausieren"
+msgid "LOG OUT & PAUSE"
+msgstr "ABMELDEN UND TIMER PAUSIEREN"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Du wirst abgemeldet und dein Timer wird pausiert. Alles, was du nicht gespeichert hast, geht verloren. Wenn du deine Arbeit behalten möchtest, wähle „Abbrechen“, gehe zurück zum Desktop und speichere sie, bevor du dich abmeldest."

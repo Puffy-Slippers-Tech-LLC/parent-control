@@ -148,11 +148,11 @@ msgid "Updating approved time…"
 msgstr ""
 
 #. Shared message: PAUSING_TIMER
-msgid "Pausing timer"
+msgid "Pausing timer…"
 msgstr ""
 
 #. Shared message: STARTING_TIMER
-msgid "Starting timer"
+msgid "Starting timer…"
 msgstr ""
 
 msgid "The time status changed. Try again."
@@ -1961,7 +1961,7 @@ msgstr ""
 msgid "The app choice applies to all of the resulting approved time."
 msgstr ""
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr ""
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

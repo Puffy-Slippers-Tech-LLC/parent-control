@@ -1869,11 +1869,11 @@ msgstr "時間控制忙碌中，請再試一次。"
 msgid "Updating approved time…"
 msgstr "正在更新已核准的時間…"
 
-msgid "Pausing timer"
-msgstr "正在暫停計時"
+msgid "Pausing timer…"
+msgstr "正在暫停計時…"
 
-msgid "Starting timer"
-msgstr "正在開始計時"
+msgid "Starting timer…"
+msgstr "正在開始計時…"
 
 msgid "The time status changed. Try again."
 msgstr "時間狀態已變更。請再試一次。"
@@ -1922,7 +1922,7 @@ msgstr "這會取代目前將在 %(time)s 結束的授權。"
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "應用程式選擇適用於此次操作後獲准使用的全部時間。"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "登出並暫停"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

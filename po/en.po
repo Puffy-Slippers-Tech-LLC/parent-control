@@ -340,11 +340,11 @@ msgstr "Time controls are busy. Try again."
 msgid "Updating approved time…"
 msgstr "Updating approved time…"
 
-msgid "Pausing timer"
-msgstr "Pausing timer"
+msgid "Pausing timer…"
+msgstr "Pausing timer…"
 
-msgid "Starting timer"
-msgstr "Starting timer"
+msgid "Starting timer…"
+msgstr "Starting timer…"
 
 msgid "The time status changed. Try again."
 msgstr "The time status changed. Try again."
@@ -393,8 +393,8 @@ msgstr "This replaces the current approval, which ends at %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "The app choice applies to all of the resulting approved time."
 
-msgid "Log out and pause"
-msgstr "Log out and pause"
+msgid "LOG OUT & PAUSE"
+msgstr "LOG OUT & PAUSE"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

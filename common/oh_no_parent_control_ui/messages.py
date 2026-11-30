@@ -188,7 +188,7 @@ SAVE_AND_LOCK_QUESTION = gettext('Lock the screen for Request & Use Later?')
 # Translators: duration is the estimated total saved screen time after this action.
 LOCK_CONFIRMATION_BODY = gettext('About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station.')
 PAUSE_AND_LOCK = gettext('PAUSE & LOCK')
-LOG_OUT_AND_PAUSE = gettext('Log out and pause')
+LOG_OUT_AND_PAUSE = gettext('LOG OUT & PAUSE')
 PAUSE_ALLOWANCE_CONFIRMATION = gettext(
     "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. "
     "To keep it, choose Cancel, go back to your desktop and save your work before logging out.")
@@ -207,8 +207,8 @@ LOADING_TIME_STATUS = gettext('Loading time status…')
 TIME_STATUS_UNAVAILABLE = gettext('Time status unavailable')
 TIME_CONTROLS_BUSY = gettext('Time controls are busy. Try again.')
 UPDATING_APPROVED_TIME = gettext('Updating approved time…')
-PAUSING_TIMER = gettext('Pausing timer')
-STARTING_TIMER = gettext('Starting timer')
+PAUSING_TIMER = gettext('Pausing timer…')
+STARTING_TIMER = gettext('Starting timer…')
 TIME_STATUS_CHANGED = gettext('The time status changed. Try again.')
 TIMER_COULD_NOT_BE_PAUSED = gettext('The timer could not be paused.')
 # Translators: name is the selected child's display name.

@@ -1871,11 +1871,11 @@ msgstr "Os controis de tempo están ocupados. Téntao de novo."
 msgid "Updating approved time…"
 msgstr "Actualizando o tempo aprobado…"
 
-msgid "Pausing timer"
-msgstr "Poñendo o temporizador en pausa"
+msgid "Pausing timer…"
+msgstr "Poñendo o temporizador en pausa…"
 
-msgid "Starting timer"
-msgstr "Iniciando o temporizador"
+msgid "Starting timer…"
+msgstr "Iniciando o temporizador…"
 
 msgid "The time status changed. Try again."
 msgstr "O estado do tempo cambiou. Téntao de novo."
@@ -1924,8 +1924,8 @@ msgstr "Isto substitúe a autorización actual, que remata ás %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "A escolla de aplicacións aplícase a todo o tempo aprobado con esta acción."
 
-msgid "Log out and pause"
-msgstr "Pechar a sesión e poñer en pausa"
+msgid "LOG OUT & PAUSE"
+msgstr "PECHAR A SESIÓN E POÑER EN PAUSA"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Pecharase a túa sesión e o teu temporizador porase en pausa. Perderás todo o que non gardaches. Para conservalo, escolle «Cancelar», volve ao escritorio e garda o teu traballo antes de pechar a sesión."

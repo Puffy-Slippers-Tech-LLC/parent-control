@@ -1874,11 +1874,11 @@ msgstr "സമയ നിയന്ത്രണങ്ങൾ ഇപ്പോൾ ത
 msgid "Updating approved time…"
 msgstr "അനുവദിച്ച സമയം പുതുക്കുന്നു…"
 
-msgid "Pausing timer"
-msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തുന്നു"
+msgid "Pausing timer…"
+msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തുന്നു…"
 
-msgid "Starting timer"
-msgstr "ടൈമർ തുടങ്ങുന്നു"
+msgid "Starting timer…"
+msgstr "ടൈമർ തുടങ്ങുന്നു…"
 
 msgid "The time status changed. Try again."
 msgstr "സമയത്തിന്റെ നില മാറി. വീണ്ടും ശ്രമിക്കുക."
@@ -1927,7 +1927,7 @@ msgstr "ഇത് %(time)s-ന് അവസാനിക്കുന്ന നി
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ഈ നടപടിയിലൂടെ അനുവദിക്കുന്ന മുഴുവൻ സമയത്തിനും തിരഞ്ഞെടുത്ത ആപ്പുകൾ ബാധകമാണ്."
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "ലോഗ് ഔട്ട് ചെയ്ത് താൽക്കാലികമായി നിർത്തുക"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

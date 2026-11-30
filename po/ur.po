@@ -1874,11 +1874,11 @@ msgstr "وقت کے کنٹرول مصروف ہیں۔ دوبارہ کوشش کر�
 msgid "Updating approved time…"
 msgstr "منظور شدہ وقت اپ ڈیٹ ہو رہا ہے…"
 
-msgid "Pausing timer"
-msgstr "ٹائمر عارضی طور پر روکا جا رہا ہے"
+msgid "Pausing timer…"
+msgstr "ٹائمر عارضی طور پر روکا جا رہا ہے…"
 
-msgid "Starting timer"
-msgstr "ٹائمر شروع ہو رہا ہے"
+msgid "Starting timer…"
+msgstr "ٹائمر شروع ہو رہا ہے…"
 
 msgid "The time status changed. Try again."
 msgstr "وقت کی حالت بدل گئی ہے۔ دوبارہ کوشش کریں۔"
@@ -1927,7 +1927,7 @@ msgstr "یہ موجودہ منظوری کی جگہ لے گا، جو %(time)s پ�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ایپس کا انتخاب اس کارروائی کے نتیجے میں منظور ہونے والے تمام وقت پر لاگو ہوگا۔"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "لاگ آؤٹ کریں اور ٹائمر روکیں"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

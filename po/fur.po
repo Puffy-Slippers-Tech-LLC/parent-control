@@ -1871,11 +1871,11 @@ msgstr "I contrôi dal timp a son ocupâts. Torne prove."
 msgid "Updating approved time…"
 msgstr "Daûr a inzornâ il timp aprovât…"
 
-msgid "Pausing timer"
-msgstr "Daûr a meti il temporizadôr in pause"
+msgid "Pausing timer…"
+msgstr "Daûr a meti il temporizadôr in pause…"
 
-msgid "Starting timer"
-msgstr "Daûr a inviâ il temporizadôr"
+msgid "Starting timer…"
+msgstr "Daûr a inviâ il temporizadôr…"
 
 msgid "The time status changed. Try again."
 msgstr "Il stât dal timp al è cambiât. Torne prove."
@@ -1924,8 +1924,8 @@ msgstr "Chest al sostituìs la autorizazion atuâl, che e finìs aes %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La sielte des aplicazions e vâl par dut il timp aprovât cun cheste azion."
 
-msgid "Log out and pause"
-msgstr "Jes de session e met in pause"
+msgid "LOG OUT & PAUSE"
+msgstr "JES DE SESSION E MET IN PAUSE"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Tu jessarâs de session e il timer al larà in pause. Dut ce che no tu âs salvât si pierdarà. Par tignî il to lavôr, sielç «Anule», torne al scritori e salvilu prime di jessi de session."

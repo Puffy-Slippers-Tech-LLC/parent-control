@@ -394,7 +394,7 @@ def test_approved_time_pause_pending_and_saved_balance(
             assert modal.getText("kiosk-lock-confirm") == "PAUSE & LOCK"
             modal.activate("kiosk-lock-confirm")
         wait_for_confirmation_closed(ui, wait)
-        approved_status(ui, wait, "pending", text="Pausing timer")
+        approved_status(ui, wait, "pending", text="Pausing timer…")
         assert not ui.showing("kiosk-approved-remaining")
         assert [item["values"] for item in calls(path, "PauseGrant")] == [[1001, 5]]
         assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
@@ -415,7 +415,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     try:
         wait(lambda: len(calls(path, "GetGrantStatus")) > reads_before_release,
              "the kiosk requests the updated balance")
-        approved_status(ui, wait, "pending", text="Pausing timer")
+        approved_status(ui, wait, "pending", text="Pausing timer…")
         assert ui.showing("kiosk-approved-pause")
         assert ui.getText("kiosk-approved-pause") == "Pause timer"
         assert not ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
@@ -675,7 +675,7 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     assert not events(path, "close_overlay") and not events(path, "logout")
     try:
         ui.activate("kiosk-approved-use-saved")
-        approved_status(ui, wait, "pending", text="Starting timer")
+        approved_status(ui, wait, "pending", text="Starting timer…")
     finally:
         release.touch()
     wait(lambda: ui.showing("kiosk-result-title")

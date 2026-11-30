@@ -1871,11 +1871,11 @@ msgstr "Denbora-kontrolak lanpetuta daude. Saiatu berriro."
 msgid "Updating approved time…"
 msgstr "Onartutako denbora eguneratzen…"
 
-msgid "Pausing timer"
-msgstr "Tenporizadorea pausatzen"
+msgid "Pausing timer…"
+msgstr "Tenporizadorea pausatzen…"
 
-msgid "Starting timer"
-msgstr "Tenporizadorea abiarazten"
+msgid "Starting timer…"
+msgstr "Tenporizadorea abiarazten…"
 
 msgid "The time status changed. Try again."
 msgstr "Denboraren egoera aldatu da. Saiatu berriro."
@@ -1924,8 +1924,8 @@ msgstr "Honek oraingo baimena ordezkatzen du, zeina %(time)s(e)tan amaitzen den.
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Aplikazioen hautua ekintza honen ondorioz onartutako denbora osoari aplikatuko zaio."
 
-msgid "Log out and pause"
-msgstr "Amaitu saioa eta eten tenporizadorea"
+msgid "LOG OUT & PAUSE"
+msgstr "AMAITU SAIOA ETA ETEN TENPORIZADOREA"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Saioa amaituko da eta tenporizadorea eten egingo da. Gorde ez duzun guztia galduko da. Lana gordetzeko, aukeratu «Utzi», itzuli mahaigainera eta gorde lana saioa amaitu aurretik."

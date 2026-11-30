@@ -1871,11 +1871,11 @@ msgstr "La temporegiloj estas okupataj. Provu denove."
 msgid "Updating approved time…"
 msgstr "Ĝisdatigante la aprobitan tempon…"
 
-msgid "Pausing timer"
-msgstr "Paŭzigante tempigilon"
+msgid "Pausing timer…"
+msgstr "Paŭzigante tempigilon…"
 
-msgid "Starting timer"
-msgstr "Startigante tempigilon"
+msgid "Starting timer…"
+msgstr "Startigante tempigilon…"
 
 msgid "The time status changed. Try again."
 msgstr "La tempostato ŝanĝiĝis. Provu denove."
@@ -1924,8 +1924,8 @@ msgstr "Tio anstataŭigas la aktualan permeson, kiu finiĝas je %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La elekto de aplikaĵoj validas dum la tuta tempo aprobita per ĉi tiu ago."
 
-msgid "Log out and pause"
-msgstr "Elsaluti kaj paŭzi"
+msgid "LOG OUT & PAUSE"
+msgstr "ELSALUTI KAJ PAŬZI"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Vi estos elsalutita kaj via tempigilo paŭzos. Ĉio, kion vi ne konservis, perdiĝos. Por konservi vian laboron, elektu Nuligi, reiru al via labortablo kaj konservu ĝin antaŭ ol elsaluti."

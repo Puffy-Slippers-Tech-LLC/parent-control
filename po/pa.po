@@ -1874,11 +1874,11 @@ msgstr "ਸਮਾਂ ਕੰਟਰੋਲ ਰੁੱਝੇ ਹੋਏ ਹਨ। ਦ�
 msgid "Updating approved time…"
 msgstr "ਮਨਜ਼ੂਰ ਕੀਤਾ ਸਮਾਂ ਅੱਪਡੇਟ ਹੋ ਰਿਹਾ ਹੈ…"
 
-msgid "Pausing timer"
-msgstr "ਟਾਈਮਰ ਥੋੜ੍ਹੀ ਦੇਰ ਲਈ ਰੋਕਿਆ ਜਾ ਰਿਹਾ ਹੈ"
+msgid "Pausing timer…"
+msgstr "ਟਾਈਮਰ ਥੋੜ੍ਹੀ ਦੇਰ ਲਈ ਰੋਕਿਆ ਜਾ ਰਿਹਾ ਹੈ…"
 
-msgid "Starting timer"
-msgstr "ਟਾਈਮਰ ਚਾਲੂ ਹੋ ਰਿਹਾ ਹੈ"
+msgid "Starting timer…"
+msgstr "ਟਾਈਮਰ ਚਾਲੂ ਹੋ ਰਿਹਾ ਹੈ…"
 
 msgid "The time status changed. Try again."
 msgstr "ਸਮੇਂ ਦੀ ਸਥਿਤੀ ਬਦਲ ਗਈ ਹੈ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
@@ -1927,7 +1927,7 @@ msgstr "ਇਹ ਮੌਜੂਦਾ ਮਨਜ਼ੂਰੀ ਦੀ ਥਾਂ ਲਵ�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ਐਪਾਂ ਦੀ ਚੋਣ ਇਸ ਕਾਰਵਾਈ ਨਾਲ ਮਨਜ਼ੂਰ ਹੋਏ ਸਾਰੇ ਸਮੇਂ ਲਈ ਲਾਗੂ ਹੋਵੇਗੀ।"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "ਲੌਗ ਆਉਟ ਕਰੋ ਅਤੇ ਟਾਈਮਰ ਰੋਕੋ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

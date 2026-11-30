@@ -1872,11 +1872,11 @@ msgstr "Os controles de tempo estão ocupados. Tente novamente."
 msgid "Updating approved time…"
 msgstr "Atualizando o tempo aprovado…"
 
-msgid "Pausing timer"
-msgstr "Pausando o temporizador"
+msgid "Pausing timer…"
+msgstr "Pausando o temporizador…"
 
-msgid "Starting timer"
-msgstr "Iniciando o temporizador"
+msgid "Starting timer…"
+msgstr "Iniciando o temporizador…"
 
 msgid "The time status changed. Try again."
 msgstr "O estado do tempo mudou. Tente novamente."
@@ -1925,8 +1925,8 @@ msgstr "Isso substitui a aprovação atual, que termina às %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "A escolha de aplicativos vale para todo o tempo aprovado resultante."
 
-msgid "Log out and pause"
-msgstr "Sair e pausar"
+msgid "LOG OUT & PAUSE"
+msgstr "SAIR E PAUSAR"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Você vai sair da sua sessão, e o cronômetro será pausado. Tudo o que você não salvou será perdido. Para manter seu trabalho, escolha “Cancelar”, volte à área de trabalho e salve tudo antes de sair."

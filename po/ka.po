@@ -1865,11 +1865,11 @@ msgstr "დროის მართვის საშუალებები 
 msgid "Updating approved time…"
 msgstr "დამტკიცებული დრო ახლდება…"
 
-msgid "Pausing timer"
-msgstr "ტაიმერი ჩერდება"
+msgid "Pausing timer…"
+msgstr "ტაიმერი ჩერდება…"
 
-msgid "Starting timer"
-msgstr "ტაიმერი ირთვება"
+msgid "Starting timer…"
+msgstr "ტაიმერი ირთვება…"
 
 msgid "The time status changed. Try again."
 msgstr "დროის მდგომარეობა შეიცვალა. სცადე ხელახლა."
@@ -1918,8 +1918,8 @@ msgstr "ეს ჩაანაცვლებს მიმდინარე ნ
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "აპების არჩევანი ვრცელდება ამ მოქმედებით დამტკიცებულ მთელ დროზე."
 
-msgid "Log out and pause"
-msgstr "გასვლა და შეჩერება"
+msgid "LOG OUT & PAUSE"
+msgstr "ᲒᲐᲡᲕᲚᲐ ᲓᲐ ᲨᲔᲩᲔᲠᲔᲑᲐ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "სისტემიდან გამოხვალ და შენი ტაიმერი შეჩერდება. ყველაფერი, რაც არ შეგინახავს, დაიკარგება. თუ გინდა, რომ ნამუშევარი შეინახო, აირჩიე „გაუქმება“, დაბრუნდი სამუშაო მაგიდაზე და გასვლამდე შეინახე ნამუშევარი."

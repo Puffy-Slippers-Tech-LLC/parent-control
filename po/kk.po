@@ -1865,11 +1865,11 @@ msgstr "Уақытты басқару құралдары бос емес. Қай
 msgid "Updating approved time…"
 msgstr "Мақұлданған уақыт жаңартылуда…"
 
-msgid "Pausing timer"
-msgstr "Таймер кідіртіліп жатыр"
+msgid "Pausing timer…"
+msgstr "Таймер кідіртіліп жатыр…"
 
-msgid "Starting timer"
-msgstr "Таймер іске қосылып жатыр"
+msgid "Starting timer…"
+msgstr "Таймер іске қосылып жатыр…"
 
 msgid "The time status changed. Try again."
 msgstr "Уақыт күйі өзгерді. Қайталап көр."
@@ -1918,8 +1918,8 @@ msgstr "Бұл %(time)s уақытында аяқталатын ағымдағы
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Қолданбалар таңдауы осы әрекетпен мақұлданған бүкіл уақытқа қолданылады."
 
-msgid "Log out and pause"
-msgstr "Шығу және кідірту"
+msgid "LOG OUT & PAUSE"
+msgstr "ШЫҒУ ЖӘНЕ КІДІРТУ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Жүйеден шығарыласың да, таймерің кідіреді. Сақталмаған нәрсенің бәрі жоғалады. Жұмысыңды сақтау үшін «Бас тарту» түймесін таңда, жұмыс үстеліне орал да, жүйеден шықпас бұрын жұмысыңды сақта."

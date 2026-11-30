@@ -1874,11 +1874,11 @@ msgstr "సమయ నియంత్రణలు ప్రస్తుతం వ
 msgid "Updating approved time…"
 msgstr "ఆమోదించిన సమయం నవీకరించబడుతోంది…"
 
-msgid "Pausing timer"
-msgstr "టైమర్ తాత్కాలికంగా ఆగుతోంది"
+msgid "Pausing timer…"
+msgstr "టైమర్ తాత్కాలికంగా ఆగుతోంది…"
 
-msgid "Starting timer"
-msgstr "టైమర్ ప్రారంభమవుతోంది"
+msgid "Starting timer…"
+msgstr "టైమర్ ప్రారంభమవుతోంది…"
 
 msgid "The time status changed. Try again."
 msgstr "సమయం స్థితి మారింది. మళ్లీ ప్రయత్నించండి."
@@ -1927,7 +1927,7 @@ msgstr "ఇది %(time)sకు ముగిసే ప్రస్తుత అ
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ఈ చర్య ద్వారా ఆమోదించిన మొత్తం సమయానికి యాప్‌ల ఎంపిక వర్తిస్తుంది."
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "లాగ్ అవుట్ చేసి టైమర్‌ను ఆపు"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

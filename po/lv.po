@@ -1880,11 +1880,11 @@ msgstr "Laika vadība pašlaik ir aizņemta. Mēģiniet vēlreiz."
 msgid "Updating approved time…"
 msgstr "Atjaunina apstiprināto laiku…"
 
-msgid "Pausing timer"
-msgstr "Taimeris tiek apturēts"
+msgid "Pausing timer…"
+msgstr "Taimeris tiek apturēts…"
 
-msgid "Starting timer"
-msgstr "Taimeris tiek palaists"
+msgid "Starting timer…"
+msgstr "Taimeris tiek palaists…"
 
 msgid "The time status changed. Try again."
 msgstr "Laika statuss ir mainījies. Mēģini vēlreiz."
@@ -1933,8 +1933,8 @@ msgstr "Tas aizstāj pašreizējo atļauju, kas beidzas plkst. %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Lietotņu izvēle attiecas uz visu apstiprināto laiku, kas rodas šīs darbības rezultātā."
 
-msgid "Log out and pause"
-msgstr "Izrakstīties un apturēt taimeri"
+msgid "LOG OUT & PAUSE"
+msgstr "IZRAKSTĪTIES UN APTURĒT TAIMERI"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Tu tiksi izrakstīts, un taimeris tiks apturēts. Viss, ko neesi saglabājis, tiks zaudēts. Lai paturētu savu darbu, izvēlies “Atcelt”, atgriezies darbvirsmā un saglabā darbu pirms izrakstīšanās."

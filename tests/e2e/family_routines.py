@@ -319,9 +319,11 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
             choice = self.estimates[before]
             child = choice['request']['child']
             current = CountdownObservation.from_value(observed['ui']['countdown'], present=True, child=child)
+            start, end = _estimate_read_bounds(choice)
+            require(end <= current.observed_monotonic_ns, 'family-routines:countdown-before-estimate')
             observed.setdefault('comparison', {}).update(check_countdown_balance(current,
                 seconds=choice['estimate']['seconds'], precision_seconds=precision,
-                observed_monotonic_ns=choice['observed_monotonic_ns'], max_elapsed_seconds=maximum))
+                observed_monotonic_ns=start, max_elapsed_seconds=maximum, sampling_seconds=2))
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -363,15 +365,24 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
             require(balance['child'] == CHILDREN[who][2], 'family-routines:balance-child')
             daily, grant, total = (balance[key]['seconds'] for key in ('daily', 'one_time', 'total'))
             precision = max(balance[key]['precision_seconds'] for key in ('daily', 'one_time', 'total'))
-            require(abs(total - max(daily, grant)) <= precision, 'family-routines:larger-source')
+            require(total == daily + grant, 'family-routines:balance-sum')
             require(daily == 0 if minutes == 0 else daily >= 300, 'family-routines:daily-margin')
             require(grant == 0 if kind in ('profile', 'revoked') else total >= 300, 'family-routines:grant-source')
+            bounds = tuple(self.ui.read_bounds)
             if stage in BALANCE_PAIRS:
-                before = self.balances[BALANCE_PAIRS[stage]]
-                elapsed = (balance['observed_monotonic_ns'] - before['observed_monotonic_ns']) / 1e9
-                margin = precision + max(before[key]['precision_seconds'] for key in ('daily', 'one_time')) + 2
-                require(0 <= elapsed <= 5400 and abs(grant - max(0, before['one_time']['seconds'] - elapsed)) <= margin,
-                        'family-routines:peer-grant-changed')
+                before, earlier = self.balances[BALANCE_PAIRS[stage]]
+                minimum = (bounds[0] - earlier[1]) / 1e9
+                maximum = (bounds[1] - earlier[0]) / 1e9
+                margin = precision + max(before[key]['precision_seconds'] for key in ('daily', 'total')) + 2
+                require(0 <= minimum <= maximum <= 5400, 'family-routines:peer-elapsed')
+                if before['one_time']['seconds'] > 0:
+                    # The live timer elapses while a completed visit can also
+                    # lower the daily floor used to calculate its contribution.
+                    timer = before['total']['seconds']
+                    require(max(daily, timer - maximum) - margin <= total
+                            <= max(daily, timer - minimum) + margin, 'family-routines:peer-grant-changed')
+                else:
+                    require(grant == 0, 'family-routines:peer-unexpected-grant')
                 intervals = [times for child, times in self.intervals if child == who
                     and before['observed_monotonic_ns'] <= times[0][0] <= times[-1][1] <= balance['observed_monotonic_ns']]
                 low = sum((times[2][0] - times[1][1]) / 1e9 for times in intervals)
@@ -379,7 +390,7 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
                 require(max(0, before['daily']['seconds'] - high) - margin <= daily <=
                         max(0, before['daily']['seconds'] - low) + margin, 'family-routines:peer-daily-changed')
                 observed.setdefault('comparison', {})['untouched_peer_time_sources'] = True
-            self.balances[stage] = deepcopy(balance)
+            self.balances[stage] = (deepcopy(balance), bounds)
 
     def check_request(self, stage, observed):
         super().check_request(stage, observed)
@@ -398,7 +409,7 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
             high = before['seconds'] - (start - before['observed_monotonic_ns']) / 1e9
             margin = 2
         else:
-            before = self.balances[before_stage]
+            before, _bounds = self.balances[before_stage]
             require(before['daily']['seconds'] == before['one_time']['seconds'] == 0,
                     'family-routines:grant-only-request')
             low = high = 0

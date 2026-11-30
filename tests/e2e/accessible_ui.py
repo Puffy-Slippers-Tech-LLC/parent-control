@@ -7151,8 +7151,8 @@ class AccessibleUI:
                                       showing=True) is not None, 'ui:wrong-child')
         return root
 
-    def time_explanation(self, child, *, language='en'):
-        """PARENT20: one read-only showing explanation; never reveal or expand."""
+    def time_explanation(self, child, *, language='en', wait_for_status=False):
+        """PARENT20: observe the showing explanation without changing the page."""
         require(child in CHILD_IDENTITIES, 'ui:child-binding')
         allowed = self.application_ids() if callable(self.application_ids) else self.application_ids
         require(self.application_ui is not None and (allowed is None or PARENT_APPLICATION in allowed),
@@ -7184,9 +7184,17 @@ class AccessibleUI:
         require(all(controls.get(identity, {}).get('parent_id') == section
                     for identity in (explanation, collapse)), 'ui:time-collapsed')
         require(controls[explanation].get('role') == 'label', 'ui:time-label')
-        text = client.getText(explanation, surface_id=window)
-        require(client.getValue(picker, surface_id=window) == str(uid), 'ui:wrong-child')
-        require(type(text) is str and len(text) <= 256, 'ui:time-label')
+
+        def read_text():
+            text = client.getText(explanation, surface_id=window)
+            require(client.getValue(picker, surface_id=window) == str(uid), 'ui:wrong-child')
+            require(type(text) is str and 0 < len(text) <= 256, 'ui:time-label')
+            # A fresh selection can show this placeholder while Parent retries
+            # the status read. Do not replay selection or parse it as a balance.
+            return None if wait_for_status and text == '—' else text
+
+        text = (self.wait(read_text, 'time-status-ready', prompt_in_predicate=True)
+                if wait_for_status else read_text())
         require(language in ('en', 'zh-Hans', 'he'), 'ui:time-language')
         pattern = {
             'en': (r'Daily allowance remaining: ([^\n]+)\n'
@@ -7218,7 +7226,7 @@ class AccessibleUI:
                 child, initial_enabled=initial, minutes=minutes, final_enabled=final)
         if operation == 'time-explanation-refresh-read':
             self.reload_revoke_settings(child)
-            return self.reach_time_explanation(child)
+            return self.reach_time_explanation(child, wait_for_status=True)
         if operation in ('time-explanation-reach-read', 'time-explanation-reach-reread',
                          'time-explanation-zero-reread'):
             return self.reach_time_explanation(child)
@@ -7262,17 +7270,17 @@ class AccessibleUI:
         self.id_target('parent-time-explanation')
         return {'expanded': True}
 
-    def reach_time_explanation(self, child, *, language='en'):
+    def reach_time_explanation(self, child, *, language='en', wait_for_status=False):
         """PARENT09: expand only a proven collapsed section, then use PARENT20."""
         self.time_explanation_entry(child)
         try:
-            return self.time_explanation(child, language=language)
+            return self.time_explanation(child, language=language, wait_for_status=wait_for_status)
         except UiError as error:
             if str(error) != 'ui:time-collapsed':
                 raise
         self.set_value('parent-time-status', True)
         self.id_target('parent-time-explanation')
-        return self.time_explanation(child, language=language)
+        return self.time_explanation(child, language=language, wait_for_status=wait_for_status)
 
     def configure_time_controls(self, child, *, initial_enabled, minutes, final_enabled):
         """FLOW02: finite preset/custom inputs, saves and explicit enablement.
@@ -11087,13 +11095,27 @@ class AccessibleUI:
     def kiosk_bound_values(self):
         return kiosk_request_values(self.kiosk_request)
 
+    def select_bound_kiosk_child(self, child):
+        """Wait for the owned station selector, then select the bound child once."""
+        require(not self.input_uncertain, 'ui:uncertain-input')
+        uid = str(pwd.getpwnam(CHILD_ACCOUNTS[child]).pw_uid)
+        self.complete_request_language_setup()
+
+        def enabled():
+            selector, _, _ = self.kiosk_account_snapshot('child', require_enabled=False)
+            return selector if self.has_state(selector, self.api.StateType.SENSITIVE) else None
+
+        selector = self.wait(enabled, 'kiosk-request-child-ready', prompt_in_predicate=True)
+        self.input_uncertain = True
+        selector.setValue(uid)
+        self.wait(lambda: self.kiosk_account_snapshot('child', require_enabled=False)[0].getValue() == uid,
+                  'kiosk-request-child', prompt_in_predicate=True)
+        self.input_uncertain = False
+
     def select_kiosk_request(self):
         """FLOW04: choose the caller's child, approver and finite request once."""
         child, approver, seconds, soft = self.kiosk_bound_values()
-        self.complete_request_language_setup()
-        self.set_value('kiosk-child-selector', str(pwd.getpwnam(CHILD_ACCOUNTS[child]).pw_uid))
-        self.wait(lambda: self.kiosk_account_snapshot('child')[0].getValue() ==
-                  str(pwd.getpwnam(CHILD_ACCOUNTS[child]).pw_uid), 'kiosk-request-child')
+        self.select_bound_kiosk_child(child)
         self.complete_request_language_setup()
         self.set_value('kiosk-approver-selector', str(pwd.getpwnam(APPROVER_ACCOUNTS[approver]).pw_uid))
         self.wait(lambda: self.kiosk_valid_target('kiosk-duration-custom', child=child,
@@ -12495,16 +12517,20 @@ class AccessibleUI:
             # Lifecycle consumers need a usable request and its intended child,
             # independently of the remembered duration and local approver.
             self._complete_language_setup('kiosk')
-            observation = self.read_snapshot()
-            window = self.request_surface(observation, overlay=overlay, child=child)
-            form = self.snapshot_owned_target('kiosk-request-form', root=window,
-                                              observation=observation, check_prompt=True)
-            require(form is not None, 'ui:request-ready-form')
-            self.initial_kiosk_child(observation, window, child=child)
-            for identity in ('kiosk-request-submit', 'kiosk-request-cancel'):
-                target = self.snapshot_owned_target(identity, root=form, observation=observation)
-                require(target is not None and self.has_state(target, self.api.StateType.SENSITIVE),
-                        'ui:request-ready-disabled')
+
+            def ready():
+                observation = self.read_snapshot()
+                window = self.request_surface(observation, overlay=overlay, child=child)
+                form = self.snapshot_owned_target('kiosk-request-form', root=window,
+                                                  observation=observation, check_prompt=True)
+                require(form is not None, 'ui:request-ready-form')
+                self.initial_kiosk_child(observation, window, child=child)
+                targets = [self.snapshot_owned_target(identity, root=form, observation=observation)
+                           for identity in ('kiosk-request-submit', 'kiosk-request-cancel')]
+                require(all(target is not None for target in targets), 'ui:request-ready-form')
+                return all(self.has_state(target, self.api.StateType.SENSITIVE) for target in targets)
+
+            self.wait(ready, 'request-ready-disabled', prompt_in_predicate=True)
             return {'surface': 'child-overlay' if overlay else 'kiosk',
                     'child': CHILD_IDENTITIES[child], 'ready': True}
         seconds, custom, soft, approver = TRANSFER_CHOICES[operation]
@@ -12880,6 +12906,7 @@ class AccessibleUI:
         if state in ('loading', 'pending'):
             return None
         remaining = targets['kiosk-approved-remaining']
+        observed_ns = time.monotonic_ns()
         seconds = remaining.getValue() if self.showing(remaining) else None
         require((type(seconds) is int and 0 <= seconds <= 2 * 86400)
                 if state in ('ready', 'empty') else seconds is None, 'ui:saved-time-total')
@@ -12905,7 +12932,7 @@ class AccessibleUI:
                  'remaining_seconds': seconds, 'timer_state': timer_state,
                  'actions': {name: self.available(targets[identity])
                              for name, identity in SAVED_TIME_ACTIONS.items()},
-                 'observed_monotonic_ns': time.monotonic_ns()}
+                 'observed_monotonic_ns': observed_ns}
         require(value['tab'] == 'approved', 'ui:saved-time-tab')
         return value
 
@@ -13069,7 +13096,7 @@ class AccessibleUI:
                                     'kiosk-lock-cancel', 'kiosk-lock-confirm')}
         require(self.has_state(dialog, self.api.StateType.MODAL)
                 and all(node is not None for node in targets.values())
-                and targets['kiosk-lock-title'].get_name() == ('Save for later and lock?' if saving
+                and targets['kiosk-lock-title'].get_name() == ('Lock the screen for Request & Use Later?' if saving
                                                                else 'Pause and lock the screen?')
                 and re.fullmatch(r'About .+ will be saved\. Your screen will lock now and you’ll '
                                  r'need your password to return\. Start saved time from Approved '
@@ -16747,10 +16774,7 @@ class AccessibleUI:
             self.select_kiosk_request()
         elif operation == 'kiosk-request-child':
             child = self.kiosk_bound_values()[0]
-            self.complete_request_language_setup()
-            self.set_value('kiosk-child-selector', str(pwd.getpwnam(CHILD_ACCOUNTS[child]).pw_uid))
-            self.wait(lambda: self.kiosk_account_snapshot('child')[0].getValue() ==
-                      str(pwd.getpwnam(CHILD_ACCOUNTS[child]).pw_uid), 'kiosk-request-child')
+            self.select_bound_kiosk_child(child)
         elif operation in ('kiosk-request-read', 'overlay-request-read'):
             result['request'] = self.read_bound_request(overlay=operation.startswith('overlay-'))
         elif operation == 'overlay-panel-ready':

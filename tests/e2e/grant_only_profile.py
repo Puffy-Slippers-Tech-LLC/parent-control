@@ -113,23 +113,27 @@ class GrantOnlyProfileJourney(InstalledJourney):
             daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
             precision = max(balances[key]['precision_seconds'] for key in ('daily', 'one_time', 'total'))
             if self.daily_minutes:
-                require(self.daily_before_approval is not None, 'time-profile:missing-daily-baseline')
-                baseline = self.daily_before_approval
-                margin = precision + baseline['precision_seconds'] + 2
-                # G replaces max(D,G) plus the addition and keeps elapsing while
-                # the parent returns. Total is max(D,G), never their sum.
-                expected = baseline['seconds'] + self.grant_seconds
-                require(grant > daily > 0 and grant - daily > precision
-                        and abs(daily - baseline['seconds']) < margin
-                        and expected - elapsed - margin < grant <= expected + margin
-                        and abs(total - grant) < precision, 'time-profile:combined-balances')
-                observed['comparison'] = {'positive_daily_grant_dominant': True,
-                    'daily_before_approval_seconds': baseline['seconds'],
-                    'additional_seconds': self.grant_seconds, 'elapsed_seconds': elapsed,
-                    'rounding_margin_seconds': margin}
+                observed['comparison'] = self.check_combined_balances(balances, elapsed, precision)
             else:
                 require(daily == 0 and 0 < grant <= self.grant_seconds
                         and grant > self.grant_seconds - elapsed - precision - 2
                         and abs(total - grant) < precision, 'time-profile:grant-only-balances')
                 observed['comparison'] = {'zero_daily_positive_grant': True,
                                           'duration_seconds': self.grant_seconds}
+
+    def check_combined_balances(self, balances, elapsed, precision):
+        require(self.daily_before_approval is not None, 'time-profile:missing-daily-baseline')
+        baseline = self.daily_before_approval
+        margin = precision + baseline['precision_seconds'] + 2
+        daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
+        # G replaces max(D,G) plus the addition and keeps elapsing while
+        # the parent returns. Total is max(D,G), never their sum.
+        expected = baseline['seconds'] + self.grant_seconds
+        require(grant > daily > 0 and grant - daily > precision
+                and abs(daily - baseline['seconds']) < margin
+                and expected - elapsed - margin < grant <= expected + margin
+                and abs(total - grant) < precision, 'time-profile:combined-balances')
+        return {'positive_daily_grant_dominant': True,
+                'daily_before_approval_seconds': baseline['seconds'],
+                'additional_seconds': self.grant_seconds, 'elapsed_seconds': elapsed,
+                'rounding_margin_seconds': margin}

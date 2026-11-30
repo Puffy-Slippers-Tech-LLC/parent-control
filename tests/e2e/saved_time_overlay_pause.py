@@ -132,19 +132,24 @@ class SavedTimeOverlayPauseJourney(GrantOnlyProfileJourney):
                     'saved-time:overlay-approval-countdown')
         elif stage == 'running-read':
             self.running = (self.check_running(value), self.ui.read_bounds)
-        elif stage == 'pause-cancelled':
-            # Cancel leaves the desktop unlocked and the grant running.
-            seconds = self.check_running(value['time'])
+        elif stage in ('pause-cancelled', 'pause-reopen'):
+            if stage == 'pause-cancelled':
+                # Cancel returns the full running-timer observation.
+                require(value['cancelled'] is True, 'saved-time:overlay-cancel')
+                seconds = self.check_running(value['time'])
+            else:
+                # Opening the guarded confirmation returns its sampled balance.
+                require(value['confirmation'] == 'pause-and-lock', 'saved-time:overlay-pause-reopen')
+                seconds = value['remaining_seconds']
             before, bounds = self.running
             low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
             decrease = before - seconds
-            require(value['cancelled'] is True
+            require(0 < seconds <= MAXIMUM_SECONDS
                     and low - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN,
-                    'saved-time:overlay-cancel-kept-running')
+                    'saved-time:overlay-grant-kept-running')
             observed['comparison'] = {'decrease_seconds': decrease,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
-        elif stage == 'pause-reopen':
-            self.running = (self.check_running(value), self.ui.read_bounds)
+            self.running = (seconds, self.ui.read_bounds)
         elif stage == 'pause-confirmed':
             # The broker locks at confirmation and ends the grant five seconds later.
             before, bounds = self.running

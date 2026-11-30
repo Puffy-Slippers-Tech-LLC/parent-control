@@ -29,6 +29,8 @@ from ui_observations import SettingsObservation
 # Leave three minutes for approval-to-entry overhead and a slow guest before
 # the required five minutes of usable time at the public countdown read.
 EXPIRY_GRANT_SECONDS = 480
+# Cutting daily time leaves only the approved contribution for the return.
+ALLOWANCE_EDIT_GRANT_SECONDS = 480
 
 
 def build_plan(*, fresh=False):
@@ -160,7 +162,7 @@ def build_plan(*, fresh=False):
             **prefixed_stages(root + '-first-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}),
             **work(root + '-earned-work', ('capture',), homework, capture=work_capture),
             root + '-more-before': 'ui:child-countdown-present', **leave(root + '-more', 'other-child'),
-            **parent_return(root + '-more-balance-parent'), root + '-more-balance': 'ui:time-explanation-refresh-read',
+            **parent_return(root + '-more-balance-parent'), root + '-more-balance': 'ui:revoke-balances',
             **leave(root + '-more-balance-parent', 'parent'),
             **approval(root + '-more', 'kiosk', second_parent, 30, True, work_capture)})
         if fresh:
@@ -179,9 +181,10 @@ def build_plan(*, fresh=False):
             root + '-home-closed': 'ui:game-policy-closed', root + '-home-denied': 'ui:game-command-blocked',
             **work(root + '-again', ('edit', 'save', 'saved', 'submit', 'submitted', 'capture'), resumed, homework),
             root + '-break-before': 'ui:child-countdown-present', **leave(root + '-break', 'other-child'),
-            **parent_return(root + '-break-balance-parent'), root + '-break-balance': 'ui:time-explanation-refresh-read',
+            **parent_return(root + '-break-balance-parent'), root + '-break-balance': 'ui:revoke-balances',
             **leave(root + '-break-balance-parent', 'parent'),
-            **approval(root + '-break', 'kiosk', second_parent, 30, True, root + '-again-capture')})
+            **approval(root + '-break', 'kiosk', second_parent, ALLOWANCE_EDIT_GRANT_SECONDS, True,
+                       root + '-again-capture')})
         activities[root + '-home-closed'] = (game_capture, 'closed')
         work_capture = root + '-again-capture'
         if fresh:
@@ -192,7 +195,7 @@ def build_plan(*, fresh=False):
         for name, minutes in (('positive', 60 * cycle + 1), ('zero', 0)):
             prefix = root + '-' + name
             screens.update({**leave(prefix, 'other-child'), **parent_return(prefix + '-parent'),
-                **({root + '-original-grant': 'ui:time-explanation-refresh-read'} if name == 'positive' else {}),
+                prefix + '-original-grant': 'ui:time-explanation-refresh-read',
                 **(custom_allowance(prefix + '-daily', minutes) if minutes else allowance_selection(prefix + '-daily', (0,))),
                 prefix + '-settings': 'ui:existing-returned', prefix + '-balance': 'ui:time-explanation-refresh-read',
                 **leave(prefix + '-parent', 'parent'),
@@ -320,6 +323,7 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
         self.expiry_countdowns = {}
         self.expiry_results = {}
         self.request_balances = {}
+        self.edit_visit_started = {}
 
     def check_calendar(self, guard):
         guard()
@@ -338,27 +342,47 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         balance = observed.get('ui', {}).get('time_explanation')
+        if stage.endswith(('-more-balance', '-break-balance')):
+            request_balance = observed['ui']['revoke_cancel']['balances']
+            require(request_balance['child'] == 'existing-fixture-child', 'homework-game:balance-child')
+            self.request_balances[stage.removesuffix('-balance')] = deepcopy(request_balance)
+            if stage.endswith('-break-balance'):
+                self.edit_visit_started[stage[:7] + '-positive'] = self.ui.read_bounds[0]
         if balance is not None:
             require(balance['child'] == 'existing-fixture-child', 'homework-game:balance-child')
             daily, grant, total = (balance[key]['seconds'] for key in ('daily', 'one_time', 'total'))
-            precision = max(balance[key]['precision_seconds'] for key in ('daily', 'one_time', 'total'))
-            require(abs(total - max(daily, grant)) <= precision, 'homework-game:larger-balance')
+            require(total == daily + grant, 'homework-game:balance-sum')
             if stage == 'initial-balance' or stage.endswith(('-on-balance', '-revoked-balance')) or stage == 'final-balance':
                 require(daily == grant == total == 0, 'homework-game:cleared-time')
             if stage.endswith('-daily-balance'):
                 require(daily >= 300 and grant == 0, 'homework-game:daily-only')
             if stage.endswith('-original-grant'):
-                self.original_grants[stage[:7]] = deepcopy(balance)
-            if stage.endswith(('-more-balance', '-break-balance')):
-                self.request_balances[stage.removesuffix('-balance')] = deepcopy(balance)
+                self.original_grants[stage] = (deepcopy(balance), tuple(self.ui.read_bounds))
             if stage.endswith(('-positive-balance', '-zero-balance')):
-                before = self.original_grants[stage[:7]]
-                elapsed = (balance['observed_monotonic_ns'] - before['observed_monotonic_ns']) / 1e9
-                margin = precision + before['one_time']['precision_seconds'] + 2
-                require(0 <= elapsed <= 600 and grant >= 300
-                    and abs(grant - (before['one_time']['seconds'] - elapsed)) <= margin
-                    and (daily == 0 if stage.endswith('-zero-balance') else daily > 0),
+                edit = stage.removesuffix('-balance')
+                before, earlier = self.original_grants[edit + '-original-grant']
+                bounds = self.ui.read_bounds
+                minimum = (bounds[0] - earlier[1]) / 1e9
+                maximum = (bounds[1] - earlier[0]) / 1e9
+                # The latest child's visit can finish recording usage during
+                # the edit, lowering daily time and increasing the contribution.
+                usage = (earlier[1] - self.edit_visit_started[edit]) / 1e9
+                original = before['one_time']
+                margin = balance['one_time']['precision_seconds'] + original['precision_seconds'] + 2
+                lower = original['seconds'] - maximum - margin
+                upper = original['seconds'] - minimum + usage + margin
+                require(0 <= minimum <= maximum <= 600 and 0 <= usage <= 600
+                    and 0 < lower <= grant <= upper,
                     'homework-game:original-grant-preserved')
+                old_timer = before['total']['seconds']
+                if stage.endswith('-positive-balance'):
+                    require(daily > 0 and 60 - (maximum - minimum) > 2 * margin
+                            and old_timer + 60 - maximum - margin <= total <= old_timer + 60 - minimum + margin,
+                            'homework-game:running-timer-increased')
+                    self.edit_visit_started[stage[:7] + '-zero'] = bounds[0]
+                else:
+                    require(daily == 0 and upper < old_timer - maximum - margin,
+                            'homework-game:running-timer-cut')
         if stage.endswith(('-earn-before', '-more-before', '-home-before', '-break-before')):
             self.before_requests[stage.removesuffix('-before')] = deepcopy(observed['ui']['countdown'])
         if stage == 'desktop':
@@ -399,11 +423,12 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
             else:
                 balance = self.request_balances[prefix]
                 earliest = (start - balance['observed_monotonic_ns']) / 1e9
-                latest = (end - balance['observed_monotonic_ns']) / 1e9
+                latest = (end - balance['read_started_ns']) / 1e9
                 require(0 <= earliest <= latest <= 300, 'homework-game:request-balance-age')
-                low = max(balance['daily']['seconds'], max(0, balance['one_time']['seconds'] - latest))
-                high = max(balance['daily']['seconds'], max(0, balance['one_time']['seconds'] - earliest))
-                margin = max(balance[key]['precision_seconds'] for key in ('daily', 'one_time')) + 2
+                daily, total = (balance[key]['seconds'] for key in ('daily', 'total'))
+                low = max(daily, total - latest)
+                high = max(daily, total - earliest)
+                margin = max(balance[key]['precision_seconds'] for key in ('daily', 'total')) + 2
             require(high - low + 2 * margin < requested
                     and low + requested - margin <= choice['estimate']['seconds']
                         <= high + requested + margin, 'homework-game:request-increment')

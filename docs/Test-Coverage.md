@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 5858 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 5885 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 270 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 342 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 143 | 145 | 145 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6484** | **271** | **262** | **262** |  |
+| **Total** | **6511** | **271** | **262** | **262** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -295,9 +295,9 @@ Variant: session: new; time: daily only
 **Steps:**
 
 - Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open.
-- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Enter the child desktop through the declared fresh or retained route: positive daily time permits use and zero denies it. For grant-only or combined, obtain real request-station approval before the next allowance edit.
-- While limits stay on, daily-only and combined save 30, 40 and 0 minutes; grant-only saves 0, 30 and 0. Read the saved allowance and preserved grant deadline after each change; visit the child at positive and zero access boundaries. Zero daily time denies daily-only access while an active grant still permits use. App launches are sampled at enable/disable transitions.
-- Turn limits off and visit the child; then turn them on and revisit. Off removes the countdown and time restriction but keeps app blocks. On uses the saved allowance without restoring the old grant. Log out between new-session visits and Switch User for retained visits.
+- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance.
+- While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant.
+- Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits.
 
 ### Scenario 8
 
@@ -310,9 +310,9 @@ Variant: session: retained; time: daily only
 **Steps:**
 
 - Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open.
-- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Enter the child desktop through the declared fresh or retained route: positive daily time permits use and zero denies it. For grant-only or combined, obtain real request-station approval before the next allowance edit.
-- While limits stay on, daily-only and combined save 30, 40 and 0 minutes; grant-only saves 0, 30 and 0. Read the saved allowance and preserved grant deadline after each change; visit the child at positive and zero access boundaries. Zero daily time denies daily-only access while an active grant still permits use. App launches are sampled at enable/disable transitions.
-- Turn limits off and visit the child; then turn them on and revisit. Off removes the countdown and time restriction but keeps app blocks. On uses the saved allowance without restoring the old grant. Log out between new-session visits and Switch User for retained visits.
+- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance.
+- While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant.
+- Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits.
 
 ### Scenario 9
 
@@ -325,9 +325,9 @@ Variant: session: new; time: grant only
 **Steps:**
 
 - Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open.
-- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Enter the child desktop through the declared fresh or retained route: positive daily time permits use and zero denies it. For grant-only or combined, obtain real request-station approval before the next allowance edit.
-- While limits stay on, daily-only and combined save 30, 40 and 0 minutes; grant-only saves 0, 30 and 0. Read the saved allowance and preserved grant deadline after each change; visit the child at positive and zero access boundaries. Zero daily time denies daily-only access while an active grant still permits use. App launches are sampled at enable/disable transitions.
-- Turn limits off and visit the child; then turn them on and revisit. Off removes the countdown and time restriction but keeps app blocks. On uses the saved allowance without restoring the old grant. Log out between new-session visits and Switch User for retained visits.
+- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance.
+- While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant.
+- Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits.
 
 ### Scenario 10
 
@@ -340,9 +340,9 @@ Variant: session: retained; time: grant only
 **Steps:**
 
 - Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open.
-- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Enter the child desktop through the declared fresh or retained route: positive daily time permits use and zero denies it. For grant-only or combined, obtain real request-station approval before the next allowance edit.
-- While limits stay on, daily-only and combined save 30, 40 and 0 minutes; grant-only saves 0, 30 and 0. Read the saved allowance and preserved grant deadline after each change; visit the child at positive and zero access boundaries. Zero daily time denies daily-only access while an active grant still permits use. App launches are sampled at enable/disable transitions.
-- Turn limits off and visit the child; then turn them on and revisit. Off removes the countdown and time restriction but keeps app blocks. On uses the saved allowance without restoring the old grant. Log out between new-session visits and Switch User for retained visits.
+- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance.
+- While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant.
+- Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits.
 
 ### Scenario 11
 
@@ -355,9 +355,9 @@ Variant: session: new; time: combined
 **Steps:**
 
 - Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open.
-- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Enter the child desktop through the declared fresh or retained route: positive daily time permits use and zero denies it. For grant-only or combined, obtain real request-station approval before the next allowance edit.
-- While limits stay on, daily-only and combined save 30, 40 and 0 minutes; grant-only saves 0, 30 and 0. Read the saved allowance and preserved grant deadline after each change; visit the child at positive and zero access boundaries. Zero daily time denies daily-only access while an active grant still permits use. App launches are sampled at enable/disable transitions.
-- Turn limits off and visit the child; then turn them on and revisit. Off removes the countdown and time restriction but keeps app blocks. On uses the saved allowance without restoring the old grant. Log out between new-session visits and Switch User for retained visits.
+- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance.
+- While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant.
+- Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits.
 
 ### Scenario 12
 
@@ -370,9 +370,9 @@ Variant: session: retained; time: combined
 **Steps:**
 
 - Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open.
-- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Enter the child desktop through the declared fresh or retained route: positive daily time permits use and zero denies it. For grant-only or combined, obtain real request-station approval before the next allowance edit.
-- While limits stay on, daily-only and combined save 30, 40 and 0 minutes; grant-only saves 0, 30 and 0. Read the saved allowance and preserved grant deadline after each change; visit the child at positive and zero access boundaries. Zero daily time denies daily-only access while an active grant still permits use. App launches are sampled at enable/disable transitions.
-- Turn limits off and visit the child; then turn them on and revisit. Off removes the countdown and time restriction but keeps app blocks. On uses the saved allowance without restoring the old grant. Log out between new-session visits and Switch User for retained visits.
+- Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance.
+- While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant.
+- Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits.
 
 ### Scenario 13
 
@@ -413,8 +413,8 @@ Variant: daily: zero; sessions: single
 **Steps:**
 
 - Using Parent and actual approval, establish the declared daily balance and active grant. Leave allowed and temporarily permitted soft-blocked activities open for the child and another user's recognizable activity.
-- Open Revoke in Parent, read the child and warning, and Cancel. Revisit the child and read the balances to confirm continued access and the same activity.
-- Confirm Revoke and read zero one-time time and unchanged daily time. With daily time left, revisit the retained child desktop and inspect blocked-app closure and launch denial; with zero time, verify time-limit denial. Revisit the other user's same activity.
+- Open Revoke in Parent, read the child and warning, and Cancel. Compare the daily and one-time balances within elapsed time and display precision, and confirm that their sum matches the total. Revisit the child to confirm continued access and the same activity.
+- Confirm Revoke and read a zero one-time contribution and a total equal to the unchanged daily balance. With daily time left, revisit the retained child desktop and inspect blocked-app closure and launch denial. With zero time, verify time-limit denial. Revisit the other user's same activity.
 
 ### Scenario 19
 
@@ -427,8 +427,8 @@ Variant: daily: remaining; sessions: single
 **Steps:**
 
 - Using Parent and actual approval, establish the declared daily balance and active grant. Leave allowed and temporarily permitted soft-blocked activities open for the child and another user's recognizable activity.
-- Open Revoke in Parent, read the child and warning, and Cancel. Revisit the child and read the balances to confirm continued access and the same activity.
-- Confirm Revoke and read zero one-time time and unchanged daily time. With daily time left, revisit the retained child desktop and inspect blocked-app closure and launch denial; with zero time, verify time-limit denial. Revisit the other user's same activity.
+- Open Revoke in Parent, read the child and warning, and Cancel. Compare the daily and one-time balances within elapsed time and display precision, and confirm that their sum matches the total. Revisit the child to confirm continued access and the same activity.
+- Confirm Revoke and read a zero one-time contribution and a total equal to the unchanged daily balance. With daily time left, revisit the retained child desktop and inspect blocked-app closure and launch denial. With zero time, verify time-limit denial. Revisit the other user's same activity.
 
 ### Scenario 22
 
@@ -1218,8 +1218,8 @@ Variant: gameplay: windowed; time: daily dominant
 
 **Steps:**
 
-- Use Parent and real approval to establish and read the declared dominant balance. Sign in as the child and play the real game in the declared mode.
-- While both balances remain positive and distinguishably ordered, open the overlay through the direct child command when windowed or the public panel launch API while the game stays fullscreen. Select Jamie, Custom 1.25 Minutes (75 seconds), soft apps excluded. Approve and compare the new countdown with max(D,G)+75 minus elapsed time.
+- Use Parent and real approval to establish the declared time profile. Read daily time, the one-time contribution and their sum. Sign in as the child and play the real game in the declared mode.
+- With the declared profile still positive, open the overlay through the direct child command when windowed or the public panel launch API while the game stays fullscreen. Select Jamie, Custom 1.25 Minutes (75 seconds), soft apps excluded. Approve and compare the new countdown with usable time plus 75 seconds, allowing for elapsed time.
 - Return to the same game and continue beyond the earlier remaining interval until the extended time runs out and the desktop locks.
 
 ### Scenario 131
@@ -1232,8 +1232,8 @@ Variant: gameplay: fullscreen; time: grant dominant
 
 **Steps:**
 
-- Use Parent and real approval to establish and read the declared dominant balance. Sign in as the child and play the real game in the declared mode.
-- While both balances remain positive and distinguishably ordered, open the overlay through the direct child command when windowed or the public panel launch API while the game stays fullscreen. Select Jamie, Custom 1.25 Minutes (75 seconds), soft apps excluded. Approve and compare the new countdown with max(D,G)+75 minus elapsed time.
+- Use Parent and real approval to establish the declared time profile. Read daily time, the one-time contribution and their sum. Sign in as the child and play the real game in the declared mode.
+- With the declared profile still positive, open the overlay through the direct child command when windowed or the public panel launch API while the game stays fullscreen. Select Jamie, Custom 1.25 Minutes (75 seconds), soft apps excluded. Approve and compare the new countdown with usable time plus 75 seconds, allowing for elapsed time.
 - Return to the same game and continue beyond the earlier remaining interval until the extended time runs out and the desktop locks.
 
 ### Scenario 133
@@ -1425,7 +1425,7 @@ Variant: balance: daily positive
 
 **Steps:**
 
-- For daily-positive, approve soft-app access, open the soft app, then toggle limits off and on with a positive allowance; read zero one-time time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
+- For daily-positive, approve soft-app access, open the soft app, then toggle limits off and on with a positive allowance. Read a zero one-time contribution and a total equal to daily time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
 - Case 160 cancels a revocation and checks unchanged retained activity, then confirms Revoke despite having daily time and no active grant.
 - With daily time left, revisit the child: the earlier soft app closes, blocked launches fail and allowed work remains usable. Daily time stays unchanged.
 
@@ -2820,7 +2820,7 @@ Variant: balance: zero total
 
 **Steps:**
 
-- For daily-positive, approve soft-app access, open the soft app, then toggle limits off and on with a positive allowance; read zero one-time time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
+- For daily-positive, approve soft-app access, open the soft app, then toggle limits off and on with a positive allowance. Read a zero one-time contribution and a total equal to daily time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
 - Case 160 cancels a revocation and checks unchanged retained activity, then confirms Revoke despite having daily time and no active grant.
 - With daily time left, revisit the child: the earlier soft app closes, blocked launches fail and allowed work remains usable. Daily time stays unchanged.
 

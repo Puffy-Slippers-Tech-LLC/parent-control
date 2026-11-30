@@ -1,6 +1,7 @@
 ## v2.1
 ### Bug Fixes
-
+- **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.
+  
 ### UI Improvements
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).
 

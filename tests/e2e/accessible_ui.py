@@ -3531,6 +3531,14 @@ class AccessibleUI:
     def complete_request_language_setup(self):
         self.complete_language_setup('kiosk')
 
+    def open_request_time(self):
+        """Navigate to Request time before using its controls."""
+        self.complete_request_language_setup()
+        identity = 'kiosk-request-tabs'
+        # Select explicitly while the opening balance may still be in flight.
+        self.set_value(identity, 'request')
+        require(self.get_value(identity) == 'request', 'ui:request-time-tab')
+
     def complete_language_setup(self, surface):
         """Scope shared language IDs to the requested frontend application."""
         with self.language_scope(surface):
@@ -3933,6 +3941,7 @@ class AccessibleUI:
         surface = 'overlay' if overlay else 'kiosk'
         with self.language_scope(surface):
             self.language_save_completed(surface)
+            self.open_request_time()
             request = self.kiosk_request_form(enabled=True, language=language, overlay=overlay,
                 duration_seconds=duration_seconds, custom_text=custom_text,
                 expected_selection=None if overlay else ('child', CHILD_IDENTITIES[child]))
@@ -3968,6 +3977,7 @@ class AccessibleUI:
                 self.application_ids = (CHILD_APPLICATION if overlay else KIOSK_APPLICATION,)
                 self.language_save_completed('overlay' if overlay else 'kiosk')
                 if action == 'custom-open':
+                    self.open_request_time()
                     self._invoke_target(self.kiosk_valid_target('kiosk-duration-custom', child=child))
                     self.invalidate_observation()
                     self.wait(lambda: self.kiosk_valid_target('kiosk-custom-duration',
@@ -6563,6 +6573,7 @@ class AccessibleUI:
         sam = str(pwd.getpwnam(SPARE_APPROVER[0]).pw_uid)
         jamie = str(pwd.getpwnam(APPROVER_ACCOUNTS[PARENT]).pw_uid)
         require(sam not in eligible and jamie in eligible, 'ui:approver-change-eligibility')
+        self.open_request_time()
         # Read the selection and choices from the same owned form observation.
         result = self.kiosk_request_form(enabled=True, overlay=overlay,
                                         approver_fallback_choices=eligible)
@@ -6621,6 +6632,7 @@ class AccessibleUI:
             require(type(choices) is list and len(choices) == len(offered)
                     and set(choices) == offered and selector.getValue() == selected_uid,
                     'ui:spare-kiosk-fallback')
+            self.open_request_time()
         if action == 'seed':
             self.select_kiosk_account('approver', PARENT, expected=(PARENT, OTHER_PARENT))
             for identity, value in (('kiosk-duration-choices', 'custom'),
@@ -11122,7 +11134,7 @@ class AccessibleUI:
         """FLOW04: choose the caller's child, approver and finite request once."""
         child, approver, seconds, soft = self.kiosk_bound_values()
         self.select_bound_kiosk_child(child)
-        self.complete_request_language_setup()
+        self.open_request_time()
         self.set_value('kiosk-approver-selector', str(pwd.getpwnam(APPROVER_ACCOUNTS[approver]).pw_uid))
         self.wait(lambda: self.kiosk_valid_target('kiosk-duration-custom', child=child,
             approver=approver), 'kiosk-request-ready')
@@ -11136,6 +11148,9 @@ class AccessibleUI:
         """REQUEST03 before edits, including this surface's remembered parent."""
         child, approver, seconds, soft = (self.overlay_bound_values() if overlay
                                            else self.kiosk_bound_values())
+        if overlay:
+            self.require_child_overlay_session(child)
+        self.open_request_time()
         request = self.kiosk_request_form(enabled=True, overlay=overlay, overlay_child=child,
             expected_selection=('approver', APPROVER_IDENTITIES[approver]),
             duration_seconds=seconds,
@@ -11173,7 +11188,7 @@ class AccessibleUI:
             self.request_surface(observation, overlay=True, child=child)
             return True
         self.wait(ready, 'overlay-request-entry')
-        self.complete_request_language_setup()
+        self.open_request_time()
         self.set_value('kiosk-approver-selector', str(pwd.getpwnam(APPROVER_ACCOUNTS[approver]).pw_uid))
         self.wait(lambda: self.kiosk_valid_target('kiosk-duration-custom', child=child,
             approver=approver, overlay=True), 'overlay-request-ready')
@@ -12522,7 +12537,7 @@ class AccessibleUI:
         if action == 'ready':
             # Lifecycle consumers need a usable request and its intended child,
             # independently of the remembered duration and local approver.
-            self._complete_language_setup('kiosk')
+            self.open_request_time()
 
             def ready():
                 observation = self.read_snapshot()
@@ -12550,6 +12565,8 @@ class AccessibleUI:
         if action in ('custom', 'text', 'apps'):
             identity = {'custom': 'kiosk-duration-choices', 'text': 'kiosk-custom-duration',
                         'apps': 'kiosk-soft-apps-toggle'}[action]
+            if action == 'custom':
+                self.open_request_time()
             # REQUEST02 submits the launch without waiting for its form. An
             # external desktop tree can still change during this first read.
             # Reacquire only the complete guarded read; deliver input once.
@@ -12565,6 +12582,7 @@ class AccessibleUI:
             self.input_uncertain = False
             return None
         require(action in ('default', 'read'), 'ui:transfer-action')
+        self.open_request_time()
         request = self.kiosk_request_form(enabled=True, overlay=overlay, overlay_child=child,
             expected_selection=('approver', APPROVER_IDENTITIES[approver]),
             duration_seconds=seconds, custom_text=custom)
@@ -14224,7 +14242,9 @@ class AccessibleUI:
             require(type(uid) is int and uid >= 1000, 'ui:fixture-account-uid')
             require(str(uid) not in bindings, 'ui:duplicate-choice-identity')
             bindings[str(uid)] = label
-        self.complete_request_language_setup()
+        if overlay:
+            self.require_child_overlay_session(overlay_child)
+        self.open_request_time()
         # Fixtures bind the intended recipient, not the complete administrator
         # inventory: baseline preparation preserves unrelated eligible parents.
         # Both request surfaces must match the independent OS oracle exactly.
@@ -14501,6 +14521,7 @@ class AccessibleUI:
             self.kiosk_restrictions(stable_seconds=2 if phase == 'read' else 0)
         usable = False
         if account == 'kiosk':
+            self.open_request_time()
             form = self.kiosk_request_form(enabled=True)
             require(form['request_enabled'] and form['cancel_enabled'], 'ui:shortcut-request-unusable')
             usable = True
@@ -16835,11 +16856,13 @@ class AccessibleUI:
             if not self.overlay_panel_form_present(child=bound_child):
                 self.overlay_panel_target(child=bound_child)
             else:
+                self.open_request_time()
                 self.kiosk_request_form(enabled=True, overlay=True, overlay_child=bound_child)
         elif operation == 'overlay-panel-launch':
             if not self.overlay_panel_form_present(child=bound_child):
                 self.overlay_panel_launch(child=bound_child)
             else:
+                self.open_request_time()
                 self.kiosk_request_form(enabled=True, overlay=True, overlay_child=bound_child)
         elif operation == 'overlay-panel-launch-fresh':
             require(not self.overlay_panel_form_present(child=bound_child), 'ui:overlay-already-open')
@@ -16847,14 +16870,20 @@ class AccessibleUI:
             self.wait(lambda: self.snapshot_owned_target('kiosk-request-window'), 'overlay-panel-open')
         elif operation == 'overlay-panel-reveal-ready':
             self.require_child_overlay_session(bound_child)
+            self.open_request_time()
             self.kiosk_request_form(enabled=True, overlay=True, overlay_child=bound_child)
         elif operation == 'overlay-panel-overview':
             self.require_child_overlay_session(bound_child)
+            self.open_request_time()
             self.kiosk_request_form(enabled=True, overlay=True, overlay_child=bound_child)
         elif operation == 'overlay-request-form':
+            self.require_child_overlay_session(bound_child)
+            self.open_request_time()
             result['request'] = self.kiosk_request_form(enabled=True, overlay=True, overlay_child=bound_child)
         elif operation in OVERLAY_GRANT_FORM_SECONDS:
             seconds = OVERLAY_GRANT_FORM_SECONDS[operation]
+            self.require_child_overlay_session(bound_child)
+            self.open_request_time()
             result['request'] = self.kiosk_request_form(enabled=True, overlay=True,
                 duration_seconds=seconds, custom_text=str(seconds // 60), overlay_child=bound_child)
         elif operation == 'overlay-qualification-cancel':
@@ -17315,6 +17344,7 @@ class AccessibleUI:
                 result['request'] = self.select_kiosk_account(
                     'approver', PARENT, expected=(PARENT, OTHER_PARENT))
             else:
+                self.open_request_time()
                 result['request'] = self.kiosk_request_form(enabled=True)
         elif operation in KIOSK_ACCOUNT_REFUSALS:
             if operation == 'parent-kiosk-refused':
@@ -17440,6 +17470,7 @@ class AccessibleUI:
         elif operation == 'kiosk-no-child-form':
             result['request'] = self.kiosk_request_form(no_child=True)
         elif operation == 'kiosk-no-approver-form':
+            self.open_request_time()
             result['request'] = self.kiosk_request_form(no_approver=True)
         elif operation == 'kiosk-approver-baseline':
             result['approver_uids'] = self.kiosk_approver_baseline()

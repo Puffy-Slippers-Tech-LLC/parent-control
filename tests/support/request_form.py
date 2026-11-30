@@ -35,10 +35,16 @@ def events(path, event):
     return [item for item in read_events(path) if item["event"] == event]
 
 
+def select_request_time(ui, wait):
+    """Choose Request time before exercising request controls."""
+    wait(lambda: ui.showing('kiosk-request-tabs')
+         and ui.state('kiosk-request-tabs', ui.api.StateType.SENSITIVE), 'request tabs available')
+    ui.setValue('kiosk-request-tabs', 'request')
+
+
 def submit_request(ui, wait):
     """Submit once after the component's request control becomes ready."""
-    wait(lambda: ui.find('kiosk-request-submit') is not None,
-         'request controls publish IDs')
+    select_request_time(ui, wait)
     wait(lambda: ui.state('kiosk-request-submit', ui.api.StateType.SENSITIVE),
          'request is ready')
     ui.activate('kiosk-request-submit')

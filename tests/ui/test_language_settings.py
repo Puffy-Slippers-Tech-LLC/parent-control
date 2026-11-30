@@ -8,7 +8,7 @@ import pytest
 from tests.support.events import read_events
 from tests.support.feedback import feedback_editor
 from tests.support.localization_review import public_label_names
-from tests.support.request_form import open_preset_preferences
+from tests.support.request_form import open_preset_preferences, select_request_time, submit_request
 
 
 pytestmark = pytest.mark.ui
@@ -307,7 +307,7 @@ def test_kiosk_initial_language_uses_child_account_in_english_station(
             wait(lambda: ui.showing('kiosk-language-ready'), 'saved language is ready')
             assert ui.absent('language-dialog', within='kiosk-request-window')
         assert_surface_language(ui, wait, 'kiosk', language)
-        ui.activate('kiosk-request-submit')
+        submit_request(ui, wait)
         wait(lambda: ui.showing('kiosk-result-title'), 'request completes after agent preparation')
         records = read_events(path)
         prepared = [event for event in records if event['event'] == 'agent-language-prepared']
@@ -332,7 +332,8 @@ def test_chinese_initial_e2e_reader_uses_real_owned_controls(
     # The existing private preview owns its bus, display and process. Bind its
     # finite child UID to the installed reader's role, without changing owners.
     path = launch_language(launch_ui, tmp_path, 'kiosk',
-                          child_desktop='zh_CN.UTF-8', scenario=scenario)
+                          child_desktop='zh_CN.UTF-8',
+                          scenario='no-remaining-time' if scenario == 'normal' else scenario)
     reader = automation.reader
     monkeypatch.setattr(reader, 'fixture_uids', {module.EXISTING_CHILD: 1001})
     wait_for_accessible_state(
@@ -370,6 +371,7 @@ def test_child_preferences_reminders_sort_edit_save_cancel_and_empty_list(
     ui, wait = automation, wait_for_accessible_state
     path = launch_language(launch_ui, tmp_path, surface, language='en')
     wait(lambda: ui.showing('kiosk-language-ready'), 'saved language ready')
+    select_request_time(ui, wait)
     duration_choices = ui.getChoices('kiosk-duration-choices')
     ui.reader.open_language_preferences('kiosk')
     assert ui.find('preferences-tabs').getChoices() == ['language', 'reminders', 'presets']
@@ -435,6 +437,7 @@ def test_reminder_creation_validation_and_candidate_translation(
     ui, wait = automation, wait_for_accessible_state
     path = launch_language(launch_ui, tmp_path, surface, language='en')
     wait(lambda: ui.showing('kiosk-language-ready'), 'startup ready')
+    select_request_time(ui, wait)
     ui.setValue('kiosk-duration-choices', 'custom')
     ui.setText('kiosk-custom-duration', '2.5')
     ui.setValue('kiosk-soft-apps-toggle', True)
@@ -542,6 +545,7 @@ def test_preset_times_draft_bounds_persistence_and_empty_choices(
     path = launch_language(launch_ui, tmp_path, surface, language='en',
                            scenario='installed-language' if surface == 'kiosk' else 'normal')
     wait(lambda: ui.showing('kiosk-language-ready'), 'startup ready')
+    select_request_time(ui, wait)
     if surface == 'kiosk':
         from tests.e2e.accessible_ui import CHILD, PARENT
         reader = ui.reader
@@ -1130,6 +1134,8 @@ def test_language_history_nondefault_requests_restore_through_real_gtk(
 
 
 def assert_surface_language(ui, wait, surface, language):
+    if surface != 'parent':
+        select_request_time(ui, wait)
     identity = 'parent-screen-limit-toggle' if surface == 'parent' else 'kiosk-request-submit'
     expected = LANGUAGES[language][5 if surface == 'parent' else 6]
     # Read the switch's accessible name and the request button's displayed text.
@@ -1469,6 +1475,8 @@ def test_expanded_catalogue_choices_save_with_translated_text(
     assert ui.target('language-continue').get_description() == description
     ui.reader.save_language(scope)
     assert committed(path) == [language]
+    if surface != 'parent':
+        select_request_time(ui, wait)
     identity = 'parent-screen-limit-toggle' if surface == 'parent' else 'kiosk-request-submit'
     # Read the switch's accessible name and the request button's displayed text.
     read_text = ui.text if surface == 'parent' else ui.getText
@@ -1634,8 +1642,7 @@ def test_request_error_result_uses_current_language(
     ui.reader.open_language_preferences('kiosk')
     ui.reader.choose_language('kiosk', language)
     ui.reader.save_language('kiosk')
-    wait(lambda: ui.state('kiosk-request-submit', ui.api.StateType.SENSITIVE), 'request ready')
-    ui.activate('kiosk-request-submit')
+    submit_request(ui, wait)
     wait(lambda: ui.showing('kiosk-result-title')
          and ui.text('kiosk-result-title') == LANGUAGES[language][7],
          'late error data is rendered in the current language')

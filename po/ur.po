@@ -1854,9 +1854,6 @@ msgstr "روکیں اور لاک کریں"
 msgid "No approved time available"
 msgstr "کوئی منظور شدہ وقت دستیاب نہیں"
 
-msgid "Covered by today's daily time"
-msgstr "آج کے مختص وقت میں شامل ہے"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s تک منظور شدہ"

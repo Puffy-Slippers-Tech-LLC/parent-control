@@ -1860,9 +1860,6 @@ msgstr "PUNE PE PAUZĂ ȘI BLOCHEAZĂ"
 msgid "No approved time available"
 msgstr "Nu există timp aprobat disponibil"
 
-msgid "Covered by today's daily time"
-msgstr "Inclus în timpul alocat pentru azi"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprobat până la %(time)s"

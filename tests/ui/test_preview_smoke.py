@@ -1001,7 +1001,7 @@ def test_shared_request_preview_smoke(
 @pytest.mark.parametrize("scenario, daily, grant, total, state", (
     ("mixed", "47m", "15m", "1h 2m", "Timer running"),
     ("daily-only", "47m", "0m", "47m", ""),
-    ("normal", "47m", "0m", "47m", "Covered by today's daily time"),
+    ("normal", "47m", "0m", "47m", "Timer running"),
     ("exact-hours", "0m", "2h", "2h", "Timer running"),
     ("deadline", "47m", "15m", "1h 2m", "Approved until 21:30"),
     ("status-old-broker", "47m", "15m", "1h 2m", ""),

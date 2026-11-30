@@ -1851,9 +1851,6 @@ msgstr "ΠΑΥΣΗ ΚΑΙ ΚΛΕΙΔΩΜΑ"
 msgid "No approved time available"
 msgstr "Δεν υπάρχει διαθέσιμος εγκεκριμένος χρόνος"
 
-msgid "Covered by today's daily time"
-msgstr "Καλύπτεται από τον σημερινό ημερήσιο χρόνο"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Εγκεκριμένος έως τις %(time)s"

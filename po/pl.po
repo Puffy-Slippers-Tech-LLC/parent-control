@@ -1858,9 +1858,6 @@ msgstr "WSTRZYMAJ I ZABLOKUJ"
 msgid "No approved time available"
 msgstr "Brak dostępnego zatwierdzonego czasu"
 
-msgid "Covered by today's daily time"
-msgstr "Mieści się w dzisiejszym limicie czasu"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Zatwierdzono do %(time)s"

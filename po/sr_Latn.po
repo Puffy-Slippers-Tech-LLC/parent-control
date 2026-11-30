@@ -1866,9 +1866,6 @@ msgstr "PAUZIRAJ I ZAKLJUČAJ"
 msgid "No approved time available"
 msgstr "Nema dostupnog odobrenog vremena"
 
-msgid "Covered by today's daily time"
-msgstr "U okviru dnevnog ograničenja za danas"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Odobreno do %(time)s"

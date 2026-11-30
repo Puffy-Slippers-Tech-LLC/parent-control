@@ -1854,9 +1854,6 @@ msgstr "थांबवा आणि लॉक करा"
 msgid "No approved time available"
 msgstr "मंजूर वेळ उपलब्ध नाही"
 
-msgid "Covered by today's daily time"
-msgstr "आजच्या दैनिक वेळेत समाविष्ट आहे"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s पर्यंत मंजूर"

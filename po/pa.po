@@ -1854,9 +1854,6 @@ msgstr "ਰੋਕੋ ਅਤੇ ਲਾਕ ਕਰੋ"
 msgid "No approved time available"
 msgstr "ਕੋਈ ਮਨਜ਼ੂਰ ਕੀਤਾ ਸਮਾਂ ਉਪਲਬਧ ਨਹੀਂ"
 
-msgid "Covered by today's daily time"
-msgstr "ਅੱਜ ਦੇ ਨਿਰਧਾਰਤ ਸਮੇਂ ਵਿੱਚ ਸ਼ਾਮਲ"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s ਤੱਕ ਮਨਜ਼ੂਰ"

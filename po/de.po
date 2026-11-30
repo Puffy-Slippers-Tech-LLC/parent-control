@@ -1849,9 +1849,6 @@ msgstr "PAUSIEREN UND SPERREN"
 msgid "No approved time available"
 msgstr "Keine genehmigte Zeit verfügbar"
 
-msgid "Covered by today's daily time"
-msgstr "Durch das heutige Tageskontingent abgedeckt"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Genehmigt bis %(time)s"

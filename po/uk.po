@@ -1866,9 +1866,6 @@ msgstr "ПРИЗУПИНИТИ Й ЗАБЛОКУВАТИ"
 msgid "No approved time available"
 msgstr "Немає доступного схваленого часу"
 
-msgid "Covered by today's daily time"
-msgstr "У межах сьогоднішнього ліміту часу"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Схвалено до %(time)s"

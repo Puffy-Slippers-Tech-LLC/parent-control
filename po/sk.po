@@ -1860,9 +1860,6 @@ msgstr "POZASTAVIŤ A ZAMKNÚŤ"
 msgid "No approved time available"
 msgstr "Nie je k dispozícii žiadny schválený čas"
 
-msgid "Covered by today's daily time"
-msgstr "Je zahrnutý v čase na dnešok"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Schválené do %(time)s"

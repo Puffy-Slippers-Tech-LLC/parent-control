@@ -1858,9 +1858,6 @@ msgstr "ПРИОСТАНОВИТЬ И ЗАБЛОКИРОВАТЬ"
 msgid "No approved time available"
 msgstr "Нет доступного одобренного времени"
 
-msgid "Covered by today's daily time"
-msgstr "Укладывается в лимит на сегодня"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Одобрено до %(time)s"

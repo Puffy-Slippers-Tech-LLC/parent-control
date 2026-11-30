@@ -1854,9 +1854,6 @@ msgstr "SETT PÅ PAUSE OG LÅS"
 msgid "No approved time available"
 msgstr "Ingen godkjent tid tilgjengelig"
 
-msgid "Covered by today's daily time"
-msgstr "Dekkes av dagens tidskvote"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Godkjent til %(time)s"

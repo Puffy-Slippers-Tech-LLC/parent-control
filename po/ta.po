@@ -1854,9 +1854,6 @@ msgstr "இடைநிறுத்திப் பூட்டவும்"
 msgid "No approved time available"
 msgstr "அனுமதிக்கப்பட்ட நேரம் எதுவும் இல்லை"
 
-msgid "Covered by today's daily time"
-msgstr "இன்று ஒதுக்கப்பட்ட நேரத்திற்குள் அடங்கும்"
-
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s வரை அனுமதிக்கப்பட்டது"

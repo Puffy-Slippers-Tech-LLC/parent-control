@@ -9,9 +9,10 @@ from gi.repository import Gio, GLib
 from common.oh_no_parent_control_ui.languages import selected_language, session_language, supported_language
 from common.oh_no_parent_control_ui import messages as m
 
+from parent.oh_no_parent_control_parent.client import project_screen_time_status
 from parent.oh_no_parent_control_parent.main import (
     ACCOUNT_REFRESH_SECONDS, APPLICATION_ICON_NAME, APP_LIST_STATES, CATALOG_ROW_BATCH_SIZE, CUSTOM_DAILY_LIMIT_INDEX, DAILY_LIMIT_PRESETS, MATCH_RULES, MAX_TIME_STATUS_RETRIES, STATES, ParentAccountSelector, ParentWindow, _can_start, _daily_limit_label, _daily_limit_selection, _minutes_label,
-    _project_running_time_status, _time_status_subtitle,
+    _time_status_subtitle,
     _daily_limit_keyboard_selection,
 )
 
@@ -1230,7 +1231,7 @@ class ParentWindowTests(unittest.TestCase):
             for now, grant, displayed_mode in ((999, 22, mode), (1003, 19, mode),
                                                (1015, 7, mode), (1045, 7, "none")):
                 with self.subTest(mode=mode, now=now):
-                    displayed = _project_running_time_status(status, now)
+                    displayed, _ = project_screen_time_status(status, now, 0)
                     self.assertEqual(displayed["daily_remaining_seconds"], 30)
                     self.assertEqual(displayed["saved_seconds"], 7)
                     self.assertEqual(displayed["grant_remaining_seconds"], grant)
@@ -1239,10 +1240,31 @@ class ParentWindowTests(unittest.TestCase):
                     self.assertEqual(displayed["running_end_epoch_seconds"], 1045)
 
         status.update(saved_seconds=0, grant_remaining_seconds=15, total_seconds=45)
-        covered = _project_running_time_status(status, 1015)
-        ended = _project_running_time_status(status, 1045)
+        covered, _ = project_screen_time_status(status, 1015, 0)
+        ended, _ = project_screen_time_status(status, 1045, 0)
         self.assertIn("Covered by today's daily time", str(_time_status_subtitle(covered)))
         self.assertNotIn("Covered by", str(_time_status_subtitle(ended)))
+
+    def test_running_daily_allowance_uses_monotonic_deadline_with_saved_time(self):
+        status = {
+            "daily_remaining_seconds": 900, "grant_remaining_seconds": 5,
+            "total_seconds": 905, "saved_seconds": 5, "running_mode": "none",
+            "evaluated_at_epoch_seconds": 1000, "running_end_epoch_seconds": 0,
+            "allowance_deadline_us": 255_000_000,
+        }
+        displayed, running = project_screen_time_status(status, 1000, 100_000_000)
+        self.assertTrue(running)
+        self.assertEqual(displayed["daily_remaining_seconds"], 155)
+        self.assertEqual(displayed["grant_remaining_seconds"], 5)
+        self.assertEqual(displayed["total_seconds"], 160)
+        self.assertTrue(str(_time_status_subtitle(displayed)).startswith(
+            "Daily allowance remaining: <b>2m 35s (Timer running)</b>\n",
+        ))
+
+        displayed, running = project_screen_time_status(status, 1155, 255_000_000)
+        self.assertFalse(running)
+        self.assertFalse(displayed["allowance_running"])
+        self.assertEqual(displayed["total_seconds"], 5)
 
     def test_countdown_reaching_zero_requests_the_running_app_check_when_idle(self):
         status = {
@@ -1268,6 +1290,25 @@ class ParentWindowTests(unittest.TestCase):
             self.assertEqual(ParentWindow._tick_time_status(window, status), GLib.SOURCE_REMOVE)
         window._load_time_status.assert_called_once_with()
         self.assertEqual(window._time_status_tick_id, 0)
+
+    def test_running_daily_allowance_refreshes_after_grant_expires_before_render(self):
+        status = {
+            "daily_remaining_seconds": 30, "grant_remaining_seconds": 0,
+            "total_seconds": 30, "saved_seconds": 0, "running_mode": "fixed",
+            "evaluated_at_epoch_seconds": 1000, "running_end_epoch_seconds": 1005,
+        }
+        window = SimpleNamespace(
+            _cancel_time_status_retry=mock.Mock(), _cancel_time_status_tick=mock.Mock(),
+            _tick_time_status=mock.Mock(), _remaining_time_seconds=30,
+            _render_time_status=mock.Mock(), _time_status_retry=mock.Mock(),
+            _set_apps_sensitive=mock.Mock(), _load_pending_time_status_refresh=mock.Mock(),
+        )
+        with (mock.patch("parent.oh_no_parent_control_parent.main.time.time", return_value=1005),
+              mock.patch.object(ParentWindow, "_set_time_status_detail"),
+              mock.patch.object(GLib, "timeout_add_seconds", return_value=71) as timer):
+            ParentWindow._time_status_loaded(window, status)
+        timer.assert_called_once_with(1, window._tick_time_status, status)
+        self.assertEqual(window._render_time_status.call_args.args[0]["daily_remaining_seconds"], 30)
 
     def test_revoke_confirmation_discloses_that_the_child_is_locked(self):
         source = inspect.getsource(ParentWindow._show_revoke_dialog)

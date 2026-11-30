@@ -25,6 +25,11 @@ msgstr "เวลาที่เหลือจากโควตารายว
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "เวลาที่เหลือจากโควตารายวัน: <b>%(daily)s</b>\nเวลาที่เหลือจากสิทธิ์ครั้งเดียว: <b>%(grant)s</b> (%(state)s)\n<b>เวลาที่เหลือ: %(remaining)s</b> — โควตารายวันรวมกับเวลาที่อนุญาตครั้งเดียว"
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "อนุญาตเสมอ"

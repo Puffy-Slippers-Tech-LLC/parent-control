@@ -39,7 +39,6 @@ from common.oh_no_parent_control_ui.duration import format_duration, parse_durat
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
 from common.oh_no_parent_control_ui.app_policy import replacement_policy_ids
 from common.oh_no_parent_control_ui.feedback import FeedbackDialog
-from common.oh_no_parent_control_ui.grant_client import elapsed_running_grant_seconds
 from common.oh_no_parent_control_ui.errors import (
     ErrorHandler, GENERIC_TITLE, GENERIC_DETAIL, install_exception_hooks,
     record_frontend_failure, show_startup_error, show_update_required,
@@ -47,7 +46,7 @@ from common.oh_no_parent_control_ui.errors import (
 from common.oh_no_parent_control_ui.user_icon import parse_listed_user
 
 from .client import (BUS_NAME, BrokerClient, configure_logging, management_access_denied,
-                     broker_reboot_required, broker_unavailable)
+                     broker_reboot_required, broker_unavailable, project_screen_time_status)
 from .language_dialog import LanguageDialog
 from .whats_new_dialog import WhatsNewDialog
 
@@ -155,6 +154,8 @@ def _time_status_subtitle(status):
         "grant": format_duration(status["grant_remaining_seconds"]),
         "remaining": format_duration(status["total_seconds"]),
     }
+    if status.get("allowance_running"):
+        values["daily"] = m.DURATION_WITH_STATE % {"duration": values["daily"], "state": m.TIMER_RUNNING}
     mode = status["running_mode"]
     if status["saved_seconds"]:
         values["state"] = m.SAVED_FOR_LATER
@@ -169,18 +170,6 @@ def _time_status_subtitle(status):
     pattern = (m.PARENT_TIME_EXPLANATION_WITH_STATE if "state" in values
                else m.PARENT_TIME_EXPLANATION)
     return pattern % values
-
-
-def _project_running_time_status(status, now):
-    # Recorded daily time and saved time only change on a fresh broker read.
-    elapsed = elapsed_running_grant_seconds(
-        status["evaluated_at_epoch_seconds"], now,
-        status["grant_remaining_seconds"] - status["saved_seconds"],
-    )
-    running = now < status["running_end_epoch_seconds"]
-    return dict(status, grant_remaining_seconds=status["grant_remaining_seconds"] - elapsed,
-                total_seconds=status["total_seconds"] - elapsed,
-                running_mode=status["running_mode"] if running else "none")
 
 
 def _app_automation_key(app_id):
@@ -2284,10 +2273,15 @@ class ParentWindow(Adw.ApplicationWindow):
         self._cancel_time_status_retry()
         self._time_status_retry_count = 0
         self._cancel_time_status_tick()
-        displayed = status
+        displayed, running = project_screen_time_status(
+            status, int(time.time()), GLib.get_monotonic_time(),
+        )
+        # The last second can expire between the worker's check and this render.
+        needs_zero_check = (displayed["total_seconds"] == 0 < status["total_seconds"]
+                            and "has_running_soft_blocked_apps" not in status)
         evaluated = status.get("evaluated_at_epoch_seconds")
-        if evaluated is not None and status["running_end_epoch_seconds"] > evaluated:
-            displayed = _project_running_time_status(status, int(time.time()))
+        sampled_grant = evaluated is not None and status["running_end_epoch_seconds"] > evaluated
+        if running or needs_zero_check or sampled_grant:
             self._time_status_tick_id = GLib.timeout_add_seconds(1, self._tick_time_status, status)
         self._time_status_can_revoke = False
         self._has_running_soft_blocked_apps = status.get("has_running_soft_blocked_apps", False)
@@ -2313,19 +2307,19 @@ class ParentWindow(Adw.ApplicationWindow):
         set_text(self._time_explanation, 'label', _time_status_subtitle(status))
 
     def _tick_time_status(self, status):
-        now = int(time.time())
-        displayed = _project_running_time_status(status, now)
-        running = now < status["running_end_epoch_seconds"]
+        displayed, running = project_screen_time_status(
+            status, int(time.time()), GLib.get_monotonic_time(),
+        )
         if not running or displayed["total_seconds"] != self._remaining_time_seconds:
             self._render_time_status(displayed)
         if running:
             return GLib.SOURCE_CONTINUE
         if displayed["total_seconds"] == 0:
             self._set_apps_sensitive(True)
-            if self._loading or self._save_in_progress or self._system_shutting_down:
-                return GLib.SOURCE_CONTINUE
-            # Reuse the settled zero-time running-app check and recovery path.
-            self._load_time_status()
+        if self._loading or self._save_in_progress or self._system_shutting_down:
+            return GLib.SOURCE_CONTINUE
+        # After expiry, read the new timer state and run the usual zero-time check.
+        self._load_time_status()
         self._time_status_tick_id = 0
         return GLib.SOURCE_REMOVE
 

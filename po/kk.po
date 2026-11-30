@@ -25,6 +25,11 @@ msgstr "Күнделікті бөлінген уақыт қалдығы: <b>%(da
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Күнделікті бөлінген уақыт қалдығы: <b>%(daily)s</b>\nБір реттік рұқсат қалдығы: <b>%(grant)s</b> (%(state)s)\n<b>Қалған уақыт: %(remaining)s</b> — күнделікті бөлінген уақыт пен бір рет берілген уақыттың қосындысы."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Әрқашан рұқсат етілген"

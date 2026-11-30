@@ -7203,13 +7203,13 @@ class AccessibleUI:
                 if wait_for_status else read_text())
         require(language in ('en', 'zh-Hans', 'he'), 'ui:time-language')
         pattern = {
-            'en': (r'Daily allowance remaining: ([^\n]+)\n'
+            'en': (r'Daily allowance remaining: ([^()\n]+)(?: \(Timer running\))?\n'
                    r'One-time grant remaining: ([^()\n]+)(?: \([^()\n]+\))?\n'
                    r'Remaining time: ([^\n]+) — daily allowance plus one-time grant\.'),
-            'zh-Hans': (r'每日可用时间剩余：([^\n]+)\n'
+            'zh-Hans': (r'每日可用时间剩余：([^（）\n]+)(?:（计时器正在运行）)?\n'
                         r'临时授权时间剩余：([^（）\n]+)(?:（[^（）\n]+）)?\n'
                         r'剩余可用时间：([^\n]+)，即每日可用时间加上临时授权时间。'),
-            'he': (r'יתרה מהמכסה היומית: ([^\n]+)\n'
+            'he': (r'יתרה מהמכסה היומית: ([^()\n]+)(?: \(הטיימר פועל\))?\n'
                    r'יתרה מההקצאה החד־פעמית: ([^()\n]+)(?: \([^()\n]+\))?\n'
                    r'הזמן שנותר: ([^\n]+) — סכום המכסה היומית וההקצאה החד־פעמית\.'),
         }[language]

@@ -25,6 +25,11 @@ msgstr "Hạn mức hằng ngày còn lại: <b>%(daily)s</b>\nQuyền cấp m�
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Hạn mức hằng ngày còn lại: <b>%(daily)s</b>\nQuyền cấp một lần còn lại: <b>%(grant)s</b> (%(state)s)\n<b>Thời gian còn lại: %(remaining)s</b> — hạn mức hằng ngày cộng thời gian được cấp một lần."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Luôn được phép"

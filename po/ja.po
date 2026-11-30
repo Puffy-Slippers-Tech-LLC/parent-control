@@ -98,6 +98,11 @@ msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許�
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許可された時間の残り：<b>%(grant)s</b>（%(state)s）\n<b>利用可能な残り時間：%(remaining)s</b>（1日の利用可能時間と一時的に許可された時間の合計）"
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s（%(state)s）"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "常に許可"

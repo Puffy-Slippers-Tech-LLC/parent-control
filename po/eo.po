@@ -25,6 +25,11 @@ msgstr "Restanta ĉiutaga tempo: <b>%(daily)s</b>\nRestanta unufoja tempopermeso
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Restanta ĉiutaga tempo: <b>%(daily)s</b>\nRestanta unufoja tempopermeso: <b>%(grant)s</b> (%(state)s)\n<b>Restanta tempo: %(remaining)s</b> — ĉiutaga tempo plus unufoje permesita tempo."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Ĉiam permesita"

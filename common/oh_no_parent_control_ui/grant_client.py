@@ -41,6 +41,10 @@ def elapsed_running_grant_seconds(evaluated_at: int, now: int, grant_seconds: in
     return min(max(0, grant_seconds), max(0, now - evaluated_at))
 
 
+def remaining_allowance_seconds(deadline_us: int, now_us: int) -> int:
+    return max(0, (deadline_us - now_us + 999_999) // 1_000_000)
+
+
 def saved_time_method_missing(error):
     """Recognize the compatibility reply by its exact D-Bus error name."""
     return (isinstance(error, GLib.Error) and Gio.DBusError.get_remote_error(error) ==

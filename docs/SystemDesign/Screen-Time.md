@@ -313,8 +313,9 @@ requires one broker-verified transaction. It writes the public AccountsService
 elapsed timer. Fixed approvals and saved-time actions calculate one destination
 under the [transfer rules](#saved-time-transfers).
 
-The Parent App uses `GetTimeStatus` for the remaining operands and calculated
-total. It does not read the AccountsService grant directly: cross-account
+The Parent App reads recorded balances through `GetGrantStatus` and the
+live daily deadline through `GetAllowanceStatus`. It does not read the
+AccountsService grant directly: cross-account
 `SessionLimits.ReadAny` requires Polkit authentication, so a periodic direct
 read can fail when no retained authorization is available. The broker owns the
 read and calculation under the authorization boundary described below.
@@ -362,9 +363,11 @@ directly, independently of UI controls and retained panel estimates, and returns
 a monotonic-microsecond deadline so helper latency consumes time normally.
 It requires GNOME's parental-controls limit to be enabled and the native
 manager to be running. A zero deadline from that manager reports inactivity,
-including when the desktop is unlocked and idle. Both Approved time forms use
-the broker's [allowance status](Broker.md#broker-interface-and-roles) to show
-this native state during allowance-only use.
+including when the desktop is unlocked and idle. Parent uses the broker's
+[allowance status](Broker.md#broker-interface-and-roles) to display the live
+daily balance when no one-time grant is running. Both Approved time forms use
+the same method during allowance-only use. GNOME's effective session deadline
+can include a live grant. [Malcontent session limits](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent/session-limits.c#L415-428)
 The fixed usage helper's `--native-deadline` mode opens a fresh session-bus
 connection as the exact child, with no service activation. Missing or nonfinite
 native state fails the estimate/approval without account writes. It never
@@ -474,8 +477,9 @@ At the shortened grant's deadline, GNOME Shell shows its
 ordinary exhausted-time shield if daily time is depleted. Once redemption
 provides usable time, the retained session returns to the normal password
 unlock path. The child's lock and reminders use current usable time, as does
-PAM. While time is saved, the dock displays the `GetGrantStatus` total shared
-with Approved time and Parent. It refreshes after timing changes, session
+PAM. While time is saved, the dock displays the recorded `GetGrantStatus`
+total, which is also the starting balance for Approved time and Parent.
+It refreshes after timing changes, session
 preparation, and every 30 seconds while the child desktop is open.
 When the saved balance cannot be verified, the dock shows usable time.
 

@@ -15,20 +15,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "ദിവസേന അനുവദിച്ച സമയത്തിൽ ബാക്കി: <b>%(daily)s</b>\nഒറ്റത്തവണ അനുമതിയിൽ ബാക്കി: <b>%(grant)s</b>\n<b>ബാക്കിയുള്ള സമയം: %(remaining)s</b> — ദിവസേന അനുവദിച്ച സമയവും ഒറ്റത്തവണ അനുവദിച്ച സമയവും ചേർന്നത്."
+#. Translators: Short row label for the remaining daily allowance.
+msgid "Daily allowance left"
+msgstr "പ്രതിദിന സമയപരിധിയിൽ ശേഷിക്കുന്നത്"
 
-#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "ദിവസേന അനുവദിച്ച സമയത്തിൽ ബാക്കി: <b>%(daily)s</b>\nഒറ്റത്തവണ അനുമതിയിൽ ബാക്കി: <b>%(grant)s</b> (%(state)s)\n<b>ബാക്കിയുള്ള സമയം: %(remaining)s</b> — ദിവസേന അനുവദിച്ച സമയവും ഒറ്റത്തവണ അനുവദിച്ച സമയവും ചേർന്നത്."
+#. Translators: Short row label for the remaining time from a one-time grant.
+msgid "One-time grant left"
+msgstr "ഒറ്റത്തവണ അനുമതിയിൽ ശേഷിക്കുന്ന സമയം"
 
-#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
-#, python-format
-msgid "%(duration)s (%(state)s)"
-msgstr "%(duration)s (%(state)s)"
+#. Translators: Short row label for daily and extra time added together.
+msgid "Total time left"
+msgstr "ആകെ ശേഷിക്കുന്ന സമയം"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"

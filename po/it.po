@@ -88,20 +88,17 @@ msgstr "Riavvia il computer affinché Oh No! Parent Control funzioni correttamen
 msgid "Search languages"
 msgstr "Cerca lingue"
 
-#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "Tempo giornaliero rimasto: <b>%(daily)s</b>\nTempo extra rimasto: <b>%(grant)s</b>\n<b>Tempo disponibile: %(remaining)s</b> — tempo giornaliero più tempo extra."
+#. Translators: Short row label for the remaining daily allowance.
+msgid "Daily allowance left"
+msgstr "Tempo giornaliero disponibile"
 
-#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "Tempo giornaliero rimasto: <b>%(daily)s</b>\nTempo extra rimasto: <b>%(grant)s</b> (%(state)s)\n<b>Tempo disponibile: %(remaining)s</b> — tempo giornaliero più tempo extra."
+#. Translators: Short row label for the remaining time from a one-time grant.
+msgid "One-time grant left"
+msgstr "Tempo rimanente del permesso una tantum"
 
-#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
-#, python-format
-msgid "%(duration)s (%(state)s)"
-msgstr "%(duration)s (%(state)s)"
+#. Translators: Short row label for daily and extra time added together.
+msgid "Total time left"
+msgstr "Tempo totale rimanente"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"

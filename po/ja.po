@@ -88,20 +88,17 @@ msgstr "Oh No! Parent Control が正常に動作するように、コンピュ�
 msgid "Search languages"
 msgstr "言語を検索"
 
-#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許可された時間の残り：<b>%(grant)s</b>\n<b>利用可能な残り時間：%(remaining)s</b>（1日の利用可能時間と一時的に許可された時間の合計）"
+#. Translators: Short row label for the remaining daily allowance.
+msgid "Daily allowance left"
+msgstr "1日の利用可能時間の残り"
 
-#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "1日の利用可能時間の残り：<b>%(daily)s</b>\n一時的に許可された時間の残り：<b>%(grant)s</b>（%(state)s）\n<b>利用可能な残り時間：%(remaining)s</b>（1日の利用可能時間と一時的に許可された時間の合計）"
+#. Translators: Short row label for the remaining time from a one-time grant.
+msgid "One-time grant left"
+msgstr "一時的に許可された時間の残り"
 
-#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
-#, python-format
-msgid "%(duration)s (%(state)s)"
-msgstr "%(duration)s（%(state)s）"
+#. Translators: Short row label for daily and extra time added together.
+msgid "Total time left"
+msgstr "残り時間の合計"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"

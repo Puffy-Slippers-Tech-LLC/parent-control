@@ -15,20 +15,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
 
-#. Translators: daily, grant and remaining are localized durations. Remaining is their sum.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "Preostali dnevno dovoljen čas: <b>%(daily)s</b>\nPreostali enkratni čas: <b>%(grant)s</b>\n<b>Preostali čas: %(remaining)s</b> — vsota dnevno dovoljenega in enkratnega časa."
+#. Translators: Short row label for the remaining daily allowance.
+msgid "Daily allowance left"
+msgstr "Preostali dnevno dovoljen čas"
 
-#. Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
-#, python-format
-msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
-msgstr "Preostali dnevno dovoljen čas: <b>%(daily)s</b>\nPreostali enkratni čas: <b>%(grant)s</b> (%(state)s)\n<b>Preostali čas: %(remaining)s</b> — vsota dnevno dovoljenega in enkratnega časa."
+#. Translators: Short row label for the remaining time from a one-time grant.
+msgid "One-time grant left"
+msgstr "Preostali enkratni čas"
 
-#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
-#, python-format
-msgid "%(duration)s (%(state)s)"
-msgstr "%(duration)s (%(state)s)"
+#. Translators: Short row label for daily and extra time added together.
+msgid "Total time left"
+msgstr "Skupni preostali čas"
 
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"

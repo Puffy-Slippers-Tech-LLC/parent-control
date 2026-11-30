@@ -25,6 +25,11 @@ msgstr "일일 허용 시간 잔여량: <b>%(daily)s</b>\n일회성 허용 시�
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "일일 허용 시간 잔여량: <b>%(daily)s</b>\n일회성 허용 시간 잔여량: <b>%(grant)s</b> (%(state)s)\n<b>남은 시간: %(remaining)s</b> — 일일 허용 시간과 일회성 허용 시간을 더한 값입니다."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "항상 허용"

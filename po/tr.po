@@ -25,6 +25,11 @@ msgstr "Kalan günlük süre hakkı: <b>%(daily)s</b>\nKalan tek seferlik izin: 
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Kalan günlük süre hakkı: <b>%(daily)s</b>\nKalan tek seferlik izin: <b>%(grant)s</b> (%(state)s)\n<b>Kalan süre: %(remaining)s</b> — günlük süre hakkı ile tek seferlik iznin toplamı."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Her zaman izinli"

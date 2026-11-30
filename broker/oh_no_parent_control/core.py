@@ -948,33 +948,50 @@ class Broker:
     def get_allowance_status(self, caller_uid: int, target_uid: int) -> tuple[str, int]:
         """Read how GNOME is accounting for the selected child's allowance."""
         config = self._load_config()
-        if caller_uid not in (target_uid, config.kiosk_uid):
+        if caller_uid != target_uid and not self._can_manage_or_kiosk(config, caller_uid):
             raise AccessDenied("caller cannot inspect allowance for this account")
         target = self._target(config, target_uid)
         if self._preferences is None or self._timer_usage is None or self._sessions is None:
             raise BackendFailure("allowance timer status is unavailable")
+        transaction_revision = self._transaction_revision
         state, deadline = "unavailable", 0
         try:
             preferences = self._preferences.load(target.uid)
             if not (preferences["parent_control_enabled"] and preferences["daily_time_limit_minutes"] > 0):
                 return "unavailable", 0
+            self._check_time_status_transaction(transaction_revision)
             sessions = self._sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             if any(session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing"
                    for session in sessions):
-                deadline = self._native_deadline(target.uid, preferences) or 0
-                if deadline:
-                    state = "running"
+                # GNOME's endpoint includes any live grant. Use it only for
+                # a settled allowance without a live grant.
+                grant = self._read_live_grant(target.uid)
+                if grant[1] and remaining_seconds(grant, int(self._now().timestamp())):
+                    return "unavailable", 0
+                try:
+                    deadline = self._native_deadline(target.uid, preferences) or 0
+                    if deadline:
+                        state = "running"
+                except NativeDeadlineSuspended:
+                    state = "paused"
+                if self._read_live_grant(target.uid) != grant:
+                    raise Busy("the native grant changed during the status read")
             else:
                 state = "paused"
-        except NativeDeadlineSuspended:
-            state = "paused"
+        except BrokerError:
+            raise
         except Exception as error:
             raise BackendFailure("allowance timer status is unavailable", expected=True) from error
         if state != "unavailable" and caller_uid != target_uid:
             current = self._target(config, target_uid)
             if current.username != target.username:
                 raise Busy("selected account changed during the status read")
+        self._check_time_status_transaction(transaction_revision)
         return state, deadline
+
+    def _check_time_status_transaction(self, revision: int) -> None:
+        if self._request_lock.locked() or self._transaction_revision != revision:
+            raise Busy("another request is already in progress")
 
     def _get_grant_status(
             self, caller_uid: int, target_uid: int, requested_seconds: int, *,
@@ -988,15 +1005,10 @@ class Broker:
         self._validate_approval_values(requested_seconds, False)
         transaction_revision = self._transaction_revision
 
-        def check_transaction():
-            if (self._request_lock.locked() or
-                    self._transaction_revision != transaction_revision):
-                raise Busy("another request is already in progress")
-
         target, record = self._read_grant_record_for_status(
             config, target_uid, schedule_recovery=schedule_recovery,
         )
-        check_transaction()
+        self._check_time_status_transaction(transaction_revision)
         if self._preferences is None or self._timer_usage is None:
             raise BackendFailure("remaining-time status is unavailable")
         try:
@@ -1025,7 +1037,7 @@ class Broker:
             raise
         except Exception as error:
             raise BackendFailure("remaining-time status is unavailable") from error
-        check_transaction()
+        self._check_time_status_transaction(transaction_revision)
         try:
             evaluated_at = int(now.timestamp())
             if not 0 <= evaluated_at <= UINT64_MAX:
@@ -1072,7 +1084,7 @@ class Broker:
             if self._read_live_grant(target.uid) != live:
                 schedule_recovery(target_uid)
                 raise Busy("the native grant changed during the status read")
-            check_transaction()
+            self._check_time_status_transaction(transaction_revision)
         status = GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate,

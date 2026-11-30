@@ -21,7 +21,9 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
-from common.oh_no_parent_control_ui.grant_client import elapsed_running_grant_seconds
+from common.oh_no_parent_control_ui.grant_client import (
+    elapsed_running_grant_seconds, remaining_allowance_seconds,
+)
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
@@ -1041,7 +1043,7 @@ class RequestContent(MetalBoard):
     def _allowance_remaining(self, view):
         state, deadline = self._allowance_status
         if state == "running":
-            seconds = max(0, (deadline - GLib.get_monotonic_time() + 999_999) // 1_000_000)
+            seconds = remaining_allowance_seconds(deadline, GLib.get_monotonic_time())
             return min(view.total_seconds, seconds)
         return view.total_seconds
 

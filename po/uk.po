@@ -25,6 +25,11 @@ msgstr "Залишок щоденного ліміту: <b>%(daily)s</b>\nЗал
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Залишок щоденного ліміту: <b>%(daily)s</b>\nЗалишок одноразового дозволу: <b>%(grant)s</b> (%(state)s)\n<b>Залишок часу: %(remaining)s</b> — сума щоденного ліміту й одноразово дозволеного часу."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Завжди дозволено"

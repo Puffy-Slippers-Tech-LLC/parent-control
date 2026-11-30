@@ -16,12 +16,12 @@ pytestmark = pytest.mark.ui
 
 def start_parent(launch_ui, ui, wait, *, launcher="parent_component_preview",
                  scenario="normal", events_path=None, loading_release=None,
-                 complete_language_setup=True):
+                 complete_language_setup=True, language="en"):
     # These cases exercise management after language setup. Script the saved
     # language so immediate error reports cannot race an unrelated first-run
     # chooser; first-run save/cancel coverage belongs to language_settings.
     environment = {"ONPC_PARENT_COMPONENT_SCENARIO": scenario,
-                   "ONPC_LANGUAGE_INITIAL": "en"}
+                   "ONPC_LANGUAGE_INITIAL": language}
     if events_path is not None:
         environment["ONPC_PARENT_COMPONENT_EVENTS_PATH"] = str(events_path)
     if loading_release is not None:
@@ -1032,10 +1032,11 @@ def test_parent_remaining_time_explanation(
 
 
 @pytest.mark.parametrize(("scenario", "state"), (
+    ("daily-running", "Timer running"),
     ("started-saved-timer", "Timer running"),
     ("legacy-timer", ""),
 ))
-def test_parent_running_saved_timer_counts_down_between_broker_reads(
+def test_parent_running_timer_counts_down_between_broker_reads(
         launch_ui, automation, wait_for_accessible_state, tmp_path, scenario, state):
     path = tmp_path / "parent-events.jsonl"
     ui = start_parent(launch_ui, automation, wait_for_accessible_state, scenario=scenario, events_path=path)
@@ -1045,16 +1046,33 @@ def test_parent_running_saved_timer_counts_down_between_broker_reads(
 
     def read_countdown():
         total = ui.text("parent-time-remaining")
-        match = re.fullmatch(r"1h 1m ([0-9]+)s", total)
+        pattern = r"2m ([1-5]?\d)s" if scenario == "daily-running" else r"1h 1m ([1-5]?\d)s"
+        match = re.fullmatch(pattern, total)
         if not match or not ui.showing("parent-time-explanation"):
             return False
         seconds = int(match[1])
-        expected = remaining_time_explanation("47m", f"14m {seconds}s", total, state)
+        if scenario == "daily-running":
+            assert seconds <= 35
+            expected = remaining_time_explanation(f"{total} ({state})", "0m", total)
+        else:
+            expected = remaining_time_explanation("47m", f"14m {seconds}s", total, state)
         if ui.text("parent-time-explanation") != expected:
             return False
         if not observed:
             observed.append(seconds)
         return seconds < observed[0]
 
+
+
+def test_parent_running_daily_allowance_uses_local_punctuation(
+        launch_ui, automation, wait_for_accessible_state):
+    ui = start_parent(launch_ui, automation, wait_for_accessible_state,
+                      scenario="daily-running", language="zh-Hans")
+    wait_parent_ready(ui, wait_for_accessible_state)
+    wait_for_accessible_state(
+        lambda: re.match(r"每日可用时间剩余：2分钟 [1-5]?\d秒（计时器正在运行）\n",
+                         ui.text("parent-time-explanation")),
+        "daily countdown uses localized text and parentheses",
+    )
     wait_for_accessible_state(read_countdown, "both public time displays count down together")
     assert sum(record["event"] == "get_screen_time_status" for record in read_events(path)) == 1

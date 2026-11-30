@@ -136,11 +136,12 @@ def test_allowance_status_reads_native_accounting_even_in_a_locked_session(saved
     state.sessions.resolve.return_value = replace(state.child, active=False, locked=True, state="online")
     state.usage.query_native_deadline.return_value = 200_000_000
     assert state.broker.get_allowance_status(991, 1001) == ("running", 200_000_000)
+    assert state.broker.get_allowance_status(1003, 1001) == ("running", 200_000_000)
     state.usage.query_native_deadline.side_effect = NativeDeadlineSuspended
     assert state.broker.get_allowance_status(1001, 1001) == ("paused", 0)
     state.usage.query_native_deadline.side_effect = OSError
     with pytest.raises(BackendFailure, match="allowance timer status is unavailable"):
-        state.broker.get_allowance_status(991, 1001)
+        state.broker.get_allowance_status(1003, 1001)
     state.usage.query_native_deadline.reset_mock()
     state.sessions.resolve.return_value = replace(state.child, state="closing")
     assert state.broker.get_allowance_status(991, 1001) == ("paused", 0)
@@ -154,6 +155,9 @@ def test_allowance_status_rechecks_cross_account_access(saved_time_session):
     with pytest.raises(AccessDenied):
         state.broker.get_allowance_status(1002, 1001)
     state.sessions.for_user.assert_not_called()
+    with pytest.raises(AccessDenied):
+        state.broker.get_allowance_status(1003, 991)
+    state.sessions.for_user.assert_not_called()
 
     def replaced(uid):
         state.accounts.users[uid] = replace(state.accounts.users[uid], username="replacement")
@@ -161,7 +165,23 @@ def test_allowance_status_rechecks_cross_account_access(saved_time_session):
 
     state.usage.query_native_deadline.side_effect = replaced
     with pytest.raises(Busy, match="selected account changed"):
-        state.broker.get_allowance_status(991, 1001)
+        state.broker.get_allowance_status(1003, 1001)
+
+
+def test_allowance_status_rejects_deadlines_from_active_grants(saved_time_session):
+    state = saved_time_session
+
+    def grant_started(_uid):
+        state.accounts.extension = (state.epoch, 120)
+        return 220_000_000
+
+    state.usage.query_native_deadline.side_effect = grant_started
+    with pytest.raises(Busy, match="native grant changed"):
+        state.broker.get_allowance_status(1003, 1001)
+
+    state.usage.query_native_deadline.reset_mock()
+    assert state.broker.get_allowance_status(1003, 1001) == ("unavailable", 0)
+    state.usage.query_native_deadline.assert_not_called()
 
 
 @pytest.fixture

@@ -25,6 +25,11 @@ msgstr "روزانہ کے مختص وقت میں باقی: <b>%(daily)s</b>\nا�
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "روزانہ کے مختص وقت میں باقی: <b>%(daily)s</b>\nایک بار کی اجازت میں باقی: <b>%(grant)s</b> (%(state)s)\n<b>باقی وقت: %(remaining)s</b> — روزانہ مختص وقت اور ایک بار کی اجازت سے ملے وقت کا مجموعہ۔"
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "ہمیشہ اجازت ہے"

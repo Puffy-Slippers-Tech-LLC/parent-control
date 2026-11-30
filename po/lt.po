@@ -25,6 +25,11 @@ msgstr "Likęs dienos laikas: <b>%(daily)s</b>\nLikęs vienkartinis laikas: <b>%
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Likęs dienos laikas: <b>%(daily)s</b>\nLikęs vienkartinis laikas: <b>%(grant)s</b> (%(state)s)\n<b>Likęs laikas: %(remaining)s</b> — dienos laiko ir vienkartinio laiko suma."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Visada leidžiama"

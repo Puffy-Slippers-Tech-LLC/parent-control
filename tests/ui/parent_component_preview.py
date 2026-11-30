@@ -170,6 +170,10 @@ class ScriptedParentBroker:
         grant = saved = end = 0
         evaluated = None
         mode = "none"
+        allowance_deadline = 0
+        if self._mode == "daily-running":
+            daily = 15 * 60
+            allowance_deadline = GLib.get_monotonic_time() + 155_000_000
         if uid not in self._revoked:
             if saved_only:
                 grant = saved = 8 * 60
@@ -186,7 +190,7 @@ class ScriptedParentBroker:
                     end = self._running_end
                     mode = "fixed" if self._mode == "started-saved-timer" else "none"
                     grant = max(0, end - evaluated - daily)
-            elif self._mode not in {"zero-total", "daily-only"}:
+            elif self._mode not in {"zero-total", "daily-only", "daily-running"}:
                 mode = "fixed"
                 if self._mode == "exact-hours":
                     grant = 2 * 60 * 60
@@ -205,6 +209,7 @@ class ScriptedParentBroker:
             "saved_seconds": saved,
             "running_mode": mode,
             "running_end_epoch_seconds": end,
+            "allowance_deadline_us": allowance_deadline,
         }
 
     def set_preferences(self, uid, value):

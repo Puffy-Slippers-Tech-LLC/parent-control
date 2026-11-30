@@ -25,6 +25,11 @@ msgstr "Sisa jatah harian: <b>%(daily)s</b>\nSisa izin satu kali: <b>%(grant)s</
 msgid "Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant."
 msgstr "Sisa jatah harian: <b>%(daily)s</b>\nSisa izin satu kali: <b>%(grant)s</b> (%(state)s)\n<b>Sisa waktu: %(remaining)s</b> — jatah harian ditambah waktu yang diizinkan satu kali."
 
+#. Translators: duration is a localized time amount and state is a localized label such as Timer running.
+#, python-format
+msgid "%(duration)s (%(state)s)"
+msgstr "%(duration)s (%(state)s)"
+
 #. Shared message: ALWAYS_ALLOWED
 msgid "Always Allowed"
 msgstr "Selalu Diizinkan"

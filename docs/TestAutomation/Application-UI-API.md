@@ -153,7 +153,7 @@ this service neither collects passwords nor injects attachments into application
 | `parent-daily-limit-selector`, alias `parent-daily-limit` | Get/set offered duration such as `15m`, `60m`, or `custom`; `setText` also accepts exact offered `m`/`h` tokens; choices enumerate presets |
 | `parent-custom-daily-limit` | Text/value get/set and Enter activation; both setters normalize explicit whole-minute duration tokens to digits (`15m` to `15`); ordinary 0–1439 validation remains |
 | `parent-time-status` | Boolean expansion value. The row subtitle describes the read failure, saved-time availability or time left today. |
-| `parent-time-remaining`, `parent-time-explanation` | Today's total and its translated explanation with daily balance, grant contribution and any grant state |
+| `parent-time-remaining`, `parent-time-explanation` | Today's total and its translated explanation with daily balance, grant contribution, and any daily or grant timer state |
 | `parent-time-retry` | Retry the time status read from the time row when available |
 | `parent-revoke-button` | Open ordinary revocation confirmation |
 | `parent-revoke-dialog`, `parent-revoke-warning`, `parent-revoke-cancel`, `parent-revoke-confirm` | Confirmation surface, explanation and native response actions |

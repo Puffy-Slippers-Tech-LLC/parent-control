@@ -468,19 +468,25 @@ Logs contain fixed state/error codes, excluding device names/debug text.
 ## Remaining-time explanations
 
 The shared duration formatter preserves partial minutes with seconds and uses
-compact hours/minutes. Parent uses one `GetGrantStatus` sample for the daily
-balance, grant contribution and their sum, including zero amounts. The grant
-line identifies a saved balance, running fixed timer, approval until the local
-end time, or a timer covered by daily time. An empty grant has no state label.
-Between status reads, Parent updates the running contribution and total from
-that sample and timer endpoint each second. Daily and saved balances come from
-the broker's recorded sample. At zero total, Parent refreshes through the
-usual running soft-blocked app check.
+compact hours/minutes. Parent reads `GetAllowanceStatus` before the recorded
+balances from `GetGrantStatus`, so a pause can contribute its completed usage
+to the balance. Parent uses the native deadline and shows **Timer running** on
+the daily line when the native remainder fits within a positive recorded daily
+balance and no one-time grant is running. It uses the recorded daily balance
+when native timing is paused, unavailable or inconsistent with these balances.
+The explanation includes zero amounts. The grant line identifies a saved balance, running fixed timer,
+approval until the local end time, or a timer covered by daily time. An empty
+grant has no state label.
+Between status reads, Parent updates the daily balance, grant contribution
+and total each second using the observed deadlines. Saved time comes from the
+recorded sample. Timer expiry refreshes the status, including the usual running
+soft-blocked app check at zero total.
 An `UnknownMethod` reply falls back to `GetTimeStatus` with zero additional
 seconds. The legacy daily and calculated values supply the daily balance and
 total, and their difference supplies the grant contribution without a state.
 Parent starts the legacy countdown from the received timer balance.
-Other errors follow the ordinary retry path. The time row offers **Try again**
+An unavailable native observation uses recorded usage. A changed target,
+busy read or other status error follows the ordinary retry path. The time row offers **Try again**
 after a read failure. Its subtitle shows the failure, **The child can start
 this time later.** for a saved grant, or **Time left for today**. Pending
 recovery shows **Updating approved time…**

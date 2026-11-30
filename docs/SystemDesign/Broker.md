@@ -137,7 +137,7 @@ the broker resolves and revalidates it.
 | `ListApplications` | - | - | selected child |
 | `GetTimeStatus` | own | selected child | selected child |
 | `GetGrantStatus` | own | selected child | selected child |
-| `GetAllowanceStatus` | own | selected child | - |
+| `GetAllowanceStatus` | own | selected child | selected child |
 | `PauseAllowance` | own | selected child | - |
 | `HasRunningSoftBlockedApps` | - | - | selected child |
 | `ListRunningSoftBlockedApps` | - | - | selected child |
@@ -180,10 +180,12 @@ native state conflict returns recovery pending and can queue reconciliation.
 With no request to estimate, `GetTimeStatus`
 continues to measure usable desktop time.
 `GetAllowanceStatus(u) -> (st)` reads the selected child's native allowance
-deadline through the existing same-user GNOME helper. A confirmed absent
-graphical login or a suspended native deadline reports `paused`. A live native
-deadline reports `running` with its monotonic microseconds. Failed observations
-are kept distinct from confirmed inactivity.
+deadline through the existing same-user GNOME helper. Parent and the request
+forms use that deadline to display a live allowance countdown. A confirmed
+absent graphical login or a suspended native deadline reports `paused`. A live
+native deadline reports `running` with its monotonic microseconds when no
+one-time grant is active. A grant or policy change during the observation
+invalidates it. Failed observations are kept distinct from confirmed inactivity.
 `RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current
 record revision, enabled screen-time control and a bound local session. The
 [D-Bus introspection](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)

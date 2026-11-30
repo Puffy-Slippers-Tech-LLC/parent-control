@@ -10,6 +10,8 @@ from .message import gettext, ngettext, pgettext
 PARENT_TIME_EXPLANATION = gettext('Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b>\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant.')
 # Translators: state is a localized grant status, such as Saved for later, Timer running, Approved until 21:30 or Covered by today’s daily time. The other operands are localized durations.
 PARENT_TIME_EXPLANATION_WITH_STATE = gettext('Daily allowance remaining: <b>%(daily)s</b>\nOne-time grant remaining: <b>%(grant)s</b> (%(state)s)\n<b>Remaining time: %(remaining)s</b> — daily allowance plus one-time grant.')
+# Translators: duration is a localized time amount and state is a localized label such as Timer running.
+DURATION_WITH_STATE = gettext('%(duration)s (%(state)s)')
 ALWAYS_ALLOWED = gettext('Always Allowed')
 HARD_BLOCKED = gettext('Hard Blocked')
 SOFT_BLOCKED = gettext('Soft Blocked')

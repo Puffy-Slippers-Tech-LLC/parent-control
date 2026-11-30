@@ -75,9 +75,8 @@ def test_error_report_initial_explanation_uses_request_language(
     ui, wait = automation, wait_for_accessible_state
     launch_request(launch_ui, tmp_path, overlay=True, scenario='service-failure',
                    wait_for_application=False)
-    wait(lambda: ui.state('kiosk-request-submit', ui.api.StateType.SENSITIVE), 'ready')
     switch_language(ui, wait, 'kiosk', language)
-    ui.activate('kiosk-request-submit')
+    submit_request(ui, wait)
     wait(lambda: ui.showing('kiosk-report-toggle'), 'error result opens')
     ui.activate('kiosk-result-action')
     wait(lambda: ui.showing('feedback-dialog'), 'error report opens')

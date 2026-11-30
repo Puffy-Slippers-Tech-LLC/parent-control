@@ -765,6 +765,7 @@ class RequestContent(MetalBoard):
             if name == "approved":
                 button.set_group(self._tabs["request"])
             button.connect("toggled", self._tab_toggled, name)
+            button.connect("clicked", self._tab_toggled, name)
             self._tabs[name] = button
             self._tab_bar.append(button)
         keys = Gtk.EventControllerKey()
@@ -779,9 +780,9 @@ class RequestContent(MetalBoard):
     def select_tab(self, name):
         if not isinstance(name, str) or name not in self._tabs:
             raise ValueError("unknown request tab")
+        self._opening_tab_pending = False
         if name == self._pages.get_visible_child_name():
             return
-        self._opening_tab_pending = False
         self.dismiss_request_menu()
         self.dismiss_account_choices()
         self._approved_tab_visit += 1
@@ -988,7 +989,7 @@ class RequestContent(MetalBoard):
         self._update_status()
         if state == "ready" and self._opening_tab_pending:
             self._opening_tab_pending = False
-            if status.saved_seconds > 0:
+            if status.total_seconds > 0:
                 self.select_tab("approved")
 
     def _approved_display_state(self, view):
@@ -1419,7 +1420,7 @@ class RequestContent(MetalBoard):
                 self._account_uids.index(remembered) if remembered in self._account_uids else 0,
             )
         # Arm after restoring the opening child, since child changes cancel the default.
-        self._opening_tab_pending = bool(parsed) and not self._lock_child_selector
+        self._opening_tab_pending = bool(parsed)
         self._update_ready()
 
     def set_approvers(self, users):

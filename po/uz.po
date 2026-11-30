@@ -1805,9 +1805,6 @@ msgstr "KUNLIK VAQTDAN FOYDALANISH"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Taymerni boshlash uchun katta yashil tugmani bos. Keyin yana tizimga kirishing mumkin!"
 
-msgid "Add it to your time now."
-msgstr "Bu vaqtni hozir foydalanish mumkin bo‘lgan vaqtingizga qo‘shing."
-
 msgid "Timer running"
 msgstr "Taymer ishlayapti"
 

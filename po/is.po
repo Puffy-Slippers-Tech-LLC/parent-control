@@ -1810,9 +1810,6 @@ msgstr "NOTA DAGLEGAN TÍMA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn. Þá geturðu skráð þig inn aftur!"
 
-msgid "Add it to your time now."
-msgstr "Bættu vistaða tímanum við tímann þinn núna."
-
 msgid "Timer running"
 msgstr "Tímamælirinn er í gangi"
 

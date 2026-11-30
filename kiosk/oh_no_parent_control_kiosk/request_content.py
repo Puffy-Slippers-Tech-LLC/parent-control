@@ -936,24 +936,21 @@ class RequestContent(MetalBoard):
         self._remaining_row.append(self._build_approved_breakdown())
         body.append(self._remaining_row)
 
-        self._running_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         self._running_status = self._approved_label("kiosk-approved-running-status")
-        self._running_status.set_halign(Gtk.Align.CENTER)
-        self._running_status.add_css_class("oh-no-parent-control-approved-state")
+        self._saved_title = self._approved_label("kiosk-approved-saved-title", m.TIMER_PAUSED)
+        for label in (self._running_status, self._saved_title):
+            label.set_halign(Gtk.Align.CENTER)
+            label.add_css_class("oh-no-parent-control-approved-state")
+            self._timer_row.append(label)
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
-        self._pause_hint.add_css_class("oh-no-parent-control-approved-hint")
-        self._running_row.append(self._running_status)
-        self._running_row.append(self._pause_hint)
-        body.append(self._running_row)
-        self._saved_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        saved_title = self._approved_label("kiosk-approved-saved-title", m.TIMER_PAUSED)
-        saved_title.set_halign(Gtk.Align.CENTER)
-        saved_title.add_css_class("oh-no-parent-control-approved-state")
-        self._saved_row.append(saved_title)
-        saved_hint = self._approved_label("kiosk-approved-saved-hint", m.ADD_IT_TO_YOUR_TIME_NOW)
-        saved_hint.add_css_class("oh-no-parent-control-approved-hint")
-        self._saved_row.append(saved_hint)
-        body.append(self._saved_row)
+        start_message = (m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
+                         else m.KIOSK_START_TIMER_HINT)
+        self._start_hint = self._approved_label("kiosk-approved-saved-hint", start_message)
+        for label in (self._pause_hint, self._start_hint):
+            label.add_css_class("oh-no-parent-control-approved-hint")
+            self._timer_row.append(label)
+        body.append(self._timer_row)
         return page
 
     def _build_approved_breakdown(self):
@@ -1122,9 +1119,9 @@ class RequestContent(MetalBoard):
         can_pause = fixed and view.pausable_seconds > 0
         deadline = running and view.running_mode == "deadline"
         saved = view is not None and view.saved_seconds > 0
-        self._running_row.set_visible(running or has_allowance)
-        self._saved_row.set_visible(saved)
-        self._pause_hint.set_visible(can_pause)
+        self._timer_row.set_visible(running or saved or has_allowance)
+        self._running_status.set_visible(running or has_allowance)
+        self._saved_title.set_visible(saved)
 
         running_status = ""
         if fixed:
@@ -1136,9 +1133,9 @@ class RequestContent(MetalBoard):
             running_status = {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(
                 self._allowance_status[0], m.TIME_STATUS_UNAVAILABLE)
         set_text(self._running_status, "label", running_status)
-        self._render_approved_actions(state, can_pause or deadline, saved, has_allowance)
+        self._render_approved_actions(state, can_pause, saved, has_allowance, deadline=deadline)
 
-    def _render_approved_actions(self, state, can_pause, saved, allowance):
+    def _render_approved_actions(self, state, can_pause, saved, allowance, *, deadline):
         retry = state in {"busy", "unavailable"}
         loading = state in {"loading", "recovery"}
         can_retry = bool(retry and self._grant_actions.get("retry") and self._account_uids)
@@ -1149,10 +1146,8 @@ class RequestContent(MetalBoard):
         use_allowance = allowance and self.allowance_paused()
         self._use_allowance.set_sensitive(bool(use_allowance and self._grant_actions.get("use_allowance")))
         pause_action = "pause_allowance" if allowance else "pause"
-        pause_visible = can_pause or (allowance and self._allowance_status[0] == "running")
+        pause_visible = can_pause or deadline or (allowance and self._allowance_status[0] == "running")
         self._pause.set_sensitive(bool(pause_visible and self._grant_actions.get(pause_action)))
-        if state == "pending":
-            return
 
         primary = "request-more"
         if saved:
@@ -1164,7 +1159,15 @@ class RequestContent(MetalBoard):
         elif retry or loading:
             primary = "retry"
             set_text(self._retry.get_child(), "label", m.LOADING if loading else m.TRY_AGAIN)
-        self._approved_primary.set_visible_child_name(primary)
+
+        self._pause_hint.set_visible(
+            primary == "pause" and not deadline and self._pause.get_sensitive())
+        self._start_hint.set_visible(
+            (primary == "use-saved" and self._use_saved.get_sensitive())
+            or (primary == "use-allowance" and not self._lock_child_selector
+                and self._use_allowance.get_sensitive()))
+        if state != "pending":
+            self._approved_primary.set_visible_child_name(primary)
 
     def _run_grant_action(self, name):
         action = self._grant_actions.get(name)

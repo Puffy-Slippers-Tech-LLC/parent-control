@@ -1834,9 +1834,6 @@ msgstr "استخدم الوقت اليومي"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّت. بعدها يمكنك تسجيل الدخول مرة أخرى!"
 
-msgid "Add it to your time now."
-msgstr "أضف الوقت المحفوظ إلى وقتك الآن."
-
 msgid "Timer running"
 msgstr "المؤقت يعمل"
 

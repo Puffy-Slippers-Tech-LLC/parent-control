@@ -1808,9 +1808,6 @@ msgstr "TAGESKONTINGENT NUTZEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. Dann kannst du dich wieder anmelden!"
 
-msgid "Add it to your time now."
-msgstr "Fügen Sie die gespeicherte Zeit jetzt Ihrer verfügbaren Zeit hinzu."
-
 msgid "Timer running"
 msgstr "Timer läuft"
 

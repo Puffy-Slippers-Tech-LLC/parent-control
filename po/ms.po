@@ -1804,9 +1804,6 @@ msgstr "GUNAKAN PERUNTUKAN HARIAN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik butang hijau yang besar untuk memulakan pemasa. Kemudian kamu boleh log masuk semula!"
 
-msgid "Add it to your time now."
-msgstr "Tambahkan masa ini pada masa anda sekarang."
-
 msgid "Timer running"
 msgstr "Pemasa sedang berjalan"
 

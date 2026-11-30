@@ -1822,9 +1822,6 @@ msgstr "ISKORISTI DNEVNO VREME"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni na veliko zeleno dugme da pokreneš tajmer. Onda možeš ponovo da se prijaviš!"
 
-msgid "Add it to your time now."
-msgstr "Dodaj ovo vreme svom raspoloživom vremenu odmah."
-
 msgid "Timer running"
 msgstr "Tajmer radi"
 

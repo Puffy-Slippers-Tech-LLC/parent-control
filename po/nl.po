@@ -1810,9 +1810,6 @@ msgstr "DAGELIJKSE TIJD GEBRUIKEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
 
-msgid "Add it to your time now."
-msgstr "Voeg deze tijd nu toe aan je beschikbare tijd."
-
 msgid "Timer running"
 msgstr "Timer loopt"
 

@@ -1810,9 +1810,6 @@ msgstr "தினசரி ஒதுக்கீட்டைப் பயன்�
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். பிறகு மீண்டும் உள்நுழையலாம்!"
 
-msgid "Add it to your time now."
-msgstr "இந்த நேரத்தை இப்போதே உங்களுக்குக் கிடைக்கும் நேரத்துடன் சேர்க்கவும்."
-
 msgid "Timer running"
 msgstr "நேரக்கணிப்பான் இயங்குகிறது"
 

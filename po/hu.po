@@ -1810,9 +1810,6 @@ msgstr "NAPI KERET HASZNÁLATA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Kattints a nagy zöld gombra az időzítő indításához. Utána újra bejelentkezhetsz!"
 
-msgid "Add it to your time now."
-msgstr "Add hozzá most a mentett időt a rendelkezésedre álló időhöz."
-
 msgid "Timer running"
 msgstr "Az időzítő fut"
 

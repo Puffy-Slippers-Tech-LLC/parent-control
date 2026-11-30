@@ -1810,9 +1810,6 @@ msgstr "روزانہ کا وقت استعمال کریں"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "اپنا ٹائمر شروع کرنے کے لیے بڑے سبز بٹن پر کلک کرو۔ پھر تم دوبارہ سائن اِن کر سکتے ہو!"
 
-msgid "Add it to your time now."
-msgstr "یہ وقت ابھی اپنے دستیاب وقت میں شامل کریں۔"
-
 msgid "Timer running"
 msgstr "ٹائمر چل رہا ہے"
 

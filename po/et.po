@@ -1810,9 +1810,6 @@ msgstr "KASUTA PÄEVAST AEGA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu. Siis saad uuesti sisse logida!"
 
-msgid "Add it to your time now."
-msgstr "Lisa salvestatud aeg kohe oma ajale."
-
 msgid "Timer running"
 msgstr "Taimer töötab"
 

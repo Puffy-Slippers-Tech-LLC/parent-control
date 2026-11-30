@@ -1810,9 +1810,6 @@ msgstr "DOPRE IL TIMP DIARI"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr. Dopo tu puedis tornâ a jentrâ!"
 
-msgid "Add it to your time now."
-msgstr "Zonte cumò il timp salvât al to timp."
-
 msgid "Timer running"
 msgstr "Temporizadôr in vore"
 

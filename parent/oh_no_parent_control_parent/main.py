@@ -148,28 +148,21 @@ def _daily_limit_keyboard_selection(text):
     return DAILY_LIMIT_PRESETS.index(minutes)
 
 
-def _time_status_subtitle(status):
-    values = {
-        "daily": format_duration(status["daily_remaining_seconds"]),
-        "grant": format_duration(status["grant_remaining_seconds"]),
-        "remaining": format_duration(status["total_seconds"]),
-    }
-    if status.get("allowance_running"):
-        values["daily"] = m.DURATION_WITH_STATE % {"duration": values["daily"], "state": m.TIMER_RUNNING}
+def _time_breakdown_states(status):
+    daily_state = m.TIMER_RUNNING if status.get("allowance_running") else ""
+    grant_state = ""
     mode = status["running_mode"]
     if status["saved_seconds"]:
-        values["state"] = m.SAVED_FOR_LATER
+        grant_state = m.TIMER_PAUSED
     elif mode in {"fixed", "deadline"}:
         if status["grant_remaining_seconds"] == 0:
-            values["state"] = m.COVERED_BY_DAILY_TIME
+            grant_state = m.COVERED_BY_DAILY_TIME
         elif mode == "fixed":
-            values["state"] = m.TIMER_RUNNING
+            grant_state = m.TIMER_RUNNING
         else:
             end = GLib.DateTime.new_from_unix_local(status["running_end_epoch_seconds"])
-            values["state"] = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
-    pattern = (m.PARENT_TIME_EXPLANATION_WITH_STATE if "state" in values
-               else m.PARENT_TIME_EXPLANATION)
-    return pattern % values
+            grant_state = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
+    return daily_state, grant_state
 
 
 def _app_automation_key(app_id):
@@ -1160,8 +1153,8 @@ class ParentWindow(Adw.ApplicationWindow):
             icon_name="accessories-calculator-symbolic", pixel_size=18,
             css_classes=["calculation-icon"],
         ))
-        heading.append(localized(Gtk.Label, 
-            label=m.HOW_IT_S_CALCULATED, xalign=0, hexpand=True,
+        heading.append(localized(Gtk.Label,
+            label=m.HOW_IT_S_CALCULATED, xalign=0, hexpand=True, wrap=True,
             css_classes=["calculation-title"],
         ))
         collapse = localized(Gtk.Button, 
@@ -1180,13 +1173,55 @@ class ParentWindow(Adw.ApplicationWindow):
         heading.append(collapse)
         panel.append(heading)
 
-        self._time_explanation = localized(Gtk.Label, 
-            label="—", xalign=0, wrap=True, use_markup=True,
-            css_classes=["calculation-formula"],
+        breakdown = Gtk.Stack(
+            accessible_role=Gtk.AccessibleRole.GROUP, vhomogeneous=False,
+            css_classes=["calculation-breakdown"],
         )
-        set_automation_id(self._time_explanation, "parent-time-explanation")
-        panel.append(self._time_explanation)
+        set_automation_id(breakdown, "parent-time-explanation")
+        breakdown.add_named(Gtk.Label(label="—", xalign=0), "unavailable")
+        equation = Gtk.Grid(halign=Gtk.Align.START, column_spacing=14, row_spacing=6)
+        self._time_breakdown = breakdown
+        self._time_breakdown_amounts = []
+        self._time_breakdown_states = []
+        for row, title, operator in (
+            (0, m.DAILY_ALLOWANCE_LEFT, ""),
+            (1, m.ONE_TIME_GRANT_LEFT, "+"),
+            (3, m.TOTAL_TIME_LEFT, "="),
+        ):
+            if operator:
+                equation.attach(Gtk.Label(label=operator, css_classes=["calculation-operator"]),
+                                0, row, 1, 1)
+            caption = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            label = localized(Gtk.Label, label=title, xalign=0, wrap=True, width_chars=22)
+            caption.append(label)
+            if row == 3:
+                label.add_css_class("calculation-emphasis")
+            else:
+                state = Gtk.Label(xalign=0, wrap=True, max_width_chars=27, visible=False,
+                                  css_classes=["calculation-state"])
+                caption.append(state)
+                self._time_breakdown_states.append(state)
+            equation.attach(caption, 1, row, 1, 1)
+            amount = Gtk.Label(halign=Gtk.Align.END, xalign=1, width_chars=9,
+                               css_classes=["calculation-emphasis"])
+            equation.attach(amount, 2, row, 1, 1)
+            self._time_breakdown_amounts.append(amount)
+        equation.attach(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL,
+                                      css_classes=["calculation-rule"]), 0, 2, 3, 1)
+        breakdown.add_named(equation, "equation")
+        panel.append(breakdown)
         return panel
+
+    def _show_time_breakdown(self, amounts=None, states=("", "")):
+        if amounts is None:
+            self._time_breakdown.set_visible_child_name("unavailable")
+            return
+        for label, amount in zip(self._time_breakdown_amounts, amounts):
+            set_text(label, 'label', amount)
+        for label, state in zip(self._time_breakdown_states, states):
+            set_text(label, 'label', state)
+            label.set_visible(bool(state))
+        self._time_breakdown.set_visible_child_name("equation")
 
     def _policy_column_heading(self, label, slot, css_class, items, selected,
                                icon_factory, *, identity, column_size):
@@ -2223,7 +2258,7 @@ class ParentWindow(Adw.ApplicationWindow):
         self._has_running_soft_blocked_apps = False
         self._time_status_can_revoke = can_revoke
         set_text(self._time_status_value, 'label', value)
-        set_text(self._time_explanation, 'label', "—")
+        self._show_time_breakdown()
         ParentWindow._set_time_status_detail(self, detail)
         self._time_status_retry.set_visible(can_retry)
 
@@ -2303,8 +2338,11 @@ class ParentWindow(Adw.ApplicationWindow):
 
     def _render_time_status(self, status):
         self._remaining_time_seconds = status["total_seconds"]
-        set_text(self._time_status_value, 'label', format_duration(self._remaining_time_seconds))
-        set_text(self._time_explanation, 'label', _time_status_subtitle(status))
+        total = format_duration(self._remaining_time_seconds)
+        set_text(self._time_status_value, 'label', total)
+        self._show_time_breakdown((format_duration(status["daily_remaining_seconds"]),
+                                   format_duration(status["grant_remaining_seconds"]), total),
+                                  _time_breakdown_states(status))
 
     def _tick_time_status(self, status):
         displayed, running = project_screen_time_status(

@@ -274,8 +274,8 @@ def test_catalogue_choices_have_unique_ids_names_and_packaged_metadata(productio
         assert translations.info()['language'] == language.replace('-', '_')
         assert translations.gettext('Untranslated') == 'Untranslated'
         assert translations.gettext('Search languages') != 'Search languages' or language == 'en'
-        for explanation in (m.PARENT_TIME_EXPLANATION, m.PARENT_TIME_EXPLANATION_WITH_STATE):
-            assert translations.gettext(explanation.source) != explanation.source or language == 'en'
+        for label in (m.DAILY_ALLOWANCE_LEFT, m.ONE_TIME_GRANT_LEFT, m.TOTAL_TIME_LEFT):
+            assert translations.gettext(label.source) != label.source or language == 'en'
     assert {language for language in ids if language_direction(language) == 'rtl'} == {
         'ar', 'fa', 'he', 'ug', 'ur',
     }

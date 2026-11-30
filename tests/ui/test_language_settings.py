@@ -1,7 +1,6 @@
 """Localization's chooser contract through real GTK and shared E2E actions."""
 
 import json
-import re
 
 import pytest
 
@@ -890,7 +889,7 @@ def assert_no_policy_or_request_writes(path, *, expected_results=0):
 @pytest.mark.parametrize('selected_language', ['zh-Hans', 'he'])
 def test_enabled_parent_language_reader_keeps_real_gtk_names_and_numeric_balances(
         launch_ui, automation, wait_for_accessible_state, tmp_path, selected_language):
-    from tests.e2e.accessible_ui import CHILD, EXISTING_CHILD, duration_projection
+    from tests.e2e.accessible_ui import CHILD, EXISTING_CHILD
     ui, wait = automation, wait_for_accessible_state
     path = launch_language(launch_ui, tmp_path, 'parent', language='en')
     wait(lambda: ui.showing('parent-language-ready'), 'saved startup ready')
@@ -900,24 +899,24 @@ def test_enabled_parent_language_reader_keeps_real_gtk_names_and_numeric_balance
     def read_state(language):
         reader.parent_save_snapshot(CHILD, True)
         expected = {
-            'en': ('1 hour', 'Daily allowance remaining: 47m\n'
-                   "One-time grant remaining: 0m (Covered by today's daily time)\n"
-                   'Remaining time: 47m — daily allowance plus one-time grant.'),
-            'zh-Hans': ('1 小时', '每日可用时间剩余：47分钟\n'
-                        '临时授权时间剩余：0分钟（已包含在今天的每日可用时间内）\n'
-                        '剩余可用时间：47分钟，即每日可用时间加上临时授权时间。'),
-            'he': ('1 שעה', 'יתרה מהמכסה היומית: 47דק׳\n'
-                   'יתרה מההקצאה החד־פעמית: 0דק׳ (כלול בזמן היומי של היום)\n'
-                   'הזמן שנותר: 47דק׳ — סכום המכסה היומית וההקצאה החד־פעמית.'),
+            'en': ('1 hour', 'Daily allowance left\n47m\n+\n'
+                   "One-time grant left\nCovered by today's daily time\n0m\n=\n"
+                   'Total time left\n47m'),
+            'zh-Hans': ('1 小时', '每日可用时间剩余\n47分钟\n+\n'
+                        '临时授权时间剩余\n已包含在今天的每日可用时间内\n0分钟\n=\n'
+                        '总剩余时间\n47分钟'),
+            'he': ('1 שעה', 'יתרה מהמכסה היומית\n47דק׳\n+\n'
+                   'יתרה מההקצאה החד־פעמית\nכלול בזמן היומי של היום\n0דק׳\n=\n'
+                   'סך הזמן שנותר\n47דק׳'),
         }[language]
         assert ui.getText('parent-daily-limit-selector') == expected[0]
         assert ui.getValue('parent-daily-limit-selector') == '60m'
         assert ui.absent('language-dialog', within='parent-window')
         text = ui.text('parent-time-explanation')
         assert text == expected[1]
-        amounts = re.findall(r'[0-9]+(?:分钟|דק׳|m)', text)
-        assert [duration_projection(amount, language=language)['seconds'] for amount in amounts] == [2820, 0, 2820]
-        assert ui.text('parent-time-remaining') == amounts[-1]
+        balances = reader.time_explanation(CHILD, language=language)
+        assert [balances[key]['seconds'] for key in ('daily', 'one_time', 'total')] == [2820, 0, 2820]
+        assert ui.text('parent-time-remaining') == balances['total']['text']
         management = reader.parent_language_management()
         reader.parent_page(CHILD, 'App Limits')
         rows = reader.app_rows(CHILD, include_names=True)

@@ -37,10 +37,10 @@ def wait_parent_ready(ui, wait):
          "Parent screen-time controls load")
 
 
-def remaining_time_explanation(daily, grant, total, state=""):
-    state = f" ({state})" if state else ""
-    return (f"Daily allowance remaining: {daily}\nOne-time grant remaining: {grant}{state}\n"
-            f"Remaining time: {total} — daily allowance plus one-time grant.")
+def remaining_time_explanation(daily, grant, total, grant_state="", *, daily_state=""):
+    lines = ("Daily allowance left", daily_state, daily, "+", "One-time grant left", grant_state,
+             grant, "=", "Total time left", total)
+    return "\n".join(filter(None, lines))
 
 
 def test_parent_opens_main_shell_before_startup_check_completes(
@@ -300,7 +300,7 @@ def test_parent_ignores_time_status_for_previously_selected_child(
         lambda: ui.showing("parent-time-remaining") and ui.text("parent-time-remaining") == "47m",
         "only the selected child's balance is displayed",
     )
-    assert "Saved for later" not in ui.text("parent-time-explanation")
+    assert "Timer paused" not in ui.text("parent-time-explanation")
 
 
 @pytest.mark.parametrize("succeeds", (True, False), ids=("cleared", "failed"))
@@ -315,7 +315,7 @@ def test_parent_can_revoke_saved_only_time(
                               "saved time enables Revoke")
     assert ui.text("parent-time-remaining") == "8m"
     assert "The child can start this time later." in ui.getText("parent-time-status")
-    assert "One-time grant remaining: 8m (Saved for later)" in ui.text("parent-time-explanation")
+    assert "One-time grant left\nTimer paused\n8m" in ui.text("parent-time-explanation")
     ui.activate("parent-revoke-button")
     wait_for_accessible_state(lambda: ui.showing("parent-revoke-dialog"),
                               "existing confirmation is shown")
@@ -334,7 +334,7 @@ def test_parent_can_revoke_saved_only_time(
             release.touch()
         wait_for_accessible_state(lambda: ui.text("parent-time-remaining") == "0m",
                                   "revocation refreshes the saved balance")
-        assert "Saved for later" not in ui.text("parent-time-explanation")
+        assert "Timer paused" not in ui.text("parent-time-explanation")
         assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
     else:
         wait_for_accessible_state(lambda: ui.showing("feedback-dialog"),
@@ -1051,7 +1051,7 @@ def test_parent_running_timer_counts_down_between_broker_reads(
         seconds = int(match[1])
         if scenario == "daily-running":
             assert seconds <= 35
-            expected = remaining_time_explanation(f"{total} ({state})", "0m", total)
+            expected = remaining_time_explanation(total, "0m", total, daily_state=state)
         else:
             expected = remaining_time_explanation("47m", f"14m {seconds}s", total, state)
         if ui.text("parent-time-explanation") != expected:
@@ -1064,13 +1064,13 @@ def test_parent_running_timer_counts_down_between_broker_reads(
     assert sum(record["event"] == "get_screen_time_status" for record in read_events(path)) == 1
 
 
-def test_parent_running_daily_allowance_uses_local_punctuation(
+def test_parent_running_daily_allowance_shows_localized_status_under_daily_time(
         launch_ui, automation, wait_for_accessible_state):
     ui = start_parent(launch_ui, automation, wait_for_accessible_state,
                       scenario="daily-running", language="zh-Hans")
     wait_parent_ready(ui, wait_for_accessible_state)
     wait_for_accessible_state(
-        lambda: re.match(r"每日可用时间剩余：2分钟 [1-5]?\d秒（计时器正在运行）\n",
+        lambda: re.match(r"每日可用时间剩余\n计时器正在运行\n2分钟 [1-5]?\d秒\n",
                          ui.text("parent-time-explanation")),
-        "daily countdown uses localized text and parentheses",
+        "daily countdown shows the localized timer status below the daily label",
     )

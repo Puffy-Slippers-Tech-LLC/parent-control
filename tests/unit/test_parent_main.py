@@ -12,7 +12,7 @@ from common.oh_no_parent_control_ui import messages as m
 from parent.oh_no_parent_control_parent.client import project_screen_time_status
 from parent.oh_no_parent_control_parent.main import (
     ACCOUNT_REFRESH_SECONDS, APPLICATION_ICON_NAME, APP_LIST_STATES, CATALOG_ROW_BATCH_SIZE, CUSTOM_DAILY_LIMIT_INDEX, DAILY_LIMIT_PRESETS, MATCH_RULES, MAX_TIME_STATUS_RETRIES, STATES, ParentAccountSelector, ParentWindow, _can_start, _daily_limit_label, _daily_limit_selection, _minutes_label,
-    _time_status_subtitle,
+    _time_breakdown_states,
     _daily_limit_keyboard_selection,
 )
 
@@ -1198,7 +1198,7 @@ class ParentWindowTests(unittest.TestCase):
         ParentWindow._scroll_daily_limit_keyboard_choice(window)
         viewport.scroll_to.assert_not_called()
 
-    def test_time_explanation_shows_both_amounts_and_remaining_time(self):
+    def test_time_explanation_shows_saved_state_under_one_time_grant(self):
         status = {
             "daily_remaining_seconds": 0,
             "grant_remaining_seconds": 10 * 60,
@@ -1206,16 +1206,10 @@ class ParentWindowTests(unittest.TestCase):
             "saved_seconds": 0,
             "running_mode": "none",
         }
-        self.assertEqual(_time_status_subtitle(status), (
-            "Daily allowance remaining: <b>0m</b>\nOne-time grant remaining: <b>10m</b>\n"
-            "<b>Remaining time: 10m</b> — daily allowance plus one-time grant."
-        ))
+        self.assertEqual(_time_breakdown_states(status), ("", ""))
         status.update(daily_remaining_seconds=31 * 60, total_seconds=41 * 60,
                       saved_seconds=10 * 60)
-        self.assertEqual(_time_status_subtitle(status), (
-            "Daily allowance remaining: <b>31m</b>\nOne-time grant remaining: <b>10m</b> (Saved for later)\n"
-            "<b>Remaining time: 41m</b> — daily allowance plus one-time grant."
-        ))
+        self.assertEqual(_time_breakdown_states(status), ("", m.TIMER_PAUSED))
 
     def test_running_time_projection_preserves_daily_and_saved_balances_until_refresh(self):
         for mode in ("fixed", "deadline"):
@@ -1242,8 +1236,8 @@ class ParentWindowTests(unittest.TestCase):
         status.update(saved_seconds=0, grant_remaining_seconds=15, total_seconds=45)
         covered, _ = project_screen_time_status(status, 1015, 0)
         ended, _ = project_screen_time_status(status, 1045, 0)
-        self.assertIn("Covered by today's daily time", str(_time_status_subtitle(covered)))
-        self.assertNotIn("Covered by", str(_time_status_subtitle(ended)))
+        self.assertEqual(_time_breakdown_states(covered), ("", m.COVERED_BY_DAILY_TIME))
+        self.assertEqual(_time_breakdown_states(ended), ("", ""))
 
     def test_running_daily_allowance_uses_monotonic_deadline_with_saved_time(self):
         status = {
@@ -1257,9 +1251,7 @@ class ParentWindowTests(unittest.TestCase):
         self.assertEqual(displayed["daily_remaining_seconds"], 155)
         self.assertEqual(displayed["grant_remaining_seconds"], 5)
         self.assertEqual(displayed["total_seconds"], 160)
-        self.assertTrue(str(_time_status_subtitle(displayed)).startswith(
-            "Daily allowance remaining: <b>2m 35s (Timer running)</b>\n",
-        ))
+        self.assertEqual(_time_breakdown_states(displayed), (m.TIMER_RUNNING, m.TIMER_PAUSED))
 
         displayed, running = project_screen_time_status(status, 1155, 255_000_000)
         self.assertFalse(running)
@@ -1370,7 +1362,7 @@ class ParentWindowTests(unittest.TestCase):
         window._load_pending_time_status_refresh = lambda: None
         window._selected_uid = lambda: 1001
         window._time_status_value = Label()
-        window._time_explanation = Label()
+        window._show_time_breakdown = mock.Mock()
         window._time_status = mock.Mock()
         window._time_status_retry = FakeVisibleWidget()
         window._preferences = {"daily_time_limit_minutes": 0}

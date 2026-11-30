@@ -58,14 +58,16 @@ selection and human password-entry time do not gate request lifetime.
 
 ### Approved time on both request surfaces
 
-Both surfaces use the same Request time and Approved time pages. The overlay
-opens on Request time. On kiosk entry a ready snapshot with saved time for the
-initial child selects Approved time. The request split menu offers **Request &
-Use Later** as its only option and disables it for **Rest of the day**. Both
-request actions share the footer estimate, which adds remaining daily time,
-running or saved fixed credit, and the requested duration. For **Rest of the
-day**, the footer shows that access ends at midnight. The form binds actions
-and asynchronous status to the selected child and the broker revision.
+Both surfaces use the same Request time and Approved time pages. The first
+ready snapshot for the opening child selects Approved time when the total
+remaining time is positive. Changing the selected child or choosing a tab
+before the snapshot arrives preserves the user's navigation. The request split
+menu offers **Request & Use Later** as its only option and disables it for
+**Rest of the day**. Both request actions share the footer estimate, which adds
+remaining daily time, running or saved fixed credit, and the requested duration.
+For **Rest of the day**, the footer shows that access ends at midnight. The
+form binds actions and asynchronous status to the selected child and the broker
+revision.
 During a mutation it suspends tab and action input. Ordinary grant expiry
 returns the remaining daily balance on the first verified read. Status reads
 retry with bounded backoff during broker recovery and after a timer action.

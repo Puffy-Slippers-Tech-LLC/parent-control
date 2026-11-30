@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.support.request_form import calls, launch_request
+from tests.support.request_form import calls, launch_request, select_request_time
 
 
 pytestmark = pytest.mark.ui
@@ -22,6 +22,7 @@ def test_child_preview_language_survives_overlay_cancel_and_reopen(
     assert language_file.read_text(encoding='utf-8') == 'de'
     ui.reconstruct('child-request')
     launch_ui('child_overlay_preview', environment_overrides=environment)
+    select_request_time(ui, wait)
     wait(lambda: ui.getText('kiosk-request-submit') == 'Anfragen und jetzt nutzen',
          'reopened overlay reads the shared preview language')
 
@@ -39,6 +40,7 @@ def test_translated_request_preserves_choices_and_custom_draft(
     ui, wait = automation, wait_for_accessible_state
     _process, path = launch_request(launch_ui, tmp_path, overlay=overlay,
                                    scenario='remembered', wait_for_application=False)
+    select_request_time(ui, wait)
     wait(lambda: ui.state('kiosk-request-submit', ui.api.StateType.SENSITIVE), 'ready')
     ui.setText('kiosk-custom-duration', '2.75')
     wait(lambda: ui.content('kiosk-custom-duration') == '2.75', 'custom draft typed')
@@ -76,17 +78,10 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
         wait_for_application=False,
     )
     ui = automation
-    wait_for_accessible_state(lambda: ui.find("kiosk-request-submit") is not None,
-                              "scaled form publishes request control")
-    wait_for_accessible_state(
-        lambda: ui.state("kiosk-request-submit", ui.api.StateType.SENSITIVE),
-        "scaled form is ready",
-    )
-    ui.activate("kiosk-tab-approved")
     wait_for_accessible_state(
         lambda: ui.showing("kiosk-approved-remaining")
         and ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3,
-        "scaled Approved time page publishes the remaining time",
+        "scaled form opens on Approved time with the remaining time",
     )
     assert ui.showing("kiosk-approved-use-saved")
     ui.activate("kiosk-tab-request")

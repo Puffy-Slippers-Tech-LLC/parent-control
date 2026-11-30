@@ -264,7 +264,7 @@ class Broker:
             return 5, 720, 0, 0, "none"
         if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
-        if self.scenario == "two-hours-grant-only":
+        if self.scenario in {"two-hours-grant-only", "no-remaining-time"}:
             return 5, 0, 0, 0, "none"
         return (5, 47 * 60, 0, 0, "none") if uid == 1001 else (5, 0, 900, 0, "fixed")
 

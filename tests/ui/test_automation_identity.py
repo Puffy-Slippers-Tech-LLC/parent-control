@@ -2,6 +2,8 @@
 
 import pytest
 
+from tests.support.request_form import select_request_time
+
 pytestmark = pytest.mark.ui
 
 
@@ -22,6 +24,8 @@ def test_language_chooser_previews_keep_owner_language_until_commit(
                   'LANGUAGE': 'en_US.UTF-8', 'LC_ALL': 'C.UTF-8',
               })
     ui, wait = automation, wait_for_accessible_state
+    if frontend == 'kiosk':
+        select_request_time(ui, wait)
     owner = 'parent-screen-limit-toggle' if frontend == 'parent' else 'kiosk-request-submit'
     owner_text = 'Screen time limit' if frontend == 'parent' else 'Request & use now'
     # The Parent switch publishes an accessible label, not displayed child text.
@@ -66,6 +70,7 @@ def test_station_selected_uids_drive_the_public_guest_projection(
 
     launch_ui("kiosk_preview", wait_for_application=False)
     ui = automation
+    select_request_time(ui, wait_for_accessible_state)
     wait_for_accessible_state(lambda: ui.showing("kiosk-approver-selector"), "request ready")
     ui.setValue("kiosk-approver-selector", "1010")
     wait_for_accessible_state(lambda: ui.showing("kiosk-approver-selected-1010"), "selected approver UID")

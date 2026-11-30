@@ -50,8 +50,8 @@ fixed approvals.
 
 The two surfaces share **Request time** and **Approved time**. Keep the child
 selector shared across both tabs and the approving-parent selector on Request
-time. The kiosk opens on Approved time when the initial child has saved time.
-The overlay opens on Request time.
+time. Both forms follow the [opening-tab rule](Specification.md#saving-pausing-and-using-approved-time)
+for the initially selected child.
 
 ### Request time
 

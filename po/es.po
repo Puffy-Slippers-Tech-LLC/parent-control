@@ -1808,9 +1808,6 @@ msgstr "USAR EL TIEMPO DIARIO"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Haz clic en el botón verde grande para iniciar tu temporizador. ¡Luego podrás volver a iniciar sesión!"
 
-msgid "Add it to your time now."
-msgstr "Añade el tiempo guardado a tu tiempo ahora."
-
 msgid "Timer running"
 msgstr "Temporizador en marcha"
 

@@ -1810,9 +1810,6 @@ msgstr "ИЗПОЛЗВАЙ ДНЕВНОТО ВРЕМЕ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Натисни големия зелен бутон, за да стартираш таймера. После можеш да влезеш отново!"
 
-msgid "Add it to your time now."
-msgstr "Добавете запазеното време към времето си сега."
-
 msgid "Timer running"
 msgstr "Таймерът работи"
 

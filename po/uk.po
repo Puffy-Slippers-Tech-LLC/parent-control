@@ -1822,9 +1822,6 @@ msgstr "ВИКОРИСТАТИ ЩОДЕННИЙ ЧАС"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Натисни велику зелену кнопку, щоб запустити таймер. Тоді зможеш знову ввійти!"
 
-msgid "Add it to your time now."
-msgstr "Додайте цей час до доступного часу зараз."
-
 msgid "Timer running"
 msgstr "Таймер працює"
 

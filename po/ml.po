@@ -1810,9 +1810,6 @@ msgstr "ദിവസേന അനുവദിച്ച സമയം ഉപയോ
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. എന്നിട്ട് വീണ്ടും സൈൻ ഇൻ ചെയ്യാം!"
 
-msgid "Add it to your time now."
-msgstr "ഇപ്പോൾ തന്നെ ഇത് നിങ്ങളുടെ സമയത്തിലേക്ക് ചേർക്കുക."
-
 msgid "Timer running"
 msgstr "ടൈമർ പ്രവർത്തിക്കുന്നു"
 

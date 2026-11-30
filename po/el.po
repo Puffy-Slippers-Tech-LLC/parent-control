@@ -1810,9 +1810,6 @@ msgstr "ΧΡΗΣΗ ΗΜΕΡΗΣΙΟΥ ΧΡΟΝΟΥ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο. Μετά μπορείς να συνδεθείς ξανά!"
 
-msgid "Add it to your time now."
-msgstr "Προσθέστε τώρα τον αποθηκευμένο χρόνο στον χρόνο σας."
-
 msgid "Timer running"
 msgstr "Ο χρονομετρητής λειτουργεί"
 

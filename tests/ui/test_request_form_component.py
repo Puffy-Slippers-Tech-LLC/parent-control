@@ -340,7 +340,11 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     for component in ("running", "saved"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
     assert ui.getText("kiosk-approved-saved-title") == "Timer paused"
-    assert ui.getText("kiosk-approved-saved-hint") == "Add it to your time now."
+    assert ui.getText("kiosk-approved-saved-hint") == (
+        "Add saved time to the timer" if overlay else
+        "Click the big green button to start your timer. Then you can sign in again!"
+    )
+    assert not ui.showing("kiosk-approved-pause-hint")
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
     assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
@@ -378,6 +382,9 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         assert ui.getText("kiosk-approved-daily") == "0m"
         assert ui.getText("kiosk-approved-grant") == "8m"
         assert ui.showing("kiosk-approved-use-saved")
+        assert ui.getText("kiosk-approved-saved-hint") == (
+            "Click the big green button to start your timer. Then you can sign in again!"
+        )
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
@@ -395,6 +402,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     assert ui.getText("kiosk-approved-pause-hint") == (
         "Click the big green button to pause your timer. You can use the rest of your time later!"
     )
+    assert not ui.showing("kiosk-approved-saved-hint")
     assert 1740 <= ui.getValue("kiosk-approved-remaining") <= 1800
     assert ui.getValue("kiosk-approved-daily") == 720
     assert not ui.showing("kiosk-approved-use-saved")
@@ -453,7 +461,9 @@ def test_approved_time_pause_pending_and_saved_balance(
     assert not ui.showing("kiosk-approved-running-status")
     assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
-    assert ui.getText("kiosk-approved-saved-hint") == "Add it to your time now."
+    assert ui.getText("kiosk-approved-saved-hint") == (
+        "Click the big green button to start your timer. Then you can sign in again!"
+    )
     ui.activate("kiosk-approved-use-saved")
     assert [item["values"] for item in calls(path, "UseSavedTime")] == [[1001, 6]]
     wait(lambda: ui.showing("kiosk-result-title")
@@ -487,6 +497,8 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
     assert ui.getText("kiosk-approved-grant") == "0m"
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
+    assert not ui.showing("kiosk-approved-pause-hint")
+    assert not ui.showing("kiosk-approved-saved-hint")
     assert ui.getText("kiosk-approved-request-more") == "Request more time"
 
 
@@ -508,6 +520,7 @@ def test_deadline_pause_explains_the_time_without_changing_the_grant_or_session(
     when = "midnight" if scenario == "approved-deadline" else match[1]
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")
+    assert not ui.showing("kiosk-approved-pause-hint")
     assert ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
     ui.activate("kiosk-approved-pause")
     identity = "kiosk-deadline-explanation"
@@ -569,6 +582,9 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         assert ui.getValue("kiosk-approved-remaining") == 715
         assert ui.getValue("kiosk-approved-daily") == 715
         assert ui.getText("kiosk-approved-use-allowance") == "USE ALLOWANCE"
+        assert ui.getText("kiosk-approved-saved-hint") == (
+            "Click the big green button to start your timer. Then you can sign in again!"
+        )
         assert not ui.showing("kiosk-approved-pause")
         timer_phase.write_text("running")
     wait(lambda: timer_status("Timer running"), "allowance is running")
@@ -579,6 +595,10 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
          and 0 < ui.getValue("kiosk-approved-remaining") < remaining,
          "daily allowance and remaining time count down between status reads")
     assert ui.getText("kiosk-approved-pause") == "Pause timer"
+    assert ui.getText("kiosk-approved-pause-hint") == (
+        "Click the big green button to pause your timer. You can use the rest of your time later!"
+    )
+    assert not ui.showing("kiosk-approved-saved-hint")
     assert not ui.showing("kiosk-approved-use-allowance")
     dialog_id = "kiosk-allowance-logout-confirmation"
     ui.activate("kiosk-approved-pause")

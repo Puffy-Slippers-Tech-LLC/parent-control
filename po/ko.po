@@ -1804,9 +1804,6 @@ msgstr "일일 허용 시간 사용"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "큰 초록색 버튼을 눌러 타이머를 시작해. 그러면 다시 로그인할 수 있어!"
 
-msgid "Add it to your time now."
-msgstr "저장된 시간을 지금 사용 시간에 추가합니다."
-
 msgid "Timer running"
 msgstr "타이머 실행 중"
 

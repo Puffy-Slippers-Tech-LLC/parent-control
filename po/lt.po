@@ -1816,9 +1816,6 @@ msgstr "NAUDOTI DIENOS LAIKĄ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Spustelėk didelį žalią mygtuką ir paleisk laikmatį. Tada galėsi vėl prisijungti!"
 
-msgid "Add it to your time now."
-msgstr "Pridėkite išsaugotą laiką prie savo laiko dabar."
-
 msgid "Timer running"
 msgstr "Laikmatis veikia"
 

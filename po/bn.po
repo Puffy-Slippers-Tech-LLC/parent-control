@@ -1810,9 +1810,6 @@ msgstr "দৈনিক বরাদ্দ ব্যবহার করুন"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "টাইমার চালু করতে বড় সবুজ বোতামে ক্লিক করো। তারপর আবার সাইন ইন করতে পারবে!"
 
-msgid "Add it to your time now."
-msgstr "সংরক্ষিত সময় এখনই আপনার সময়ের সঙ্গে যোগ করুন।"
-
 msgid "Timer running"
 msgstr "টাইমার চলছে"
 

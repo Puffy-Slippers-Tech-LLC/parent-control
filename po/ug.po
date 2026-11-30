@@ -1804,9 +1804,6 @@ msgstr "كۈندىلىك ۋاقىتنى ئىشلىتىش"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ۋاقىت ھېسابلىغۇچنى باشلاش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك. ئاندىن قايتا كىرەلەيسەن!"
 
-msgid "Add it to your time now."
-msgstr "بۇ ۋاقىتنى ھازىرقى ئىشلىتەلەيدىغان ۋاقتىڭىزغا قوشۇڭ."
-
 msgid "Timer running"
 msgstr "ۋاقىت ھېسابلىغۇچ ئىشلەۋاتىدۇ"
 

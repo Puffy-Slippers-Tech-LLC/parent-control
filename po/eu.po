@@ -1810,9 +1810,6 @@ msgstr "ERABILI EGUNEKO DENBORA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko. Gero berriro saioa hasi ahal izango duzu!"
 
-msgid "Add it to your time now."
-msgstr "Gehitu orain gordetako denbora zure denborari."
-
 msgid "Timer running"
 msgstr "Tenporizadorea martxan"
 

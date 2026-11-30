@@ -1810,9 +1810,6 @@ msgstr "FES SERVIR EL TEMPS DIARI"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fes clic al botó verd gran per engegar el temporitzador. Després podràs tornar a iniciar sessió!"
 
-msgid "Add it to your time now."
-msgstr "Afegeix el temps desat al teu temps ara mateix."
-
 msgid "Timer running"
 msgstr "Temporitzador en marxa"
 

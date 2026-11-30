@@ -1195,7 +1195,7 @@ def test_superseded_grant_status_cannot_publish_a_balance_or_error(error):
                          total_seconds=40, estimate_seconds=640), None)
     state, view = form.set_grant_status.call_args.args
     assert (state, view.revision, view.saved_seconds, view.requested_seconds) == ("ready", 8, 10, 600)
-    assert (view.total_seconds, view.grant_remaining_seconds) == (40, 10)
+    assert (view.total_seconds, view.daily_seconds) == (40, 30)
     form.set_time_estimate.assert_called_once_with("Estimated remaining time: 10m 40s")
 
 
@@ -1204,18 +1204,29 @@ def test_overlay_total_ticks_until_running_contribution_is_spent(monkeypatch):
     monkeypatch.setattr('oh_no_parent_control_kiosk.request_content.time', clock)
     form = bind_methods(SimpleNamespace(
         _controls_enabled=True, _screen_time_limit_enabled=True, _grant_state="ready",
-        _lock_child_selector=True, _grant_view=GrantView(
-            evaluated_at=1234, daily_seconds=90, total_seconds=120, grant_remaining_seconds=30,
+        _lock_child_selector=True, _allowance_status=("paused", 0), _grant_view=GrantView(
+            evaluated_at=1234, daily_seconds=90, total_seconds=120,
             running_end=1354, running_mode="fixed", pausable_seconds=10,
         ),
-    ), RequestContent, ("_displayed_grant",))
+    ), RequestContent, ("_displayed_grant", "_approved_display_state"))
 
     assert form._displayed_grant().total_seconds == 116
     clock.time.return_value = 1274
     assert form._displayed_grant().total_seconds == 90
+    monotonic = Mock(return_value=140_000_000)
+    monkeypatch.setattr(GLib, "get_monotonic_time", monotonic)
+    form._allowance_status = ("effective", 225_000_000)
+    assert form._displayed_grant().total_seconds == 85
+    form._allowance_status = ("effective", 180_000_000)
+    bounded = form._displayed_grant()
+    assert (bounded.total_seconds, bounded.daily_seconds) == (80, 80)
+    form._allowance_status = ("settling", 0)
+    assert form._approved_display_state(form._displayed_grant()) == "loading"
     clock.time.return_value = 1354
+    monotonic.return_value = 220_000_000
+    form._allowance_status = ("effective", 225_000_000)
     expired = form._displayed_grant()
-    assert (expired.total_seconds, expired.running_mode, expired.pausable_seconds) == (90, "none", 0)
+    assert (expired.total_seconds, expired.running_mode, expired.pausable_seconds) == (5, "none", 0)
 
 
 @pytest.mark.parametrize(("saved", "message", "can_save"), (

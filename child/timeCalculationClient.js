@@ -5,7 +5,7 @@ const BUS_NAME = 'com.puffyslippers.OhNoParentControl1';
 const OBJECT_PATH = '/com/puffyslippers/OhNoParentControl1';
 const INTERFACE = BUS_NAME;
 
-export function getOwnSavedTotal(owner, cancellable) {
+export function getOwnSavedBalance(owner, cancellable) {
     const uid = Gio.Credentials.new().get_unix_user();
     return new Promise((resolve, reject) => {
         Gio.DBus.system.call(
@@ -13,9 +13,9 @@ export function getOwnSavedTotal(owner, cancellable) {
             new GLib.Variant('(uu)', [uid, 0]), new GLib.VariantType('(ttuuuuustu)'),
             Gio.DBusCallFlags.NONE, 30_000, cancellable, (connection, result) => {
                 try {
-                    const [, , , , totalSeconds, , savedSeconds] =
+                    const [, , dailySeconds, , , , savedSeconds] =
                         connection.call_finish(result).deepUnpack();
-                    resolve(savedSeconds > 0 ? totalSeconds : null);
+                    resolve(savedSeconds > 0 ? {dailySeconds, savedSeconds} : null);
                 } catch (error) {
                     reject(error);
                 }

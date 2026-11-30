@@ -280,6 +280,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-saved",
                         select_request=False)
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
+    approved_status(ui, wait, "ready")
     assert ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3
     ui.setValue("kiosk-request-tabs", "request")
     estimate = "Estimated remaining time: 1h 43m 3s"
@@ -311,7 +312,6 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     status(ui, wait, "Estimated remaining time: 2h 28m 3s")
     assert ui.getValue("kiosk-request-tabs") == "request"
 
-    reads = len(calls(path, "GetGrantStatus"))
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "ready")
     assert ui.getValue("kiosk-request-tabs") == "approved"
@@ -336,10 +336,9 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     assert ui.getText("kiosk-approved-plus") == "+"
     assert ui.getText("kiosk-approved-grant-label") == "One-time grant left"
     assert ui.getText("kiosk-approved-grant") == "1h 5m 9s"
-    assert len(calls(path, "GetGrantStatus")) == reads
     for component in ("running", "saved"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
-    assert ui.getText("kiosk-approved-saved-title") == "Timer paused"
+    assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "Add saved time to the timer" if overlay else
         "Click the big green button to start your timer. Then you can sign in again!"
@@ -385,6 +384,38 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         assert ui.getText("kiosk-approved-saved-hint") == (
             "Click the big green button to start your timer. Then you can sign in again!"
         )
+
+
+@pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
+def test_approved_time_counts_down_daily_allowance_with_a_saved_grant(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
+    ui, wait = request_ui, wait_for_accessible_state
+    path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay,
+                        scenario="approved-saved-with-running-allowance", select_request=False)
+    wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
+    approved_status(ui, wait, "ready")
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
+    assert not ui.showing("kiosk-approved-pause")
+    assert ui.absent("kiosk-approved-saved-title", within="kiosk-request-window")
+
+    total_control = ui.target("kiosk-approved-remaining")
+    daily_control = ui.target("kiosk-approved-daily")
+    grant_control = ui.target("kiosk-approved-grant")
+    reads = len(calls(path, "GetGrantStatus"))
+    total = total_control.getValue()
+    for _ in range(3):
+        previous = total
+        previous_text = total_control.getText()
+        wait(lambda: total_control.getValue() < previous, "green total counts down")
+        total = total_control.getValue()
+        daily = daily_control.getValue()
+        grant = grant_control.getValue()
+        assert total == previous - 1
+        assert total_control.getText() != previous_text
+        assert total == daily + grant
+        assert grant == 65 * 60 + 9
+    assert len(calls(path, "GetGrantStatus")) == reads
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
@@ -458,7 +489,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     finally:
         refresh_release.touch()
     approved_status(ui, wait, "ready")
-    assert not ui.showing("kiosk-approved-running-status")
+    assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.getText("kiosk-approved-saved-hint") == (
@@ -492,8 +523,15 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
-    assert ui.getValue("kiosk-approved-remaining") == 720
-    assert ui.getText("kiosk-approved-daily") == "12m"
+    if overlay:
+        total = ui.target("kiosk-approved-remaining")
+        wait(lambda: total.getValue() < 720, "native total replaces the recorded allowance")
+        first = total.getValue()
+        wait(lambda: total.getValue() < first, "covered grant continues counting during desktop use")
+        assert total.getValue() == first - 1
+    else:
+        assert ui.getValue("kiosk-approved-remaining") == 720
+        assert ui.getText("kiosk-approved-daily") == "12m"
     assert ui.getText("kiosk-approved-grant") == "0m"
     assert not ui.showing("kiosk-approved-pause")
     assert not ui.showing("kiosk-approved-use-saved")
@@ -512,8 +550,9 @@ def test_deadline_pause_explains_the_time_without_changing_the_grant_or_session(
                         select_request=False)
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
-    running_status = ui.getText("kiosk-approved-running-status")
-    match = re.fullmatch(r"Approved until ((?:[01][0-9]|2[0-3]):[0-5][0-9])", running_status)
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    deadline = ui.getText("kiosk-approved-deadline")
+    match = re.fullmatch(r"Approved until ((?:[01][0-9]|2[0-3]):[0-5][0-9])", deadline)
     assert match is not None
     if scenario == "approved-deadline":
         assert match[1] == "00:00"
@@ -533,7 +572,8 @@ def test_deadline_pause_explains_the_time_without_changing_the_grant_or_session(
     modal.activate("kiosk-deadline-dismiss")
     wait_for_confirmation_closed(ui, wait, identity)
     assert ui.getValue("kiosk-request-tabs") == "approved"
-    assert ui.getText("kiosk-approved-running-status") == running_status
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert ui.getText("kiosk-approved-deadline") == deadline
     assert not calls(path, "PauseGrant")
     assert not events(path, "close_overlay") and not events(path, "logout")
 
@@ -723,7 +763,13 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     ui.activate("kiosk-request-use-later")
     approved_status(ui, wait, "ready")
     assert ui.getValue("kiosk-request-tabs") == "approved"
-    assert ui.getValue("kiosk-approved-remaining") == 4620
+    if overlay:
+        assert ui.getText("kiosk-approved-running-status") == "Timer running"
+        assert 1800 < ui.getValue("kiosk-approved-remaining") < 4620
+        assert ui.getValue("kiosk-approved-grant") == 1800
+    else:
+        assert ui.getText("kiosk-approved-running-status") == "Timer paused"
+        assert ui.getValue("kiosk-approved-remaining") == 4620
     assert len(events(path, "countdown-refresh")) == int(overlay)
     assert not events(path, "close_overlay") and not events(path, "logout")
     try:

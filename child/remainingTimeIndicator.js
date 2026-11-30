@@ -11,7 +11,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {describeControl, setAutomationId} from './accessibility.js';
 import {queryEstimatedTimes, timerErrorCategory} from './timerQuery.js';
-import {calculateOwnDeadline, getOwnSavedTotal} from './timeCalculationClient.js';
+import {calculateOwnDeadline, getOwnSavedBalance} from './timeCalculationClient.js';
 import {prepareOwnSession} from './sessionPreparationClient.js';
 import {RemainingTimeNotifications} from './remainingTimeNotifications.js';
 import {ResumeEstimateRefresh} from './resumeEstimateRefresh.js';
@@ -188,7 +188,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._refreshRetries = 0;
         this._refreshFailures = 0;
         this._brokerOwner = null;
-        this._savedTotal = null;
+        this._savedBalance = null;
         this._savedTotalCall = null;
         this._savedTotalRefreshAgain = false;
         this._savedTotalRefreshId = this._preview ? 0 : GLib.timeout_add_seconds(
@@ -624,7 +624,15 @@ class RemainingTimeIndicator extends PanelMenu.Button {
     }
 
     _displayedSeconds(usableSeconds = this._remainingSeconds()) {
-        return this._savedTotal ?? usableSeconds;
+        if (!this._savedBalance)
+            return usableSeconds;
+        const {dailySeconds, savedSeconds} = this._savedBalance;
+        const manager = Main.timeLimitsManager;
+        const end = manager.dailyLimitTime;
+        const daily = Number.isFinite(end) && end > 0
+            ? Math.min(dailySeconds, Math.max(0, remainingSeconds(end, manager.getCurrentTime())))
+            : dailySeconds;
+        return daily + savedSeconds;
     }
 
     refreshEstimate() {
@@ -647,7 +655,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._savedTotalCall?.cancel();
         this._savedTotalCall = null;
         this._savedTotalRefreshAgain = false;
-        this._savedTotal = null;
+        this._savedBalance = null;
     }
 
     async refreshSavedTotal() {
@@ -660,10 +668,9 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         }
         const call = new Gio.Cancellable();
         this._savedTotalCall = call;
-        let total = null;
+        let balance = null;
         try {
-            // Approved time and Parent read the same total from GetGrantStatus.
-            total = await getOwnSavedTotal(this._brokerOwner, call);
+            balance = await getOwnSavedBalance(this._brokerOwner, call);
         } catch (_error) {
             // A failed status read cannot confirm a saved balance. Fall back to the usable deadline.
         }
@@ -674,8 +681,9 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             this._savedTotalRefreshAgain = false;
             this.refreshSavedTotal();
         }
-        if (total !== this._savedTotal) {
-            this._savedTotal = total;
+        if (balance?.dailySeconds !== this._savedBalance?.dailySeconds ||
+            balance?.savedSeconds !== this._savedBalance?.savedSeconds) {
+            this._savedBalance = balance;
             this._sync();
         }
     }

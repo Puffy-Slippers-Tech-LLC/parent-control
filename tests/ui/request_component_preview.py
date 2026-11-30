@@ -230,7 +230,7 @@ class Broker:
     def grant(self, uid):
         if uid in self.grants:
             return self.grants[uid]
-        if self.scenario == "approved-saved":
+        if self.scenario in {"approved-saved", "approved-saved-with-running-allowance"}:
             return ((5, 7 * 60 + 54, 0, 65 * 60 + 9, "none") if uid == 1001
                     else (6, 0, 0, 480, "none"))
         if self.scenario == "approved-covered":
@@ -407,7 +407,12 @@ class Broker:
         if method == "GetAllowanceStatus":
             overlay = os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1"
             uid, = values
-            if not overlay:
+            _revision, daily, _running, _saved, mode = self.grant(uid)
+            if mode != "none" and not (overlay and self.scenario == "approved-covered"):
+                return Reply(("unavailable", 0))
+            if self.scenario == "approved-saved":
+                return Reply(("paused", 0))
+            if not overlay and self.scenario != "approved-saved-with-running-allowance":
                 if self.scenario != "approved-retry":
                     return Reply(("paused", 0))
                 phase = self.allowance_phase()
@@ -416,9 +421,8 @@ class Broker:
                     self.grants[uid] = (5, 665 if self.hold_allowance_balance else 715, 0, 0, "none")
                     return Reply(("paused", 0))
             if self.allowance_end is None:
-                daily = self.grant(uid)[1]
                 self.allowance_end = GLib.get_monotonic_time() + (daily - 30) * 1_000_000
-            return Reply(("running", self.allowance_end))
+            return Reply(("running" if mode == "none" else "effective", self.allowance_end))
         if method == "PauseAllowance":
             uid, = values
             _revision, daily, running, saved, mode = self.grant(uid)

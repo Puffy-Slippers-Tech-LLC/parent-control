@@ -81,15 +81,15 @@ from the overlay, the overlay locks and closes as it does for Pause.
 | --- | --- | --- |
 | Running fixed grant with approved time left | **Timer running** | **Pause timer** |
 | Running fixed grant covered by the daily allowance | **Timer running**, with a zero one-time grant contribution | **Request more time** |
-| Running deadline | **Approved until HH:MM** | **Pause timer** (opens an explanation) |
-| Saved grant | **Timer paused** | **Use saved time** |
+| Running deadline | **Timer running**, with **Approved until HH:MM** beneath the capsule | **Pause timer** (opens an explanation) |
+| Saved grant | **Timer running** while daily usage counts down. **Timer paused** otherwise. | **Use saved time** |
 | Daily allowance only | GNOME's running or paused state and remaining allowance | **Pause timer** while running. **USE ALLOWANCE** while paused. |
 | Empty | **No approved time available** | **Request more time** |
 
 The page shows the remaining total above **Daily allowance left** +
 **One-time grant left**. For example, 7m 54s of daily time and 1h 5m 9s saved
-display beneath a total of **1h 13m 3s**. The displayed balances advance from
-the broker's sample while a timer contributes to the total.
+display beneath a total of **1h 13m 3s**. During daily use, the daily balance and
+the total count down together while the saved balance stays fixed.
 Busy, unavailable, or recovering status uses the
 existing progress or retry treatment. Refresh after each action and bind replies
 to the selected child.

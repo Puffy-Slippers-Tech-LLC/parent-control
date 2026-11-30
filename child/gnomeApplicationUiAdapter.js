@@ -185,10 +185,10 @@ export class GnomeApplicationUiAdapter {
             throw new UiError('SessionInactive');
         if (!Number.isFinite(end) || end < 0)
             throw new Error('Native remaining time is unavailable');
-        // Read the supported native deadline directly, including ongoing use.
-        // Never substitute a retained panel estimate or completed usage here.
-        const remaining = Math.max(0, end - manager.getCurrentTime());
-        const deadline = GLib.get_monotonic_time() + Math.floor(remaining * 1_000_000);
+        // The endpoint is in realtime seconds. GNOME's current-time getter
+        // rounds to whole seconds, which shifts the deadline on every read.
+        const deadline = GLib.get_monotonic_time() + Math.max(0,
+            Math.floor(end * 1_000_000) - GLib.get_real_time());
         if (!Number.isSafeInteger(deadline) || deadline < 0)
             throw new Error('Native remaining time is unavailable');
         return deadline;

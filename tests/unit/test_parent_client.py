@@ -282,6 +282,13 @@ class ParentClientTests(unittest.TestCase):
             status = BrokerClient(connection).get_screen_time_status(1001)
         self.assertEqual(status["allowance_deadline_us"], 0)
         self.assertEqual([call[3] for call in connection.calls], ["GetAllowanceStatus", "GetGrantStatus"])
+        connection.allowance_status = ("effective", 105_000_000)
+        # A grant can settle between the two reads. Its native combined
+        # endpoint must still be excluded from the Parent allowance row.
+        connection.grant_status = (2, 1234, 900, 0, 900, 0, 0, "none", 0, 0)
+        with mock.patch.object(GLib, "get_monotonic_time", return_value=100_000_000):
+            status = BrokerClient(connection).get_screen_time_status(1001)
+        self.assertEqual(status["allowance_deadline_us"], 0)
 
     def test_screen_time_status_propagates_native_read_invalidation(self):
         for name in ("Busy", "RebootRequired"):

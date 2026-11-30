@@ -1030,9 +1030,9 @@ def test_parent_remaining_time_explanation(
 
 
 @pytest.mark.parametrize(("scenario", "state"), (
-    ("daily-running", "Timer running"),
     ("started-saved-timer", "Timer running"),
     ("legacy-timer", ""),
+    ("daily-running", "Timer running"),
 ))
 def test_parent_running_timer_counts_down_between_broker_reads(
         launch_ui, automation, wait_for_accessible_state, tmp_path, scenario, state):
@@ -1060,6 +1060,8 @@ def test_parent_running_timer_counts_down_between_broker_reads(
             observed.append(seconds)
         return seconds < observed[0]
 
+    wait_for_accessible_state(read_countdown, "both public time displays count down together")
+    assert sum(record["event"] == "get_screen_time_status" for record in read_events(path)) == 1
 
 
 def test_parent_running_daily_allowance_uses_local_punctuation(
@@ -1072,5 +1074,3 @@ def test_parent_running_daily_allowance_uses_local_punctuation(
                          ui.text("parent-time-explanation")),
         "daily countdown uses localized text and parentheses",
     )
-    wait_for_accessible_state(read_countdown, "both public time displays count down together")
-    assert sum(record["event"] == "get_screen_time_status" for record in read_events(path)) == 1

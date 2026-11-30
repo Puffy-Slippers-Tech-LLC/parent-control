@@ -1808,9 +1808,6 @@ msgstr "USA IL TEMPO GIORNALIERO"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fai clic sul grande pulsante verde per avviare il timer. Poi potrai accedere di nuovo!"
 
-msgid "Add it to your time now."
-msgstr "Aggiungi subito il tempo salvato al tuo tempo."
-
 msgid "Timer running"
 msgstr "Timer in corso"
 

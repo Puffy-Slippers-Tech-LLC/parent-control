@@ -279,9 +279,6 @@ msgstr "USE ALLOWANCE"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Click the big green button to start your timer. Then you can sign in again!"
 
-msgid "Add it to your time now."
-msgstr "Add it to your time now."
-
 msgid "Timer running"
 msgstr "Timer running"
 

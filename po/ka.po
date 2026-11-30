@@ -1804,9 +1804,6 @@ msgstr "დღიური დროის გამოყენება"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის ჩასართავად. ამის შემდეგ შესვლას ისევ შეძლებ!"
 
-msgid "Add it to your time now."
-msgstr "შენახული დრო ახლავე დაამატეთ თქვენს დროს."
-
 msgid "Timer running"
 msgstr "ტაიმერი მუშაობს"
 

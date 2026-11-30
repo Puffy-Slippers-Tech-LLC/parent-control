@@ -1804,9 +1804,6 @@ msgstr "ใช้เวลาที่อนุญาตรายวัน"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อเริ่มตัวจับเวลา แล้วก็ลงชื่อเข้าใช้อีกครั้งได้เลย!"
 
-msgid "Add it to your time now."
-msgstr "เพิ่มเวลานี้เข้าในเวลาที่คุณใช้ได้ตอนนี้"
-
 msgid "Timer running"
 msgstr "ตัวจับเวลากำลังทำงาน"
 

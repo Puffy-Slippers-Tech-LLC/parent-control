@@ -1804,9 +1804,6 @@ msgstr "КҮНДЕЛІКТІ УАҚЫТТЫ ПАЙДАЛАНУ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Таймерді қосу үшін үлкен жасыл түймені бас. Содан кейін қайта кіре аласың!"
 
-msgid "Add it to your time now."
-msgstr "Сақталған уақытты өз уақытыңызға қазір қосыңыз."
-
 msgid "Timer running"
 msgstr "Таймер жұмыс істеп тұр"
 

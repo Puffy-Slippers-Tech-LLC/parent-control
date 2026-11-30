@@ -1810,9 +1810,6 @@ msgstr "BRUK DAGLEG TID"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikk på den store grøne knappen for å starte tidtakaren. Då kan du logge inn att!"
 
-msgid "Add it to your time now."
-msgstr "Legg tida til det du har tilgjengeleg no."
-
 msgid "Timer running"
 msgstr "Nedteljinga går"
 

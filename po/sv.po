@@ -1810,9 +1810,6 @@ msgstr "ANVÄND DAGLIG TID"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klicka på den stora gröna knappen för att starta timern. Sedan kan du logga in igen!"
 
-msgid "Add it to your time now."
-msgstr "Lägg till den i din tillgängliga tid nu."
-
 msgid "Timer running"
 msgstr "Timern är igång"
 

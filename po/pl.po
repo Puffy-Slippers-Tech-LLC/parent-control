@@ -1814,9 +1814,6 @@ msgstr "UŻYJ DZIENNEGO LIMITU"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Kliknij duży zielony przycisk, aby uruchomić minutnik. Potem możesz się znowu zalogować!"
 
-msgid "Add it to your time now."
-msgstr "Dodaj ten czas do dostępnego czasu już teraz."
-
 msgid "Timer running"
 msgstr "Licznik działa"
 

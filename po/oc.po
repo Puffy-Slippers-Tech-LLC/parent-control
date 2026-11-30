@@ -1810,9 +1810,6 @@ msgstr "UTILIZAR LO TEMPS QUOTIDIAN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clica sul gròs boton verd per aviar ton minutador. Puèi te poiràs connectar tornarmai !"
 
-msgid "Add it to your time now."
-msgstr "Apondètz-lo ara a vòstre temps disponible."
-
 msgid "Timer running"
 msgstr "Lo temporizador es en cors"
 

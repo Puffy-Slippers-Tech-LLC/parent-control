@@ -1,6 +1,9 @@
 oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
 
   Bug Fixes
+  * Kiosk: Bundle locale-specific pixel fonts for Simplified Chinese,
+    Traditional Chinese, Japanese, and Korean in kiosk and child requests,
+    with GTK fallback for missing glyphs.
 
   UI Improvements
   * Kiosk: Neater look! Kiosk session now automatically synchronizes with the
@@ -13,7 +16,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     timer is briefly busy, so active use is not lost from the child's
     countdown.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Fri, 27 Nov 2026 23:53:58 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Mon, 30 Nov 2026 19:30:49 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

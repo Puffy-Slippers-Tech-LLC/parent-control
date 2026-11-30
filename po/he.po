@@ -1810,9 +1810,6 @@ msgstr "השתמש בזמן היומי"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להפעיל את הטיימר. אחר כך אפשר להתחבר שוב!"
 
-msgid "Add it to your time now."
-msgstr "אפשר להוסיף עכשיו את הזמן שנשמר לזמן שלך."
-
 msgid "Timer running"
 msgstr "הטיימר פועל"
 

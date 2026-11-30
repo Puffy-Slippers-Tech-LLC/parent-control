@@ -1816,9 +1816,6 @@ msgstr "VYUŽÍT DENNÍ ČAS"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni na velké zelené tlačítko a spusť časovač. Pak se můžeš znovu přihlásit!"
 
-msgid "Add it to your time now."
-msgstr "Přidejte si uložený čas hned."
-
 msgid "Timer running"
 msgstr "Časovač běží"
 

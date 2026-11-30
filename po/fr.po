@@ -1808,9 +1808,6 @@ msgstr "UTILISER LE TEMPS QUOTIDIEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clique sur le gros bouton vert pour démarrer ton minuteur. Ensuite, tu pourras te reconnecter !"
 
-msgid "Add it to your time now."
-msgstr "Ajoutez le temps enregistré à votre temps dès maintenant."
-
 msgid "Timer running"
 msgstr "Minuteur en cours"
 

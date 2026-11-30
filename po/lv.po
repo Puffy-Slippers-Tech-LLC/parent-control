@@ -1816,9 +1816,6 @@ msgstr "IZMANTOT DIENAS LAIKU"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri. Pēc tam varēsi atkal pierakstīties!"
 
-msgid "Add it to your time now."
-msgstr "Pievienojiet to savam pieejamajam laikam tūlīt."
-
 msgid "Timer running"
 msgstr "Taimeris darbojas"
 

@@ -64,10 +64,6 @@ msgstr ""
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr ""
 
-#. Shared message: ADD_IT_TO_YOUR_TIME_NOW
-msgid "Add it to your time now."
-msgstr ""
-
 #. Shared message: TIMER_RUNNING
 msgid "Timer running"
 msgstr ""

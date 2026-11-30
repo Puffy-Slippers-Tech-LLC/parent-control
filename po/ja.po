@@ -1802,9 +1802,6 @@ msgstr "毎日の利用時間を使う"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "大きな緑のボタンをクリックしてタイマーをスタートしよう。そのあと、またサインインできるよ！"
 
-msgid "Add it to your time now."
-msgstr "保存した時間を今すぐ利用時間に追加します。"
-
 msgid "Timer running"
 msgstr "タイマー作動中"
 

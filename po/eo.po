@@ -1810,9 +1810,6 @@ msgstr "UZI LA ĈIUTAGAN TEMPON"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon. Poste vi povas denove ensaluti!"
 
-msgid "Add it to your time now."
-msgstr "Nun aldonu la konservitan tempon al via tempo."
-
 msgid "Timer running"
 msgstr "La tempigilo funkcias"
 

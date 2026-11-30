@@ -718,17 +718,19 @@ button.about-link > label {
   padding: 12px 16px;
   border: 1px solid alpha(#7158ed, 0.11);
   border-radius: 12px;
-  color: #34334c;
-  background: linear-gradient(140deg, #faf9ff, #f4f3fc);
+  color: #1c1b21;
+  background: #f4f2fb;
 }
 
 .calculation-icon,
 .calculation-title,
-.equation-value {
+.calculation-operator {
   color: #6d56ed;
 }
 
-.calculation-title {
+.calculation-title,
+.calculation-operator,
+.calculation-emphasis {
   font-weight: 700;
 }
 
@@ -742,34 +744,18 @@ button.about-link > label {
   box-shadow: none;
 }
 
-.calculation-formula,
-.equation-label {
-  color: #46455b;
+.calculation-breakdown {
+  margin: 0 26px;
 }
 
-.calculation-formula {
-  margin-left: 28px;
-}
-
-.calculation-equation {
-  margin-top: 8px;
-}
-
-.equation-label {
+.calculation-state {
+  color: #686678;
   font-size: 0.9em;
 }
 
-.equation-value {
-  font-size: 1.3em;
-  font-weight: 700;
-}
-
-.equation-function,
-.equation-separator,
-.equation-operator {
-  min-width: 14px;
-  font-size: 1.25em;
-  font-weight: 700;
+.calculation-rule {
+  margin: 4px 0;
+  background-color: alpha(#6d56ed, 0.25);
 }
 
 .about-dialog {

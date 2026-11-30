@@ -7201,7 +7201,7 @@ class AccessibleUI:
         require(section in controls, 'ui:time-entry')
         require(all(controls.get(identity, {}).get('parent_id') == section
                     for identity in (explanation, collapse)), 'ui:time-collapsed')
-        require(controls[explanation].get('role') == 'label', 'ui:time-label')
+        require(controls[explanation].get('role') == 'group', 'ui:time-label')
 
         def read_text():
             text = client.getText(explanation, surface_id=window)
@@ -7214,17 +7214,9 @@ class AccessibleUI:
         text = (self.wait(read_text, 'time-status-ready', prompt_in_predicate=True)
                 if wait_for_status else read_text())
         require(language in ('en', 'zh-Hans', 'he'), 'ui:time-language')
-        pattern = {
-            'en': (r'Daily allowance remaining: ([^()\n]+)(?: \(Timer running\))?\n'
-                   r'One-time grant remaining: ([^()\n]+)(?: \([^()\n]+\))?\n'
-                   r'Remaining time: ([^\n]+) — daily allowance plus one-time grant\.'),
-            'zh-Hans': (r'每日可用时间剩余：([^（）\n]+)(?:（计时器正在运行）)?\n'
-                        r'临时授权时间剩余：([^（）\n]+)(?:（[^（）\n]+）)?\n'
-                        r'剩余可用时间：([^\n]+)，即每日可用时间加上临时授权时间。'),
-            'he': (r'יתרה מהמכסה היומית: ([^()\n]+)(?: \(הטיימר פועל\))?\n'
-                   r'יתרה מההקצאה החד־פעמית: ([^()\n]+)(?: \([^()\n]+\))?\n'
-                   r'הזמן שנותר: ([^\n]+) — סכום המכסה היומית וההקצאה החד־פעמית\.'),
-        }[language]
+        # Each operand has a translated caption, an optional state, and its amount.
+        operand = r'[^\n]+\n(?:[^\n]+\n)?([^\n]+)'
+        pattern = rf'{operand}\n\+\n{operand}\n=\n[^\n]+\n([^\n]+)'
         match = re.fullmatch(pattern, text)
         require(match is not None, 'ui:time-label')
         daily, grant, total = (duration_projection(value, language=language) for value in match.groups())

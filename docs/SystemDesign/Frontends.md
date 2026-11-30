@@ -476,9 +476,11 @@ to the balance. Parent uses the native deadline and shows **Timer running** on
 the daily line when the native remainder fits within a positive recorded daily
 balance and no one-time grant is running. It uses the recorded daily balance
 when native timing is paused, unavailable or inconsistent with these balances.
-The explanation includes zero amounts. The grant line identifies a saved balance, running fixed timer,
-approval until the local end time, or a timer covered by daily time. An empty
-grant has no state label.
+The explanation displays daily allowance plus one-time grant equals total time,
+including zero amounts. Each timer status appears beneath its corresponding row
+label. The one-time grant shows **Timer paused** for a saved balance,
+**Timer running** for a running fixed timer, approval until the local end time,
+or a timer covered by daily time. An empty grant has no state label.
 Between status reads, Parent updates the daily balance, grant contribution
 and total each second using the observed deadlines. Saved time comes from the
 recorded sample. Timer expiry refreshes the status, including the usual running

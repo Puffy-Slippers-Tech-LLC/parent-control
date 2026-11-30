@@ -1926,3 +1926,9 @@ msgstr "Dette erstatter den gjeldende godkjenningen, som slutter kl. %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Appvalget gjelder for all godkjent tid som følger av dette."
+
+msgid "Log out and pause"
+msgstr "Logg ut og sett på pause"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Du blir logget ut, og tidtakeren din settes på pause. Alt du ikke har lagret, går tapt. Hvis du vil beholde arbeidet ditt, velger du Avbryt, går tilbake til skrivebordet og lagrer arbeidet før du logger ut."

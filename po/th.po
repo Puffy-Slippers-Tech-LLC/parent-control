@@ -1920,3 +1920,9 @@ msgstr "การดำเนินการนี้จะแทนที่ก
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "แอปที่เลือกจะมีผลตลอดเวลาที่ได้รับอนุญาตจากการดำเนินการนี้"
+
+msgid "Log out and pause"
+msgstr "ออกจากระบบและหยุดตัวจับเวลาชั่วคราว"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "คุณจะออกจากระบบและตัวจับเวลาจะหยุดชั่วคราว สิ่งที่คุณยังไม่ได้บันทึกจะหายไป หากต้องการเก็บงานไว้ ให้เลือก “ยกเลิก” กลับไปที่เดสก์ท็อปแล้วบันทึกงานก่อนออกจากระบบ"

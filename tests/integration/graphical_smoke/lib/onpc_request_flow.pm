@@ -996,9 +996,10 @@ sub saved_time_overlay_daily {
         'fresh-installed-greeter', 'fresh-child-focused', 'fresh-desktop');
     $journey->seen('fresh-session');
     overlay_entry($journey, 'initial', 'command');
-    $journey->seen($_) for qw(initial-tab initial-read initial-pause initial-confirm initial-locked
-                              initial-return-greeter);
-    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'allowance-return');
+    $journey->seen($_) for qw(initial-tab initial-read initial-pause initial-confirm);
+    onpc_gdm::sign_in_challenge($journey, 'allowance-return', 'allowance-return-installed-greeter',
+        'allowance-return-child-focused', 'allowance-return-desktop');
+    $journey->seen('allowance-return-session');
     overlay_entry($journey, 'save-reopen', 'command');
     $approve->('save');
     $journey->seen($_) for qw(saved-read saved-unlocked saved-cancel saved-closed);

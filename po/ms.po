@@ -1920,3 +1920,9 @@ msgstr "Tindakan ini menggantikan kelulusan semasa, yang tamat pada pukul %(time
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Pilihan aplikasi terpakai sepanjang tempoh yang diluluskan melalui tindakan ini."
+
+msgid "Log out and pause"
+msgstr "Log keluar dan jeda"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Kamu akan dilog keluar dan pemasa kamu akan dijeda. Semua yang belum disimpan akan hilang. Untuk menyimpan kerja kamu, pilih Batal, kembali ke desktop dan simpan kerja sebelum log keluar."

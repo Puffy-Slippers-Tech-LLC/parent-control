@@ -392,3 +392,9 @@ msgstr "This replaces the current approval, which ends at %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "The app choice applies to all of the resulting approved time."
+
+msgid "Log out and pause"
+msgstr "Log out and pause"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

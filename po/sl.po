@@ -1938,3 +1938,9 @@ msgstr "S tem se nadomesti trenutno dovoljenje, ki se izteče ob %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Izbira aplikacij velja za ves tako odobreni čas."
+
+msgid "Log out and pause"
+msgstr "Odjavi se in zaustavi časovnik"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Odjavljen boš in časovnik se bo začasno ustavil. Vse, česar nisi shranil, bo izgubljeno. Če želiš delo obdržati, izberi »Prekliči«, vrni se na namizje in ga pred odjavo shrani."

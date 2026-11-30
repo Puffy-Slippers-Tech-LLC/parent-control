@@ -1923,3 +1923,9 @@ msgstr "Chest al sostituìs la autorizazion atuâl, che e finìs aes %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La sielte des aplicazions e vâl par dut il timp aprovât cun cheste azion."
+
+msgid "Log out and pause"
+msgstr "Jes de session e met in pause"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Tu jessarâs de session e il timer al larà in pause. Dut ce che no tu âs salvât si pierdarà. Par tignî il to lavôr, sielç «Anule», torne al scritori e salvilu prime di jessi de session."

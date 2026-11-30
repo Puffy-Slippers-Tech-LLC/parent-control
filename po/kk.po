@@ -1917,3 +1917,9 @@ msgstr "Бұл %(time)s уақытында аяқталатын ағымдағы
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Қолданбалар таңдауы осы әрекетпен мақұлданған бүкіл уақытқа қолданылады."
+
+msgid "Log out and pause"
+msgstr "Шығу және кідірту"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Жүйеден шығарыласың да, таймерің кідіреді. Сақталмаған нәрсенің бәрі жоғалады. Жұмысыңды сақтау үшін «Бас тарту» түймесін таңда, жұмыс үстеліне орал да, жүйеден шықпас бұрын жұмысыңды сақта."

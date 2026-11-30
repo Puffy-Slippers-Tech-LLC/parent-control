@@ -1926,3 +1926,9 @@ msgstr "ഇത് %(time)s-ന് അവസാനിക്കുന്ന നി
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ഈ നടപടിയിലൂടെ അനുവദിക്കുന്ന മുഴുവൻ സമയത്തിനും തിരഞ്ഞെടുത്ത ആപ്പുകൾ ബാധകമാണ്."
+
+msgid "Log out and pause"
+msgstr "ലോഗ് ഔട്ട് ചെയ്ത് താൽക്കാലികമായി നിർത്തുക"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "നിങ്ങൾ ലോഗ് ഔട്ട് ചെയ്യപ്പെടും, ടൈമർ താൽക്കാലികമായി നിൽക്കും. സേവ് ചെയ്യാത്തതെല്ലാം നഷ്ടമാകും. പ്രവൃത്തി സൂക്ഷിക്കാൻ ‘റദ്ദാക്കുക’ തിരഞ്ഞെടുത്ത് ഡെസ്‌ക്‌ടോപ്പിലേക്ക് മടങ്ങി ലോഗ് ഔട്ട് ചെയ്യുന്നതിനു മുമ്പ് പ്രവൃത്തി സേവ് ചെയ്യുക."

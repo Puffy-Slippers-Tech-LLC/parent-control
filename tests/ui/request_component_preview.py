@@ -419,6 +419,12 @@ class Broker:
                 daily = self.grant(uid)[1]
                 self.allowance_end = GLib.get_monotonic_time() + (daily - 30) * 1_000_000
             return Reply(("running", self.allowance_end))
+        if method == "PauseAllowance":
+            uid, = values
+            _revision, daily, running, saved, mode = self.grant(uid)
+            if not daily or running or saved or mode != "none":
+                return self.grant_error("Stale")
+            return Reply((True,))
         if method in {"RequestDeferredAccess", "PauseGrant", "UseSavedTime"}:
             return self.grant_mutation(method, values)
         if method in {"UpdateRequestPreferences", "UpdateRequestPreferencesWithUnit"}:
@@ -527,10 +533,6 @@ class ComponentWindow(RequestWindow):
     def _logout(self, *_args):
         BROKER.record("logout", overlay=self._child_overlay)
         self._stack.set_visible_child_name("request")
-
-    def _lock_child_session(self, done):
-        BROKER.record("lock-child-session")
-        GLib.idle_add(lambda: (done((), None), GLib.SOURCE_REMOVE)[1])
 
     def _close_overlay(self, *_args):
         BROKER.record("close_overlay", overlay=self._child_overlay)

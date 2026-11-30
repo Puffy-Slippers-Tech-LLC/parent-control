@@ -32,6 +32,7 @@ POLKIT_INTERFACE = "org.freedesktop.PolicyKit1.Authority"
 REQUEST_ACTION_IDS = {
     "child": "tech.puffyslippers.com.ohnoparentcontrol.child.request-own-access",
     "kiosk": "tech.puffyslippers.com.ohnoparentcontrol.kiosk.request-access",
+    "kiosk-pause": "tech.puffyslippers.com.ohnoparentcontrol.kiosk.pause-allowance",
 }
 
 
@@ -88,7 +89,7 @@ class _PendingAuthorization:
         self.cancel_reason = None
         self.outcome = "denied"
         self.ready = False
-        self.wait_for_agent = request_kind == "kiosk"
+        self.wait_for_agent = request_kind in {"kiosk", "kiosk-pause"}
         self.agent_deadline = 0
         self.retry_source = None
 
@@ -226,12 +227,14 @@ class _PendingAuthorization:
         while self.context.pending():
             self.context.iteration(False)
 
-    def admit(self, *, validate=None):
+    def admit(self, *, validate=None, without_authentication=False):
         """Claim this checked approval once, in the worker's observed order."""
         if self.closed or self.admitted:
             return False
         self._drain_lifecycle()
-        if self.outcome != "approved" or self.cancel_reason:
+        approved = (self.ready and self.parameters is None if without_authentication
+                    else self.outcome == "approved")
+        if not approved or self.cancel_reason:
             return False
         try:
             alive, = self._read(DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, "NameHasOwner",

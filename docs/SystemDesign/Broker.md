@@ -138,6 +138,7 @@ the broker resolves and revalidates it.
 | `GetTimeStatus` | own | selected child | selected child |
 | `GetGrantStatus` | own | selected child | selected child |
 | `GetAllowanceStatus` | own | selected child | - |
+| `PauseAllowance` | own | selected child | - |
 | `HasRunningSoftBlockedApps` | - | - | selected child |
 | `ListRunningSoftBlockedApps` | - | - | selected child |
 | `CalculateRemainingTime` | own | selected child | selected child |
@@ -250,6 +251,34 @@ Clock mapping, refresh and failure behavior belong to
 [countdown and expiry](Screen-Time.md#countdown-and-expiry-enforcement).
 This calculation adds no background worker, timing observer, subscription or
 persistent state to the broker; the extension pushes its timing observations.
+
+### Allowance pause
+
+`PauseAllowance(u) -> (b)` owns confirmed allowance-only desktop logout.
+The broker pins the original active local caller and the selected child's
+original local GNOME graphical sessions to logind's current owner. The overlay
+uses its credential-derived child identity. The station skips authentication
+only when the selected child is the sole eligible child, counting signed-out
+accounts and accounts with controls off. Uncertain enumeration also requires
+authentication. A dedicated, non-retained
+Polkit action authenticates only the selected child's numeric UID. The rule
+denies a missing or invalid UID before authentication. A dismissal returns
+false. Lifecycle and policy checks precede effect admission, including
+rechecking the sole-child shortcut. The broker completes admitted work
+independently of the form connection. The existing transaction lock
+serializes the cutoff and termination dispatch with grant and policy changes.
+GDM can register the session with logind before exporting the selected desktop
+name. The broker accepts a GDM session with an empty desktop name only as
+the child's sole live graphical session and with a live native allowance.
+
+The broker requests normal locks and gives GNOME one five-second accounting
+window across the original sessions. It can terminate sooner when a sole
+desktop is locked and idle and Malcontent's recorded intervals cover the
+session through the cutoff. At the deadline it sends logind Terminate to
+the surviving revalidated original identities even if usage is unverified.
+No elapsed credit is manufactured. The whole open interval can be lost.
+The broker independently verifies desktop exit, and the station refreshes
+the measured allowance state.
 
 ## Authorization and grant transactions
 

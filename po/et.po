@@ -1923,3 +1923,9 @@ msgstr "See asendab praeguse loa, mis lõpeb kell %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Rakenduste valik kehtib kogu selle tulemusel kinnitatud aja kohta."
+
+msgid "Log out and pause"
+msgstr "Logi välja ja peata taimer"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Sind logitakse välja ja taimer peatub. Kõik salvestamata töö läheb kaduma. Kui soovid töö alles hoida, vali „Loobu“, mine tagasi töölauale ja salvesta see enne väljalogimist."

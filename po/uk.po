@@ -1938,3 +1938,9 @@ msgstr "Це замінить поточний дозвіл, який діє д�
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Вибір програм діятиме протягом усього часу, схваленого внаслідок цієї дії."
+
+msgid "Log out and pause"
+msgstr "Вийти та призупинити"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Ти вийдеш із системи, а твій таймер призупиниться. Усе незбережене буде втрачено. Щоб зберегти роботу, вибери «Скасувати», повернися на стільницю і збережи її перед виходом."

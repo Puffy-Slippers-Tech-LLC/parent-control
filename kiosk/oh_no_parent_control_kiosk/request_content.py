@@ -1045,6 +1045,9 @@ class RequestContent(MetalBoard):
             return min(view.total_seconds, seconds)
         return view.total_seconds
 
+    def allowance_paused(self):
+        return self._allowance_status[0] == "paused"
+
     def tick_grant_view(self):
         if self._grant_view is not None:
             self._render_approved()
@@ -1106,9 +1109,10 @@ class RequestContent(MetalBoard):
         self._request_retry.set_sensitive(can_retry)
         self._request_retry.set_visible(retry)
         self._use_saved.set_sensitive(bool(saved and self._grant_actions.get("use_saved")))
-        self._use_allowance.set_sensitive(bool(allowance and self._grant_actions.get("use_allowance")))
+        use_allowance = allowance and self.allowance_paused()
+        self._use_allowance.set_sensitive(bool(use_allowance and self._grant_actions.get("use_allowance")))
         pause_action = "pause_allowance" if allowance else "pause"
-        pause_visible = can_pause or (allowance and self._lock_child_selector)
+        pause_visible = can_pause or (allowance and self._allowance_status[0] == "running")
         self._pause.set_sensitive(bool(pause_visible and self._grant_actions.get(pause_action)))
         if state == "pending":
             return
@@ -1118,7 +1122,7 @@ class RequestContent(MetalBoard):
             primary = "use-saved"
         elif pause_visible:
             primary = "pause"
-        elif allowance:
+        elif use_allowance:
             primary = "use-allowance"
         elif retry or loading:
             primary = "retry"
@@ -1166,23 +1170,38 @@ class RequestContent(MetalBoard):
                 self._confirm_lock("pause", view.pausable_seconds, view.revision)
             else:
                 self._run_grant_action("pause")
-        elif self._lock_child_selector and view.allowance_only and self._allowance_remaining(view) > 0:
-            self._confirm_lock("pause_allowance", None, view.revision)
+        elif (view.allowance_only and self._allowance_status[0] == "running"
+              and self._allowance_remaining(view) > 0):
+            self._confirm_allowance_logout()
+
+    def _confirm_allowance_logout(self):
+        account = self.selected_child_account()
+
+        def confirm():
+            view = self._displayed_grant()
+            if (self._pause.is_sensitive() and account == self.selected_child_account()
+                    and view is not None and view.allowance_only
+                    and self._allowance_status[0] == "running" and self._allowance_remaining(view) > 0):
+                self._run_grant_action("pause_allowance")
+            elif self.grant_revision() is not None:
+                self.set_grant_feedback(m.TIME_STATUS_CHANGED)
+
+        self._show_grant_dialog(
+            "kiosk-allowance-logout", "kiosk-allowance-logout-confirmation",
+            m.PAUSE_TIMER, m.PAUSE_ALLOWANCE_CONFIRMATION, m.CANCEL_2,
+            confirm=(m.LOG_OUT_AND_PAUSE, confirm),
+        )
 
     def _confirm_lock(self, action, seconds, revision):
         saving = action == "save_for_later"
-        allowance = action == "pause_allowance"
         account = self.selected_child_account()
         title = m.SAVE_AND_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
-        body = None if seconds is None else m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
+        body = m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
 
         def confirm():
             source = self._save_for_later if saving else self._pause
             view = self._displayed_grant()
-            # Retiring an expired grant can advance its revision without changing allowance.
-            matches = view is not None and (
-                view.allowance_only if allowance
-                else revision == view.revision and (saving or not view.allowance_only))
+            matches = view is not None and revision == view.revision and (saving or not view.allowance_only)
             if (source.is_sensitive() and account == self.selected_child_account()
                     and matches):
                 self._run_grant_action(action)

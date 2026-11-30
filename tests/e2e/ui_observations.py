@@ -152,8 +152,8 @@ OPERATION_LABELS = {
     'overlay-saved-tab-request': 'Opening the child form’s Request time tab',
     'overlay-saved-tab-approved': 'Opening the child form’s Approved time tab',
     'overlay-saved-read': 'Reading the child form’s approved and saved time',
-    'overlay-allowance-pause': 'Opening the lock confirmation from the daily allowance',
-    'overlay-allowance-lock-confirm': 'Locking the child desktop from Approved time',
+    'overlay-allowance-pause': 'Opening the logout confirmation from the daily allowance',
+    'overlay-allowance-logout-confirm': 'Logging out the child desktop from Approved time',
     'overlay-saved-use': 'Using the saved time from the child form',
     'overlay-saved-shell-open': 'Opening the Shell approval to save time for later',
     'overlay-saved-lock-shell-open': 'Confirming save and lock, then opening the Shell approval',
@@ -980,6 +980,7 @@ def saved_time_result(operation, value):
     """Fixed sanitized results of the shared saved-time actions."""
     surface, action, tab = accessible_ui.SAVED_TIME_OPERATIONS[operation]
     surface = 'child-overlay' if surface == 'overlay' else surface
+    allowance = action.startswith('allowance-')
     action = action.removeprefix('allowance-')
     if action == 'tab':
         require(value == {'surface': surface, 'tab': tab}, 'ui:saved-time-tab')
@@ -1016,13 +1017,15 @@ def saved_time_result(operation, value):
         saved_time_state(value['time'], surface)
     elif action == 'pause':
         require(type(value) is dict and set(value) == {'confirmation', 'remaining_seconds'}
-                and value['confirmation'] == 'pause-and-lock'
+                and value['confirmation'] == ('pause-and-logout' if allowance else 'pause-and-lock')
                 and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-pause')
     elif action == 'lock-cancel':
         require(type(value) is dict and set(value) == {'cancelled', 'time'}
                 and value['cancelled'] is True, 'ui:saved-time-lock-cancel')
         saved_time_state(value['time'], surface)
+    elif action == 'logout-confirm':
+        require(value == {'confirmed': True}, 'ui:allowance-logout-confirm')
     else:
         require(value == {'confirmed': True, 'overlay_closed': True}, 'ui:saved-time-lock-confirm')
     return value

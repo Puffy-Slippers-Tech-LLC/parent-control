@@ -19,6 +19,7 @@ import re
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -54,9 +55,15 @@ CLOCK_SAMPLE_TOLERANCE_USEC = 1000
 EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS = 30
 SESSION_LOCK_TIMEOUT_SECONDS = 5
 SESSION_LOCK_POLL_SECONDS = 0.05
+ALLOWANCE_CHECK_INTERVAL = 0.2
 TRANSFER_MARGIN_SECONDS = 5
 PAUSE_SESSION_ENTRY_TIMEOUT_SECONDS = SESSION_LOCK_TIMEOUT_SECONDS + 2 * TRANSFER_MARGIN_SECONDS
 GRAPHICAL_SESSION_TYPES = frozenset({"wayland", "x11"})
+GNOME_ALLOWANCE_DESKTOPS = frozenset({
+    "gnome", "gnome-wayland", "gnome-xorg", "gnome-classic", "gnome-classic-wayland", "gnome-classic-xorg",
+    "ubuntu", "ubuntu-wayland", "ubuntu-xorg",
+})
+KIOSK_DESKTOP = "oh-no-parent-control"
 APPROVER_USERNAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*[$]?$")
 UsageIntervals = tuple[tuple[int, int], ...]
 
@@ -195,6 +202,10 @@ class SessionState:
     state: str
     kind: str
     started_monotonic: int
+    graphical_login: bool = False
+    desktop: str = ""
+    idle: bool | None = None
+    idle_since_monotonic: int = 0
 
 
 @dataclass(frozen=True)
@@ -261,7 +272,8 @@ class DeferredAuthorization(Approval, Protocol):
     session: SessionState | None
 
     def authenticate(self, target_label: str, approver_username: str, message: str) -> str: ...
-    def admit(self, *, validate: Callable[[], None] | None = None) -> bool: ...
+    def admit(self, *, validate: Callable[[], None] | None = None,
+              without_authentication: bool = False) -> bool: ...
 
 
 class Authorizer(Protocol):
@@ -272,7 +284,7 @@ class Authorizer(Protocol):
 
 
 class Accounts(Protocol):
-    def list_users(self) -> tuple[UserAccount, ...]: ...
+    def list_users(self, *, strict: bool = False) -> tuple[UserAccount, ...]: ...
     def diagnostic_user_roles(self, *, excluded_uid: int, deadline: float,
                               limit: int) -> tuple[str, list[tuple[int, str]]]: ...
     def get_user(self, uid: int) -> UserAccount: ...
@@ -316,15 +328,19 @@ class TimerUsage(Protocol):
                     timeout_seconds: float | None = None) -> UsageIntervals: ...
     def query_usage_as(
             self, uid: int, approver: UserAccount) -> UsageIntervals: ...
-    def query_native_deadline(self, uid: int) -> int: ...
+    def query_native_deadline(self, uid: int, *, timeout_seconds: float | None = None) -> int: ...
 
 
 class Sessions(Protocol):
     def resolve(self, sender: str, *,
                 timeout_seconds: float = SESSION_LOCK_TIMEOUT_SECONDS) -> SessionState | None: ...
     def get(self, path: str, *, timeout_seconds: float) -> SessionState: ...
+    def find(self, path: str, *, timeout_seconds: float) -> SessionState | None: ...
     def for_user(self, uid: int, *, timeout_seconds: float) -> tuple[SessionState, ...]: ...
     def lock(self, session_id: str, *, timeout_seconds: float) -> None: ...
+    def pin(self, *, timeout_seconds: float) -> Sessions: ...
+    def verify_owner(self, *, timeout_seconds: float) -> None: ...
+    def send_session_action(self, session: SessionState, method: str) -> None: ...
 
 
 class RunningApps(Protocol):
@@ -1360,6 +1376,209 @@ class Broker:
                     self._reject_invalid_grant(record)
         finally:
             self._release_request_lock()
+
+    def pause_allowance(self, caller_uid: int, sender: str, target_uid: int) -> bool:
+        if not self._acquire_request_lock():
+            raise Busy("another request is already in progress")
+        try:
+            config = self._load_config()
+            kind = self._saved_time_request_kind(config, caller_uid, target_uid)
+            target = self._target(config, target_uid)
+            kiosk = kind == "kiosk"
+            with self._authorizer.watch_deferred(
+                "kiosk-pause" if kiosk else kind, sender, str(uuid.uuid4()), caller_uid,
+            ) as approval:
+                caller = approval.session
+                if caller is None or not self._allowance_desktop(caller, kiosk=kiosk):
+                    raise AccessDenied("allowance pause requires a local desktop")
+                sessions = self._sessions.pin(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                children = sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                graphical = self._live_graphical_sessions(children)
+                originals = tuple(s for s in graphical if self._allowance_desktop(s)
+                                  and (s.desktop or len(graphical) == 1))
+                if not originals or (not kiosk and not any(_same_session(caller, s) for s in originals)):
+                    raise Stale("the child has no selected local desktop")
+                password = kiosk and not self._only_kiosk_child(caller_uid, target.uid)
+                if password:
+                    self._check_running_allowance(target)
+                    language = self.get_child_language(caller_uid, target.uid)
+                    translations = load_translations(language, (target.desktop_language,))
+                    if approval.authenticate(target.label, str(target.uid), translations.gettext("Pause timer")) != "approved":
+                        return False
+
+                def validate_unnamed_desktop():
+                    if originals[0].desktop:
+                        return
+                    current = sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                    graphical = self._live_graphical_sessions(current)
+                    if (len(graphical) != 1 or not _same_session(graphical[0], originals[0])
+                            or not self._allowance_desktop(graphical[0])):
+                        raise Stale("the selected desktop changed")
+
+                def validate():
+                    current_config = self._load_config()
+                    if (self._saved_time_request_kind(current_config, caller_uid, target_uid) != kind
+                            or self._target(current_config, target_uid) != target):
+                        raise Stale("selected account changed")
+                    if kiosk and not password and not self._only_kiosk_child(caller_uid, target.uid):
+                        raise Stale("the station now requires child authentication")
+                    sessions.verify_owner(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                    validate_unnamed_desktop()
+                    self._check_running_allowance(target)
+                    validate_unnamed_desktop()
+                    self._resolve_saved_time_session(caller_uid, sender, expected=caller)
+
+                if not approval.admit(validate=validate, without_authentication=not password):
+                    return False
+                self._stop_allowance_desktops(sessions, originals)
+        finally:
+            self._release_request_lock()
+
+        deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
+        while self._monotonic() < deadline:
+            if all(self._allowance_desktop_ended(sessions, original, deadline) for original in originals):
+                return True
+            self._sleep(min(ALLOWANCE_CHECK_INTERVAL, max(0, deadline - self._monotonic())))
+        raise BackendFailure("child desktop logout could not be confirmed")
+
+    def _only_kiosk_child(self, caller_uid: int, target_uid: int) -> bool:
+        config = self._load_config()
+        self._check_caller(config, caller_uid)
+        try:
+            children = tuple(user.uid for user in self._accounts.list_users(strict=True)
+                             if self._eligible(config, user))
+        except Exception:
+            return False
+        return children == (target_uid,)
+
+    @staticmethod
+    def _live_graphical_sessions(sessions):
+        return tuple(s for s in sessions if s.kind in GRAPHICAL_SESSION_TYPES and s.state in {"active", "online"})
+
+    @staticmethod
+    def _allowance_desktop(session: SessionState, *, kiosk=False) -> bool:
+        if not (session.graphical_login and not session.remote and session.kind in GRAPHICAL_SESSION_TYPES):
+            return False
+        # GDM can open PAM before publishing XDG_SESSION_DESKTOP, leaving
+        # logind's Desktop empty. The account, GDM login metadata and native
+        # allowance checks still bind the request in that case.
+        if not session.desktop:
+            return True
+        return session.desktop == KIOSK_DESKTOP if kiosk else session.desktop in GNOME_ALLOWANCE_DESKTOPS
+
+    def _check_running_allowance(self, target: UserAccount) -> None:
+        preferences = self._load_request_preferences(target.uid)
+        record = self._load_saved_time_record(target)
+        now = int(self._now().timestamp())
+        if (not preferences["parent_control_enabled"] or not preferences["daily_time_limit_minutes"]
+                or record.saved is not None or record.intent is not None or record.daily_credit_edit is not None
+                or record.bridge_repair is not None or remaining_seconds(self._read_live_grant(target.uid), now)):
+            raise Stale("only a running daily allowance can be paused")
+        try:
+            deadline = self._native_deadline(target.uid, preferences)
+        except NativeDeadlineSuspended as error:
+            raise Stale("daily allowance is already paused") from error
+        if not deadline or deadline <= self._monotonic() * 1_000_000:
+            raise Stale("daily allowance is no longer running")
+
+    def _original_allowance_desktop(self, sessions, original, deadline):
+        current = sessions.find(original.path, timeout_seconds=deadline - self._monotonic())
+        return current if current is not None and _same_session(current, original) else None
+
+    def _allowance_desktop_ended(self, sessions, original, deadline):
+        try:
+            current = self._original_allowance_desktop(sessions, original, deadline)
+            return current is None or current.state == "closing"
+        except Exception:
+            return False
+
+    def _stop_allowance_desktops(self, sessions, originals):
+        deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
+        cutoff = self._now().timestamp()
+        cutoff_monotonic = self._monotonic()
+        for original in originals:
+            try:
+                current = self._original_allowance_desktop(sessions, original, min(deadline, self._monotonic() + 0.25))
+                if current is not None and self._allowance_desktop(current) and not current.locked:
+                    sessions.send_session_action(current, "Lock")
+            except Exception:
+                # A failed lock/usage check never vetoes the authorized logout.
+                pass
+
+        while self._monotonic() < deadline:
+            sample = min(deadline, self._monotonic() + 0.5)
+            if all(self._allowance_desktop_ended(sessions, original, sample) for original in originals):
+                return
+            if len(originals) == 1 and self._allowance_cutoff_recorded(
+                sessions, originals[0], cutoff, cutoff_monotonic, sample,
+            ):
+                break
+            self._sleep(min(ALLOWANCE_CHECK_INTERVAL, max(0, deadline - self._monotonic())))
+
+        dispatch_deadline = self._monotonic() + 0.5
+        sessions.verify_owner(timeout_seconds=dispatch_deadline - self._monotonic())
+
+        def terminate(original):
+            while self._monotonic() < dispatch_deadline:
+                try:
+                    current = self._original_allowance_desktop(
+                        sessions, original, min(dispatch_deadline, self._monotonic() + 0.25),
+                    )
+                except Exception:
+                    self._sleep(min(0.05, max(0, dispatch_deadline - self._monotonic())))
+                    continue
+                if current is not None and self._allowance_desktop(current) and current.state != "closing":
+                    try:
+                        sessions.send_session_action(current, "Terminate")
+                    except Exception:
+                        # Observe the original session even if sending fails.
+                        pass
+                return
+
+        if len(originals) == 1:
+            terminate(originals[0])
+        else:
+            # One unavailable path cannot delay another's termination dispatch.
+            with ThreadPoolExecutor(max_workers=min(len(originals), 8)) as workers:
+                tuple(workers.map(terminate, originals))
+
+    def _allowance_cutoff_recorded(self, sessions, original, cutoff, cutoff_monotonic, deadline):
+        if original.idle is not False:
+            return False
+        try:
+            # Usage is per UID. A single fresh interval only proves the cutoff
+            # if it covers the whole observed activity of the sole desktop.
+            uid = original.uid
+            graphical = self._live_graphical_sessions(
+                sessions.for_user(uid, timeout_seconds=deadline - self._monotonic()),
+            )
+            if len(graphical) != 1:
+                return False
+            current, = graphical
+            if not (_same_session(current, original) and current.locked and current.idle):
+                return False
+            # The user-wide native active interval can precede the desktop's
+            # last un-idle hint if another session kept the user active.
+            first = original.started_monotonic / 1_000_000
+            last = current.idle_since_monotonic / 1_000_000
+            if not first <= cutoff_monotonic <= last <= self._monotonic():
+                return False
+            try:
+                if self._timer_usage.query_native_deadline(uid, timeout_seconds=deadline - self._monotonic()):
+                    return False
+            except NativeDeadlineSuspended:
+                pass
+            usage = self._saved_time_usage(uid, deadline=deadline)
+            if self._original_allowance_desktop(sessions, original, deadline) != current:
+                return False
+        except Exception:
+            return False
+        now = self._now().timestamp()
+        if abs(now - cutoff - (self._monotonic() - cutoff_monotonic)) > 1:
+            return False
+        start = int(cutoff + first - cutoff_monotonic)
+        end = int(cutoff + last - cutoff_monotonic)
+        return end > start and any(a <= start and end <= b <= int(now) for a, b in _merge_usage_intervals(usage))
 
     @buffer_saved_time_logs
     def use_saved_time(self, caller_uid: int, sender: str, target_uid: int, revision: int) -> None:

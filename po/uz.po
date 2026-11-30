@@ -1921,3 +1921,9 @@ msgstr "Bu %(time)s da tugaydigan joriy ruxsatning o‘rnini bosadi."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Ilovalar tanlovi ushbu amal natijasida tasdiqlangan vaqtning barchasiga tatbiq etiladi."
+
+msgid "Log out and pause"
+msgstr "Chiqish va taymerni to‘xtatish"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Hisobingizdan chiqasiz va taymeringiz vaqtincha to‘xtaydi. Saqlanmagan hamma narsa yo‘qoladi. Ishingizni saqlab qolish uchun «Bekor qilish»ni tanlang, ish stoliga qayting va chiqishdan oldin ishingizni saqlang."

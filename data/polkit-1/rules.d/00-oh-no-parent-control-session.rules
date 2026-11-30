@@ -1,10 +1,26 @@
+var pauseAllowanceAction = "tech.puffyslippers.com.ohnoparentcontrol.kiosk.pause-allowance";
+
+function pauseAllowanceIdentity(action) {
+    // The root broker supplies the selected account's validated numeric UID.
+    var uid = action.lookup("approver-user");
+    if (uid && /^[1-9][0-9]{3,9}$/.test(uid) && Number(uid) <= 4294967295)
+        return "unix-user:" + uid;
+    return null;
+}
+
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.accounts.change-own-user-data" &&
         subject.user == "oh-no-parent-control")
         return polkit.Result.NO;
+    if (action.id == pauseAllowanceAction &&
+        (subject.user != "oh-no-parent-control" || !pauseAllowanceIdentity(action)))
+        return polkit.Result.NO;
 });
 
 polkit.addAdminRule(function(action, subject) {
+    if (action.id == pauseAllowanceAction)
+        return [pauseAllowanceIdentity(action)];
+
     if (action.id != "tech.puffyslippers.com.ohnoparentcontrol.kiosk.request-access" &&
         action.id != "tech.puffyslippers.com.ohnoparentcontrol.child.request-own-access")
         return null;

@@ -1920,3 +1920,9 @@ msgstr "Thao tác này thay thế quyền hiện tại, vốn hết hạn lúc %
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Lựa chọn ứng dụng áp dụng cho toàn bộ thời gian được duyệt sau thao tác này."
+
+msgid "Log out and pause"
+msgstr "Đăng xuất và tạm dừng"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Phiên của bạn sẽ đăng xuất và bộ đếm giờ sẽ tạm dừng. Mọi thứ chưa lưu sẽ bị mất. Để giữ lại công việc, hãy chọn Hủy, quay lại màn hình nền và lưu công việc trước khi đăng xuất."

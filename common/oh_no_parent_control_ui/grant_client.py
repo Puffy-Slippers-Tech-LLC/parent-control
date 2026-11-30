@@ -88,6 +88,10 @@ class RequestGrantClient:
     def pause_grant(self, target_uid, revision, done):
         self._transfer("PauseGrant", target_uid, revision, done)
 
+    def pause_allowance(self, target_uid, _revision, done):
+        self._call("PauseAllowance", GLib.Variant("(u)", (target_uid,)),
+                   "(b)", REQUEST_TIMEOUT_MS, done)
+
     def use_saved_time(self, target_uid, revision, done):
         self._transfer("UseSavedTime", target_uid, revision, done)
 

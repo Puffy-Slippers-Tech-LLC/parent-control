@@ -219,6 +219,10 @@
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="revision" type="t" direction="in"/>
     </method>
+    <method name="PauseAllowance">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="logged_out" type="b" direction="out"/>
+    </method>
     <method name="UseSavedTime">
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="revision" type="t" direction="in"/>

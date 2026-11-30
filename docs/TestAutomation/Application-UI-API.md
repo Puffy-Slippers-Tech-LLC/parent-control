@@ -212,6 +212,7 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-deadline-explanation`, `kiosk-deadline-title`, `kiosk-deadline-body`, `kiosk-deadline-dismiss` | Informational modal on both surfaces, owned by `kiosk-request-window`. Got it, close and Escape return to Approved time without changing the grant or locking the session. |
 | `kiosk-lock-confirmation`, `kiosk-lock-title`, `kiosk-lock-body` | Overlay-only modal owned by `kiosk-request-window`. Close cancels, and activation uses the dialog's default action, Cancel. |
 | `kiosk-lock-cancel`, `kiosk-lock-confirm` | Dismiss the dialog or continue the **Pause timer** or **Request & Use Later** operation. Bind to `kiosk-lock-confirmation`. |
+| `kiosk-allowance-logout-confirmation`, `kiosk-allowance-logout-title`, `kiosk-allowance-logout-body`, `kiosk-allowance-logout-cancel`, `kiosk-allowance-logout-confirm` | Shared allowance-only logout warning. Bind the two actions to this modal. Cancel is the default. |
 | `kiosk-menu-button` | `setValue` commands `preferences`/`about`, `whats-new` with current Child notes, plus `help` in overlay; preview additionally offers `change-screens`; `getChoices` reflects actual availability |
 | `kiosk-menu-item-<key>` | Actual menu item action |
 | `kiosk-result-title`, `kiosk-result-detail`, `kiosk-result-child-<uid>`, `kiosk-result-action` | Result readback and dismissal action |

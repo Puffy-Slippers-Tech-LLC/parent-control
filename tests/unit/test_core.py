@@ -164,6 +164,164 @@ def test_allowance_status_rechecks_cross_account_access(saved_time_session):
         state.broker.get_allowance_status(991, 1001)
 
 
+@pytest.fixture
+def allowance_pause(saved_time_session, tmp_path):
+    state = saved_time_session
+    state.broker._grant_store = GrantStore(tmp_path)
+    child = replace(state.child, graphical_login=True, desktop="gnome", idle=False,
+                    started_monotonic=90_000_000)
+    kiosk = replace(state.kiosk, graphical_login=True, desktop="oh-no-parent-control")
+    live = {child.path: child}
+    actions = []
+    sessions = mock.Mock(spec=("pin", "verify_owner", "resolve", "find", "for_user", "send_session_action"))
+    sessions.pin.return_value = sessions
+    sessions.resolve.return_value = child
+    sessions.find.side_effect = lambda path, **_kwargs: live.get(path)
+    sessions.for_user.side_effect = lambda uid, **_kwargs: tuple(s for s in live.values() if s.uid == uid)
+
+    def send(session, method):
+        actions.append((method, session.path, state.elapsed()))
+        if method == "Lock":
+            state.sleep(0.1)
+            live[session.path] = replace(session, locked=True, idle=True,
+                                         idle_since_monotonic=int(state.monotonic() * 1_000_000))
+        else:
+            del live[session.path]
+
+    def native(uid, **_kwargs):
+        return 180_000_000 if not live[child.path].locked else 0
+
+    sessions.send_session_action.side_effect = send
+    state.usage.query_native_deadline.side_effect = native
+    state.broker._sessions = sessions
+    auth = Authorizer(resolve_session=sessions.resolve)
+    state.broker._authorizer = auth
+    return SimpleNamespace(**{**vars(state), "sessions": sessions, "child": child, "kiosk": kiosk},
+                           live=live, actions=actions, auth=auth)
+
+
+@pytest.mark.parametrize("start_offset, expected_seconds", [(-10, 0.1), (-1, 5)])
+def test_allowance_pause_requires_complete_usage_for_early_termination(
+        allowance_pause, start_offset, expected_seconds):
+    state = allowance_pause
+    state.usage.query_usage.return_value = ((state.epoch + start_offset, state.epoch),)
+    assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
+    assert state.auth.calls == []
+    assert state.actions == [("Lock", state.child.path, 0),
+                             ("Terminate", state.child.path, pytest.approx(expected_seconds))]
+
+
+@pytest.mark.parametrize("has_other_child", [False, True])
+def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allowance_pause, has_other_child):
+    state = allowance_pause
+    state.sessions.resolve.return_value = state.kiosk
+    if not has_other_child:
+        del state.accounts.users[1002]
+    state.usage.query_usage.side_effect = OSError("unavailable")
+    assert state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
+    assert len(state.auth.calls) == int(has_other_child)
+    if has_other_child:
+        assert state.auth.calls[0][0] == "kiosk-pause"
+        assert state.auth.calls[0][4] == str(state.child.uid)
+    assert state.actions[-1] == ("Terminate", state.child.path, pytest.approx(5))
+
+
+def test_kiosk_cancelled_child_authentication_leaves_the_desktop_alone(allowance_pause):
+    state = allowance_pause
+    state.sessions.resolve.return_value = state.kiosk
+    state.auth.outcome = "cancelled"
+    assert not state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
+    assert state.actions == []
+
+
+def test_kiosk_passwordless_allowance_pause_rechecks_account_count(allowance_pause, monkeypatch):
+    state = allowance_pause
+    state.sessions.resolve.return_value = state.kiosk
+    list_users = state.accounts.list_users
+    other = state.accounts.users.pop(1002)
+    selections = iter((list_users(), (*list_users(), other)))
+    monkeypatch.setattr(state.accounts, "list_users", lambda *, strict: next(selections))
+    with pytest.raises(Stale, match="requires child authentication"):
+        state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
+    assert state.auth.calls == [] and state.actions == []
+
+
+def test_kiosk_allowance_pause_authenticates_when_the_sibling_count_is_unknown(allowance_pause, monkeypatch):
+    state = allowance_pause
+    state.sessions.resolve.return_value = state.kiosk
+    monkeypatch.setattr(state.accounts, "list_users", mock.Mock(side_effect=OSError))
+    state.auth.outcome = "cancelled"
+    assert not state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
+    state.accounts.list_users.assert_called_once_with(strict=True)
+    assert state.auth.calls[0][4] == str(state.child.uid)
+    assert state.actions == []
+
+
+def test_allowance_pause_never_signals_replacement_desktop(allowance_pause):
+    state = allowance_pause
+
+    def on_lock(original, method):
+        state.actions.append(method)
+        state.live[original.path] = replace(original, started_monotonic=120_000_000)
+
+    state.sessions.send_session_action.side_effect = on_lock
+    assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
+    assert state.actions == ["Lock"]
+    assert state.live[state.child.path].started_monotonic == 120_000_000
+
+
+def test_allowance_pause_skips_non_gnome_and_recognizes_closing(allowance_pause):
+    state = allowance_pause
+    other = local_session("other-desktop", state.child.uid, desktop="plasmawayland", graphical_login=True)
+    state.live[other.path] = other
+    send = state.sessions.send_session_action.side_effect
+
+    def end_desktop(session, method):
+        send(session, method)
+        if method == "Terminate":
+            state.live[session.path] = replace(session, state="closing")
+
+    state.sessions.send_session_action.side_effect = end_desktop
+    assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
+    assert state.actions == [("Lock", state.child.path, 0), ("Terminate", state.child.path, pytest.approx(5))]
+    assert state.live[other.path] == other
+
+
+def test_allowance_pause_accepts_gdm_graphical_login_without_desktop_name(allowance_pause):
+    state = allowance_pause
+    child = replace(state.child, desktop="")
+    state.sessions.resolve.return_value = child
+    state.live[child.path] = child
+    assert state.broker.pause_allowance(child.uid, ":1.42", child.uid)
+    assert state.actions[-1] == ("Terminate", child.path, pytest.approx(5))
+
+
+def test_allowance_pause_does_not_sign_out_an_ambiguous_unnamed_desktop(allowance_pause):
+    state = allowance_pause
+    unnamed = local_session("unnamed-desktop", state.child.uid, graphical_login=True)
+    state.live[unnamed.path] = unnamed
+    assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
+    assert state.actions[-1] == ("Terminate", state.child.path, pytest.approx(5))
+    assert state.live[unnamed.path] == unnamed
+
+
+def test_allowance_pause_rechecks_unnamed_desktop_after_native_read(allowance_pause):
+    state = allowance_pause
+    child = replace(state.child, desktop="")
+    state.sessions.resolve.return_value = child
+    state.live[child.path] = child
+
+    def native(_uid, **_kwargs):
+        other = local_session("new-desktop", child.uid, graphical_login=True, desktop="plasmawayland")
+        state.live[other.path] = other
+        return 180_000_000
+
+    state.usage.query_native_deadline.side_effect = native
+    with pytest.raises(Stale, match="selected desktop changed"):
+        state.broker.pause_allowance(child.uid, ":1.42", child.uid)
+    assert state.actions == []
+
+
 @pytest.mark.parametrize("caller_uid", [0, 1002, 1003])
 def test_saved_time_refuses_cross_account_callers_before_target_lookup(saved_time_session, caller_uid):
     fixture = saved_time_session

@@ -1932,3 +1932,9 @@ msgstr "Aceasta înlocuiește aprobarea curentă, care expiră la %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Alegerea aplicațiilor se aplică întregului timp aprobat în urma acestei acțiuni."
+
+msgid "Log out and pause"
+msgstr "Deconectează-te și pune pe pauză"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Vei fi deconectat, iar cronometrul tău va fi pus pe pauză. Tot ce nu ai salvat se va pierde. Ca să îți păstrezi lucrul, alege „Anulează”, revino la desktop și salvează-l înainte de a te deconecta."

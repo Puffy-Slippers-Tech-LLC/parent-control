@@ -136,18 +136,33 @@ def _resolve_login_session(read, sender, *, before_display=None):
 
 
 class LogindSessions:
-    def __init__(self, connection):
+    def __init__(self, connection, name=LOGIN_NAME):
         self.connection = connection
+        self._name = name
 
     def _call(self, deadline, name, path, interface, method, parameters, reply_type):
         timeout_ms = int((deadline - time.monotonic()) * 1000)
         if timeout_ms <= 0:
             raise TimeoutError("logind operation timed out")
-        reply = _call(self.connection, name, path, interface, method,
+        reply = _call(self.connection, self._name if name == LOGIN_NAME else name, path, interface, method,
                       parameters, reply_type, timeout=timeout_ms)
         if time.monotonic() >= deadline:
             raise TimeoutError("logind operation timed out")
         return reply
+
+    def _owner(self, timeout_seconds):
+        owner, = self._call(
+            _bounded_deadline(timeout_seconds), DBUS_NAME, DBUS_PATH, DBUS_INTERFACE,
+            "GetNameOwner", GLib.Variant("(s)", (LOGIN_NAME,)), "(s)",
+        ).unpack()
+        return owner
+
+    def pin(self, *, timeout_seconds):
+        return LogindSessions(self.connection, self._owner(timeout_seconds))
+
+    def verify_owner(self, *, timeout_seconds):
+        if self._owner(timeout_seconds) != self._name:
+            raise RuntimeError("logind owner changed")
 
     def resolve(self, sender: str, *, timeout_seconds: float = 5.0) -> SessionState | None:
         deadline = _bounded_deadline(timeout_seconds)
@@ -166,6 +181,16 @@ class LogindSessions:
     def get(self, path: str, *, timeout_seconds: float) -> SessionState:
         return self._get(path, _bounded_deadline(timeout_seconds))
 
+    def find(self, path: str, *, timeout_seconds: float) -> SessionState | None:
+        try:
+            return self.get(path, timeout_seconds=timeout_seconds)
+        except GLib.Error as error:
+            if Gio.DBusError.get_remote_error(error) in {
+                "org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.login1.NoSuchSession",
+            }:
+                return None
+            raise
+
     def _get(self, path, deadline):
         if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path):
             raise ValueError("invalid logind session path")
@@ -174,9 +199,13 @@ class LogindSessions:
             GLib.Variant("(s)", (LOGIN_SESSION_INTERFACE,)), "(a{sv})",
         ).get_child_value(0)
 
-        def get(name, signature):
+        required = object()
+
+        def get(name, signature, default=required):
             value = properties.lookup_value(name, GLib.VariantType.new(signature))
             if value is None:
+                if default is not required:
+                    return default
                 raise RuntimeError("invalid logind session properties")
             return value.unpack()
 
@@ -192,6 +221,11 @@ class LogindSessions:
             path=path, session_id=session_id, uid=uid,
             remote=get("Remote", "b"), active=get("Active", "b"), locked=get("LockedHint", "b"),
             state=state, kind=kind, started_monotonic=started_monotonic,
+            graphical_login=(get("Class", "s", "") == "user"
+                             and get("Service", "s", "").startswith("gdm-")),
+            desktop=get("Desktop", "s", ""),
+            idle=get("IdleHint", "b", None),
+            idle_since_monotonic=get("IdleSinceHintMonotonic", "t", 0),
         )
 
     def for_user(self, uid: int, *, timeout_seconds: float) -> tuple[SessionState, ...]:
@@ -215,6 +249,19 @@ class LogindSessions:
             raise ValueError("invalid logind session ID")
         self._call(_bounded_deadline(timeout_seconds), LOGIN_NAME, LOGIN_PATH,
                    LOGIN_MANAGER_INTERFACE, "LockSession", GLib.Variant("(s)", (session_id,)), "()")
+
+    def send_session_action(self, session: SessionState, method: str) -> None:
+        if not self._name.startswith(":") or not LOGIN_SESSION_PATH.fullmatch(session.path):
+            raise ValueError("invalid pinned session")
+        if method not in {"Lock", "Terminate"}:
+            raise ValueError("invalid session action")
+        # Independent calls leave the common deadline and completion checks
+        # with the broker. A session that vanishes cannot delay other targets.
+        self.connection.call(
+            self._name, session.path, LOGIN_SESSION_INTERFACE, method, None,
+            GLib.VariantType.new("()"), Gio.DBusCallFlags.NO_AUTO_START,
+            CALL_TIMEOUT_MS, None, None,
+        )
 
 
 class CallerCredentials:
@@ -400,7 +447,7 @@ class AccountsService:
             desktop_language=properties.get("Language", ""),
         )
 
-    def list_users(self) -> tuple[UserAccount, ...]:
+    def list_users(self, *, strict: bool = False) -> tuple[UserAccount, ...]:
         # ListCachedUsers is explicitly non-exhaustive. Enumerate current NSS
         # identities so a newly created local account appears before first
         # login, then use AccountsService as the authority for account type.
@@ -433,6 +480,8 @@ class AccountsService:
                 LOG.warning("adapters.account-enumeration-skipped",
                             candidate="display-manager-greeter" if uid in greeter_uids else "other",
                             error_type=error_code(error))
+                if strict:
+                    raise
                 continue
             except Exception as error:
                 LOG.error("adapters.account-enumeration-failed", stage="account-lookup",
@@ -717,7 +766,7 @@ class TimerUsage:
         LOG.info("adapters.010", interval_count=len(intervals))
         return tuple(intervals)
 
-    def query_native_deadline(self, uid: int) -> int:
+    def query_native_deadline(self, uid: int, *, timeout_seconds: float | None = None) -> int:
         """Read the selected child's native deadline on its own session bus."""
         try:
             identity = pwd.getpwuid(uid)
@@ -727,7 +776,7 @@ class TimerUsage:
         raw = self._query_helper(["--native-deadline"], uid, identity.pw_gid, {
             "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": runtime,
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + runtime + "/bus",
-        })
+        }, deadline=None if timeout_seconds is None else _bounded_deadline(timeout_seconds))
         if type(raw) is not int or not 0 <= raw <= (1 << 64) - 1:
             raise TimerUsageError("invalid-helper-reply")
         return raw

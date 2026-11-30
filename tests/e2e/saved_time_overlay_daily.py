@@ -64,10 +64,9 @@ SETUP = {
 SAVE = {
     **approved_time('initial'),
     'initial-pause': 'ui:overlay-allowance-pause',
-    'initial-confirm': 'ui:overlay-allowance-lock-confirm',
-    'initial-locked': 'ui:child-lock-curtain',
-    'initial-return-greeter': 'system:child-return-greeter',
-    **prefixed_stages('allowance-return', desktop_entry('child', source='gdm', entry='retained')),
+    'initial-confirm': 'ui:overlay-allowance-logout-confirm',
+    **prefixed_stages('allowance-return', fresh_desktop('child')),
+    'allowance-return-session': 'system:child-entry-same',
     **overlay_entry('save-reopen', 'command', form_operation='request-overlay-riley-ready'),
     **overlay_request('save', open_operation='ui:overlay-saved-shell-open',
                       result='ui:overlay-saved-approval-success'),
@@ -201,7 +200,11 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
         if stage == 'fresh-session':
             self.session = system['session_sha256']
             self.usage_started_ns = self.ui.read_bounds[0]
-        elif stage in ('allowance-return-entry-guard', 'saved-unlocked', 'child-return-entry-guard', 'relock-entry-guard',
+        elif stage == 'allowance-return-session':
+            require(self.session is not None and system['session_sha256'] != self.session,
+                    'saved-time:allowance-logout-retained-the-old-session')
+            self.session = system['session_sha256']
+        elif stage in ('saved-unlocked', 'child-return-entry-guard', 'relock-entry-guard',
                        'deadline-unlocked'):
             require(self.session is not None and system['session_sha256'] == self.session,
                     'saved-time:overlay-session-replaced')

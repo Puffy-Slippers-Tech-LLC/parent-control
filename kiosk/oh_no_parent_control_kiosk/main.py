@@ -1287,8 +1287,8 @@ class RequestWindow(Adw.ApplicationWindow):
             save_for_later=self._request_deferred, retry=self._retry_grant_status,
             pause=self._pause_grant if broker else None,
             use_saved=self._use_saved_time if broker else None,
-            pause_allowance=self._pause_allowance if broker and self._child_overlay else None,
-            use_allowance=self._use_allowance if not self._child_overlay else None,
+            pause_allowance=self._pause_allowance if broker else None,
+            use_allowance=self._use_allowance,
         )
         self._request_surface = GatewayAlignedRequest(
             self._request_content, "request",
@@ -2452,48 +2452,13 @@ class RequestWindow(Adw.ApplicationWindow):
         self._start_time_action("use", self._grant_client.use_saved_time, m.STARTING_TIMER)
 
     def _pause_allowance(self):
-        self._start_time_action("pause", self._lock_if_allowance, m.PAUSING_TIMER)
-
-    def _lock_if_allowance(self, uid, _grant_revision, done):
-        revision = self._request_revision
-
-        def rechecked(status, error):
-            if not self._request_is_current(revision, 'approval'):
-                return
-            if status is None:
-                done(None, error)
-            elif (status.running_mode != "none" or status.saved_seconds
-                  or status.daily_remaining_seconds <= 0):
-                self._finish_request()
-                self._request_content.set_grant_feedback(m.TIME_STATUS_CHANGED)
-                self._queue_time_estimate(settled=True)
-            else:
-                try:
-                    self._lock_child_session(done)
-                except Exception as error:
-                    done(None, error)
-
-        self._grant_client.get_grant_status(uid, 0, rechecked)
-
-    def _lock_child_session(self, done):
-        connection = self.get_application().get_dbus_connection()
-        if connection is None:
-            raise RuntimeError("child session bus is unavailable")
-
-        def locked(bus, result):
-            try:
-                bus.call_finish(result)
-            except Exception as error:
-                done(None, error)
-            else:
-                done((), None)
-
-        connection.call("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver",
-                        "Lock", None, GLib.VariantType.new("()"), Gio.DBusCallFlags.NO_AUTO_START,
-                        5_000, None, locked)
+        self._start_time_action("pause-allowance", self._grant_client.pause_allowance, m.PAUSING_TIMER)
 
     def _use_allowance(self):
-        if self._allowance_selection() is not None:
+        if self._allowance_selection() is not None and self._request_content.allowance_paused():
+            if self._child_overlay:
+                self._close_overlay()
+                return
             self._show_result(m.USE_ALLOWANCE, "")
             self._schedule_success_logout()
 
@@ -2527,8 +2492,9 @@ class RequestWindow(Adw.ApplicationWindow):
                 self._grant_methods_missing = True
                 self._request_content.set_grant_status("unavailable")
             else:
-                self._report_grant_failure(error, pausing=action == "pause")
-                self._request_content.set_grant_status("recovery")
+                self._report_grant_failure(error, pausing=action in {"pause", "pause-allowance"})
+                if action != "pause-allowance":
+                    self._request_content.set_grant_status("recovery")
         elif action == "deferred":
             outcome = reply.result_code
             if outcome in {"denied", "cancelled"}:
@@ -2545,6 +2511,11 @@ class RequestWindow(Adw.ApplicationWindow):
             else:
                 self._request_content.set_grant_status("recovery")
                 self._report_grant_failure(ValueError("broker returned malformed result"))
+        elif action == "pause-allowance":
+            if reply == (True,) and self._child_overlay:
+                self._close_overlay()
+                return
+            self._allowance_last_read = None
         elif action == "pause":
             if self._child_overlay:
                 self._close_overlay()

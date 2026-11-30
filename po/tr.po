@@ -1920,3 +1920,9 @@ msgstr "Bu işlem saat %(time)s itibarıyla sona erecek mevcut onayın yerine ge
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Uygulama seçimi, bu işlem sonucunda onaylanan sürenin tamamı için geçerlidir."
+
+msgid "Log out and pause"
+msgstr "Oturumu kapat ve duraklat"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Oturumun kapatılacak ve zamanlayıcın duraklatılacak. Kaydetmediğin her şey kaybolacak. Çalışmanı saklamak için İptal’i seç, masaüstüne dön ve oturumu kapatmadan önce çalışmanı kaydet."

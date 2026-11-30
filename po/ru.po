@@ -1930,3 +1930,9 @@ msgstr "Это заменит текущее разрешение, которо�
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Выбор приложений действует на всё одобренное в результате время."
+
+msgid "Log out and pause"
+msgstr "Выйти и приостановить"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Ты выйдешь из системы, и таймер остановится. Всё, что ты не сохранил, будет потеряно. Чтобы сохранить работу, выбери «Отмена», вернись на рабочий стол и сохрани её перед выходом."

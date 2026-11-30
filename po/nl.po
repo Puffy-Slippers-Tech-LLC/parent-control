@@ -1926,3 +1926,9 @@ msgstr "Hiermee wordt de huidige toestemming vervangen, die om %(time)s eindigt.
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "De appkeuze geldt voor de volledige resulterende goedgekeurde tijd."
+
+msgid "Log out and pause"
+msgstr "Afmelden en pauzeren"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Je wordt afgemeld en je timer wordt gepauzeerd. Alles wat je niet hebt opgeslagen, gaat verloren. Wil je je werk bewaren? Kies dan Annuleren, ga terug naar je bureaublad en sla je werk op voordat je je afmeldt."

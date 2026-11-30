@@ -1926,3 +1926,9 @@ msgstr "ఇది %(time)sకు ముగిసే ప్రస్తుత అ
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ఈ చర్య ద్వారా ఆమోదించిన మొత్తం సమయానికి యాప్‌ల ఎంపిక వర్తిస్తుంది."
+
+msgid "Log out and pause"
+msgstr "లాగ్ అవుట్ చేసి టైమర్‌ను ఆపు"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "నువ్వు లాగ్ అవుట్ అవుతావు, నీ టైమర్ తాత్కాలికంగా ఆగుతుంది. నువ్వు సేవ్ చేయని పని పోతుంది. నీ పనిని ఉంచుకోవాలంటే ‘రద్దు చేయి’ ఎంచుకుని, డెస్క్‌టాప్‌కు తిరిగి వెళ్లి, లాగ్ అవుట్ అయ్యే ముందు నీ పనిని సేవ్ చేయి."

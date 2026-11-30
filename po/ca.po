@@ -1923,3 +1923,9 @@ msgstr "Això substitueix l’autorització actual, que acaba a les %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La tria d’aplicacions s’aplica a tot el temps aprovat amb aquesta acció."
+
+msgid "Log out and pause"
+msgstr "Tanca la sessió i posa el temporitzador en pausa"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Es tancarà la teva sessió i el temporitzador es posarà en pausa. Perdràs tot el que no hagis desat. Per conservar la feina, tria «Cancel·la», torna a l’escriptori i desa-la abans de tancar la sessió."

@@ -43,6 +43,7 @@ class Authorizer:
         pending.session = self.resolve_session(sender, timeout_seconds=5)
 
         def authenticate(target_label, approver_username, message):
+            pending.challenge_started = True
             self.calls.append((request_kind, sender, correlation_id, target_label,
                                approver_username, message))
             if self.callback:
@@ -63,13 +64,16 @@ class Approval:
         self.outcome = outcome
         self.admitted = False
         self.closed = False
+        self.challenge_started = False
 
     def cancel(self):
         if not self.admitted and not self.closed:
             self.outcome = "cancelled"
 
-    def admit(self, *, validate=None):
-        if self.outcome != "approved" or self.admitted or self.closed:
+    def admit(self, *, validate=None, without_authentication=False):
+        authorized = (not self.challenge_started and self.outcome != "cancelled"
+                      if without_authentication else self.outcome == "approved")
+        if not authorized or self.admitted or self.closed:
             return False
         if validate is not None:
             validate()
@@ -97,7 +101,7 @@ class Accounts:
         self.fail_rollback = False
         self.fail_limit_type = False
 
-    def list_users(self):
+    def list_users(self, *, strict=False):
         return tuple(self.users.values())
 
     def diagnostic_user_roles(self, *, excluded_uid, deadline, limit):

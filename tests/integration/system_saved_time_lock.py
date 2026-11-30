@@ -82,10 +82,20 @@ def daily_remaining(records, epoch):
     return max(0, ALLOWANCE_MINUTES * 60 - covered(intervals))
 
 
+def decode_grant_status(reply, *, category='pause-capture:grant-status-unavailable'):
+    status = accepted(reply, category=category)
+    previous_path = sys.path[:]
+    sys.path.insert(0, '/usr/lib/oh-no-parent-control')
+    try:
+        from common.oh_no_parent_control_ui.grant_client import GrantStatus
+    finally:
+        sys.path[:] = previous_path
+    guest.require(len(status) == len(GrantStatus._fields), 'pause-capture:invalid-grant-status')
+    return GrantStatus(*status)
+
+
 def grant_status(kiosk, child):
-    status = accepted(kiosk.call('GetGrantStatus', '(uu)', (child, 0)))
-    guest.require(len(status) == 12, 'pause-capture:invalid-grant-status')
-    return status
+    return decode_grant_status(kiosk.call('GetGrantStatus', '(uu)', (child, 0)))
 
 
 def approve(kiosk, accounts):
@@ -148,10 +158,11 @@ def check_pause(kiosk, child, session, path, owners, other_readers, record, *,
     source = account_property(child, LIMITS, 'ActiveExtension')
     fixed = grant_record(child)[0]['fixed']
     ceiling = fixed['credit_seconds']
-    guest.require(type(ceiling) is int and ceiling > 0 and before[8] == 'fixed' and before[9] == sum(source),
+    guest.require(type(ceiling) is int and ceiling > 0 and before.running_mode == 'fixed'
+                  and before.running_end_epoch_seconds == sum(source),
                   'pause-capture:running-fixed-fixture')
     result, locks, locked_reads, queries, writes, session_checks = pause_trace(
-        kiosk, child, before[0], path, owners, other_readers)
+        kiosk, child, before.revision, path, owners, other_readers)
     label = 'raw-switch' if away else 'already-locked-with-ssh'
     if away:
         away_start, away_end, prior = away
@@ -206,9 +217,11 @@ def check_pause(kiosk, child, session, path, owners, other_readers, record, *,
     after = grant_status(kiosk, child)
     elapsed_daily = daily_remaining(completed, captured_second)
     expected = min(ceiling, sum(source) - boundary - elapsed_daily)
-    guest.require(expected > 0 and after[0] > before[0] and after[2] == elapsed_daily
-                  and after[3:6] == [0, 0, before[5] + expected]
-                  and after[8:10] == ['none', 0],
+    guest.require(expected > 0 and after.revision > before.revision
+                  and after.daily_remaining_seconds == elapsed_daily
+                  and after.running_beyond_daily_seconds == 0
+                  and after.grant_remaining_seconds == after.saved_seconds == before.saved_seconds + expected
+                  and after.running_mode == 'none' and after.running_end_epoch_seconds == 0,
                   'pause-capture:saved-balance-does-not-match-completed-usage')
     if away:
         # At the same stop boundary, treating the switched-away seconds as
@@ -250,7 +263,8 @@ def check_capture_failure(kiosk, child, record):
     before = grant_status(kiosk, child)
     source = account_property(child, LIMITS, 'ActiveExtension')
     stored = grant_record(child)[1]
-    guest.require(before[8:10] == ['fixed', sum(source)] and before[5] == 0
+    guest.require(before.running_mode == 'fixed' and before.running_end_epoch_seconds == sum(source)
+                  and before.saved_seconds == 0
                   and sum(source) - time.time() >= 300, 'pause-capture:failure-source-not-live')
 
     activation = ConfigParser()
@@ -266,7 +280,7 @@ def check_capture_failure(kiosk, child, record):
         guest.require(properties['ActiveState'] in ('inactive', 'failed') and
                       properties['MainPID'] == '0', 'pause-capture:timer-not-stopped')
         with allow_product_fault('broker', 'backend'):
-            reply = kiosk.call('PauseGrant', '(ut)', (child, before[0]))
+            reply = kiosk.call('PauseGrant', '(ut)', (child, before.revision))
         guest.require(reply == {'error': guest.BUS + '.Error.BackendFailure'},
                       'pause-capture:unavailable-usage-did-not-refuse-pause')
         guest.require(account_property(child, LIMITS, 'ActiveExtension') == source
@@ -277,15 +291,19 @@ def check_capture_failure(kiosk, child, record):
         guest.run(['systemctl', 'start', TIMER_UNIT], timeout=30)
 
     after = grant_status(kiosk, child)
-    guest.require(after[0] == before[0] and after[3] > 0 and after[5] == 0
-                  and after[8:10] == before[8:10], 'pause-capture:failed-capture-lost-fixed-source')
+    guest.require(after.revision == before.revision and after.saved_seconds == 0
+                  and after.running_mode == before.running_mode
+                  and after.running_end_epoch_seconds == before.running_end_epoch_seconds
+                  and after.running_end_epoch_seconds > after.evaluated_at_epoch_seconds,
+                  'pause-capture:failed-capture-lost-fixed-source')
     record('onpc.pause-capture.failed-capture', 'native-tuple-and-fixed-record-unchanged; no-saved-time')
 
 
 def check_native_conflict(kiosk, child, paused, start_native, record, label):
     stored = grant_record(child)[1]
-    guest.require(paused[3:5] == [0, 0] and paused[5] > 0
-                  and paused[8:10] == ['none', 0], 'pause-capture:native-conflict-start-not-paused')
+    guest.require(paused.running_beyond_daily_seconds == 0 and paused.saved_seconds > 0
+                  and paused.running_mode == 'none' and paused.running_end_epoch_seconds == 0,
+                  'pause-capture:native-conflict-start-not-paused')
     native = start_native()
     guest.require(sum(native) > time.time() and native[1] > 0
                   and account_property(child, LIMITS, 'ActiveExtension') == native,
@@ -302,15 +320,17 @@ def check_native_conflict(kiosk, child, paused, start_native, record, label):
         reply = kiosk.call('GetGrantStatus', '(uu)', (child, requested))
         if reply.get('error') in (BUSY, RECOVERY_PENDING):
             return None
-        return accepted(reply, category='pause-capture:native-conflict-recovery-status')
+        return decode_grant_status(reply, category='pause-capture:native-conflict-recovery-status')
 
     after = wait_for(settled, 'pause-capture:native-conflict-did-not-settle', timeout=40)
     guest.require(time.time() < sum(native)
                   and account_property(child, LIMITS, 'ActiveExtension') == [0, 0]
-                  and grant_record(child)[1] == stored and after[0] == paused[0]
-                  and after[3:6] == [0, 0, paused[5]] and after[8:10] == ['none', 0]
-                  and after[7] == after[2] + paused[5]
-                  and after[10:] == [after[7] + requested] * 2,
+                  and grant_record(child)[1] == stored and after.revision == paused.revision
+                  and after.running_beyond_daily_seconds == 0
+                  and after.grant_remaining_seconds == after.saved_seconds == paused.saved_seconds
+                  and after.running_mode == 'none' and after.running_end_epoch_seconds == 0
+                  and after.total_seconds == after.daily_remaining_seconds + paused.saved_seconds
+                  and after.estimate_seconds == after.total_seconds + requested,
                   'pause-capture:native-conflict-changed-saved-grant-or-added-fixed-credit')
     record(f'onpc.pause-capture.{label}', 'recovery-pending; native-tuple-cleared; exact-saved-grant')
 
@@ -687,7 +707,7 @@ def verify(record, scratch, *, raw):
 
                         check_native_conflict(kiosk, child, paused, setup_native_conflict, record,
                                               'native-fixture-conflict')
-                        accepted(kiosk.call('UseSavedTime', '(ut)', (child, paused[0])),
+                        accepted(kiosk.call('UseSavedTime', '(ut)', (child, paused.revision)),
                                  category='pause-capture:cannot-restart-saved-grant')
                 return
 
@@ -706,8 +726,8 @@ def verify(record, scratch, *, raw):
                 accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, 0)),
                          category='pause-capture:native-ignore-cannot-exhaust-daily-time')
                 current = grant_status(kiosk, child)
-                guest.require(current[2] == 0, 'pause-capture:native-ignore-daily-time-remains')
-                guest.require(current[5] == paused[5], 'pause-capture:native-ignore-saved-time-changed')
+                guest.require(current.daily_remaining_seconds == 0, 'pause-capture:native-ignore-daily-time-remains')
+                guest.require(current.saved_seconds == paused.saved_seconds, 'pause-capture:native-ignore-saved-time-changed')
                 # Pausing ends the native timer at the cutover. AccountsService
                 # can still report the expired tuple until the next native grant.
                 guest.require(sum(account_property(child, LIMITS, 'ActiveExtension')) <= time.time(),

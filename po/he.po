@@ -1923,3 +1923,9 @@ msgstr "אישור זה מחליף את האישור הנוכחי, שמסתיי�
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "בחירת היישומים תחול על כל הזמן שיאושר בעקבות פעולה זו."
+
+msgid "Log out and pause"
+msgstr "יציאה והשהיה"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "תתבצע יציאה מהחשבון שלך והטיימר שלך יושהה. כל מה שלא שמרת יאבד. כדי לשמור את העבודה שלך, יש לבחור ב״ביטול״, לחזור לשולחן העבודה ולשמור את העבודה לפני היציאה."

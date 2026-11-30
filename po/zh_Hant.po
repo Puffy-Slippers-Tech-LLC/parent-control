@@ -1921,3 +1921,9 @@ msgstr "這會取代目前將在 %(time)s 結束的授權。"
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "應用程式選擇適用於此次操作後獲准使用的全部時間。"
+
+msgid "Log out and pause"
+msgstr "登出並暫停"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "你將被登出，計時器也會暫停。未儲存的內容都會遺失。若要保留你的內容，請選擇「取消」，回到桌面，儲存後再登出。"

@@ -1488,7 +1488,7 @@ SAVED_TIME_OPERATIONS = {
     'overlay-saved-lock-cancel': ('overlay', 'lock-cancel', None),
     'overlay-saved-lock-confirm': ('overlay', 'lock-confirm', None),
     'overlay-allowance-pause': ('overlay', 'allowance-pause', None),
-    'overlay-allowance-lock-confirm': ('overlay', 'allowance-lock-confirm', None),
+    'overlay-allowance-logout-confirm': ('overlay', 'allowance-logout-confirm', None),
 }
 SAVED_TIME_ACTIONS = {'pause': 'kiosk-approved-pause', 'use_saved': 'kiosk-approved-use-saved',
                       'use_allowance': 'kiosk-approved-use-allowance',
@@ -2000,6 +2000,7 @@ def owned_surface_id(identity):
         ('feedback-', 'feedback-dialog'),
         ('parent-', 'parent-window'),
         ('kiosk-lock-', 'kiosk-lock-confirmation'),
+        ('kiosk-allowance-logout-', 'kiosk-allowance-logout-confirmation'),
         ('kiosk-deadline-', 'kiosk-deadline-explanation'),
         ('kiosk-', 'kiosk-request-window'),
         ('child-countdown-', 'child-countdown-menu'),
@@ -2920,6 +2921,7 @@ class AccessibleUI:
                     ('parent-window', 'kiosk-request-window') if identity == 'language-dialog' else
                     ('kiosk-request-window',) if identity in ('preview-screen-dialog',
                                                               'kiosk-deadline-explanation',
+                                                              'kiosk-allowance-logout-confirmation',
                                                               'kiosk-lock-confirmation') else
                     tuple(value for value in primary if value != 'parent-access-denied-window'))
         if nodes is None or snapshot is None:
@@ -13101,7 +13103,7 @@ class AccessibleUI:
         self.wait(confirmed, 'kiosk-saved-used', prompt_in_predicate=True)
         return {'used': True, 'remaining_seconds': before['remaining_seconds'], 'result': 'timer-running'}
 
-    def overlay_lock_dialog(self, *, child, saving=False, allowance=False):
+    def overlay_lock_dialog(self, *, child, saving=False):
         """The modal pause or save-and-lock confirmation, bound to the child's request window."""
         observation = self.read_snapshot()
         nodes, _edges, identities, _facts = observation
@@ -13119,10 +13121,10 @@ class AccessibleUI:
                 and all(node is not None for node in targets.values())
                 and targets['kiosk-lock-title'].get_name() == ('Lock the screen for Request & Use Later?' if saving
                                                                else 'Pause and lock the screen?')
-                and (body is None if allowance else body is not None and re.fullmatch(
+                and body is not None and re.fullmatch(
                     r'About .+ will be saved\. Your screen will lock now and you’ll '
                     r'need your password to return\. Start saved time from Approved '
-                    r'time here while daily time remains, or at the request station\.', body.get_name()))
+                    r'time here while daily time remains, or at the request station\.', body.get_name())
                 and self.available(targets['kiosk-lock-cancel'])
                 and self.available(targets['kiosk-lock-confirm']), 'ui:saved-lock-dialog')
         return targets
@@ -13232,15 +13234,15 @@ class AccessibleUI:
 
     def overlay_saved_operation(self, action):
         child = self.saved_time_child(True)
-        allowance = action.startswith('allowance-')
-        action = action.removeprefix('allowance-')
+        if action.startswith('allowance-'):
+            return self.overlay_allowance_logout(child, action)
         if action == 'use':
             return self.overlay_saved_use(child)
         if action == 'pause':
-            before = self.invoke_saved_pause(overlay=True, allowance=allowance)
-            self.wait(lambda: self.overlay_lock_dialog(child=child, allowance=allowance), 'saved-lock-dialog')
+            before = self.invoke_saved_pause(overlay=True)
+            self.wait(lambda: self.overlay_lock_dialog(child=child), 'saved-lock-dialog')
             return {'confirmation': 'pause-and-lock', 'remaining_seconds': before['remaining_seconds']}
-        targets = self.overlay_lock_dialog(child=child, allowance=allowance)
+        targets = self.overlay_lock_dialog(child=child)
         require(targets is not None, 'ui:saved-lock-dialog')
         self._invoke_target(targets['kiosk-lock-' + action.removeprefix('lock-')])
         if action == 'lock-confirm':
@@ -13253,6 +13255,33 @@ class AccessibleUI:
             value = self.saved_time_state(overlay=True)
             return value if value is not None and value['state'] == 'ready' else None
         return {'cancelled': True, 'time': self.wait(returned, 'saved-lock-cancelled')}
+
+    def overlay_allowance_logout(self, child, action):
+        def confirmation():
+            observation = self.read_snapshot()
+            nodes, _edges, identities, _facts = observation
+            self.request_surface(observation, overlay=True, child=child)
+            application = self.snapshot_matches(CHILD_APPLICATION, nodes, showing=False,
+                                                identities=identities)
+            dialog = self.snapshot_owned_target('kiosk-allowance-logout-confirmation',
+                                                root=application, observation=observation)
+            if dialog is None or not self.showing(dialog):
+                return None
+            button = self.snapshot_owned_target('kiosk-allowance-logout-confirm',
+                                                root=dialog, observation=observation)
+            require(self.has_state(dialog, self.api.StateType.MODAL)
+                    and button is not None and self.available(button), 'ui:allowance-logout-dialog')
+            return button
+
+        if action == 'allowance-pause':
+            before = self.invoke_saved_pause(overlay=True, allowance=True)
+            self.wait(confirmation, 'allowance-logout-dialog')
+            return {'confirmation': 'pause-and-logout', 'remaining_seconds': before['remaining_seconds']}
+        button = confirmation()
+        require(action == 'allowance-logout-confirm' and button is not None, 'ui:allowance-logout-dialog')
+        self._invoke_target(button)
+        # A fresh GDM login and session identity are observed independently.
+        return {'confirmed': True}
 
     def saved_time_operation(self, operation):
         surface, action, tab = SAVED_TIME_OPERATIONS[operation]

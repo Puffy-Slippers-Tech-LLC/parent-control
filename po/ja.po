@@ -1915,3 +1915,9 @@ msgstr "現在の許可（%(time)s に終了）は、今回の許可に置き換
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "選んだアプリの設定は、この操作で承認される時間全体に適用されます。"
+
+msgid "Log out and pause"
+msgstr "ログアウトして一時停止"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "ログアウトし、タイマーが一時停止します。保存していない作業は失われます。作業を残すには「キャンセル」を選んでデスクトップに戻り、保存してからログアウトしてください。"

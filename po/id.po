@@ -1917,3 +1917,9 @@ msgstr "Ini mengganti persetujuan saat ini, yang berakhir pukul %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Pilihan aplikasi berlaku untuk seluruh waktu yang disetujui melalui tindakan ini."
+
+msgid "Log out and pause"
+msgstr "Keluar dan jeda"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Kamu akan keluar dan pengatur waktumu akan dijeda. Semua yang belum kamu simpan akan hilang. Agar pekerjaanmu tetap tersimpan, pilih Batal, kembali ke desktop, lalu simpan pekerjaanmu sebelum keluar."

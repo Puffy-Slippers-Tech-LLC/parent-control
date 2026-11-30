@@ -1923,3 +1923,9 @@ msgstr "Þetta kemur í stað núverandi heimildar sem rennur út kl. %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Val á forritum gildir allan samþykkta tímann sem verður til."
+
+msgid "Log out and pause"
+msgstr "Skrá út og gera hlé"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Þú verður skráð út og gert verður hlé á tímamælinum. Allt sem þú hefur ekki vistað glatast. Til að halda vinnunni skaltu velja Hætta við, fara aftur á skjáborðið og vista hana áður en þú skráir þig út."

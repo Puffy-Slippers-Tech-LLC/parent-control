@@ -1932,3 +1932,9 @@ msgstr "Tas aizstāj pašreizējo atļauju, kas beidzas plkst. %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Lietotņu izvēle attiecas uz visu apstiprināto laiku, kas rodas šīs darbības rezultātā."
+
+msgid "Log out and pause"
+msgstr "Izrakstīties un apturēt taimeri"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Tu tiksi izrakstīts, un taimeris tiks apturēts. Viss, ko neesi saglabājis, tiks zaudēts. Lai paturētu savu darbu, izvēlies “Atcelt”, atgriezies darbvirsmā un saglabā darbu pirms izrakstīšanās."

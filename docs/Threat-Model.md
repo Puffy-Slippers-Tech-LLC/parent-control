@@ -82,6 +82,14 @@ Unlocking after capture and before the pause boundary can leave up to five
 seconds of daily use uncredited. A native write or read-back stall can overrun
 the transfer window. See the [screen-time timing limits](SystemDesign/Screen-Time.md#saved-time-transfers).
 
+Allowance-only sign-out uses a separate broker action. A station visitor can
+sign out the sole eligible child after confirmation. With multiple eligible
+children or uncertain account enumeration the station requires the selected
+child's fresh credentials. The overlay can only sign out its own account's
+original local graphical sessions. If Malcontent has not settled at the
+five-second deadline, the whole unrecorded usage interval can be lost.
+See [allowance pause](SystemDesign/Broker.md#allowance-pause).
+
 Broker recovery serializes product writes and resolves the durable transfer
 intent. Native PAM and GDM admission can observe an already published grant
 while recovery is pending. Saved balance alone supplies no usable time for

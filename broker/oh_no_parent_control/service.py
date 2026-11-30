@@ -275,6 +275,10 @@ INTROSPECTION_XML = f"""
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="revision" type="t" direction="in"/>
     </method>
+    <method name="PauseAllowance">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="logged_out" type="b" direction="out"/>
+    </method>
     <method name="UseSavedTime">
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="revision" type="t" direction="in"/>
@@ -848,7 +852,7 @@ class Service:
                 target_uid, = parameters.unpack()
                 self.broker.revoke_one_time_grant(caller_uid, target_uid)
                 invocation.return_value(None)
-            elif method in ("RequestDeferredAccess", "PauseGrant", "UseSavedTime", "GetGrantStatus",
+            elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime", "GetGrantStatus",
                             "GetAllowanceStatus"):
                 if not self._saved_time_slots.acquire(blocking=False):
                     raise Busy("saved-time service is busy")
@@ -1058,6 +1062,9 @@ class Service:
                 ))
             elif method == "PauseGrant":
                 self.broker.pause_grant(caller_uid, sender, *args)
+            elif method == "PauseAllowance":
+                logged_out = self.broker.pause_allowance(caller_uid, sender, *args)
+                value = GLib.Variant("(b)", (logged_out,))
             elif method == "UseSavedTime":
                 self.broker.use_saved_time(caller_uid, sender, *args)
             LOG.info("service.008", method=method)

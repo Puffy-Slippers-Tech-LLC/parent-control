@@ -1938,3 +1938,9 @@ msgstr "Ово замењује тренутно одобрење, које ис
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Избор апликација важи за све време одобрено овом променом."
+
+msgid "Log out and pause"
+msgstr "Одјави се и паузирај"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Бићеш одјављен и твој тајмер ће се паузирати. Све што ниси сачувао биће изгубљено. Да сачуваш рад, изабери „Откажи“, врати се на радну површину и сачувај рад пре одјаве."

@@ -1927,3 +1927,9 @@ msgstr "Isto substitui a autorização atual, que termina às %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "A escolha de aplicações aplica-se a todo o tempo aprovado resultante."
+
+msgid "Log out and pause"
+msgstr "Terminar sessão e pôr em pausa"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "A tua sessão será terminada e o temporizador ficará em pausa. Tudo o que não guardaste será perdido. Para manteres o teu trabalho, escolhe «Cancelar», volta ao ambiente de trabalho e guarda-o antes de terminares sessão."

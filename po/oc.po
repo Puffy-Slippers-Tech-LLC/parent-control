@@ -1926,3 +1926,9 @@ msgstr "Aquò remplaça l’autorizacion actuala, que s’acaba a %(time)s."
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La causida de las aplicacions s’aplica a tot lo temps aprovat amb aquesta accion."
+
+msgid "Log out and pause"
+msgstr "Tampar la session e metre en pausa"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Ta session serà tampada e ton temporizador serà mes en pausa. Tot çò qu’as pas enregistrat serà perdut. Per gardar ton trabalh, causís « Anullar », torna al burèu e enregistralo abans de tampar la session."

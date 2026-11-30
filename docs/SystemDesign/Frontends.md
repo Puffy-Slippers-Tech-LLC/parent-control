@@ -88,10 +88,12 @@ native status every five seconds and counts down locally from a live deadline.
 The form reloads the native status when the child returns to the tab. When
 GNOME first reports idle, the form waits for a fresh recorded balance before
 showing the paused amount. The recorded balance also supplies the amount when
-native status is unavailable. In the overlay, **Pause timer** uses the lock
-confirmation and rechecks that only daily allowance remains before
-calling GNOME's ScreenSaver lock on the overlay's session bus. At the station,
-**USE ALLOWANCE** returns to sign-in with the usual three-second countdown.
+native status is unavailable. Both forms offer **Pause timer** for running
+allowance. The shared warning explains sign-out and unsaved work, defaults to
+Cancel, and binds confirmation to the selected child. The broker performs
+logout through [PauseAllowance](Broker.md#allowance-pause).
+For paused allowance, **USE ALLOWANCE** closes the overlay back to the child's
+desktop or returns the station to sign-in with the usual three-second countdown.
 
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer** and **Starting timer** while

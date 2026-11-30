@@ -1923,3 +1923,9 @@ msgstr "Αυτό αντικαθιστά την τρέχουσα έγκριση, 
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Η επιλογή εφαρμογών ισχύει για όλο τον χρόνο που εγκρίνεται με αυτή την αλλαγή."
+
+msgid "Log out and pause"
+msgstr "Αποσύνδεση και παύση"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "Θα αποσυνδεθείς και το χρονόμετρό σου θα μπει σε παύση. Ό,τι δεν έχεις αποθηκεύσει θα χαθεί. Για να κρατήσεις τη δουλειά σου, επίλεξε «Ακύρωση», γύρνα στην επιφάνεια εργασίας και αποθήκευσέ τη πριν αποσυνδεθείς."

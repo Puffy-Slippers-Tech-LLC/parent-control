@@ -1926,3 +1926,9 @@ msgstr "यसले हालको अनुमति बदल्छ, जु�
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "एपको छनोट यसबाट स्वीकृत हुने सबै समयमा लागू हुन्छ।"
+
+msgid "Log out and pause"
+msgstr "लग आउट गरेर टाइमर रोक्नुहोस्"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "तपाईं लग आउट हुनुहुनेछ र तपाईंको टाइमर रोकिनेछ। सुरक्षित नगरेका सबै कुरा हराउनेछन्। आफ्नो काम राख्न ‘रद्द गर्नुहोस्’ छान्नुहोस्, डेस्कटपमा फर्कनुहोस् र लग आउट गर्नुअघि काम सुरक्षित गर्नुहोस्।"

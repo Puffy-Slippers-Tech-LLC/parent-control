@@ -545,22 +545,26 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     assert 0 < remaining < 720
     wait(lambda: 0 < ui.getValue("kiosk-approved-remaining") < remaining,
          "allowance counts down between status reads")
+    assert ui.getText("kiosk-approved-pause") == "Pause timer"
+    assert not ui.showing("kiosk-approved-use-allowance")
+    dialog_id = "kiosk-allowance-logout-confirmation"
+    ui.activate("kiosk-approved-pause")
+    confirmation = request_modal(ui, dialog_id)
+    assert confirmation.getText("kiosk-allowance-logout-body") == (
+        "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. "
+        "To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+    )
+    confirmation.activate("kiosk-allowance-logout-cancel")
+    wait_for_confirmation_closed(ui, wait, dialog_id)
+    assert timer_status("Timer running")
+    assert not calls(path, "PauseAllowance")
     if overlay:
-        assert not ui.showing("kiosk-approved-use-allowance")
-        ui.activate("kiosk-approved-pause")
-        confirmation = lock_confirmation(ui)
-        assert confirmation.getText("kiosk-lock-title") == "Pause and lock the screen?"
-        assert "kiosk-lock-body" not in {control["id"] for control in confirmation.inventory()}
-        confirmation.activate("kiosk-lock-cancel")
-        wait_for_confirmation_closed(ui, wait, "kiosk-lock-confirmation")
-        assert timer_status("Timer running")
-        assert not events(path, "lock-child-session")
         ui.activate("kiosk-approved-pause")
         timer_phase.write_text("grant-issued")
-        lock_confirmation(ui).activate("kiosk-lock-confirm")
+        request_modal(ui, dialog_id).activate("kiosk-allowance-logout-confirm")
         approved_status(ui, wait, "ready")
         assert ui.getText("kiosk-approved-feedback") == "The time status changed. Try again."
-        assert not events(path, "lock-child-session")
+        assert len(calls(path, "PauseAllowance")) == 1
 
         timer_phase.write_text("allowance-restored")
         ui.activate("kiosk-tab-request")
@@ -569,11 +573,14 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         approved_status(ui, wait, "empty")
         ui.activate("kiosk-approved-pause")
         timer_phase.write_text("expiry-settled")
-        lock_confirmation(ui).activate("kiosk-lock-confirm")
-        wait(lambda: bool(events(path, "close_overlay")), "lock closes the overlay")
-        assert len(events(path, "lock-child-session")) == 1
+        request_modal(ui, dialog_id).activate("kiosk-allowance-logout-confirm")
+        wait(lambda: bool(events(path, "close_overlay")), "logout closes the overlay")
+        assert len(calls(path, "PauseAllowance")) == 2
     else:
-        assert ui.showing("kiosk-approved-use-allowance")
+        ui.activate("kiosk-approved-pause")
+        request_modal(ui, dialog_id).activate("kiosk-allowance-logout-confirm")
+        wait(lambda: len(calls(path, "PauseAllowance")) == 1 and timer_status("Timer running"),
+             "the station refreshes after signing out the child")
         timer_phase.write_text("paused")
         try:
             approved_status(ui, wait, "loading", text="Loading time status…")
@@ -592,7 +599,6 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
             r"Return to Login \([123]\)", ui.getText("kiosk-result-action")),
             "allowance returns to login with a countdown")
         wait(lambda: bool(events(path, "logout")), "return countdown exits the kiosk")
-        assert not events(path, "lock-child-session")
     assert not calls(path, "PauseGrant") and not calls(path, "UseSavedTime")
 
 

@@ -534,6 +534,15 @@ class PolkitAdapterTests(unittest.TestCase):
                 mock.patch.object(accounts, "get_user", side_effect=lambda uid: uid):
             self.assertEqual(accounts.list_users(), (1001, 1002))
 
+    def test_strict_user_listing_cannot_report_a_partial_household(self):
+        accounts = AccountsService(object())
+        entries = [SimpleNamespace(pw_uid=uid, pw_shell="/bin/bash") for uid in (1001, 1002)]
+        with mock.patch("oh_no_parent_control.adapters.pwd.getpwall", return_value=entries), \
+                mock.patch.object(accounts, "get_user", side_effect=[1001, AccountMissing(), 1001, AccountMissing()]):
+            self.assertEqual(accounts.list_users(), (1001,))
+            with self.assertRaises(AccountMissing):
+                accounts.list_users(strict=True)
+
     def test_direct_account_lookup_preserves_shell_eligibility(self):
         accounts = AccountsService(object())
         for shell in (None, "", "/bin/false", "/usr/bin/false", "/sbin/nologin",

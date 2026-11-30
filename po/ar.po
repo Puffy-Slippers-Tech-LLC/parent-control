@@ -1947,3 +1947,9 @@ msgstr "سيحل هذا محل الموافقة الحالية التي تنته
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ينطبق اختيار التطبيقات على كامل الوقت المسموح به بعد هذا الإجراء."
+
+msgid "Log out and pause"
+msgstr "تسجيل الخروج والإيقاف المؤقت"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "سيتم تسجيل خروجك وسيتوقف مؤقتك مؤقتًا. ستفقد أي شيء لم تحفظه. للاحتفاظ بعملك، اختر «إلغاء»، ثم عُد إلى سطح المكتب واحفظ عملك قبل تسجيل الخروج."

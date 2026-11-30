@@ -1926,3 +1926,9 @@ msgstr "இது %(time)s மணிக்கு முடிவடையும�
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "இந்தச் செயலால் அனுமதிக்கப்படும் நேரம் முழுவதற்கும் செயலித் தேர்வு பொருந்தும்."
+
+msgid "Log out and pause"
+msgstr "வெளியேறி நேரக்கணிப்பானை நிறுத்து"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "உங்கள் அமர்விலிருந்து வெளியேற்றப்படுவீர்கள். நேரக்கணிப்பான் தற்காலிகமாக நிறுத்தப்படும். சேமிக்காத அனைத்தும் இழக்கப்படும். உங்கள் வேலையைப் பாதுகாக்க, ‘ரத்துசெய்’ என்பதைத் தேர்ந்தெடுத்து, பணிமேடைக்குத் திரும்பி, வெளியேறுவதற்கு முன் வேலையைச் சேமியுங்கள்."

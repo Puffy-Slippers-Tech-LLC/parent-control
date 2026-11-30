@@ -1920,3 +1920,9 @@ msgstr "بۇ %(time)s دە توشىدىغان ھازىرقى ئىجازەتنى�
 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ئەپ تاللىشى بۇ مەشغۇلات نەتىجىسىدە تەستىقلانغان پۈتۈن ۋاقىتقا قوللىنىلىدۇ."
+
+msgid "Log out and pause"
+msgstr "تىزىمدىن چىقىپ ۋاقىتنى توختىتىش"
+
+msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgstr "تىزىمدىن چىقىرىلىسىز، ۋاقىت ھېسابلىغۇچىڭىز ۋاقىتلىق توختايدۇ. ساقلىمىغان ئىشلىرىڭىز يوقىلىدۇ. ئىشلىرىڭىزنى ساقلاپ قېلىش ئۈچۈن «ۋاز كەچ» نى تاللاپ، ئۈستەل يۈزىگە قايتىڭ ۋە تىزىمدىن چىقىشتىن بۇرۇن ساقلاڭ."

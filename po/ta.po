@@ -1874,11 +1874,11 @@ msgstr "நேரக் கட்டுப்பாடுகள் இப்ப�
 msgid "Updating approved time…"
 msgstr "அனுமதிக்கப்பட்ட நேரம் புதுப்பிக்கப்படுகிறது…"
 
-msgid "Pausing timer"
-msgstr "டைமர் இடைநிறுத்தப்படுகிறது"
+msgid "Pausing timer…"
+msgstr "டைமர் இடைநிறுத்தப்படுகிறது…"
 
-msgid "Starting timer"
-msgstr "டைமர் தொடங்குகிறது"
+msgid "Starting timer…"
+msgstr "டைமர் தொடங்குகிறது…"
 
 msgid "The time status changed. Try again."
 msgstr "நேர நிலை மாறிவிட்டது. மீண்டும் முயலவும்."
@@ -1927,7 +1927,7 @@ msgstr "இது %(time)s மணிக்கு முடிவடையும�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "இந்தச் செயலால் அனுமதிக்கப்படும் நேரம் முழுவதற்கும் செயலித் தேர்வு பொருந்தும்."
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "வெளியேறி நேரக்கணிப்பானை நிறுத்து"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

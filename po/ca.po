@@ -1871,11 +1871,11 @@ msgstr "Els controls de temps estan ocupats. Torna-ho a provar."
 msgid "Updating approved time…"
 msgstr "S’està actualitzant el temps aprovat…"
 
-msgid "Pausing timer"
-msgstr "S’està posant el temporitzador en pausa"
+msgid "Pausing timer…"
+msgstr "S’està posant el temporitzador en pausa…"
 
-msgid "Starting timer"
-msgstr "S’està engegant el temporitzador"
+msgid "Starting timer…"
+msgstr "S’està engegant el temporitzador…"
 
 msgid "The time status changed. Try again."
 msgstr "L’estat del temps ha canviat. Torna-ho a provar."
@@ -1924,8 +1924,8 @@ msgstr "Això substitueix l’autorització actual, que acaba a les %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La tria d’aplicacions s’aplica a tot el temps aprovat amb aquesta acció."
 
-msgid "Log out and pause"
-msgstr "Tanca la sessió i posa el temporitzador en pausa"
+msgid "LOG OUT & PAUSE"
+msgstr "TANCA LA SESSIÓ I POSA EL TEMPORITZADOR EN PAUSA"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Es tancarà la teva sessió i el temporitzador es posarà en pausa. Perdràs tot el que no hagis desat. Per conservar la feina, tria «Cancel·la», torna a l’escriptori i desa-la abans de tancar la sessió."

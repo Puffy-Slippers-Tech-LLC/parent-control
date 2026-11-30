@@ -1877,11 +1877,11 @@ msgstr "Элементы кіравання часам занятыя. Пасп�
 msgid "Updating approved time…"
 msgstr "Абнаўляецца ўхвалены час…"
 
-msgid "Pausing timer"
-msgstr "Прыпыняем таймер"
+msgid "Pausing timer…"
+msgstr "Прыпыняем таймер…"
 
-msgid "Starting timer"
-msgstr "Запускаем таймер"
+msgid "Starting timer…"
+msgstr "Запускаем таймер…"
 
 msgid "The time status changed. Try again."
 msgstr "Стан часу змяніўся. Паспрабуй яшчэ раз."
@@ -1930,8 +1930,8 @@ msgstr "Гэта заменіць бягучы дазвол, які дзейні
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Выбар праграм будзе дзейнічаць увесь ухвалены ў выніку час."
 
-msgid "Log out and pause"
-msgstr "Выйсці і прыпыніць"
+msgid "LOG OUT & PAUSE"
+msgstr "ВЫЙСЦІ І ПРЫПЫНІЦЬ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Вы выйдзеце з сістэмы, і таймер прыпыніцца. Усё незахаванае будзе страчана. Каб захаваць працу, націсніце «Скасаваць», вярніцеся на працоўны стол і захавайце працу перад выхадам."

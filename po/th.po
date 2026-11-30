@@ -1868,11 +1868,11 @@ msgstr "ระบบควบคุมเวลากำลังทำงาน
 msgid "Updating approved time…"
 msgstr "กำลังอัปเดตเวลาที่อนุมัติ…"
 
-msgid "Pausing timer"
-msgstr "กำลังหยุดตัวจับเวลาชั่วคราว"
+msgid "Pausing timer…"
+msgstr "กำลังหยุดตัวจับเวลาชั่วคราว…"
 
-msgid "Starting timer"
-msgstr "กำลังเริ่มตัวจับเวลา"
+msgid "Starting timer…"
+msgstr "กำลังเริ่มตัวจับเวลา…"
 
 msgid "The time status changed. Try again."
 msgstr "สถานะเวลาเปลี่ยนไปแล้ว โปรดลองอีกครั้ง"
@@ -1921,7 +1921,7 @@ msgstr "การดำเนินการนี้จะแทนที่ก
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "แอปที่เลือกจะมีผลตลอดเวลาที่ได้รับอนุญาตจากการดำเนินการนี้"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "ออกจากระบบและหยุดตัวจับเวลาชั่วคราว"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

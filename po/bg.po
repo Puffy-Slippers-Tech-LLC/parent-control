@@ -1871,11 +1871,11 @@ msgstr "Управлението на времето е заето. Опитай
 msgid "Updating approved time…"
 msgstr "Одобреното време се обновява…"
 
-msgid "Pausing timer"
-msgstr "Поставяме таймера на пауза"
+msgid "Pausing timer…"
+msgstr "Поставяме таймера на пауза…"
 
-msgid "Starting timer"
-msgstr "Стартираме таймера"
+msgid "Starting timer…"
+msgstr "Стартираме таймера…"
 
 msgid "The time status changed. Try again."
 msgstr "Състоянието на времето се промени. Опитай отново."
@@ -1924,8 +1924,8 @@ msgstr "Това заменя текущото разрешение, което 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Изборът на приложения важи за цялото одобрено в резултат време."
 
-msgid "Log out and pause"
-msgstr "Излизане и пауза"
+msgid "LOG OUT & PAUSE"
+msgstr "ИЗЛИЗАНЕ И ПАУЗА"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Ще излезеш от профила си и таймерът ти ще спре временно. Всичко, което не си запазил, ще се загуби. За да го запазиш, избери „Отказ“, върни се на работния плот и запази работата си, преди да излезеш."

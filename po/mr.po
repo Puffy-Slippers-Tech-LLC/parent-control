@@ -1874,11 +1874,11 @@ msgstr "वेळेची नियंत्रणे व्यस्त आह
 msgid "Updating approved time…"
 msgstr "मंजूर वेळ अद्ययावत होत आहे…"
 
-msgid "Pausing timer"
-msgstr "टायमर तात्पुरता थांबवत आहे"
+msgid "Pausing timer…"
+msgstr "टायमर तात्पुरता थांबवत आहे…"
 
-msgid "Starting timer"
-msgstr "टायमर सुरू करत आहे"
+msgid "Starting timer…"
+msgstr "टायमर सुरू करत आहे…"
 
 msgid "The time status changed. Try again."
 msgstr "वेळेची स्थिती बदलली आहे. पुन्हा प्रयत्न करा."
@@ -1927,7 +1927,7 @@ msgstr "यामुळे सध्याची परवानगी बदल
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "अ‍ॅपची निवड या कृतीनंतर मंजूर झालेल्या संपूर्ण वेळेसाठी लागू होईल."
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "लॉग आउट करा आणि टाइमर थांबवा"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

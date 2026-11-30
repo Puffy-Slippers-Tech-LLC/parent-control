@@ -1877,11 +1877,11 @@ msgstr "Ovládání času je zaneprázdněné. Zkuste to znovu."
 msgid "Updating approved time…"
 msgstr "Aktualizuje se schválený čas…"
 
-msgid "Pausing timer"
-msgstr "Časovač se pozastavuje"
+msgid "Pausing timer…"
+msgstr "Časovač se pozastavuje…"
 
-msgid "Starting timer"
-msgstr "Časovač se spouští"
+msgid "Starting timer…"
+msgstr "Časovač se spouští…"
 
 msgid "The time status changed. Try again."
 msgstr "Stav času se změnil. Zkus to znovu."
@@ -1930,8 +1930,8 @@ msgstr "Tím se nahradí aktuální schválení, které končí v %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Výběr aplikací platí pro celou výslednou schválenou dobu."
 
-msgid "Log out and pause"
-msgstr "Odhlásit se a pozastavit"
+msgid "LOG OUT & PAUSE"
+msgstr "ODHLÁSIT SE A POZASTAVIT"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Budeš odhlášen a časovač se pozastaví. Vše, co nemáš uložené, se ztratí. Pokud si chceš práci nechat, zvol Zrušit, vrať se na plochu a před odhlášením ji ulož."

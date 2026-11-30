@@ -1874,11 +1874,11 @@ msgstr "समय नियन्त्रण अहिले व्यस्त
 msgid "Updating approved time…"
 msgstr "स्वीकृत समय अद्यावधिक हुँदै छ…"
 
-msgid "Pausing timer"
-msgstr "टाइमर केही बेर रोकिँदै छ"
+msgid "Pausing timer…"
+msgstr "टाइमर केही बेर रोकिँदै छ…"
 
-msgid "Starting timer"
-msgstr "टाइमर सुरु हुँदै छ"
+msgid "Starting timer…"
+msgstr "टाइमर सुरु हुँदै छ…"
 
 msgid "The time status changed. Try again."
 msgstr "समयको स्थिति परिवर्तन भएको छ। फेरि प्रयास गर्नुहोस्।"
@@ -1927,7 +1927,7 @@ msgstr "यसले हालको अनुमति बदल्छ, जु�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "एपको छनोट यसबाट स्वीकृत हुने सबै समयमा लागू हुन्छ।"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "लग आउट गरेर टाइमर रोक्नुहोस्"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

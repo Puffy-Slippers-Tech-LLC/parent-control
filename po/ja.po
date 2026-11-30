@@ -1863,11 +1863,11 @@ msgstr "時間の操作を処理中です。もう一度お試しください。
 msgid "Updating approved time…"
 msgstr "許可された時間を更新中…"
 
-msgid "Pausing timer"
-msgstr "タイマーを一時停止しています"
+msgid "Pausing timer…"
+msgstr "タイマーを一時停止しています…"
 
-msgid "Starting timer"
-msgstr "タイマーを開始しています"
+msgid "Starting timer…"
+msgstr "タイマーを開始しています…"
 
 msgid "The time status changed. Try again."
 msgstr "時間の状態が変わりました。もう一度試してください。"
@@ -1916,7 +1916,7 @@ msgstr "現在の許可（%(time)s に終了）は、今回の許可に置き換
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "選んだアプリの設定は、この操作で承認される時間全体に適用されます。"
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "ログアウトして一時停止"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

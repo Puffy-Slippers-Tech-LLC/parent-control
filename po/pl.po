@@ -1878,11 +1878,11 @@ msgstr "Trwa inna operacja związana z czasem. Spróbuj ponownie."
 msgid "Updating approved time…"
 msgstr "Aktualizowanie zatwierdzonego czasu…"
 
-msgid "Pausing timer"
-msgstr "Wstrzymywanie minutnika"
+msgid "Pausing timer…"
+msgstr "Wstrzymywanie minutnika…"
 
-msgid "Starting timer"
-msgstr "Uruchamianie minutnika"
+msgid "Starting timer…"
+msgstr "Uruchamianie minutnika…"
 
 msgid "The time status changed. Try again."
 msgstr "Stan czasu się zmienił. Spróbuj ponownie."
@@ -1931,8 +1931,8 @@ msgstr "Spowoduje to zastąpienie obecnej zgody, która wygasa o %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Wybór aplikacji obowiązuje przez cały zatwierdzony w ten sposób czas."
 
-msgid "Log out and pause"
-msgstr "Wyloguj i wstrzymaj"
+msgid "LOG OUT & PAUSE"
+msgstr "WYLOGUJ I WSTRZYMAJ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Nastąpi wylogowanie, a licznik czasu się zatrzyma. Wszystko, czego nie zapiszesz, przepadnie. Aby zachować swoją pracę, wybierz „Anuluj”, wróć na pulpit i zapisz ją przed wylogowaniem."

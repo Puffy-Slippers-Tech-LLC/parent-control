@@ -1877,11 +1877,11 @@ msgstr "Laiko valdikliai užimti. Bandykite dar kartą."
 msgid "Updating approved time…"
 msgstr "Atnaujinamas patvirtintas laikas…"
 
-msgid "Pausing timer"
-msgstr "Laikmatis pristabdomas"
+msgid "Pausing timer…"
+msgstr "Laikmatis pristabdomas…"
 
-msgid "Starting timer"
-msgstr "Laikmatis paleidžiamas"
+msgid "Starting timer…"
+msgstr "Laikmatis paleidžiamas…"
 
 msgid "The time status changed. Try again."
 msgstr "Laiko būsena pasikeitė. Bandyk dar kartą."
@@ -1930,8 +1930,8 @@ msgstr "Tai pakeis dabartinį leidimą, kuris baigiasi %(time)s val."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Programėlių pasirinkimas taikomas visam po šio veiksmo patvirtintam laikui."
 
-msgid "Log out and pause"
-msgstr "Atsijungti ir pristabdyti"
+msgid "LOG OUT & PAUSE"
+msgstr "ATSIJUNGTI IR PRISTABDYTI"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Būsi atjungtas, o laikmatis bus pristabdytas. Viskas, ko neišsaugojai, bus prarasta. Jei nori išsaugoti darbą, pasirink „Atšaukti“, grįžk į darbalaukį ir prieš atsijungdamas išsaugok darbą."

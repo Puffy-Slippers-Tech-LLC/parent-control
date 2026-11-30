@@ -1871,11 +1871,11 @@ msgstr "کنترل‌های زمان مشغول‌اند. دوباره تلاش 
 msgid "Updating approved time…"
 msgstr "در حال به‌روزرسانی زمان تأییدشده…"
 
-msgid "Pausing timer"
-msgstr "در حال مکث زمان‌سنج"
+msgid "Pausing timer…"
+msgstr "در حال مکث زمان‌سنج…"
 
-msgid "Starting timer"
-msgstr "در حال شروع زمان‌سنج"
+msgid "Starting timer…"
+msgstr "در حال شروع زمان‌سنج…"
 
 msgid "The time status changed. Try again."
 msgstr "وضعیت زمان تغییر کرد. دوباره تلاش کن."
@@ -1924,7 +1924,7 @@ msgstr "این کار جایگزین مجوز فعلی می‌شود که در �
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "انتخاب برنامه‌ها برای تمام زمانی که با این کار تأیید می‌شود، اعمال خواهد شد."
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "خروج و مکث زمان‌سنج"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

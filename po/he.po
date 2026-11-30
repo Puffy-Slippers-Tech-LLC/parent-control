@@ -1871,11 +1871,11 @@ msgstr "בקרי הזמן תפוסים. כדאי לנסות שוב."
 msgid "Updating approved time…"
 msgstr "הזמן שאושר מתעדכן…"
 
-msgid "Pausing timer"
-msgstr "משהים את הטיימר"
+msgid "Pausing timer…"
+msgstr "משהים את הטיימר…"
 
-msgid "Starting timer"
-msgstr "מפעילים את הטיימר"
+msgid "Starting timer…"
+msgstr "מפעילים את הטיימר…"
 
 msgid "The time status changed. Try again."
 msgstr "מצב הזמן השתנה. אפשר לנסות שוב."
@@ -1924,7 +1924,7 @@ msgstr "אישור זה מחליף את האישור הנוכחי, שמסתיי�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "בחירת היישומים תחול על כל הזמן שיאושר בעקבות פעולה זו."
 
-msgid "Log out and pause"
+msgid "LOG OUT & PAUSE"
 msgstr "יציאה והשהיה"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."

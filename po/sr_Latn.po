@@ -1886,11 +1886,11 @@ msgstr "U toku je druga radnja u vezi s vremenom. Pokušaj ponovo."
 msgid "Updating approved time…"
 msgstr "Ažuriranje odobrenog vremena…"
 
-msgid "Pausing timer"
-msgstr "Pauziranje tajmera"
+msgid "Pausing timer…"
+msgstr "Pauziranje tajmera…"
 
-msgid "Starting timer"
-msgstr "Pokretanje tajmera"
+msgid "Starting timer…"
+msgstr "Pokretanje tajmera…"
 
 msgid "The time status changed. Try again."
 msgstr "Stanje vremena se promenilo. Pokušaj ponovo."
@@ -1939,8 +1939,8 @@ msgstr "Ovo zamenjuje trenutno odobrenje, koje ističe u %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Izbor aplikacija važi za sve vreme odobreno ovom promenom."
 
-msgid "Log out and pause"
-msgstr "Odjavi se i pauziraj"
+msgid "LOG OUT & PAUSE"
+msgstr "ODJAVI SE I PAUZIRAJ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Bićeš odjavljen i tvoj tajmer će se pauzirati. Sve što nisi sačuvao biće izgubljeno. Da sačuvaš rad, izaberi „Otkaži“, vrati se na radnu površinu i sačuvaj rad pre odjave."

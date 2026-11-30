@@ -1869,11 +1869,11 @@ msgstr "Les commandes de temps sont occupées. Réessayez."
 msgid "Updating approved time…"
 msgstr "Mise à jour du temps accordé…"
 
-msgid "Pausing timer"
-msgstr "Mise en pause du minuteur"
+msgid "Pausing timer…"
+msgstr "Mise en pause du minuteur…"
 
-msgid "Starting timer"
-msgstr "Démarrage du minuteur"
+msgid "Starting timer…"
+msgstr "Démarrage du minuteur…"
 
 msgid "The time status changed. Try again."
 msgstr "L’état du temps a changé. Réessaie."
@@ -1922,8 +1922,8 @@ msgstr "Cela remplace l’autorisation actuelle, qui se termine à %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Le choix des applications s’applique à toute la durée autorisée qui en résulte."
 
-msgid "Log out and pause"
-msgstr "Se déconnecter et mettre en pause"
+msgid "LOG OUT & PAUSE"
+msgstr "SE DÉCONNECTER ET METTRE EN PAUSE"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Ta session sera fermée et ton minuteur sera mis en pause. Tout ce que tu n’as pas enregistré sera perdu. Pour garder ton travail, choisis « Annuler », retourne sur ton bureau et enregistre-le avant de te déconnecter."

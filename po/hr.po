@@ -1877,11 +1877,11 @@ msgstr "Kontrole vremena su zauzete. Pokušaj ponovno."
 msgid "Updating approved time…"
 msgstr "Ažurira se odobreno vrijeme…"
 
-msgid "Pausing timer"
-msgstr "Pauziranje mjerača vremena"
+msgid "Pausing timer…"
+msgstr "Pauziranje mjerača vremena…"
 
-msgid "Starting timer"
-msgstr "Pokretanje mjerača vremena"
+msgid "Starting timer…"
+msgstr "Pokretanje mjerača vremena…"
 
 msgid "The time status changed. Try again."
 msgstr "Stanje vremena se promijenilo. Pokušaj ponovno."
@@ -1930,8 +1930,8 @@ msgstr "Time se zamjenjuje trenutačno odobrenje koje završava u %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Odabir aplikacija vrijedi za sve odobreno vrijeme nakon ove promjene."
 
-msgid "Log out and pause"
-msgstr "Odjavi se i pauziraj"
+msgid "LOG OUT & PAUSE"
+msgstr "ODJAVI SE I PAUZIRAJ"
 
 msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
 msgstr "Bit ćeš odjavljen i tvoj će se mjerač vremena pauzirati. Sve što nisi spremio bit će izgubljeno. Ako želiš sačuvati rad, odaberi „Odustani”, vrati se na radnu površinu i spremi ga prije odjave."

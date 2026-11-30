@@ -1,7 +1,11 @@
 """Case 271: save and use approved time alongside daily time from the child overlay."""
 
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
 from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS, OVERLAY_BOUND_OPERATIONS
 from countdown import CountdownSample
+from guest_observations import calendar_epoch_bounds
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, fresh_desktop, native_blocked_app, native_usable_app,
                             overlay_entry, parent_management, prefixed_stages, retained_parent_entry)
@@ -9,6 +13,7 @@ from named_app_set import named_app_set
 from native_fixtures import fixture_actions
 from policy_edits import AppPolicyJourney
 from private_artifacts import require
+from request_composition import _estimate_read_bounds
 from request_flow import overlay_authentication, prepared_request
 from saved_time_retained_unlock import SECONDS_MARGIN, TRANSFER_LEAD_SECONDS, elapsed_interval, elapsed_result
 
@@ -158,7 +163,10 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
         self.approved = None
         self.resume = None
         self.deferral_ready = None
-        self.midnight_ns = None
+        self.usage_started_ns = None
+        self.more_estimate = None
+        self.deadline_clock = None
+        self.midnight_epoch_ns = None
         self.deadline_before = None
 
     def sample(self, observed):
@@ -174,11 +182,19 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
         return {'dock_seconds': countdown.countdown.seconds, 'approved_seconds': value['remaining_seconds'],
                 'elapsed_interval_seconds': elapsed_result(low, high)}
 
+    def check_midnight(self, bounds, seconds, error):
+        start, end = calendar_epoch_bounds(self.deadline_clock, bounds)
+        low = (start - self.midnight_epoch_ns) / 1e9 + seconds
+        high = (end - self.midnight_epoch_ns) / 1e9 + seconds
+        require(low <= SECONDS_MARGIN and high >= -SECONDS_MARGIN, error)
+        return elapsed_result(low, high)
+
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         system = observed.get('system', {})
         if stage == 'fresh-session':
             self.session = system['session_sha256']
+            self.usage_started_ns = self.ui.read_bounds[0]
         elif stage in ('saved-unlocked', 'child-return-entry-guard', 'relock-entry-guard',
                        'deadline-unlocked'):
             require(self.session is not None and system['session_sha256'] == self.session,
@@ -252,14 +268,28 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
                     'saved-time:overlay-deferral-conservation')
             observed['comparison'] = self.compare_dock(value, 'saved-time:after-lock-dock-total')
             self.approved = total, self.ui.read_bounds
-        elif stage == 'more-countdown':
+        elif stage == 'more-new-estimate':
+            # Approved time can still reflect recorded use from before a
+            # completed interval. The fresh request can also cap daily time
+            # using the child's native countdown.
             before, _ = self.approved
+            choice = ui['valid_choice']
+            estimate = choice['estimate']
+            remaining = estimate['seconds'] - IMMEDIATE_SECONDS
+            possible_usage = (self.ui.read_bounds[1] - self.usage_started_ns) / 1e9
+            require(estimate['kind'] == 'fixed' and choice['request']['duration_seconds'] == IMMEDIATE_SECONDS
+                    and 0 < possible_usage <= MAXIMUM_SECONDS and remaining > DAILY_SECONDS
+                    and before - possible_usage - SECONDS_MARGIN <= remaining <= before + SECONDS_MARGIN,
+                    'saved-time:immediate-approval-estimate')
+            self.more_estimate = estimate['seconds'], _estimate_read_bounds(choice)
+        elif stage == 'more-countdown':
+            estimate, bounds = self.more_estimate
             current = self.sample(observed)
-            low, high = elapsed_interval(self.resume, current.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
-            increase = current.countdown.seconds - before
-            require(IMMEDIATE_SECONDS - high - SECONDS_MARGIN <= increase <= IMMEDIATE_SECONDS + SECONDS_MARGIN,
+            low, high = elapsed_interval(bounds, current.guest_read_bounds, maximum_seconds=MAXIMUM_SECONDS)
+            decrease = estimate - current.countdown.seconds
+            require(low - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN,
                     'saved-time:immediate-approval-countdown')
-            observed['comparison'] = {'increase_seconds': increase,
+            observed['comparison'] = {'estimate_seconds': estimate, 'decrease_seconds': decrease,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
             self.countdown = current
         elif stage == 'combined-read':
@@ -268,22 +298,30 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
                     'saved-time:immediate-approval-combined')
             observed['comparison'] = self.compare_dock(value, 'saved-time:combined-dock-total', running=True)
         elif stage == 'deadline-new-estimate':
-            estimate = ui['valid_choice']
-            self.midnight_ns = (estimate['observed_monotonic_ns']
-                                + estimate['seconds_until_midnight'] * 1_000_000_000)
+            require(ui['valid_choice']['estimate'] == {'kind': 'midnight'}, 'saved-time:deadline-estimate')
+            clock = self.vm.local_calendar()
+            require(clock['boot_sha256'] == observed['boot_sha256'], 'saved-time:deadline-boot')
+            local = datetime.fromtimestamp(clock['epoch_ns'] / 1e9, ZoneInfo(clock['timezone']))
+            midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            self.deadline_clock = clock
+            self.midnight_epoch_ns = int(midnight.timestamp()) * 1_000_000_000
+            observed['calendar'] = clock
         elif stage == 'deadline-explanation':
             before, after = value['before'], value['after']
+            offsets = []
             for state in (before, after):
-                end_ns = state['observed_monotonic_ns'] + state['remaining_seconds'] * 1_000_000_000
-                require(state['child'] == 'fixture-child' and state['timer_state'] == 'deadline'
-                        and abs(end_ns - self.midnight_ns) <= SECONDS_MARGIN * 1_000_000_000,
+                require(state['child'] == 'fixture-child' and state['timer_state'] == 'deadline',
                         'saved-time:deadline-approved-time')
+                stamp = state['observed_monotonic_ns']
+                offsets.append(self.check_midnight((stamp, stamp), state['remaining_seconds'],
+                                                    'saved-time:deadline-approved-time'))
+            observed['comparison'] = {'midnight_offset_intervals_seconds': offsets}
         elif stage in ('deadline-before-countdown', 'deadline-countdown'):
-            countdown = self.sample(observed).countdown
+            sample = self.sample(observed)
+            countdown = sample.countdown
             end_ns = countdown.observed_monotonic_ns + countdown.seconds * 1_000_000_000
-            offset = (end_ns - self.midnight_ns) / 1e9
-            require(abs(offset) <= SECONDS_MARGIN, 'saved-time:deadline-desktop-countdown')
-            observed['comparison'] = {'midnight_offset_seconds': round(offset, 3)}
+            observed['comparison'] = {'midnight_offset_interval_seconds': self.check_midnight(
+                sample.guest_read_bounds, countdown.seconds, 'saved-time:deadline-desktop-countdown')}
             if stage == 'deadline-before-countdown':
                 self.deadline_before = end_ns
             else:

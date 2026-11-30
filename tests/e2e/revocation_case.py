@@ -233,7 +233,7 @@ class RevocationCaseJourney(RetainedDesktopJourney, AppPolicyJourney, KioskReque
         balances = value['balances']
         daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
         require((daily >= (600 if self.no_grant else 900) if minutes else daily == 0)
-                and abs(total - max(daily, grant)) < balances['total']['precision_seconds'],
+                and total == daily + grant,
                 'revocation-case:daily-and-total')
         cleared = stage == 'confirmed-balance' or self.no_grant and stage != 'granted-before'
         require(grant == 0 if cleared else grant > 300,
@@ -243,9 +243,9 @@ class RevocationCaseJourney(RetainedDesktopJourney, AppPolicyJourney, KioskReque
             require(self.grant_estimate is not None, 'revocation-case:missing-approval')
             elapsed = (balances['observed_monotonic_ns']
                        - self.grant_estimate['observed_monotonic_ns']) / 1e9
-            precision = balances['one_time']['precision_seconds']
+            precision = balances['total']['precision_seconds']
             approved = self.grant_estimate['estimate']['seconds']
-            require(0 <= elapsed <= 900 and approved - elapsed - precision <= grant <= approved + precision,
+            require(0 <= elapsed <= 900 and approved - elapsed - precision <= total <= approved + precision,
                     'revocation-case:approved-balance')
         earlier_stage = {'cancel-balance': 'before', 'confirm-before': 'cancel-balance',
                          'confirmed-balance': 'confirm-before'}.get(stage)
@@ -260,13 +260,14 @@ class RevocationCaseJourney(RetainedDesktopJourney, AppPolicyJourney, KioskReque
                     and max(0, old_daily['seconds'] - maximum) - daily_precision <= daily
                     <= old_daily['seconds'] + daily_precision,
                     'revocation-case:daily-balance-changed')
-            if stage != 'confirmed-balance':
+            if not cleared:
                 minimum = (value['read_bounds'][0] - earlier['read_bounds'][1]) / 1e9
-                maximum = (value['read_bounds'][1] - earlier['read_bounds'][0]) / 1e9
-                old = earlier['balances']['one_time']
-                tolerance = old['precision_seconds'] + balances['one_time']['precision_seconds']
+                # A positive contribution makes the displayed total the live
+                # timer. The completed child visit may also reduce daily time.
+                old = earlier['balances']['total']
+                tolerance = old['precision_seconds'] + balances['total']['precision_seconds']
                 require(0 <= minimum <= maximum <= 900
-                        and max(0, old['seconds'] - maximum) - tolerance <= grant
+                        and max(0, old['seconds'] - maximum) - tolerance <= total
                         <= max(0, old['seconds'] - minimum) + tolerance,
                         'revocation-case:cancel-changed-grant')
         self.reads[stage] = deepcopy(value)

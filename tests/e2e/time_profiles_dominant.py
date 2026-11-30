@@ -77,14 +77,14 @@ class DailyDominantProfileJourney(GrantOnlyProfileJourney):
                     and before['one_time']['seconds'] - high - margin <= grant
                         <= before['one_time']['seconds'] - low + margin
                     and grant - precision >= 300 and daily - grant - 2 * precision > 90
-                    and abs(total - daily) <= precision,
+                    and total == daily + grant,
                     'time-profile:daily-dominant-parent')
             self.parent_balance = (deepcopy(balance), tuple(self.ui.read_bounds))
             observed['comparison'] = {'daily_dominant_original_grant': True,
                 'elapsed_interval_seconds': [low, high], 'rounding_margin_seconds': margin}
 
     def check_request_time(self, choice, bounds, *, additional_seconds):
-        """Reuse at a consumer's estimate; elapsed use must not reverse D>G>0."""
+        """Compare the estimate with the still-positive daily and grant contributions."""
         require(self.parent_balance is not None, 'time-profile:missing-dominant-parent')
         balance, earlier = self.parent_balance
         low, high = self.elapsed(earlier, bounds)
@@ -94,14 +94,14 @@ class DailyDominantProfileJourney(GrantOnlyProfileJourney):
         require(request['child'] == balance['child']
                 and request['duration_seconds'] == additional_seconds
                 and choice['estimate']['kind'] == 'fixed', 'time-profile:dominant-request-binding')
-        # The estimate is an independent later public endpoint. Its base is D
-        # only if the original grant's upper bound remains below D's lower bound.
+        # The fixed timer elapses throughout. The overlay can also account for
+        # unfinished daily usage after the child enters the desktop.
         grant_low, grant_high = grant - high - precision, grant - low + precision
-        daily_low = daily - high - precision
+        daily_use = high if request.get('surface') == 'child-overlay' else 0
+        daily_low, daily_high = daily - daily_use - precision, daily + precision
         base = choice['estimate']['seconds'] - additional_seconds
         require(grant_low >= 300 and daily_low - grant_high > 90
-                and daily_low <= base <= daily + precision
-                and base - choice['estimate']['precision_seconds'] - grant_high > 90,
+                and daily_low + grant_low <= base <= daily_high + grant_high,
                 'time-profile:daily-dominant-request')
         return {'daily_dominant_at_request': True, 'elapsed_interval_seconds': [low, high],
                 'original_grant_lower_seconds': grant_low, 'original_grant_upper_seconds': grant_high,

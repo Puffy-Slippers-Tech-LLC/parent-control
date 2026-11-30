@@ -13,6 +13,7 @@ use onpc_lifecycle ();
 use onpc_progress ();
 
 use constant EXPIRY_GRANT_SECONDS => 480;
+use constant ALLOWANCE_EDIT_GRANT_SECONDS => 480;
 
 sub entry {
     my ($journey, $prefix, $account, $retained, $expected) = @_;
@@ -141,7 +142,7 @@ sub run {
         parent_return($journey, "$root-break-balance-parent");
         $journey->seen("$root-break-balance");
         leave($journey, "$root-break-balance-parent");
-        approval($journey, "$root-break", 'kiosk', $second, 30, 1);
+        approval($journey, "$root-break", 'kiosk', $second, ALLOWANCE_EDIT_GRANT_SECONDS, 1);
         work($journey, "$root-break-reopened", qw(open opened submit submitted capture)) if $fresh;
         onpc_app_rows::game_usable_app($journey->scope("$root-break-game"), $mode);
         $journey->seen("$root-break-game-capture");
@@ -149,7 +150,7 @@ sub run {
             my $prefix = "$root-$name";
             leave($journey, $prefix);
             parent_return($journey, "$prefix-parent");
-            $journey->seen("$root-original-grant") if $name eq 'positive';
+            $journey->seen("$prefix-original-grant");
             if ($name eq 'positive') {
                 $journey->seen("$prefix-daily-open");
                 onpc_text::replace_text($journey, 'daily-' . (60 * $cycle + 1), "$prefix-daily-text");

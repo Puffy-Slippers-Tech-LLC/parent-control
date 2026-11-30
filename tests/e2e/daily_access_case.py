@@ -58,7 +58,7 @@ for name in TRANSITIONS:
     screens = {
         **edits,
         name + '-settings': 'ui:retained-parent-read',
-        name + '-balance': ('ui:time-explanation-refresh-read' if name == 'forty'
+        name + '-balance': ('ui:time-explanation-refresh-read' if name in ('enabled', 'forty', 'zero')
                             else 'ui:time-explanation-reach-read'),
         **prefixed_stages(name + '-leave', {
             'desktop': 'ui:desktop', 'switch-user': 'system:parent-switch-user',

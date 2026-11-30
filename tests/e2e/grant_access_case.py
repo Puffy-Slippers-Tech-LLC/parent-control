@@ -1,4 +1,4 @@
-"""Cases 9–12: real extra time survives child visits and daily edits."""
+"""Cases 9–12: fixed time survives child visits and enabled allowance edits."""
 from copy import deepcopy
 import time
 
@@ -141,7 +141,8 @@ def make_plan(*, retained=False, combined=False):
                                         else 'ui:parent-toggle-enabled'})
         group = {**edits, name + '-settings': 'ui:retained-parent-read',
                  name + '-balance': ('ui:time-explanation-refresh-read'
-                     if name in ('grant', 'positive', 'zero') else 'ui:time-explanation-reach-read'),
+                     if name in ('grant', 'positive', 'zero') or combined and name == 'enabled'
+                     else 'ui:time-explanation-reach-read'),
                  **({} if combined and name == 'positive' else
                     visit(name, logins, denials, retained=retained,
                           denied=name == 'reenabled' or (name == 'enabled' and not combined),
@@ -206,9 +207,85 @@ class GrantAccessJourney(AppPolicyJourney):
         self.saved = {}
         self.balances = {}
         self.approval_started = None
-        self.original_grant = None
         self.combined = plan in (COMBINED_PLAN, COMBINED_RETAINED_PLAN)
-        self.before_approval = None
+
+    def check_running_balance(self, stage, value, bounds):
+        daily, grant, total = (value[key]['seconds'] for key in ('daily', 'one_time', 'total'))
+        name = stage.split('-', 1)[0]
+        daily_limit = (2400 if self.combined else 1800) if name == 'positive' else (
+            1800 if self.combined and name == 'grant' else 0)
+        require((0 < daily <= daily_limit) if daily_limit else daily == 0,
+                'grant-access:daily-balance')
+        require(grant > 0 and total > (300 if self.combined else 60), 'grant-access:running-grant')
+
+        if stage == 'grant-balance':
+            require(self.approval_started is not None, 'grant-access:missing-approval')
+            elapsed = (bounds[1] - self.approval_started) / 1e9
+            require(0 < elapsed < 600, 'grant-access:approval-budget')
+            issued = CHOICES['duration_seconds']
+            margin = value['total']['precision_seconds'] + 2
+            if not self.combined:
+                require(issued - elapsed - margin <= grant <= issued, 'grant-access:issued-grant')
+                return {'approved_seconds': issued, 'elapsed_upper_seconds': elapsed}
+
+            # A completed usage record can arrive after the pre-approval read.
+            # Bracket that daily use from the beginning of the daily-only visit.
+            baseline, earlier = self.balances['enabled-returned-balance']
+            _, visit_bounds = self.balances['enabled-balance']
+            before = baseline['daily']['seconds']
+            usage_window = (bounds[1] - visit_bounds[0]) / 1e9
+            require(0 < (bounds[1] - earlier[0]) / 1e9 < 600 and usage_window < issued - margin
+                    and 900 < daily <= before + margin
+                    and before + issued - usage_window - margin <= total <= before + issued + margin
+                    and issued - elapsed - margin <= grant <= issued + usage_window + margin,
+                    'grant-access:combined-issued-grant')
+            return {'daily_before_approval_seconds': before, 'approved_seconds': issued,
+                    'elapsed_upper_seconds': elapsed, 'usage_window_seconds': usage_window}
+
+        # Each read reselects the child so the status calculation falls inside
+        # its operation bracket. Between edits the native timer keeps its end
+        # time even if a completed usage record moves time between the two lines.
+        previous_stage = {
+            'grant-returned-balance': 'grant-balance',
+            'positive-balance': 'grant-returned-balance',
+            'positive-returned-balance': 'positive-balance',
+            'zero-balance': 'positive-balance' if self.combined else 'positive-returned-balance',
+            'zero-returned-balance': 'zero-balance',
+        }[stage]
+        before, earlier = self.balances[previous_stage]
+        minimum = (bounds[0] - earlier[1]) / 1e9
+        maximum = (bounds[1] - earlier[0]) / 1e9
+        margin = before['total']['precision_seconds'] + value['total']['precision_seconds'] + 2
+        require(0 < minimum <= maximum < 1200, 'grant-access:balance-elapsed')
+        previous_daily = before['daily']['seconds']
+        minimum_shift = maximum_shift = 0
+        if stage == 'positive-balance':
+            # The increase moves the running timer by the daily change at the
+            # write. A late usage record can only lower the daily line afterward.
+            _, visit_bounds = self.balances['grant-balance']
+            usage_window = (bounds[1] - visit_bounds[0]) / 1e9
+            if self.combined:
+                minimum_shift = maximum_shift = 600
+                require(maximum < 300 and usage_window < previous_daily
+                        and previous_daily + 600 - usage_window - margin <= daily
+                        <= previous_daily + 600 + margin, 'grant-access:increased-daily-balance')
+            else:
+                minimum_shift, maximum_shift = daily, daily + usage_window
+            require(minimum_shift > maximum + margin, 'grant-access:increase-headroom')
+        elif stage == 'zero-balance':
+            visit = 'grant-balance' if self.combined else 'positive-balance'
+            _, visit_bounds = self.balances[visit]
+            usage_window = (bounds[1] - visit_bounds[0]) / 1e9
+            minimum_shift, maximum_shift = -previous_daily, -previous_daily + usage_window
+            require(maximum_shift < -maximum - margin, 'grant-access:cut-headroom')
+
+        expected = before['total']['seconds']
+        require(expected + minimum_shift - maximum - margin <= total
+                <= expected + maximum_shift - minimum + margin,
+                'grant-access:running-time-after-allowance' if stage in ('positive-balance', 'zero-balance')
+                else 'grant-access:original-grant-deadline')
+        return {'previous_total_seconds': expected, 'elapsed_seconds': [minimum, maximum],
+                'daily_shift_seconds': [minimum_shift, maximum_shift], 'rounding_seconds': margin}
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -235,86 +312,40 @@ class GrantAccessJourney(AppPolicyJourney):
             require(choice['request']['child'] == CHOICES['child']
                     and choice['estimate']['kind'] == 'fixed', 'grant-access:request-estimate')
             if self.combined:
-                require(self.before_approval is not None, 'grant-access:missing-daily-baseline')
-                daily_before = self.before_approval[0]['daily']
-                require(abs(choice['estimate']['seconds'] - daily_before['seconds'] - 1200)
-                        < choice['estimate']['precision_seconds'] + daily_before['precision_seconds'] + 2,
+                baseline, earlier = self.balances['enabled-returned-balance']
+                _, visit_bounds = self.balances['enabled-balance']
+                daily_before = baseline['daily']
+                estimate = choice['estimate']
+                end = self.ui.read_bounds[1]
+                usage_window = (end - visit_bounds[0]) / 1e9
+                added = CHOICES['duration_seconds']
+                expected = daily_before['seconds'] + added
+                margin = estimate['precision_seconds'] + daily_before['precision_seconds'] + 2
+                require(0 < (end - earlier[0]) / 1e9 < 600 and usage_window < added - margin
+                        and expected - usage_window - margin <= estimate['seconds'] <= expected + margin,
                         'grant-access:combined-request-estimate')
             else:
-                require(choice['estimate']['seconds'] == 1200, 'grant-access:request-estimate')
+                require(choice['estimate']['seconds'] == CHOICES['duration_seconds'],
+                        'grant-access:request-estimate')
         value = observed.get('ui', {}).get('time_explanation')
         if value is not None:
             require(value['child'] == CHOICES['child'], 'grant-access:balance-child')
             daily, grant, total = (value[key]['seconds'] for key in ('daily', 'one_time', 'total'))
-            precision = max(value[key]['precision_seconds'] for key in ('daily', 'one_time', 'total'))
+            bounds = tuple(self.ui.read_bounds)
             if self.balances:
-                require(value['observed_monotonic_ns'] > next(reversed(self.balances.values()))[
+                require(value['observed_monotonic_ns'] > next(reversed(self.balances.values()))[0][
                     'observed_monotonic_ns'], 'grant-access:balance-order')
             if stage.startswith(('grant-', 'positive-', 'zero-')):
-                require(self.approval_started is not None, 'grant-access:missing-approval')
-                bounds = tuple(self.ui.read_bounds)
-                if self.original_grant is None:
-                    # Approval starts on the controller; public observations
-                    # carry the guest's independent monotonic clock.
-                    elapsed = (time.monotonic_ns() - self.approval_started) / 1e9
-                    require(0 < elapsed < 600, 'grant-access:approval-budget')
-                    if self.combined:
-                        require(self.before_approval is not None, 'grant-access:missing-daily-baseline')
-                        before, earlier = self.before_approval
-                        maximum = (bounds[1] - earlier[0]) / 1e9
-                        margin = precision + before['daily']['precision_seconds'] + 2
-                        expected = before['daily']['seconds'] + 1200
-                        require(0 < maximum < 600 and grant > daily > 900
-                                and grant - daily > precision
-                                and abs(daily - before['daily']['seconds']) < margin
-                                and expected - maximum - margin < grant <= expected + margin,
-                                'grant-access:combined-issued-grant')
-                        observed['comparison'] = {'daily_before_approval_seconds': before['daily']['seconds'],
-                            'additional_seconds': 1200, 'elapsed_upper_seconds': maximum,
-                            'rounding_margin_seconds': margin}
-                    else:
-                        require(1200 - elapsed - precision - 2 < grant <= 1200,
-                                'grant-access:issued-grant')
-                    self.original_grant = (deepcopy(value), bounds)
-                else:
-                    before, earlier = self.original_grant
-                    # Parent refreshes its displayed status every 30 seconds.
-                    # Public reselection loads fresh status inside each read;
-                    # bracket that load instead of treating its later snapshot
-                    # timestamp as the instant the balance was calculated.
-                    minimum = (bounds[0] - earlier[1]) / 1e9
-                    maximum = (bounds[1] - earlier[0]) / 1e9
-                    tolerance = precision + before['one_time']['precision_seconds'] + 2
-                    require(0 < minimum <= maximum < 1200 and grant > (300 if self.combined else 60)
-                            and before['one_time']['seconds'] - maximum - tolerance < grant
-                            < before['one_time']['seconds'] - minimum + tolerance,
-                            'grant-access:original-grant-deadline')
-                    observed['comparison'] = {'original_grant_preserved': True,
-                        'elapsed_seconds': [minimum, maximum],
-                        'rounding_margin_seconds': tolerance}
-                daily_limit = (2400 if self.combined else 1800) if stage.startswith('positive-') else (
-                    1800 if self.combined and stage.startswith('grant-') else 0)
-                require((0 < daily <= daily_limit) if daily_limit else daily == 0,
-                        'grant-access:daily-balance')
-                if self.combined and stage == 'positive-balance':
-                    before, earlier = self.original_grant
-                    elapsed = (self.ui.read_bounds[1] - earlier[0]) / 1e9
-                    margin = precision + before['daily']['precision_seconds'] + 2
-                    require(0 < elapsed < 300
-                            and before['daily']['seconds'] + 600 - elapsed - margin < daily
-                            <= before['daily']['seconds'] + 600 + margin,
-                            'grant-access:increased-daily-balance')
+                observed['comparison'] = self.check_running_balance(stage, value, bounds)
             elif self.combined and stage.startswith('enabled-'):
                 require(900 < daily <= 1800 and grant == 0, 'grant-access:daily-before-approval')
-                if stage == 'enabled-returned-balance':
-                    self.before_approval = (deepcopy(value), tuple(self.ui.read_bounds))
             else:
                 require(daily == grant == total == 0, 'grant-access:cleared-time')
-            require(abs(total - max(daily, grant)) < precision, 'grant-access:total-balance')
-            self.balances[stage] = deepcopy(value)
+            require(total == daily + grant, 'grant-access:total-balance')
+            self.balances[stage] = (deepcopy(value), bounds)
         if stage in ('grant-countdown', 'positive-countdown', 'zero-countdown') or (
                 self.combined and stage == 'enabled-countdown'):
-            before = self.balances[stage.removesuffix('-countdown') + '-balance']
+            before, _ = self.balances[stage.removesuffix('-countdown') + '-balance']
             countdown = CountdownObservation.from_value(observed['ui']['countdown'],
                 present=True, child=CHOICES['child'])
             observed['comparison'] = check_countdown_balance(countdown,

@@ -180,27 +180,26 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
                 and choice['estimate']['kind'] == 'fixed', 'offline-approvals:estimate-child')
         if choice['request']['surface'] == 'child-overlay':
             return super().check_estimate(observed)
-        # Signed-out daily time can stay constant while the existing grant
-        # continues to run. Either operand can be larger at the station.
-        daily, grant, read_start, read_end = self.station_balance
+        # Signed-out daily time is the floor while the live timer elapses.
+        daily, total, read_start, read_end = self.station_balance
         start, end = _estimate_read_bounds(choice)
         least_elapsed = (start - read_end) / 1e9
         most_elapsed = (end - read_start) / 1e9
         base = choice['estimate']['seconds'] - CHOICES['duration_seconds']
         require(0 <= least_elapsed <= most_elapsed <= 600
-                and max(daily, grant - most_elapsed) - 2 <= base
-                <= max(daily, grant - least_elapsed) + 2, 'offline-approvals:estimate-increment')
+                and max(daily, total - most_elapsed) - 2 <= base
+                <= max(daily, total - least_elapsed) + 2, 'offline-approvals:estimate-increment')
 
     def check_station_grant(self, balances):
-        daily, grant, read_start, read_end = self.station_balance
+        daily, total, read_start, read_end = self.station_balance
         approval_start, approval_end = self.station_approval
         # Compare expiry brackets so time spent returning to the desktop and
         # exercising apps cannot count against the granted addition.
-        earliest_base_end = max(approval_start + daily * 1e9, read_start + grant * 1e9)
-        latest_base_end = max(approval_end + daily * 1e9, read_end + grant * 1e9)
-        observed_grant = balances['one_time']['seconds'] * 1e9
-        earliest_end = self.revoke_read_started_ns + observed_grant
-        latest_end = balances['observed_monotonic_ns'] + observed_grant
+        earliest_base_end = max(approval_start + daily * 1e9, read_start + total * 1e9)
+        latest_base_end = max(approval_end + daily * 1e9, read_end + total * 1e9)
+        observed_timer = balances['total']['seconds'] * 1e9
+        earliest_end = self.revoke_read_started_ns + observed_timer
+        latest_end = balances['observed_monotonic_ns'] + observed_timer
         added = CHOICES['duration_seconds'] * 1e9
         margin = 2_000_000_000  # Whole-second balances and grant issuance.
         require(0 < read_end <= approval_start <= approval_end <= self.revoke_read_started_ns
@@ -225,14 +224,14 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
                     'offline-approvals:daily-margin')
         elif stage == 'station-before-approval':
             balances = value['revoke_cancel']['balances']
-            daily, grant = (balances[key]['seconds'] for key in ('daily', 'one_time'))
+            daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
             start, end = balances['read_started_ns'], balances['observed_monotonic_ns']
             earlier = self.latest_countdown.countdown
             require(daily > 0 and grant > 0 and earlier.observed_monotonic_ns <= start
-                    and earlier.seconds - (end - earlier.observed_monotonic_ns) / 1e9 - 2 <= grant
+                    and earlier.seconds - (end - earlier.observed_monotonic_ns) / 1e9 - 2 <= total
                     <= earlier.seconds - (start - earlier.observed_monotonic_ns) / 1e9 + 2,
                     'offline-approvals:first-grant-retained')
-            self.station_balance = (daily, grant, start, end)
+            self.station_balance = (daily, total, start, end)
         elif stage == 'station-approval-open':
             self.station_approval = (self.vm.local_calendar()['guest_monotonic_end_ns'],)
         elif stage == 'station-approval-success':

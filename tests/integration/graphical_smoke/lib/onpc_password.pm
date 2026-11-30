@@ -118,7 +118,7 @@ sub homework_request {
     my $second = $cycle == 1 ? 'other-parent' : 'parent';
     my %rows = (
         earn => ['overlay', $first, 60, 1], more => ['kiosk', $second, 30, 1],
-        home => ['overlay', $first, 30, 0], break => ['kiosk', $second, 30, 1],
+        home => ['overlay', $first, 30, 0], break => ['kiosk', $second, 480, 1],
         visit => ['kiosk', $first, 480, $cycle == 1 ? 1 : 0],
         recovery => ['kiosk', $second, 1200, $cycle == 2 ? 1 : 0]);
     my ($expected_surface, @expected) = @{$rows{$row}};

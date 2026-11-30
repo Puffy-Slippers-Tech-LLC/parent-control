@@ -565,11 +565,15 @@ case deadline, only when the named block has no stricter contract.
 original sample's display upper bound plus 15 seconds; this default cannot widen
 it. Later functional verification has its own budget.
 
-D and G are displayed daily and grant balances; R is the requested duration.
-Record their display precision and elapsed navigation time. For a fixed request,
-the new usable interval is max(D,G)+R minus elapsed time; do not add D and G.
-Compare bounded intervals using one display unit per observation plus measured
-elapsed time and the shared
+D is the displayed daily balance, G is Parent's one-time contribution, and R
+is the requested duration. G includes saved time and any part of the running
+timer beyond D. Parent's total is D + G. Saved time appears in that total as
+soon as it is saved and becomes usable when the child starts it. Compare
+countdowns with the public usable balance when the timer is running. A fixed
+request that extends a running fixed timer adds R to the usable time at approval.
+The request estimate uses the applicable daily balance plus eligible fixed
+credit and R. Compare bounded intervals using one display unit per observation,
+measured elapsed time and the shared
 [balance sampling allowance](E2E-Building-Blocks.md#child-desktop-countdown-qualification).
 Small upward refreshes inside that interval pass; do not compare a later
 countdown to an earlier estimate with exact equality. For an explicitly measured
@@ -585,16 +589,17 @@ on both forms. `overlay-request-estimate` and `kiosk-request-estimate` force a
 fresh fixed-duration calculation through the shared public change handler;
 `request_composition._estimate_read_bounds` validates its guest-clock interval.
 Use both endpoints when projecting a running balance, rather than dating the
-calculation at the later form read. Saved daily usage pauses outside the child's
-active session, while the original grant continues to run. Keep those operands
-separate and require the full uncertainty to distinguish the requested addition.
+calculation at the later form read. Daily use pauses outside the child's active
+session while the fixed timer continues to run. Allow for the refresh from
+completed daily usage and require the full uncertainty to distinguish the
+requested addition.
 
 | Data | Complete finite set / expected result |
 | --- | --- |
 | Daily presets (158) | Select/read 15 minutes. UI samples 0, 60, 90 and 1410 through the shared API operation; canonical preset-list completeness remains lower-layer coverage. |
 | Daily custom (158) | Save custom 1 after preset 15; reopen and read the final saved 1. UI tests own invalid-input rejection, including preservation of the last saved value, and the complete custom boundary set. The API's 1440 allowance remains engineering coverage. |
 | Daily saving (159) | From Jordan's enabled zero, save 15, then custom 5 followed promptly by 6; final saved value is 6. Save Riley custom 7, return and read Jordan=6/Riley=7. Close/reopen and repeat the per-child read. Real save ordering stays here; singleton-window and local validation coverage belong to shared UI. Popup, focus and per-keystroke presentation are not acceptance prerequisites. |
-| E2E-005 profiles | daily-only: daily 30, no grant; grant-only: zero daily with real 20-minute approval before edits; combined: daily 30 plus a real 20-minute addition. Enabled edits: daily-only/combined 30→40→0 minutes; grant-only 0→30→0. Prepare app assets and observers first. Read saved allowance and original grant deadline after each edit; visit the child at the positive and zero access boundaries. At zero, daily-only must deny access while combined retains its original positive grant. No natural-expiry wait is required. If navigation exhausts a required margin, fail preparation rather than inject usage. |
+| E2E-005 profiles | Daily-only starts at 30 minutes without a grant. Grant-only starts at zero daily time and receives a real 20-minute approval. Combined starts at 30 minutes and receives a real 20-minute addition after daily-only access. Enabled edits are 30→40→0 minutes for daily-only/combined and 0→30→0 for grant-only. Read back the saved allowance, daily balance, one-time contribution and total after each edit. Account for elapsed time and completed-usage refresh when comparing the fixed contribution. At zero daily time, verify daily-only denial and successful entry with a positive grant. Prepare app assets and observers before approval. |
 | Request presets (38/41) | Select 5 minutes, read its footer and actual approval prompt, then approve. UI tests own all 5, 15, 30, 60, 120, 240 choices on both surfaces. |
 | Request custom (39/42) | Reject 0.09 locally, then request and approve 1.25 minutes (75 seconds). UI tests own valid 0.1, 0.5, 1.25, 1440 and invalid empty, abc, −1, 0, 0.09, 1440.1, comma decimal 1,5, including whole-second display conversion. |
 | Rest of the day (40/43) | First approve a 1440-minute fixed grant, read its later deadline, then choose/approve Rest of the day. Read PARENT09 before and after: the replacement interval is shorter and the footer says until midnight. Calendar cases own the exact deadline check. No 24-hour wait. |
@@ -603,7 +608,7 @@ separate and require the full uncertainty to distinguish the requested addition.
 | E2E-038 daily dominant | Use the [FLOW18 preparation and return margins](#expired-grant-with-daily-time-remaining) with daily 10 minutes and a real 0.1-minute addition including soft apps. Its early child return preserves the same original natural expiry. |
 | Station restriction routes | Super/Overview, Super-A/app grid, ordinary terminal shortcut; inspect available controls for Parent/settings launch. If no search field appears, no query is typed. About/report restrictions have their own cases. |
 | Kiosk multiple/ineligible accounts (53/56) | Read exact eligible child/approver sets. Request and Cancel Riley/Jamie, then Jordan/Sam (the second fixture administrator is Casey). Final selection and actual selected-parent prompts cover both identities with two pairs; do not cross every child with every parent. |
-| App transitions (13 and 16) | Allowed→Soft, Soft→Hard, Hard→Soft, Soft→Allowed, Allowed→Hard, Hard→Allowed: all six directed changes. Prepare daily 30 with at least 900 seconds actually remaining before the 75-second soft-app approval, including when temporarily enabling a limits-off profile; max(D,G)+R supplies ample access for the opening transition. Open work under Allowed before Allowed→Soft/Hard. Before Soft→Hard obtain real soft approval and reopen the matching activity; in the limits-off case temporarily enable, approve/open, then disable (preserving the activity). Verify the declared limit state again before the tested save. Hard→Soft stays blocked without a new exception; Soft→Allowed and Hard→Allowed permit launches. Unchanged-block restoration is owned by 169. |
+| App transitions (13 and 16) | Allowed→Soft, Soft→Hard, Hard→Soft, Soft→Allowed, Allowed→Hard, Hard→Allowed: all six directed changes. Prepare daily 30 with at least 900 seconds actually remaining before the 75-second soft-app approval, including when temporarily enabling a limits-off profile. Open work under Allowed before Allowed→Soft/Hard. Before Soft→Hard obtain real soft approval and reopen the matching activity; in the limits-off case temporarily enable, approve/open, then disable (preserving the activity). Verify the declared limit state again before the tested save. Hard→Soft stays blocked without a new exception; Soft→Allowed and Hard→Allowed permit launches. Unchanged-block restoration is owned by 169. |
 | Match/control/route matrix | Preserve all four precise/pattern × on/off cases. [E2E-019](#e2e-019) retains native/Flatpak rules and Allowed Snap use; Snap denial/closure is deferred under the [shared boundary](../Snap_Limitation.md#e2e-scope-decision). Alias, special-path, update and file-pattern data run only in their owning cases. |
 
 The daily picker offers 50 presets; case 158 checks one installed choice.
@@ -794,9 +799,9 @@ the affected case-11 fresh-session regression.
 Bindings: time = daily-only / grant-only / combined; session = new / retained.
 
 1. P0 → FLOW03(allowed and hard targets) → FLOW02(profile allowance, final off). Retained: C(fresh) → FLOW08(allowed) → APP04 → P(retained).
-2. UI17(on) → PARENT08 → PARENT09 → C(variant entry, expected access) → access-check. Grant profiles: G → FLOW06(short grant) → P(retained) → PARENT09.
-3. Save the positive allowance edit and then zero through PARENT06 → PARENT08 → PARENT09, comparing the saved allowance, actual balances and preserved grant deadline. Visit C at the positive and zero boundaries to require the declared access result. Leave through the declared route before returning to P; sample app launches at the enable/disable transitions.
-4. Repeat(off,on): UI17 → PARENT08 → PARENT09 → C → access-check → leave-child. Read saved settings in Parent at finish.
+2. UI17(on) → PARENT08 → PARENT09 → C(variant entry, expected access) → access-check. Daily-only and combined allow entry with daily time alone. Grant-only initially denies entry at zero. Grant profiles continue through G → FLOW06(20-minute fixed request) → P(retained) → PARENT09 → C. Compare the running desktop countdown with the daily-plus-contribution total, allowing elapsed time.
+3. Save the positive allowance edit and then zero through PARENT06 → PARENT08 → PARENT09. Read the saved allowance and verify the sum. Compare the retained fixed contribution within the elapsed-time and completed-usage bounds. Use the declared child visits to verify daily-only denial at zero and continued access with a positive grant. Leave through the declared route before returning to P.
+4. Repeat(off,on): UI17 → PARENT08 → PARENT09 → C → access-check → leave-child. Require zero grant contribution on both toggles and sample app launches with limits off. Read saved settings in Parent at finish.
 
 In step 2 of case 7, Jordan first selects the Oh No! Parent Control session
 with 30 minutes available. One valid sign-in must return automatically to the
@@ -813,30 +818,33 @@ zero require the specific retained sign-in time denial; limits off permits the
 same desktop with no countdown. No child logout or replacement desktop occurs.
 
 Case 9 obtains one real 20-minute Jamie approval for Jordan after the initial
-zero-time denial. Fresh Jordan entries at grant-only, 30-minute and zero-daily
-boundaries retain the original grant deadline. Each visit ends with normal
-logout and a return to the same Parent window/settings. Grant comparisons use
-the shared public `time-explanation-refresh-read` operation and controller read
-brackets, so Parent's cached periodic status is never treated as an exact
-current balance. Allowed/Hard launches are sampled with the grant and with
-limits off; off clears the grant and countdown, and re-enabled zero denies entry.
+zero-time denial. Fresh Jordan entries succeed at grant-only, 30-minute and
+zero-daily boundaries. The fixed contribution carries through the 0→30→0
+edits with elapsed time accounted for, and the running total governs each
+countdown. Each visit ends with normal logout and a return to the same Parent
+window/settings. Grant comparisons use the shared public
+`time-explanation-refresh-read` operation and controller read brackets.
+Allowed/Hard launches are sampled with the grant and with limits off. Off clears
+the grant and countdown, and re-enabled zero denies entry.
 
 Case 10 starts Jordan once with limits off and captures an Allowed app's usable
 work before returning to Jamie's original Parent window. Enabling zero denies
 the retained child entry. One real 20-minute approval restores access to that
 same desktop and original work; the case resumes and closes the work normally
 before sampling Allowed/Hard launches. Subsequent 30-minute and zero-daily
-returns compare the original desktop and grant deadline through the same public
-refresh/read brackets as case 9. Every child departure uses Switch User.
+returns compare the original desktop and fixed contribution through the same
+public refresh/read brackets as case 9. Every child departure uses Switch User.
 Disabling clears the grant and countdown while preserving app blocks; re-enabled
 zero denies retained access again. No child logout or replacement desktop occurs.
 
 Case 11 starts with 30 daily minutes and no grant, checks fresh Jordan access
 and Allowed/Hard launches, then obtains one real 20-minute Jamie approval.
-The request estimate and issued grant include the actual remaining daily time;
-the total is max(D,G). Fresh child visits after approval and at daily zero retain
-the original grant deadline and matching countdown. The 40-minute allowance-only
-save checks the increased daily balance and original grant without another visit.
+Compare the request estimate and initial total with actual remaining daily time
+plus the approved addition. The 40-minute allowance-only save increases daily
+time and carries forward the fixed contribution within the elapsed and
+usage-refresh bounds. The cut to zero leaves a positive contribution equal to
+the total. Fresh child visits after approval and at daily zero show countdowns
+consistent with the applicable total.
 Every successful child visit ends with normal logout and return to the same Parent
 window. Disabling clears the grant and countdown while app blocks remain; enabling
 the saved zero allowance again denies fresh entry. Controller read brackets and
@@ -845,11 +853,12 @@ public refreshes bound grant comparisons independently of the guest clock.
 Case 12 prepares Jordan's original desktop and usable Allowed work with limits
 off. The first enabled return compares, resumes and normally closes that work
 before checking Allowed/Hard launches. One real 20-minute addition and the
-30→40→0 daily history preserve the original grant deadline and child desktop;
-the 40-minute allowance-only save adds no child visit. Every child departure uses
-Switch User and returns to Jamie's original Parent window/settings. Limits off
-clears the grant/countdown while retaining app blocks; enabling the saved zero
-again denies retained access without replacing the desktop or restoring the grant.
+30→40→0 daily history carry forward the fixed contribution and original child
+desktop. The 40-minute allowance-only save adds no child visit. Every child
+departure uses Switch User and returns to Jamie's original Parent window and
+settings. Limits off clears the grant and countdown while retaining app blocks.
+Enabling the saved zero allowance again denies retained access. The desktop
+remains the same and the grant stays cleared.
 
 ### E2E-006
 
@@ -911,13 +920,14 @@ variants retain their descriptions only in the open-question document.
 
 1. Prepare reusable observers before FLOW13(profile, active grant) → FLOW14(one selected-child desktop,Riley); P opens the same child's Screen Limits. Use the finite non-expiry grant profile, with positive daily 30 where required; no wait for unused grant expiry.
 2. PARENT17 → PARENT18(cancel) → PARENT09 → C(retained) → APP04(compare) → P.
-3. PARENT17 → PARENT18(confirm) → PARENT09. D>0: C(retained) → APP02(soft closed) → FLOW08(allowed and blocked). D=0: C(retained,denied) → DESK11. FLOW09(Riley).
+3. PARENT17 → PARENT18(confirm) → PARENT09(G=0, total=D). D>0: C(retained) → APP02(soft closed) → FLOW08(allowed and blocked). D=0: C(retained,denied) → DESK11. FLOW09(Riley).
 
 Case 19 saves Jordan's 30-minute daily allowance (at least 1500 seconds actually
 remaining before approval) and obtains a real 20-minute addition with soft apps
 included. Parent requires at least 900 daily seconds at each revocation read,
-compares balances within the public precision and elapsed read brackets, and
-checks unchanged saved allowance/app rules. Cancel compares and uses both
+compares the daily balance, one-time contribution and their sum within the
+public precision and elapsed read brackets, and checks unchanged saved
+allowance/app rules. Cancel compares and uses both
 original A/S activities. After Confirm, compare complete S-window absence against
 its original account/session-bound capture before attempting either blocked
 H/S command. Compare and use the original Allowed A window, then return normally
@@ -1586,14 +1596,19 @@ Both time calculations, both game modes and fullscreen request access remain
 required, with unchanged game progress through the extended natural expiry.
 
 1. FLOW13(dominant profile) → FLOW03(game Always Allowed) → C → TIME01 → FLOW08(game) → APP05(mode,level) → APP04.
-2. Windowed: REQUEST02. Fullscreen: REQUEST13(panel API launch while the game remains fullscreen). Both select Jamie, Custom `1.25` Minutes (75 seconds), soft apps excluded. Then REQUEST08 → FLOW05 → TIME01 → UI12(resulting usable time equals max(D,G)+75 minus elapsed time). Panel reveal, focus and fullscreen-window choreography add no acceptance requirement.
+2. Windowed: REQUEST02. Fullscreen: REQUEST13(panel API launch while the game remains fullscreen). Both select Jamie, Custom `1.25` Minutes (75 seconds), soft apps excluded. Then REQUEST08 → FLOW05 → TIME01 → UI12(compare the new usable countdown with the earlier usable balance plus 75 seconds, allowing elapsed time).
 3. DESK10(game) → APP04(compare) → APP03 → TIME04(extended natural expiry).
 
 Resolve game assets/mode and arm observers before issuance. Case 131 uses the
 finite daily-10/addition-8 grant-dominant profile; case 128 uses grant-10 then
-daily-15. Require at least 300 seconds of each positive operand and a dominance
-gap exceeding 90 seconds before the request, so setup cannot erase the original
-inequality. Both cases retain actual gameplay through extended natural expiry.
+daily-15. Read Parent's daily time, one-time contribution and total before the
+child visit. Case 128 requires at least 300 seconds of retained grant
+contribution and daily time exceeding it by more than 90 seconds. Case 131
+requires at least 300 seconds of daily time and a live timer exceeding it by
+more than 90 seconds. Use the request's calculation bracket to account for
+elapsed time before comparing the requested addition and resulting countdown.
+Both cases retain actual
+gameplay through extended natural expiry.
 Reuse the existing explicit request arguments; choosing the finite request data
 does not qualify the new gameplay composition. During implementation reconcile
 the pending inventory's stale panel-reveal wording and 1800-second case budget
@@ -1874,7 +1889,7 @@ Bindings: balance = daily-positive / zero-total.
 
 1. Case 160: FLOW13(grant-only,soft included) → C → FLOW08(soft) → APP04 → P → FLOW02(positive daily,off) → UI17(on) → PARENT08 → PARENT09(G=0).
 2. PARENT17 → PARENT18(cancel) → C → APP04 → P → PARENT17 → PARENT18(confirm).
-3. PARENT09(D unchanged,G=0) → C → APP02(soft closed) → FLOW08(allowed usable,soft/hard denied).
+3. PARENT09(D unchanged,G=0,total=D) → C → APP02(soft closed) → FLOW08(allowed usable,soft/hard denied).
 
 ### E2E-037
 
@@ -2153,9 +2168,11 @@ countdown progression and retain the allowed app's work for the later
 revocation check. Check the overlay result before normal sign-out to the station.
 Date each asynchronous estimate by its recorded calculation bracket when
 comparing it with the later countdown, including time before the label read.
-After sign-out, compare the station estimate with the larger of recorded daily
-time and the continuing grant. Use the approval and Parent balance read brackets
-to verify the station grant's expiry before revoking it.
+After sign-out, use Parent's refreshed daily balance and one-time contribution
+to project the usable total through the station's estimate calculation bracket.
+Keep daily time as the floor as the fixed timer elapses. Use the approval and
+Parent's total read brackets to verify that the station approval added 180
+seconds before revoking it.
 Do not reset, revoke or reconnect between approvals. The positive daily
 allowance keeps the final desktop usable after the single revocation, so prove
 soft-app closure/refused relaunch, retained allowed access and hard refusal
@@ -2411,10 +2428,10 @@ qualification history.
 | Cycle row | Exact composition / finite input | Required result before the next row |
 | --- | --- | --- |
 | 1 Homework on daily time | FLOW16(on, allowance=60×cycle) → PARENT09 → C → FILE08(W file if not open) → FILE09(replace with `homework cycle N`, Save) → APP04 → FLOW08(S/H denied). | D≥300 seconds, G=0; usable work and blocked game. These are total daily allowances, including earlier cycle use. Reopen the saved file after a fresh login; only retained entry compares an old window. |
-| 2 Earn game time | request-entry(first) → FLOW20(1 minute,include) → FLOW08(S usable) → APP05(windowed,level 1 in cycle 1; fullscreen,level 1 in cycle 2) → APP03 → APP04. | New time follows max(D,G)+60; W survives any retained return; game is playable. |
-| 3 More game time | request-entry(second) → FLOW20(0.5,include); retained S: APP04 → APP03; S ended by declared logout: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | Repeated inclusion extends current time without closing an existing game. Fresh departure ends old windows normally and requires a new playable game. |
+| 2 Earn game time | request-entry(first) → FLOW20(1 minute,include) → FLOW08(S usable) → APP05(windowed,level 1 in cycle 1; fullscreen,level 1 in cycle 2) → APP03 → APP04. | The approval adds 60 seconds to usable time, accounting for elapsed time. W survives any retained return and the game is playable. |
+| 3 More game time | request-entry(second) → FLOW20(0.5,include); retained S: APP04 → APP03; S ended by declared logout: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | The second approval adds 30 seconds to the still-usable balance and keeps an existing game open. Fresh departure ends old windows normally and requires a new playable game. |
 | 4 Return to homework | request-entry(first) → FLOW20(0.5,exclude) → APP02(S closed) → FLOW08(S denied); FILE08(W) if this case's logout ended that window; FILE09(W,`work again cycle N`,Save). | Same-session/retained S closes; after fresh departure verify denied new launch, not closure by approval. Work remains usable. |
-| 5 Grant-only game break | request-entry(second) → FLOW20(0.5,include) → FLOW08(S usable) → APP04; P → PARENT06(60×cycle+1) → PARENT08/PARENT09 → PARENT06(0) → PARENT08/PARENT09 → C. | Both enabled allowance edits preserve the original grant deadline; D becomes zero. Existing retained S stays open, new S/H launches are denied. Check this before another approval. |
+| 5 Grant-only game break | request-entry(second) → FLOW20(8 minutes,include) → FLOW08(S usable) → APP04; P → PARENT09 → PARENT06(60×cycle+1) → PARENT08/PARENT09 → PARENT09(fresh pre-edit read) → PARENT06(0) → PARENT08/PARENT09 → C. | Compare the fixed contribution across each enabled allowance edit using fresh before-and-after read brackets while Jordan is away. Require a positive contribution after each edit. At daily zero it equals the total. Existing retained S stays open and new S/H launches are denied. Check this before another approval. |
 | 6 Turn limits off, then on | P → UI17(off) → PARENT08 → C → TIME01(absent) → FLOW08(H/S denied); P → UI17(on) → PARENT08/PARENT09 → C(time denial). | Off removes time restriction but preserves app blocks. On with saved zero clears all old grant time; correct credentials alone cannot enter. No hidden-app claim behind the lock. |
 | 7 Short approved visit to natural exhaustion | With W file, game route/mode and TIME04 observer ready, G → FLOW20(kiosk,8 minutes,include in cycle 1; exclude in cycle 2) → FILE08/APP04(W) → FLOW08(S expected) → APP03 → TIME04 → DESK08(time denial). | Require at least 300 seconds on child entry for the work/game checks. Actual activity ends in a natural lock at this original deadline. A retained work window is still not inspected behind that lock. |
 | 8 Recover, then finish this cycle | G → FLOW20(kiosk,20 minutes,opposite soft choice to row 7,retained unlock) → APP04(W captured in row 7) → APP03; APP02(S closed) when row 7 left S open and replacement excludes it; FLOW08(S expected,H denied). Then leave-child → P → PARENT17/PARENT18(confirm) → PARENT09 → C(time denial) → G. Visit Riley with FLOW09 after cycle 1 and after the final Parent read in cycle 2. | Both variants retain their row-7 work through this natural lock. Replacement permission has the declared game result; unused positive grant is explicitly revoked to leave D=G=0. Riley's same activity works. No grant is carried into the next cycle and no recovery-expiry wait is added. |
@@ -2434,11 +2451,13 @@ row 7 starts its timed grant; only the required public entry and work/game
 checks remain afterward. If navigation exhausts a required margin,
 preserve the failure instead of inserting an unplanned grant.
 
-Rows 2–5 use 30/60-second additions. Compare each fresh estimate over its
-recorded calculation bracket, with total uncertainty smaller than that row's
-addition. The station comparison keeps paused daily usage separate from the
-running grant. Neither a final label timestamp nor a favorable retry can supply
-this arithmetic. Row 7's observer readiness precedes issuance; later activity
+Rows 2–4 use 30/60-second additions. Row 5 uses an eight-minute addition to
+leave time for both allowance edits and the return at zero daily time. Compare
+each fresh estimate over its recorded calculation bracket, with total
+uncertainty smaller than that row's addition. At the station, start with
+Parent's refreshed daily balance and add the one-time contribution remaining
+after elapsed time, bounded below by zero.
+Row 7's observer readiness precedes issuance. Later activity
 checks and replies retain the original expiry deadline.
 
 ### E2E-051
@@ -2517,11 +2536,13 @@ peer naturally expires before this check, that is a failed preparation margin,
 not evidence of cross-child interference and not an invitation to grant time
 silently. Work/game names describe activities, not nonexistent product modes.
 
-Apply the same fresh-estimate calculation brackets to both forms. Peer checks
-use their own recorded observation intervals and the actual active-session
-history; navigation time alone does not establish daily usage. Await each
-selected child's saved-state result before changing account or reading the peer,
-and retain the independent owner/window binding on both parents' returns.
+Use each request's guest calculation bracket to compare that child's approved
+countdown within elapsed bounds. Peer checks use the refreshed Parent total
+for the running timer while the contribution is positive. Compare daily time
+using the peer's measured active-session intervals.
+Await the selected child's saved-state result before changing account or
+reading the peer. Keep the independent owner and window binding on both
+parents' returns.
 
 ### E2E-052
 

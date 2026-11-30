@@ -170,22 +170,22 @@ apps. Riley signs in. Approved time shows the running daily allowance and
 offers Pause timer. Confirm logout, sign in through GDM, verify the desktop
 has a fresh session identity, and reopen the overlay. Jamie saves 15 minutes for
 later, soft apps included, through the split
-menu and the trusted Shell prompt. Approved time stays open with Timer paused
-and shows the added 900 seconds, accounting for elapsed daily time. The same
+menu and the trusted Shell prompt. Approved time stays open and shows the
+added 900 seconds, accounting for elapsed daily time. The same
 session stays unlocked.
 
 Jamie switches in and hardens H, leaving S Soft. Riley returns, reads the
 countdown, and uses saved time in the overlay. Compare the countdown with the
-paused total before use. Require Timer running, the overlay closing, and a
+displayed total before use. Require Timer running, the overlay closing, and a
 running countdown consistent with that total and the elapsed interval. S opens
 and H stays blocked through the normal command routes.
 
 Reopen Approved time and read the running total. Save one more minute. Confirm
 the save-and-lock prompt and approve in Shell. The overlay closes and the same
-session locks. Unlock with the normal password. Require Timer paused and a total
+session locks. Unlock with the normal password. Require a saved grant and a total
 consistent with adding 60 seconds to the last running total, accounting for the
 measured interval, five-second transfer window and two-second sampling allowance.
-Compare the dock countdown with that paused total. Approve two minutes now,
+Compare the dock countdown with that total. Approve two minutes now,
 soft apps excluded. Read the dock and Approved time again. Both show the combined
 total with the new 120 seconds on a running timer. Approve
 Rest of the day from the same form. Sample the desktop countdown, then reopen

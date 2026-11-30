@@ -79,32 +79,37 @@ Approved time uses the same view and timer-state projection in both forms.
 It shows the remaining total above the daily allowance and one-time grant
 contributions, using the same labels and duration formatting as Parent.
 The breakdown follows the displayed total, including during a live daily
-allowance countdown. The timer's state and action accompany the balance.
-A fixed timer shows **Timer running** even when the daily allowance covers it.
-The client advances a running contribution between
-reads for display. The broker calculates balances and
+allowance countdown. A single capsule shows **Timer running** when a daily
+allowance or a one-time timer is running, including a fixed timer covered by
+daily time. **Timer paused** appears when time is available and both are paused.
+The form advances the total and breakdown together on the observed clock's
+second boundaries. The broker calculates balances and
 confirms pausable credit at cutover. An available fixed timer offers **Pause
 timer**, a saved grant offers **Use saved time**, and zero time or a daily-covered
-grant offers **Request more time**. A deadline shows its end time and **Pause
-timer** opens an informational dialog. **Got it** and Escape dismiss the
+grant offers **Request more time**. A deadline shows its end time under the
+capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
-When only daily allowance remains, the visible tab samples the selected child's
+When daily allowance remains, the visible tab samples the selected child's
 native status every five seconds and counts down locally from a live deadline.
+A saved grant stays in the total as the allowance counts down. While a grant
+runs, GNOME supplies a combined session deadline. The form caps the recorded
+allowance by that deadline and keeps the live grant as a floor for the total.
+The combined deadline cannot identify daily usage separately when the grant
+sets it. The display cap supplies no fixed credit for grant actions.
 The form reloads the native status when the child returns to the tab. When
 GNOME first reports idle, the form waits for a fresh recorded balance before
 showing the paused amount. The recorded balance also supplies the amount when
 native status is unavailable. Both forms offer **Pause timer** for running
-allowance. The shared warning explains sign-out and unsaved work, defaults to
-Cancel, and binds confirmation to the selected child. The broker performs
+allowance when only daily time remains. The shared warning explains sign-out
+and unsaved work, defaults to Cancel, and binds confirmation to the selected child. The broker performs
 logout through [PauseAllowance](Broker.md#allowance-pause).
 For paused allowance, **USE ALLOWANCE** closes the overlay back to the child's
 desktop or returns the station to sign-in with the usual three-second countdown.
 
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer…** and **Starting timer…** while
-those actions are pending. A saved grant shows **Timer paused**. Deferred
-approval without a lock also stays in the overlay.
+those actions are pending. Deferred approval without a lock stays in the overlay.
 Pausing a fixed timer or deferring an approval that ends any running timer
 from the overlay asks for lock confirmation, defaulting to Cancel. The
 overlay closes after a successful lock and transfer. A failed deferred

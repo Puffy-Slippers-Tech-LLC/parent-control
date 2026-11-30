@@ -105,8 +105,11 @@ test('dock tooltip counts down each second while the minute label stays stable',
 
 test('the dock displays the approved-time total while a grant is paused', async () => {
     const reads = [];
-    const indicator = createIndicator({formatRemainingTime, Main: {sessionMode: {}},
-        getOwnSavedTotal: () => new Promise((resolve, reject) => reads.push({resolve, reject})),
+    let now = 1000;
+    const manager = {dailyLimitTime: 1360, getCurrentTime: () => now};
+    const indicator = createIndicator({formatRemainingTime, remainingSeconds,
+        Main: {sessionMode: {}, timeLimitsManager: manager},
+        getOwnSavedBalance: () => new Promise((resolve, reject) => reads.push({resolve, reject})),
     });
     const animationTimes = [];
     Object.assign(indicator, {
@@ -120,10 +123,14 @@ test('the dock displays the approved-time total while a grant is paused', async 
     const first = indicator.refreshSavedTotal();
     await indicator.refreshSavedTotal();
     assert.equal(reads.length, 1, 'a refresh coalesces while the status call is active');
-    reads.shift().resolve(42 * 60 + 9);
+    reads.shift().resolve({dailySeconds: 6 * 60, savedSeconds: 36 * 60 + 9});
     await first;
     assert.equal(indicator._label.text, '00:42');
     assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:42:09');
+    assert.equal(indicator._displayedSeconds(6 * 60), 42 * 60 + 9);
+    now++;
+    assert.equal(indicator._displayedSeconds(6 * 60), 42 * 60 + 8);
+    manager.dailyLimitTime = 0;
     assert.equal(indicator._displayedSeconds(6 * 60), 42 * 60 + 9);
     reads.shift().reject(new Error('RecoveryPending'));
     await new Promise(setImmediate);
@@ -131,7 +138,7 @@ test('the dock displays the approved-time total while a grant is paused', async 
 
     const previousSession = indicator.refreshSavedTotal();
     indicator._clearSavedTotal();
-    reads.shift().resolve(999);
+    reads.shift().resolve({dailySeconds: 360, savedSeconds: 639});
     await previousSession;
     indicator._updateLabel(5 * 60 + 59);
     assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:05:59');
@@ -572,11 +579,13 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     // create or claim a public locked/GDM preview or an installed session.
     const sessionMode = {isLocked: false, isGreeter: false};
     const TimeLimitsState = {DISABLED: 0, ACTIVE: 1};
+    let wallTime = 100_000_000;
+    let monotonicTime = 5_000_000;
     const manager = {parentalControlsSessionLimitsEnabled: true, dailyLimitEnabled: true,
         state: TimeLimitsState.ACTIVE, dailyLimitTime: 140,
-        getCurrentTime: () => 100};
+        getCurrentTime: () => Math.floor(wallTime / 1_000_000)};
     const context = vm.createContext({Main: {sessionMode, timeLimitsManager: manager}, TimeLimitsState,
-        GLib: {get_monotonic_time: () => 5_000_000}, UiError: Error});
+        GLib: {get_monotonic_time: () => monotonicTime, get_real_time: () => wallTime}, UiError: Error});
     const source = readFileSync(
         new URL('../../child/gnomeApplicationUiAdapter.js', import.meta.url), 'utf8')
         .replace(/^import[^\n]+\n/gm, '')
@@ -623,8 +632,14 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
         assertAvailability(true);
     }
     assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
+    wallTime += 250_000;
+    monotonicTime += 250_000;
+    assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
+    wallTime += 1_500_000;
+    monotonicTime += 1_500_000;
+    assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
     manager.dailyLimitTime = 90;
-    assert.equal(adapter.nativeAllowanceDeadline(), 5_000_000, 'expired native time remains zero');
+    assert.equal(adapter.nativeAllowanceDeadline(), monotonicTime, 'expired native time remains zero');
     manager.dailyLimitTime = 0;
     assert.throws(() => adapter.nativeAllowanceDeadline(), {message: 'SessionInactive'});
     manager.state = TimeLimitsState.DISABLED;

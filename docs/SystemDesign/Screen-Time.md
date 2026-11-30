@@ -360,14 +360,16 @@ The extension exports the read-only product interface
 `com.puffyslippers.OhNoParentControl.ChildUI` session-bus name and same-user
 credential/lifecycle guards. This reads the supported native `dailyLimitTime`
 directly, independently of UI controls and retained panel estimates, and returns
-a monotonic-microsecond deadline so helper latency consumes time normally.
+a monotonic-microsecond deadline so helper latency consumes time normally. The
+conversion uses the realtime clock in microseconds to preserve the deadline
+across reads at different points within a second.
 It requires GNOME's parental-controls limit to be enabled and the native
 manager to be running. A zero deadline from that manager reports inactivity,
 including when the desktop is unlocked and idle. Parent uses the broker's
 [allowance status](Broker.md#broker-interface-and-roles) to display the live
 daily balance when no one-time grant is running. Both Approved time forms use
-the same method during allowance-only use. GNOME's effective session deadline
-can include a live grant. [Malcontent session limits](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent/session-limits.c#L415-428)
+the same method when daily time remains, including with a saved or running
+grant. GNOME's effective session deadline can include a live grant. [Malcontent session limits](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent/session-limits.c#L415-428)
 The fixed usage helper's `--native-deadline` mode opens a fresh session-bus
 connection as the exact child, with no service activation. Missing or nonfinite
 native state fails the estimate/approval without account writes. It never
@@ -477,9 +479,10 @@ At the shortened grant's deadline, GNOME Shell shows its
 ordinary exhausted-time shield if daily time is depleted. Once redemption
 provides usable time, the retained session returns to the normal password
 unlock path. The child's lock and reminders use current usable time, as does
-PAM. While time is saved, the dock displays the recorded `GetGrantStatus`
-total, which is also the starting balance for Approved time and Parent.
-It refreshes after timing changes, session
+PAM. While time is saved, the dock adds the saved seconds from `GetGrantStatus`
+to the daily balance. It uses the live native countdown to cap that balance
+while GNOME is counting usage, as Approved time does. It refreshes the recorded
+balance after timing changes, session
 preparation, and every 30 seconds while the child desktop is open.
 When the saved balance cannot be verified, the dock shows usable time.
 
@@ -527,8 +530,7 @@ estimate and daily limit are loaded, whether Shell is already in lock/greeter
 mode, and whether a lock request is pending. These contain no account/session
 identifiers; a separate fixed message records each actual Lock request.
 The tooltip displays `HH:MM:SS` on compact panels. It counts down every second
-while showing usable time and displays the broker's sampled total while a grant
-is paused. The
+while showing usable time or an active daily allowance with a saved grant. The
 [right-click preference](Frontends.md#child-panel-preference) controls only
 countdown effects, not the estimate, request action or enforcement.
 

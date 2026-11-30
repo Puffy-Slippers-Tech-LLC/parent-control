@@ -1057,7 +1057,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._estimate_refresh_id = GLib.timeout_add_seconds(
             30, self._refresh_time_estimate,
         )
-        self._grant_tick_id = GLib.timeout_add_seconds(1, self._tick_approved_time)
+        self._grant_tick_id = GLib.timeout_add(1000, self._tick_approved_time)
 
     def _on_destroy(self, *_args):
         self._estimate_closed = True
@@ -2012,7 +2012,7 @@ class RequestWindow(Adw.ApplicationWindow):
         return None
 
     def _tick_approved_time(self):
-        self._request_content.tick_grant_view()
+        next_tick = self._request_content.tick_grant_view()
         selection = self._allowance_selection()
         if selection is None:
             self._allowance_last_read = None
@@ -2023,7 +2023,9 @@ class RequestWindow(Adw.ApplicationWindow):
                 self._allowance_last_read = selection, now
                 self._allowance_in_flight = True
                 self._read_allowance_status(selection)
-        return GLib.SOURCE_CONTINUE
+        delay_ms = max(1, (next_tick - GLib.get_monotonic_time() + 999) // 1_000)
+        self._grant_tick_id = GLib.timeout_add(delay_ms, self._tick_approved_time)
+        return GLib.SOURCE_REMOVE
 
     def _read_allowance_status(self, selection):
         if self._preview and not self._interactive_preview:
@@ -2039,9 +2041,15 @@ class RequestWindow(Adw.ApplicationWindow):
 
     def _allowance_status_done(self, selection, status):
         self._allowance_in_flight = False
-        if self._allowance_selection() == selection:
-            if self._request_content.set_allowance_status(status or ("unavailable", 0)):
-                self._queue_time_estimate(settled=True)
+        if self._allowance_selection() != selection:
+            return
+        status = status or ("unavailable", 0)
+        native_state, _ = status
+        grant_running = selection[-1] != "none"
+        changed_grant = (native_state in ("running", "effective")
+                         and (native_state == "effective") != grant_running)
+        if changed_grant or self._request_content.set_allowance_status(status):
+            self._queue_time_estimate(settled=True)
 
     def _refresh_time_estimate(self):
         if self._estimate_closed:
@@ -2110,7 +2118,6 @@ class RequestWindow(Adw.ApplicationWindow):
             self._request_content.set_grant_status("ready", GrantView(
                 daily_seconds=status.daily_remaining_seconds,
                 total_seconds=status.total_seconds,
-                grant_remaining_seconds=status.grant_remaining_seconds,
                 running_mode=status.running_mode,
                 pausable_seconds=status.running_beyond_daily_seconds,
                 saved_seconds=status.saved_seconds,

@@ -183,9 +183,11 @@ continues to measure usable desktop time.
 deadline through the existing same-user GNOME helper. Parent and the request
 forms use that deadline to display a live allowance countdown. A confirmed
 absent graphical login or a suspended native deadline reports `paused`. A live
-native deadline reports `running` with its monotonic microseconds when no
-one-time grant is active. A grant or policy change during the observation
-invalidates it. Failed observations are kept distinct from confirmed inactivity.
+native deadline reports `running` for allowance alone or `effective` for the
+combined session while a one-time grant runs. Both carry monotonic microseconds.
+Parent uses only `running` for the daily row. A grant or policy change during
+the observation invalidates it. Failed observations remain distinct from
+confirmed inactivity.
 `RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current
 record revision, enabled screen-time control and a bound local session. The
 [D-Bus introspection](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)

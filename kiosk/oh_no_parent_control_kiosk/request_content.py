@@ -21,9 +21,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
-from common.oh_no_parent_control_ui.grant_client import (
-    elapsed_running_grant_seconds, remaining_allowance_seconds,
-)
+from common.oh_no_parent_control_ui.grant_client import remaining_allowance_seconds
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
@@ -76,7 +74,6 @@ class GrantView:
 
     daily_seconds: int = 0
     total_seconds: int = 0
-    grant_remaining_seconds: int = 0
     running_mode: str = "none"
     pausable_seconds: int = 0
     saved_seconds: int = 0
@@ -87,8 +84,12 @@ class GrantView:
     evaluated_at: int = 0
 
     @property
+    def tracks_allowance(self):
+        return self.daily_seconds > 0 and self.running_mode == "none"
+
+    @property
     def allowance_only(self):
-        return self.daily_seconds > 0 and self.running_mode == "none" and not self.saved_seconds
+        return self.tracks_allowance and not self.saved_seconds
 
 
 GRANT_STATUS_TEXT = {
@@ -937,17 +938,16 @@ class RequestContent(MetalBoard):
         body.append(self._remaining_row)
 
         self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        self._running_status = self._approved_label("kiosk-approved-running-status")
-        self._saved_title = self._approved_label("kiosk-approved-saved-title", m.TIMER_PAUSED)
-        for label in (self._running_status, self._saved_title):
-            label.set_halign(Gtk.Align.CENTER)
-            label.add_css_class("oh-no-parent-control-approved-state")
-            self._timer_row.append(label)
+        self._timer_status = self._approved_label("kiosk-approved-running-status")
+        self._timer_status.set_halign(Gtk.Align.CENTER)
+        self._timer_status.add_css_class("oh-no-parent-control-approved-state")
+        self._timer_row.append(self._timer_status)
+        self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
         start_message = (m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
                          else m.KIOSK_START_TIMER_HINT)
         self._start_hint = self._approved_label("kiosk-approved-saved-hint", start_message)
-        for label in (self._pause_hint, self._start_hint):
+        for label in (self._deadline_hint, self._pause_hint, self._start_hint):
             label.add_css_class("oh-no-parent-control-approved-hint")
             self._timer_row.append(label)
         body.append(self._timer_row)
@@ -1001,9 +1001,12 @@ class RequestContent(MetalBoard):
                 raise ValueError("ready time status requires a snapshot")
         elif state not in {"loading", "unavailable", "busy", "recovery", "pending"} or status is not None:
             raise ValueError("invalid time status")
+        previous = self._grant_view
         self._grant_state = state
         self._grant_view = status
-        if status is None or not status.allowance_only:
+        if (status is None or not status.daily_seconds
+                or (previous is not None and
+                    (previous.revision, previous.running_end) != (status.revision, status.running_end))):
             self._allowance_status = (None, 0)
         elif self._allowance_status[0] == "settling":
             self._allowance_status = ("paused", 0)
@@ -1022,10 +1025,12 @@ class RequestContent(MetalBoard):
             return "pending"
         if self._screen_time_limit_enabled is None:
             return "unavailable" if self._accounts_loaded and not self._account_uids else "loading"
-        if view is not None and view.running_mode == "none" and not view.saved_seconds:
-            if view.allowance_only and self._allowance_status[0] in (None, "settling"):
+        if view is not None:
+            allowance_state = self._allowance_status[0]
+            if allowance_state == "settling" or (view.tracks_allowance and allowance_state is None):
                 return "loading"
-            return "empty"
+            if view.running_mode == "none" and not view.saved_seconds:
+                return "empty"
         return self._grant_state
 
     def _displayed_grant(self):
@@ -1037,8 +1042,16 @@ class RequestContent(MetalBoard):
             now = max(view.evaluated_at, int(time.time()))
             running = max(0, view.running_end - now)
             pausable = min(view.pausable_seconds, max(0, running - view.daily_seconds))
-            spent = elapsed_running_grant_seconds(view.evaluated_at, now, view.grant_remaining_seconds)
-            return replace(view, total_seconds=view.total_seconds - spent, pausable_seconds=pausable,
+            state, deadline = self._allowance_status
+            daily = view.daily_seconds
+            if state == "effective":
+                native = remaining_allowance_seconds(deadline, GLib.get_monotonic_time())
+                # GNOME supplies combined time. It can cap the recorded
+                # allowance without identifying an independent daily balance.
+                daily = min(daily, native)
+            total = max(daily, running)
+            return replace(view, daily_seconds=min(view.daily_seconds, total), total_seconds=total,
+                           pausable_seconds=pausable,
                            running_mode=view.running_mode if running else "none")
         return None
 
@@ -1047,10 +1060,10 @@ class RequestContent(MetalBoard):
 
     def allowance_selection(self):
         view = self._displayed_grant()
-        if self._pages.get_visible_child_name() == "approved" and view and view.allowance_only:
+        if self._pages.get_visible_child_name() == "approved" and view and self._grant_view.daily_seconds:
             account = self.selected_child_account()
             if account is not None:
-                return account[0], self._approved_tab_visit
+                return account[0], self._approved_tab_visit, view.revision, view.running_end, view.running_mode
         return None
 
     def set_allowance_status(self, status):
@@ -1068,16 +1081,25 @@ class RequestContent(MetalBoard):
         state, deadline = self._allowance_status
         if state == "running":
             seconds = remaining_allowance_seconds(deadline, GLib.get_monotonic_time())
-            return min(view.total_seconds, seconds)
-        return view.total_seconds
+            return min(view.daily_seconds, seconds)
+        return view.daily_seconds
 
     def allowance_paused(self):
         return self._allowance_status[0] == "paused"
 
     def tick_grant_view(self):
-        if self._grant_view is not None:
+        now = GLib.get_monotonic_time()
+        next_tick = now + 1_000_000
+        view = self._grant_view
+        if view is not None and self._pages.get_visible_child_name() == "approved":
+            if view.running_mode != "none":
+                next_tick -= GLib.get_real_time() % 1_000_000
+            state, deadline = self._allowance_status
+            if state in ("running", "effective"):
+                native_tick = now + ((deadline - now) % 1_000_000 or 1_000_000)
+                next_tick = min(next_tick, native_tick)
             self._render_approved()
-        return GLib.SOURCE_CONTINUE
+        return next_tick
 
     def set_grant_feedback(self, message):
         self._grant_feedback = message
@@ -1088,21 +1110,23 @@ class RequestContent(MetalBoard):
     def _render_approved(self):
         view = self._displayed_grant()
         state = self._approved_state = self._approved_display_state(view)
-        total = view.total_seconds if view is not None else None
-        allowance = view is not None and view.allowance_only
-        if allowance:
-            total = None if state == "loading" else self._allowance_remaining(view)
-        has_allowance = allowance and total is not None and total > 0
-        daily = grant = None
-        if total is not None:
-            daily = total if allowance else view.daily_seconds
-            grant = total - daily
+        allowance = view is not None and view.tracks_allowance
+        allowance_state = self._allowance_status[0] if allowance else None
+        total = daily = grant = None
+        if view is not None and state != "loading":
+            daily = self._allowance_remaining(view) if allowance else view.daily_seconds
+            grant = view.total_seconds - view.daily_seconds
+            total = daily + grant
+        has_allowance = allowance and bool(daily)
+        allowance_running = has_allowance and allowance_state in ("running", "effective")
         self._approved_remaining_seconds = total
         self._approved_daily_seconds = daily
         self._approved_grant_seconds = grant
         if state == "pending":
             message = (self._grant_pending_message if self._grant_state == "pending"
                        else m.UPDATING_APPROVED_TIME)
+        elif allowance_state == "unavailable":
+            message = m.TIME_STATUS_UNAVAILABLE
         else:
             message = "" if state == "empty" and total else GRANT_STATUS_TEXT.get(state, "")
         set_text(self._approved_status, "label", message)
@@ -1114,26 +1138,25 @@ class RequestContent(MetalBoard):
                                (self._grant_balance, grant)):
             set_text(label, "label", format_duration(seconds) if seconds is not None else "")
 
-        running = view is not None and view.running_mode != "none"
+        running = total is not None and view.running_mode != "none"
         fixed = running and view.running_mode == "fixed"
         can_pause = fixed and view.pausable_seconds > 0
         deadline = running and view.running_mode == "deadline"
-        saved = view is not None and view.saved_seconds > 0
+        saved = total is not None and view.saved_seconds > 0
         self._timer_row.set_visible(running or saved or has_allowance)
-        self._running_status.set_visible(running or has_allowance)
-        self._saved_title.set_visible(saved)
-
-        running_status = ""
-        if fixed:
-            running_status = m.TIMER_RUNNING
-        elif deadline:
+        caption = ""
+        if running or allowance_running:
+            caption = m.TIMER_RUNNING
+        elif allowance_state != "unavailable" and (saved or has_allowance):
+            caption = m.TIMER_PAUSED
+        set_text(self._timer_status, "label", caption)
+        self._timer_status.set_visible(bool(caption))
+        self._deadline_hint.set_visible(deadline)
+        if deadline:
             end = GLib.DateTime.new_from_unix_local(view.running_end)
-            running_status = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
-        elif has_allowance:
-            running_status = {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(
-                self._allowance_status[0], m.TIME_STATUS_UNAVAILABLE)
-        set_text(self._running_status, "label", running_status)
-        self._render_approved_actions(state, can_pause, saved, has_allowance, deadline=deadline)
+            set_text(self._deadline_hint, "label", m.APPROVED_UNTIL % {"time": end.format("%H:%M")})
+        self._render_approved_actions(state, can_pause, saved, has_allowance and view.allowance_only,
+                                      deadline=deadline)
 
     def _render_approved_actions(self, state, can_pause, saved, allowance, *, deadline):
         retry = state in {"busy", "unavailable"}

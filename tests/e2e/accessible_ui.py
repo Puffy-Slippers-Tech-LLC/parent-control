@@ -12914,7 +12914,7 @@ class AccessibleUI:
         """Read the displayed total, timer caption and actions without input."""
         targets = self.saved_time_targets(('kiosk-request-tabs', 'kiosk-approved-status',
             'kiosk-approved-remaining', 'kiosk-approved-running-status',
-            'kiosk-approved-saved-title', *SAVED_TIME_ACTIONS.values()),
+            'kiosk-approved-deadline', *SAVED_TIME_ACTIONS.values()),
             overlay=overlay, child=child)
         state = targets['kiosk-approved-status'].getValue()
         require(state in ('ready', 'empty', 'loading', 'unavailable', 'busy', 'recovery',
@@ -12926,27 +12926,31 @@ class AccessibleUI:
         seconds = remaining.getValue() if self.showing(remaining) else None
         require((type(seconds) is int and 0 <= seconds <= 2 * 86400)
                 if state in ('ready', 'empty') else seconds is None, 'ui:saved-time-total')
-        running = targets['kiosk-approved-running-status']
-        saved = targets['kiosk-approved-saved-title']
+        status = targets['kiosk-approved-running-status']
+        caption = status.get_name() if self.showing(status) else None
+        deadline = targets['kiosk-approved-deadline']
+        use_saved = targets[SAVED_TIME_ACTIONS['use_saved']]
+        unavailable = targets['kiosk-approved-status'].get_name() == 'Time status unavailable'
         timer_state = 'none'
-        if self.showing(running):
-            caption = running.get_name()
-            if state == 'empty':
-                if caption == 'Loading time status…':
-                    return None
-                timer_state = {'Timer running': 'allowance-running', 'Timer paused': 'allowance-paused',
-                               'Time status unavailable': 'allowance-unavailable'}.get(caption)
-                require(timer_state is not None, 'ui:allowance-caption')
-            elif re.fullmatch(r'Approved until (?:[01]\d|2[0-3]):[0-5]\d', caption):
+        if state == 'ready':
+            if self.showing(use_saved):
+                require(caption in ('Timer running', 'Timer paused')
+                        or (caption is None and unavailable), 'ui:saved-time-saved-caption')
+                timer_state = 'saved'
+            elif self.showing(deadline):
+                require(caption == 'Timer running'
+                        and re.fullmatch(r'Approved until (?:[01]\d|2[0-3]):[0-5]\d', deadline.get_name()),
+                        'ui:saved-time-deadline-caption')
                 timer_state = 'deadline'
             else:
                 require(caption == 'Timer running', 'ui:saved-time-running-caption')
                 request_more = targets[SAVED_TIME_ACTIONS['request_more']]
                 timer_state = 'covered' if self.showing(request_more) else 'fixed'
-        if self.showing(saved):
-            require(timer_state == 'none' and saved.get_name() == 'Timer paused',
-                    'ui:saved-time-saved-caption')
-            timer_state = 'saved'
+        elif state == 'empty' and seconds:
+            timer_state = {'Timer running': 'allowance-running', 'Timer paused': 'allowance-paused'}.get(caption)
+            if caption is None and unavailable:
+                timer_state = 'allowance-unavailable'
+            require(timer_state is not None, 'ui:allowance-caption')
         require((state == 'ready') == (timer_state in ('fixed', 'covered', 'deadline', 'saved')),
                 'ui:saved-time-timer-state')
         value = {'surface': 'child-overlay' if overlay else 'kiosk',
@@ -13162,8 +13166,8 @@ class AccessibleUI:
             return node, observation
 
         def midnight():
-            status = self.saved_time_targets(('kiosk-approved-running-status',), overlay=overlay)
-            caption = status['kiosk-approved-running-status']
+            status = self.saved_time_targets(('kiosk-approved-deadline',), overlay=overlay)
+            caption = status['kiosk-approved-deadline']
             require(self.showing(caption) and caption.get_name() == 'Approved until 00:00',
                     'ui:saved-midnight-deadline')
 

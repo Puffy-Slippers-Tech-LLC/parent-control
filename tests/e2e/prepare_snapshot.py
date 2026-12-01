@@ -75,7 +75,7 @@ def probe(expected_uuid, *, overwrite=True, release_notes_upgrade=False):
             print('appsnapshot-preparation: baseline:preparation-outdated; '
                   'automatic baseline preparation required', file=sys.stderr, flush=True)
             return 8
-        if (base.guest_contract.vm_config.snap_tests_enabled()
+        if (base.guest_contract.vm_config.snap_is_healthy()
                 and not capture.state['guest'].get('snap_prepared', True)):
             return 8  # Maintained auto preparation also refreshes stale sources.
         package_format = system.package_target(capture.state['guest']).package_format

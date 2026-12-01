@@ -46,10 +46,10 @@ def case_inventory(root, category, options, *, vm=None, pass_fds=()):
     if not cases:
         raise ValueError(f'{category} collection returned no case identities for bounded verification')
     from vm_selection import vm_config
-    if not vm_config.snap_tests_enabled():
+    if not vm_config.snap_is_healthy(root / 'config/environment.json'):
         retained = [case for case in cases if re.search(r'(?:^|[_/-])snap(?:[_/-]|$)', case) is None]
         if len(retained) != len(cases):
-            print(f'{category}: skipped {len(cases) - len(retained)} Snap cases (snap_tests_enabled=false)',
+            print(f'{category}: skipped {len(cases) - len(retained)} Snap cases (snap_is_healthy=false)',
                   flush=True)
         cases = retained
     return cases

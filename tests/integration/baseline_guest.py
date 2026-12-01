@@ -382,7 +382,7 @@ def prepare(capture, guestfs, password, *, mode='manual', restored_marker_sha256
         fixture_root = artifacts / manifest['artifacts']['fixtures']['path']
         hashes = json.loads((fixture_root / 'SHA256SUMS.json').read_bytes())['files']
         payload = ({name: (fixture_root / name).read_bytes() for name in snap_assets.packages()}
-                   if prepare_vm.vm_config.snap_tests_enabled() else {})
+                   if prepare_vm.vm_config.snap_is_healthy() else {})
         require(all(hashlib.sha256(data).hexdigest() == hashes[name]
                     for name, data in payload.items()), 'guest:snap-input-digest')
         flatpak_payload = {name: (fixture_root / name).read_bytes()
@@ -479,7 +479,7 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
             g.ln_s(UNIT, LINK)
         label_preparation(g)
         from tests.fixtures import snap_assets
-        expected_snaps = set(snap_assets.packages()) if prepare_vm.vm_config.snap_tests_enabled() else set()
+        expected_snaps = set(snap_assets.packages()) if prepare_vm.vm_config.snap_is_healthy() else set()
         require(set(snap_payload) == expected_snaps, 'guest:snap-input-manifest')
         for name, data in snap_payload.items():
             write(g, STAGE + '/snap-inputs/' + name, data)
@@ -521,7 +521,7 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
                 g, attempt=capture.state.get('operation')))
         require(not g.exists(STAGE + '/password'), 'guest:preparation-secret-retained')
         from baseline_fixtures import verify_snaps, verify_flatpaks, regular
-        if prepare_vm.vm_config.snap_tests_enabled():
+        if prepare_vm.vm_config.snap_is_healthy():
             verify_snaps(g)
         verify_flatpaks(g)
         for name, data in snap_payload.items():

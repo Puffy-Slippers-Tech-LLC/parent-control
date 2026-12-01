@@ -566,7 +566,7 @@ def inspect_guest(guestfs, disk, script_digest):
         require(isinstance(marker, dict) and type(marker.get("schema_version")) is int, "guest:marker-schema")
         guest_contract.validate_marker(marker, os_id=os_id)
         dependencies = guest_contract.guest_tools.versions(os_id, snap_prepared=(
-            guest_contract.vm_config.snap_tests_enabled() and marker.get('snap_prepared', True)))
+            guest_contract.vm_config.snap_is_healthy() and marker.get('snap_prepared', True)))
         if os_id == 'ubuntu':
             guest_contract.guest_tools.verify_packages(g.read_file('/var/lib/dpkg/status').decode(),
                 packages=[name + '=' + version for name, version in dependencies.items()])
@@ -617,7 +617,7 @@ def inspect_guest(guestfs, disk, script_digest):
                 script_digest != guest_contract.preparation_digest()))
             if script_digest == guest_contract.preparation_digest():
                 from baseline_fixtures import verify_snaps, verify_flatpaks
-                if (guest_contract.vm_config.snap_tests_enabled()
+                if (guest_contract.vm_config.snap_is_healthy()
                         and marker.get('snap_prepared', True)):
                     verify_snaps(g)
                 verify_flatpaks(g)

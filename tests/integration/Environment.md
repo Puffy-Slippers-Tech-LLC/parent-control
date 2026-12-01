@@ -29,7 +29,8 @@ Workstation third-party repository set.
 After confirmed installer shutdown, the launcher ejects the installation media
 and boots from the new disk. That boot uses the same update routine as auto
 preparation for native packages, installed Snaps, system Flatpaks and Flatpaks
-installed by the provisioning account. Ubuntu then boots again and removes
+installed by the provisioning account. It follows the
+[Snap health setting](#reusable-preparation-ownership). Ubuntu then boots again and removes
 unused kernels after the upgraded kernel can take effect. The final update
 boot verifies the installed release, sets and checks GNOME's welcome-dialog
 preference before desktop login, and shuts down. The launcher then runs
@@ -499,11 +500,12 @@ pinning is refreshed by host preparation); no product activation or data migrati
 
 ## Reusable preparation ownership
 
-`snap_tests_enabled` in `config/environment.json` is a boolean, read through
-`vm_config.snap_tests_enabled()`. Set it to `false` to skip Snap preparation,
-Snap-specific baseline requirements and Snap cases during a Store outage. Native,
-Flatpak and other checks retain their normal requirements. Snap implementation
-and declared fixtures remain available.
+Set `snap_is_healthy` to `false` in `config/environment.json` during a Snap Store
+outage. Auto preparation and unattended provisioning skip Snap seeding waits and
+refreshes. Baseline preparation skips Snap fixture installation and verification,
+and test launchers skip Snap cases and the Snap grid diagnostic. Native packages,
+Flatpaks and other test work keep their normal requirements. Building local Snap
+fixture archives is offline. Set `snap_is_healthy` to `true` when the store recovers.
 
 New baselines record the verified `snap_prepared` capability independently of
 the preparation fingerprint. A Snap-ready baseline works in either switch state.

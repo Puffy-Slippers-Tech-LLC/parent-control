@@ -1916,8 +1916,8 @@ msgstr "المحفوظ مسبقًا: %(duration)s"
 msgid "Got it"
 msgstr "فهمت"
 
-msgid "You can play until midnight"
-msgstr "يمكنك اللعب حتى منتصف الليل"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "لديك بالفعل وقت حتى منتصف الليل للعب! إيقاف المؤقت مؤقتًا لن يمنحك وقتًا أكثر."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "خذ استراحة متى شئت. يمكنك العودة واللعب قبل منتصف الليل. أخذ استراحة لن يطيل وقت اللعب."

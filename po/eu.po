@@ -1892,8 +1892,8 @@ msgstr "Dagoeneko gordeta: %(duration)s"
 msgid "Got it"
 msgstr "Ulertu dut"
 
-msgid "You can play until midnight"
-msgstr "Gauerdira arte joka dezakezu"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Gauerdira arte duzu jokatzeko denbora jada! Tenporizadorea pausatzeak ez dizu denbora gehiago emango."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Hartu atseden nahi duzunean. Gauerdia baino lehen itzuli eta berriz joka dezakezu. Atseden hartzeak ez du jolasteko denbora luzatuko."

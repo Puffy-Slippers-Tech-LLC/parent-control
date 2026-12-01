@@ -1892,8 +1892,8 @@ msgstr "כבר נשמר: %(duration)s"
 msgid "Got it"
 msgstr "הבנתי"
 
-msgid "You can play until midnight"
-msgstr "אפשר לשחק עד חצות"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "כבר יש לך זמן לשחק עד חצות! השהיית הטיימר לא תיתן לך יותר זמן."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "אפשר לקחת הפסקה מתי שרוצים. אפשר לחזור ולשחק לפני חצות. הפסקה לא תאריך את זמן המשחק."

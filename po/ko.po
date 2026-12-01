@@ -1886,8 +1886,8 @@ msgstr "이미 저장된 시간: %(duration)s"
 msgid "Got it"
 msgstr "알겠어요"
 
-msgid "You can play until midnight"
-msgstr "자정까지 놀 수 있어요"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "자정까지 놀 수 있는 시간이 이미 있어요! 타이머를 멈춰도 시간이 더 늘어나지는 않아요."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "쉬고 싶을 때 언제든 쉬어도 돼요. 자정 전에 돌아와서 다시 놀 수 있어요. 쉰다고 놀 수 있는 시간이 늘어나지는 않아요."

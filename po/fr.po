@@ -1890,8 +1890,8 @@ msgstr "Déjà enregistré : %(duration)s"
 msgid "Got it"
 msgstr "Compris"
 
-msgid "You can play until midnight"
-msgstr "Tu peux jouer jusqu’à minuit"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Tu as déjà jusqu’à minuit pour jouer ! Mettre le minuteur en pause ne te donnera pas plus de temps."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Fais une pause quand tu veux. Tu peux revenir jouer avant minuit. Une pause ne prolongera pas ton temps de jeu."

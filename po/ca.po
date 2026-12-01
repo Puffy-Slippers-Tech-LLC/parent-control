@@ -1892,8 +1892,8 @@ msgstr "Ja desat: %(duration)s"
 msgid "Got it"
 msgstr "Entesos"
 
-msgid "You can play until midnight"
-msgstr "Pots jugar fins a mitjanit"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Ja tens fins a mitjanit per jugar! Posar el temporitzador en pausa no et donarà més temps."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Fes una pausa quan vulguis. Pots tornar a jugar abans de mitjanit. Fer una pausa no allargarà el temps de joc."

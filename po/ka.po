@@ -1886,8 +1886,8 @@ msgstr "უკვე შენახულია: %(duration)s"
 msgid "Got it"
 msgstr "გასაგებია"
 
-msgid "You can play until midnight"
-msgstr "შეგიძლია ითამაშო შუაღამემდე"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "შენ უკვე გაქვს დრო თამაშისთვის შუაღამემდე! ტაიმერის პაუზაზე დაყენება მეტ დროს არ მოგცემს."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "დაისვენე, როცა გინდა. შეგიძლია შუაღამემდე დაბრუნდე და ისევ ითამაშო. შესვენება თამაშის დროს არ გაახანგრძლივებს."

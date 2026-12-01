@@ -1895,8 +1895,8 @@ msgstr "आधीच जतन केलेला वेळ: %(duration)s"
 msgid "Got it"
 msgstr "समजले"
 
-msgid "You can play until midnight"
-msgstr "तू मध्यरात्री पर्यंत खेळू शकतोस"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "तुझ्याकडे आधीच मध्यरात्रीपर्यंत खेळायला वेळ आहे! टायमर थांबवल्याने तुला जास्त वेळ मिळणार नाही."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "हवे तेव्हा थोडी विश्रांती घे. तू मध्यरात्रीच्या आधी परत येऊन खेळू शकतोस. विश्रांती घेतल्याने खेळण्याचा वेळ वाढणार नाही."

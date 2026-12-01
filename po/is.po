@@ -1892,8 +1892,8 @@ msgstr "Þegar vistað: %(duration)s"
 msgid "Got it"
 msgstr "Skil það"
 
-msgid "You can play until midnight"
-msgstr "Þú mátt spila til miðnættis"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Þú hefur nú þegar til miðnættis til að spila! Að gera hlé á tímamælinum gefur þér ekki meiri tíma."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Taktu þér hlé hvenær sem þú vilt. Þú getur komið aftur og spilað fyrir miðnætti. Hlé lengir ekki spilatímann."

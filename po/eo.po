@@ -1892,8 +1892,8 @@ msgstr "Jam konservita: %(duration)s"
 msgid "Got it"
 msgstr "Komprenite"
 
-msgid "You can play until midnight"
-msgstr "Vi povas ludi ĝis noktomezo"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Vi jam havas tempon por ludi ĝis noktomezo! Paŭzigi la tempomezurilon ne donos al vi pli da tempo."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Paŭzu kiam ajn vi volas. Vi povas reveni kaj ludi antaŭ noktomezo. Paŭzo ne plilongigos la ludotempon."

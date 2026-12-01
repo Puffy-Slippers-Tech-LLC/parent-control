@@ -1922,7 +1922,7 @@ msgstr ""
 msgid "Got it"
 msgstr ""
 
-msgid "You can play until midnight"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
 msgstr ""
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."

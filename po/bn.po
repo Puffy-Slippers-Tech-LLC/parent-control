@@ -1892,8 +1892,8 @@ msgstr "ইতিমধ্যে সংরক্ষিত: %(duration)s"
 msgid "Got it"
 msgstr "বুঝেছি"
 
-msgid "You can play until midnight"
-msgstr "তুমি মধ্যরাত পর্যন্ত খেলতে পারো"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "তুমি ইতিমধ্যেই মধ্যরাত পর্যন্ত খেলার সময় পেয়েছ! টাইমার থামালে তুমি বেশি সময় পাবে না।"
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "যখন ইচ্ছা বিরতি নাও। তুমি মধ্যরাতের আগে ফিরে এসে খেলতে পারো। বিরতি নিলে খেলার সময় বাড়বে না।"

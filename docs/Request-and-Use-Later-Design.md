@@ -111,7 +111,8 @@ for retained actions, duration formatting and the
 On both surfaces, **Pause timer** stays enabled. It opens an informational
 dialog. For **Rest of the day**, use this wording:
 
-> **You can play until midnight**
+> **You already have until midnight to play! Pausing the timer won’t give you
+> more time.**
 >
 > Take a break whenever you like. You can come back and play before midnight.
 > Pausing won’t make playtime last longer.

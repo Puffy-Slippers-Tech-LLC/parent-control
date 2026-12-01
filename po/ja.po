@@ -1884,8 +1884,8 @@ msgstr "すでに保存されている時間: %(duration)s"
 msgid "Got it"
 msgstr "わかった"
 
-msgid "You can play until midnight"
-msgstr "夜の12時まで遊べるよ"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "夜の12時まで、もう遊べる時間があるよ！タイマーを止めても、時間は増えないよ。"
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "好きなときに休憩してね。夜の12時より前なら戻ってきて遊べるよ。休憩しても遊べる時間は延びないよ。"

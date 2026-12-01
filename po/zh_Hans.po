@@ -1887,8 +1887,8 @@ msgstr "已留存：%(duration)s"
 msgid "Got it"
 msgstr "知道了"
 
-msgid "You can play until midnight"
-msgstr "你可以玩到午夜"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "你已经可以玩到午夜了！暂停计时器不会让你得到更多时间。"
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "想休息的时候随时可以休息。你可以在午夜前回来继续玩。暂停不会延长游玩时间。"

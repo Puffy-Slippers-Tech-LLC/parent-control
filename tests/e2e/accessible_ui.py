@@ -13183,7 +13183,7 @@ class AccessibleUI:
                 root=node, observation=observation) for control in ('title', 'body', 'dismiss'))
             require(self.has_state(node, self.api.StateType.MODAL)
                     and all(control is not None for control in (title, body, dismiss))
-                    and title.get_name() == 'You can play until midnight'
+                    and title.get_name() == 'You already have until midnight to play! Pausing the timer won’t give you more time.'
                     and body.get_name() == 'Take a break whenever you like. You can come back and '
                     'play before midnight. Pausing won’t make playtime last longer.'
                     and self.available(dismiss), 'ui:saved-deadline-explanation')

@@ -1907,8 +1907,8 @@ msgstr "Že shranjeno: %(duration)s"
 msgid "Got it"
 msgstr "Razumem"
 
-msgid "You can play until midnight"
-msgstr "Igraš lahko do polnoči"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Za igranje imaš že čas do polnoči! Premor časovnika ti ne bo dal več časa."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Vzemi si odmor, kadar želiš. Lahko se vrneš in igraš pred polnočjo. Odmor ne podaljša časa za igro."

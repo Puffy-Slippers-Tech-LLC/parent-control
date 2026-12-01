@@ -1889,8 +1889,8 @@ msgstr "ئاللىقاچان ساقلانغان ۋاقىت: %(duration)s"
 msgid "Got it"
 msgstr "چۈشەندىم"
 
-msgid "You can play until midnight"
-msgstr "يېرىم كېچىگىچە ئوينىيالايسەن"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "سەندە يېرىم كېچىگىچە ئوينايدىغان ۋاقىت ئاللىبۇرۇن بار! ۋاقىت ساناغۇچنى توختىتىش ساڭا تېخىمۇ كۆپ ۋاقىت بەرمەيدۇ."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "خالىغان چاغدا ئارام ئال. يېرىم كېچىدىن بۇرۇن قايتىپ كېلىپ ئوينىيالايسەن. ئارام ئېلىش ئويۇن ۋاقتىنى ئۇزارتمايدۇ."

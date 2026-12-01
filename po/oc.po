@@ -1895,8 +1895,8 @@ msgstr "Ja gardat: %(duration)s"
 msgid "Got it"
 msgstr "Ai comprés"
 
-msgid "You can play until midnight"
-msgstr "Pòdes jogar fins a mièjanuèch"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Ja as fins a mièjanuèch per jogar! Metre lo cronomètre en pausa te donarà pas mai de temps."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Fai una pausa quand vòls. Pòdes tornar jogar abans mièjanuèch. Far una pausa prolongarà pas lo temps de jòc."

@@ -1901,8 +1901,8 @@ msgstr "Deja păstrat: %(duration)s"
 msgid "Got it"
 msgstr "Am înțeles"
 
-msgid "You can play until midnight"
-msgstr "Te poți juca până la miezul nopții"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Ai deja timp să te joci până la miezul nopții! Punerea cronometrului pe pauză nu îți va da mai mult timp."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Ia o pauză oricând vrei. Poți reveni să te joci înainte de miezul nopții. Pauza nu prelungește timpul de joacă."

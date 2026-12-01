@@ -1892,8 +1892,8 @@ msgstr "Juba salvestatud: %(duration)s"
 msgid "Got it"
 msgstr "Sain aru"
 
-msgid "You can play until midnight"
-msgstr "Sa võid mängida kuni südaööni"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Sul on juba mängimiseks aega kuni südaööni! Taimeri peatamine ei anna sulle rohkem aega."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Tee paus, millal tahad. Võid enne südaööd tagasi tulla ja edasi mängida. Paus ei pikenda mänguaega."

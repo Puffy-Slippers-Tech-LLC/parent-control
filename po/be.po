@@ -1898,8 +1898,8 @@ msgstr "Ужо захавана: %(duration)s"
 msgid "Got it"
 msgstr "Зразумела"
 
-msgid "You can play until midnight"
-msgstr "Ты можаш гуляць да поўначы"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "У цябе ўжо ёсць час гуляць да поўначы! Паўза на таймеры не дасць табе больш часу."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Зрабі перапынак, калі захочаш. Можаш вярнуцца і пагуляць да поўначы. Перапынак не падоўжыць час гульні."

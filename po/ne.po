@@ -1895,8 +1895,8 @@ msgstr "पहिले नै बचत गरिएको समय: %(duratio
 msgid "Got it"
 msgstr "बुझेँ"
 
-msgid "You can play until midnight"
-msgstr "तिमी मध्यरात सम्म खेल्न सक्छौ"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "तिमीसँग पहिल्यै मध्यरातसम्म खेल्ने समय छ! टाइमर रोक्दा तिमीले बढी समय पाउने छैनौ।"
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "मन लाग्दा विश्राम गर। तिमी मध्यरात अघि फर्केर खेल्न सक्छौ। विश्राम गर्दा खेल्ने समय बढ्दैन।"

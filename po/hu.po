@@ -1892,8 +1892,8 @@ msgstr "Már mentve: %(duration)s"
 msgid "Got it"
 msgstr "Értem"
 
-msgid "You can play until midnight"
-msgstr "Éjfélig játszhatsz"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Már így is éjfélig játszhatsz! Az időzítő szüneteltetése nem ad több időt."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Tarts szünetet, amikor szeretnél. Éjfél előtt visszatérhetsz játszani. A szünet nem hosszabbítja meg a játékidőt."

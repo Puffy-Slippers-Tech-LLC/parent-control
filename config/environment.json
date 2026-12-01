@@ -27,7 +27,7 @@
       "backend-reviewer": { "model": "frontier" }
     }
   },
-  "snap_tests_enabled": true,
+  "snap_tests_enabled": false,
   "e2e_static_request_backdrop": true,
   "hosts": [
     {

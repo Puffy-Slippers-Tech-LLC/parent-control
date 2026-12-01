@@ -36,7 +36,7 @@ def release():
     return values.get('ID'), values.get('VERSION_ID')
 
 
-def main(distribution, version, hostname, attempt):
+def main(distribution, version, hostname, attempt, snap_health):
     run('systemctl', 'disable', SERVICE)
     if (release() != (distribution, version) or os.uname().nodename != hostname or
             Path('/etc/localtime').resolve() != Path('/usr/share/zoneinfo') / TIMEZONE):
@@ -51,7 +51,7 @@ def main(distribution, version, hostname, attempt):
     else:
         if distribution == 'fedora':
             run('fedora-third-party', 'enable')
-        update_guest(distribution, username=USER)
+        update_guest(distribution, snap_is_healthy=snap_health == 'true', username=USER)
         if release() != (distribution, version):
             raise ValueError('The installed OS release changed during updates')
         if distribution == 'ubuntu':

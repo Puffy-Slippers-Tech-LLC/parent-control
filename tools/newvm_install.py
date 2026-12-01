@@ -15,6 +15,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from test_account_password import read_password
+from vm_config import snap_is_healthy
 
 ROOT = Path(__file__).resolve().parents[1]
 GUEST = '/var/lib/onpc-newvm'
@@ -65,6 +66,7 @@ def boot_options(iso, distribution, version):
 
 
 def first_boot(distribution, version, hostname, identifier):
+    snap_health = 'true' if snap_is_healthy() else 'false'
     unit = f"""[Unit]
 Description=Update the newly provisioned VM
 Wants=network-online.target
@@ -74,7 +76,7 @@ Before=display-manager.service apt-daily.service apt-daily-upgrade.service
 [Service]
 Type=oneshot
 TimeoutStartSec=75min
-ExecStart=/usr/bin/python3 -B {GUEST}/newvm_guest.py {distribution} {version} {hostname} {identifier}
+ExecStart=/usr/bin/python3 -B {GUEST}/newvm_guest.py {distribution} {version} {hostname} {identifier} {snap_health}
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 
 [Install]

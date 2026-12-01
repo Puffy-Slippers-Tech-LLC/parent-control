@@ -623,11 +623,12 @@ def execution(name=None, path=None, *, remote=None):
     return len(vms), vms
 
 
-def snap_tests_enabled(path=None):
-    """One switch for Snap preparation, baseline readiness and test selection."""
-    value = read_document(path, validate_agent=False).get('snap_tests_enabled', True)
+def snap_is_healthy(path=None):
+    """One switch for Snap updates, preparation, readiness and test selection."""
+    document = read_document(path, validate_agent=False)
+    value = document.get('snap_is_healthy', document.get('snap_tests_enabled', True))
     if type(value) is not bool:
-        raise ValueError('vm-config:snap_tests_enabled must be a boolean')
+        raise ValueError('vm-config:snap_is_healthy must be a boolean')
     return value
 
 

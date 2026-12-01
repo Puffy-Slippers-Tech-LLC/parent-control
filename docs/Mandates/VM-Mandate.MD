@@ -640,7 +640,7 @@ the existing case or unfinished brief, linked here.
   checks the selected baseline under its VM reservation. When the read-only
   probe confirms stale preparation or missing enabled Snap capability, the
   worker runs the maintained auto-mode route before proceeding. The
-  [Snap switch](../../tests/integration/Environment.md#reusable-preparation-ownership)
-  affects only the capability check. Test attempts use the prepared baseline.
+  [Snap health setting](../../tests/integration/Environment.md#reusable-preparation-ownership)
+  also controls Snap updates, fixture preparation and test dispatch. Test attempts use the prepared baseline.
   Baseline preparation and E2E require the literal `TEST_ACCOUNT_PASSWORD` in the
   host user's private `~/.onpc-config/.envrc`; E2E never changes passwords.

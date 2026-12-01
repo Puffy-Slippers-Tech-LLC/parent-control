@@ -369,6 +369,7 @@ def preparation_source_digest(read, files, *, vm_name=None):
             document.pop('backup_root', None)
             # Snap readiness is verified metadata, not source freshness. This
             # permits reusing a Snap-ready baseline with the switch disabled.
+            document.pop('snap_is_healthy', None)
             document.pop('snap_tests_enabled', None)
             # Host availability, capacity, SSH aliases and archive locations
             # describe the controller, not prepared guest contents.
@@ -965,7 +966,7 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
     Keep directory services unconfigured. Their supported package reconfiguration
     and identities belong to the selected runtime fixture, after product install.
     """
-    snap_prepared = vm_config.snap_tests_enabled()
+    snap_prepared = vm_config.snap_is_healthy()
     dependencies = guest_tools.versions(os_id, snap_prepared=snap_prepared)
     for path in guest_tools.dormant_paths(os_id):
         candidate = _rooted(root, path)
@@ -1136,7 +1137,7 @@ def main(password=None) -> int:
                 target = runner.run(['systemctl', 'get-default']).stdout.strip()
             if target != 'graphical.target':
                 raise PreparationError('verify:graphical-target', 'Fedora test VMs require a graphical boot')
-        snap_prepared = vm_config.snap_tests_enabled()
+        snap_prepared = vm_config.snap_is_healthy()
         if snap_prepared:
             from baseline_snaps import reconcile as reconcile_snaps
             snaps = reconcile_snaps(digest, runner=runner)

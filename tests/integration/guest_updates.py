@@ -51,9 +51,11 @@ def cleanup_ubuntu_kernels():
                          '-y', 'remove', unused_kernels])
 
 
-def update_guest(os_id, *, username='edgar'):
+def update_guest(os_id, *, snap_is_healthy, username='edgar'):
     update_packages(os_id)
-    if shutil.which('snap'):
+    if not snap_is_healthy:
+        print('baseline: [update:snap-skipped] snap_is_healthy=false', flush=True)
+    elif shutil.which('snap'):
         print('baseline: [update:snap] refreshing installed Snaps', flush=True)
         subprocess.run(['snap', 'wait', 'system', 'seed.loaded'], check=True, timeout=600)
         subprocess.run(['snap', 'refresh'], check=True, timeout=1800)

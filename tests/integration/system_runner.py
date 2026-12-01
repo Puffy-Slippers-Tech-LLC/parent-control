@@ -1053,7 +1053,7 @@ class Lease:
             # must not discover the incompatible marker only after restoration.
             require(self.capture.state['script_digest'] == self.capture.script_digest,
                     'baseline:preparation-outdated')
-            require(not baseline.guest_contract.vm_config.snap_tests_enabled()
+            require(not baseline.guest_contract.vm_config.snap_is_healthy()
                     or self.capture.state['guest'].get('snap_prepared', True),
                     'baseline:snap-not-prepared; run tools/prepare-vm --mode auto')
             log('stage:baseline-verification')
@@ -2171,7 +2171,7 @@ def bootstrap(commands, lease, directory, guestfs, *, observation_only=False,
             require((os_id, version) == (target.distribution, target.version),
                     'guest:configured-build-target-mismatch')
         dependencies = baseline.guest_contract.guest_tools.versions(os_id,
-            snap_prepared=baseline.guest_contract.vm_config.snap_tests_enabled())
+            snap_prepared=baseline.guest_contract.vm_config.snap_is_healthy())
         if os_id == 'ubuntu':
             baseline.guest_contract.guest_tools.verify_packages(g.read_file('/var/lib/dpkg/status').decode(),
                 [name + '=' + version for name, version in dependencies.items()])

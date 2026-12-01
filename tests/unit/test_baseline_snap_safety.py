@@ -117,7 +117,7 @@ def test_copied_snap_sources_require_their_exact_receipt_before_retirement(subst
 def test_baseline_refresh_uses_only_maintained_preparation_before_execution(monkeypatch, capsys, enabled, probe, expected):
     from contextlib import contextmanager, nullcontext
     import prepare_appsnapshot as preparation
-    monkeypatch.setattr(preparation.vm_config, 'snap_tests_enabled', lambda: enabled)
+    monkeypatch.setattr(preparation.vm_config, 'snap_is_healthy', lambda: enabled)
     monkeypatch.setattr(preparation, 'vm_arguments', lambda: ['--vm', 'Selected-guest'])
     commands = []
     held = []

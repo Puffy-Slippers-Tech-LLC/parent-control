@@ -1,9 +1,12 @@
 ## v2.1
+### New Features
+- **Screen Time:** Playdate at a friend's place? No problem. Use the "REQUEST & USE NOW" split button in Kiosk Station to get a grant now and use it later. Your child can start and pause the timer in the "Approved time" tab in Kiosk station any time they want.
+
 ### Bug Fixes
-- **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.
   
 ### UI Improvements
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).
+- **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.
 
 ### Robustness and Reliability Improvements
 - **Parent App:** Background refreshes interrupted by a broker restart show a brief notification and keep the window usable.

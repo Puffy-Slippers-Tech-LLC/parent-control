@@ -1901,8 +1901,8 @@ msgstr "Jau saglabāts: %(duration)s"
 msgid "Got it"
 msgstr "Sapratu"
 
-msgid "You can play until midnight"
-msgstr "Vari spēlēt līdz pusnaktij"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Tev jau ir laiks spēlēties līdz pusnaktij! Taimera apturēšana tev nedos vairāk laika."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Atpūties, kad vien vēlies. Vari atgriezties un spēlēt pirms pusnakts. Pauze nepagarinās spēlēšanas laiku."

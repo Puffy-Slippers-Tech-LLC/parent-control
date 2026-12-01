@@ -1907,8 +1907,8 @@ msgstr "Уже збережено: %(duration)s"
 msgid "Got it"
 msgstr "Зрозуміло"
 
-msgid "You can play until midnight"
-msgstr "Ти можеш грати до півночі"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "У тебе вже є час гратися до півночі! Пауза на таймері не дасть тобі більше часу."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Зроби перерву, коли захочеш. Можеш повернутися й пограти до півночі. Перерва не подовжить час гри."

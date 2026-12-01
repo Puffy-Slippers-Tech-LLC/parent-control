@@ -1889,8 +1889,8 @@ msgstr "เวลาที่เก็บไว้แล้ว: %(duration)s"
 msgid "Got it"
 msgstr "เข้าใจแล้ว"
 
-msgid "You can play until midnight"
-msgstr "เล่นได้จนถึง เที่ยงคืน"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "เธอมีเวลาเล่นจนถึงเที่ยงคืนอยู่แล้ว! การหยุดตัวจับเวลาไม่ได้ทำให้เธอได้เวลาเพิ่ม"
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "พักเมื่อไหร่ก็ได้ แล้วกลับมาเล่นก่อน เที่ยงคืน ได้ การพักไม่ได้ทำให้เวลาเล่นนานขึ้น"

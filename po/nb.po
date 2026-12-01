@@ -1895,8 +1895,8 @@ msgstr "Allerede spart: %(duration)s"
 msgid "Got it"
 msgstr "Skjønner"
 
-msgid "You can play until midnight"
-msgstr "Du kan spille frem til midnatt"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Du har allerede tid til å spille fram til midnatt! Å sette timeren på pause gir deg ikke mer tid."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Ta en pause når du vil. Du kan komme tilbake og spille før midnatt. En pause forlenger ikke spilletiden."

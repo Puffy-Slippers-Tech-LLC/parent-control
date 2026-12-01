@@ -1892,8 +1892,8 @@ msgstr "पहले से सहेजा गया: %(duration)s"
 msgid "Got it"
 msgstr "समझ गया"
 
-msgid "You can play until midnight"
-msgstr "तुम आधी रात तक खेल सकते हो"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "तुम्हारे पास पहले से ही आधी रात तक खेलने का समय है! टाइमर रोकने से तुम्हें ज़्यादा समय नहीं मिलेगा।"
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "जब चाहो आराम कर लो। तुम आधी रात से पहले वापस आकर खेल सकते हो। आराम करने से खेलने का समय नहीं बढ़ेगा।"

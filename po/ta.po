@@ -1895,8 +1895,8 @@ msgstr "ஏற்கெனவே சேமித்த நேரம்: %(durati
 msgid "Got it"
 msgstr "புரிந்தது"
 
-msgid "You can play until midnight"
-msgstr "நீ நள்ளிரவு வரை விளையாடலாம்"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "நள்ளிரவு வரை விளையாட உனக்கு ஏற்கனவே நேரம் உள்ளது! டைமரை இடைநிறுத்துவதால் கூடுதல் நேரம் கிடைக்காது."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "விரும்பும்போது ஓய்வு எடுத்துக்கொள். நள்ளிரவுக்கு முன் திரும்பி வந்து விளையாடலாம். ஓய்வு எடுப்பதால் விளையாட்டு நேரம் நீளாது."

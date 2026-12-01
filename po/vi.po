@@ -1889,8 +1889,8 @@ msgstr "Đã để dành: %(duration)s"
 msgid "Got it"
 msgstr "Đã hiểu"
 
-msgid "You can play until midnight"
-msgstr "Em có thể chơi đến nửa đêm"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Em đã có thời gian chơi đến nửa đêm rồi! Tạm dừng bộ đếm giờ sẽ không cho em thêm thời gian."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Em có thể nghỉ bất cứ khi nào muốn. Em có thể quay lại chơi trước nửa đêm. Nghỉ giải lao không làm thời gian chơi dài hơn."

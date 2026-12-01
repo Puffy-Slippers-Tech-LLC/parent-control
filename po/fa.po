@@ -1892,8 +1892,8 @@ msgstr "از قبل ذخیره شده: %(duration)s"
 msgid "Got it"
 msgstr "متوجه شدم"
 
-msgid "You can play until midnight"
-msgstr "می‌توانی تا نیمه‌شب بازی کنی"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "از قبل تا نیمه‌شب وقت بازی داری! متوقف کردن زمان‌سنج وقت بیشتری به تو نمی‌دهد."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "هر وقت خواستی استراحت کن. می‌توانی قبل از نیمه‌شب برگردی و بازی کنی. استراحت، زمان بازی را بیشتر نمی‌کند."

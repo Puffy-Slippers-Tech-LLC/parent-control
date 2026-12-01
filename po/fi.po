@@ -1892,8 +1892,8 @@ msgstr "Jo tallennettu: %(duration)s"
 msgid "Got it"
 msgstr "Selvä"
 
-msgid "You can play until midnight"
-msgstr "Voit pelata keskiyöhön asti"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Sinulla on jo aikaa pelata keskiyöhön asti! Ajastimen keskeyttäminen ei anna sinulle lisää aikaa."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Pidä tauko milloin haluat. Voit palata pelaamaan ennen keskiyötä. Tauko ei pidennä peliaikaa."

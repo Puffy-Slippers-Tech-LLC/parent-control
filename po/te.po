@@ -1895,8 +1895,8 @@ msgstr "ఇప్పటికే దాచిన సమయం: %(duration)s"
 msgid "Got it"
 msgstr "అర్థమైంది"
 
-msgid "You can play until midnight"
-msgstr "నువ్వు అర్ధరాత్రి వరకు ఆడుకోవచ్చు"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "అర్ధరాత్రి వరకు ఆడుకోవడానికి నీకు ఇప్పటికే సమయం ఉంది! టైమర్‌ను పాజ్ చేస్తే నీకు ఎక్కువ సమయం రాదు."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "ఎప్పుడు కావాలంటే అప్పుడు విశ్రాంతి తీసుకో. అర్ధరాత్రికి ముందు తిరిగి వచ్చి ఆడుకోవచ్చు. విరామం తీసుకున్నా ఆడుకునే సమయం పెరగదు."

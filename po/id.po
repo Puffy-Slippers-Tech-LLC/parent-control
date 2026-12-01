@@ -1886,8 +1886,8 @@ msgstr "Sudah disimpan: %(duration)s"
 msgid "Got it"
 msgstr "Mengerti"
 
-msgid "You can play until midnight"
-msgstr "Kamu bisa bermain sampai tengah malam"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Kamu sudah punya waktu bermain sampai tengah malam! Menjeda pengatur waktu tidak akan memberimu waktu lebih."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Beristirahatlah kapan saja kamu mau. Kamu bisa kembali bermain sebelum tengah malam. Beristirahat tidak akan memperpanjang waktu bermain."

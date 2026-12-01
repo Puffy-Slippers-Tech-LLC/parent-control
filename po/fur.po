@@ -1892,8 +1892,8 @@ msgstr "Za salvât: %(duration)s"
 msgid "Got it"
 msgstr "O ai capît"
 
-msgid "You can play until midnight"
-msgstr "Tu puedis zuiâ fin a miezegnot"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Tu âs za fin a miezegnot par zuiâ! Meti il temporizadôr in pause no ti darà plui timp."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Fâs une pause cuant che tu vuelis. Tu puedis tornâ a zuiâ prin di miezegnot. Une pause no slungje il timp par zuiâ."

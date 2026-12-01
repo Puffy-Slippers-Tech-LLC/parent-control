@@ -1890,8 +1890,8 @@ msgstr "Già salvato: %(duration)s"
 msgid "Got it"
 msgstr "Ho capito"
 
-msgid "You can play until midnight"
-msgstr "Puoi giocare fino a mezzanotte"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Hai già tempo fino a mezzanotte per giocare! Mettere in pausa il timer non ti darà più tempo."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Fai una pausa quando vuoi. Puoi tornare a giocare prima di mezzanotte. Mettere in pausa non allunga il tempo di gioco."

@@ -1892,8 +1892,8 @@ msgstr "Xa gardado: %(duration)s"
 msgid "Got it"
 msgstr "Entendido"
 
-msgid "You can play until midnight"
-msgstr "Podes xogar ata a medianoite"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Xa tes ata a medianoite para xogar! Poñer o temporizador en pausa non che dará máis tempo."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Fai unha pausa cando queiras. Podes volver xogar antes de medianoite. A pausa non alongará o tempo de xogo."

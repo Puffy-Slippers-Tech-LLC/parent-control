@@ -195,7 +195,7 @@ PAUSE_ALLOWANCE_CONFIRMATION = gettext(
 NO_APPROVED_TIME = gettext('No approved time available')
 # Translators: time is a local clock time, for example 21:30.
 APPROVED_UNTIL = gettext('Approved until %(time)s')
-PLAY_UNTIL_MIDNIGHT = gettext('You can play until midnight')
+PLAY_UNTIL_MIDNIGHT = gettext('You already have until midnight to play! Pausing the timer won’t give you more time.')
 DEADLINE_PAUSE_MIDNIGHT = gettext('Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer.')
 # Translators: time is the local clock time when playtime ends, for example 21:30.
 PLAY_UNTIL_TIME = gettext('You can play until %(time)s')

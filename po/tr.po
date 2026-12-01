@@ -1889,8 +1889,8 @@ msgstr "Zaten saklanan süre: %(duration)s"
 msgid "Got it"
 msgstr "Anladım"
 
-msgid "You can play until midnight"
-msgstr "gece yarısına kadar oynayabilirsin"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Gece yarısına kadar oynamak için zaten vaktin var! Zamanlayıcıyı duraklatmak sana daha fazla süre kazandırmaz."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "İstediğin zaman ara ver. Gece yarısından önce dönüp oynayabilirsin. Ara vermek oyun süresini uzatmaz."

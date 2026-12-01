@@ -1901,8 +1901,8 @@ msgstr "Už odložené: %(duration)s"
 msgid "Got it"
 msgstr "Rozumiem"
 
-msgid "You can play until midnight"
-msgstr "Môžeš hrať do polnoci"
+msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
+msgstr "Už teraz máš na hranie čas do polnoci! Pozastavenie časovača ti nepridá viac času."
 
 msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
 msgstr "Urob si prestávku, kedykoľvek chceš. Môžeš sa vrátiť a hrať ešte pred polnocou. Prestávka čas na hranie nepredĺži."

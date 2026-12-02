@@ -186,7 +186,7 @@ APPROVED_TIME_FOOTER_HINT = gettext('Check, pause or resume your time.')
 PAUSE_AND_LOCK_QUESTION = gettext('Pause and lock the screen?')
 REQUEST_USE_LATER_LOCK_QUESTION = gettext('Lock the screen for Request & Use Later?')
 # Translators: duration is the estimated total saved screen time after this action.
-LOCK_CONFIRMATION_BODY = gettext('About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station.')
+LOCK_CONFIRMATION_BODY = gettext('About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station.')
 PAUSE_AND_LOCK = gettext('PAUSE & LOCK')
 LOG_OUT_AND_PAUSE = gettext('LOG OUT & PAUSE')
 PAUSE_ALLOWANCE_CONFIRMATION = gettext(

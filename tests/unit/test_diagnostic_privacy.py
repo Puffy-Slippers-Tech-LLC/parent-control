@@ -671,7 +671,7 @@ def test_primary_failure_is_retained_before_rollback_replaces_it(monkeypatch, ca
 @pytest.mark.parametrize("worker,method,arguments", [
     ("_request_worker", "request_access", (991, SECRET, 1001, 1003, 60, False)),
     ("_request_own_worker", "request_own_access", (1001, SECRET, 1003, 60, False)),
-    ("_prepare_own_session_worker", "prepare_own_session", (1001,)),
+    ("_session_worker", "prepare_own_session", ("PrepareOwnSession", 1001)),
 ])
 @pytest.mark.parametrize("failure", ["backend", "unexpected", "denied"])
 def test_async_failure_provenance_precedes_reply_without_logging_normal_denial(

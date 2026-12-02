@@ -1836,8 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "برای ادامه با گزینهٔ «درخواست و استفاده در زمانی دیگر»، صفحه قفل شود؟"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "حدود %(duration)s ذخیره می‌شود. صفحه‌تان اکنون قفل می‌شود و برای بازگشت به گذرواژه نیاز دارید. تا وقتی از زمان روزانه‌تان باقی مانده، از بخش «زمان تأییدشده» در همین‌جا استفاده از زمان ذخیره‌شده را شروع کنید. این کار در ایستگاه درخواست هم ممکن است."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "حدود %(duration)s ذخیره می‌شود. صفحه‌تان اکنون قفل می‌شود و برای بازگشت به گذرواژه نیاز دارید. پیش از بازگشت، استفاده از زمان ذخیره‌شده را در ایستگاه درخواست شروع کنید."
 
 msgid "PAUSE & LOCK"
 msgstr "توقف موقت و قفل صفحه"

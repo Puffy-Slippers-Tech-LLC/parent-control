@@ -10,10 +10,10 @@ from gi.repository import Gio, GLib
 
 from common.oh_no_parent_control_ui.duration import format_duration
 from common.oh_no_parent_control_ui.diagnostic_events import decode
-from common.oh_no_parent_control_ui.grant_client import GrantStatus, RequestGrantClient
+from common.oh_no_parent_control_ui.grant_client import GRANT_STATUS_SIGNATURE, GrantStatus, RequestGrantClient
 from oh_no_parent_control_kiosk.main import RequestWindow, _time_estimate_label
 from oh_no_parent_control_kiosk.model import RequestState
-from oh_no_parent_control_kiosk.request_content import GrantView, RequestContent
+from oh_no_parent_control_kiosk.request_content import RequestContent, approved_card
 from tests.support.objects import bind_methods
 from oh_no_parent_control_kiosk.agent_locale import KioskAgentLocale, agent_environment, UNIT
 from oh_no_parent_control_kiosk.session_logout import KioskLogout
@@ -39,6 +39,7 @@ def estimate_window():
         _request_content=form, _estimate_closed=False, _estimate_revision=1,
         _request_revision=0,
         _estimate_in_flight=False, _estimate_debounce_id=0, _grant_tick_id=0,
+        _status_read_at=0, _status_settled=None,
         _grant_client=client, _grant_methods_missing=False, _grant_retry_step=None,
         _preferences_revision=1,
         _state=SimpleNamespace(in_flight=False),
@@ -142,7 +143,7 @@ def test_initial_approved_time_recovers_automatically(estimate_scheduler, busy_d
     window = scheduled_estimate_window()
     error = Gio.DBusError.new_for_dbus_error(
         'com.puffyslippers.OhNoParentControl1.Error.RecoveryPending', 'expired grant')
-    status = GrantStatus(5, 1234, 16, 0, 16, 0, 0, 'none', 0, 316)
+    status = GrantStatus(5, 1234, 16, 0, 16, 0, 0, 'none', 0, 316, False)
     replies = [(None, error)]
     if busy_during_recovery:
         busy = Gio.DBusError.new_for_dbus_error(
@@ -681,22 +682,22 @@ def test_request_snapshot_and_each_async_stage_are_single_use(overlay):
 def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     connection = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        "(ttuuuuustu)", (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930),
+        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True),
     )
     done = Mock()
 
     RequestGrantClient(connection).get_grant_status(1001, 300, done)
     _, _, _, method, parameters, reply_type, _, timeout, _, callback = connection.call.call_args.args
     assert (method, parameters.unpack(), reply_type.dup_string(), timeout) == (
-        "GetGrantStatus", (1001, 300), "(ttuuuuustu)", 30_000,
+        "GetGrantStatus", (1001, 300), GRANT_STATUS_SIGNATURE, 30_000,
     )
     callback(connection, object())
 
     status, error = done.call_args.args
     assert error is None
     assert (status.revision, status.running_mode, status.saved_seconds,
-            status.total_seconds, status.estimate_seconds) == (
-        2**40, "none", 600, 630, 930,
+            status.total_seconds, status.estimate_seconds, status.counting) == (
+        2**40, "none", 600, 630, 930, True,
     )
 
 
@@ -1184,7 +1185,7 @@ def test_superseded_grant_status_cannot_publish_a_balance_or_error(error):
     form = window._request_content
     form.grant_status_selection.return_value = (1002, 600)
     window._estimate_revision += 1
-    status = GrantStatus(5, 1234, 30, 600, 630, 0, 600, "none", 0, 930)
+    status = GrantStatus(5, 1234, 30, 600, 630, 0, 600, "none", 0, 930, False)
     old_done(status if error is None else None, error)
 
     form.set_grant_status.assert_not_called()
@@ -1194,56 +1195,103 @@ def test_superseded_grant_status_cannot_publish_a_balance_or_error(error):
     done(status._replace(revision=8, grant_remaining_seconds=10, saved_seconds=10,
                          total_seconds=40, estimate_seconds=640), None)
     state, view = form.set_grant_status.call_args.args
-    assert (state, view.revision, view.saved_seconds, view.requested_seconds) == ("ready", 8, 10, 600)
-    assert (view.total_seconds, view.daily_seconds) == (40, 30)
+    assert (state, view.revision, view.saved_seconds) == ("ready", 8, 10)
+    assert (view.total_seconds, view.daily_remaining_seconds) == (40, 30)
     form.set_time_estimate.assert_called_once_with("Estimated remaining time: 10m 40s")
 
 
-def test_overlay_total_ticks_until_running_contribution_is_spent(monkeypatch):
-    clock = SimpleNamespace(time=Mock(return_value=1238))
-    monkeypatch.setattr('oh_no_parent_control_kiosk.request_content.time', clock)
-    form = bind_methods(SimpleNamespace(
-        _controls_enabled=True, _screen_time_limit_enabled=True, _grant_state="ready",
-        _lock_child_selector=True, _allowance_status=("paused", 0), _grant_view=GrantView(
-            evaluated_at=1234, daily_seconds=90, total_seconds=120,
-            running_end=1354, running_mode="fixed", pausable_seconds=10,
-        ),
-    ), RequestContent, ("_displayed_grant", "_approved_display_state"))
-
-    assert form._displayed_grant().total_seconds == 116
-    clock.time.return_value = 1274
-    assert form._displayed_grant().total_seconds == 90
-    monotonic = Mock(return_value=140_000_000)
-    monkeypatch.setattr(GLib, "get_monotonic_time", monotonic)
-    form._allowance_status = ("effective", 225_000_000)
-    assert form._displayed_grant().total_seconds == 85
-    form._allowance_status = ("effective", 180_000_000)
-    bounded = form._displayed_grant()
-    assert (bounded.total_seconds, bounded.daily_seconds) == (80, 80)
-    form._allowance_status = ("settling", 0)
-    assert form._approved_display_state(form._displayed_grant()) == "loading"
-    clock.time.return_value = 1354
-    monotonic.return_value = 220_000_000
-    form._allowance_status = ("effective", 225_000_000)
-    expired = form._displayed_grant()
-    assert (expired.total_seconds, expired.running_mode, expired.pausable_seconds) == (5, "none", 0)
+def balance(daily=0, *, running=0, saved=0, counting=False, mode="fixed"):
+    """A broker reply at second 1000 with a grant running for ``running`` more seconds."""
+    beyond = max(0, running - daily)
+    return GrantStatus(5, 1000, daily, saved + beyond, daily + saved + beyond,
+                       beyond if mode == "fixed" else 0, saved, mode if running else "none",
+                       1000 + running if running else 0, 0, counting)
 
 
-@pytest.mark.parametrize(("saved", "message", "can_save"), (
-    (900, "Time estimate unavailable", True),
-    (24 * 60 * 60, "Request unavailable", False),
+USE_ALLOWANCE, USE_SAVED = ("paused", "use-allowance", None), ("paused", "use-saved", None)
+SIGN_OUT, REQUEST_MORE = ("running", "pause", "sign-out"), (None, "request-more", None)
+
+
+# The design's "Every state" table, as (balance, station card, overlay card).
+@pytest.mark.parametrize(("status", "station", "overlay"), (
+    (balance(60), USE_ALLOWANCE, USE_ALLOWANCE),
+    (balance(60, counting=True), SIGN_OUT, SIGN_OUT),
+    (balance(), REQUEST_MORE, REQUEST_MORE),
+    (balance(60, saved=30), USE_SAVED, USE_SAVED),
+    (balance(60, saved=30, counting=True), SIGN_OUT, SIGN_OUT),
+    (balance(saved=30), USE_SAVED, USE_SAVED),
+    (balance(60, running=90), ("running", "pause", "save"), SIGN_OUT),
+    (balance(60, running=90, counting=True), SIGN_OUT, SIGN_OUT),
+    (balance(running=30, counting=True), ("running", "pause", "save"), ("running", "pause", "lock")),
+    # GNOME also counts a locked-out child who touches the keyboard.
+    (balance(counting=True), REQUEST_MORE, REQUEST_MORE),
+    (balance(saved=30, counting=True), USE_SAVED, USE_SAVED),
+    # A running grant that adds nothing follows daily allowance.
+    (balance(60, running=40), USE_ALLOWANCE, USE_ALLOWANCE),
+    (balance(60, running=40, counting=True), SIGN_OUT, SIGN_OUT),
+    (balance(60, running=90, mode="deadline"), *[("running", "pause", "explain")] * 2),
+    (balance(60, running=40, counting=True, mode="deadline"), *[("running", "pause", "explain")] * 2),
+), ids=(
+    "daily paused", "daily running", "nothing left", "daily paused, saved", "daily running, saved",
+    "daily used up, saved", "daily paused, grant running", "daily running, grant waiting",
+    "daily used up, grant running", "nothing left, locked out", "daily used up, saved, locked out",
+    "daily paused, covered grant", "daily running, covered grant",
+    "rest of the day", "rest of the day, daily running",
 ))
-def test_unavailable_estimate_keeps_approved_time_and_checks_credit_limit(saved, message, can_save):
+def test_approved_time_card_in_every_state(status, station, overlay):
+    assert approved_card(status, overlay=False) == station
+    assert approved_card(status, overlay=True) == overlay
+
+
+# The design's "Time runs out" rows, as (balance, (seconds later, daily, grant, button)...).
+@pytest.mark.parametrize(("status", "samples"), (
+    (balance(60, counting=True), ((59, 1, 0, "pause"), (60, 0, 0, "request-more"))),
+    (balance(60), ((3600, 60, 0, "use-allowance"),)),
+    (balance(60, saved=30), ((3600, 60, 30, "use-saved"),)),
+    (balance(60, saved=30, counting=True), ((10, 50, 30, "pause"), (60, 0, 30, "use-saved"))),
+    (balance(60, running=90, counting=True), (
+        (10, 50, 30, "pause"), (60, 0, 30, "pause"), (75, 0, 15, "pause"), (90, 0, 0, "request-more"))),
+    (balance(60, running=90), (
+        (10, 60, 20, "pause"), (30, 60, 0, "use-allowance"), (90, 60, 0, "use-allowance"))),
+    (balance(60, running=90, mode="deadline"), ((89, 60, 0, "pause"), (90, 60, 0, "use-allowance"))),
+), ids=("daily running", "daily paused", "daily paused, saved", "daily running, saved",
+        "daily running, grant waiting", "daily paused, grant running", "rest of the day"))
+def test_approved_time_counts_down_one_part_at_a_time(status, samples):
+    assert status.at(990) == status  # A wall clock set back never adds time.
+    for later, daily, grant, button in samples:
+        shown = status.at(1000 + later)
+        assert (shown.daily_remaining_seconds, shown.grant_remaining_seconds, shown.total_seconds) == (
+            daily, grant, daily + grant)
+        assert approved_card(shown, overlay=False).action == button
+
+
+def test_periodic_read_keeps_the_card_while_another_operation_is_busy():
+    window = estimate_window()
+    form, read = window._request_content, window._grant_client.get_grant_status
+    read.side_effect = None
+    busy = Gio.DBusError.new_for_dbus_error("com.puffyslippers.OhNoParentControl1.Error.Busy", "in use")
+    for reply_arguments in ((balance(60), None), (None, busy), (balance(50, counting=True), None)):
+        window._refresh_time_estimate()
+        read.call_args.args[-1](*reply_arguments)
+    assert [call.args for call in form.set_grant_status.call_args_list] == [
+        ("ready", balance(60)), ("ready", balance(50, counting=True))]
+
+
+@pytest.mark.parametrize(("saved", "message"), (
+    (900, "Time estimate unavailable"),
+    (24 * 60 * 60, "Request unavailable"),
+))
+def test_unavailable_estimate_keeps_approved_time_and_checks_credit_limit(saved, message):
     window = estimate_window()
     window._grant_client.get_grant_status.side_effect = None
     window._refresh_time_estimate()
     _, _, done = window._grant_client.get_grant_status.call_args.args
-    done(GrantStatus(5, 1234, 30, saved, 30 + saved, 0, saved, "none", 0, 0), None)
+    done(GrantStatus(5, 1234, 30, saved, 30 + saved, 0, saved, "none", 0, 0, False), None)
 
     form = window._request_content
     form.set_time_estimate.assert_called_once_with(message)
     state, view = form.set_grant_status.call_args.args
-    assert (state, view.total_seconds, view.can_save) == ("ready", 30 + saved, can_save)
+    assert (state, view.total_seconds) == ("ready", 30 + saved)
 
 
 def test_periodic_refresh_updates_estimate_and_recovers_after_failure():

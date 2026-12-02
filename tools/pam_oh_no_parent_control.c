@@ -270,57 +270,12 @@ run_kiosk_check(pam_handle_t *pamh, const char *user, const char *service,
     }
 }
 
-PAM_EXTERN int
-pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
-{
-    const void *runtime_max = NULL;
-    const char *service = NULL, *user = NULL;
-    int result;
-    (void) flags;
-    if (argc == 1 && strcmp(argv[0], "kiosk") == 0) {
-        result = kiosk_identity(pamh, &user, &service);
-        if (result != PAM_SUCCESS)
-            return result == PAM_IGNORE ? PAM_SUCCESS : result;
-        if (strcmp(service, "systemd-user") == 0)
-            return PAM_SUCCESS;
-        result = run_kiosk_check(pamh, user, service, "--kiosk-account");
-        /* Remember failure too: a previously successful account check cannot
-         * authorize session opening after a later failed account check. */
-        if (pam_set_data(pamh, ACCOUNT_DATA, (void *) (result == PAM_SUCCESS ? "allowed" : "denied"), NULL) != PAM_SUCCESS)
-            return PAM_SYSTEM_ERR;
-        return result;
-    }
-    if (argc != 0)
-        return PAM_SERVICE_ERR;
-    result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
-    if (result != PAM_SUCCESS || service == NULL || service[0] == '\0')
-        return PAM_SERVICE_ERR;
-    if (strncmp(service, "gdm-", 4) != 0)
-        return PAM_SUCCESS;
-    /* Preserve Malcontent's time policy, but use GNOME lock rather than a
-     * login-time kill timer. Terminal/SSH/sudo keep their existing timer. */
-    result = pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max);
-    if (result == PAM_NO_MODULE_DATA || (result == PAM_SUCCESS && runtime_max == NULL))
-        return PAM_SUCCESS;
-    if (result != PAM_SUCCESS) {
-        pam_syslog(pamh, LOG_ERR, "onpc.pam session runtime cap outcome=failed stage=read status=%d", result);
-        return result;
-    }
-    if (strcmp(runtime_max, "infinity") == 0)
-        return PAM_SUCCESS;
-    result = pam_set_data(pamh, RUNTIME_MAX_DATA, (void *) "infinity", NULL);
-    pam_syslog(pamh, result == PAM_SUCCESS ? LOG_INFO : LOG_ERR,
-               "onpc.pam session runtime cap outcome=%s stage=before-session status=%d",
-               result == PAM_SUCCESS ? "cleared" : "failed", result);
-    return result;
-}
-
 static int
-run_session_limit_check(const char *username, const char *service)
+run_session_limit_check(const char *username, const char *service, const char *operation)
 {
     char *user_environment = NULL, *service_environment = NULL;
     char *environment[4] = {NULL, NULL, NULL, NULL};
-    char *arguments[] = {(char *) SESSION_LIMIT_CHECK_PATH, (char *) "--authenticate", NULL};
+    char *arguments[] = {(char *) SESSION_LIMIT_CHECK_PATH, (char *) operation, NULL};
     pid_t child, waited;
     int status;
     if (asprintf(&user_environment, "PAM_USER=%s", username) < 0 ||
@@ -353,6 +308,54 @@ run_session_limit_check(const char *username, const char *service)
 }
 
 PAM_EXTERN int
+pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
+{
+    const void *runtime_max = NULL;
+    const char *service = NULL, *user = NULL;
+    int result;
+    (void) flags;
+    if (argc == 1 && strcmp(argv[0], "kiosk") == 0) {
+        result = kiosk_identity(pamh, &user, &service);
+        if (result != PAM_SUCCESS)
+            return result == PAM_IGNORE ? PAM_SUCCESS : result;
+        if (strcmp(service, "systemd-user") == 0)
+            return PAM_SUCCESS;
+        result = run_kiosk_check(pamh, user, service, "--kiosk-account");
+        /* Remember failure too: a previously successful account check cannot
+         * authorize session opening after a later failed account check. */
+        if (pam_set_data(pamh, ACCOUNT_DATA, (void *) (result == PAM_SUCCESS ? "allowed" : "denied"), NULL) != PAM_SUCCESS)
+            return PAM_SYSTEM_ERR;
+        return result;
+    }
+    if (argc != 0)
+        return PAM_SERVICE_ERR;
+    result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
+    if (result != PAM_SUCCESS || service == NULL || service[0] == '\0')
+        return PAM_SERVICE_ERR;
+    if (strncmp(service, "gdm-", 4) != 0)
+        return PAM_SUCCESS;
+    /* Preserve Malcontent's time policy, but use GNOME lock rather than a
+     * login-time kill timer. Terminal/SSH/sudo keep their existing timer. */
+    result = pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max);
+    if (result != PAM_SUCCESS && result != PAM_NO_MODULE_DATA) {
+        pam_syslog(pamh, LOG_ERR, "onpc.pam session runtime cap outcome=failed stage=read status=%d", result);
+        return result;
+    }
+    if (result == PAM_SUCCESS && runtime_max != NULL && strcmp(runtime_max, "infinity") != 0) {
+        result = pam_set_data(pamh, RUNTIME_MAX_DATA, (void *) "infinity", NULL);
+        pam_syslog(pamh, result == PAM_SUCCESS ? LOG_INFO : LOG_ERR,
+                   "onpc.pam session runtime cap outcome=%s stage=before-session status=%d",
+                   result == PAM_SUCCESS ? "cleared" : "failed", result);
+        if (result != PAM_SUCCESS)
+            return result;
+    }
+    /* The child is entering the desktop: a saved grant starts here. */
+    if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
+        return PAM_USER_UNKNOWN;
+    return run_session_limit_check(user, service, "--enter");
+}
+
+PAM_EXTERN int
 pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
     const char *username = NULL, *service = NULL;
@@ -362,7 +365,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
         return PAM_USER_UNKNOWN;
     if (pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS || service == NULL || *service == '\0')
         return PAM_SERVICE_ERR;
-    return run_session_limit_check(username, service);
+    return run_session_limit_check(username, service, "--authenticate");
 }
 
 PAM_EXTERN int

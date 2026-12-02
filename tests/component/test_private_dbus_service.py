@@ -58,7 +58,7 @@ from tests.support.broker import Accounts, Authorizer, Extensions, Preferences, 
 from tests.support.configuration import valid_config
 
 
-GRANT_STATUS_REPLY = "(ttuuuuustu)"
+GRANT_STATUS_REPLY = "(ttuuuuustub)"
 CHILD_UID = 1001
 OTHER_CHILD_UID = 1002
 ADMIN_UID = 1003
@@ -75,17 +75,6 @@ class SavedTimeAccounts(Accounts):
         except KeyError as error:
             raise AccountMissing("fixture account is unavailable") from error
 
-    def get_extension(self, uid, *, deadline=None):
-        return super().get_extension(uid)
-
-    def set_extension(self, uid, value, *, deadline=None, wall_deadline=None):
-        super().set_extension(uid, value)
-
-
-class SavedTimeUsage(TimerUsage):
-    def query_usage(self, uid, *, timeout_seconds=None):
-        return super().query_usage(uid)
-
 
 @pytest.fixture
 def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
@@ -93,7 +82,7 @@ def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
     store = GrantStore(tmp_path / "grants")
     now = datetime(2026, 9, 3, tzinfo=timezone.utc)
     elapsed = 0
-    accounts, preferences, usage = SavedTimeAccounts(), Preferences(), SavedTimeUsage()
+    accounts, preferences, usage = SavedTimeAccounts(), Preferences(), TimerUsage()
     accounts.extension, accounts.daily_limit = (0, 0), 120
     preferences.values[CHILD_UID].update(parent_control_enabled=True, daily_time_limit_minutes=2)
     configuration = validate(valid_config())
@@ -101,7 +90,7 @@ def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
     sessions = {
         uid: SessionState(f"/org/freedesktop/login1/session/{uid}", str(uid), uid,
                           remote=False, active=True, locked=False, state="active",
-                          kind="wayland", started_monotonic=1)
+                          kind="wayland", started_monotonic=1, idle=True)
         for uid in (CHILD_UID, KIOSK_UID)
     }
     session_adapter = mock.Mock(spec=("resolve", "for_user"))
@@ -431,6 +420,7 @@ def test_every_public_method_uses_real_dbus_signatures_and_serialization(private
         ("CalculateOwnDeadline", GLib.Variant("(tt)", (1_800_000_000_000_000, 0)),
          "(t)", (132_500_000,)),
         ("PrepareOwnSession", None, "(b)", (True,)),
+        ("EnterDesktop", GLib.Variant("(u)", (1100,)), "(b)", (True,)),
         ("SetPreferences", GLib.Variant("(us)", (1100, preferences_json)),
          "(s)", None),
         ("UpdateRequestPreferences",
@@ -489,7 +479,7 @@ def test_saved_time_roles_are_bound_to_bus_senders(saved_time_bus, caller_uid, t
                            GRANT_STATUS_REPLY, read_error.dbus_name)
     else:
         assert grant_status(client, target_uid) == (
-            0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 0,
+            0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 0, False,
         )
     for method, parameters, reply_signature in saved_time_mutations(target_uid):
         assert_bus_refusal(client, method, parameters, reply_signature, write_error.dbus_name)
@@ -533,7 +523,7 @@ def test_saved_time_cross_client_revision_race_and_legacy_desktop_status(saved_t
     state = saved_time_bus
     child, kiosk = state.client, state.client_for(KIOSK_UID)
     starting = grant_status(child, requested_seconds=300)
-    assert starting == (0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 420)
+    assert starting == (0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 420, False)
     assert grant_status(kiosk, requested_seconds=300) == starting
 
     correlation_id, result, pause_error = call(
@@ -549,14 +539,14 @@ def test_saved_time_cross_client_revision_race_and_legacy_desktop_status(saved_t
                        "()", Stale.dbus_name)
     saved = grant_status(kiosk)
     assert saved[0] != starting[0]
-    assert saved[1:] == (state.epoch, 120, 300, 420, 0, 300, "none", 0, 0)
+    assert saved[1:] == (state.epoch, 120, 300, 420, 0, 300, "none", 0, 0, False)
     legacy_arguments = GLib.Variant("(uu)", (CHILD_UID, 60))
     assert call(child, "GetTimeStatus", legacy_arguments, "(uuuu)").unpack() == (120, 0, 60, 480)
 
     assert call(kiosk, "UseSavedTime", GLib.Variant("(ut)", (CHILD_UID, saved[0])), "()").unpack() == ()
     running = grant_status(child)
     assert running[0] != saved[0]
-    assert running[1:] == (state.epoch, 120, 300, 420, 300, 0, "fixed", state.epoch + 420, 0)
+    assert running[1:] == (state.epoch, 120, 300, 420, 300, 0, "fixed", state.epoch + 420, 0, False)
     assert call(child, "GetTimeStatus", legacy_arguments, "(uuuu)").unpack() == (120, 420, 60, 480)
     assert call(kiosk, "PauseGrant", GLib.Variant("(ut)", (CHILD_UID, running[0])), "()").unpack() == ()
     paused = grant_status(kiosk)
@@ -582,7 +572,7 @@ def test_parent_grant_contribution_includes_only_timer_excess(saved_time_bus, mo
     parent = state.client_for(ADMIN_UID)
     assert grant_status(parent, requested_seconds=60) == (
         record.revision, state.epoch, 120, contribution, 120 + contribution,
-        0, 0, mode, state.epoch + duration, 180,
+        0, 0, mode, state.epoch + duration, 180, False,
     )
 
 
@@ -643,7 +633,7 @@ def test_status_worker_capacity_is_reusable_after_usage_failures(saved_time_bus)
         lock = threading.Lock()
         reads = 0
 
-        def held_usage(uid):
+        def held_usage(uid, **_kwargs):
             nonlocal reads
             with lock:
                 reads += 1
@@ -788,7 +778,7 @@ def test_own_grant_status_uses_one_evaluation_time_during_usage_processing(saved
     state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(state.accounts.extension, False,
                                                                      credit_seconds=60)))
 
-    def delayed_usage(_uid):
+    def delayed_usage(_uid, **_kwargs):
         nonlocal elapsed
         elapsed = 30
         yield (started_at - 20, started_at - 5)
@@ -796,16 +786,14 @@ def test_own_grant_status_uses_one_evaluation_time_during_usage_processing(saved
     monkeypatch.setattr(state.broker, "_now", lambda: datetime.fromtimestamp(started_at + elapsed, timezone.utc))
     monkeypatch.setattr(state.broker, "_monotonic", lambda: started_monotonic + elapsed)
     monkeypatch.setattr(state.usage, "query_usage", delayed_usage)
-    monkeypatch.setattr(state.usage, "query_native_deadline", lambda _uid: (started_monotonic + 50) * 1_000_000)
 
     status = grant_status(state.client, requested_seconds=300)
     assert elapsed == 30
     evaluated_at = status[1]
     assert evaluated_at in (started_at, started_at + elapsed)
-    evaluation_delay = evaluated_at - started_at
     assert status[2:6] == (105, 0, 105, 0)
     assert status[7:9] == ("fixed", started_at + 90)
-    assert status[9] == 350 - evaluation_delay
+    assert status[9] == 405
     elapsed = 0
     assert status[:9] == grant_status(state.client_for(KIOSK_UID), requested_seconds=300)[:9]
 
@@ -813,6 +801,7 @@ def test_own_grant_status_uses_one_evaluation_time_during_usage_processing(saved
 def test_deferred_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_in_use(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
+    state.preferences.values[CHILD_UID]["daily_time_limit_minutes"] = 0
     state.accounts.extension = (state.epoch - 60, 660)
     before = state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(state.accounts.extension, False,
                                                                                credit_seconds=480)))
@@ -821,8 +810,8 @@ def test_deferred_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_
                        "(sss)", DesktopInUse.dbus_name)
     status = grant_status(kiosk, requested_seconds=300)
     assert status[0] == before.revision
-    assert status[1:] == (state.epoch, 120, 480, 600, 480, 0, "fixed", state.epoch + 600, 900)
-    assert call(kiosk, "GetTimeStatus", GLib.Variant("(uu)", (CHILD_UID, 60)), "(uuuu)").unpack() == (120, 600, 60, 660)
+    assert status[1:] == (state.epoch, 0, 600, 600, 480, 0, "fixed", state.epoch + 600, 780, False)
+    assert call(kiosk, "GetTimeStatus", GLib.Variant("(uu)", (CHILD_UID, 60)), "(uuuu)").unpack() == (0, 600, 60, 540)
 
 
 def test_deferred_approval_merges_only_the_fixed_remainder_and_refuses_overflow(saved_time_bus):
@@ -993,7 +982,7 @@ def test_failed_saved_start_before_publication_keeps_full_credit_after_recovery(
 def test_disabled_control_allows_reading_status_and_refuses_new_mutations(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
-    assert grant_status(kiosk, OTHER_CHILD_UID) == (0, state.epoch, 0, 0, 0, 0, 0, "none", 0, 0)
+    assert grant_status(kiosk, OTHER_CHILD_UID) == (0, state.epoch, 0, 0, 0, 0, 0, "none", 0, 0, False)
     for method, parameters, reply_signature in saved_time_mutations(OTHER_CHILD_UID):
         assert_bus_refusal(kiosk, method, parameters, reply_signature, AccessDenied.dbus_name)
     assert state.authorizer.calls == []

@@ -42,6 +42,7 @@ from common.oh_no_parent_control_ui.errors import (
     broker_reboot_required, show_update_required,
 )
 from common.oh_no_parent_control_ui.grant_client import (
+    GrantStatus,
     BUS_NAME, OBJECT_PATH, INTERFACE, REQUEST_TIMEOUT_MS, STATUS_TIMEOUT_MS,
     RequestGrantClient, call_broker_async,
 )
@@ -52,7 +53,7 @@ from .preference_dialog import PreferencesDialog
 from .whats_new import WhatsNewPresenter
 from .agent_locale import KioskAgentLocale
 from common.oh_no_parent_control_ui.languages import selected_language
-from .request_content import GrantView, RequestContent
+from .request_content import RequestContent
 from .selection_store import SelectionStore
 from .display_config import ChildDisplay
 from .snowflakes import GATEWAY_OUTER_BOUNDS, SnowflakeField
@@ -73,7 +74,7 @@ from .chrome import (
 SUCCESS_LOGOUT_DELAY_MS = 3_000
 SUCCESS_COUNTDOWN_SECONDS = SUCCESS_LOGOUT_DELAY_MS // 1_000
 GRANT_STATUS_RETRY_SECONDS = (1, 3, 10)
-ALLOWANCE_STATUS_REFRESH_SECONDS = 5
+COUNTING_REFRESH_SECONDS = 5
 PREVIEW_ALLOWANCE_SECONDS = 15 * 60
 CHILD_SUCCESS_TITLE = m.TIME_GRANTED
 CHILD_SUCCESS_COPY = m.TIME_GRANTED_CLOSE
@@ -1021,8 +1022,8 @@ class RequestWindow(Adw.ApplicationWindow):
         self._grant_retry_step = None
         self._grant_tick_id = 0
         self._grant_methods_missing = False
-        self._allowance_in_flight = False
-        self._allowance_last_read = None
+        self._status_read_at = 0
+        self._status_settled = None
         self._success_logout_source_id = None
         self._success_countdown_remaining = None
         self._success_action_label = None
@@ -2003,53 +2004,15 @@ class RequestWindow(Adw.ApplicationWindow):
         self._refresh_time_estimate()
         return GLib.SOURCE_REMOVE
 
-    def _allowance_selection(self):
-        if (not self._estimate_closed and not self._state.in_flight
-                and self._stack.get_visible_child_name() == "request"):
-            selection = self._request_content.allowance_selection()
-            if selection is not None:
-                return self._estimate_revision, *selection
-        return None
-
     def _tick_approved_time(self):
-        next_tick = self._request_content.tick_grant_view()
-        selection = self._allowance_selection()
-        if selection is None:
-            self._allowance_last_read = None
-        elif not self._allowance_in_flight:
-            now = time.monotonic()
-            last = self._allowance_last_read
-            if last is None or last[0] != selection or now - last[1] >= ALLOWANCE_STATUS_REFRESH_SECONDS:
-                self._allowance_last_read = selection, now
-                self._allowance_in_flight = True
-                self._read_allowance_status(selection)
-        delay_ms = max(1, (next_tick - GLib.get_monotonic_time() + 999) // 1_000)
-        self._grant_tick_id = GLib.timeout_add(delay_ms, self._tick_approved_time)
+        # GNOME starts and stops counting without an event this form can see.
+        if (self._request_content.tick_approved_time()
+                and time.monotonic() - self._status_read_at >= COUNTING_REFRESH_SECONDS):
+            self._refresh_time_estimate()
+        # Balances change on whole seconds of the wall clock.
+        self._grant_tick_id = GLib.timeout_add(
+            1000 - GLib.get_real_time() // 1000 % 1000, self._tick_approved_time)
         return GLib.SOURCE_REMOVE
-
-    def _read_allowance_status(self, selection):
-        if self._preview and not self._interactive_preview:
-            deadline = PROCESS_STARTED_NS // 1_000 + PREVIEW_ALLOWANCE_SECONDS * 1_000_000
-            status = ("running", deadline) if self._child_overlay else ("paused", 0)
-            self._allowance_status_done(selection, status)
-        else:
-            try:
-                self._grant_client.get_allowance_status(selection[1], lambda status, _error:
-                    self._allowance_status_done(selection, status))
-            except Exception:
-                self._allowance_status_done(selection, None)
-
-    def _allowance_status_done(self, selection, status):
-        self._allowance_in_flight = False
-        if self._allowance_selection() != selection:
-            return
-        status = status or ("unavailable", 0)
-        native_state, _ = status
-        grant_running = selection[-1] != "none"
-        changed_grant = (native_state in ("running", "effective")
-                         and (native_state == "effective") != grant_running)
-        if changed_grant or self._request_content.set_allowance_status(status):
-            self._queue_time_estimate(settled=True)
 
     def _refresh_time_estimate(self):
         if self._estimate_closed:
@@ -2068,15 +2031,16 @@ class RequestWindow(Adw.ApplicationWindow):
             combined = daily + requested if requested else 0
             if combined:
                 self._request_content.set_time_estimate(_time_estimate_label(combined))
-            self._request_content.set_grant_status("ready", GrantView(
-                daily_seconds=daily, total_seconds=daily,
-                requested_seconds=requested, can_save=True))
+            started = int(time.time()) - (time.monotonic_ns() - PROCESS_STARTED_NS) // 1_000_000_000
+            self._request_content.set_grant_status("ready", GrantStatus(
+                0, started, daily, 0, daily, 0, 0, "none", 0, combined, self._child_overlay))
             return GLib.SOURCE_CONTINUE
         selection = self._request_content.grant_status_selection()
         if selection is None:
             return GLib.SOURCE_CONTINUE
         revision = self._estimate_revision
         self._estimate_in_flight = True
+        self._status_read_at = time.monotonic()
         if self._grant_methods_missing:
             self._grant_status_done(revision, selection, None, None)
             return GLib.SOURCE_CONTINUE
@@ -2115,20 +2079,10 @@ class RequestWindow(Adw.ApplicationWindow):
             if requested:
                 message = m.TIME_ESTIMATE_UNAVAILABLE if can_save else m.REQUEST_UNAVAILABLE
                 self._request_content.set_time_estimate(_time_estimate_label(combined) if combined else message)
-            self._request_content.set_grant_status("ready", GrantView(
-                daily_seconds=status.daily_remaining_seconds,
-                total_seconds=status.total_seconds,
-                running_mode=status.running_mode,
-                pausable_seconds=status.running_beyond_daily_seconds,
-                saved_seconds=status.saved_seconds,
-                running_end=status.running_end_epoch_seconds,
-                requested_seconds=requested,
-                can_save=can_save,
-                revision=status.revision,
-                evaluated_at=status.evaluated_at_epoch_seconds,
-            ))
-            if requested and combined:
+            self._request_content.set_grant_status("ready", status)
+            if requested and combined and self._status_settled != (revision, selection):
                 self._log_estimate(combined - fixed_credit - requested, fixed_credit, requested, combined)
+            self._status_settled = revision, selection
             return
         if error is None:
             self._request_content.set_grant_status("unavailable")
@@ -2139,6 +2093,8 @@ class RequestWindow(Adw.ApplicationWindow):
             self._show_error(error)
             return
         kind = _grant_error_kind(error)
+        if kind == "Busy" and self._status_settled == (revision, selection):
+            return  # Keep the card through another operation; the next read updates it.
         if kind == "RecoveryPending" and self._grant_retry_step is None:
             self._grant_retry_step = 0
         if (kind in {"Busy", "RecoveryPending"} and self._grant_retry_step is not None
@@ -2464,12 +2420,11 @@ class RequestWindow(Adw.ApplicationWindow):
         self._start_time_action("pause-allowance", self._grant_client.pause_allowance, m.PAUSING_TIMER)
 
     def _use_allowance(self):
-        if self._allowance_selection() is not None and self._request_content.allowance_paused():
-            if self._child_overlay:
-                self._close_overlay()
-                return
-            self._show_result(m.USE_ALLOWANCE, "")
-            self._schedule_success_logout()
+        if self._child_overlay:
+            self._close_overlay()
+            return
+        self._show_result(m.USE_ALLOWANCE, "")
+        self._schedule_success_logout()
 
     def _start_time_action(self, action, start, progress_message):
         account = self._request_content.selected_child_account()
@@ -2524,7 +2479,6 @@ class RequestWindow(Adw.ApplicationWindow):
             if reply == (True,) and self._child_overlay:
                 self._close_overlay()
                 return
-            self._allowance_last_read = None
         elif action == "pause":
             if self._child_overlay:
                 self._close_overlay()

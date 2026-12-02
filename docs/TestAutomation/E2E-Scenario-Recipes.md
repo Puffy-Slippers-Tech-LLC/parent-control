@@ -26,6 +26,48 @@ in Parent before using the station total to measure the grant in a zero-daily
 case. Observe the native sign-in or lock surface independently of the form's
 result.
 
+### Time allowance in the approved-time cases
+
+These cases must not fail on variance. GNOME and Malcontent can make a measured
+time differ by up to about a minute, and slow virtual machines add to that. The
+rule covers cases 267–274 and takes precedence over the shorter allowances in
+other cases.
+
+- Check the outcome first: the caption, the button, and whether the child can
+  sign in, unlock or keep playing. A time is only a rough check that the right
+  amounts were added.
+- A time that counts, or is worked out from elapsed time, may differ from the
+  expected value by up to 90 seconds. One shared constant holds this allowance.
+  Raise it if a correct product still needs more.
+- Choose amounts so that the wrong outcome differs by at least four minutes.
+  Grants and daily allowance are at least five minutes and all different.
+- Start each step with at least three minutes left on whatever could run out,
+  except where running out is the step.
+- Prove running or paused with the caption and the button. A one-time grant saved
+  has no clock, so two readings of it must be equal.
+- The product's own limits keep their values, such as the five-second cutover.
+
+### Approved-time states on installed desktops
+
+Every state and transition of the [design](../SystemDesign/Approved-Time-States.md#every-state)
+has a host test of the card and the broker. These installed cases prove them with
+the real GNOME, GDM and Malcontent. Cases 272–274 are planned and not yet in the
+inventory.
+
+| Part of the design | Case |
+| --- | --- |
+| Nothing left; one-time grant saved or running with daily allowance used up; Use saved time, refused unlock, end time passes | 267 |
+| The same with a fresh sign-in, a second approval added to a saved one, refused sign-in | 268 |
+| Station Pause timer with daily allowance used up; Request more time; Rest of the day and its explanation | 269 |
+| Overlay Pause timer with daily allowance used up: confirm, lock, refused unlock | 270 |
+| Daily allowance running alone, with a one-time grant saved and with one waiting; Request & Use Later during play; sign-out from each; entering starts the saved grant | 271 |
+| Daily allowance paused alone, with a one-time grant saved and with one running; USE ALLOWANCE; Use saved time and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
+| Daily allowance runs out alone, with a one-time grant saved and with one waiting; a parent changes the daily limit | 273 |
+| Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274 |
+| Status unknown and Try again | Installed engineering check |
+
+### Kiosk grant saved and used after unlock or sign-in
+
 Case **267**, `E2E-066/saved-time-retained-unlock`, covers the retained desktop
 branch of [Scenario 1](../Request-and-Use-Later-Design.md#scenario-1-approve-in-the-kiosk-save-the-combined-grant-use-it-later).
 
@@ -43,7 +85,7 @@ Select Riley and Jamie, enter exactly `1` in Custom Minutes, include soft apps,
 and authenticate Jamie once in deferred mode. Compare the kiosk's exact saved
 seconds to the second running sample plus 60, subtracting elapsed time through
 the independently bracketed approval plus the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
-Use a two-second allowance for whole-second sampling. Require that the resulting
+Use the [time allowance](#time-allowance-in-the-approved-time-cases). Require that the resulting
 running and daily balances are zero. Cancel
 to sign-in and observe the exhausted native restriction on Riley's retained
 desktop. Return to sign-in, reopen the kiosk, and require the same saved seconds.
@@ -103,7 +145,7 @@ the running seconds twice, two seconds apart, and require a decrease consistent
 with elapsed time. Click Pause timer. No parent prompt may appear. Compare the
 saved seconds with the last running reading less the bracketed pause interval
 and the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers),
-with a two-second sampling allowance. Wait 15 seconds, reread, cancel to sign-in
+with the [time allowance](#time-allowance-in-the-approved-time-cases). Reread, cancel to sign-in
 and reopen the kiosk. Read Jordan's disabled Approved time, then require Riley's
 unchanged saved seconds and zero running and daily time.
 
@@ -133,7 +175,7 @@ Case **270**, `E2E-068/saved-time-overlay-pause`, covers the pause variant of
 [Scenario 3](../Request-and-Use-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay).
 It composes `saved_time_overlay_pause.PLAN` and
 `onpc_request_flow::saved_time_overlay_pause`. Case 271 covers the
-[daily-time variant](#save-and-use-approved-time-alongside-daily-time-from-the-child-overlay).
+[daily-time variant](#save-approved-time-while-daily-time-runs-and-start-it-by-entering-the-desktop).
 
 Enable screen-time control with zero daily time and verify a zero grant in
 Parent. Jamie approves a real eight-minute fixed grant at the kiosk so Riley can
@@ -150,14 +192,14 @@ shield instead of password entry. Return to sign-in and keep the locked session.
 
 At the kiosk, select Riley and Approved time. Compare the saved seconds with the
 last running reading less the bracketed confirmation interval and the
-[five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers), with a
-two-second sampling allowance. Require zero running and daily time. Use saved
+[five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers), with the
+[time allowance](#time-allowance-in-the-approved-time-cases). Require zero running and daily time. Use saved
 time once and observe the return to sign-in. Unlock Riley's same session with
 the ordinary password and compare the panel countdown with the saved seconds
 less the interval since redemption. The 2,700-second attempt budget includes
 preparation and cleanup. End by restoring the owned baseline.
 
-## Save and use approved time alongside daily time from the child overlay
+## Save approved time while daily time runs, and start it by entering the desktop
 
 Case **271**, `E2E-068/saved-time-overlay-daily`, covers the daily-time variant
 of [Scenario 3](../Request-and-Use-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay)
@@ -165,27 +207,34 @@ and the [saved app choice](../Request-and-Use-Later-Design.md#app-policy-revocat
 It composes `saved_time_overlay_daily.PLAN` and
 `onpc_request_flow::saved_time_overlay_daily`.
 
+The history follows [every transition](../SystemDesign/Approved-Time-States.md#every-transition)
+while daily allowance ticks.
+
 Jamie enables 30 minutes of daily time for Riley and saves H and S as Soft
 apps. Riley signs in. Approved time shows the running daily allowance and
 offers Pause timer. Confirm logout, sign in through GDM, verify the desktop
 has a fresh session identity, and reopen the overlay. Jamie saves 15 minutes for
 later, soft apps included, through the split
 menu and the trusted Shell prompt. Approved time stays open and shows the
-added 900 seconds, accounting for elapsed daily time. The same
-session stays unlocked.
+added 900 seconds, accounting for elapsed daily time. It keeps Timer running and
+Pause timer, without Use saved time. The same session stays unlocked.
 
-Jamie switches in and hardens H, leaving S Soft. Riley returns, reads the
-countdown, and uses saved time in the overlay. Compare the countdown with the
-displayed total before use. Require Timer running, the overlay closing, and a
-running countdown consistent with that total and the elapsed interval. S opens
-and H stays blocked through the normal command routes.
+Jamie switches in and hardens H, leaving S Soft. Riley returns through normal
+sign-in with one password entry. Entering starts the saved grant: the same
+session continues, and the countdown equals the displayed total less the daily
+time that could have elapsed. Approved time shows Timer running and Pause timer.
+S opens and H stays blocked through the normal command routes.
 
-Reopen Approved time and read the running total. Save one more minute. Confirm
-the save-and-lock prompt and approve in Shell. The overlay closes and the same
-session locks. Unlock with the normal password. Require a saved grant and a total
-consistent with adding 60 seconds to the last running total, accounting for the
-measured interval, five-second transfer window and two-second sampling allowance.
-Compare the dock countdown with that total. Approve two minutes now,
+Reopen Approved time and read the running total. Save one more minute. Approve
+in Shell without a lock confirmation. The overlay stays open, the same session
+stays unlocked, and the total is the last running total plus 60 seconds,
+accounting for the measured interval, five-second transfer window and the
+[time allowance](#time-allowance-in-the-approved-time-cases). The card still offers Pause timer. Compare the dock countdown
+with that total. Click Pause timer and confirm logout. Sign in through GDM,
+verify a fresh session identity, and compare the running countdown with the total
+before logout. Entering started the saved grant, so the form offers Pause timer.
+
+Approve two minutes now,
 soft apps excluded. Read the dock and Approved time again. Both show the combined
 total with the new 120 seconds on a running timer. Approve
 Rest of the day from the same form. Sample the desktop countdown, then reopen

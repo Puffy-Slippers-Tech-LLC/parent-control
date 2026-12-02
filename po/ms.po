@@ -1830,11 +1830,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Kunci skrin untuk meneruskan pilihan “Minta dan guna kemudian”?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "Kira-kira %(duration)s akan disimpan. Skrin anda akan dikunci sekarang dan anda perlukan kata laluan untuk kembali. Untuk mula menggunakan masa yang disimpan, buka “Masa yang diluluskan” di sini selagi masa harian masih berbaki, atau gunakan stesen permintaan."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Kira-kira %(duration)s akan disimpan. Skrin anda akan dikunci sekarang dan anda perlukan kata laluan untuk kembali. Sebelum kembali, mula menggunakan masa yang disimpan di stesen permintaan."
 
 msgid "PAUSE & LOCK"
 msgstr "JEDA DAN KUNCI"

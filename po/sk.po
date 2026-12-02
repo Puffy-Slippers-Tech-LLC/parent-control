@@ -1842,11 +1842,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Zamknúť obrazovku a pokračovať voľbou „Požiadať a použiť neskôr“?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "Odloží sa približne %(duration)s. Obrazovka sa teraz zamkne a na návrat budete potrebovať heslo. Kým vám zostáva čas z denného limitu, môžete začať používať odložený čas tu na karte „Schválený čas“. Môžete ho začať používať aj na stanici na podávanie žiadostí."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Odloží sa približne %(duration)s. Obrazovka sa teraz zamkne a na návrat budete potrebovať heslo. Skôr než sa vrátite, začnite používať odložený čas na stanici na podávanie žiadostí."
 
 msgid "PAUSE & LOCK"
 msgstr "POZASTAVIŤ A ZAMKNÚŤ"

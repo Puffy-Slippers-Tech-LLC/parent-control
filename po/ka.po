@@ -1830,8 +1830,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "დაიბლოკოს ეკრანი „მოითხოვეთ და გამოიყენეთ მოგვიანებით“ მოქმედების გასაგრძელებლად?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "შეინახება დაახლოებით %(duration)s. ეკრანი ახლავე დაიბლოკება და დასაბრუნებლად პაროლი დაგჭირდებათ. შენახული დროის გამოყენება დაიწყეთ აქ, „დამტკიცებული დროის“ განყოფილებაში, სანამ დღიური დრო გაქვთ დარჩენილი, ან მოთხოვნის სადგურზე."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "შეინახება დაახლოებით %(duration)s. ეკრანი ახლავე დაიბლოკება და დასაბრუნებლად პაროლი დაგჭირდებათ. დაბრუნებამდე შენახული დროის გამოყენება დაიწყეთ მოთხოვნის სადგურზე."
 
 msgid "PAUSE & LOCK"
 msgstr "ᲓᲠᲝᲔᲑᲘᲗ ᲨᲔᲐᲩᲔᲠᲔᲗ ᲓᲐ ᲓᲐᲑᲚᲝᲙᲔᲗ"

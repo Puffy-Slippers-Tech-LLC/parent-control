@@ -13,7 +13,7 @@ import time
 from gi.repository import Gio, GLib
 
 import system_guest as guest
-from system_assertions import accepted, call
+from system_assertions import accepted, call, counting_daily_allowance
 from system_caller import PersistentCaller
 from system_extension_monitor import Shell, UUID
 from system_graphical_expiry import TIMER, TIMER_UNIT, child_session, timer_identity, wait_for
@@ -322,19 +322,13 @@ def verify(record):
             accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, 120)))
             wait_for(lambda: shell.info().get('state') == 1, 'checkpoint:extension-inactive')
 
-            def native_deadline():
-                try:
-                    deadline = shell.call('com.puffyslippers.OhNoParentControl.ChildUI',
-                        '/com/puffyslippers/OhNoParentControl/NativeTime',
-                        'com.puffyslippers.OhNoParentControl.NativeTime1', 'GetDeadline', '()', (), '(t)')
-                    return deadline > time.monotonic_ns() // 1000 + 60_000_000
-                except GLib.Error:
-                    return False
+            def counting():
+                return counting_daily_allowance(accounts['parent'], child)
 
-            wait_for(native_deadline, 'checkpoint:native-deadline-unavailable')
+            wait_for(counting, 'checkpoint:daily-allowance-not-counting')
             began = time.monotonic()
             active_witness = int(time.time())
-            wait_for(lambda: time.monotonic() - began >= 4 and native_deadline()
+            wait_for(lambda: time.monotonic() - began >= 4 and counting()
                      and session_active(child, session), 'checkpoint:no-active-span')
             exercise(shell, child, session, active_witness, control, daemon, record)
     finally:

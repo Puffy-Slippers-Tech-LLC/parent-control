@@ -28,7 +28,6 @@ EXTENSION_RECOVERY_TIMEOUT_MS = 120_000
 BROKER_NAME = "com.puffyslippers.OhNoParentControl1"
 BROKER_PATH = "/com/puffyslippers/OhNoParentControl1"
 UINT32_MAX = (1 << 32) - 1
-GDM_PASSWORD_SERVICE = "gdm-password"
 SYSTEMD_NAME = "org.freedesktop.systemd1"
 SYSTEMD_PATH = "/org/freedesktop/systemd1"
 SYSTEMD_SERVICE_INTERFACE = "org.freedesktop.systemd1.Service"
@@ -152,13 +151,21 @@ def is_confirmed_unrestricted(username: str, connection=None) -> bool:
     return type(limit_type) is int and limit_type == 0
 
 
-def authentication_outcome(username: str, service: str, connection=None,
-                           now=None) -> AuthenticationOutcome:
-    """Classify a GDM login or unlock using Malcontent's supported time check."""
+def is_gdm_login(service: str) -> bool:
+    """Match every GDM sign-in and unlock service, but not the greeter itself."""
+    return service.startswith("gdm-") and service != "gdm-launch-environment"
+
+
+def desktop_outcome(username: str, service: str, connection=None, now=None, *,
+                    enter: bool = False) -> AuthenticationOutcome:
+    """Classify a GDM login or unlock, after authentication or while entering.
+
+    GDM refuses an unlock only on an authentication failure, so that step
+    waits for a change or recovery in progress and checks the time left. The
+    account step follows a successful authentication and starts a saved grant.
+    """
     # Fresh non-GDM logins still pass through pam_malcontent's account hook.
-    # Restrict this additional authentication hook to GDM, where unlocking an
-    # existing session does not run PAM account management again.
-    if service != GDM_PASSWORD_SERVICE:
+    if not is_gdm_login(service):
         return AuthenticationOutcome.ALLOWED
     if not username:
         return AuthenticationOutcome.ERROR
@@ -169,77 +176,66 @@ def authentication_outcome(username: str, service: str, connection=None,
     if identity.pw_name != username or not 0 <= identity.pw_uid <= UINT32_MAX:
         return AuthenticationOutcome.ERROR
     # Root must remain a recovery path. The PAM profile separately skips the
-    # kiosk account and Ubuntu administrators without consulting this helper.
+    # kiosk account and administrators without consulting this helper.
     if identity.pw_uid == 0:
         return AuthenticationOutcome.ALLOWED
 
     try:
         if connection is None:
             connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-        outcome, enabled = _time_outcome(identity.pw_uid, connection, now)
+        outcome, enabled, _ = _malcontent_outcome(identity.pw_uid, connection, now)
         if outcome != AuthenticationOutcome.ALLOWED or not enabled:
             return outcome
-        connection.call_sync(
-            BROKER_NAME, BROKER_PATH, BROKER_NAME, "RecoverChildExtension",
+        allowed, = connection.call_sync(
+            BROKER_NAME, BROKER_PATH, BROKER_NAME,
+            "EnterDesktop" if enter else "RecoverChildExtension",
             GLib.Variant("(u)", (identity.pw_uid,)),
             GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NONE,
             EXTENSION_RECOVERY_TIMEOUT_MS, None,
-        )
-        # Recovery can outlast a grant, especially on a retained-session unlock
-        # where PAM account management will not run again. Admit on fresh time.
-        return _time_outcome(identity.pw_uid, connection)[0]
+        ).unpack()
+        if enter:
+            return AuthenticationOutcome.ALLOWED if allowed else AuthenticationOutcome.DENIED
+        # The wait can outlast a grant or use up the daily allowance.
+        return _time_outcome(identity.pw_uid, connection)
     except (GLib.Error, OSError, OverflowError, RuntimeError, TypeError, ValueError):
         return AuthenticationOutcome.ERROR
 
 
-def _time_outcome(uid, connection, now=None):
-    """Read current admission time without changing extension state."""
-    try:
-        manager = Malcontent.Manager.new(connection)
-        limits = manager.get_session_limits(
-            uid, Malcontent.ManagerGetValueFlags.NONE, None,
-        )
-        if now is None:
-            now = GLib.DateTime.new_now_local()
-        result = limits.check_time_remaining(now, 0)
-        allowed, remaining, enabled, extension_active = result
-    except (GLib.Error, OSError, OverflowError, RuntimeError, TypeError, ValueError):
-        return AuthenticationOutcome.ERROR, False
-
-    if not (
-            type(allowed) is bool and type(remaining) is int and
-            type(enabled) is bool and type(extension_active) is bool and
-            remaining >= 0):
-        return AuthenticationOutcome.ERROR, False
+def _malcontent_outcome(uid, connection, now=None):
+    """Return Malcontent's outcome, whether limits apply, and a live grant's seconds."""
+    limits = Malcontent.Manager.new(connection).get_session_limits(
+        uid, Malcontent.ManagerGetValueFlags.NONE, None,
+    )
+    if now is None:
+        now = GLib.DateTime.new_now_local()
+    allowed, remaining, enabled, extension_active = limits.check_time_remaining(now, 0)
+    if not (type(allowed) is bool and type(remaining) is int and type(enabled) is bool and
+            type(extension_active) is bool and remaining >= 0):
+        return AuthenticationOutcome.ERROR, False, 0
     if allowed:
-        if not enabled:
-            return AuthenticationOutcome.ALLOWED, False
-        # Malcontent's check takes today's active use as an argument. Zero
-        # checks the configured allowance, not whether it has been consumed.
-        # Reuse the broker's recorded-use calculation and child-owned query.
-        try:
-            if extension_active:
-                total = remaining
-            else:
-                daily, grant, additional, total = connection.call_sync(
-                    BROKER_NAME, BROKER_PATH, BROKER_NAME, "GetTimeStatus",
-                    GLib.Variant("(uu)", (uid, 0)),
-                    GLib.VariantType.new("(uuuu)"), Gio.DBusCallFlags.NONE,
-                    TIME_STATUS_TIMEOUT_MS, None,
-                ).unpack()
-                if additional != 0 or total != max(daily, grant):
-                    return AuthenticationOutcome.ERROR, enabled
-            if total <= 0:
-                return AuthenticationOutcome.DENIED, enabled
-        except (GLib.Error, OSError, RuntimeError, TypeError, ValueError):
-            return AuthenticationOutcome.ERROR, enabled
-        return AuthenticationOutcome.ALLOWED, enabled
-    if enabled and remaining == 0:
-        return AuthenticationOutcome.DENIED, enabled
-    return AuthenticationOutcome.ERROR, enabled
+        return AuthenticationOutcome.ALLOWED, enabled, remaining if extension_active else 0
+    denied = enabled and remaining == 0
+    return AuthenticationOutcome.DENIED if denied else AuthenticationOutcome.ERROR, enabled, 0
 
 
-def _log_authentication_outcome(outcome: AuthenticationOutcome) -> None:
+def _time_outcome(uid, connection):
+    outcome, enabled, grant = _malcontent_outcome(uid, connection)
+    if outcome != AuthenticationOutcome.ALLOWED or not enabled or grant:
+        return outcome
+    # Malcontent's check takes today's use as an argument. Zero checks the
+    # configured allowance, so ask the broker what is left of it.
+    daily, grant, additional, total = connection.call_sync(
+        BROKER_NAME, BROKER_PATH, BROKER_NAME, "GetTimeStatus",
+        GLib.Variant("(uu)", (uid, 0)),
+        GLib.VariantType.new("(uuuu)"), Gio.DBusCallFlags.NONE,
+        TIME_STATUS_TIMEOUT_MS, None,
+    ).unpack()
+    if additional != 0 or total != max(daily, grant):
+        return AuthenticationOutcome.ERROR
+    return AuthenticationOutcome.ALLOWED if total > 0 else AuthenticationOutcome.DENIED
+
+
+def _log_outcome(outcome: AuthenticationOutcome, *, enter: bool) -> None:
     labels = {
         AuthenticationOutcome.ALLOWED: "accepted",
         AuthenticationOutcome.DENIED: "denied-no-time",
@@ -248,19 +244,19 @@ def _log_authentication_outcome(outcome: AuthenticationOutcome) -> None:
     syslog.syslog(
         syslog.LOG_INFO if outcome == AuthenticationOutcome.ALLOWED
         else syslog.LOG_WARNING,
-        f"onpc.session-limit authentication outcome={labels[outcome]} "
+        f"onpc.session-limit {'entry' if enter else 'authentication'} outcome={labels[outcome]} "
         "target=[Child user]",
     )
 
 
 def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
-    if arguments == ["--authenticate"]:
-        outcome = authentication_outcome(
-            os.environ.get("PAM_USER", ""), os.environ.get("PAM_SERVICE", ""),
-        )
-        if os.environ.get("PAM_SERVICE") == GDM_PASSWORD_SERVICE:
-            _log_authentication_outcome(outcome)
+    if arguments in (["--authenticate"], ["--enter"]):
+        enter = arguments == ["--enter"]
+        service = os.environ.get("PAM_SERVICE", "")
+        outcome = desktop_outcome(os.environ.get("PAM_USER", ""), service, enter=enter)
+        if is_gdm_login(service):
+            _log_outcome(outcome, enter=enter)
         return int(outcome)
     if arguments:
         return 1

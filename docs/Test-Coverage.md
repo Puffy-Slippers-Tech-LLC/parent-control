@@ -8,17 +8,17 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 5909 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 5991 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 270 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
-| UI | 346 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
+| UI | 350 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
 | Child Node | 10 | — | — | — | Checks child extension JavaScript logic in Node.js. |
 | Child GJS | 1 | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 124 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 143 | 145 | 145 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6539** | **267** | **262** | **262** |  |
+| E2E | — | 141 | 143 | 143 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **6625** | **265** | **260** | **260** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -2249,8 +2249,8 @@ Variant: daily time: none
 **Steps:**
 
 - Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left.
-- Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps.
-- Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save one more minute from the overlay, read the new total, confirm Log out and pause, and sign in again.
 - Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
 
 ### Scenario 271
@@ -2264,8 +2264,8 @@ Variant: daily time: remaining
 **Steps:**
 
 - Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left.
-- Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps.
-- Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save one more minute from the overlay, read the new total, confirm Log out and pause, and sign in again.
 - Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
 
 <div style="color: gray">

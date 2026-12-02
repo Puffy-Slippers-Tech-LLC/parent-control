@@ -1020,11 +1020,7 @@ class ServiceContractTests(unittest.TestCase):
             ("running_mode", "s", "out"),
             ("running_end_epoch_seconds", "t", "out"),
             ("estimate_seconds", "u", "out"),
-        ))
-        self.assertEqual(methods["GetAllowanceStatus"], (
-            ("target_uid", "u", "in"),
-            ("state", "s", "out"),
-            ("monotonic_deadline_usec", "t", "out"),
+            ("counting", "b", "out"),
         ))
 
     def test_own_request_derives_target_from_caller(self):

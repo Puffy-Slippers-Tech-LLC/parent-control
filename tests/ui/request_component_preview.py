@@ -52,10 +52,9 @@ class Reply:
 class Broker:
     def __init__(self):
         self.scenario = os.environ.get("ONPC_REQUEST_COMPONENT_SCENARIO", "normal")
+        self.overlay = os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1"
         self.grants = {}
         self.status_reads = 0
-        self.allowance_end = None
-        self.hold_allowance_balance = False
         self.grant_evaluated_at = int(time.time())
         self.redeem_status_read = None
         self.path = os.environ.get("ONPC_REQUEST_COMPONENT_EVENTS_PATH")
@@ -130,14 +129,13 @@ class Broker:
         reply = self.reply(method, values)
         release_path = None
         if ((self.scenario in {"slow-request", "deferred-cancelled"} and method.startswith("Request"))
-                or (self.scenario == "approved-running" and method == "PauseGrant")):
+                or (self.scenario in {"approved-running", "approved-used-up"} and method == "PauseGrant")):
             release_path = os.environ["ONPC_REQUEST_COMPONENT_REQUEST_RELEASE"]
         elif method == "UseSavedTime":
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_REQUEST_RELEASE")
         elif method == "GetGrantStatus" and (
                 self.scenario == "denied-with-delayed-saved-time"
-                or (self.scenario == "approved-running" and values[0] in self.grants)
-                or self.hold_allowance_balance):
+                or (self.scenario == "approved-running" and values[0] in self.grants)):
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_LOADING_RELEASE")
         if release_path:
             if self.pending_slow_reply is not None:
@@ -225,7 +223,14 @@ class Broker:
         grant = excess + saved
         estimate = daily + beyond + saved + requested if requested else 0
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
-                      mode, now + running if running else 0, estimate))
+                      mode, now + running if running else 0, estimate, self.counting(uid)))
+
+    def counting(self, uid):
+        """GNOME counts the overlay's child, and a child left signed in at the station."""
+        if self.scenario == "approved-retry" and not self.overlay:
+            return self.allowance_phase() == "running"
+        return (self.scenario == "approved-saved-with-running-allowance"
+                or (self.overlay and uid == 1001 and self.scenario != "approved-saved"))
 
     def grant(self, uid):
         if uid in self.grants:
@@ -249,19 +254,13 @@ class Broker:
             if time.localtime(self.grant_evaluated_at + remaining).tm_hour == 0:
                 remaining += 3600
             return 5, 0, remaining, 0, "deadline"
-        if self.scenario in {"approved-running", "deferred-pause-failed",
-                             "pause-stale", "pause-after-lock"}:
+        if self.scenario == "approved-running":
             return 5, 720, 1800, 0, "fixed"
+        if self.scenario in {"approved-used-up", "deferred-pause-failed",
+                             "pause-stale", "pause-after-lock"}:
+            return 5, 0, 1080, 0, "fixed"
         if self.scenario == "approved-retry":
-            if os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1":
-                phase = self.allowance_phase()
-                if phase == "grant-issued":
-                    return 6, 720, 1200, 0, "fixed"
-                if phase == "allowance-restored":
-                    return 7, 720, 0, 0, "none"
-                if phase == "expiry-settled":
-                    return 8, 720, 0, 0, "none"
-            return 5, 720, 0, 0, "none"
+            return 5, 665 if self.allowance_phase() == "paused" else 720, 0, 0, "none"
         if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
         if self.scenario in {"two-hours-grant-only", "no-remaining-time"}:
@@ -296,9 +295,9 @@ class Broker:
         if self.scenario == "deferred-cancelled":
             return Reply((REQUEST_ID, "cancelled", ""))
         if self.scenario == "deferred-pause-failed":
-            error = "BackendFailure" if os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1" else "DesktopInUse"
+            error = "BackendFailure" if self.overlay else "DesktopInUse"
             return self.grant_error(error)
-        pausing = mode != "none"
+        pausing = mode != "none" and not daily
         carry = max(0, running - daily) if mode == "fixed" else saved
         self.grants[uid] = (revision + 1, daily, 0, carry + requested, "none")
         return Reply((REQUEST_ID, "saved_paused" if pausing else "saved", ""))
@@ -404,30 +403,13 @@ class Broker:
             return Reply((daily, grant, additional, max(daily, grant) + additional))
         if method == "GetGrantStatus":
             return self.grant_status(*values)
-        if method == "GetAllowanceStatus":
-            overlay = os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1"
-            uid, = values
-            _revision, daily, _running, _saved, mode = self.grant(uid)
-            if mode != "none" and not (overlay and self.scenario == "approved-covered"):
-                return Reply(("unavailable", 0))
-            if self.scenario == "approved-saved":
-                return Reply(("paused", 0))
-            if not overlay and self.scenario != "approved-saved-with-running-allowance":
-                if self.scenario != "approved-retry":
-                    return Reply(("paused", 0))
-                phase = self.allowance_phase()
-                if phase != "running":
-                    self.hold_allowance_balance = phase == "paused"
-                    self.grants[uid] = (5, 665 if self.hold_allowance_balance else 715, 0, 0, "none")
-                    return Reply(("paused", 0))
-            if self.allowance_end is None:
-                self.allowance_end = GLib.get_monotonic_time() + (daily - 30) * 1_000_000
-            return Reply(("running" if mode == "none" else "effective", self.allowance_end))
         if method == "PauseAllowance":
             uid, = values
-            _revision, daily, running, saved, mode = self.grant(uid)
-            if not daily or running or saved or mode != "none":
+            revision, daily, running, saved, mode = self.grant(uid)
+            if not daily or mode == "deadline":
                 return self.grant_error("Stale")
+            if running:
+                self.grants[uid] = (revision + 1, daily, 0, max(0, running - daily), "none")
             return Reply((True,))
         if method in {"RequestDeferredAccess", "PauseGrant", "UseSavedTime"}:
             return self.grant_mutation(method, values)

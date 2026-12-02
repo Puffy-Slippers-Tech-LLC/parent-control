@@ -8,7 +8,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import record_payload, rec
 from common.oh_no_parent_control_ui.errors import broker_reboot_required
 from common.oh_no_parent_control_ui.grant_client import (
     BUS_NAME, OBJECT_PATH, INTERFACE, GRANT_STATUS_SIGNATURE, STATUS_TIMEOUT_MS,
-    GrantStatus, elapsed_running_grant_seconds, remaining_allowance_seconds, saved_time_method_missing,
+    GrantStatus, saved_time_method_missing,
 )
 
 import gi
@@ -32,29 +32,6 @@ def broker_unavailable(error):
                 "org.freedesktop.DBus.Error.NameHasNoOwner",
                 "org.freedesktop.DBus.Error.ServiceUnknown",
                 "org.freedesktop.DBus.Error.NoReply"))
-
-
-def project_screen_time_status(status, now, monotonic_us):
-    """Project the daily and grant deadlines onto the same balance breakdown."""
-    daily = status["daily_remaining_seconds"]
-    deadline = status.get("allowance_deadline_us", 0)
-    if deadline:
-        daily = remaining_allowance_seconds(deadline, monotonic_us)
-    allowance_running = bool(deadline and daily)
-
-    grant = status["grant_remaining_seconds"]
-    mode = status["running_mode"]
-    running_grant = False
-    evaluated = status.get("evaluated_at_epoch_seconds")
-    if evaluated is not None:
-        running_grant = now < status["running_end_epoch_seconds"]
-        grant -= elapsed_running_grant_seconds(evaluated, now, grant - status["saved_seconds"])
-        if not running_grant:
-            mode = "none"
-
-    displayed = dict(status, daily_remaining_seconds=daily, allowance_running=allowance_running,
-                     grant_remaining_seconds=grant, total_seconds=daily + grant, running_mode=mode)
-    return displayed, allowance_running or running_grant
 
 
 class BrokerClient:
@@ -165,65 +142,22 @@ class BrokerClient:
         )
         return None if values is None else GrantStatus(*values)
 
-    def _get_allowance_deadline(self, uid):
-        try:
-            status = self._call(
-                "GetAllowanceStatus", GLib.Variant("(u)", (uid,)), "(st)",
-                timeout=STATUS_TIMEOUT_MS, allow_unknown_method=True,
-            )
-        except GLib.Error as error:
-            if Gio.DBusError.get_remote_error(error) not in {
-                f"{BUS_NAME}.Error.BackendFailure", f"{BUS_NAME}.Error.AccessDenied",
-            }:
-                raise
-            # Older brokers only allowed the child and kiosk to make this read.
-            return 0
-        return status[1] if status is not None and status[0] == "running" else 0
-
     def get_screen_time_status(self, uid):
-        """Read the balances and the running-app fallback used by Parent."""
-        # Read completed usage after observing native activity so a pause can
-        # contribute its just-recorded usage to the balance.
-        allowance_deadline = self._get_allowance_deadline(uid)
+        """Return the balances and, with no time left, whether soft-blocked apps run."""
         grant = self.get_grant_status(uid)
         if grant is None:
             legacy = self.get_time_status(uid, 0)
             daily = legacy["daily_allowance_remaining_seconds"]
             total = legacy["calculated_active_extension_seconds"]
             evaluated = int(time.time())
-            status = {
-                "evaluated_at_epoch_seconds": evaluated,
-                "daily_remaining_seconds": daily,
-                "grant_remaining_seconds": total - daily,
-                "total_seconds": total,
-                "saved_seconds": 0,
-                "running_mode": "none",
-                "running_end_epoch_seconds": evaluated + total if total > daily else 0,
-            }
-            if "has_running_soft_blocked_apps" in legacy:
-                status["has_running_soft_blocked_apps"] = legacy["has_running_soft_blocked_apps"]
-            return status
-        monotonic_us = GLib.get_monotonic_time()
-        # An endpoint beyond the recorded balance can be a stale native
-        # estimate. A deadline synthesized from that balance would restart
-        # on every read while the usage interval is still open.
-        if (grant.running_end_epoch_seconds or not grant.daily_remaining_seconds or
-                remaining_allowance_seconds(allowance_deadline, monotonic_us) > grant.daily_remaining_seconds):
-            allowance_deadline = 0
-        status = {
-            "evaluated_at_epoch_seconds": grant.evaluated_at_epoch_seconds,
-            "daily_remaining_seconds": grant.daily_remaining_seconds,
-            "grant_remaining_seconds": grant.grant_remaining_seconds,
-            "total_seconds": grant.total_seconds,
-            "saved_seconds": grant.saved_seconds,
-            "running_mode": grant.running_mode,
-            "running_end_epoch_seconds": grant.running_end_epoch_seconds,
-            "allowance_deadline_us": allowance_deadline,
-        }
-        displayed, _ = project_screen_time_status(status, int(time.time()), monotonic_us)
-        if displayed["total_seconds"] == 0:
-            status["has_running_soft_blocked_apps"] = self._has_running_soft_blocked_apps(uid)
-        return status
+            return GrantStatus(
+                0, evaluated, daily, total - daily, total, 0, 0, "none",
+                evaluated + total if total > daily else 0, 0, False,
+            ), legacy.get("has_running_soft_blocked_apps")
+        running_apps = None
+        if grant.at(int(time.time())).total_seconds == 0:
+            running_apps = self._has_running_soft_blocked_apps(uid)
+        return grant, running_apps
 
     def set_preferences(self, uid, value):
         encoded, = self._call(

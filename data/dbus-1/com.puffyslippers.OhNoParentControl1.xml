@@ -154,6 +154,10 @@
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="recovered" type="b" direction="out"/>
     </method>
+    <method name="EnterDesktop">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="allowed" type="b" direction="out"/>
+    </method>
     <method name="PrepareOwnSession">
       <arg name="reconciled" type="b" direction="out"/>
     </method>
@@ -240,11 +244,7 @@
       <arg name="running_mode" type="s" direction="out"/>
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
       <arg name="estimate_seconds" type="u" direction="out"/>
-    </method>
-    <method name="GetAllowanceStatus">
-      <arg name="target_uid" type="u" direction="in"/>
-      <arg name="state" type="s" direction="out"/>
-      <arg name="monotonic_deadline_usec" type="t" direction="out"/>
+      <arg name="counting" type="b" direction="out"/>
     </method>
   </interface>
 </node>

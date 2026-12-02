@@ -1836,11 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "«وقت مانگیں اور بعد میں استعمال کریں» کے ساتھ آگے بڑھنے کے لیے اسکرین لاک کریں؟"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "تقریباً %(duration)s محفوظ ہو جائے گا۔ آپ کی اسکرین ابھی لاک ہو جائے گی اور واپس آنے کے لیے آپ کو اپنا پاس ورڈ درج کرنا ہوگا۔ اگر روزانہ کا مختص وقت باقی ہو تو یہاں «منظور شدہ وقت» سے محفوظ وقت استعمال کرنا شروع کر سکتے ہیں۔ آپ درخواست اسٹیشن پر بھی اسے استعمال کرنا شروع کر سکتے ہیں۔"
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "تقریباً %(duration)s محفوظ ہو جائے گا۔ آپ کی اسکرین ابھی لاک ہو جائے گی اور واپس آنے کے لیے آپ کو اپنا پاس ورڈ درج کرنا ہوگا۔ واپس آنے سے پہلے درخواست اسٹیشن پر محفوظ وقت استعمال کرنا شروع کریں۔"
 
 msgid "PAUSE & LOCK"
 msgstr "روکیں اور لاک کریں"

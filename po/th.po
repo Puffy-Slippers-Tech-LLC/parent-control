@@ -1830,11 +1830,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "ล็อกหน้าจอเพื่อดำเนินการ “ขอและใช้ภายหลัง” ต่อหรือไม่"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "ระบบจะเก็บเวลาไว้ประมาณ %(duration)s หน้าจอจะล็อกทันที และคุณต้องใช้รหัสผ่านเพื่อกลับมา เริ่มใช้เวลาที่เก็บไว้ได้จากแท็บ “เวลาที่อนุมัติ” ตรงนี้ขณะที่โควตาเวลารายวันยังเหลืออยู่ หรือที่จุดขอเวลา"
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "ระบบจะเก็บเวลาไว้ประมาณ %(duration)s หน้าจอจะล็อกทันที และคุณต้องใช้รหัสผ่านเพื่อกลับมา ก่อนกลับมา ให้เริ่มใช้เวลาที่เก็บไว้ที่จุดขอเวลา"
 
 msgid "PAUSE & LOCK"
 msgstr "พักและล็อก"

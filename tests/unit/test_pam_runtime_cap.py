@@ -10,8 +10,41 @@ from tests.support.pam import load_private_pam
 from tools.test_storage import scratch_descriptors
 
 
+class EntryCheck:
+    """Stand in for the session-limit helper that the module runs."""
+
+    def __init__(self, directory):
+        self.path, self.calls_path = directory / "session-limit-check", directory / "calls"
+        self.status = directory / "status"
+        self.path.write_text(f'''#!/bin/sh
+printf '%s %s %s\\n' "$*" "$PAM_SERVICE" "$PAM_USER" >> '{self.calls_path}'
+read status < '{self.status}'
+exit "$status"
+''')
+        self.path.chmod(0o700)
+        self.allow()
+
+    def allow(self, status=0):
+        self.calls_path.write_text("")
+        self.status.write_text(f"{status}\n")
+
+    @property
+    def calls(self):
+        return self.calls_path.read_text().splitlines()
+
+
 @pytest.fixture(scope="module")
-def pam_modules(tmp_path_factory):
+def entry_check(tmp_path_factory):
+    return EntryCheck(tmp_path_factory.mktemp("onpc-pam-entry"))
+
+
+@pytest.fixture(autouse=True)
+def allowed_entry(entry_check):
+    entry_check.allow()
+
+
+@pytest.fixture(scope="module")
+def pam_modules(tmp_path_factory, entry_check):
     build = tmp_path_factory.mktemp("onpc-pam-runtime")
     modules = []
     for source in ("tools/pam_oh_no_parent_control.c",
@@ -19,6 +52,7 @@ def pam_modules(tmp_path_factory):
         output = build / (source.rsplit("/", 1)[-1] + ".so")
         subprocess.run(
             ["cc", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror",
+             f'-DSESSION_LIMIT_CHECK_PATH="{entry_check.path}"',
              "-o", str(output), str(ROOT / source), "-lpam"],
             check=True, capture_output=True, text=True, timeout=30,
             pass_fds=scratch_descriptors(),
@@ -61,7 +95,7 @@ def run_pam(confdir, service="gdm-password"):
 ])
 @pytest.mark.parametrize("remaining", ["1", "120", "infinity", None])
 def test_runtime_cap_is_removed_before_session_creation(
-        pam_modules, tmp_path, remaining, service):
+        pam_modules, entry_check, tmp_path, remaining, service):
     product, fixture = pam_modules
     seed = f" seed={remaining}" if remaining is not None else ""
     expected = "infinity" if remaining is not None else "absent"
@@ -73,10 +107,23 @@ def test_runtime_cap_is_removed_before_session_creation(
         f"session required {fixture} {expected}\n"
     )
     assert run_pam(tmp_path, service) == (0, 0)
+    assert entry_check.calls == [f"--enter {service} private-account-canary"] * 2
+
+
+@pytest.mark.parametrize("status,expected", [(1, 13), (2, 4), (127, 4)])
+def test_entry_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, status, expected):
+    """1 means no time is left. GDM has its own message for an expired account."""
+    product, fixture = pam_modules
+    entry_check.allow(status)
+    (tmp_path / "gdm-password").write_text(
+        f"account required {fixture} memory seed=1\n"
+        f"account required {product}\n"
+    )
+    assert run_pam(tmp_path) == (expected, None)
 
 
 @pytest.mark.parametrize("service", ["login", "sshd", "sudo", "systemd-user"])
-def test_non_gdm_services_keep_the_runtime_cap(pam_modules, tmp_path, service):
+def test_non_gdm_services_keep_the_runtime_cap(pam_modules, entry_check, tmp_path, service):
     product, fixture = pam_modules
     (tmp_path / service).write_text(
         f"account required {fixture} memory seed=1\n"
@@ -84,6 +131,7 @@ def test_non_gdm_services_keep_the_runtime_cap(pam_modules, tmp_path, service):
         f"session required {fixture} 1\n"
     )
     assert run_pam(tmp_path, service) == (0, 0)
+    assert entry_check.calls == []
 
 
 @pytest.mark.parametrize("policy", ["expired", "error"])
@@ -111,8 +159,8 @@ def test_without_account_hook_one_second_cap_reaches_session(pam_modules, tmp_pa
 
 
 @pytest.mark.parametrize("bypass", [None, 0, 1, 2, 3])
-def test_packaged_account_stack_scopes_cap_to_malcontent_accounts(
-        pam_modules, tmp_path, bypass):
+def test_packaged_account_stack_scopes_cap_and_entry_to_malcontent_accounts(
+        pam_modules, entry_check, tmp_path, bypass):
     product, fixture = pam_modules
     profile = (ROOT / "data/pam-configs/oh-no-parent-control-session-limits").read_text()
     account = profile.split("\nAccount:\n", 1)[1].split("\nSession", 1)[0]
@@ -139,3 +187,4 @@ def test_packaged_account_stack_scopes_cap_to_malcontent_accounts(
     lines.append(f"session required {fixture} {expected}")
     (tmp_path / "gdm-password").write_text("\n".join(lines) + "\n")
     assert run_pam(tmp_path) == (0, 0)
+    assert len(entry_check.calls) == (bypass is None)

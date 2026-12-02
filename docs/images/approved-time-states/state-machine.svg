@@ -133,9 +133,6 @@ text { font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Ne
 <rect class="d-btn" x="0.0" y="-8.0" width="94.6" height="16" rx="1.5"/>
 <text class="t-btn s" x="47.3" y="3.5" text-anchor="middle" textLength="82.6" lengthAdjust="spacingAndGlyphs">Use saved time</text>
 </g>
-<g transform="translate(1150 462) rotate(0)">
-<text class="t-new" x="0" y="4" text-anchor="start" textLength="103.7" lengthAdjust="spacingAndGlyphs">or child signs in</text>
-</g>
 <line class="e-go" x1="1320" y1="504" x2="1320" y2="380" marker-end="url(#ah-go)"/>
 <g transform="translate(1310 398) rotate(0)">
 <rect class="d-btn" x="-76.9" y="-8.0" width="76.9" height="16" rx="1.5"/>

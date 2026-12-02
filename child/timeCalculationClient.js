@@ -10,7 +10,7 @@ export function getOwnSavedBalance(owner, cancellable) {
     return new Promise((resolve, reject) => {
         Gio.DBus.system.call(
             owner, OBJECT_PATH, INTERFACE, 'GetGrantStatus',
-            new GLib.Variant('(uu)', [uid, 0]), new GLib.VariantType('(ttuuuuustu)'),
+            new GLib.Variant('(uu)', [uid, 0]), new GLib.VariantType('(ttuuuuustub)'),
             Gio.DBusCallFlags.NONE, 30_000, cancellable, (connection, result) => {
                 try {
                     const [, , dailySeconds, , , , savedSeconds] =

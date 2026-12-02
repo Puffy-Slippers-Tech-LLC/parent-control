@@ -1830,11 +1830,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "«ئىلتىماس قىلىپ كېيىن ئىشلىتىڭ» مەشغۇلاتىنى داۋاملاشتۇرۇش ئۈچۈن ئېكراننى قۇلۇپلامسىز؟"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "تەخمىنەن %(duration)s ساقلىنىدۇ. ئېكرانىڭىز ھازىر قۇلۇپلىنىدۇ، قايتىش ئۈچۈن ئىم كېرەك. كۈندىلىك ۋاقتىڭىز قالغان بولسا، بۇ يەردىكى «تەستىقلانغان ۋاقىت» بۆلىكىدىن ساقلانغان ۋاقىتنى ئىشلىتىشنى باشلىيالايسىز. ئىلتىماس پونكىتىدىنمۇ ئىشلىتىشنى باشلىيالايسىز."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "تەخمىنەن %(duration)s ساقلىنىدۇ. ئېكرانىڭىز ھازىر قۇلۇپلىنىدۇ، قايتىش ئۈچۈن ئىم كېرەك. قايتىشتىن بۇرۇن، ئىلتىماس پونكىتىدىن ساقلانغان ۋاقىتنى ئىشلىتىشنى باشلاڭ."
 
 msgid "PAUSE & LOCK"
 msgstr "ۋاقىتلىق توختىتىپ قۇلۇپلاڭ"

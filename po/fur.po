@@ -1836,8 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Blocâ il schermi par continuâ cun «Domande e dopre dopo»?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "Si salvarà cirche %(duration)s. Cumò il schermi si blocarà e ti coventarà la tô password par tornâ. Scomence a doprâ il timp salvât chi, in «Timp aprovât», fintremai che ti reste timp di vuê, o ae postazion des domandis."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Si salvarà cirche %(duration)s. Cumò il schermi si blocarà e ti coventarà la tô password par tornâ. Prin di tornâ, scomence a doprâ il timp salvât ae postazion des domandis."
 
 msgid "PAUSE & LOCK"
 msgstr "MET IN PAUSE E BLOCHE"

@@ -1,5 +1,4 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {TimeLimitsState} from 'resource:///org/gnome/shell/misc/timeLimitsManager.js';
 import GLib from 'gi://GLib';
 import {UiError} from './applicationUi.js';
 
@@ -173,25 +172,6 @@ export class GnomeApplicationUiAdapter {
             generation: notifications?.deliveryGeneration ?? null,
             current: notifications?.observeCurrent(Boolean(current && this._notificationVisible(current))) ?? null,
             last_delivery: notifications?.lastDelivery ?? null};
-    }
-
-    nativeAllowanceDeadline() {
-        const manager = Main.timeLimitsManager;
-        if (!this._state().available || !manager.parentalControlsSessionLimitsEnabled ||
-            manager.state === TimeLimitsState.DISABLED)
-            throw new Error('Native remaining time is unavailable');
-        const end = manager.dailyLimitTime;
-        if (end === 0)
-            throw new UiError('SessionInactive');
-        if (!Number.isFinite(end) || end < 0)
-            throw new Error('Native remaining time is unavailable');
-        // The endpoint is in realtime seconds. GNOME's current-time getter
-        // rounds to whole seconds, which shifts the deadline on every read.
-        const deadline = GLib.get_monotonic_time() + Math.max(0,
-            Math.floor(end * 1_000_000) - GLib.get_real_time());
-        if (!Number.isSafeInteger(deadline) || deadline < 0)
-            throw new Error('Native remaining time is unavailable');
-        return deadline;
     }
 
     close() {

@@ -8,6 +8,7 @@ import math
 import os
 import pwd
 import re
+import signal
 import subprocess
 import tempfile
 import threading
@@ -252,12 +253,13 @@ class LogindSessions:
     def send_session_action(self, session: SessionState, method: str) -> None:
         if not self._name.startswith(":") or not LOGIN_SESSION_PATH.fullmatch(session.path):
             raise ValueError("invalid pinned session")
-        if method not in {"Lock", "Terminate"}:
+        if method not in {"Lock", "Terminate", "Kill"}:
             raise ValueError("invalid session action")
+        parameters = GLib.Variant("(si)", ("all", signal.SIGKILL)) if method == "Kill" else None
         # Independent calls leave the common deadline and completion checks
         # with the broker. A session that vanishes cannot delay other targets.
         self.connection.call(
-            self._name, session.path, LOGIN_SESSION_INTERFACE, method, None,
+            self._name, session.path, LOGIN_SESSION_INTERFACE, method, parameters,
             GLib.VariantType.new("()"), Gio.DBusCallFlags.NO_AUTO_START,
             CALL_TIMEOUT_MS, None, None,
         )

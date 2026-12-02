@@ -306,7 +306,8 @@ it ticks, Pause timer is the only button.
 **At the station.** The child's desktop can still be counting while the station
 is in front (G4), and a locked-out child who touched the keyboard is counting
 too (G3). So the station can show any state of the middle column, and it shows
-the truth: **Daily allowance running**, with Pause timer signing the child out.
+the truth: **Daily allowance running**, with Pause timer signing the child out
+while the station stays in front.
 **Use saved time** appears once GNOME stops counting.
 
 ## Every transition

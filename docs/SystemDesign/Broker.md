@@ -281,9 +281,19 @@ the child's sole live graphical session and with a live native allowance.
 The broker requests normal locks and gives GNOME one five-second accounting
 window across the original sessions. It can terminate sooner when a sole
 desktop is locked and idle and Malcontent's recorded intervals cover the
-session through the cutoff. At the deadline it sends logind Terminate to
-the surviving revalidated original identities even if usage is unverified.
+session through the cutoff. At the deadline it ends the surviving revalidated
+original identities through logind even if usage is unverified.
 No elapsed credit is manufactured. The whole open interval can be lost.
+
+The overlay sends logind Terminate, and GDM returns to the login screen. The
+station sends logind Kill with SIGKILL for the whole session scope. GDM's session
+worker [switches to the login screen](https://gitlab.gnome.org/GNOME/gdm/-/blob/50.1/daemon/gdm-session-worker.c)
+on every clean exit, even when another session is in front. A killed worker
+cannot switch, so the station stays in front. gnome-session
+[stops the desktop services](https://gitlab.gnome.org/GNOME/gnome-session/-/blob/50.0/gnome-session/leader-systemd.c)
+when its leader dies, as it does after a clean request. PAM's session-close
+modules do not run for the killed session.
+
 The broker independently verifies desktop exit, and the station refreshes
 the measured allowance state.
 

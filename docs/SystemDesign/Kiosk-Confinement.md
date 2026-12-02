@@ -274,6 +274,11 @@ Native admission opens shared leases read-only and no-follow, retains them throu
 `pam_end`, and rechecks inode, ownership, mode and removal barriers. Fedora GDM
 and user-manager SELinux contexts differ; shared descriptors need no write access.
 Active lifecycle writers exclude admission, and live admissions exclude writers.
+Installation explicitly closes the verified package-owned kiosk session before
+acquiring those writer leases, following the bounded termination route in
+[Lifecycle](Lifecycle.md#startup-login-and-update-lifecycle). Removal continues
+to require leaving the station first. Termination never substitutes for actual
+exclusive lease acquisition or permits replacing a live lock.
 Fresh admission retries a busy shared lock for at most two seconds on the same
 read-only descriptor. Only lock contention is retried; other lock failures deny
 entry. After acquisition, the existing inode, ownership, mode and removal-barrier

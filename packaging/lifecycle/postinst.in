@@ -60,9 +60,6 @@ if [ "$1" = configure ]; then
             echo 'oh-no-parent-control: preserving changed kiosk home' >&2
             exit 1
         fi
-        # A retry may already own an empty-password, visible account. Close
-        # native account admission before any configure work can fail or pause.
-        /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ prepare
     elif [ -e /home/oh-no-parent-control ] || [ -L /home/oh-no-parent-control ]; then
         echo 'oh-no-parent-control: reserved kiosk home already exists; preserving it' >&2
         exit 1
@@ -75,8 +72,7 @@ if [ "$1" = configure ]; then
         exit 1
     fi
     touch /var/lib/oh-no-parent-control/migration-in-progress
-    if [ -d /run/systemd/system ] &&
-       systemctl is-active --quiet oh-no-parent-control-broker.service; then
+    if [ -d /run/systemd/system ]; then
         @service_command@ stop oh-no-parent-control-broker.service >/dev/null || true
         broker_state=$(systemctl show --property=ActiveState --value oh-no-parent-control-broker.service)
         # A canceled stop reply can precede the end of an already-running
@@ -91,6 +87,11 @@ if [ "$1" = configure ]; then
             inactive|failed) ;;
             *) echo 'oh-no-parent-control: broker remained active; configuration must be retried' >&2; exit 1 ;;
         esac
+    fi
+    # A reconfiguration may have no preinst. Stop the broker first so no
+    # pending approval survives the station's forced, kiosk-only logout.
+    if getent passwd oh-no-parent-control >/dev/null; then
+        /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ prepare-install
     fi
     # An erase interrupted after retirement must not restore old enforcement
     # or migrate the retired records back into the live grant store.

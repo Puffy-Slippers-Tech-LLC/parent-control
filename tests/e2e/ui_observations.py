@@ -155,11 +155,8 @@ OPERATION_LABELS = {
     'overlay-saved-read': 'Reading the child form’s approved and saved time',
     'overlay-allowance-pause': 'Opening the logout confirmation from the daily allowance',
     'overlay-allowance-logout-confirm': 'Logging out the child desktop from Approved time',
-    'overlay-saved-use': 'Using the saved time from the child form',
     'overlay-saved-shell-open': 'Opening the Shell approval for Request & Use Later',
-    'overlay-saved-lock-shell-open': 'Confirming save and lock, then opening the Shell approval',
     'overlay-saved-approval-success': 'Reading the saved time after approval in the child form',
-    'overlay-saved-approval-paused': 'Observing the child form close after approval paused the timer',
     'overlay-saved-pause': 'Pausing the timer from the child form',
     'overlay-saved-deadline-explanation': 'Checking the midnight explanation on the child desktop',
     'overlay-saved-lock-cancel': 'Cancelling the pause and lock confirmation',
@@ -2928,8 +2925,7 @@ class UiObservations:
             require(type(result) is dict and set(result) == {*expected, 'approval'}, 'ui:shell-response')
             value = result['approval']
             if operation in accessible_ui.SHELL_SAVED_RESULTS:
-                require(value == {'approved': True, 'saved': True,
-                                  **({'overlay_closed': True} if operation == 'overlay-saved-approval-paused' else {})}
+                require(value == {'approved': True, 'saved': True}
                         and all(type(item) is bool for item in value.values()), 'ui:shell-saved-result')
             elif operation in accessible_ui.SHELL_SUCCESS_OPERATIONS:
                 require(value == {'approved': True, 'form_success': True,

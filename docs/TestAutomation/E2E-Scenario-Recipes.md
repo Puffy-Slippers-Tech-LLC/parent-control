@@ -223,19 +223,23 @@ session continues, and the countdown equals the displayed total less the daily
 time that could have elapsed. Approved time shows Timer running and Pause timer.
 S opens and H stays blocked through the normal command routes.
 
-Reopen Approved time and read the running total. Save one more minute. Approve
+Reopen Approved time and read the running total. Save five more minutes. Approve
 in Shell without a lock confirmation. The overlay stays open, the same session
-stays unlocked, and the total is the last running total plus 60 seconds,
+stays unlocked, and the total is the last running total plus 300 seconds,
 accounting for the measured interval, five-second transfer window and the
 [time allowance](#time-allowance-in-the-approved-time-cases). The card still offers Pause timer. Compare the dock countdown
 with that total. Click Pause timer and confirm logout. Sign in through GDM,
 verify a fresh session identity, and compare the running countdown with the total
 before logout. Entering started the saved grant, so the form offers Pause timer.
 
-Approve two minutes now,
+Approve ten minutes now,
 soft apps excluded. Read the dock and Approved time again. Both show the combined
-total with the new 120 seconds on a running timer. Approve
-Rest of the day from the same form. Sample the desktop countdown, then reopen
+total with the new 600 seconds on a running timer. Click Pause timer and confirm
+logout with that grant waiting. At the station, require Timer paused and **Use
+saved time** with the same total: the grant was saved before the sign-out. Cancel,
+sign in through GDM, verify a fresh session identity and compare the countdown.
+
+Approve Rest of the day from the overlay. Sample the desktop countdown, then reopen
 Approved time, open Pause timer and dismiss the midnight explanation. Require
 the same displayed midnight deadline. Close the overlay normally and verify
 that the original desktop stays unlocked and its countdown still ends at midnight. The

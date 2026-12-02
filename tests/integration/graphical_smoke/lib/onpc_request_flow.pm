@@ -978,8 +978,8 @@ sub saved_time_overlay_daily {
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    my %requests = (save => [@$request], defer => ['child', 'parent', 60, 1],
-                    more => ['child', 'parent', 120, 0], deadline => ['child', 'parent', 0, 0]);
+    my %requests = (save => [@$request], defer => ['child', 'parent', 300, 1],
+                    more => ['child', 'parent', 600, 0], deadline => ['child', 'parent', 0, 0]);
     my $approve = sub {
         my ($name, $exit) = @_;
         my $section = $journey->scope($name);
@@ -1007,9 +1007,9 @@ sub saved_time_overlay_daily {
     onpc_parent::open_for_child($journey, 'desktop', 'retained', 'retained', 'child', 'edit');
     $journey->seen($_) for qw(edit-apps edit-save edit-access edit-match edit-soft-access);
     onpc_desktop_session::enter_desktop($journey, 'desktop', 'child', 'retained', 'success', 'child-return', 'parent');
-    $journey->seen('before-countdown');
-    overlay_entry($journey, 'use', 'command');
-    $journey->seen($_) for qw(use-tab use-read use-saved used-countdown);
+    $journey->seen('entered-countdown');
+    overlay_entry($journey, 'entered', 'command');
+    $journey->seen($_) for qw(entered-tab entered-read entered-cancel entered-closed);
     my $soft = $journey->scope('soft');
     onpc_app_rows::native_usable_app($soft, 'command', $soft->seen('desktop'), 'child', 'S');
     $journey->seen($_) for qw(soft-close soft-closed);
@@ -1018,15 +1018,26 @@ sub saved_time_overlay_daily {
     overlay_entry($journey, 'defer', 'command');
     $journey->seen($_) for qw(defer-tab defer-read defer-request-tab);
     $approve->('defer');
-    onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'success', 'relock');
-    $journey->seen($_) for qw(relock-closed daily-countdown);
+    $journey->seen($_) for qw(after-unlocked after-cancel after-closed after-countdown);
     overlay_entry($journey, 'after', 'command');
-    $journey->seen($_) for qw(after-tab after-read after-request-tab);
+    $journey->seen($_) for qw(after-tab after-read after-pause after-confirm);
+    onpc_gdm::sign_in_challenge($journey, 'saved-return', 'saved-return-installed-greeter',
+        'saved-return-child-focused', 'saved-return-desktop');
+    $journey->seen($_) for qw(saved-return-session saved-return-countdown);
 
+    overlay_entry($journey, 'resumed', 'command');
+    $journey->seen($_) for qw(resumed-tab resumed-read resumed-request-tab);
     $approve->('more', 'automatic');
     $journey->seen('more-countdown');
-    overlay_entry($journey, 'combined', 'command');
-    $journey->seen($_) for qw(combined-tab combined-read combined-request-tab);
+    overlay_entry($journey, 'waiting', 'command');
+    $journey->seen($_) for qw(waiting-tab waiting-read waiting-pause waiting-confirm waiting-returned);
+    onpc_gdm::enter_station($journey->scope('station'), '');
+    $journey->seen($_) for qw(station-child station-tab station-read station-cancel station-returned);
+    onpc_gdm::sign_in_challenge($journey, 'waiting-return', 'waiting-return-installed-greeter',
+        'waiting-return-child-focused', 'waiting-return-desktop');
+    $journey->seen($_) for qw(waiting-return-session waiting-return-countdown);
+
+    overlay_entry($journey, 'deadline-reopen', 'command');
     $approve->('deadline', 'automatic');
     $journey->seen('deadline-before-countdown');
     overlay_entry($journey, 'deadline', 'command');
@@ -1466,7 +1477,7 @@ sub prepare {
             && ($child eq 'fixture-child' || $child eq 'existing-fixture-child')
             && ($approver eq 'fixture-parent' || $approver eq 'other-fixture-parent')
             && ($seconds =~ /\A(?:30|60|75|120|150|180|300|900)\z/
-                || $seconds eq '0' && onpc_password::saved_time_daily_request($journey))
+                || $seconds =~ /\A(?:0|600)\z/ && onpc_password::saved_time_daily_request($journey))
             && ($soft == 0 || $soft == 1)
             && ref($journey->{overlay_request}) eq 'ARRAY'
             && $journey->{overlay_request}[0] eq ($child eq 'fixture-child' ? 'child' : 'other-child')

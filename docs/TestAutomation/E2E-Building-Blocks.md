@@ -1593,19 +1593,15 @@ countdown before opening and after dismissing the explanation. The
 [case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)
 own the distinct input histories.
 
-Case 271 first verifies the overlay's running daily allowance, confirms Pause
-timer and observes the native lock and GDM return to the same session. It then
-covers deferred approval and redemption. The
-`overlay-saved-shell-open` and `overlay-saved-lock-shell-open` openings share
-`AccessibleUI.submit_saved_request` with the kiosk, confirm the **Request & Use
-Later** lock prompt when a fixed grant runs, and verify the deferred approval
-explanation in the Shell prompt. Continue through the standard Shell approval
-sequence.
-`overlay-saved-approval-success` waits for the saved balance in the open form.
-`overlay-saved-approval-paused` waits for the overlay to close. The worker
-then observes the native lock separately. `AccessibleUI.overlay_saved_use`
-requires Timer running and then the overlay closing. Immediate approval from
-paused starts the saved and new minutes together alongside daily time.
+Case 271 covers the overlay while daily allowance ticks.
+`AccessibleUI.overlay_allowance_logout` opens Pause timer's logout confirmation
+and confirms it once; a fresh GDM sign-in and session identity are observed
+separately. The `overlay-saved-shell-open` opening shares
+`AccessibleUI.submit_saved_request` with the kiosk and verifies the deferred
+approval explanation in the Shell prompt. Continue through the standard Shell
+approval sequence. `overlay-saved-approval-success` waits for the saved balance
+in the open form, where Pause timer stays the only action. The case reads the
+saved grant at the station after a sign-out with a grant waiting.
 
 #### Overlay Shell prompt and Cancel qualification
 

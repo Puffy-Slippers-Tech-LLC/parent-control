@@ -76,17 +76,15 @@ and a disabled **Loading…** button. Busy and unavailable results offer
 **Try again**.
 
 Approved time uses the same view and timer-state projection in both forms.
-It shows the remaining total above the daily allowance and one-time grant
-contributions, using the same labels and duration formatting as Parent.
-The breakdown follows the displayed total, including during a live daily
-allowance countdown. A single capsule shows **Timer running** when a daily
-allowance or a one-time timer is running, including a fixed timer covered by
-daily time. **Timer paused** appears when time is available and both are paused.
+The [Approved time states](Approved-Time-States.md) design owns that
+projection: the capsule text, the button for each state and every move between
+states. The card shows the remaining total above the daily allowance and
+one-time grant contributions, using the same labels and duration formatting as
+Parent. The breakdown follows the displayed total, including during a live
+daily allowance countdown, and always shows both contributions.
 The form advances the total and breakdown together on the observed clock's
 second boundaries. The broker calculates balances and
-confirms pausable credit at cutover. An available fixed timer offers **Pause
-timer**, a saved grant offers **Use saved time**, and zero time or a daily-covered
-grant offers **Request more time**. A deadline shows its end time under the
+confirms pausable credit at cutover. A deadline shows its end time under the
 capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
@@ -100,8 +98,8 @@ sets it. The display cap supplies no fixed credit for grant actions.
 The form reloads the native status when the child returns to the tab. When
 GNOME first reports idle, the form waits for a fresh recorded balance before
 showing the paused amount. The recorded balance also supplies the amount when
-native status is unavailable. Both forms offer **Pause timer** for running
-allowance when only daily time remains. The shared warning explains sign-out
+native status is unavailable. Both forms offer **Pause timer** whenever daily
+allowance is ticking. The shared warning explains sign-out
 and unsaved work, defaults to Cancel, and binds confirmation to the selected child. The broker performs
 logout through [PauseAllowance](Broker.md#allowance-pause).
 For paused allowance, **USE ALLOWANCE** closes the overlay back to the child's
@@ -110,11 +108,12 @@ desktop or returns the station to sign-in with the usual three-second countdown.
 Deferred approval and fixed pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer…** and **Starting timer…** while
 those actions are pending. Deferred approval without a lock stays in the overlay.
-Pausing a fixed timer or deferring an approval that ends any running timer
-from the overlay asks for lock confirmation, defaulting to Cancel. The
+With daily allowance used up, pausing a fixed timer or deferring an approval
+that ends a running timer from the overlay asks for lock confirmation,
+defaulting to Cancel. The
 overlay closes after a successful lock and transfer. A failed deferred
-transfer shows the error and refreshes status. Using saved time shows
-**Timer running** and closes the overlay or returns to sign-in. The overlay
+transfer shows the error and refreshes status. Using saved time at the station
+shows **Timer running** and returns to sign-in. The overlay
 requests a balance refresh through its registered session-bus name. The panel
 also refreshes the usable-time deadline when it started that overlay process. The
 [public IDs](../TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)

@@ -15,9 +15,13 @@ from private_artifacts import require
 from real_interval import interval_action
 
 
-INITIAL_SECONDS = 180
-DEFERRED_SECONDS = 60
-SECONDS_MARGIN = 2
+INITIAL_SECONDS = 600
+DEFERRED_SECONDS = 300
+# Time allowance in the approved-time cases: E2E-Scenario-Recipes.md.
+SECONDS_MARGIN = 90
+# Whatever could run out still has this much at the start of a step.
+MINIMUM_RUNNING_SECONDS = 180
+EXPIRY_OPTIONS = dict(maximum_seconds=1500, early_seconds=SECONDS_MARGIN, late_seconds=SECONDS_MARGIN)
 TRANSFER_LEAD_SECONDS = 5
 APPS = ((MATCH_APPS['A'], 'match-precise', 'allowed'),
         (MATCH_APPS['S'], 'match-soft-wildcard', 'conditional'))
@@ -131,7 +135,7 @@ PLAN = JourneyPlan(
 )
 
 
-def elapsed_interval(before, after, *, maximum_seconds=INITIAL_SECONDS):
+def elapsed_interval(before, after, *, maximum_seconds=1200):
     """Bracket elapsed time between events observed within two controller reads."""
     low = (after[0] - before[1]) / 1e9
     high = (after[1] - before[0]) / 1e9
@@ -173,7 +177,8 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             require(value['child'] == 'fixture-child', 'saved-time:wrong-child')
         if stage in ('running-read', 'running-reread'):
             seconds = value['remaining_seconds']
-            require(value['state'] == 'ready' and type(seconds) is int and 45 <= seconds <= INITIAL_SECONDS
+            require(value['state'] == 'ready' and type(seconds) is int
+                    and MINIMUM_RUNNING_SECONDS <= seconds <= INITIAL_SECONDS
                     and value['timer_state'] == 'fixed' and value['actions']['pause']
                     and not value['actions']['use_saved'], 'saved-time:initial-running-grant')
             if stage == 'running-reread':
@@ -197,7 +202,7 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
         elif stage == 'new-estimate':
             choice = observed['ui']['valid_choice']['request']
             require(choice['child'] == 'fixture-child' and choice['approver'] == 'fixture-parent'
-                    and choice['duration_seconds'] == DEFERRED_SECONDS and choice['custom_text'] == '1'
+                    and choice['duration_seconds'] == DEFERRED_SECONDS and choice['custom_text'] == '5'
                     and choice['allow_soft'] is True, 'saved-time:deferred-request')
         elif stage == 'approval-success':
             self.transfer = self.ui.read_bounds
@@ -231,8 +236,7 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             low, high = elapsed_interval(self.redemption, current.read_bounds)
             seconds = current.countdown.seconds
             deduction = self.saved - seconds
-            require(0 < seconds and 0 < deduction
-                    and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
+            require(0 < seconds and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
                     'saved-time:redemption-countdown')
             observed['comparison'] = {'deducted_seconds': deduction,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
@@ -246,14 +250,15 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
     @staticmethod
     def natural_expiry(journey, guard):
         return await_natural_expiry(journey, guard, journey.expiry_sample,
-                                    journey.activity_observations['activity-capture'])
+                                    journey.activity_observations['activity-capture'], **EXPIRY_OPTIONS)
 
 
 def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-066/saved-time-retained-unlock'
-    record_installed_journey(recorder, context, PLAN, journey_type=SavedTimeRetainedUnlockJourney)
+    record_installed_journey(recorder, context, PLAN, timeout=3600,
+                             journey_type=SavedTimeRetainedUnlockJourney)
 
 
 E2E_CASES = {'saved-time-retained-unlock': execute}

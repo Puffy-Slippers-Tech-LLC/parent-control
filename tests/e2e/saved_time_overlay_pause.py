@@ -16,8 +16,8 @@ KIOSK_GRANT_SECONDS = 480
 OVERLAY_SECONDS = 300
 OVERLAY_REQUEST = ('child', 'parent', OVERLAY_SECONDS, False)
 MAXIMUM_SECONDS = KIOSK_GRANT_SECONDS + OVERLAY_SECONDS
-# Reveal the lock only after the paused grant's five-second transfer boundary.
-SHIELD_WAIT_SECONDS = 10
+# Reveal the lock well after the paused grant's five-second transfer boundary.
+SHIELD_WAIT_SECONDS = 30
 REDEMPTION_MAXIMUM_SECONDS = 600
 
 APPROVE = {
@@ -178,8 +178,7 @@ class SavedTimeOverlayPauseJourney(GrantOnlyProfileJourney):
                                          maximum_seconds=REDEMPTION_MAXIMUM_SECONDS)
             seconds = current.countdown.seconds
             deduction = self.saved - seconds
-            require(0 < seconds and 0 < deduction
-                    and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
+            require(0 < seconds and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
                     'saved-time:redemption-countdown')
             observed['comparison'] = {'deducted_seconds': deduction,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}

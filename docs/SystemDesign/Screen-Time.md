@@ -591,7 +591,11 @@ with one request in flight and each call limited by the remaining absolute
 15-second enforcement window. Normal countdown expiry anchors that window to
 its verified deadline; a newly confirmed already-exhausted read establishes a
 current decision at confirmation, including after a slow initial load. Neither
-a retry nor a successful acknowledgement restarts it. Native secure lock,
+a retry nor a successful acknowledgement restarts it.
+Before midnight GNOME reports no deadline after midnight, and it publishes the new
+allowance shortly after. A deadline at local midnight therefore holds the lock
+request for about five seconds of that window, so the new deadline can replace it.
+Without new time the request follows. Native secure lock,
 renewal, disablement, source invalidation and disposal retire retry authority;
 an already dispatched native call cannot be retracted. Exhausted failures open
 the existing error reporter once, while cancelled decisions cannot report late.

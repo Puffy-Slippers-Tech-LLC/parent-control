@@ -30,7 +30,7 @@ result.
 
 These cases must not fail on variance. GNOME and Malcontent can make a measured
 time differ by up to about a minute, and slow virtual machines add to that. The
-rule covers cases 267–274 and takes precedence over the shorter allowances in
+rule covers cases 267–276 and takes precedence over the shorter allowances in
 other cases.
 
 - Check the outcome first: the caption, the button, and whether the child can
@@ -51,8 +51,7 @@ other cases.
 
 Every state and transition of the [design](../SystemDesign/Approved-Time-States.md#every-state)
 has a host test of the card and the broker. These installed cases prove them with
-the real GNOME, GDM and Malcontent. Case 274 is planned and not yet in the
-inventory.
+the real GNOME, GDM and Malcontent.
 
 | Part of the design | Case |
 | --- | --- |
@@ -63,7 +62,7 @@ inventory.
 | Daily allowance running alone, with a one-time grant saved and with one waiting; Request & Use Later during play; sign-out from each; entering starts the saved grant | 271 |
 | Daily allowance paused alone, with a one-time grant saved and with one running; USE ALLOWANCE; Use saved time and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
 | Daily allowance runs out alone, with a one-time grant saved and with one waiting; a parent changes the daily limit | 273 |
-| Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274 |
+| Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274, 275 and 276 |
 | Status unknown and Try again | Installed engineering check |
 
 ### Kiosk grant saved and used after unlock or sign-in
@@ -333,6 +332,48 @@ and no approved time available at the station. Use the
 [time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
 The 5,400-second budget covers the three real run-outs, preparation and cleanup.
 Restore the owned baseline.
+
+## Cross midnight with saved or running approved time and a daily allowance
+
+Cases **274**, **275** and **276**, `E2E-068/saved-time-midnight-saved`,
+`-running` and `-rest`, cover the midnight rows of
+[every transition](../SystemDesign/Approved-Time-States.md#every-transition) with a
+daily allowance. Only one child can play at midnight, so each history is its own
+attempt. They compose the plans in `saved_time_midnight` and
+`onpc_request_flow::saved_time_midnight`.
+
+Each attempt follows the [preset guest clock](#natural-calendar-windows) and starts
+30 minutes before an ordinary midnight, which then passes at normal speed. Read the
+guest clock again after midnight and require the same midnight. Jamie enables the
+daily time, and Riley signs in, submits recognizable work and asks Jamie for time
+from the overlay, soft apps excluded.
+
+- **274, saved.** Riley has 10 daily minutes. Sample the countdown, then save 15
+  minutes through Request & Use Later. Observe the natural lock at the end of daily
+  time from that sample and return to sign-in without touching the lock screen. At
+  the station, require Timer paused, **Use saved time** and exactly 900 saved
+  seconds without daily time. Keep the station open across midnight and wait 45
+  seconds after it for the form's 30-second balance refresh. Require the
+  same button and saved amount beside the full 10 minutes. Riley signs in to the
+  retained session. The countdown equals both parts less the elapsed time. Switch
+  away and require Timer running and **Pause timer** at the station, with at most
+  the time at the desktop taken from daily time: entering started the grant.
+- **275, running.** Riley has 30 daily minutes and Jamie approves two hours now.
+  Before midnight, Approved time shows Timer running, two hours of grant and the
+  daily time less the time played. After midnight the same session stays unlocked,
+  the end time in the countdown and in Approved time is the one from before, and
+  Riley's original work accepts input. Daily time is 30 minutes less the time since
+  midnight, so the grant part shrank by the time played before midnight.
+- **276, Rest of the day.** Riley has 30 daily minutes and Jamie approves Rest of
+  the day. Before midnight, the countdown and Approved time end at midnight. After
+  it, the same session stays unlocked, Riley's original work accepts input, and both
+  show 30 minutes less the time since midnight, without a grant part.
+
+Riley plays for at least four minutes before midnight in 275 and 276, so a daily
+allowance that did not renew would be visible. Use the
+[time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
+The 3,600-second budget includes preparation and cleanup. Restore the owned
+baseline.
 
 <a id="c04b-baseline-public-use-slice"></a>
 
@@ -2996,7 +3037,7 @@ an earlier case's state. Each seasonal case prepares both children before the
 same offset change and observes both within that one attempt; it does not
 schedule separate grant journeys at the same transition.
 
-For cases **196, 197, 198, 200 and 203**, the developer explicitly authorized a
+For cases **196, 197, 198, 200, 203 and 274–276**, the developer explicitly authorized a
 preset guest clock instead of waiting for the host's calendar window. After the
 restored guest's normal setup and before any parent/child input, the shared
 [`calendar_fixture.preset_ordinary_midnight`](../../tests/e2e/calendar_fixture.py)
@@ -3007,7 +3048,7 @@ allowance readback to finish the initial child session and exhausted-balance
 checks. Case 197 requires ten minutes at allowance readback, eight minutes at
 approval and five minutes at the initial countdown. Case 198 starts at 23:42,
 leaving eight minutes for setup
-before the fixed-grant approval window opens. Cases 200 and 203 use the same
+before the fixed-grant approval window opens. Cases 274–276 start at 23:30. Cases 200 and 203 use the same
 module's `preset_spring_forward` and `preset_fall_back` to start twenty elapsed
 minutes before the next real one-hour offset change. The unchanged timezone,
 transition and 23- or 25-hour day length are read back independently.

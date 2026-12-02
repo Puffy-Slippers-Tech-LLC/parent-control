@@ -42,6 +42,7 @@ DAILY_RESET_LEAD_MINUTES = 12
 REST_OF_DAY_LEAD_MINUTES = 15
 ORDINARY_READBACK_MARGIN_MINUTES = 3
 FIXED_GRANT_LEAD_SECONDS = 18 * 60
+SAVED_TIME_LEAD_MINUTES = 30
 ORDINARY_DAYTIME = 'PRESET_HOUR,PRESET_MINUTE=12,0\n' + ORDINARY_CLOCK
 
 
@@ -55,7 +56,9 @@ def preset_ordinary_midnight(journey, guard):
 
     leads = {'ordinary-daily-reset': DAILY_RESET_LEAD_MINUTES,
              'ordinary-rest-of-day': REST_OF_DAY_LEAD_MINUTES,
-             'ordinary-fixed-grant': FIXED_GRANT_LEAD_SECONDS // 60}
+             'ordinary-fixed-grant': FIXED_GRANT_LEAD_SECONDS // 60,
+             **{'saved-time-midnight-' + history: SAVED_TIME_LEAD_MINUTES
+                for history in ('saved', 'running', 'rest')}}
     prefix = journey.plan.prefix
     require(prefix in leads, 'calendar-fixture:entry')
     return _preset_ordinary(journey, guard, _before_midnight(leads[prefix]), (prefix,))

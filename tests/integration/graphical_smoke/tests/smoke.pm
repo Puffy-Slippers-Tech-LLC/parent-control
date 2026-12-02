@@ -606,6 +606,15 @@ sub run {
             $ready->{challenge_bindings}, $ready->{overlay_request});
         return;
     }
+    for my $history ('saved', 'running', 'rest') {
+        if ($ready->{'saved_time_midnight_' . $history}) {
+            console('sut')->disable();
+            exchange('setup-detached', undef);
+            onpc_request_flow::saved_time_midnight(\&exchange, $ready->{invocations},
+                $ready->{challenge_bindings}, $ready->{overlay_request}, $history);
+            return;
+        }
+    }
     for my $surface ('kiosk', 'overlay') {
         if ($ready->{'saved_time_' . $surface}) {
             console('sut')->disable();

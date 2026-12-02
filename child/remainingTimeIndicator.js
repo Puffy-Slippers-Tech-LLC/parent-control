@@ -19,6 +19,7 @@ import {logDebug, logInfo, logWarning} from './logger.js';
 import {
     busyRetryDelay,
     displayState,
+    endsAtMidnight,
     formatRemainingTime,
     remainingSeconds,
     shouldPrepareSession,
@@ -35,6 +36,7 @@ const BROKER_NAME = 'com.puffyslippers.OhNoParentControl1';
 const REFRESH_RETRY_DELAYS_MS = [1000, 3000, 10000];
 const SAVED_TOTAL_REFRESH_SECONDS = 30;
 const LOCK_WINDOW_USEC = 15_000_000;
+const MIDNIGHT_RENEWAL_SECONDS = 5;
 
 // Diagnostics retain durations, never native wall-clock deadlines or identities.
 function diagnosticSeconds(value) {
@@ -1016,6 +1018,14 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             return;
 
         const now = GLib.get_monotonic_time();
+        // Before midnight GNOME never reports a later deadline than midnight. Let
+        // the new daily allowance replace this one before locking.
+        const elapsed = (now - this._deadlineUsec) / 1_000_000;
+        if (elapsed < MIDNIGHT_RENEWAL_SECONDS &&
+            endsAtMidnight(Main.timeLimitsManager.getCurrentTime() - elapsed)) {
+            this._schedule(1);
+            return;
+        }
         const decision = this._lockDecision ??= {
             until: (this._deadlineUsec || now) + LOCK_WINDOW_USEC,
             next: 0,

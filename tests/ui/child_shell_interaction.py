@@ -244,6 +244,10 @@ def _review_language_changes(oracles):
                 _open_overlay(launches)
             overlay = _overlay_automation()
             _complete_language_setup(overlay)
+            # Remaining time opens Approved time, which hides the request action.
+            _wait(lambda: overlay.getElementById("kiosk-request-tabs").enabled,
+                  "the request tabs to become available")
+            overlay.setValue("kiosk-request-tabs", "request")
             overlay.setValue("kiosk-menu-button", "preferences")
             _wait(lambda: any(surface["id"] == "language-dialog"
                               for surface in overlay.listSurfaces()), "the language chooser")

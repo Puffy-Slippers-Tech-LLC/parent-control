@@ -117,9 +117,9 @@ not polling.
 
 Give the fast read one three-second end-to-end budget, including native reads
 and at most one retry of a changed snapshot. Keep existing request serialization,
-including Polkit lifetime, but do not acquire that long lock for bedtime reads.
-Mark actual effects and revisions per child. Read only a stable snapshot;
-an unanswered password prompt and another child's transaction cannot block it.
+but do not acquire the transaction lock for bedtime reads. Mark actual effects
+and revisions per child. Read only a stable snapshot; another child's transaction
+cannot block it.
 
 Admission refuses a busy snapshot. An already running desktop can retain its
 last verified permission during mutation contention, until its original

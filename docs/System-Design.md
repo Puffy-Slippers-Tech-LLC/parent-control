@@ -190,8 +190,9 @@ The broker's shared transaction lock covers screen-time controls,
 app-policy saves, approvals, revocations, session preparation and saved-time
 writes including recovery. Request-choice persistence keeps its own write
 path. Policy requests acquire the transaction lock without waiting;
-explicit extension recovery waits within a finite bound before revalidating the
-target and saved control, including when background monitoring holds the lock.
+an authenticated approval and explicit extension recovery wait within a finite
+bound before revalidating the target and saved control, including when
+background monitoring holds the lock.
 Approval revalidates its preference snapshot
 around authentication and
 usage queries. Once a request and its cleanup finish, another request may begin

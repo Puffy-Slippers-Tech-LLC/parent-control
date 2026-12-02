@@ -308,6 +308,8 @@ def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allo
     state.sessions.resolve.return_value = state.kiosk
     if not has_other_child:
         del state.accounts.users[1002]
+    # The child's password prompt leaves other transactions free.
+    state.auth.callback = lambda: state.broker.get_own_session_allows_soft_apps(state.child.uid)
     assert state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
     assert len(state.auth.calls) == int(has_other_child)
     if has_other_child:
@@ -755,7 +757,7 @@ def test_login_recovery_lock_timeout_keeps_enforcement_closed(monkeypatch):
     preferences, extensions = Preferences(), Extensions()
     preferences.values[1001]["parent_control_enabled"] = True
     broker = make_broker(preferences=preferences, extensions=extensions)
-    monkeypatch.setattr(core, "EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS", 0)
+    monkeypatch.setattr(core, "TRANSACTION_WAIT_SECONDS", 0)
     assert broker._acquire_request_lock("extension-monitor")
     try:
         with pytest.raises(Busy):
@@ -2576,39 +2578,29 @@ class CoreTests(unittest.TestCase):
                          ["failure", "restore", "failure"])
         self.assertEqual(events.failure.call_args_list, [mock.call("broker", "backend")] * 2)
 
-    def test_concurrent_request_is_busy(self):
+    def test_open_prompt_refuses_only_another_approval(self):
         entered, release = threading.Event(), threading.Event()
         auth = Authorizer(callback=lambda: (entered.set(), release.wait(2)))
         broker = make_broker(authorizer=auth)
-        thread = threading.Thread(
-            target=lambda: broker.request_access(
-                991, ":1.2", 1001, 1003, 900, False,
-            )
-        )
+        outcomes = []
+        thread = threading.Thread(target=lambda: outcomes.append(
+            broker.request_access(991, ":1.2", 1001, 1003, 900, False)))
         thread.start()
         try:
             self.assertTrue(entered.wait(1))
-            with self.assertRaises(Busy):
-                broker.request_access(991, ":1.3", 1001, 1003, 900, False)
-            with self.assertRaises(Busy):
-                broker.set_preferences(
-                    1003, 1001, broker.get_preferences(1003, 1001),
-                )
-            for mutate in (
-                lambda: broker.pause_grant(991, ":1.3", 1002, 0),
-                lambda: broker.use_saved_time(991, ":1.3", 1002, 0),
+            for approve in (
+                lambda: broker.request_access(991, ":1.3", 1001, 1003, 900, False),
                 lambda: broker.request_deferred_access(991, ":1.3", 1002, 1003, 300, False, 0),
+                lambda: broker.pause_allowance(991, ":1.3", 1002),
             ):
                 with self.assertRaises(Busy):
-                    mutate()
-            scheduled = []
-            with self.assertRaises(Busy):
-                broker._read_grant_record_for_status(validate(valid_config()), 1002,
-                                                     schedule_recovery=scheduled.append)
-            self.assertEqual(scheduled, [])
+                    approve()
+            self.assertFalse(broker.get_own_session_allows_soft_apps(1001))
+            broker.set_preferences(1003, 1001, broker.get_preferences(1003, 1001))
         finally:
             release.set()
             thread.join()
+        self.assertEqual([outcome[1] for outcome in outcomes], ["approved"])
 
     def test_local_midnight_dst_boundaries(self):
         zone = ZoneInfo("America/Los_Angeles")
@@ -2962,6 +2954,41 @@ def test_ordinary_already_disabled_save_retains_expired_grant_without_bridge(mon
     assert accounts.extension == (1, 2)
     assert accounts.daily_limit == 0
     assert all(state[0] == 0 for state in states)
+
+
+def test_parent_disable_during_the_prompt_refuses_the_approval(active_grant_transition):
+    broker, accounts, preferences, _extensions, _states, _now = active_grant_transition
+    broker._authorizer.callback = lambda: broker.set_parent_control(1003, 1001, False, 90)
+    with pytest.raises(AccessDenied, match="preferences changed"):
+        broker.request_access(991, ":1.2", 1001, 1003, 300, False)
+    assert not broker._authorizer.pending.admitted
+    assert not preferences.load(1001)["parent_control_enabled"]
+    assert (accounts.limit_type, accounts.extension) == (0, (0, 0))
+
+
+@pytest.mark.parametrize("released", (True, False))
+def test_approval_waits_for_another_transaction_after_the_prompt(monkeypatch, released):
+    from oh_no_parent_control import core
+    accounts = Accounts()
+    broker = make_broker(accounts=accounts)
+    if not released:
+        monkeypatch.setattr(core, "TRANSACTION_WAIT_SECONDS", 0)
+
+    def start_transaction():
+        assert broker._acquire_request_lock("extension-monitor")
+        if released:
+            threading.Timer(0.05, broker._release_request_lock).start()
+
+    broker._authorizer.callback = start_transaction
+    if released:
+        assert submit_request(broker, "kiosk")[1] == "approved"
+        return
+    with pytest.raises(Busy):
+        submit_request(broker, "kiosk")
+    assert not any(event[0].startswith("set_") for event in accounts.events)
+    broker._release_request_lock()
+    broker._authorizer.callback = None
+    assert submit_request(broker, "kiosk")[1] == "approved"
 
 
 def test_parent_disable_cannot_interleave_with_admitted_approval(
@@ -3694,6 +3721,22 @@ def test_deferred_approval_revalidates_before_effect_admission(pause_transaction
         assert state.record() == replace(before, revision=before.revision + (change == "stale after prompt"))
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
     state.sessions.lock.assert_not_called()
+
+
+@pytest.mark.parametrize("tracking", ("fixed", "deadline"))
+def test_deferred_approval_accepts_a_timer_settled_after_expiring_during_the_prompt(pause_transaction, tracking):
+    state = pause_transaction
+    before = seed_record(state.store, **{tracking: {
+        "fixed": FixedGrant(state.source, False), "deadline": state.source}[tracking]})
+
+    def expire():
+        state.sleep(sum(state.source) - state.epoch)
+        assert grant_status(state).running_mode == "none"
+        assert state.record() == GrantRecord(1001, "child", before.revision + 1)
+
+    state.broker._authorizer.callback = expire
+    result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, False, before.revision)
+    assert (result.result_code, state.record().saved) == ("saved", SavedBalance(300, False))
 
 
 def test_deferred_approval_refuses_a_new_deadline_between_recovery_and_prompt(
@@ -4584,6 +4627,24 @@ def test_immediate_approval_calculates_from_the_recovered_live_grant(tracked):
     assert accounts.extension == (TRACKING_SECONDS, 3000)
     assert store.load(1001, "child").fixed == FixedGrant(accounts.extension, False, credit_seconds=1200)
     assert store.load(1001, "child").saved is None
+
+
+@pytest.mark.parametrize("tracking", ("fixed", "deadline"))
+def test_immediate_approval_accepts_a_timer_settled_after_expiring_during_the_prompt(tracked, tracking):
+    accounts, store, broker = tracked
+    running = accounts.extension = (TRACKING_SECONDS - 60, 90)
+    before = seed_record(store, **{tracking: {
+        "fixed": FixedGrant(running, False), "deadline": running}[tracking]})
+
+    def expire():
+        broker._now = lambda: TRACKING_NOW + timedelta(seconds=40)
+        status = broker.get_grant_status(1003, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
+        assert (status.running_mode, status.revision) == ("none", before.revision + 1)
+
+    broker._authorizer.callback = expire
+    assert submit_request(broker, "kiosk")[1] == "approved"
+    assert accounts.extension == (TRACKING_SECONDS + 40, 2100)
+    assert store.load(1001, "child").fixed == FixedGrant(accounts.extension, False, credit_seconds=300)
 
 
 def test_rest_of_day_recovers_after_replacing_a_fixed_grant_at_the_same_deadline(tracked, monkeypatch):

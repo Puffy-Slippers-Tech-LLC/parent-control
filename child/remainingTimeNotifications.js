@@ -139,7 +139,12 @@ export class RemainingTimeNotifications {
                 try {
                     [allowSoftApps] = connection.call_finish(result).deep_unpack();
                 } catch (error) {
-                    this.onError?.(error, 'reminder-policy');
+                    // Another broker transaction can overlap this read. Keep
+                    // the plain time warning for that expected refusal.
+                    const remote = error instanceof GLib.Error
+                        ? Gio.DBusError.get_remote_error(error) : null;
+                    if (remote !== `${BUS}.Error.Busy`)
+                        this.onError?.(error, 'reminder-policy');
                 }
                 try {
                     if (current) {

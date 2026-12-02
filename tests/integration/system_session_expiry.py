@@ -494,12 +494,9 @@ def verify_request_extension(record, manager, account):
             })
             agent.prompt(parent, other_parent)
             if surface == 'kiosk':
-                # The verified prompt means approval already owns the broker
-                # transaction. Disable here so the monitor cannot win the lock
-                # before the request, and kiosk approval must restore the switch.
+                # The monitor can restore the switch while the prompt is open.
+                # system_extension_kiosk attributes the approval's own recovery.
                 request_global_extension_disable(manager, account)
-                guest.require(manager._boolean(account, 'disable-user-extensions'),
-                              'expiry:kiosk-grant-disable-not-observed')
             agent.authenticate(password)
             result = accepted(caller.receive())
             guest.require(result[1] == 'approved', 'expiry:request-not-approved:' + surface)

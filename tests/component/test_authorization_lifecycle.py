@@ -25,7 +25,7 @@ from oh_no_parent_control.adapters import (
 from oh_no_parent_control.authorization import (
     PolkitAuthorizer, POLKIT_NAME, POLKIT_PATH, POLKIT_INTERFACE,
 )
-from oh_no_parent_control.core import AccessDenied, BackendFailure, Busy
+from oh_no_parent_control.core import AccessDenied, Busy, RecoveryPending
 from oh_no_parent_control.grant_store import GrantStore, SavedBalance
 from tests.support.broker import Accounts, Preferences, make_broker
 from tests.support.dbus import open_bus, close_connection, spin_until
@@ -249,6 +249,11 @@ def lifecycle(dbusmock_system, tmp_path):
             spin_until(lambda: all(not thread.is_alive() for thread in threads), timeout=7)
 
 
+def effects(lifecycle):
+    """Account activity except live-grant reads, which approvals make before prompting."""
+    return [event for event in lifecycle.accounts.events if event[0] != "get_extension"]
+
+
 @pytest.mark.parametrize("fallback", (False, True))
 @pytest.mark.parametrize("trigger", ("locked", "inactive", "closing", "lock-signal", "removed"))
 def test_lockout_silently_cancels_pending_child_and_kiosk_can_authenticate(
@@ -272,7 +277,7 @@ def test_lockout_silently_cancels_pending_child_and_kiosk_can_authenticate(
     spin_until(lambda: pending["done"])
     assert pending["result"][1:] == ("cancelled", 0)
     assert authority.cancellations == [authority.checks[0]["parameters"][4]]
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     assert not lifecycle.caller.is_closed()  # Locked desktop and agent survive.
     # The resolver now represents the foreground kiosk's available session.
     authority.properties.update(Active=True, LockedHint=False, State="active")
@@ -296,7 +301,7 @@ def test_caller_disconnect_cancels_without_stopping_agent(lifecycle, surface):
     spin_until(lambda: pending["done"])
     assert pending["result"][1] == "cancelled"
     assert len(lifecycle.authorities.cancellations) == 1
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 @pytest.mark.parametrize("cancel_mode", ("approve", "error", "hang"))
@@ -310,14 +315,14 @@ def test_cancellation_wins_late_approval_and_cleanup_failure_releases_lock(
     authority.change({"LockedHint": True})
     spin_until(lambda: pending["done"])
     assert pending["result"][1:] == ("cancelled", 0)
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     if cancel_mode != "approve":
         authority.reply(authorized=True)  # A still later result cannot grant time.
     # A new request can obtain the lock even if remote cleanup failed.
     fresh = lifecycle.start("kiosk")
     spin_until(lambda: fresh["done"])
     assert fresh["result"][1] == "cancelled"  # Session is still locked.
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 @pytest.mark.parametrize("state", ({"LockedHint": True}, {"Active": False}, {"State": "closing"}))
@@ -327,7 +332,7 @@ def test_unavailable_session_never_opens_prompt(lifecycle, state):
     spin_until(lambda: pending["done"])
     assert pending["result"][1:] == ("cancelled", 0)
     assert lifecycle.authorities.checks == []
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 def test_lock_during_initial_snapshot_is_not_missed(lifecycle):
@@ -335,7 +340,7 @@ def test_lock_during_initial_snapshot_is_not_missed(lifecycle):
     pending = lifecycle.start()
     spin_until(lambda: pending["done"])
     assert pending["result"][1:] == ("cancelled", 0)
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 def test_display_switch_during_initial_fallback_read_cancels_before_prompt(lifecycle):
@@ -351,7 +356,7 @@ def test_display_switch_during_initial_fallback_read_cancels_before_prompt(lifec
     spin_until(lambda: pending["done"])
     assert pending["result"][1:] == ("cancelled", 0)
     assert authority.checks == []
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 def test_unrelated_session_cannot_cancel_and_invalidated_lock_is_reloaded(lifecycle):
@@ -379,7 +384,7 @@ def test_unobservable_session_fails_closed_without_prompt(lifecycle, fault):
     spin_until(lambda: pending["done"])
     assert pending["result"][1] == ("denied" if fault == "resolve" else "cancelled")
     assert lifecycle.authorities.checks == []
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
@@ -419,7 +424,8 @@ def test_authentication_outcomes_and_selected_identity_are_preserved(lifecycle, 
     assert flags == 1
     assert details == {"target-account": "Child", "approver-user": "admin",
                        "polkit.message": "Grant access to $(target-account)\nfor 5 minutes\n\n"
-                       "✓ Soft-blocked apps allowed\n\nStart the approved time now."}
+                       "✓ Soft-blocked apps allowed\n\nStart the approved time now.\n\n"
+                       "The app choice applies to all of the resulting approved time."}
     lifecycle.authorities.reply(authorized=outcome == "approved",
                                 details={"polkit.dismissed": "true"} if outcome == "cancelled" else {},
                                 error=outcome == "agent-lost")
@@ -431,7 +437,7 @@ def test_authentication_outcomes_and_selected_identity_are_preserved(lifecycle, 
         assert lifecycle.accounts.extension[1] == 300
         assert sum(event[0] == "set_extension" for event in lifecycle.accounts.events) == 1
     else:
-        assert lifecycle.accounts.events == []
+        assert effects(lifecycle) == []
         assert (lifecycle.accounts.limit_type, lifecycle.accounts.daily_limit,
                 lifecycle.accounts.filter, lifecycle.accounts.extension) == baseline
         # A refusal must release the transaction slot for a genuinely new check
@@ -465,7 +471,7 @@ def test_dismissal_detail_not_challenge_controls_silent_return(
     lifecycle.authorities.reply(challenge=True, details=details)
     spin_until(lambda: pending["done"])
     assert pending["result"][1] == expected
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     assert lifecycle.authorities.cancellations == []
 
 
@@ -486,14 +492,15 @@ def test_deferred_approval_names_the_mode_and_only_saves_time(lifecycle, surface
     assert details == {"target-account": "Child", "approver-user": "selected_parent",
                        "polkit.message": "Grant access to $(target-account)\nfor 20 minutes\n\n"
                        "✓ Soft-blocked apps allowed\n\nSave the approved time for later. This pauses "
-                       "any running fixed-duration grant. The app choice applies when the saved time is used."}
+                       "any running fixed-duration grant. The app choice applies when the saved time is used.\n\n"
+                       "The app choice applies to all of the resulting approved time."}
     assert lifecycle.store.load(1001, "child").revision == 0
     authority.reply(authorized=True)
     spin_until(lambda: pending["done"])
     result = pending["result"]
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", 1200)
     assert lifecycle.store.load(1001, "child").saved == SavedBalance(1200, True)
-    assert accounts.events == []
+    assert effects(lifecycle) == []
 
 
 @pytest.mark.parametrize("refusal", ("denied", "dismissed", "disconnected"))
@@ -516,7 +523,7 @@ def test_deferred_refusal_never_saves_or_writes_policy(lifecycle, monkeypatch, r
     assert result.result_code == ("denied" if refusal == "denied" else "cancelled")
     assert result.saved_seconds is None and result.pause_error == ""
     assert lifecycle.store.load(1001, "child").revision == 0
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 def test_deferred_authorizer_rejects_session_replaced_before_its_prompt(lifecycle):
@@ -527,7 +534,7 @@ def test_deferred_authorizer_rejects_session_replaced_before_its_prompt(lifecycl
     pending = lifecycle.start(deferred_revision=0)
     spin_until(lambda: pending["done"])
     assert pending["result"].result_code == "cancelled"
-    assert authority.checks == lifecycle.accounts.events == []
+    assert authority.checks == effects(lifecycle) == []
     assert lifecycle.store.load(1001, "child").revision == 0
 
 
@@ -553,7 +560,7 @@ def test_deferred_kiosk_request_cancels_after_departure_and_return_before_prompt
         spin_until(lambda: pending["done"] or authority.checks)
         assert authority.checks == []
     assert pending["result"].result_code == "cancelled"
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     assert lifecycle.store.load(1001, "child").revision == 0
 
 
@@ -583,7 +590,7 @@ def test_deferred_approval_rechecks_selection_after_the_final_session_read(lifec
     spin_until(lambda: pending["done"])
     assert snapshots == 2
     assert isinstance(pending["error"], AccessDenied)
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     assert lifecycle.store.load(1001, "child").revision == 0
 
 
@@ -606,7 +613,7 @@ def test_kiosk_waits_for_agent_then_preserves_terminal_authentication_result(lif
     assert len(authority.checks) == 2
     assert authority.cancellations == []
     if outcome != "approved":
-        assert lifecycle.accounts.events == []
+        assert effects(lifecycle) == []
 
 
 def test_kiosk_agent_startup_wait_is_bounded(lifecycle, monkeypatch):
@@ -618,7 +625,7 @@ def test_kiosk_agent_startup_wait_is_bounded(lifecycle, monkeypatch):
     spin_until(lambda: pending["done"])
     assert pending["result"][1] == "denied"
     assert 1 <= len(authority.checks) <= 7
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     assert authority.cancellations == []
 
 
@@ -636,7 +643,7 @@ def test_kiosk_agent_wait_cancels_before_another_challenge(lifecycle, monkeypatc
     spin_until(lambda: pending["done"])
     assert pending["result"][1] == "cancelled"
     assert len(authority.checks) == 1
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
     assert authority.cancellations == []
 
 
@@ -651,7 +658,7 @@ def test_kiosk_lock_cancels_active_challenge_after_agent_retry(lifecycle):
     assert pending["result"][1] == "cancelled"
     assert len(authority.cancellations) == 1
     assert all(item["done"] for item in authority.checks)
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
@@ -669,7 +676,7 @@ def test_sessionless_agent_can_authenticate_and_disconnect_still_cancels(
     if surface == "child":
         assert pending["result"][2] == 0
     assert len(lifecycle.authorities.cancellations) == 1
-    assert lifecycle.accounts.events == []
+    assert effects(lifecycle) == []
 
 
 @contextmanager
@@ -708,10 +715,11 @@ def test_postauthentication_departure_through_last_snapshot_cancels_without_effe
     adapter = (lifecycle.broker._timer_usage if stage == "usage" else
                lifecycle.broker._running_apps if stage == "preflight" else lifecycle.accounts)
     method = "query_usage_as" if stage == "usage" else stage
-    at_call = 2 if stage == "get_extension" and duration else 1
+    # After authentication, selection checks read the live grant before the snapshot does.
+    at_call = (3 if duration else 2) if stage == "get_extension" else 1
+    pending = lifecycle.start(surface, duration=duration, allow_soft=False)
+    spin_until(lambda: len(authority.checks) == 1)
     with pause_operation(monkeypatch, adapter, method, at_call=at_call) as (entered, release):
-        pending = lifecycle.start(surface, duration=duration, allow_soft=False)
-        spin_until(lambda: len(authority.checks) == 1)
         authority.reply(authorized=True)
         spin_until(entered.is_set)
         # Both transitions precede the final authoritative read. Even an
@@ -785,7 +793,7 @@ def test_final_admission_keeps_original_session_and_fails_closed(
 
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
 @pytest.mark.parametrize("fail_extension", (False, True))
-def test_admitted_request_completes_once_or_rolls_back_after_departure(
+def test_admitted_request_completes_once_or_stays_pending_after_departure(
         lifecycle, monkeypatch, surface, fail_extension):
     authority = lifecycle.authorities
     old_extension = lifecycle.accounts.extension
@@ -802,7 +810,9 @@ def test_admitted_request_completes_once_or_rolls_back_after_departure(
     assert lifecycle.accounts.filter == (False, ("/usr/bin/game", "org.example.Game"))
     assert authority.cancellations == []
     if fail_extension:
-        assert isinstance(pending["error"], BackendFailure)
+        # The failed write may still land, so recovery keeps the transfer.
+        assert isinstance(pending["error"], RecoveryPending)
+        assert lifecycle.store.load(1001, "child").intent is not None
         assert lifecycle.accounts.extension == old_extension
     else:
         assert pending["result"][1] == "approved"

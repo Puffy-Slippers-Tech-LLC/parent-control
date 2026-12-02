@@ -754,7 +754,7 @@ sub saved_time_retained_unlock {
     onpc_progress::operation('Saving running time at the kiosk and unlocking the retained child desktop');
     my ($exchange, $declared, $challenges, $binding) = @_;
     die 'saved-time-retained-unlock:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($binding) eq 'ARRAY' && join(',', @$binding) eq 'child,parent,60,1';
+        && ref($binding) eq 'ARRAY' && join(',', @$binding) eq 'child,parent,300,1';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-retained-unlock', review => 0);
     $journey->{kiosk_request} = $binding;
     $journey->declare_invocations($declared);
@@ -764,7 +764,7 @@ sub saved_time_retained_unlock {
     onpc_app_rows::named_app_set($journey, 'gdm', 'fresh', 'new', 'child', [
         ['A', 'match-precise', 'allowed'], ['S', 'match-soft-wildcard', 'conditional']], 'rules');
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'setup-return');
-    onpc_parent::grant_only_time_profile($journey, 'desktop', 'same-user', 'retained', 0, 0, 180, 'default', 0);
+    onpc_parent::grant_only_time_profile($journey, 'desktop', 'same-user', 'retained', 0, 0, 600, 'default', 0);
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
     onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child');
     my $soft = $journey->scope('soft');
@@ -775,7 +775,7 @@ sub saved_time_retained_unlock {
     $journey->seen($_) for qw(child-switch child-greeter retained-before);
     onpc_gdm::enter_station($journey->scope('running'), '');
     $journey->seen($_) for qw(running-child approved-tab running-read running-reread request-tab);
-    prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 60, 1, 'kiosk');
+    prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 300, 1, 'kiosk');
     $journey->consume_observation('approval-open', $journey->seen('approval-open'));
     onpc_password::enter_kiosk_mate_password($journey, 'bound-request');
     $journey->consume_observation('approval-success', $journey->seen('approval-success'));
@@ -804,7 +804,7 @@ sub saved_time_fresh_login {
     onpc_progress::operation('Saving kiosk time across reboot and using it at a fresh child login');
     my ($exchange, $declared, $challenges, $binding) = @_;
     die 'saved-time-fresh-login:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($binding) eq 'ARRAY' && join(',', @$binding) eq 'child,parent,180,1';
+        && ref($binding) eq 'ARRAY' && join(',', @$binding) eq 'child,parent,600,1';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-reboot-fresh-login', review => 0);
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
@@ -828,23 +828,23 @@ sub saved_time_fresh_login {
         onpc_password::enter_kiosk_mate_password($section, 'bound-request');
         $section->consume_observation('approval-success', $section->seen('approval-success'));
     };
-    $defer->('first', 180);
+    $defer->('first', 480);
     $journey->seen('first-saved-read');
     my $cancel = $journey->scope('cancel');
-    $cancel->{kiosk_request} = ['child', 'parent', 75, 1];
+    $cancel->{kiosk_request} = ['child', 'parent', 900, 1];
     $cancel->seen('request-tab');
-    prepare($cancel, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 75, 1, 'kiosk');
+    prepare($cancel, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 1, 'kiosk');
     $cancel->consume_observation('prompt', $cancel->seen('prompt'));
     $cancel->seen($_) for qw(approved-tab saved-read);
 
     my $immediate = $journey->scope('immediate');
     $immediate->{kiosk_request} = $binding;
     $immediate->seen('request-tab');
-    prepare($immediate, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 180, 1, 'kiosk');
-    approve($immediate, 'fixture-child', 'fixture-parent', 180, 1, 'automatic');
+    prepare($immediate, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 600, 1, 'kiosk');
+    approve($immediate, 'fixture-child', 'fixture-parent', 600, 1, 'automatic');
     onpc_gdm::enter_station($journey->scope('running'), '');
     $journey->seen($_) for qw(running-child running-tab running-read running-reread);
-    $defer->('extra', 60);
+    $defer->('extra', 300);
     $journey->seen($_) for qw(combined-read before-reboot-cancel before-reboot-returned);
 
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'reboot-parent');
@@ -891,7 +891,7 @@ sub saved_time_kiosk_pause_reuse {
         $journey->seen($_) for @stages;
     };
 
-    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 240, 'default', 0);
+    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 1200, 'default', 0);
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
     $leave_child->('first');
     $visit->('running', qw(running-child running-tab running-read running-reread pause-first
@@ -913,9 +913,9 @@ sub saved_time_kiosk_pause_reuse {
     $visit->('revoked', qw(other-after revoked-child revoked-tab revoked-read));
 
     my $save = $journey->scope('save');
-    $save->{kiosk_request} = ['child', 'parent', 180, 0];
+    $save->{kiosk_request} = ['child', 'parent', 300, 0];
     $save->seen('request-tab');
-    prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 180, 0, 'kiosk');
+    prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 300, 0, 'kiosk');
     $save->consume_observation('approval-open', $save->seen('approval-open'));
     onpc_password::enter_kiosk_mate_password($save, 'bound-request');
     $save->consume_observation('approval-success', $save->seen('approval-success'));

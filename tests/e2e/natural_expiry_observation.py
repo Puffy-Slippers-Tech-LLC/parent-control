@@ -99,7 +99,8 @@ def await_engineering_expiry(ui, guard, activity, *, expiry_at, boot_sha256):
             time.sleep(SAMPLE_INTERVAL_SECONDS)
 
 
-def await_natural_expiry(journey, guard, previous, activity, *, maximum_seconds=240, child=None):
+def await_natural_expiry(journey, guard, previous, activity, *, maximum_seconds=240, child=None,
+                         early_seconds=2, late_seconds=LOCK_OBSERVATION_SECONDS):
     """Observe Lock locally after submitted work; no last-second app input.
 
     The existing activity capture proves normal Submit and its independent
@@ -129,7 +130,7 @@ def await_natural_expiry(journey, guard, previous, activity, *, maximum_seconds=
         require(journey.ui.boot_proof == previous.boot_sha256, 'natural-expiry:wrong-boot')
         require(time.monotonic() < attempt_deadline, 'natural-expiry:deadline')
         journey.ui.begin_natural_expiry(original_start,
-            original_start + (high + 15) * 1_000_000_000)
+            original_start + (high + late_seconds) * 1_000_000_000)
         value = journey.ui.observe('child-natural-expiry-wait-lock',
             **({'child': child} if child is not None else {}))['natural_expiry']
         attempt_deadline = guard()
@@ -137,8 +138,8 @@ def await_natural_expiry(journey, guard, previous, activity, *, maximum_seconds=
         require(time.monotonic() < attempt_deadline, 'natural-expiry:deadline')
         elapsed = [(value['lock_read_bounds'][0] - original_end) / 1e9,
                    (value['lock_read_bounds'][1] - original_start) / 1e9]
-        require(elapsed[1] >= low - 2, 'natural-expiry:premature-lock')
-        require(0 <= elapsed[0] <= elapsed[1] < high + 15, 'natural-expiry:deadline')
+        require(elapsed[1] >= low - early_seconds, 'natural-expiry:premature-lock')
+        require(0 <= elapsed[0] <= elapsed[1] < high + late_seconds, 'natural-expiry:deadline')
         return {'initial_countdown': asdict(previous), 'lock': value['lock'],
                 'lock_read_bounds': value['lock_read_bounds'],
                 'elapsed_interval_seconds': elapsed, 'activity_before_wait': asdict(activity)}

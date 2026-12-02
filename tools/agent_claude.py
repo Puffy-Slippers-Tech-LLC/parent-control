@@ -34,6 +34,13 @@ TEST_RUNNER_GUIDANCE = (
     'Keep the requested category, selectors and timeout when retrying. '
     'If the standalone call reports a file restriction, report the original error and path.'
 )
+GIT_REMOTE = ('git fetch', 'git pull', 'git push')
+GIT_REMOTE_GUIDANCE = (
+    'Run `git fetch`, `git pull` and `git push` as standalone Bash calls: a compound, piped or '
+    'redirected call runs inside the sandbox, where the remote is unreachable. Use a separate '
+    '`cd` call if needed. This refusal is a command-shape correction, not a permission denial: '
+    'retry the bare command.'
+)
 # Upper bound a session may request for one waiting command, such as an installed
 # E2E run on several VMs; the default command timeout stays unchanged.
 MAX_COMMAND_TIMEOUT_MS = 4 * 60 * 60 * 1000
@@ -43,24 +50,26 @@ INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
              'CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
 
 
-def test_runner_hook():
+def standalone_hook():
     """Catch common forms that lose the launcher's native sandbox exclusion."""
-    command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--test-runner-hook'))
+    command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--standalone-hook'))
     return {'PreToolUse': [{'matcher': 'Bash', 'hooks': [
-        {'type': 'command', 'if': f'Bash({launcher} *)', 'command': command}
-        for launcher in (TEST_RUNNER, './' + TEST_RUNNER)]}]}
+        {'type': 'command', 'if': f'Bash({prefix} *)', 'command': command}
+        for prefix in (TEST_RUNNER, './' + TEST_RUNNER, *GIT_REMOTE)]}]}
 
 
-def test_runner_hook_result(command):
+def standalone_hook_result(command):
     # Ignore literal arguments and comments. This catches common compound forms;
     # Claude still decides permissions and sandboxing.
     literals = r'''(?P<skip>\\\n|(?<!\S)\#[^\n]*)|'[^']*'|"(?:\\.|[^"\\])*"|\\.'''
     shell = re.sub(literals, lambda match: '' if match['skip'] else 'x', command.strip(), flags=re.S)
-    runner = rf'(?:^|[;&|\n(])\s*(?:\./)?{re.escape(TEST_RUNNER)}(?=\s|[;&|<>()]|$)'
-    if re.search(r'[;&|<>\n`]|\$\(', shell) and re.search(runner, shell):
-        return {'hookSpecificOutput': {
-            'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-            'permissionDecisionReason': TEST_RUNNER_GUIDANCE}}
+    if re.search(r'[;&|<>\n`]|\$\(', shell):
+        for commands, guidance in ((rf'(?:\./)?{re.escape(TEST_RUNNER)}', TEST_RUNNER_GUIDANCE),
+                                   (r'git\s+(?:fetch|pull|push)', GIT_REMOTE_GUIDANCE)):
+            if re.search(rf'(?:^|[;&|\n(])\s*{commands}(?=\s|[;&|<>()]|$)', shell):
+                return {'hookSpecificOutput': {
+                    'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                    'permissionDecisionReason': guidance}}
     return {}
 
 
@@ -91,7 +100,7 @@ def settings(request):
     return {
         'permissions': {'allow': [*READ_TOOLS, *(f'Bash({command})' for command in allowed)],
                         'deny': [f'Bash({command})' for command in denied]},
-        'hooks': test_runner_hook(),
+        'hooks': standalone_hook(),
         # Ubuntu's AppArmor bwrap profile strips the capability Claude's Unix
         # socket seccomp filter needs. Sockets stay open; files and network stay confined.
         'sandbox': {'enabled': True, 'failIfUnavailable': True, 'autoAllowBashIfSandboxed': True,
@@ -646,6 +655,6 @@ class ClaudeGoalProtocol(ClaudeProtocol):
         yield from super().settle(event)
 
 
-if __name__ == '__main__' and sys.argv[1:] == ['--test-runner-hook']:
+if __name__ == '__main__' and sys.argv[1:] == ['--standalone-hook']:
     tool = json.load(sys.stdin)
-    print(json.dumps(test_runner_hook_result(tool['tool_input']['command'])))
+    print(json.dumps(standalone_hook_result(tool['tool_input']['command'])))

@@ -147,6 +147,7 @@ OPERATION_LABELS = {
     'kiosk-saved-pause': 'Pausing the timer at the station',
     'kiosk-saved-deadline-explanation': 'Checking the midnight explanation at the station',
     'kiosk-saved-read-after-recovery': 'Reading the station’s balances after grant expiry',
+    'kiosk-saved-request-more': 'Opening Request time from the station’s empty Approved time page',
     'kiosk-saved-disabled': 'Reading Approved time for a child without screen limits',
     'kiosk-saved-rest-of-day': 'Checking that Rest of the day cannot be saved',
     'overlay-saved-tab-request': 'Opening the child form’s Request time tab',
@@ -961,10 +962,11 @@ def saved_time_state(value, surface):
             and value['surface'] == surface and value['tab'] == 'approved'
             and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
             and value['state'] in ('ready', 'empty', 'unavailable', 'busy', 'recovery', 'disabled')
-            and value['timer_state'] in ('none', 'fixed', 'covered', 'deadline', 'saved',
-                                         'allowance-running', 'allowance-paused', 'allowance-unavailable')
-            and (value['state'] == 'ready') == (value['timer_state'] in ('fixed', 'covered', 'deadline', 'saved'))
+            and value['timer_state'] in (
+                ('fixed', 'deadline', 'saved', 'allowance-running', 'allowance-paused')
+                if value['state'] == 'ready' else ('none',))
             and (type(value['remaining_seconds']) is int and 0 <= value['remaining_seconds'] <= 2 * 86400
+                 and (value['remaining_seconds'] > 0) == (value['state'] == 'ready')
                  if value['state'] in ('ready', 'empty') else value['remaining_seconds'] is None)
             and type(value['observed_monotonic_ns']) is int and value['observed_monotonic_ns'] > 0
             and saved_time_actions(value['actions']), 'ui:saved-time-state')
@@ -982,8 +984,8 @@ def saved_time_result(operation, value):
     surface = 'child-overlay' if surface == 'overlay' else surface
     allowance = action.startswith('allowance-')
     action = action.removeprefix('allowance-')
-    if action == 'tab':
-        require(value == {'surface': surface, 'tab': tab}, 'ui:saved-time-tab')
+    if action in ('tab', 'request-more'):
+        require(value == {'surface': surface, 'tab': tab or 'request'}, 'ui:saved-time-tab')
     elif action in ('read', 'read-after-recovery'):
         saved_time_state(value, surface)
     elif action in ('use', 'use-allowance'):
@@ -3460,9 +3462,8 @@ class UiObservations:
                 projection.update(child=accessible_ui.CHILD_IDENTITIES[child],
                                   approver=accessible_ui.APPROVER_IDENTITIES[approver],
                                   duration_seconds=1800, allow_soft=False)
-            elif operation == accessible_ui.KIOSK_DEADLINE_CANCEL:
-                require(self.kiosk_request == ('child', 'parent', 0, False), 'ui:mate-request-binding')
-                projection.update(duration_seconds=0, allow_soft=False)
+            elif operation == accessible_ui.KIOSK_BOUND_CANCEL:
+                projection.update(accessible_ui.kiosk_request_facts(self.kiosk_request))
             require(type(value) is dict and set(value) == {*projection, 'provider', 'challenge_id'}
                     and all(value[key] == item and type(value[key]) is type(item)
                             for key, item in projection.items()), 'ui:mate-response')

@@ -1465,9 +1465,9 @@ KIOSK_VALID_OPERATIONS |= {'kiosk-request-estimate'}
 # child; deferred approval submits through the split menu's save action.
 SAVED_MATE_ORDER = tuple('kiosk-saved-mate-' + suffix for suffix in
                          ('open', 'qualified', 'rechecked', 'submit-success'))
-KIOSK_DEADLINE_CANCEL = 'kiosk-mate-deadline-cancel'
-MATE_OPERATIONS |= {KIOSK_DEADLINE_CANCEL}
-KIOSK_BOUND_OPERATIONS |= {KIOSK_DEADLINE_CANCEL}
+KIOSK_BOUND_CANCEL = 'kiosk-mate-bound-cancel'
+MATE_OPERATIONS |= {KIOSK_BOUND_CANCEL}
+KIOSK_BOUND_OPERATIONS |= {KIOSK_BOUND_CANCEL}
 SAVED_TIME_OPERATIONS = {
     'kiosk-saved-tab-request': ('kiosk', 'tab', 'request'),
     'kiosk-saved-tab-approved': ('kiosk', 'tab', 'approved'),
@@ -1478,6 +1478,7 @@ SAVED_TIME_OPERATIONS = {
     'kiosk-saved-pause': ('kiosk', 'pause', None),
     'kiosk-saved-deadline-explanation': ('kiosk', 'deadline-explanation', None),
     'kiosk-saved-disabled': ('kiosk', 'disabled', None),
+    'kiosk-saved-request-more': ('kiosk', 'request-more', None),
     'kiosk-saved-rest-of-day': ('kiosk', 'rest-of-day', None),
     'overlay-saved-tab-request': ('overlay', 'tab', 'request'),
     'overlay-saved-tab-approved': ('overlay', 'tab', 'approved'),
@@ -12913,7 +12914,7 @@ class AccessibleUI:
     def saved_time_state(self, *, overlay, child=None):
         """Read the displayed total, timer caption and actions without input."""
         targets = self.saved_time_targets(('kiosk-request-tabs', 'kiosk-approved-status',
-            'kiosk-approved-remaining', 'kiosk-approved-running-status',
+            'kiosk-approved-remaining', 'kiosk-approved-grant', 'kiosk-approved-running-status',
             'kiosk-approved-deadline', *SAVED_TIME_ACTIONS.values()),
             overlay=overlay, child=child)
         state = targets['kiosk-approved-status'].getValue()
@@ -12929,30 +12930,27 @@ class AccessibleUI:
         status = targets['kiosk-approved-running-status']
         caption = status.get_name() if self.showing(status) else None
         deadline = targets['kiosk-approved-deadline']
-        use_saved = targets[SAVED_TIME_ACTIONS['use_saved']]
-        unavailable = targets['kiosk-approved-status'].get_name() == 'Time status unavailable'
         timer_state = 'none'
         if state == 'ready':
-            if self.showing(use_saved):
-                require(caption in ('Timer running', 'Timer paused')
-                        or (caption is None and unavailable), 'ui:saved-time-saved-caption')
-                timer_state = 'saved'
-            elif self.showing(deadline):
-                require(caption == 'Timer running'
+            # One action is offered for each balance, and the caption agrees with it.
+            offered = [name for name, identity in SAVED_TIME_ACTIONS.items()
+                       if self.showing(targets[identity])]
+            grant = targets['kiosk-approved-grant'].getValue()
+            require(seconds > 0 and type(grant) is int and 0 <= grant <= seconds
+                    and offered in (['pause'], ['use_saved'], ['use_allowance'])
+                    and caption == ('Timer running' if offered == ['pause'] else 'Timer paused')
+                    and (grant > 0 or offered != ['use_saved']), 'ui:saved-time-caption')
+            if self.showing(deadline):
+                require(offered == ['pause']
                         and re.fullmatch(r'Approved until (?:[01]\d|2[0-3]):[0-5]\d', deadline.get_name()),
                         'ui:saved-time-deadline-caption')
                 timer_state = 'deadline'
+            elif offered == ['pause']:
+                timer_state = 'fixed' if grant else 'allowance-running'
             else:
-                require(caption == 'Timer running', 'ui:saved-time-running-caption')
-                request_more = targets[SAVED_TIME_ACTIONS['request_more']]
-                timer_state = 'covered' if self.showing(request_more) else 'fixed'
-        elif state == 'empty' and seconds:
-            timer_state = {'Timer running': 'allowance-running', 'Timer paused': 'allowance-paused'}.get(caption)
-            if caption is None and unavailable:
-                timer_state = 'allowance-unavailable'
-            require(timer_state is not None, 'ui:allowance-caption')
-        require((state == 'ready') == (timer_state in ('fixed', 'covered', 'deadline', 'saved')),
-                'ui:saved-time-timer-state')
+                timer_state = 'saved' if offered == ['use_saved'] else 'allowance-paused'
+        else:
+            require(caption is None and not seconds, 'ui:saved-time-caption')
         value = {'surface': 'child-overlay' if overlay else 'kiosk',
                  'child': CHILD_IDENTITIES[child or self.saved_time_child(overlay)],
                  'tab': targets['kiosk-request-tabs'].getValue(), 'state': state,
@@ -12979,6 +12977,17 @@ class AccessibleUI:
         self.wait(lambda: self.saved_time_targets(('kiosk-request-tabs',), overlay=overlay, child=child)[
             'kiosk-request-tabs'].getValue() == name, 'saved-time-tab')
         return {'surface': 'child-overlay' if overlay else 'kiosk', 'tab': name}
+
+    def kiosk_saved_request_more(self):
+        """With nothing left, Request more time opens the Request time page."""
+        before = self.wait(lambda: self.saved_time_state(overlay=False), 'saved-time-read')
+        require(before['state'] == 'empty' and before['actions']['request_more'],
+                'ui:saved-time-request-more-unavailable')
+        identity = SAVED_TIME_ACTIONS['request_more']
+        self._invoke_target(self.saved_time_targets((identity,), overlay=False)[identity])
+        self.wait(lambda: self.saved_time_targets(('kiosk-request-tabs',), overlay=False)[
+            'kiosk-request-tabs'].getValue() == 'request', 'saved-time-tab')
+        return {'surface': 'kiosk', 'tab': 'request'}
 
     def kiosk_saved_read_after_recovery(self):
         """Read the settled balance after the station's automatic recovery."""
@@ -13094,8 +13103,7 @@ class AccessibleUI:
         """Use the displayed time and observe the owned return-to-sign-in flow."""
         before = self.wait(lambda: self.saved_time_state(overlay=False), 'saved-time-read')
         action = 'use_allowance' if allowance else 'use_saved'
-        states = ('allowance-paused', 'allowance-running') if allowance else ('saved',)
-        require(before['timer_state'] in states and before['remaining_seconds'] > 0
+        require(before['timer_state'] == ('allowance-paused' if allowance else 'saved')
                 and before['actions'][action], 'ui:saved-time-use-unavailable')
         identity = SAVED_TIME_ACTIONS[action]
         target = self.saved_time_targets((identity,), overlay=False)[identity]
@@ -13137,17 +13145,20 @@ class AccessibleUI:
                                                                else 'Pause and lock the screen?')
                 and body is not None and re.fullmatch(
                     r'About .+ will be saved\. Your screen will lock now and you’ll '
-                    r'need your password to return\. Start saved time from Approved '
-                    r'time here while daily time remains, or at the request station\.', body.get_name())
+                    r'need your password to return\. Before you return, start your '
+                    r'saved time at the request station\.', body.get_name())
                 and self.available(targets['kiosk-lock-cancel'])
                 and self.available(targets['kiosk-lock-confirm']), 'ui:saved-lock-dialog')
         return targets
 
     def invoke_saved_pause(self, *, overlay, allowance=False):
-        """Activate the bound child's single Pause timer action."""
+        """Activate the bound child's single Pause timer action.
+
+        With daily allowance left, Pause also signs out a child who has a grant.
+        """
         before = self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
-        expected = before['timer_state'] == 'allowance-running' if allowance else before['state'] == 'ready'
-        require(expected and before['actions']['pause'], 'ui:saved-time-pause-unavailable')
+        require(before['timer_state'] in ('fixed', 'allowance-running' if allowance else 'deadline')
+                and before['actions']['pause'], 'ui:saved-time-pause-unavailable')
         target = self.saved_time_targets(('kiosk-approved-pause',), overlay=overlay)
         self._invoke_target(target['kiosk-approved-pause'])
         return before
@@ -13228,7 +13239,7 @@ class AccessibleUI:
         return {'used': True, 'remaining_seconds': before['remaining_seconds'], 'result': 'timer-running'}
 
     def overlay_saved_success(self, *, paused, child):
-        """Deferred overlay approval: saved in the form, or paused, closed and locking."""
+        """Deferred overlay approval: saved beside daily allowance, or paused, closed and locking."""
         if paused:
             self.wait(lambda: self.system_prompt_kind() is None, 'overlay-saved-prompt',
                       prompt_in_predicate=True)
@@ -13239,10 +13250,11 @@ class AccessibleUI:
             if self.system_prompt_kind() is not None or self.saved_time_targets(
                     ('kiosk-request-tabs',), overlay=True)['kiosk-request-tabs'].getValue() != 'approved':
                 return None
+            # Daily allowance ticks on the open desktop, so Pause stays the only action.
             value = self.saved_time_state(overlay=True)
-            return value if value is not None and value['timer_state'] == 'saved' else None
+            return value if value is not None and value['timer_state'] == 'fixed' else None
         value = self.wait(saved, 'overlay-saved-success', prompt_in_predicate=True)
-        require(value['remaining_seconds'] > 0 and value['actions']['use_saved'],
+        require(value['actions']['pause'] and not value['actions']['use_saved'],
                 'ui:overlay-saved-result')
         return {'approved': True, 'saved': True}
 
@@ -13314,6 +13326,7 @@ class AccessibleUI:
             if action == 'use-allowance':
                 return self.kiosk_saved_use(allowance=True)
             return {'use': self.kiosk_saved_use, 'pause': self.kiosk_saved_pause,
+                    'request-more': self.kiosk_saved_request_more,
                     'disabled': self.kiosk_saved_disabled,
                     'rest-of-day': self.kiosk_saved_rest_of_day}[action]()
         except BaseException:
@@ -13886,15 +13899,15 @@ class AccessibleUI:
                 raise UiError('ui:mate-refusal-accepted')
         return list(CHINESE_MATE_REFUSALS if texts else MATE_REFUSALS)
 
-    def kiosk_mate_cancel(self, *, refusals=False, binding=None, deadline=False):
+    def kiosk_mate_cancel(self, *, refusals=False, binding=None, bound=False):
         """One owned Request, guarded Cancel, complete absence and form readback."""
         require(not self.input_uncertain, 'ui:uncertain-input')
         require((binding is None or binding in MULTIPLE_MATE_BINDINGS and not refusals)
-                and (not deadline or (binding is None and not refusals
-                     and self.kiosk_request == ('child', 'parent', 0, False))),
-                'ui:mate-binding')
-        child, approver = MULTIPLE_MATE_BINDINGS[binding] if binding else (CHILD, PARENT)
-        options = ({'request': kiosk_request_facts(self.kiosk_request)} if deadline else
+                and (not bound or (binding is None and not refusals)), 'ui:mate-binding')
+        child, approver, seconds, soft = (
+            self.kiosk_bound_values() if bound else
+            (*MULTIPLE_MATE_BINDINGS[binding], 1800, False) if binding else (CHILD, PARENT, 75, True))
+        options = ({'request': kiosk_request_facts(self.kiosk_request)} if bound else
                    {'binding': binding} if binding else {})
         estimate_prefix = 'Estimated remaining time: '
 
@@ -13918,8 +13931,8 @@ class AccessibleUI:
                   file=sys.stderr, flush=True)
 
         def form(phase):
-            if deadline:
-                return self.kiosk_valid_choice('kiosk-request-estimate')['request']
+            if bound:
+                return self._kiosk_valid_choice('kiosk-request-estimate', refresh=False)['request']
             if binding is None:
                 return self.kiosk_valid_choice('kiosk-valid-fraction-soft-read')['request']
             value = self.kiosk_request_form(enabled=True,
@@ -13999,8 +14012,7 @@ class AccessibleUI:
             require(after == before, 'ui:mate-form-changed')
             return {'provider': provider, 'child': CHILD_IDENTITIES[child],
                     'approver': APPROVER_IDENTITIES[approver],
-                    'duration_seconds': 0 if deadline else 1800 if binding else 75,
-                    'allow_soft': binding is None and not deadline, 'cancelled': True,
+                    'duration_seconds': seconds, 'allow_soft': soft, 'cancelled': True,
                     'unchanged_form': True, 'no_error': True, 'refusals': refusals,
                     'rejected_proofs': rejected, 'challenge_id': challenge_id,
                     'same_challenge_rechecked': True}
@@ -17410,7 +17422,7 @@ class AccessibleUI:
         elif operation in MATE_OPERATIONS:
             result['mate'] = self.kiosk_mate_cancel(refusals=operation == 'kiosk-mate-refusals-cancel',
                 binding=operation if operation in MULTIPLE_MATE_BINDINGS else None,
-                deadline=operation == KIOSK_DEADLINE_CANCEL)
+                bound=operation == KIOSK_BOUND_CANCEL)
         elif operation in ('parent-kiosk-valid-refused', 'parent-kiosk-invalid-refused'):
             try:
                 self.kiosk_valid_target('kiosk-request-submit' if operation ==

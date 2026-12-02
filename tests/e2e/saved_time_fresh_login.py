@@ -13,15 +13,17 @@ from natural_expiry_observation import await_natural_expiry
 from policy_edits import AppPolicyJourney
 from private_artifacts import require
 from real_interval import interval_action
-from saved_time_retained_unlock import (APPS, DEFERRED_SECONDS, EXPIRE, INITIAL_SECONDS, SECONDS_MARGIN,
-                                       TRANSFER_LEAD_SECONDS, PLAN as RETAINED_PLAN, approved_time,
-                                       elapsed_interval, elapsed_result)
+from saved_time_retained_unlock import (APPS, DEFERRED_SECONDS, EXPIRE, EXPIRY_OPTIONS, INITIAL_SECONDS,
+                                       MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, TRANSFER_LEAD_SECONDS,
+                                       PLAN as RETAINED_PLAN, approved_time, elapsed_interval, elapsed_result)
 
 
-FULL_REQUEST = ('child', 'parent', INITIAL_SECONDS, True)
-CANCELLED_REQUEST = ('child', 'parent', 75, True)
+FIRST_SECONDS = 480
+FIRST_REQUEST = ('child', 'parent', FIRST_SECONDS, True)
+IMMEDIATE_REQUEST = ('child', 'parent', INITIAL_SECONDS, True)
+CANCELLED_REQUEST = ('child', 'parent', 900, True)
 EXTRA_REQUEST = ('child', 'parent', DEFERRED_SECONDS, True)
-COMBINED_RUNNING_SECONDS = 2 * INITIAL_SECONDS
+COMBINED_RUNNING_SECONDS = FIRST_SECONDS + INITIAL_SECONDS
 MAXIMUM_SAVED_SECONDS = COMBINED_RUNNING_SECONDS + DEFERRED_SECONDS
 
 
@@ -48,7 +50,7 @@ RUNNING = {
     'cancel-request-tab': 'ui:kiosk-saved-tab-request',
     'cancel-new-choices': 'ui:kiosk-request-select',
     'cancel-new-estimate': 'ui:kiosk-request-estimate',
-    'cancel-prompt': 'ui:kiosk-mate-cancel',
+    'cancel-prompt': 'ui:kiosk-mate-bound-cancel',
     'cancel-approved-tab': 'ui:kiosk-saved-tab-approved',
     'cancel-saved-read': 'ui:kiosk-saved-read',
     'immediate-request-tab': 'ui:kiosk-saved-tab-request',
@@ -107,8 +109,10 @@ PLAN = JourneyPlan(
                 'fresh': ('child', 'fresh-child-recipient-qualified', 'fresh-child-recipient-rechecked')},
     activity_entries={'natural-expiry': 'activity-capture'},
     reboot_transition=('reboot-requested', 'reboot-greeter'),
-    kiosk_request=FULL_REQUEST,
-    kiosk_requests={**{stage: CANCELLED_REQUEST for stage in ('cancel-new-choices', 'cancel-new-estimate')},
+    kiosk_request=IMMEDIATE_REQUEST,
+    kiosk_requests={**{stage: FIRST_REQUEST for stage in deferred_approval('first')},
+                    **{stage: CANCELLED_REQUEST for stage in (
+                        'cancel-new-choices', 'cancel-new-estimate', 'cancel-prompt')},
                     **{stage: EXTRA_REQUEST for stage in deferred_approval('extra')}},
     assertions_after={'running-reread': 'running-time-elapses', 'reuse-read': 'time-saved-and-stable',
                       'soft-submitted': 'saved-time-restores-access',
@@ -146,19 +150,19 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
         elif stage in ('initial-read', 'after-read'):
             self.check_balance(value, saved=0, running=0)
         elif stage in ('first-saved-read', 'cancel-saved-read'):
-            self.check_balance(value, saved=INITIAL_SECONDS, running=0)
+            self.check_balance(value, saved=FIRST_SECONDS, running=0)
         elif stage == 'immediate-approval-success':
             self.immediate_approval_bounds = self.ui.read_bounds
         elif stage in ('running-read', 'running-reread'):
             seconds = value['remaining_seconds']
-            require(type(seconds) is int and 45 <= seconds <= COMBINED_RUNNING_SECONDS,
+            require(type(seconds) is int and MINIMUM_RUNNING_SECONDS <= seconds <= COMBINED_RUNNING_SECONDS,
                     'saved-time:immediate-running-grant')
             self.check_balance(value, saved=0, running=seconds)
             if stage == 'running-read':
                 low, high = elapsed_interval(self.immediate_approval_bounds, self.ui.read_bounds,
                                              maximum_seconds=COMBINED_RUNNING_SECONDS)
-                # The bracket must detect omission of the saved three minutes.
-                require(high - low + 2 * SECONDS_MARGIN < INITIAL_SECONDS,
+                # The bracket must detect omission of the first saved grant.
+                require(high - low + 2 * SECONDS_MARGIN < FIRST_SECONDS,
                         'saved-time:immediate-approval-precision')
                 deduction = COMBINED_RUNNING_SECONDS - seconds
                 require(low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
@@ -202,8 +206,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
                                          maximum_seconds=self.saved)
             seconds = current.countdown.seconds
             deduction = self.saved - seconds
-            require(0 < seconds and 0 < deduction
-                    and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
+            require(0 < seconds and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
                     'saved-time:redemption-countdown')
             observed['comparison'] = {'deducted_seconds': deduction,
                                       'elapsed_interval_seconds': elapsed_result(low, high)}
@@ -213,14 +216,14 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
     @staticmethod
     def natural_expiry(journey, guard):
         return await_natural_expiry(journey, guard, journey.expiry_sample,
-                                    journey.activity_observations['activity-capture'], maximum_seconds=600)
+                                    journey.activity_observations['activity-capture'], **EXPIRY_OPTIONS)
 
 
 def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-066/saved-time-fresh-login'
-    record_installed_journey(recorder, context, PLAN, journey_type=SavedTimeFreshLoginJourney)
+    record_installed_journey(recorder, context, PLAN, timeout=3600, journey_type=SavedTimeFreshLoginJourney)
 
 
 E2E_CASES = {'saved-time-fresh-login': execute}

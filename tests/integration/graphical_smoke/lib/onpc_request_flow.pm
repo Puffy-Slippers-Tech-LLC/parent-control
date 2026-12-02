@@ -1102,6 +1102,72 @@ sub saved_time_away_daily {
     $journey->finish();
 }
 
+sub saved_time_runs_out {
+    onpc_progress::operation('Letting daily time run out alone, beside saved time and before a waiting grant');
+    my ($exchange, $declared, $challenges, $request) = @_;
+    die 'saved-time-runs-out:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-runs-out', review => 0);
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+    my $expire = sub {
+        my ($prefix) = @_;
+        $journey->invoke("$prefix-expiry");
+        onpc_desktop_session::verify_locked_input($journey, "$prefix-lock-ready", "$prefix-lock-result");
+        onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'time-denied', $prefix);
+        $journey->seen("$prefix-$_") for qw(return-greeter returned);
+    };
+    my $visit = sub {
+        my ($prefix, @stages) = @_;
+        onpc_gdm::enter_station($journey->scope($prefix), '');
+        $journey->seen("$prefix-$_") for qw(child tab read), @stages;
+    };
+    my $overlay = sub {
+        my ($prefix) = @_;
+        overlay_entry($journey, $prefix, 'command');
+        $journey->seen("$prefix-$_") for qw(tab read cancel closed);
+    };
+
+    onpc_parent::daily_time_profile($journey, 'gdm', 'parent', 'fresh', 'new', 'child', 0, 6);
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
+    $journey->seen('fresh-session');
+    onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child');
+    $expire->('alone');
+    $visit->('empty', qw(cancel returned));
+
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'raise');
+    $journey->consume_observation('raise-parent-retained',
+        onpc_parent::open_for_child($journey, 'desktop', 'same-user', 'retained', 'child', 'raise', 0));
+    $journey->seen('raise-configured');
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'child', 'retained', 'success', 'raised', 'parent');
+    $journey->seen('raised-countdown');
+    overlay_entry($journey, 'save-reopen', 'command');
+    my $save = $journey->scope('save');
+    $save->{overlay_request} = $request;
+    prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 0, 'overlay');
+    shell_approve($save, 'automatic');
+    $journey->seen($_) for qw(saved-read saved-cancel saved-closed saved-expiry
+                              saved-return-greeter saved-greeter saved-locked);
+
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'time-denied', 'refused');
+    onpc_gdm::return_from_time_denial($journey, 'refused-denied-return-ready',
+        'refused-denied-return-state', 'refused-denied-returned');
+    $visit->('used-up', qw(use returned));
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'redeemed');
+    $journey->seen('redeemed-countdown');
+
+    onpc_parent::open_for_child($journey, 'desktop', 'retained', 'retained', 'child', 'add');
+    $journey->seen('add-configured');
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'child', 'retained', 'success', 'added', 'parent');
+    $overlay->('waiting');
+    $journey->seen('continued-session');
+    $overlay->('continued');
+    $expire->('ended');
+    $visit->('spent', qw(cancel returned));
+    $journey->finish();
+}
+
 sub kiosk_delayed_approval {
     onpc_progress::operation('Approving two station requests while preserving [Child user] work');
     my ($exchange, $declared, $challenges, $binding, $balance) = @_;

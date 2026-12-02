@@ -1610,6 +1610,11 @@ account list through `return_from_time_denial`. `child-idle-delay` gives the
 child's GNOME session an idle delay, so counting stops again after a key press on
 the lock screen.
 
+Case 273 observes three natural expiries of one retained session. The panel
+countdown includes a saved grant, so the sample for the second lock is read
+before the grant is saved. Key presses on a locked-out screen make GNOME count
+again, so the raised limits leave room for them.
+
 #### Overlay Shell prompt and Cancel qualification
 
 `overlay_prompt.PLAN` / `OverlayPromptJourney`,

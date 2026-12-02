@@ -69,7 +69,7 @@ LINT_FILTERS = (
     # Runtime trust/activation requires separate inodes; see Fedora-Packaging.
     r'^oh-no-parent-control\.x86_64: E: files-duplicated-waste [0-9]+$',
     # GI, ctypes and OS integration dependencies are not all ELF-discoverable.
-    r'^oh-no-parent-control\.x86_64: E: explicit-lib-dependency (libadwaita|libselinux|lmdb-libs)$',
+    r'^oh-no-parent-control\.x86_64: E: explicit-lib-dependency (libadwaita|libselinux|libsemanage|lmdb-libs)$',
 )
 
 

@@ -2616,7 +2616,7 @@ def submit_request(broker, surface, duration=300, allow_soft=False):
 
 
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
-def test_immediate_requests_require_fresh_approval_and_accumulate_only_approved_time(surface):
+def test_immediate_requests_require_fresh_approval_and_accumulate_only_approved_time(surface, saved_time_events):
     accounts, preferences, auth = Accounts(), Preferences(), Authorizer()
     preferences.values[1001]["parent_control_enabled"] = True
     broker = make_broker(auth, accounts, preferences, clock=lambda: 100)
@@ -2644,6 +2644,7 @@ def test_immediate_requests_require_fresh_approval_and_accumulate_only_approved_
     assert len(set(request_ids)) == 3
     assert len({call[2] for call in auth.calls}) == 5
     assert sum(event[0] == "set_extension" for event in accounts.events) == 3
+    saved_time_events(*(("core.032", {"request": request}) for request in request_ids))
 
 
 @pytest.mark.parametrize("change", ("renew", "revoke", "allowance", "disable"))

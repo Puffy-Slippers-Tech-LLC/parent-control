@@ -710,7 +710,8 @@ def pause_operation(monkeypatch, adapter, method, *, at_call=1):
     )),
 ])
 def test_postauthentication_departure_through_last_snapshot_cancels_without_effects(
-        lifecycle, monkeypatch, surface, duration, stage):
+        lifecycle, monkeypatch, caplog, surface, duration, stage):
+    caplog.set_level(logging.INFO)
     authority = lifecycle.authorities
     adapter = (lifecycle.broker._timer_usage if stage == "usage" else
                lifecycle.broker._running_apps if stage == "preflight" else lifecycle.accounts)
@@ -729,6 +730,7 @@ def test_postauthentication_departure_through_last_snapshot_cancels_without_effe
         release.set()
         spin_until(lambda: pending["done"])
     assert pending["result"][1] == "cancelled"
+    assert caplog.text.count(f"request={pending['result'][0]} outcome=cancelled") == 1
     assert not any(event[0].startswith("set_") for event in lifecycle.accounts.events)
     assert not any(call[0] == "terminate" for call in lifecycle.broker._running_apps.calls)
     assert authority.cancellations == []  # Authentication already completed.
@@ -743,7 +745,8 @@ def test_postauthentication_departure_through_last_snapshot_cancels_without_effe
 
 
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
-def test_postauthentication_disconnect_cannot_apply_approval(lifecycle, monkeypatch, surface):
+def test_postauthentication_disconnect_cannot_apply_approval(lifecycle, monkeypatch, caplog, surface):
+    caplog.set_level(logging.INFO)
     authority = lifecycle.authorities
     with pause_operation(monkeypatch, lifecycle.broker._timer_usage, "query_usage_as") as (entered, release):
         pending = lifecycle.start(surface)
@@ -754,6 +757,7 @@ def test_postauthentication_disconnect_cannot_apply_approval(lifecycle, monkeypa
         release.set()
         spin_until(lambda: pending["done"])
     assert pending["result"][1] == "cancelled"
+    assert caplog.text.count(f"request={pending['result'][0]} outcome=cancelled") == 1
     assert not any(event[0].startswith("set_") for event in lifecycle.accounts.events)
     assert authority.cancellations == []
 

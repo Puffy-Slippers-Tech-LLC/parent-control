@@ -762,7 +762,9 @@ def test_logical_task_admission_survives_resume_and_limit_changes(tmp_path, monk
     import vm_selection
     monkeypatch.setattr(vm_selection, 'execution_binding', lambda: None)
     from test_progress import SELECTION, repair_selection
-    from test_results import REPAIR_QUEUE
+    from test_results import REPAIR_QUEUE, VARIABLE
+    # run_rounds replaces this process-wide value; register it for restoration.
+    monkeypatch.setenv(VARIABLE, str(tmp_path / 'results' / '1'))
     monkeypatch.setenv(REPAIR_QUEUE, '1')
     monkeypatch.delenv(SELECTION, raising=False)
     monkeypatch.setattr(fix_tests, 'repair_inventory', lambda *args: {'unit': {'args': []},

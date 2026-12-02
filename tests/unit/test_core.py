@@ -315,7 +315,8 @@ def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allo
     if has_other_child:
         assert state.auth.calls[0][0] == "kiosk-pause"
         assert state.auth.calls[0][4] == str(state.child.uid)
-    assert state.actions[-1] == ("Terminate", state.child.path, pytest.approx(5))
+    # A clean exit would make GDM replace the station with the login screen.
+    assert state.actions[1:] == [("Kill", state.child.path, pytest.approx(5))]
 
 
 def test_kiosk_cancelled_child_authentication_leaves_the_desktop_alone(allowance_pause):
@@ -451,7 +452,7 @@ def test_pausing_daily_allowance_saves_a_running_grant_before_signing_out(allowa
     # allowance until the cutover, where the grant part is 595 - 105 seconds.
     daily = 120 if idle else 120 - 10 - TRANSFER_MARGIN_SECONDS
     assert store.load(1001, "child").saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - daily, True)
-    assert [action[0] for action in state.actions] == ["Lock", "Terminate"]
+    assert [action[0] for action in state.actions] == ["Lock", "Kill" if caller == "kiosk" else "Terminate"]
     assert state.actions[0][2] >= TRANSFER_MARGIN_SECONDS
 
 

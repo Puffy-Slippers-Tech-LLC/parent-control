@@ -115,6 +115,14 @@ class LogindSessionsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "invalid logind session properties"):
             self.sessions.get(self.SESSION, timeout_seconds=1)
 
+    def test_session_kill_sends_sigkill_to_the_whole_pinned_session(self):
+        connection = mock.Mock()
+        session = SessionState(self.SESSION, "c7", 1001, False, False, True, "online", "wayland", 9876)
+        LogindSessions(connection, ":1.5").send_session_action(session, "Kill")
+        name, path, _interface, method, parameters, *_rest = connection.call.call_args.args
+        self.assertEqual((name, path, method), (":1.5", self.SESSION, "Kill"))
+        self.assertEqual((parameters.get_type_string(), parameters.unpack()), ("(si)", ("all", 9)))
+
     def test_user_listing_only_reads_matching_sessions_and_rechecks_ownership(self):
         listing = GLib.Variant("(a(susso))", ([
             ("c8", 1002, "other", "seat0", self.OTHER_SESSION),

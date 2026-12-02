@@ -1420,7 +1420,7 @@ class Broker:
                             pass  # The grant adds nothing beyond the daily allowance.
                         except GrantAccountChanged:
                             self._reject_invalid_grant(record)
-                self._stop_allowance_desktops(sessions, originals)
+                self._stop_allowance_desktops(sessions, originals, kiosk=kiosk)
 
         deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
         while self._monotonic() < deadline:
@@ -1477,7 +1477,11 @@ class Broker:
         except Exception:
             return False
 
-    def _stop_allowance_desktops(self, sessions, originals):
+    def _stop_allowance_desktops(self, sessions, originals, *, kiosk):
+        # GDM's session worker switches to the login screen whenever it exits
+        # cleanly, even for a session in the background. Killing it with the
+        # rest of the session keeps the request station in front.
+        end_session = "Kill" if kiosk else "Terminate"
         deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
         cutoff = self._now().timestamp()
         cutoff_monotonic = self._monotonic()
@@ -1514,7 +1518,7 @@ class Broker:
                     continue
                 if current is not None and self._allowance_desktop(current) and current.state != "closing":
                     try:
-                        sessions.send_session_action(current, "Terminate")
+                        sessions.send_session_action(current, end_session)
                     except Exception:
                         # Observe the original session even if sending fails.
                         pass

@@ -107,7 +107,7 @@ logout through [PauseAllowance](Broker.md#allowance-pause).
 For paused allowance, **USE ALLOWANCE** closes the overlay back to the child's
 desktop or returns the station to sign-in with the usual three-second countdown.
 
-Deferred approval and fixed pause at the kiosk stay in the form and refresh
+Deferred approval and every pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer…** and **Starting timer…** while
 those actions are pending. Deferred approval without a lock stays in the overlay.
 With daily allowance used up, pausing a fixed timer or deferring an approval

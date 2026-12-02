@@ -34,6 +34,14 @@ TEST_RUNNER_GUIDANCE = (
     'Keep the requested category, selectors and timeout when retrying. '
     'If the standalone call reports a file restriction, report the original error and path.'
 )
+# Deny rules carry no reason in Claude, so state the costly ones up front.
+WORKSPACE_GUIDANCE = (
+    'Host interpreters and shell wrappers (`python3`, `python`, `bash`, `sh`, `env`) and '
+    '`sed -i` are denied, including heredocs and inside compound commands; one denied part '
+    'refuses the whole call. Make every file change with Edit or Write, never with a script, '
+    'and use the direct project tools for checks. Guest commands after `tools/test-vm ... '
+    'exec --` are not affected.\n\n' + TEST_RUNNER_GUIDANCE
+)
 GIT_REMOTE = ('git fetch', 'git pull', 'git push', 'git -C')
 GIT_REMOTE_GUIDANCE = (
     'Run `git fetch`, `git pull` and `git push` as standalone Bash calls without `git -C`: a '
@@ -169,7 +177,7 @@ def session_instructions(request, roles, *, interactive=False):
             '`cd DIR && command`. Answer a developer message that arrives during the work in '
             'visible text before the next tool call, then continue the assignment.\n\n')
     if request.permissions == 'workspace':
-        text += TEST_RUNNER_GUIDANCE + '\n\n'
+        text += WORKSPACE_GUIDANCE + '\n\n'
         if interactive:
             text += VM_RUN_GUIDANCE + '\n\n'
     text += request.instructions
@@ -344,7 +352,7 @@ class ClaudeAdapter:
             profile = helper_profile(self, request, role)
             prompt = asset['developer_instructions'].strip() + '\n\n' + shared
             if role == 'worker':
-                prompt += '\n\n' + TEST_RUNNER_GUIDANCE
+                prompt += '\n\n' + WORKSPACE_GUIDANCE
             roles[name] = dict(description=description,
                                prompt=prompt,
                                tools=[*READ_TOOLS, *(WRITE_TOOLS if role == 'worker' else ())],

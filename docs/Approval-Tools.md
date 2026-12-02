@@ -153,7 +153,10 @@ access. It allows local Unix sockets: Ubuntu's AppArmor profile for bubblewrap
 breaks Claude's socket filter, so sandboxed commands can reach sockets such as
 libvirt or D-Bus. Its host grants are derived from `config/codex-tests.rules`:
 `allow` rules run outside the sandbox, `prompt` and `forbidden` rules are
-denied, and the most restrictive rule wins, as in unattended Codex. The
+denied, and the most restrictive rule wins, as in unattended Codex. Claude does not
+show a rule's justification on denial, so coordinator and worker instructions
+state that host interpreters, shell wrappers and `sed -i` are denied and that
+file changes use Edit or Write. The
 machine-wide `curl -fsSL` public-read grant is added. Run `tools/run-tests`
 from the checkout root in its own Bash call, and `git fetch`, `git pull` and
 `git push` as bare standalone calls without `git -C`. Claude's sandbox exclusion can

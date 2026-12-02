@@ -34,12 +34,12 @@ TEST_RUNNER_GUIDANCE = (
     'Keep the requested category, selectors and timeout when retrying. '
     'If the standalone call reports a file restriction, report the original error and path.'
 )
-GIT_REMOTE = ('git fetch', 'git pull', 'git push')
+GIT_REMOTE = ('git fetch', 'git pull', 'git push', 'git -C')
 GIT_REMOTE_GUIDANCE = (
-    'Run `git fetch`, `git pull` and `git push` as standalone Bash calls: a compound, piped or '
-    'redirected call runs inside the sandbox, where the remote is unreachable. Use a separate '
-    '`cd` call if needed. This refusal is a command-shape correction, not a permission denial: '
-    'retry the bare command.'
+    'Run `git fetch`, `git pull` and `git push` as standalone Bash calls without `git -C`: a '
+    'compound, piped, redirected or `-C` call runs inside the sandbox, where the remote is '
+    'unreachable. Use a separate `cd` call if needed. This refusal is a command-shape '
+    'correction, not a permission denial: retry the bare command.'
 )
 # Upper bound a session may request for one waiting command, such as an installed
 # E2E run on several VMs; the default command timeout stays unchanged.
@@ -63,13 +63,16 @@ def standalone_hook_result(command):
     # Claude still decides permissions and sandboxing.
     literals = r'''(?P<skip>\\\n|(?<!\S)\#[^\n]*)|'[^']*'|"(?:\\.|[^"\\])*"|\\.'''
     shell = re.sub(literals, lambda match: '' if match['skip'] else 'x', command.strip(), flags=re.S)
-    if re.search(r'[;&|<>\n`]|\$\(', shell):
-        for commands, guidance in ((rf'(?:\./)?{re.escape(TEST_RUNNER)}', TEST_RUNNER_GUIDANCE),
-                                   (r'git\s+(?:fetch|pull|push)', GIT_REMOTE_GUIDANCE)):
-            if re.search(rf'(?:^|[;&|\n(])\s*{commands}(?=\s|[;&|<>()]|$)', shell):
-                return {'hookSpecificOutput': {
-                    'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                    'permissionDecisionReason': guidance}}
+    compound = re.search(r'[;&|<>\n`]|\$\(', shell)
+    for refused, commands, guidance in (
+            (compound, rf'(?:\./)?{re.escape(TEST_RUNNER)}', TEST_RUNNER_GUIDANCE),
+            (compound, r'git\s+(?:fetch|pull|push)', GIT_REMOTE_GUIDANCE),
+            # No grant covers `git -C`, even as a standalone call.
+            (True, r'git\s+-C\s+\S+\s+(?:fetch|pull|push)', GIT_REMOTE_GUIDANCE)):
+        if refused and re.search(rf'(?:^|[;&|\n(])\s*{commands}(?=\s|[;&|<>()]|$)', shell):
+            return {'hookSpecificOutput': {
+                'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                'permissionDecisionReason': guidance}}
     return {}
 
 

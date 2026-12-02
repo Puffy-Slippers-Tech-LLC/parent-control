@@ -8,7 +8,7 @@ in ``request_content``.
 from __future__ import annotations
 
 import math
-from functools import cache
+from functools import cache, lru_cache, wraps
 from pathlib import Path
 
 import cairo
@@ -19,7 +19,7 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, PangoCairo
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, PangoCairo
 
 FORM_FONT_FAMILY = "Monocraft"
 FORM_FONT_FILE = Path(__file__).resolve().parent / "fonts" / "Monocraft.ttf"
@@ -358,6 +358,45 @@ class PixelIcon(Gtk.Widget):
         )
 
 
+# One hourglass: the running artwork holds sand, and the paused artwork leaves
+# out the two sides that its slash crosses.
+_TIMER_ARTWORK = {
+    "running": ("#a8f78f", '<path d="M5 3h14M5 21h14M7 3c0 5 5 6 5 9s-5 4-5 9'
+                           'M17 3c0 5-5 6-5 9s5 4 5 9"/>'
+                           '<path d="M10 19.5l2-3 2 3Z"/>'),
+    "paused": ("#ef7f7f", '<path d="M8 3h11M5 21h11M17 3c0 5-5 6-5 9s-5 4-5 9M3 2l18 20"/>'),
+}
+
+
+def timer_icon(state):
+    """Decorative hourglass for a timer caption; style.css turns the running one."""
+    color, paths = _TIMER_ARTWORK[state]
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+           f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.8" '
+           f'stroke-linecap="round" stroke-linejoin="round">{paths}</svg>')
+    return Gtk.Image(gicon=Gio.BytesIcon.new(GLib.Bytes.new(svg.encode("utf-8"))),
+                     pixel_size=36, valign=Gtk.Align.CENTER,
+                     accessible_role=Gtk.AccessibleRole.PRESENTATION,
+                     css_classes=["oh-no-parent-control-timer-icon",
+                                  f"oh-no-parent-control-timer-{state}"])
+
+
+def _painted_once(paint):
+    """Record chrome once per size: GTK repaints it whenever a child animates."""
+    @lru_cache(maxsize=16)
+    def record(*args):
+        snapshot = Gtk.Snapshot()
+        paint(snapshot, *args)
+        return snapshot.to_node()
+
+    @wraps(paint)
+    def append(snapshot, *args):
+        node = record(*args)
+        if node is not None:
+            snapshot.append_node(node)
+    return append
+
+
 def _rectangle(context, x, y, width, height, red, green, blue, alpha=1.0):
     context.rectangle(x, y, max(0, width), max(0, height))
     context.set_source_rgba(red, green, blue, alpha)
@@ -588,6 +627,7 @@ def _paint_hud_menu_stem(snapshot, width, height, source_width):
     _paint_rivet(context, center, height - 5, 2.4)
 
 
+@_painted_once
 def _paint_panel(snapshot, width, height, kind):
     if width < 8 or height < 8:
         return
@@ -609,6 +649,7 @@ def _paint_panel(snapshot, width, height, kind):
         )
 
 
+@_painted_once
 def _paint_panel_hardware(snapshot, width, height, kind):
     if width < 28 or height < 22:
         return
@@ -625,6 +666,7 @@ def _paint_panel_hardware(snapshot, width, height, kind):
             _rectangle(context, x, y, 6, 6, 0.07, 0.075, 0.07)
 
 
+@_painted_once
 def paint_board_surface(snapshot, width, height):
     """Lay a low-contrast block texture over the board's CSS base."""
     if width < 48 or height < 48:
@@ -635,6 +677,7 @@ def paint_board_surface(snapshot, width, height):
     _rectangle(context, 18, 22, width - 36, height - 44, 0.18, 0.185, 0.18, 0.28)
 
 
+@_painted_once
 def paint_board_frame(snapshot, width, height):
     """Paint the stepped stone-and-iron perimeter over the board contents."""
     if width < 64 or height < 64:

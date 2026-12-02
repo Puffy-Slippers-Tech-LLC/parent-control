@@ -26,6 +26,7 @@ from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
     MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, apply_request_font,
+    timer_icon,
 )
 from broker.oh_no_parent_control.grant_store import fixed_credit_fits
 from broker.oh_no_parent_control.preferences import (
@@ -938,10 +939,14 @@ class RequestContent(MetalBoard):
         body.append(self._remaining_row)
 
         self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        capsule = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER,
+                          css_classes=["oh-no-parent-control-approved-state"])
+        self._timer_icons = {state: timer_icon(state) for state in ("running", "paused")}
+        for icon in self._timer_icons.values():
+            capsule.append(icon)
         self._timer_status = self._approved_label("kiosk-approved-running-status")
-        self._timer_status.set_halign(Gtk.Align.CENTER)
-        self._timer_status.add_css_class("oh-no-parent-control-approved-state")
-        self._timer_row.append(self._timer_status)
+        capsule.append(self._timer_status)
+        self._timer_row.append(capsule)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
         start_message = (m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
@@ -1074,6 +1079,8 @@ class RequestContent(MetalBoard):
         set_text(self._timer_status, "label",
                  {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
         self._timer_status.set_visible(bool(timer))
+        for state, icon in self._timer_icons.items():
+            icon.set_visible(state == timer)
         deadline = card is not None and card.pause == "explain"
         self._deadline_hint.set_visible(deadline)
         if deadline:

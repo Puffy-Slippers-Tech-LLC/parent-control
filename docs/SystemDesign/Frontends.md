@@ -80,7 +80,9 @@ The [Approved time states](Approved-Time-States.md) design owns that
 projection: the capsule text, the button for each state and every move between
 states. The card shows the remaining total above the daily allowance and
 one-time grant contributions, using the same labels and duration formatting as
-Parent. The breakdown follows the displayed total, including during a live
+Parent. The capsule's hourglass is decorative: its caption carries the state for
+assistive technology, and the running one stays still when the desktop turns
+animations off. The breakdown follows the displayed total, including during a live
 daily allowance countdown, and always shows both contributions.
 The form advances the total and breakdown together on the observed clock's
 second boundaries. The broker calculates balances and
@@ -443,6 +445,8 @@ Otherwise the preview uses the invoking administrator or the lowest-UID host
 administrator. The previews share the broker's localized prompt/duration builder
 and the request window's approval, denial, cancellation and confirmation handling.
 Previews simulate grants without writing account policy or screen time.
+Request previews open with the daily allowance running, and **Pause timer**
+switches the card to its paused state.
 The dialog appears on the host desktop; its provider styling follows that
 desktop, rather than the kiosk's dedicated MATE agent. Automated component
 previews retain their explicit private dependencies.
@@ -459,7 +463,8 @@ Missing or unreadable optional clear-scenery artwork retains the original static
 background and leaves requests available.
 
 The internal `/etc/onpc-static-request-backdrop` flag uses the still artwork on
-both request surfaces and disables the decorative backdrop effects together.
+both request surfaces and disables the decorative backdrop effects and the
+turning timer hourglass together.
 The E2E runner can set the flag in a disposable guest before desktop input. The
 flag belongs to the attempt and is retired by the guest's snapshot restoration.
 

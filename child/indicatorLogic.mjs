@@ -7,6 +7,13 @@ export function remainingSeconds(endTime, currentTime) {
     return Math.ceil(endTime - currentTime);
 }
 
+// The day can start later than 00:00 where clocks change at midnight. The margin
+// covers whole-second clocks and the conversion to a monotonic deadline.
+export function endsAtMidnight(endTime) {
+    const day = seconds => new Date((endTime + seconds) * 1000).toDateString();
+    return day(-2) !== day(2);
+}
+
 export function displayState({calculatedEnd, currentTime, locked, greeter}) {
     const remaining = remainingSeconds(calculatedEnd, currentTime);
     const visible = !locked && !greeter && remaining > 0;

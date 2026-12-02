@@ -1168,6 +1168,60 @@ sub saved_time_runs_out {
     $journey->finish();
 }
 
+# Three histories across midnight; the controller owns the clock and the waits.
+sub saved_time_midnight {
+    onpc_progress::operation('Crossing midnight with approved time and a daily allowance');
+    my ($exchange, $declared, $challenges, $request, $history) = @_;
+    my %requests = (saved => ['child,parent,900,0', 10], running => ['child,parent,7200,0', 30],
+                    rest => ['child,parent,0,0', 30]);
+    die 'saved-time-midnight:binding' unless @_ == 5 && ref($exchange) eq 'CODE' && exists($requests{$history})
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq $requests{$history}[0];
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => "saved-time-midnight-$history", review => 0);
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+
+    onpc_parent::daily_time_profile($journey, 'gdm', 'parent', 'fresh', 'new', 'child', 0, $requests{$history}[1]);
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
+    $journey->seen('fresh-session');
+    onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child');
+    $journey->seen('fresh-countdown') if $history eq 'saved';
+    overlay_entry($journey, 'reopen', 'command');
+    my $section = $journey->scope('request');
+    $section->{overlay_request} = $request;
+    prepare($section, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', @$request[2, 3], 'overlay');
+    if ($history ne 'saved') {
+        overlay_approve($section, 'automatic');
+        $journey->seen('approved-countdown');
+        for my $prefix ('before', 'after') {
+            if ($prefix eq 'after') {
+                $journey->seen($_) for qw(crossed-session crossed-countdown);
+                onpc_app_rows::native_activity_resume($journey, 'continued');
+            }
+            overlay_entry($journey, $prefix, 'command');
+            $journey->seen("$prefix-$_") for qw(tab read cancel closed);
+        }
+        $journey->finish();
+        return;
+    }
+
+    shell_approve($section, 'automatic');
+    $journey->seen($_) for qw(saved-read saved-cancel saved-closed saved-expiry
+                              saved-return-greeter saved-greeter saved-locked);
+    my $visit = sub {
+        my ($prefix, @stages) = @_;
+        onpc_gdm::enter_station($journey->scope($prefix), '');
+        $journey->seen("$prefix-$_") for qw(child tab read), @stages, qw(cancel returned);
+    };
+    $visit->('used-up', 'renewed-read');
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'entered');
+    $journey->seen('entered-countdown');
+    $journey->consume_observation('leave-switch-ready', $journey->seen('leave-switch-ready'));
+    $journey->seen("leave-$_") for qw(switch greeter retained-locked);
+    $visit->('started');
+    $journey->finish();
+}
+
 sub kiosk_delayed_approval {
     onpc_progress::operation('Approving two station requests while preserving [Child user] work');
     my ($exchange, $declared, $challenges, $binding, $balance) = @_;
@@ -1599,7 +1653,7 @@ sub prepare {
             && ($child eq 'fixture-child' || $child eq 'existing-fixture-child')
             && ($approver eq 'fixture-parent' || $approver eq 'other-fixture-parent')
             && ($seconds =~ /\A(?:30|60|75|120|150|180|300|900)\z/
-                || $seconds =~ /\A(?:0|600)\z/ && onpc_password::saved_time_daily_request($journey))
+                || $seconds =~ /\A(?:0|600|7200)\z/ && onpc_password::saved_time_daily_request($journey))
             && ($soft == 0 || $soft == 1)
             && ref($journey->{overlay_request}) eq 'ARRAY'
             && $journey->{overlay_request}[0] eq ($child eq 'fixture-child' ? 'child' : 'other-child')

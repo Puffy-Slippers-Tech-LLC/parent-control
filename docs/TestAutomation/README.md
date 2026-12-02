@@ -97,7 +97,7 @@ required.
 
 The [saved-time requirements](../Specification.md#saving-pausing-and-using-approved-time)
 map to the [requirement manifest](../../tests/requirements.json) and the
-registered customer variants 267–273. The [recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
+registered customer variants 267–276. The [recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
 own the measured balance checks, retained unlock and fresh login, saved-only
 revocation, and both overlay paths. The
 [public controls](Application-UI-API.md#shared-request-form-and-language-chooser)

@@ -1422,10 +1422,11 @@ SHELL_REQUEST_LANGUAGES = frozenset({'en', 'he'})
 # native Shell recipient, original activity and public countdown.
 OVERLAY_REQUEST_MINUTES = {0: None, 30: '0.5', 60: '1', 75: '1.25', 120: '2',
                            150: '2.5', 180: '3', 300: '5', 600: '10', 900: '15',
-                           1200: '20', 1800: None}
+                           1200: '20', 1800: None, 7200: '120'}
 OVERLAY_REQUEST_DURATIONS = {0: 'Rest of the day', 30: '30 seconds', 60: '1 minute', 75: '1 minute, 15 seconds',
                             120: '2 minutes', 150: '2 minutes, 30 seconds',
-                            180: '3 minutes', 300: '5 minutes', 600: '10 minutes', 900: '15 minutes'}
+                            180: '3 minutes', 300: '5 minutes', 600: '10 minutes', 900: '15 minutes',
+                            7200: '2 hours'}
 OVERLAY_BOUND_OPERATIONS = frozenset({*SHELL_APPROVAL_ORDER, *OVERLAY_NATIVE_OPERATIONS, *OVERLAY_OPERATIONS,
     *SHELL_PROMPT_OPERATIONS, 'overlay-shell-dismissed', 'overlay-pending-close',
     'child-command-launch', 'overlay-request-select', 'overlay-request-estimate',
@@ -1451,9 +1452,9 @@ def overlay_request_values(value):
 
 
 KIOSK_REQUEST_MINUTES = {**OVERLAY_REQUEST_MINUTES, 0: None, 6: '0.1', 240: '4', 480: '8', 600: '10',
-                         1200: '20', 7200: '120'}
+                         1200: '20'}
 KIOSK_REQUEST_DURATIONS = {**OVERLAY_REQUEST_DURATIONS, 6: '6 seconds', 240: '4 minutes',
-                          480: '8 minutes', 600: '10 minutes', 1200: '20 minutes', 7200: '2 hours'}
+                          480: '8 minutes', 600: '10 minutes', 1200: '20 minutes'}
 BOUND_MATE_ORDER = tuple('kiosk-bound-mate-' + suffix for suffix in
                         ('open', 'qualified', 'rechecked', 'submit-success'))
 KIOSK_BOUND_OPERATIONS = frozenset({*BOUND_MATE_ORDER, 'kiosk-request-select',

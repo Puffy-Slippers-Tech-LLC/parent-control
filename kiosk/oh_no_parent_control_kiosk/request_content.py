@@ -1079,8 +1079,8 @@ class RequestContent(MetalBoard):
         set_text(self._timer_status, "label",
                  {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
         self._timer_status.set_visible(bool(timer))
-        for state, icon in self._timer_icons.items():
-            icon.set_visible(state == timer)
+        for name, icon in self._timer_icons.items():
+            icon.set_visible(name == timer)
         deadline = card is not None and card.pause == "explain"
         self._deadline_hint.set_visible(deadline)
         if deadline:

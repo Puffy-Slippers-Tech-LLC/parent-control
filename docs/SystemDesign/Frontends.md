@@ -348,7 +348,7 @@ have an identified focus recipient and native popup traversal.
 Parent refreshes managed accounts every five seconds, coalesces reads and keeps
 selection stable. If the selected account disappears it loads the first remaining
 child; empty lists show an explanation and disable the child picker and management
-controls. Time status refreshes every 30 seconds.
+controls. Time status refreshes every 30 seconds and when Parent becomes active.
 An invalid-target background status error first checks the current eligible
 account list. Confirmed absence triggers account refresh instead of an error
 report for the removed child; other errors retain normal reporting.
@@ -504,11 +504,12 @@ seconds. The legacy daily and calculated values supply the daily balance and
 total, and their difference supplies the grant contribution without a state.
 Parent starts the legacy countdown from the received timer balance.
 An unavailable native observation uses recorded usage. A changed target,
-busy read or other status error follows the ordinary retry path. The time row offers **Try again**
-after a read failure. Its subtitle shows the failure, **The child can start
+busy read or other status error retries after 1, 2, 4 and 8 seconds. The time row
+shows **Loading…** while retrying and offers **Try again** if recovery is
+exhausted. Its subtitle shows the failure, **The child can start
 this time later.** for a saved grant, or **Time left for today**. Pending
-recovery shows **Updating approved time…**
-with retry and Revoke available. With control off, a zero total imposes no
+recovery shows **Updating approved time…** with Revoke available. **Try again**
+becomes available once retries are exhausted. With control off, a zero total imposes no
 screen-time restriction. The `parent.013` event records the displayed daily
 balance, grant contribution and total, with zero additional seconds.
 

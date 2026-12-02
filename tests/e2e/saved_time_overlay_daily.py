@@ -32,9 +32,9 @@ APPS = ((MATCH_APPS['H'], 'match-hard-precise', 'conditional'),
 MAXIMUM_SECONDS = 3600
 
 
-def overlay_request(prefix, *, deferred=False):
+def overlay_request(prefix, request, *, deferred=False):
     """One bound overlay request through its Shell approval."""
-    _child, _approver, seconds, soft = REQUESTS[prefix]
+    _child, _approver, seconds, soft = request
     stages = {
         **prepared_request(prefix='new', entry='open', initial='observed', surface='overlay',
                            child='fixture-child', approver='fixture-parent',
@@ -74,7 +74,7 @@ SETUP = {
 SAVE = {
     **approved_time('initial'), **sign_out('initial'), **sign_in('allowance-return'),
     **overlay_entry('save-reopen', 'command', form_operation='request-overlay-riley-ready'),
-    **overlay_request('save', deferred=True),
+    **overlay_request('save', REQUESTS['save'], deferred=True),
     'saved-read': 'ui:overlay-saved-read',
     'saved-unlocked': 'system:child-entry-same',
     'saved-cancel': 'ui:overlay-request-cancel', 'saved-closed': 'ui:overlay-desktop',
@@ -98,7 +98,7 @@ ENTER = {
 DEFER = {
     **approved_time('defer'),
     'defer-request-tab': 'ui:overlay-saved-tab-request',
-    **overlay_request('defer', deferred=True),
+    **overlay_request('defer', REQUESTS['defer'], deferred=True),
     'after-unlocked': 'system:child-entry-same',
     'after-cancel': 'ui:overlay-request-cancel', 'after-closed': 'ui:overlay-desktop',
     'after-countdown': 'ui:child-countdown-present',
@@ -109,7 +109,7 @@ DEFER = {
 WAITING = {
     **approved_time('resumed'),
     'resumed-request-tab': 'ui:overlay-saved-tab-request',
-    **overlay_request('more'),
+    **overlay_request('more', REQUESTS['more']),
     'more-returned': 'ui:overlay-desktop',
     'more-countdown': 'ui:child-countdown-present',
     **approved_time('waiting'), **sign_out('waiting'),
@@ -125,7 +125,7 @@ WAITING = {
 }
 MIDNIGHT = {
     **overlay_entry('deadline-reopen', 'command', form_operation='request-overlay-riley-ready'),
-    **overlay_request('deadline'),
+    **overlay_request('deadline', REQUESTS['deadline']),
     'deadline-returned': 'ui:overlay-desktop',
     'deadline-before-countdown': 'ui:child-countdown-present',
     **overlay_entry('deadline', 'command', form_operation='request-overlay-riley-ready'),

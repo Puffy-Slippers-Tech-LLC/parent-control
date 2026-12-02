@@ -51,8 +51,8 @@ other cases.
 
 Every state and transition of the [design](../SystemDesign/Approved-Time-States.md#every-state)
 has a host test of the card and the broker. These installed cases prove them with
-the real GNOME, GDM and Malcontent. Cases 273 and 274 are planned and not yet in
-the inventory.
+the real GNOME, GDM and Malcontent. Case 274 is planned and not yet in the
+inventory.
 
 | Part of the design | Case |
 | --- | --- |
@@ -293,6 +293,46 @@ session is retained throughout. Use the
 [time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
 The 3,600-second budget includes preparation and cleanup. Restore the owned
 baseline.
+
+## Run out of daily time, and change the daily limit
+
+Case **273**, `E2E-068/saved-time-runs-out`, covers "Time runs out" and "A parent
+changes the daily limit" in
+[every transition](../SystemDesign/Approved-Time-States.md#every-transition). It
+composes `saved_time_runs_out.PLAN` and `onpc_request_flow::saved_time_runs_out`.
+
+Jamie enables six minutes of daily time for Riley. Riley signs in and submits
+recognizable work. Observe the lock with the shared
+[natural-expiry observer](E2E-Building-Blocks.md#natural-enforced-lock-qualification)
+from the panel countdown. Require the exhausted-time shield on the lock screen. At
+the station, require no approved time available and **Request more time**. Stay at
+sign-in until the observer's interval for this lock has passed.
+
+Jamie raises the limit to 20 minutes. The key presses on Riley's lock screen made
+GNOME count again, so the new time is fourteen minutes less at most the time
+since the lock. Riley unlocks the same session through GDM. Read the countdown
+before any grant exists, because the panel later includes saved time. From the
+overlay, Jamie saves 15 minutes through Request & Use Later, soft apps excluded.
+Require Timer running, **Pause timer**, exactly 900 saved seconds and daily time
+that kept running. Observe the lock at the end of daily time from the earlier
+countdown: the saved grant did not extend it. Return to sign-in without touching
+the lock screen. Riley's correct password is refused. At the station, require
+Timer paused, the unchanged 900 seconds without daily time, and **Use saved
+time**. Use it and unlock the same session. The countdown equals 900 seconds
+less the time since the click.
+
+While that grant runs, Jamie raises the limit to 30 minutes. Riley returns to the
+desktop. Approved time shows daily time again, at most ten minutes. The grant part
+is the last countdown less the elapsed time, so the raised limit did not change
+it. Without the moved end time it would be smaller by the added daily time.
+
+Wait until that daily time has run out. Require the same unlocked session, Timer
+running, no daily time, and a total that fell by the elapsed time. Observe the
+lock at the grant's end time from a fresh countdown, the exhausted-time shield,
+and no approved time available at the station. Use the
+[time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
+The 5,400-second budget covers the three real run-outs, preparation and cleanup.
+Restore the owned baseline.
 
 <a id="c04b-baseline-public-use-slice"></a>
 

@@ -599,6 +599,13 @@ sub run {
             $ready->{challenge_bindings}, $ready->{kiosk_request});
         return;
     }
+    if ($ready->{saved_time_runs_out}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_request_flow::saved_time_runs_out(\&exchange, $ready->{invocations},
+            $ready->{challenge_bindings}, $ready->{overlay_request});
+        return;
+    }
     for my $surface ('kiosk', 'overlay') {
         if ($ready->{'saved_time_' . $surface}) {
             console('sut')->disable();

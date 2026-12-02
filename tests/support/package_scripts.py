@@ -118,8 +118,9 @@ def prepared_lifecycle_machine(root, monkeypatch, backend='apparmor', *, install
 
     monkeypatch.setattr(migration.pwd, 'getpwnam', getpwnam)
     monkeypatch.setattr(migration.pwd, 'getpwuid', getpwuid)
+    monkeypatch.setattr(migration.pwd, 'getpwall', lambda: [machine.user] if machine.user else [])
 
-    def run(arguments):
+    def run(arguments, **options):
         machine.commands.append(arguments)
         output = ''
         if arguments[:2] == ['getent', 'shadow']:
@@ -286,14 +287,17 @@ def fixture_user(name):
                            pw_dir='/home/oh-no-parent-control')
 pwd.getpwnam = fixture_user
 pwd.getpwuid = lambda identity: fixture_user(USER) if identity == 1006 else (_ for _ in ()).throw(KeyError(identity))
+pwd.getpwall = lambda: [fixture_user(USER)] if (fixture_root / 'account-ready').exists() else []
 grp.getgrall = lambda: []
-def run(arguments):
+def run(arguments, **options):
     path = fixture_root / 'account-expiry'
     if arguments[:2] == ['getent', 'shadow']:
         value = path.read_text().strip()
         return SimpleNamespace(stdout=USER + ':!::::::' + ('' if value == 'unset' else value) + ':\\n')
     if arguments[:2] == ['usermod', '--expiredate']:
         path.write_text('unset\\n' if arguments[2] == '-1' else arguments[2] + '\\n')
+        return SimpleNamespace(stdout='')
+    if arguments == ['loginctl', '--no-ask-password', '--no-legend', '--no-pager', 'list-users']:
         return SimpleNamespace(stdout='')
     raise AssertionError('unexpected native operation: ' + repr(arguments))
 if sys.argv[-1] == 'prepare' and os.environ.get('INTERRUPT_AFTER_KIOSK_MARKER') == '1' and not EXPIRY.exists():

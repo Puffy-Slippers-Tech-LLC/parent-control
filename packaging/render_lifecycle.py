@@ -64,14 +64,14 @@ def embedded_confinement_finish_remove(root: Path) -> str:
 
 
 def embedded_kiosk_pre_unpack(root: Path) -> str:
-    """Capture attested rollback bytes before the package erases old inputs."""
+    """Close the owned station and retain rollback bytes before unpacking."""
     source = (root / 'packaging/lifecycle_migration.py').read_text()
-    return ("if [ -e /var/lib/oh-no-parent-control/kiosk-confinement.json ] || "
+    return ("if getent passwd oh-no-parent-control >/dev/null || "
+            "[ -e /var/lib/oh-no-parent-control/kiosk-confinement.json ] || "
             "[ -L /var/lib/oh-no-parent-control/kiosk-confinement.json ]; then\n"
             "/usr/bin/python3 -I - <<'ONPC_KIOSK_PRE_UNPACK'\n" + source +
-            "\nimport sys\ntry:\n    capture_policy()\n"
-            "    if state() is not None:\n        prepare()\n"
-            "except Exception:\n    print('oh-no-parent-control: kiosk upgrade preparation failed; preserving recovery state', file=sys.stderr)\n"
+            "\nimport sys\ntry:\n    prepare_install()\n"
+            "except Exception as error:\n    print(f'oh-no-parent-control: kiosk upgrade preparation failed: {error}; preserving recovery state', file=sys.stderr)\n"
             "    sys.exit(1)\nONPC_KIOSK_PRE_UNPACK\nfi")
 
 

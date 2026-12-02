@@ -1,8 +1,8 @@
 """Qualify the shared saved-time actions in two fixed installed slices.
 
 Kiosk: disabled-control and Rest-of-the-day presentation, a deferred approval,
-the saved balance and Use saved time with return to sign-in. Overlay: with
-daily time and a running fixed grant, Cancel the lock confirmation, then Pause
+the saved balance and Use saved time with return to sign-in. Overlay: with daily
+allowance used up and a running grant, Cancel the lock confirmation, then Pause
 and lock behind the native lock. Customer journeys belong to their own cases.
 """
 from installed_journey import JourneyPlan
@@ -50,7 +50,7 @@ KIOSK_SCREENS = {
     'after-returned': 'ui:gdm-station-returned',
 }
 OVERLAY_SCREENS = {
-    **ENTRY,
+    **ENTRY, 'allowance-configured': 'ui:time-explanation-setup-zero-read',
     **approval_and_return(prefix='new', entry='new', surface='kiosk', child_entry='fresh', **CHOICES),
     **OVERLAY_ENTRY,
     'approved-tab': 'ui:overlay-saved-tab-approved',
@@ -77,7 +77,7 @@ def plan(surface):
                     **({} if kiosk else {'fresh': (
                         'child', 'fresh-child-recipient-qualified', 'fresh-child-recipient-rechecked')})},
         child_bindings={'allowance-configured': 'child'},
-        balance_checks={'allowance-configured': 1800},
+        balance_checks={'allowance-configured': 1800 if kiosk else 0},
         countdown_checks={} if kiosk else {'countdown': ('new-estimate', 'estimate', 1, 180)},
         kiosk_request=BINDING,
         assertions_after={

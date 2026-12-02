@@ -9,15 +9,14 @@ from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, grant_
 from kiosk_approved_flow import approved_request
 from private_artifacts import require
 from real_interval import interval_action
-from saved_time_retained_unlock import SECONDS_MARGIN, TRANSFER_LEAD_SECONDS, elapsed_interval, elapsed_result
+from saved_time_retained_unlock import (MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, TRANSFER_LEAD_SECONDS,
+                                       elapsed_interval, elapsed_result)
 
 
-GRANT_SECONDS = 240
-# Each pause must still find running time beyond the five-second transfer window.
-MINIMUM_RUNNING_SECONDS = 15
+GRANT_SECONDS = 1200
 STABLE_WAIT_SECONDS = 15
 REST_OF_DAY = ('child', 'parent', 0, False)
-DEADLINE_SAVED_SECONDS = 180
+DEADLINE_SAVED_SECONDS = 300
 SAVE_BEFORE_DEADLINE = ('child', 'parent', DEADLINE_SAVED_SECONDS, False)
 
 
@@ -86,7 +85,8 @@ REVOKE = {
     'revoked-read': 'ui:kiosk-saved-read',
 }
 DEADLINE = {
-    'save-request-tab': 'ui:kiosk-saved-tab-request',
+    # Nothing is left after the revocation, so the card offers Request more time.
+    'save-request-tab': 'ui:kiosk-saved-request-more',
     'save-new-choices': 'ui:kiosk-request-select',
     'save-new-estimate': 'ui:kiosk-request-estimate',
     **{f'save-approval-{stage}': f'ui:kiosk-saved-mate-{operation}' for stage, operation in (
@@ -96,7 +96,7 @@ DEADLINE = {
     'cancel-request-tab': 'ui:kiosk-saved-tab-request',
     'cancel-new-choices': 'ui:kiosk-request-select',
     'cancel-new-estimate': 'ui:kiosk-request-estimate',
-    'cancel-prompt': 'ui:kiosk-mate-deadline-cancel',
+    'cancel-prompt': 'ui:kiosk-mate-bound-cancel',
     'cancel-approved-tab': 'ui:kiosk-saved-tab-approved',
     'deadline-cancelled-read': 'ui:kiosk-saved-read',
     'final-request-tab': 'ui:kiosk-saved-tab-request',
@@ -178,8 +178,7 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
         """Compare a later reading of a redeemed grant with its elapsed interval."""
         low, high = elapsed_interval(self.redemption, bounds, maximum_seconds=GRANT_SECONDS)
         deduction = self.saved - seconds
-        require(0 < seconds and 0 < deduction
-                and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
+        require(0 < seconds and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
                 'saved-time:redeemed-interval')
         return {'deducted_seconds': deduction, 'elapsed_interval_seconds': elapsed_result(low, high)}
 

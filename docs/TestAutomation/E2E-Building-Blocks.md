@@ -1530,7 +1530,8 @@ are unnecessary.
 
 Use `AccessibleUI.select_request_tab` to activate the owned Request time
 or Approved time tab. `AccessibleUI.saved_time_state` reads the displayed total
-in seconds, the timer state from its visible caption, and enabled actions.
+in seconds, the enabled actions, and the timer state from the offered action,
+the visible caption and the grant amount.
 Cases establish daily time independently when comparing grant amounts. The
 single Pause, Use saved time, Use allowance or Request more time action is bound directly
 through its public ID. These operations bind the selected child. The overlay
@@ -1550,7 +1551,8 @@ confirms redemption is no longer available. The allowance-only station path is
 qualified on Ubuntu 26.04.
 
 The child overlay uses the Application UI API and the GNOME Shell lock surface.
-With daily time and a ten-minute fixed grant, `AccessibleUI.overlay_saved_operation`
+With daily allowance used up and a ten-minute fixed grant running,
+`AccessibleUI.overlay_saved_operation`
 cancels the lock confirmation and rereads the running timer, then confirms
 Pause and lock. The separate native observer verifies the child's lock curtain.
 
@@ -1577,9 +1579,12 @@ with the overlay through `AccessibleUI.invoke_saved_pause`. Case 270 reuses
 the overlay Pause and lock at zero daily time, reveals the exhausted-time shield
 and uses the saved time at the kiosk.
 
-Case 269 uses `AccessibleUI.kiosk_mate_cancel` with its finite Rest of the day
-binding before approving the same request and independently checking the saved
-balance and midnight deadline. Cases 269 and 271 use
+Cases 268 and 269 use `AccessibleUI.kiosk_mate_cancel` with `bound=True` to
+cancel the request bound by the journey and then check the unchanged saved
+balance. Case 269 then approves the same Rest of the day request and checks the
+midnight deadline. Its `AccessibleUI.kiosk_saved_request_more` presses Request
+more time on an empty Approved time page and waits for the Request time page.
+Cases 269 and 271 use
 `AccessibleUI.saved_deadline_explanation` to open the public Pause action,
 verify the owned midnight explanation and dismiss it through Got it. They
 compare the displayed deadline, timer state and total before and after,

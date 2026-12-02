@@ -14576,6 +14576,8 @@ class AccessibleUI:
                 'kiosk-child-selector', 'kiosk-approver-selector',
                 'kiosk-soft-apps-row', 'kiosk-soft-apps-toggle',
                 'kiosk-request-submit', 'kiosk-request-cancel', 'kiosk-menu-button',
+                # Closed Request & Use Later flyout required by ONPC-CORE-REQUEST-017.
+                'kiosk-request-menu',
                 'kiosk-menu-item-about', 'kiosk-custom-duration',
                 # Inline request-unit radios required by ONPC-CORE-REQUEST-004.
                 'kiosk-custom-duration-unit-minutes',

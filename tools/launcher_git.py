@@ -601,6 +601,19 @@ def commit_push_propagate(root, run, state, paths, message, *, git=None, selecti
         raise
 
 
+def _read_journal(root, receipt, *, git):
+    """Read the agent-written journal: null pushed_head is unset, a short one is expanded."""
+    progress = json.loads(receipt.read_text()) if receipt.exists() else {}
+    commit = progress.get('pushed_head')
+    if commit is None:
+        progress.pop('pushed_head', None)
+    elif isinstance(commit, str) and re.fullmatch('[0-9a-f]{7,39}', commit):
+        resolved = git(root, 'rev-parse', '--verify', commit + '^{commit}', check=False)
+        if not resolved.returncode and resolved.stdout.startswith(commit):
+            progress['pushed_head'] = resolved.stdout.strip()
+    return progress
+
+
 def _skill_pushes_recorded(root, intent, targets, progress, *, git):
     """Recognize a retained handoff with no unfinished skill-owned Git work."""
     from launcher_worktrees import _idle
@@ -674,7 +687,7 @@ def _commit_with_skill(root, run, state, paths, message, *, git, retry_deadline=
         raise ValueError('commit skill scope or branch destinations changed; retain the checkpoint')
     session = _skill_session(run, intent)
     receipt = session / 'progress.json'
-    previous = json.loads(receipt.read_text()) if receipt.exists() else {}
+    previous = _read_journal(root, receipt, git=git)
     if not publishing and intent.get('pushed_head') and previous.get('pushed_head') != intent['pushed_head']:
         raise ValueError('the retained commit skill journal does not match the pinned pushed HEAD')
     result_path = session / 'agent-result.json'
@@ -788,7 +801,7 @@ prevent progress. Never bypass a denial or weaken acceptance.
 
 Durable recovery journal: {receipt}
 Previous journal: {json.dumps(previous)}
-Maintain this JSON journal with exact commit IDs, branch/upstream identities,
+Maintain this JSON journal with full 40-character commit IDs, branch/upstream identities,
 per-destination progress and any stash identities before and after Git writes.
 Record the source commit as source_commit immediately after committing, before
 pushing. Record the exact successfully pushed source HEAD as pushed_head before
@@ -838,13 +851,11 @@ exact blocker and completed destinations. Do not modify the controller checkpoin
         if status:
             raise ValueError('commit skill session failed; resume the retained Git journal')
     result = json.loads(result_path.read_text())
-    if result.get('status') == 'complete':
-        progress = json.loads(receipt.read_text())
-    else:
-        progress = json.loads(receipt.read_text()) if receipt.exists() else {}
-        if (publishing or result.get('status') != 'blocked'
-                or not _skill_pushes_recorded(root, intent, targets, progress, git=git)):
-            raise ValueError('commit skill blocked: ' + result.get('summary', 'inspect retained session'))
+    progress = _read_journal(root, receipt, git=git)
+    if result.get('status') != 'complete' and (
+            publishing or result.get('status') != 'blocked'
+            or not _skill_pushes_recorded(root, intent, targets, progress, git=git)):
+        raise ValueError('commit skill blocked: ' + result.get('summary', 'inspect retained session'))
     return _verify_skill_completion(root, run, state, intent, targets, progress, previous,
                                     git=git, publishing=publishing, selection=selection)
 

@@ -1465,12 +1465,13 @@ System ID 296, `test_child_extension_monitor_session_lifecycle`, retains a
 separate lifecycle history in `system_extension_monitor.verify_lifecycle`.
 It observes ordinary logout soon after recovery, real Shell owner loss, a new
 user bus and Shell process, and monitor recovery in the fresh session with the
-same broker. A genuine authentication challenge holds the transaction across
-early retries, then cancellation releases recovery without issuing a grant.
-A second pending recovery crosses owned broker shutdown and saved-off restart;
-the stopped invocation must settle without late activation or error reporting.
+same broker. Recovery then completes while a genuine authentication challenge
+is open, and cancelling the challenge issues no grant. A second open challenge
+crosses owned broker shutdown, extension disablement and saved-off restart; the
+stopped invocation must settle without late activation or error reporting.
 The runner stages the existing guarded session logout command and restores the
-outer VM only after this complete history. Select it with `system --id 296`.
+outer VM only after this complete history. Select it with `system --id 295`, which
+now runs this history.
 
 The `startup` area (system ID 298),
 `test_child_extension_startup_recovery`, keeps offline startup, a real reboot

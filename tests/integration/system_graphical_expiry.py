@@ -982,9 +982,10 @@ def pending_approval(command):
         caller.send({'kind': 'call', 'method': 'RequestOwnAccess', 'signature': '(uub)',
                      'args': (accounts['parent'], 300, False), 'timeout_ms': 900000})
         agent.prompt(accounts['parent'], pwd.getpwnam('onpc-parent-casey').pw_uid)
-        busy = call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, 1440))
+        # A pending approval refuses another before checking its invalid duration.
+        busy = call(child, 'RequestOwnAccess', '(uub)', (accounts['parent'], 1, False))
         guest.require(busy.get('error') == guest.BUS + '.Error.Busy',
-                      'expiry:approval-transaction-not-held')
+                      'expiry:approval-not-pending')
         remaining = expiry - time.time()
         guest.require(remaining >= 180, 'expiry:approval-insufficient-headroom')
         print('onpc-approval-ready:' + json.dumps({

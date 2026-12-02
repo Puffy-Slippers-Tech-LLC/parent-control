@@ -753,7 +753,7 @@ def verify(publish):
 
 
 def verify_lifecycle(publish):
-    """One retained installed history for session, transaction and stop ownership.
+    """One retained installed history for session, approval and stop ownership.
 
     The authentication challenge is genuine, deliberately cancelled, and never
     receives a password. No approval, grant or authentication timeout is replayed.
@@ -839,18 +839,12 @@ def verify_lifecycle(publish):
         manager._run_as(account, 'gnome-extensions', 'disable', '--quiet', UUID)
 
     @contextmanager
-    def transaction():
+    def pending_approval():
         with PersistentCaller(child) as caller, TextAgent(caller) as agent:
             requested = time.monotonic()
             caller.send({'kind': 'call', 'method': 'RequestOwnAccess', 'signature': '(uub)',
                          'args': (accounts['parent'], 300, False)})
-            other_parent = pwd.getpwnam('onpc-parent-casey').pw_uid
-            agent.prompt(accounts['parent'], other_parent)
-            # An independent real public operation confirms the transaction
-            # lock is held. Its Busy refusal cannot change saved/native policy.
-            busy = call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, 1440))
-            guest.require(busy.get('error') == guest.BUS + '.Error.Busy',
-                          'extension:lifecycle-transaction-not-held')
+            agent.prompt(accounts['parent'], pwd.getpwnam('onpc-parent-casey').pw_uid)
             yield caller, agent, requested
 
     try:
@@ -923,48 +917,27 @@ def verify_lifecycle(publish):
                'shell_owner_loss_delivered': True, 'same_broker': True,
                'monitor_recovered_in_fresh_session': True, 'error_reports': 0})
 
-        with transaction() as (caller, agent, requested):
+        # An open prompt must not delay recovery of the child's protection.
+        with pending_approval() as (caller, agent, requested):
             started = time.monotonic()
-            cpu_before = int(guest.run(['systemctl', 'show', guest.BROKER,
-                                       '--property=CPUUsageNSec', '--value']))
             disable()
-            held_until = time.monotonic() + 4
-            while time.monotonic() < held_until:
-                guest.require(not healthy() and not attempts(events.since(started)),
-                              'extension:lifecycle-recovered-during-transaction')
-                guest.require(not select.select([caller.child.stdout], [], [], 0)[0],
-                              'extension:lifecycle-authentication-ended-early')
-                time.sleep(0.25)
-            cpu_after = int(guest.run(['systemctl', 'show', guest.BROKER,
-                                      '--property=CPUUsageNSec', '--value']))
-            guest.require(0 <= cpu_after - cpu_before < 2_000_000_000,
-                          'extension:lifecycle-busy-loop')
+            wait(lambda: recovered(started), 'not-recovered-during-approval')
+            guest.require(not select.select([caller.child.stdout], [], [], 0)[0],
+                          'extension:lifecycle-authentication-ended-early')
             agent.close()  # Cancel this one real challenge; never submit/replay approval.
             result = accepted(caller.receive())
             guest.require(result[1] in ('denied', 'cancelled') and result[2] == 0,
                           'extension:lifecycle-authentication-not-cancelled')
-        wait(lambda: recovered(started), 'transaction-release-not-recovered')
         preserved()
         guest.require(sum(row['event'] == 'core.026'
                           for _stamp, row in events.since(requested)) == 1,
                       'extension:lifecycle-authentication-replayed')
-        record('transaction', {'held_across_early_retries': True, 'cancelled_without_password': True,
-               'cpu_seconds': round((cpu_after - cpu_before) / 1e9, 3),
-               'recovered_after_release': True, 'policy_and_grants_preserved': True})
+        record('pending-approval', {'recovered_while_prompt_open': True,
+               'cancelled_without_password': True, 'policy_and_grants_preserved': True})
 
-        # A real pending recovery exists while authentication owns the lock.
+        # Stop the broker with an approval pending, then disable the extension.
         # Keep activation masked until the old invocation has fully exited.
-        with transaction() as (caller, agent, requested):
-            pending = time.monotonic()
-            disable()
-            wait(lambda: not healthy(), 'shutdown-fault-not-visible')
-            wait(lambda: any(
-                row['event'] == 'extension-manager.monitor-decision'
-                and row['fields']['reason'] == 'broker-busy' and row['fields']['outcome'] == 'wait'
-                for _stamp, row in events.since(requested)),
-                'shutdown-recovery-not-pending')
-            guest.require(not attempts(events.since(pending)),
-                          'extension:lifecycle-shutdown-recovery-started-under-lock')
+        with pending_approval() as (caller, agent, requested):
             with guest.isolated_broker_for_faults():
                 agent.close()
                 stopped = time.monotonic()
@@ -973,7 +946,8 @@ def verify_lifecycle(publish):
                               'extension:lifecycle-old-broker-not-exited')
                 guest.require('error' in caller.receive(),
                               'extension:lifecycle-stopped-request-completed')
-                guest.require(not healthy(), 'extension:lifecycle-stopped-worker-activated')
+                disable()
+                wait(lambda: not healthy(), 'shutdown-fault-not-visible')
                 # Saved-off is an engineering fixture while the real service
                 # is isolated; no human authentication or grant is fabricated.
                 preferences = store.load(child)
@@ -998,7 +972,7 @@ def verify_lifecycle(publish):
         no_report(events.since(began))
         no_report(restarted_events.since(restarted_events.origin))
         other_accounts_preserved()
-        record('broker-replacement', {'pending_recovery_before_stop': True,
+        record('broker-replacement', {'pending_approval_before_stop': True,
                'old_worker_settled': True, 'new_invocation': True, 'saved_off_preserved': True,
                'late_enable_attempts': 0, 'error_reports': 0})
     finally:

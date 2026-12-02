@@ -52,7 +52,9 @@ controller queries `GetOwnSessionAllowsSoftApps()` before delivery and uses
 `%(time)s left, save your games!` when soft apps are currently allowed.
 The broker compares the live filter with the saved hard-only and strict filters;
 when these are identical, it uses the remembered choice with an active grant.
-Policy-read failure reports the error and retains the plain time warning.
+Policy-read failure reports the error and retains the plain time warning. The
+broker's exact `Error.Busy` refusal, expected while another transaction writes,
+retains the plain warning without an error report.
 Locking, renewed time, preference changes and shutdown invalidate pending
 deliveries. Custom text bypasses translation and markup parsing.
 While a default reminder remains open, its body follows the verified live balance

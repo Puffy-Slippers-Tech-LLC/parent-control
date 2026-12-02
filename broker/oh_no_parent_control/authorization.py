@@ -4,8 +4,9 @@ Each check runs in its broker worker's own GLib context. Authorization replies
 and lifecycle signals are serialized there. After authentication, synchronous
 backend work leaves lifecycle events queued in that context; admission consumes
 them and rereads the original caller/session before claiming the first effect.
-The broker retains its transaction lock through admission, transaction completion
-and any required remote authentication cleanup.
+The broker admits one approval at a time, through transaction completion and any
+required remote authentication cleanup. It takes the transaction lock only before
+and after authentication.
 """
 
 from contextlib import contextmanager
@@ -139,7 +140,7 @@ class _PendingAuthorization:
             GLib.Variant("(s)", (LOGIN_SESSION_INTERFACE,)), "(a{sv})",
         )
         # Missing or malformed lifecycle state must not leave an unobservable
-        # authorization holding the transaction lock.
+        # authorization blocking later approvals.
         if (type(properties.get("LockedHint")) is not bool or
                 type(properties.get("Active")) is not bool or
                 properties.get("State") not in LOGIN_SESSION_STATES):
@@ -405,8 +406,8 @@ class _PendingAuthorization:
             LOG.info("authorization.003", request=self.correlation_id)
         except GLib.Error as error:
             # Completion may have raced cancellation, or the authority may
-            # have gone away. Never revive the cancelled grant or retain its
-            # transaction lock; log the failed remote cleanup without PII.
+            # have gone away. Never revive the cancelled grant or keep blocking
+            # approvals; log the failed remote cleanup without PII.
             LOG.warning(
                 "authorization.004",
                 request=self.correlation_id,

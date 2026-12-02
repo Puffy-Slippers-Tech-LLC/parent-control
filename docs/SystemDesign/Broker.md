@@ -302,7 +302,7 @@ dispatch. This follows the ordinary PolicyKit
 [interactive authority result](https://github.com/polkit-org/polkit/blob/main/src/polkitbackend/polkitbackendinteractiveauthority.c):
 completed authentication clears the challenge flag. Approval, rejection,
 dismissal and D-Bus errors are terminal; the child overlay does not retry.
-The original worker, transaction lock, subject, selected identities and lifecycle
+The original worker, approval slot, subject, selected identities and lifecycle
 subscriptions remain in force. Lock, session loss or caller disconnect cancels
 the wait, and an active retried check uses the same remote cancellation path.
 Native-agent readiness and translated approval still need installed qualification.
@@ -370,9 +370,9 @@ authentication could authorize the subject and is not a cancellation signal.
 Cancellation returns the existing `cancelled` result, which both shared request
 interfaces handle silently. Logs include the random request correlation ID,
 fixed cancellation reason, and remote cleanup result, without account names,
-session IDs, bus names, or authentication details. The broker releases its
-transaction lock after the local wait finishes and remote cancellation completes
-or reaches its five-second cleanup deadline, allowing a new kiosk request.
+session IDs, bus names, or authentication details. The broker admits a new
+request after the local wait finishes and remote cancellation completes or
+reaches its five-second cleanup deadline.
 Account writes are not reached by a cancelled authorization. The implementation
 loads on broker process restart.
 
@@ -406,6 +406,14 @@ control does not activate the extension.
 Both installed request forms nevertheless disable submission when that toggle
 is false. This UI guard is narrower than the kiosk D-Bus method's authorization.
 
+The broker admits one request that can prompt at a time. It checks and recovers
+current state under the transaction lock, releases the lock while the prompt is
+open, and takes it again after approval, waiting up to 30 seconds for another
+transaction. A parent's change to the child's limits, app rules or controls can
+therefore complete while a prompt is open, and the approval is then refused. So
+is an approval whose grant record or live grant changed, except when a status
+read settled a timer that expired during the prompt.
+
 After authentication, the broker confirms that the requesting bus name still exists
 and revalidates the child, approver, and preferences after authentication,
 after the identity-scoped usage query, and immediately before writes. Child
@@ -413,8 +421,8 @@ fixed approvals also read the requesting child's fresh native deadline under
 that child's identity; the [native balance cap](Screen-Time.md#grant-arithmetic-and-usage-identities)
 can only reduce the recorded-use operand and never replaces the root-owned
 grant or the authenticated additional interval. The final identity, preference
-and lifecycle checks cover this read too. A
-nonblocking broker lock permits only one app-policy save, approval, revocation,
+and lifecycle checks cover this read too. The
+broker transaction lock permits only one app-policy save, approval, revocation,
 session-entry reconciliation or saved-time transaction at a time. Once the
 transaction and its cleanup finish, a new request may begin on either request
 surface, including for another child at the kiosk. There is no repeat-request
@@ -437,8 +445,8 @@ lock before admitting ordinary grant and policy mutations for that child. It
 uses the same [recovery path](State.md#saved-time-grant-records) at startup and
 for work queued by grant status reads. A revisioned request refreshes its
 revision after recovery changes the record. After a lost reply, refresh status
-before retrying. The lock also spans the parent's approval prompt, so another
-child's mutation can return `Busy` while the prompt is open.
+before retrying. An open approval or **Pause timer** password prompt does not hold
+the lock; another request that can prompt returns `Busy`.
 
 For a request that keeps soft blocks enabled, the broker writes and verifies the
 complete hard-and-soft filter, terminates matching apps owned by the selected

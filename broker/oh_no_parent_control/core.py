@@ -52,7 +52,7 @@ FULL_DAY_SCHEDULE = (0, 86400)
 # D-Bus uint64 values used by GJS must remain exactly representable in Number.
 MAX_SAFE_DEADLINE_USEC = (1 << 53) - 1
 CLOCK_SAMPLE_TOLERANCE_USEC = 1000
-EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS = 30
+TRANSACTION_WAIT_SECONDS = 30
 SESSION_LOCK_TIMEOUT_SECONDS = 5
 SESSION_LOCK_POLL_SECONDS = 0.05
 # GNOME records a stretch of use as soon as it ends. Allow its write to arrive.
@@ -449,6 +449,7 @@ class Broker:
         self._sleep = sleep
         self._monitors_reader = monitors_reader
         self._request_lock = threading.Lock()
+        self._approval_lock = threading.Lock()
         self._grant_fence_lock = threading.Lock()
         self._grant_fences: dict[int, tuple[int, int]] = {}
         self._grant_observations: dict[int, set[_GrantObservation]] = {}
@@ -486,6 +487,25 @@ class Broker:
         self._request_lock.release()
         if pause is not None:
             pause.released.set()
+
+    @contextmanager
+    def _transaction(self, diagnostic_kind, *, timeout=0):
+        if not self._acquire_request_lock(diagnostic_kind, timeout=timeout):
+            raise Busy("another request is already in progress")
+        try:
+            yield
+        finally:
+            self._release_request_lock()
+
+    @contextmanager
+    def _approval_slot(self):
+        """Admit one request that can prompt. Its prompt never holds the transaction lock."""
+        if not self._approval_lock.acquire(blocking=False):
+            raise Busy("another request is already in progress")
+        try:
+            yield
+        finally:
+            self._approval_lock.release()
 
     def _extension_window_elapsed(self, deadline, wall_deadline):
         return ((deadline is not None and self._monotonic() >= deadline) or
@@ -889,8 +909,7 @@ class Broker:
         # This runs in a D-Bus worker, so wait for the current transaction
         # instead of rejecting a valid login when background monitoring wins
         # the lock. Reload target and policy only after admission below.
-        if not self._acquire_request_lock("extension-recovery",
-                timeout=EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS):
+        if not self._acquire_request_lock("extension-recovery", timeout=TRANSACTION_WAIT_SECONDS):
             raise Busy("another request is already in progress")
         try:
             for retry in (False, True):
@@ -1334,17 +1353,16 @@ class Broker:
     @buffer_saved_time_logs
     def pause_allowance(self, caller_uid: int, sender: str, target_uid: int) -> bool:
         """Save a running fixed grant, then sign the child out."""
-        if not self._acquire_request_lock("pause"):
-            raise Busy("another request is already in progress")
-        try:
-            config = self._load_config()
-            kind = self._saved_time_request_kind(config, caller_uid, target_uid)
-            target, preferences = self._saved_time_target(config, target_uid)
-            self._recover_grant_record_locked(target)
-            kiosk = kind == "kiosk"
-            with self._authorizer.watch_deferred(
-                "kiosk-pause" if kiosk else kind, sender, str(uuid.uuid4()), caller_uid,
-            ) as approval:
+        with self._approval_slot(), ExitStack() as scope:
+            with self._transaction("pause"):
+                config = self._load_config()
+                kind = self._saved_time_request_kind(config, caller_uid, target_uid)
+                target, preferences = self._saved_time_target(config, target_uid)
+                self._recover_grant_record_locked(target)
+                kiosk = kind == "kiosk"
+                approval = scope.enter_context(self._authorizer.watch_deferred(
+                    "kiosk-pause" if kiosk else kind, sender, str(uuid.uuid4()), caller_uid,
+                ))
                 caller = approval.session
                 if caller is None or not self._allowance_desktop(caller, kiosk=kiosk):
                     raise AccessDenied("allowance pause requires a local desktop")
@@ -1360,9 +1378,11 @@ class Broker:
                     self._allowance_pause_record(target, preferences)
                     language = self.get_child_language(caller_uid, target.uid)
                     translations = load_translations(language, (target.desktop_language,))
-                    if approval.authenticate(target.label, str(target.uid), translations.gettext("Pause timer")) != "approved":
-                        return False
+                    message = translations.gettext("Pause timer")
+            if password and approval.authenticate(target.label, str(target.uid), message) != "approved":
+                return False
 
+            with self._transaction("pause", timeout=TRANSACTION_WAIT_SECONDS):
                 def validate_unnamed_desktop():
                     if originals[0].desktop:
                         return
@@ -1401,8 +1421,6 @@ class Broker:
                         except GrantAccountChanged:
                             self._reject_invalid_grant(record)
                 self._stop_allowance_desktops(sessions, originals)
-        finally:
-            self._release_request_lock()
 
         deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
         while self._monotonic() < deadline:
@@ -1584,7 +1602,7 @@ class Broker:
         """
         if caller_uid != 0:
             raise AccessDenied("only the sign-in check can enter a desktop")
-        if not self._acquire_request_lock("session-entry", timeout=EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS):
+        if not self._acquire_request_lock("session-entry", timeout=TRANSACTION_WAIT_SECONDS):
             raise Busy("another request is already in progress")
         try:
             try:
@@ -1925,10 +1943,14 @@ class Broker:
         except (BrokerError, GrantStoreError) as error:
             raise RecoveryPending("approved time could not be reconciled") from error
 
-    def _retire_grant_tracking(self, record: GrantRecord) -> GrantRecord:
+    @staticmethod
+    def _without_expired_timer(record: GrantRecord) -> GrantRecord:
         fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
-        return self._write_grant_record(record, replace(record, fixed=fixed, deadline=None,
-                                                       deadline_allow_soft_blocked_apps=None, legacy_saved=False))
+        return replace(record, fixed=fixed, deadline=None,
+                       deadline_allow_soft_blocked_apps=None, legacy_saved=False)
+
+    def _retire_grant_tracking(self, record: GrantRecord) -> GrantRecord:
+        return self._write_grant_record(record, self._without_expired_timer(record))
 
     def recover_grant(self, target_uid: int, *, at_startup: bool = False) -> None:
         """Attempt one freshly read record for startup or a queued status read."""
@@ -3579,10 +3601,8 @@ class Broker:
         deferred = revision is not None
         correlation_id = str(uuid.uuid4())
         diagnostic = "deferred-approval" if deferred else "approval"
-        if not self._acquire_request_lock(diagnostic):
-            raise Busy("another request is already in progress")
-        try:
-            with ExitStack() as scope:
+        with self._approval_slot(), ExitStack() as scope:
+            with self._transaction(diagnostic):
                 config = self._load_config()
                 if kind == "kiosk":
                     self._check_caller(config, caller_uid)
@@ -3640,14 +3660,27 @@ class Broker:
                         self._resolve_saved_time_session(caller_uid, sender, expected=approval.session)
                     except AccessDenied:
                         return correlation_id, "cancelled", 0
-                    outcome = approval.authenticate(target.label, approver.username, message)
-                else:
-                    approval = scope.enter_context(self._authorizer.check(
-                        kind, sender, correlation_id, target.label, approver.username, message,
-                    ))
-                    outcome = approval.outcome
-                if outcome not in {"approved", "denied", "cancelled"}:
-                    raise BackendFailure("authorizer returned an invalid outcome")
+
+            if deferred:
+                outcome = approval.authenticate(target.label, approver.username, message)
+            else:
+                approval = scope.enter_context(self._authorizer.check(
+                    kind, sender, correlation_id, target.label, approver.username, message,
+                ))
+                outcome = approval.outcome
+            if outcome not in {"approved", "denied", "cancelled"}:
+                raise BackendFailure("authorizer returned an invalid outcome")
+            if outcome != "approved" or not self._caller_alive(sender):
+                outcome = outcome if outcome != "approved" else "cancelled"
+                LOG.info("core.027", request=correlation_id, outcome=outcome)
+                return correlation_id, outcome, 0
+
+            with self._transaction(diagnostic, timeout=TRANSACTION_WAIT_SECONDS):
+                if record is not None and not remaining_seconds(source, int(self._now().timestamp())):
+                    # A status read can settle a timer that expired during the prompt.
+                    settled = replace(self._without_expired_timer(record), revision=record.revision + 1)
+                    if self._load_saved_time_record(target) == settled:
+                        record = settled
 
                 def validate_selection():
                     current_config = self._load_config()
@@ -3675,10 +3708,6 @@ class Broker:
                     validate_selection()
                     return approval.admit()
 
-                if outcome != "approved" or not self._caller_alive(sender):
-                    outcome = outcome if outcome != "approved" else "cancelled"
-                    LOG.info("core.027", request=correlation_id, outcome=outcome)
-                    return correlation_id, outcome, 0
                 validate_selection()
                 if deferred:
                     try:
@@ -3713,8 +3742,6 @@ class Broker:
                                                   seconds, midnight, allow_soft, correlation_id, admit,
                                                   validate_selection, sender)
                 return correlation_id, *result
-        finally:
-            self._release_request_lock()
 
     def _run_approved_grant(self, target, preferences, approver, kind, source, record,
                             seconds, midnight, allow_soft, correlation_id, admit, validate, sender):

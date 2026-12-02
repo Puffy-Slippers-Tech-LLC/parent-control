@@ -593,7 +593,7 @@ def test_parent_allowance_edit_preserves_fixed_grant_contribution_over_dbus(save
     assert after[8] == before[8] - 1200
 
 
-def test_foreign_pending_approval_keeps_status_and_mutations_bounded(saved_time_bus):
+def test_foreign_pending_approval_blocks_only_another_approval(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
     state.preferences.values[OTHER_CHILD_UID] = {**default_preferences(), "parent_control_enabled": True}
@@ -607,10 +607,8 @@ def test_foreign_pending_approval_keeps_status_and_mutations_bounded(saved_time_
     foreign = begin_call(kiosk, "RequestDeferredAccess", deferred_arguments(OTHER_CHILD_UID), "(sss)")
     try:
         spin_until(entered.is_set)
-        assert_bus_refusal(state.client, "GetGrantStatus", GLib.Variant("(uu)", (CHILD_UID, 0)),
-                           GRANT_STATUS_REPLY, Busy.dbus_name)
-        assert_bus_refusal(state.client, "PauseGrant", GLib.Variant("(ut)", (CHILD_UID, 0)),
-                           "()", Busy.dbus_name)
+        assert_bus_refusal(state.client, "RequestDeferredAccess", deferred_arguments(), "(sss)", Busy.dbus_name)
+        assert grant_status(state.client)[6] == 0
         assert not foreign["done"]
     finally:
         release.set()

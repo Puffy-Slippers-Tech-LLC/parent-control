@@ -408,6 +408,10 @@ state that changes during the read still use the broker's recovery path.
 
 ### Saved-time transfers
 
+The [Approved time states](Approved-Time-States.md) design owns when each
+action below is offered and what starts a saved grant, including the child
+entering the desktop.
+
 Let `D` be remaining daily time, `A` the live timer's remaining time, `S` the
 saved balance and `N` the new fixed seconds. In one settled sample Parent
 shows `D`, `S + max(0, A - D)`, and their sum. An absent timer or saved grant
@@ -479,7 +483,8 @@ At the shortened grant's deadline, GNOME Shell shows its
 ordinary exhausted-time shield if daily time is depleted. Once redemption
 provides usable time, the retained session returns to the normal password
 unlock path. The child's lock and reminders use current usable time, as does
-PAM. While time is saved, the dock adds the saved seconds from `GetGrantStatus`
+PAM. Session entry starts a saved grant first, so PAM then sees the usable
+time it provides. While time is saved, the dock adds the saved seconds from `GetGrantStatus`
 to the daily balance. It uses the live native countdown to cap that balance
 while GNOME is counting usage, as Approved time does. It refreshes the recorded
 balance after timing changes, session

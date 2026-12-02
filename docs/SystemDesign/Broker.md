@@ -258,7 +258,10 @@ persistent state to the broker; the extension pushes its timing observations.
 
 ### Allowance pause
 
-`PauseAllowance(u) -> (b)` owns confirmed allowance-only desktop logout.
+`PauseAllowance(u) -> (b)` owns the confirmed desktop logout that pauses a
+ticking daily allowance. The
+[Approved time states](Approved-Time-States.md#pause-timer) design owns when the
+forms offer it and what happens to a one-time grant first.
 The broker pins the original active local caller and the selected child's
 original local GNOME graphical sessions to logind's current owner. The overlay
 uses its credential-derived child identity. The station skips authentication

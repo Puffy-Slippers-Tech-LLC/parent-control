@@ -250,7 +250,7 @@ def assert_lock_confirmation_copy(modal, title, sampled_minutes):
     assert duration is not None, body
     seconds = 60 * int(duration[1]) + int(duration[2] or 0)
     assert 60 * (sampled_minutes - 1) <= seconds <= 60 * sampled_minutes, body
-    assert all(detail in body for detail in ("lock now", "Approved time", "request station"))
+    assert all(detail in body for detail in ("lock now", "Before you return", "request station"))
 
 
 def wait_for_confirmation_closed(ui, wait, identity="kiosk-lock-confirmation"):

@@ -1830,11 +1830,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Khóa màn hình để tiếp tục với “Xin và dùng sau”?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "Khoảng %(duration)s sẽ được để dành. Màn hình sẽ khóa ngay và bạn cần mật khẩu để quay lại. Nếu vẫn còn thời gian trong hạn mức hằng ngày, bạn có thể bắt đầu dùng thời gian đã để dành ở mục “Thời gian được duyệt” tại đây. Bạn cũng có thể bắt đầu dùng thời gian đó tại trạm xin thêm thời gian."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Khoảng %(duration)s sẽ được để dành. Màn hình sẽ khóa ngay và bạn cần mật khẩu để quay lại. Trước khi quay lại, hãy bắt đầu dùng thời gian đã để dành tại trạm xin thêm thời gian."
 
 msgid "PAUSE & LOCK"
 msgstr "TẠM DỪNG VÀ KHÓA"

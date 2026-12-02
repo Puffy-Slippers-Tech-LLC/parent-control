@@ -38,6 +38,7 @@ XML = """
  <interface name="org.freedesktop.login1.Manager">
   <method name="GetSessionByPID"><arg type="u" direction="in"/><arg type="o" direction="out"/></method>
   <method name="GetUserByPID"><arg type="u" direction="in"/><arg type="o" direction="out"/></method>
+  <method name="ListSessions"><arg type="a(susso)" direction="out"/></method>
   <signal name="SessionRemoved"><arg type="s"/><arg type="o"/></signal>
  </interface>
  <interface name="org.freedesktop.DBus.Properties">
@@ -88,6 +89,9 @@ class Authorities:
                 invocation.return_dbus_error("org.freedesktop.login1.NoUserForPID", "no user")
             else:
                 invocation.return_value(GLib.Variant("(o)", (USER,)))
+        elif method == "ListSessions":
+            # Remaining-time reads find no child desktop whose use is counted.
+            invocation.return_value(GLib.Variant("(a(susso))", ([],)))
         elif method == "Get":
             assert parameters.unpack() == (authorization.LOGIN_USER_INTERFACE, "Display")
             display = GLib.Variant("(so)", ("", "/") if self.no_display else self.display)

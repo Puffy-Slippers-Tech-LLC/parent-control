@@ -9,6 +9,7 @@ from hypothesis import assume, example, given, strategies as st
 from oh_no_parent_control.config import UINT32_MAX
 from oh_no_parent_control.core import (
     Broker,
+    DailyUse,
     InvalidRequest,
     calculate_active_extension_seconds,
     seconds_until_local_midnight,
@@ -78,9 +79,7 @@ def test_usage_intervals_are_clipped_and_merged_without_double_counting(
     preferences["daily_time_limit_minutes"] = limit_minutes
 
     broker = Broker(lambda: None, object(), object(), now=lambda: now)
-    status = broker._time_status_from_usage(
-        preferences, valid_intervals, 0, 0, 0, now,
-    )
+    remaining = broker._daily_remaining(preferences, DailyUse(valid_intervals), now)
 
     clipped = sorted(
         (max(start, start_of_day), min(end, now_seconds))
@@ -96,8 +95,7 @@ def test_usage_intervals_are_clipped_and_merged_without_double_counting(
             used += end - merged_end
         merged_end = max(merged_end or 0, end)
     expected_limit = limit_minutes * 60 if enabled else 0
-    assert status.daily_allowance_remaining_seconds == max(0, expected_limit - used)
-    assert status.calculated_active_extension_seconds == status.daily_allowance_remaining_seconds
+    assert remaining == max(0, expected_limit - used)
 
 
 @given(

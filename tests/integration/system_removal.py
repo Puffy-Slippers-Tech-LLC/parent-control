@@ -143,18 +143,18 @@ def grant_status(accounts):
         guest.require(time.monotonic() < deadline, 'removal:grant-status-still-busy')
         time.sleep(0.25)
     status = accepted(reply, category='removal:grant-status-unavailable')
-    guest.require(len(status) == 12, 'removal:grant-status-shape')
+    guest.require(len(status) == 11, 'removal:grant-status-shape')
     return status
 
 
 def verify_running_grant(accounts, expected):
     fixed = expected['fixed']
     native = [fixed['issued_at'], fixed['duration']]
-    revision, at, daily, running, credit, saved, usable, total, mode, end, _, _ = grant_status(accounts)
+    revision, at, daily, _, total, beyond, saved, mode, end, _, _ = grant_status(accounts)
     guest.require(revision == expected['revision'] and mode == 'fixed' and end == sum(native) and
-                  running == end - at > 0 and saved == 0 and
-                  credit == min(fixed['credit_seconds'], max(0, running - daily)) and
-                  total == usable == max(daily, running) and
+                  end > at and saved == 0 and
+                  beyond == min(fixed['credit_seconds'], max(0, end - at - daily)) and
+                  total == max(daily, end - at) and
                   account_property(accounts['child'], LIMITS, 'ActiveExtension') == native,
                   'removal:running-fixed-grant-changed')
 
@@ -170,8 +170,8 @@ def verify_recovered_grant(accounts, before):
 
 def verify_reinstalled_grants(accounts):
     child = accounts['child']
-    revision, _, _, running, credit, saved, _, _, mode, end, _, _ = grant_status(accounts)
-    guest.require((revision, running, credit, saved, mode, end) == (0, 0, 0, 0, 'none', 0),
+    revision, _, _, _, _, beyond, saved, mode, end, _, _ = grant_status(accounts)
+    guest.require((revision, beyond, saved, mode, end) == (0, 0, 0, 'none', 0),
                   'removal:reinstall-replayed-grant-status')
     guest.require(not os.path.lexists(GRANTS / f'{child}.json') and
                   not os.path.lexists(RETIRED_GRANTS), 'removal:reinstall-replayed-grant-store')
@@ -2461,9 +2461,9 @@ def reinstalled_rebooted(record):
     configure_restrictions(state['accounts'], variant=state.get('native_variant', 'command'),
                            grant_seconds=None)
     paused, _ = seed_removal_grant(state['accounts']['child'], mode='paused')
-    revision, _, _, running, credit, saved, _, _, mode, end, _, _ = grant_status(state['accounts'])
-    guest.require((revision, running, credit, saved, mode, end) ==
-                  (paused['revision'], 0, 0, FIXED_CREDIT_SECONDS, 'none', 0),
+    revision, _, _, _, _, beyond, saved, mode, end, _, _ = grant_status(state['accounts'])
+    guest.require((revision, beyond, saved, mode, end) ==
+                  (paused['revision'], 0, FIXED_CREDIT_SECONDS, 'none', 0),
                   'purge:paused-grant-fixture-unavailable')
     state['purged_boot'] = boot()
     save_state(state)

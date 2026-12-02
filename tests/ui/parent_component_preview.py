@@ -11,6 +11,7 @@ import time
 
 from gi.repository import Gio, GLib
 
+from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from parent.oh_no_parent_control_parent.client import BUS_NAME
 from parent.oh_no_parent_control_parent.main import Application
 from tests.support.language_fixture import LanguageFixture
@@ -45,7 +46,7 @@ class ScriptedParentBroker:
                           "saved-revoke-fails"}:
             self._preferences[1001]["daily_time_limit_minutes"] = 0
         self._status_attempts = 0
-        self._running_end = None
+        self._timer_started = None
         self._revoked = set()
         self._events_path = os.environ.get("ONPC_PARENT_COMPONENT_EVENTS_PATH")
         self._whats_new_seen = False
@@ -167,29 +168,24 @@ class ScriptedParentBroker:
         daily = 0 if saved_only or self._mode in {
             "grant-only", "daily-exhausted", "exact-hours", "zero-total",
         } else 47 * 60
-        grant = saved = end = 0
-        evaluated = None
+        grant = saved = 0
         mode = "none"
-        allowance_deadline = 0
+        # A sample dated in the future shows fixed amounts that never count down.
+        evaluated = GLib.DateTime.new_local(2100, 11, 28, 21, 30, 0).to_unix() - daily - 15 * 60
         if self._mode == "daily-running":
-            daily = 15 * 60
-            allowance_deadline = GLib.get_monotonic_time() + 155_000_000
+            daily, evaluated = 155, int(time.time())
         if uid not in self._revoked:
             if saved_only:
                 grant = saved = 8 * 60
             elif self._mode == "deadline":
                 grant, mode = 15 * 60, "deadline"
-                end = GLib.DateTime.new_local(2026, 11, 28, 21, 30, 0).to_unix()
             elif self._mode == "status-old-broker":
                 grant = 15 * 60
-            elif self._mode in {"started-saved-timer", "legacy-timer"} and uid == 1001:
-                evaluated = int(time.time())
-                if self._running_end is None:
-                    self._running_end = evaluated + daily + 15 * 60
-                if self._running_end > evaluated:
-                    end = self._running_end
+            elif self._mode in {"started-saved-timer", "legacy-timer"}:
+                if uid == 1001:
+                    evaluated = self._timer_started = self._timer_started or int(time.time())
+                    grant = 15 * 60
                     mode = "fixed" if self._mode == "started-saved-timer" else "none"
-                    grant = max(0, end - evaluated - daily)
             elif self._mode not in {"zero-total", "daily-only", "daily-running"}:
                 mode = "fixed"
                 if self._mode == "exact-hours":
@@ -201,16 +197,11 @@ class ScriptedParentBroker:
             if uid == 1001:
                 grant = saved = 8 * 60
                 mode = "none"
-        return {
-            "evaluated_at_epoch_seconds": evaluated,
-            "daily_remaining_seconds": daily,
-            "grant_remaining_seconds": grant,
-            "total_seconds": daily + grant,
-            "saved_seconds": saved,
-            "running_mode": mode,
-            "running_end_epoch_seconds": end,
-            "allowance_deadline_us": allowance_deadline,
-        }
+        running = grant > saved or mode != "none"
+        return GrantStatus(
+            1, evaluated, daily, grant, daily + grant, grant if mode == "fixed" else 0, saved, mode,
+            evaluated + daily + grant if running else 0, 0, self._mode == "daily-running",
+        ), None
 
     def set_preferences(self, uid, value):
         self._record("set_preferences", uid=uid)

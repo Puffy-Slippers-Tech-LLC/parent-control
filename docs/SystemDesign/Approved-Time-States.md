@@ -156,11 +156,12 @@ The status capsule says **Timer running** when either part is ticking, and
 
 ### Entering the desktop starts a one-time grant saved
 
-When the child enters the desktop with a one-time grant saved, the grant
-starts. A new sign-in, an unlock and coming back through the login screen
-behave the same (G17). The grant starts in the `account` step of the check,
-which runs only after the password is accepted, so a wrong password starts
-nothing. It is in force when the desktop appears (G18).
+When the child enters the desktop with daily allowance left and a one-time
+grant saved, the grant starts. A new sign-in, an unlock and coming back through
+the login screen behave the same (G17). Password, automatic, fingerprint and
+smart-card sign-in behave the same too. The grant starts in the `account` step
+of the check, which runs only after the sign-in is accepted, so a wrong password
+starts nothing. It is in force when the desktop appears (G18).
 
 It starts exactly as **Use saved time** starts it: the one-time grant ends at
 that moment + daily allowance left + the amount of the one-time grant saved.
@@ -176,13 +177,23 @@ Daily allowance and the one-time grant then count as one unbroken period.
 - If the desktop fails to open after the check passed, that counts as leaving
   without Pause timer.
 
-One limit follows from G15. On the locked-out screen GNOME never checks the
-password, so nothing can start there. A child locked out of an open desktop
-starts the one-time grant saved at the station with **Use saved time**, then
-unlocks (G14). Going through the login screen instead also starts it, and the
-child then types the password once more on their own lock screen. A signed-out
-child is not affected: signing in starts the one-time grant saved and opens the
-desktop.
+With daily allowance used up, a one-time grant saved starts only at the station
+with **Use saved time**. GNOME never checks the password on the locked-out
+screen, so nothing can start there (G15). Signing in, and going through the
+login screen, follow the same rule: the product refuses them, and the one-time
+grant stays saved. After **Use saved time** the child signs in or unlocks as
+usual (G14).
+
+Entering waits while the product finishes another change or recovers from an
+interruption. If that does not finish in time, the sign-in or unlock is refused
+and nothing is lost. The child tries again. A one-time grant saved that cannot
+be read also refuses entry, because the product cannot tell what to start.
+
+GDM ignores a refusal from the `account` step at an unlock. The product
+therefore checks that it is ready in the `auth` step, which can refuse a sign-in
+and an unlock alike, and starts the grant in the `account` step. Only a problem
+that begins between the two steps of an unlock can still let the child in. The
+child then plays on daily allowance and the one-time grant stays saved.
 
 ### Pause timer
 
@@ -263,7 +274,8 @@ recalculation.
 GNOME provides the lock, not the sign-in block. It will not unlock at the
 lock-out time (G15), but it starts a new session and locks it a second later
 (G16). Blocking sign-in with nothing left is the product's job. A one-time
-grant saved does not block sign-in: entering the desktop starts it.
+grant saved does not open the desktop by itself once daily allowance is used up.
+The child starts it at the station first.
 
 ## Every state
 
@@ -279,7 +291,7 @@ and Rest of the day replaces both, so the list is complete.
 | **One-time grant saved** | | | | |
 | Daily allowance paused, one-time grant saved | The child is away from the desktop with daily allowance left | Timer paused | **Use saved time** | Starts the whole one-time grant saved, on top of daily allowance left. Entering the desktop does the same. |
 | Daily allowance running, one-time grant saved | Daily allowance is ticking and the one-time grant saved has not been started: after a Use Later approval that arrives during use, or after a key press on the lock screen | Timer running | **Pause timer** | Warning, then sign out. The one-time grant stays saved. |
-| Daily allowance used up, one-time grant saved | Daily allowance used up. The child is signed out, or locked out of an open desktop | Timer paused | **Use saved time** | Starts the one-time grant saved. A locked-out child can then unlock. |
+| Daily allowance used up, one-time grant saved | Daily allowance used up. The child is signed out, or locked out of an open desktop | Timer paused | **Use saved time** | At the station. Starts the one-time grant saved. The child can then sign in or unlock. |
 | **One-time grant running** | | | | |
 | Daily allowance paused, one-time grant running | The child left without Pause timer. The one-time grant runs on the clock while daily allowance waits | Timer running | **Pause timer** | Station: saves what is left of the one-time grant. |
 | Daily allowance running, one-time grant waiting | The child is in the desktop with daily allowance left. The card counts daily allowance down first | Timer running | **Pause timer** | Warning, then save the one-time grant and sign out. |
@@ -311,14 +323,14 @@ the truth: **Daily allowance running**, with Pause timer signing the child out.
 | **Other buttons** | | | |
 | Daily allowance paused | USE ALLOWANCE | Daily allowance running | As soon as the child is back at the desktop or its lock screen. |
 | Daily allowance paused, one-time grant saved | Use saved time | Daily allowance paused, one-time grant running | At the station. The one-time grant clock starts at the click. Entering the desktop then moves the card to Daily allowance running, one-time grant waiting. |
-| Daily allowance used up, one-time grant saved | Use saved time | Daily allowance used up, one-time grant running | Takes effect at once, also for a locked-out child. |
+| Daily allowance used up, one-time grant saved | Use saved time | Daily allowance used up, one-time grant running | At the station. Takes effect at once, also for a locked-out child. |
 | Nothing left | Request more time | Nothing left | Switches to the Request time tab. |
 | **The child enters the desktop** | | | |
 | Daily allowance paused | Enters | Daily allowance running | |
 | Daily allowance paused, one-time grant saved | Enters | Daily allowance running, one-time grant waiting | The one-time grant saved starts on entry. With 1 h of daily allowance and a 30 m one-time grant saved the child has 1 h 30 m without a break, then GNOME locks. |
 | Daily allowance running, one-time grant saved | Unlocks | Daily allowance running, one-time grant waiting | Typing the password is a key press, so GNOME is already counting when the password is accepted. An unlock from Daily allowance paused, one-time grant saved passes through this state. |
 | Daily allowance paused, one-time grant running | Enters | Daily allowance running, one-time grant waiting | The time away has come off the one-time grant. |
-| Daily allowance used up, one-time grant saved | Signs in | Daily allowance used up, one-time grant running | For a signed-out child the desktop opens unlocked. A child locked out of an open desktop uses the station. |
+| Daily allowance used up, one-time grant saved | Tries to sign in or unlock | Same state | Refused. The child starts the one-time grant saved at the station. |
 | **The child leaves without Pause timer** | | | |
 | Daily allowance running | Leaves | Daily allowance paused | |
 | Daily allowance running, one-time grant saved | Leaves | Daily allowance paused, one-time grant saved | |
@@ -373,3 +385,10 @@ The GNOME and Malcontent behaviour was verified on Fedora 44 and Fedora 45,
 which are treated as one class with Ubuntu. Allowed hours combined with a
 one-time grant, a second session of the same child, a power cut during use, and
 clock or time-zone changes during a session were not verified.
+
+**Known limitation.** With GNOME's automatic screen lock turned off, a suspend
+does not mark the session idle. GNOME records the stretch before the suspend,
+and logind still reports that stretch as open, so the product can count that use
+twice and show too little daily allowance. Until the next lock, idle period or
+sign-out, an approval can then add too little time, and Pause timer can save too
+much of a running one-time grant.

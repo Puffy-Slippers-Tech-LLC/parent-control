@@ -1836,8 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Pantaila blokeatu «Eskatu eta erabili geroago» aukerarekin jarraitzeko?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "%(duration)s inguru gordeko dira. Pantaila orain blokeatuko da eta itzultzeko pasahitza beharko duzu. Hasi gordetako denbora erabiltzen hemengo «Onartutako denbora» atalean, eguneroko denbora geratzen zaizun bitartean, edo eskaera-gunean."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "%(duration)s inguru gordeko dira. Pantaila orain blokeatuko da eta itzultzeko pasahitza beharko duzu. Itzuli aurretik, hasi gordetako denbora erabiltzen eskaera-gunean."
 
 msgid "PAUSE & LOCK"
 msgstr "PAUSATU ETA BLOKEATU"

@@ -1836,8 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Vols blocar la pantalla per continuar amb «Demana i fes-lo servir més tard»?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "Es desaran aproximadament %(duration)s. Ara es blocarà la pantalla i necessitaràs la contrasenya per tornar-hi. Comença a fer servir el temps desat des de «Temps aprovat» aquí mentre encara et quedi temps diari, o des de l’estació de sol·licituds."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Es desaran aproximadament %(duration)s. Ara es blocarà la pantalla i necessitaràs la contrasenya per tornar-hi. Abans de tornar, comença a fer servir el temps desat des de l’estació de sol·licituds."
 
 msgid "PAUSE & LOCK"
 msgstr "POSA EN PAUSA I BLOCA LA PANTALLA"

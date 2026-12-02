@@ -3,6 +3,7 @@
 import copy
 from pathlib import Path
 
+from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from common.oh_no_parent_control_ui.test_identities import preview_users
 
 PREVIEW_USERS = preview_users("child")
@@ -132,14 +133,7 @@ class PreviewBrokerClient:
     def get_screen_time_status(self, uid):
         daily = 47 * 60
         saved = 0 if uid in self._revoked else 8 * 60
-        return {
-            "daily_remaining_seconds": daily,
-            "grant_remaining_seconds": saved,
-            "total_seconds": daily + saved,
-            "saved_seconds": saved,
-            "running_mode": "none",
-            "running_end_epoch_seconds": 0,
-        }
+        return GrantStatus(0, 0, daily, saved, daily + saved, 0, saved, "none", 0, 0, False), None
 
     def set_preferences(self, uid, value):
         self._preferences[uid] = copy.deepcopy(value)

@@ -192,6 +192,46 @@ def test_orphaned_helper_cannot_use_a_previous_parent_unit(bridge, parents):
     assert not session_limit_check.is_systemd_user_bus_bridge("child", "login")
 
 
+@pytest.fixture
+def gdm(monkeypatch):
+    """A child, Malcontent's answers and the broker's replies by method name."""
+    monkeypatch.setattr(session_limit_check.pwd, "getpwnam",
+                        lambda name: SimpleNamespace(pw_name=name, pw_uid=1002))
+    state = SimpleNamespace(malcontent=[(True, 120, True, False)], time=(45, 0, 0, 45),
+                            recovery=True, entry=True, calls=[])
+
+    def check_time_remaining(_now, used):
+        assert used == 0
+        return state.malcontent.pop(0) if len(state.malcontent) > 1 else state.malcontent[0]
+
+    manager = mock.Mock()
+    manager.get_session_limits.return_value.check_time_remaining = check_time_remaining
+    monkeypatch.setattr(session_limit_check.Malcontent.Manager, "new", lambda bus: manager)
+
+    def call(destination, path, interface, method, parameters, reply_type, flags, timeout, _cancellable):
+        assert (destination, path, interface) == (
+            session_limit_check.BROKER_NAME, session_limit_check.BROKER_PATH, session_limit_check.BROKER_NAME)
+        state.calls.append(method)
+        uid, value, signature, expected_timeout = {
+            "GetTimeStatus": ((1002, 0), state.time, "(uuuu)", 35_000),
+            "RecoverChildExtension": ((1002,), state.recovery, "(b)", 120_000),
+            "EnterDesktop": ((1002,), state.entry, "(b)", 120_000),
+        }[method]
+        assert (parameters.unpack(), reply_type.dup_string(), timeout) == (uid, signature, expected_timeout)
+        assert flags == session_limit_check.Gio.DBusCallFlags.NONE
+        if value is None:
+            raise GLib.Error("unavailable")
+        return GLib.Variant(signature, value if isinstance(value, tuple) else (value,))
+
+    connection = mock.Mock(call_sync=call)
+
+    def outcome(*, enter=False, service="gdm-password"):
+        return session_limit_check.desktop_outcome("child", service, connection, enter=enter).name
+
+    state.outcome = outcome
+    return state
+
+
 @pytest.mark.parametrize("status,expected", [
     ((0, 0, 0, 0), "DENIED"),
     ((45, 0, 0, 45), "ALLOWED"),
@@ -199,58 +239,66 @@ def test_orphaned_helper_cannot_use_a_previous_parent_unit(bridge, parents):
     ((0, 0, 0, 120), "ERROR"),
     (None, "ERROR"),
 ])
-def test_gdm_nonzero_daily_allowance_counts_recorded_use(monkeypatch, status, expected):
-    monkeypatch.setattr(session_limit_check.pwd, "getpwnam",
-                        lambda name: SimpleNamespace(pw_name=name, pw_uid=1002))
-    limits = mock.Mock()
-    limits.check_time_remaining.return_value = (True, 120, True, False)
-    manager = mock.Mock()
-    manager.get_session_limits.return_value = limits
-    monkeypatch.setattr(session_limit_check.Malcontent.Manager, "new", lambda bus: manager)
-    connection = mock.Mock()
-    if status is None:
-        connection.call_sync.side_effect = GLib.Error("unavailable")
-    else:
-        connection.call_sync.side_effect = [GLib.Variant("(uuuu)", status),
-                                            GLib.Variant("(b)", (True,)),
-                                            GLib.Variant("(uuuu)", status)]
-
-    outcome = session_limit_check.authentication_outcome(
-        "child", "gdm-password", connection, object())
-
-    assert outcome == getattr(session_limit_check.AuthenticationOutcome, expected)
-    assert connection.call_sync.call_count == (3 if expected == "ALLOWED" else 1)
-    args = connection.call_sync.call_args_list[0].args
-    assert args[:4] == (session_limit_check.BROKER_NAME,
-                       session_limit_check.BROKER_PATH,
-                       session_limit_check.BROKER_NAME, "GetTimeStatus")
-    assert args[4].unpack() == (1002, 0)
-    assert args[5].dup_string() == "(uuuu)"
-    assert args[6:] == (session_limit_check.Gio.DBusCallFlags.NONE, 35000, None)
-    if expected == "ALLOWED":
-        recovery = connection.call_sync.call_args_list[1].args
-        assert recovery[3] == "RecoverChildExtension"
-        assert recovery[4].unpack() == (1002,)
+def test_gdm_nonzero_daily_allowance_counts_use(gdm, status, expected):
+    gdm.time = status
+    assert gdm.outcome() == expected
+    # A change or recovery in progress finishes before the time is read.
+    assert gdm.calls == ["RecoverChildExtension", "GetTimeStatus"]
 
 
-@pytest.mark.parametrize("recovery_fails", [False, True])
-def test_gdm_recovery_failure_or_expired_grant_refuses_login(monkeypatch, recovery_fails):
-    monkeypatch.setattr(session_limit_check.pwd, "getpwnam",
-                        lambda name: SimpleNamespace(pw_name=name, pw_uid=1002))
-    manager = mock.Mock()
-    manager.get_session_limits.return_value.check_time_remaining.side_effect = [
-        (True, 1, True, True), (False, 0, True, False)]
-    monkeypatch.setattr(session_limit_check.Malcontent.Manager, "new", lambda bus: manager)
-    connection = mock.Mock()
-    if recovery_fails:
-        connection.call_sync.side_effect = GLib.Error("recovery failed")
-    else:
-        connection.call_sync.return_value = GLib.Variant("(b)", (True,))
-    assert session_limit_check.authentication_outcome(
-        "child", "gdm-password", connection) == (
-            session_limit_check.AuthenticationOutcome.ERROR if recovery_fails else
-            session_limit_check.AuthenticationOutcome.DENIED)
-    assert connection.call_sync.call_args.args[3] == "RecoverChildExtension"
+def test_gdm_recovery_failure_or_expired_grant_refuses_login(gdm):
+    gdm.malcontent = [(True, 1, True, True), (False, 0, True, False)]
+    assert gdm.outcome() == "DENIED"
+    gdm.malcontent = [(True, 1, True, True)]
+    gdm.recovery = None
+    assert gdm.outcome() == "ERROR"
+    assert gdm.calls == ["RecoverChildExtension"] * 2
+
+
+@pytest.mark.parametrize("enter", [False, True])
+@pytest.mark.parametrize("malcontent,expected", [
+    ((False, 0, True, False), "DENIED"),   # Outside the allowed hours, or no allowance and no grant.
+    ((False, 300, True, False), "ERROR"),
+    ((True, 120, False, False), "ALLOWED"),
+])
+def test_malcontents_own_check_comes_before_any_change(gdm, enter, malcontent, expected):
+    gdm.malcontent = [malcontent]
+    assert gdm.outcome(enter=enter) == expected
+    assert gdm.calls == []
+
+
+@pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])
+def test_entering_the_desktop_starts_the_saved_grant_once(gdm, entry, expected):
+    gdm.entry = entry
+    assert gdm.outcome(enter=True) == expected
+    assert gdm.calls == ["EnterDesktop"]
+
+
+@pytest.mark.parametrize("enter", [False, True])
+@pytest.mark.parametrize("service,checked", [
+    ("gdm-password", True), ("gdm-fingerprint", True), ("gdm-smartcard", True),
+    ("gdm-smartcard-sssd-or-password", True), ("gdm-autologin", True),
+    ("gdm-launch-environment", False), ("gdm", False), ("login", False), ("sudo", False), ("", False),
+])
+def test_every_gdm_sign_in_gets_the_same_checks(gdm, enter, service, checked):
+    assert gdm.outcome(enter=enter, service=service) == "ALLOWED"
+    assert bool(gdm.calls) is checked
+
+
+@pytest.mark.parametrize("argument,enter,label", [
+    ("--authenticate", False, "authentication"), ("--enter", True, "entry")])
+@pytest.mark.parametrize("outcome,status", [("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2)])
+def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, enter, label, outcome, status):
+    monkeypatch.setenv("PAM_USER", "child")
+    monkeypatch.setenv("PAM_SERVICE", "gdm-fingerprint")
+    check = mock.Mock(return_value=session_limit_check.AuthenticationOutcome[outcome])
+    log = mock.Mock()
+    monkeypatch.setattr(session_limit_check, "desktop_outcome", check)
+    monkeypatch.setattr(session_limit_check.syslog, "syslog", log)
+    assert session_limit_check.main([argument]) == status
+    check.assert_called_once_with("child", "gdm-fingerprint", enter=enter)
+    (_level, message), _ = log.call_args
+    assert message.startswith(f"onpc.session-limit {label} outcome=") and "child" not in message
 
 
 class SessionLimitCheckTests(unittest.TestCase):
@@ -310,110 +358,24 @@ class SessionLimitCheckTests(unittest.TestCase):
         self.assertEqual(session_limit_check.main([]), 1)
 
     @mock.patch("tools.session_limit_check.pwd.getpwnam")
-    def test_non_gdm_authentication_is_unchanged(self, getpwnam):
-        self.assertEqual(
-            session_limit_check.authentication_outcome("child", "sudo"),
-            session_limit_check.AuthenticationOutcome.ALLOWED,
-        )
-        getpwnam.assert_not_called()
-
-    @mock.patch("tools.session_limit_check.pwd.getpwnam")
     def test_root_remains_a_recovery_path(self, getpwnam):
         getpwnam.return_value = SimpleNamespace(pw_name="root", pw_uid=0)
-        self.assertEqual(
-            session_limit_check.authentication_outcome(
-                "root", "gdm-password",
-            ),
-            session_limit_check.AuthenticationOutcome.ALLOWED,
-        )
-
-    @mock.patch("tools.session_limit_check.pwd.getpwnam")
-    def test_gdm_authentication_denies_zero_time_without_a_grant(self, getpwnam):
-        getpwnam.return_value = SimpleNamespace(pw_name="child", pw_uid=1001)
-        limits = mock.Mock()
-        limits.check_time_remaining.return_value = (False, 0, True, False)
-        manager = mock.Mock()
-        manager.get_session_limits.return_value = limits
-
-        with mock.patch.object(session_limit_check.Malcontent.Manager, "new",
-                               return_value=manager):
+        for enter in (False, True):
             self.assertEqual(
-                session_limit_check.authentication_outcome(
-                    "child", "gdm-password", object(), object(),
-                ),
-                session_limit_check.AuthenticationOutcome.DENIED,
-            )
-
-    @mock.patch("tools.session_limit_check.pwd.getpwnam")
-    def test_gdm_authentication_allows_an_active_grant(self, getpwnam):
-        getpwnam.return_value = SimpleNamespace(pw_name="child", pw_uid=1001)
-        limits = mock.Mock()
-        limits.check_time_remaining.return_value = (True, 300, True, True)
-        manager = mock.Mock()
-        manager.get_session_limits.return_value = limits
-        connection = mock.Mock()
-        connection.call_sync.return_value = GLib.Variant("(b)", (True,))
-
-        with mock.patch.object(session_limit_check.Malcontent.Manager, "new",
-                               return_value=manager):
-            self.assertEqual(
-                session_limit_check.authentication_outcome(
-                    "child", "gdm-password", connection, object(),
-                ),
+                session_limit_check.desktop_outcome("root", "gdm-password", enter=enter),
                 session_limit_check.AuthenticationOutcome.ALLOWED,
             )
-        self.assertEqual(connection.call_sync.call_args.args[3], "RecoverChildExtension")
 
     @mock.patch("tools.session_limit_check.pwd.getpwnam")
-    def test_gdm_authentication_backend_failure_fails_closed(self, getpwnam):
+    def test_unavailable_malcontent_fails_closed(self, getpwnam):
         getpwnam.return_value = SimpleNamespace(pw_name="child", pw_uid=1001)
         with mock.patch.object(
                 session_limit_check.Malcontent.Manager, "new",
                 side_effect=GLib.Error("unavailable")):
             self.assertEqual(
-                session_limit_check.authentication_outcome(
-                    "child", "gdm-password", object(), object(),
-                ),
+                session_limit_check.desktop_outcome("child", "gdm-password", object()),
                 session_limit_check.AuthenticationOutcome.ERROR,
             )
-
-    @mock.patch("tools.session_limit_check.pwd.getpwnam")
-    def test_inconsistent_denial_is_not_reported_as_no_time(self, getpwnam):
-        getpwnam.return_value = SimpleNamespace(pw_name="child", pw_uid=1001)
-        limits = mock.Mock()
-        limits.check_time_remaining.return_value = (False, 300, True, False)
-        manager = mock.Mock()
-        manager.get_session_limits.return_value = limits
-
-        with mock.patch.object(session_limit_check.Malcontent.Manager, "new",
-                               return_value=manager):
-            self.assertEqual(
-                session_limit_check.authentication_outcome(
-                    "child", "gdm-password", object(), object(),
-                ),
-                session_limit_check.AuthenticationOutcome.ERROR,
-            )
-
-    @mock.patch.dict(os.environ, {
-        "PAM_USER": "child", "PAM_SERVICE": "gdm-password",
-    }, clear=True)
-    @mock.patch("tools.session_limit_check._log_authentication_outcome")
-    @mock.patch("tools.session_limit_check.authentication_outcome")
-    def test_authentication_mode_returns_the_policy_result(self, check, log):
-        check.return_value = session_limit_check.AuthenticationOutcome.DENIED
-        self.assertEqual(session_limit_check.main(["--authenticate"]), 1)
-        check.assert_called_once_with("child", "gdm-password")
-        log.assert_called_once_with(session_limit_check.AuthenticationOutcome.DENIED)
-
-        check.reset_mock()
-        log.reset_mock()
-        check.return_value = session_limit_check.AuthenticationOutcome.ALLOWED
-        self.assertEqual(session_limit_check.main(["--authenticate"]), 0)
-        log.assert_called_once_with(session_limit_check.AuthenticationOutcome.ALLOWED)
-
-        check.return_value = session_limit_check.AuthenticationOutcome.ERROR
-        self.assertEqual(session_limit_check.main(["--authenticate"]), 2)
-        log.assert_called_with(session_limit_check.AuthenticationOutcome.ERROR)
 
     def test_unknown_mode_fails_closed(self):
         self.assertEqual(session_limit_check.main(["--unexpected"]), 1)

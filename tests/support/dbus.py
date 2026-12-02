@@ -223,6 +223,9 @@ class RecordingBroker:
     def prepare_own_session(self, *args):
         return self._invoke("prepare_own_session", True, *args)
 
+    def enter_desktop(self, *args):
+        return self._invoke("enter_desktop", True, *args)
+
     def set_preferences(self, *args):
         return self._invoke("set_preferences", {"saved": "preferences"}, *args)
 

@@ -210,6 +210,10 @@ INTROSPECTION_XML = f"""
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="recovered" type="b" direction="out"/>
     </method>
+    <method name="EnterDesktop">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="allowed" type="b" direction="out"/>
+    </method>
     <method name="PrepareOwnSession">
       <arg name="reconciled" type="b" direction="out"/>
     </method>
@@ -296,11 +300,7 @@ INTROSPECTION_XML = f"""
       <arg name="running_mode" type="s" direction="out"/>
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
       <arg name="estimate_seconds" type="u" direction="out"/>
-    </method>
-    <method name="GetAllowanceStatus">
-      <arg name="target_uid" type="u" direction="in"/>
-      <arg name="state" type="s" direction="out"/>
-      <arg name="monotonic_deadline_usec" type="t" direction="out"/>
+      <arg name="counting" type="b" direction="out"/>
     </method>
   </interface>
 </node>
@@ -805,19 +805,11 @@ class Service:
                 native, timer = parameters.unpack()
                 deadline = self.broker.calculate_own_deadline(caller_uid, native, timer)
                 invocation.return_value(GLib.Variant("(t)", (deadline,)))
-            elif method == "RecoverChildExtension":
-                target_uid, = parameters.unpack()
+            elif method in ("RecoverChildExtension", "EnterDesktop", "PrepareOwnSession"):
                 deferred_reply = True
                 threading.Thread(
-                    target=self._prepare_own_session_worker,
-                    args=(invocation, caller_uid, target_uid),
-                    daemon=True,
-                ).start()
-            elif method == "PrepareOwnSession":
-                deferred_reply = True
-                threading.Thread(
-                    target=self._prepare_own_session_worker,
-                    args=(invocation, caller_uid),
+                    target=self._session_worker,
+                    args=(invocation, method, caller_uid, *parameters.unpack()),
                     daemon=True,
                 ).start()
             elif method == "SetPreferences":
@@ -852,8 +844,7 @@ class Service:
                 target_uid, = parameters.unpack()
                 self.broker.revoke_one_time_grant(caller_uid, target_uid)
                 invocation.return_value(None)
-            elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime", "GetGrantStatus",
-                            "GetAllowanceStatus"):
+            elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime", "GetGrantStatus"):
                 if not self._saved_time_slots.acquire(blocking=False):
                     raise Busy("saved-time service is busy")
                 try:
@@ -1041,7 +1032,7 @@ class Service:
                 status = self.broker.get_grant_status(
                     caller_uid, *args, schedule_recovery=self._schedule_grant_recovery,
                 )
-                value = GLib.Variant("(ttuuuuustu)", (
+                value = GLib.Variant("(ttuuuuustub)", (
                     status.revision,
                     status.evaluated_at_epoch_seconds,
                     status.daily_remaining_seconds,
@@ -1052,9 +1043,8 @@ class Service:
                     status.running_mode,
                     status.running_end_epoch_seconds,
                     status.estimate_seconds,
+                    status.counting,
                 ))
-            elif method == "GetAllowanceStatus":
-                value = GLib.Variant("(st)", self.broker.get_allowance_status(caller_uid, *args))
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)
                 value = GLib.Variant("(sss)", (
@@ -1082,19 +1072,19 @@ class Service:
             return self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
 
     @operation_scope
-    def _prepare_own_session_worker(self, invocation, caller_uid, recovery_target=None):
-        method = "PrepareOwnSession" if recovery_target is None else "RecoverChildExtension"
+    def _session_worker(self, invocation, method, caller_uid, *args):
         try:
-            if recovery_target is None:
-                reconciled = self.broker.prepare_own_session(caller_uid)
+            if method == "PrepareOwnSession":
+                result = self.broker.prepare_own_session(caller_uid)
+            elif method == "EnterDesktop":
+                result = self.broker.enter_desktop(caller_uid, *args)
             else:
                 monitor = self._extension_monitor
-                reconciled = self.broker.recover_child_extension(caller_uid, recovery_target,
-                    on_recovered=monitor.recovered if monitor is not None else None)
+                result = self.broker.recover_child_extension(
+                    caller_uid, *args, on_recovered=monitor.recovered if monitor is not None else None)
             LOG.info("service.008", method=method)
             GLib.idle_add(
-                self._return_value_variant, invocation,
-                GLib.Variant("(b)", (reconciled,)),
+                self._return_value_variant, invocation, GLib.Variant("(b)", (result,)),
             )
         except BrokerError as error:
             emit_backend_failure(error)

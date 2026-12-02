@@ -1831,11 +1831,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "“So‘rash va keyin ishlatish” amalini davom ettirish uchun ekran qulflansinmi?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "Taxminan %(duration)s saqlanadi. Ekraningiz hozir qulflanadi va qaytish uchun parolingiz kerak bo‘ladi. Kunlik vaqtingiz qolgan bo‘lsa, saqlangan vaqtni shu yerdagi «Tasdiqlangan vaqt» bo‘limidan ishga tushirishingiz mumkin. Uni so‘rov punktidan ham ishga tushirishingiz mumkin."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Taxminan %(duration)s saqlanadi. Ekraningiz hozir qulflanadi va qaytish uchun parolingiz kerak bo‘ladi. Qaytishdan oldin saqlangan vaqtni so‘rov punktidan ishga tushiring."
 
 msgid "PAUSE & LOCK"
 msgstr "VAQTINCHA TO‘XTATISH VA QULFLASH"

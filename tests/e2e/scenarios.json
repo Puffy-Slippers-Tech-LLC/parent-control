@@ -100,7 +100,7 @@
       "owners": ["child-access"],
       "requirements": ["ONPC-CORE-TIME-007", "ONPC-CORE-TIME-008", "ONPC-CORE-TIME-010", "ONPC-CORE-REQUEST-005", "ONPC-CORE-SAVED-001", "ONPC-CORE-SAVED-002", "ONPC-CORE-SAVED-003", "ONPC-CORE-SAVED-004"],
       "requirement_gap": null,
-      "contract_refs": ["docs/Request-and-Use-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay", "docs/Request-and-Use-Later-Design.md#overlay-lock-confirmation", "docs/TestAutomation/E2E-Scenario-Recipes.md#pause-from-the-child-overlay-and-use-the-time-at-the-kiosk", "docs/TestAutomation/E2E-Scenario-Recipes.md#save-and-use-approved-time-alongside-daily-time-from-the-child-overlay", "docs/Request-and-Use-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations"],
+      "contract_refs": ["docs/Request-and-Use-Later-Design.md#scenario-3-pause-save-and-use-time-from-the-child-overlay", "docs/Request-and-Use-Later-Design.md#overlay-lock-confirmation", "docs/TestAutomation/E2E-Scenario-Recipes.md#pause-from-the-child-overlay-and-use-the-time-at-the-kiosk", "docs/TestAutomation/E2E-Scenario-Recipes.md#save-approved-time-while-daily-time-runs-and-start-it-by-entering-the-desktop", "docs/Request-and-Use-Later-Design.md#app-policy-revocation-and-other-lifecycle-operations"],
       "components": ["parent", "child", "kiosk", "broker"],
       "environment": ["ubuntu", "fedora"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api", "declared-public-route-and-recipe-data"],
@@ -109,8 +109,8 @@
         "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at normal sign-in."}],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left."},
-          {"id": "step-2", "operation": "ui", "description": "Act from the overlay's Approved time: cancel the lock confirmation and then confirm Pause and lock, or, after a parent hardens one soft app, use the saved time and open both apps."},
-          {"id": "step-3", "operation": "ui", "description": "Observe the native lock: the exhausted-time shield, or the ordinary password unlock after saving one more minute while the timer runs. Compare the saved balance with the measured transfer interval at the kiosk or in the overlay."},
+          {"id": "step-2", "operation": "ui", "description": "With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps."},
+          {"id": "step-3", "operation": "ui", "description": "With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save one more minute from the overlay, read the new total, confirm Log out and pause, and sign in again."},
           {"id": "step-4", "operation": "ui", "description": "Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
@@ -120,16 +120,16 @@
       "assertions": {
         "visible": [
           {"id": "overlay-approval-applies", "step_id": "step-1", "description": "The overlay approval takes effect as requested: an immediate grant shows in the child's countdown, and a saved approval keeps the same desktop unlocked with exactly its minutes saved beside daily time."},
-          {"id": "approved-time-action-result", "step_id": "step-2", "description": "Cancelling the lock confirmation saves nothing and keeps the grant running. Using saved time in the overlay adds it beyond the remaining daily time and closes the overlay; the still-soft app opens and the newly hard-blocked app stays blocked."},
-          {"id": "lock-follows-pause", "step_id": "step-3", "description": "A confirmed pause, or a save while the timer runs, locks the same desktop at once. With no time left the lock screen shows the exhausted-time shield; with daily time left the child unlocks with the normal password."},
-          {"id": "saved-balance-conserved", "step_id": "step-3", "description": "The paused total carries forward the previous Approved time plus any newly saved minutes, accounting for elapsed time. With daily time left, the dock countdown agrees with the paused total."},
-          {"id": "later-time-result", "step_id": "step-4", "description": "Saved time used at the kiosk returns to sign-in and unlocks the same desktop with the elapsed interval deducted. In the daily-time history, immediate approval starts both amounts on one timer and dismissing the midnight explanation preserves the end time and leaves the desktop unlocked."}
+          {"id": "approved-time-action-result", "step_id": "step-2", "description": "Cancelling the lock confirmation saves nothing and keeps the grant running. With daily time left, the saved time starts once when the child enters the same desktop, beyond the remaining daily time; the still-soft app opens and the newly hard-blocked app stays blocked."},
+          {"id": "lock-follows-pause", "step_id": "step-3", "description": "With no daily time left, a confirmed pause locks the same desktop at once and the lock screen shows the exhausted-time shield. With daily time left, saving one more minute leaves the desktop unlocked, and a confirmed pause signs the child out."},
+          {"id": "saved-balance-conserved", "step_id": "step-3", "description": "The total after saving carries forward the previous Approved time plus any newly saved minutes, accounting for elapsed time. With daily time left, the dock countdown agrees with that total, and the total survives the pause and the next sign-in."},
+          {"id": "later-time-result", "step_id": "step-4", "description": "Saved time used at the kiosk returns to sign-in and unlocks the same desktop with the elapsed interval deducted. In the daily-time history, immediate approval adds its minutes to the running timer and dismissing the midnight explanation preserves the end time and leaves the desktop unlocked."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 3600,
-      "matrix": {"dimensions": {"daily-time": ["none", "remaining"]}, "full_combinations": [], "rationale": "With no daily time, pausing reaches the exhausted shield and the kiosk route. With daily time left, the overlay stays usable for saving and using time."},
+      "matrix": {"dimensions": {"daily-time": ["none", "remaining"]}, "full_combinations": [], "rationale": "With no daily time, pausing reaches the exhausted shield and the kiosk route. With daily time left, saving keeps the desktop usable, entering the desktop starts the saved time and pausing signs the child out."},
       "variants": [
         {"coverage_id": 270, "id": "saved-time-overlay-pause", "owner": "child-access", "parameters": {"daily-time": "none"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/saved_time_overlay_pause.py", "test_id": "saved-time-overlay-pause"}},
         {"coverage_id": 271, "id": "saved-time-overlay-daily", "owner": "child-access", "parameters": {"daily-time": "remaining"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/saved_time_overlay_daily.py", "test_id": "saved-time-overlay-daily"}}

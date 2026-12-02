@@ -1836,8 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Kas lukustada ekraan, et jätkata valikuga „Küsi ja kasuta hiljem“?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "Salvestatakse umbes %(duration)s. Ekraan lukustub kohe ja naasmiseks on vaja parooli. Alusta salvestatud aja kasutamist siin jaotises „Kinnitatud aeg“, kuni päevast aega on veel alles, või taotlusjaamas."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Salvestatakse umbes %(duration)s. Ekraan lukustub kohe ja naasmiseks on vaja parooli. Enne naasmist alusta salvestatud aja kasutamist taotlusjaamas."
 
 msgid "PAUSE & LOCK"
 msgstr "PEATA AJUTISELT JA LUKUSTA"

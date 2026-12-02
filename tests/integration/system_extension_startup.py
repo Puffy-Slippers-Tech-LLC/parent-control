@@ -13,7 +13,7 @@ import sys
 import time
 
 import system_guest as guest
-from system_assertions import accepted, account_property, call
+from system_assertions import accepted, account_property, call, counting_daily_allowance
 from system_extension_monitor import (
     BrokerEvents, DISABLED_CHOICE, ENABLED_CHOICE, Shell, UUID,
     invocation, native_choices, state_digest,
@@ -274,21 +274,14 @@ def verify(publish):
                       and shell.call('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver',
                                      'org.gnome.ScreenSaver', 'GetActive', '()', (), '(b)') is False,
                       'extension-startup:fresh-session-locked')
-        def native_time_usable():
-            try:
-                deadline_us = shell.call('com.puffyslippers.OhNoParentControl.ChildUI',
-                    '/com/puffyslippers/OhNoParentControl/NativeTime',
-                    'com.puffyslippers.OhNoParentControl.NativeTime1', 'GetDeadline', '()', (), '(t)')
-                return deadline_us > time.monotonic_ns() // 1000
-            except shell.GLib.Error:
-                return False  # The normal fresh-login timer may still be initializing.
-        wait(native_time_usable, 'native-deadline-not-usable')
+        wait(lambda: counting_daily_allowance(accounts['parent'], child),
+             'daily-allowance-not-counting')
         repaired(manager, child, expected)
         preserved(manager, accounts, prepared)
         record('offline', prepared['offline'])
         record('reboot', {**witness['proof'], 'durable_repaired_before_gdm': True,
                          'fresh_native_session': True, 'unlocked': True,
-                         'native_deadline_usable': True})
+                         'daily_allowance_counting': True})
         for name, individual, global_switch in (
                 ('live-individual', True, False), ('live-global', False, True),
                 ('healthy-restart', False, False)):

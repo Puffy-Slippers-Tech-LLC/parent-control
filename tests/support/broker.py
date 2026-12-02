@@ -132,11 +132,11 @@ class Accounts:
     def validate_filter(self, uid, value):
         pass
 
-    def get_extension(self, uid):
+    def get_extension(self, uid, *, deadline=None):
         self.events.append(("get_extension", uid))
         return self.extension
 
-    def set_extension(self, uid, value):
+    def set_extension(self, uid, value, *, deadline=None, wall_deadline=None):
         self.events.append(("set_extension", uid, value))
         if self.fail_extension and value != (1, 2):
             raise RuntimeError("failed")
@@ -249,7 +249,7 @@ class TimerUsage:
         self.callback = callback
         self.error = error
 
-    def query_usage(self, uid):
+    def query_usage(self, uid, *, timeout_seconds=None):
         self.calls.append(uid)
         return self.entries
 
@@ -261,8 +261,12 @@ class TimerUsage:
             raise self.error
         return self.entries
 
-    def query_native_deadline(self, uid):
-        return (1 << 64) - 1
+
+class SignedOut:
+    """Logind with no child session, so GNOME counts no use."""
+
+    def for_user(self, _uid, *, timeout_seconds):
+        return ()
 
 
 class RunningApps:
@@ -294,4 +298,4 @@ def make_broker(authorizer=None, accounts=None, preferences=None, extensions=Non
                   running_apps or RunningApps(),
                   monotonic=clock or (lambda: 100),
                   now=lambda: datetime(2026, 8, 30, 10, tzinfo=ZoneInfo("America/Los_Angeles")),
-                  caller_alive=alive, grant_store=grant_store, sessions=sessions)
+                  caller_alive=alive, grant_store=grant_store, sessions=sessions or SignedOut())

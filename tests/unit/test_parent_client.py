@@ -3,6 +3,7 @@ from unittest import mock
 
 from gi.repository import Gio, GLib
 
+from common.oh_no_parent_control_ui.grant_client import GRANT_STATUS_SIGNATURE, GrantStatus
 from parent.oh_no_parent_control_parent.client import (
     BUS_NAME,
     INTERFACE,
@@ -18,14 +19,12 @@ class FakeConnection:
     """An administrator without retained AccountsService authorization."""
 
     def __init__(self, status=(1800, 600, 300, 2100), error=None,
-                 grant_status=(2**40, 1234, 30, 60, 90, 40, 0, "fixed", 1324, 390),
-                 grant_error=None, allowance_status=("paused", 0), allowance_error=None):
+                 grant_status=(2**40, 1234, 30, 60, 90, 40, 0, "fixed", 1324, 390, False),
+                 grant_error=None):
         self.status = status
         self.error = error
         self.grant_status = grant_status
         self.grant_error = grant_error
-        self.allowance_status = allowance_status
-        self.allowance_error = allowance_error
         self.calls = []
         self.timeouts = []
 
@@ -63,11 +62,7 @@ class FakeConnection:
         if name == BUS_NAME and method == "GetGrantStatus":
             if self.grant_error is not None:
                 raise self.grant_error
-            return GLib.Variant("(ttuuuuustu)", self.grant_status)
-        if name == BUS_NAME and method == "GetAllowanceStatus":
-            if self.allowance_error is not None:
-                raise self.allowance_error
-            return GLib.Variant("(st)", self.allowance_status)
+            return GLib.Variant(GRANT_STATUS_SIGNATURE, self.grant_status)
         if name == BUS_NAME and method == "HasRunningSoftBlockedApps":
             return GLib.Variant("(b)", (True,))
         if name == BUS_NAME and method == "ListRunningSoftBlockedApps":
@@ -186,7 +181,7 @@ class ParentClientTests(unittest.TestCase):
         self.assertEqual(status.total_seconds, 90)
         self.assertEqual(status.estimate_seconds, 390)
         self.assertEqual(connection.calls[0][3:6],
-                         ("GetGrantStatus", (1001, 300), "(ttuuuuustu)"))
+                         ("GetGrantStatus", (1001, 300), GRANT_STATUS_SIGNATURE))
         self.assertEqual(connection.timeouts, [30_000])
 
     def test_older_broker_projects_only_the_grant_contribution_without_state(self):
@@ -197,108 +192,38 @@ class ParentClientTests(unittest.TestCase):
         client = BrokerClient(connection)
 
         with mock.patch("parent.oh_no_parent_control_parent.client.time.time", return_value=1000):
-            status = client.get_screen_time_status(1001)
-        self.assertEqual(status, {
-            "evaluated_at_epoch_seconds": 1000,
-            "daily_remaining_seconds": 1800, "grant_remaining_seconds": 300, "total_seconds": 2100,
-            "running_mode": "none", "running_end_epoch_seconds": 3100,
-            "saved_seconds": 0,
-        })
+            status, running_apps = client.get_screen_time_status(1001)
+        self.assertEqual(status, GrantStatus(0, 1000, 1800, 300, 2100, 0, 0, "none", 3100, 0, False))
+        self.assertIsNone(running_apps)
         self.assertEqual([call[3:5] for call in connection.calls], [
-            ("GetAllowanceStatus", (1001,)), ("GetGrantStatus", (1001, 0)), ("GetTimeStatus", (1001, 0)),
+            ("GetGrantStatus", (1001, 0)), ("GetTimeStatus", (1001, 0)),
         ])
 
     def test_screen_time_status_includes_saved_time_and_checks_apps_at_zero_total(self):
         connection = FakeConnection(
-            grant_status=(1, 1234, 0, 600, 600, 0, 600, "none", 0, 0),
+            grant_status=(1, 1234, 0, 600, 600, 0, 600, "none", 0, 0, False),
         )
         client = BrokerClient(connection)
 
-        status = client.get_screen_time_status(1001)
-        self.assertEqual(status["evaluated_at_epoch_seconds"], 1234)
-        self.assertEqual(status["total_seconds"], 600)
-        self.assertEqual(status["grant_remaining_seconds"], 600)
-        self.assertEqual(status["saved_seconds"], 600)
-        self.assertEqual([call[3:5] for call in connection.calls], [
-            ("GetAllowanceStatus", (1001,)),
-            ("GetGrantStatus", (1001, 0)),
-        ])
+        status, running_apps = client.get_screen_time_status(1001)
+        self.assertEqual((status.total_seconds, status.saved_seconds), (600, 600))
+        self.assertIsNone(running_apps)
+        self.assertEqual([call[3:5] for call in connection.calls], [("GetGrantStatus", (1001, 0))])
 
-        connection.grant_status = (2, 1240, 0, 0, 0, 0, 0, "none", 0, 0)
-        status = client.get_screen_time_status(1001)
-        self.assertEqual(status["saved_seconds"], 0)
-        self.assertTrue(status["has_running_soft_blocked_apps"])
-        self.assertEqual([call[3:5] for call in connection.calls[2:]], [
-            ("GetAllowanceStatus", (1001,)),
+        connection.grant_status = (2, 1240, 0, 0, 0, 0, 0, "none", 0, 0, False)
+        self.assertIs(client.get_screen_time_status(1001)[1], True)
+        self.assertEqual([call[3:5] for call in connection.calls[1:]], [
             ("GetGrantStatus", (1001, 0)),
             ("HasRunningSoftBlockedApps", (1001,)),
         ])
 
-    def test_screen_time_status_reads_the_selected_childs_native_allowance_deadline(self):
-        connection = FakeConnection(
-            grant_status=(1, 1234, 900, 0, 900, 0, 0, "none", 0, 0),
-            allowance_status=("running", 255_000_000),
-        )
-        client = BrokerClient(connection)
-        with mock.patch.object(GLib, "get_monotonic_time", return_value=100_000_000) as clock:
-            status = client.get_screen_time_status(1001)
-            self.assertEqual(status["allowance_deadline_us"], 255_000_000)
-            self.assertNotIn("has_running_soft_blocked_apps", status)
-            self.assertEqual([call[3:6] for call in connection.calls], [
-                ("GetAllowanceStatus", (1001,), "(st)"),
-                ("GetGrantStatus", (1001, 0), "(ttuuuuustu)"),
-            ])
-
-            clock.return_value = 255_000_000
-            self.assertTrue(client.get_screen_time_status(1001)["has_running_soft_blocked_apps"])
-            self.assertEqual(connection.calls[-1][3:5], ("HasRunningSoftBlockedApps", (1001,)))
-
-    def test_screen_time_status_does_not_restart_an_inconsistent_native_countdown(self):
-        connection = FakeConnection(grant_status=(1, 1234, 60, 0, 60, 0, 0, "none", 0, 0),
-                                    allowance_status=("running", 255_000_000))
-        client = BrokerClient(connection)
-        with mock.patch.object(GLib, "get_monotonic_time", side_effect=(100_000_000, 160_000_000)):
-            for _ in range(2):
-                status = client.get_screen_time_status(1001)
-                self.assertEqual(status["allowance_deadline_us"], 0)
-                self.assertEqual(status["daily_remaining_seconds"], 60)
-
-    def test_screen_time_status_keeps_recorded_daily_balance_without_a_native_deadline(self):
-        connection = FakeConnection(grant_status=(1, 1234, 900, 0, 900, 0, 0, "none", 0, 0))
-        client = BrokerClient(connection)
-        for name in (None, "org.freedesktop.DBus.Error.UnknownMethod",
-                     f"{BUS_NAME}.Error.AccessDenied", f"{BUS_NAME}.Error.BackendFailure"):
-            with self.subTest(error=name):
-                connection.allowance_error = (Gio.DBusError.new_for_dbus_error(name, "unavailable")
-                                              if name else None)
-                status = client.get_screen_time_status(1001)
-                self.assertEqual(status["allowance_deadline_us"], 0)
-                self.assertEqual(status["daily_remaining_seconds"], 900)
-
-    def test_screen_time_status_cannot_use_an_active_grants_deadline_as_daily_time(self):
-        connection = FakeConnection(grant_status=(1, 1234, 900, 60, 960, 60, 0, "fixed", 2194, 0),
-                                    allowance_status=("running", 255_000_000))
-        with mock.patch("parent.oh_no_parent_control_parent.client.time.time", return_value=1234):
-            status = BrokerClient(connection).get_screen_time_status(1001)
-        self.assertEqual(status["allowance_deadline_us"], 0)
-        self.assertEqual([call[3] for call in connection.calls], ["GetAllowanceStatus", "GetGrantStatus"])
-        connection.allowance_status = ("effective", 105_000_000)
-        # A grant can settle between the two reads. Its native combined
-        # endpoint must still be excluded from the Parent allowance row.
-        connection.grant_status = (2, 1234, 900, 0, 900, 0, 0, "none", 0, 0)
-        with mock.patch.object(GLib, "get_monotonic_time", return_value=100_000_000):
-            status = BrokerClient(connection).get_screen_time_status(1001)
-        self.assertEqual(status["allowance_deadline_us"], 0)
-
-    def test_screen_time_status_propagates_native_read_invalidation(self):
-        for name in ("Busy", "RebootRequired"):
-            with self.subTest(error=name):
-                error = Gio.DBusError.new_for_dbus_error(f"{BUS_NAME}.Error.{name}", "retry")
-                connection = FakeConnection(allowance_error=error)
-                with self.assertRaises(GLib.Error) as caught:
-                    BrokerClient(connection).get_screen_time_status(1001)
-                self.assertIs(caught.exception, error)
-                self.assertEqual([call[3] for call in connection.calls], ["GetAllowanceStatus"])
+    def test_screen_time_status_checks_apps_once_the_counted_allowance_has_run_out(self):
+        connection = FakeConnection(grant_status=(1, 1234, 60, 0, 60, 0, 0, "none", 0, 0, True))
+        with mock.patch("parent.oh_no_parent_control_parent.client.time.time", side_effect=(1293, 1294)):
+            for expected in (None, True):
+                status, running_apps = BrokerClient(connection).get_screen_time_status(1001)
+                self.assertTrue(status.allowance_ticking)
+                self.assertIs(running_apps, expected)
 
     def test_grant_status_preserves_broker_failure(self):
         error = Gio.DBusError.new_for_dbus_error(
@@ -311,7 +236,7 @@ class ParentClientTests(unittest.TestCase):
             client.get_screen_time_status(1001)
 
         self.assertIs(caught.exception, error)
-        self.assertEqual([call[3] for call in connection.calls], ["GetAllowanceStatus", "GetGrantStatus"])
+        self.assertEqual([call[3] for call in connection.calls], ["GetGrantStatus"])
 
     def test_broker_failures_reach_ui_without_fabricating_time_or_logging_pii(self):
         for name in ("AccessDenied", "BackendFailure"):

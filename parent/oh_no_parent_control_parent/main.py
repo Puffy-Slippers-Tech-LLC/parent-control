@@ -111,8 +111,7 @@ CONTENT_MAX_WIDTH = 1046
 # window at that natural content width rather than showing a wide empty gutter
 # around the clamped column.
 DEFAULT_WINDOW_WIDTH = CONTENT_MAX_WIDTH + 2 * 24
-TIME_STATUS_RETRY_DELAY_SECONDS = 1
-MAX_TIME_STATUS_RETRIES = 3
+TIME_STATUS_RETRY_DELAYS_SECONDS = (1, 2, 4, 8)
 ACCOUNT_REFRESH_SECONDS = 5
 CUSTOM_DAILY_LIMIT_SAVE_DELAY_MS = 350
 # Building every app row on the GTK thread in one burst freezes the window.
@@ -444,6 +443,7 @@ class ParentWindow(Adw.ApplicationWindow):
         overlay.add_overlay(self._language_shade)
         self.set_content(overlay)
         self.connect("close-request", self._close_requested)
+        self.connect("notify::is-active", self._window_active_changed)
         self._build()
         if not defer_startup:
             GLib.idle_add(self._begin_startup)
@@ -2360,25 +2360,32 @@ class ParentWindow(Adw.ApplicationWindow):
     def _time_status_failed(self, uid, error):
         LOG.warning("parent.014", error_type=error_code(error))
         name = Gio.DBusError.get_remote_error(error) if isinstance(error, GLib.Error) else None
+        reboot_required = broker_reboot_required(error)
+        retrying = not reboot_required and (
+            self._time_status_refresh_pending or
+            self._time_status_retry_count < len(TIME_STATUS_RETRY_DELAYS_SECONDS))
         detail = {
             f"{BUS_NAME}.Error.Busy": m.TIME_CONTROLS_BUSY,
             f"{BUS_NAME}.Error.RecoveryPending": m.UPDATING_APPROVED_TIME,
-        }.get(name, m.TIME_STATUS_UNAVAILABLE)
-        self._set_time_status_unreadable(m.UNAVAILABLE, detail=detail, can_retry=True,
-                                         can_revoke=name == f"{BUS_NAME}.Error.RecoveryPending")
+        }.get(name, m.TIME_LEFT_FOR_TODAY if retrying else m.TIME_STATUS_UNAVAILABLE)
+        self._set_time_status_unreadable(
+            m.LOADING if retrying else m.UNAVAILABLE, detail=detail, can_retry=not retrying,
+            can_revoke=name == f"{BUS_NAME}.Error.RecoveryPending",
+        )
         self._set_apps_sensitive(True)
         self._screen_time_ready = True
         ParentWindow._reveal_screen(self)
-        if broker_reboot_required(error):
+        if reboot_required:
             self._show_error(error)
             return
         if self._time_status_refresh_pending:
             self._load_pending_time_status_refresh()
             return
-        if self._time_status_retry_count < MAX_TIME_STATUS_RETRIES:
+        if retrying:
+            delay = TIME_STATUS_RETRY_DELAYS_SECONDS[self._time_status_retry_count]
             self._time_status_retry_count += 1
             self._time_status_retry_id = GLib.timeout_add_seconds(
-                TIME_STATUS_RETRY_DELAY_SECONDS, self._retry_time_status,
+                delay, self._retry_time_status,
             )
             return
         if name not in {
@@ -2416,6 +2423,10 @@ class ParentWindow(Adw.ApplicationWindow):
             self._load_time_status()
             self._load_policy_warnings()
         return GLib.SOURCE_CONTINUE
+
+    def _window_active_changed(self, *_args):
+        if self.is_active() and self._content_built and not self._closed:
+            self._refresh_time_status()
 
     def _load_policy_warnings(self):
         uid = self._selected_uid()

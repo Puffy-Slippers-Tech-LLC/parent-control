@@ -85,7 +85,7 @@ if [ "$1" = install ] || [ "$1" = upgrade ]; then
         mv "$baseline_pending" "$baseline"
     fi
     touch /var/lib/oh-no-parent-control/migration-in-progress
-    if systemctl is-active --quiet oh-no-parent-control-broker.service; then
+    if [ -d /run/systemd/system ]; then
         # A concurrent D-Bus activation can cancel the stop job after the
         # process exits. The guard prevents its replacement; allow systemd's
         # in-progress shutdown to finish before deciding whether it stopped.

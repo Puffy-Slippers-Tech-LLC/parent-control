@@ -1615,6 +1615,12 @@ countdown includes a saved grant, so the sample for the second lock is read
 before the grant is saved. Key presses on a locked-out screen make GNOME count
 again, so the raised limits leave room for them.
 
+Cases 274–276 cross the preset guest's real midnight with a daily allowance. They
+place the guest's midnight on the controller clock once, read it again after the
+crossing, and compare each displayed total with its expected end time. Case 274
+never touches the locked-out screen, because counting there would spend the new
+allowance.
+
 #### Overlay Shell prompt and Cancel qualification
 
 `overlay_prompt.PLAN` / `OverlayPromptJourney`,

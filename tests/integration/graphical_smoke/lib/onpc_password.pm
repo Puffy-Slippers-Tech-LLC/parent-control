@@ -163,13 +163,14 @@ sub lunar_access_request {
             'other-child,parent,900,' . ($row eq 'included' ? '1' : '0');
 }
 
-# The finite overlay requests of cases 271 and 273.
+# The finite overlay requests of cases 271 and 273-276.
 sub saved_time_daily_request {
     my ($journey) = @_;
     return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey';
     my %bindings = ('overlay-daily-save' => 'child,parent,900,1', 'overlay-daily-defer' => 'child,parent,300,1',
                     'overlay-daily-more' => 'child,parent,600,0', 'overlay-daily-deadline' => 'child,parent,0,0',
-                    'runs-out-save' => 'child,parent,900,0');
+                    'runs-out-save' => 'child,parent,900,0', 'midnight-saved-request' => 'child,parent,900,0',
+                    'midnight-running-request' => 'child,parent,7200,0', 'midnight-rest-request' => 'child,parent,0,0');
     my ($binding, $row) = ($journey->{prefix} // '') =~ /\Asaved-time-([a-z-]+-([a-z]+))\z/;
     return defined($row) && exists($bindings{$binding}) && ($journey->{stage_prefix} // '') eq "$row-"
         && ref($journey->{overlay_request}) eq 'ARRAY'
@@ -479,7 +480,7 @@ sub enter_overlay_shell_password {
                 && $binding->[0] =~ /\A(?:child|other-child)\z/
                 && $binding->[1] =~ /\A(?:parent|other-parent)\z/
                 && ($binding->[2] =~ /\A(?:30|60|75|120|150|180|300|900)\z/
-                    || $saved_daily && $binding->[2] =~ /\A(?:0|600)\z/)
+                    || $saved_daily && $binding->[2] =~ /\A(?:0|600|7200)\z/)
                 && ($binding->[3] == 0 || $binding->[3] == 1);
             $role = $binding->[1];
         }

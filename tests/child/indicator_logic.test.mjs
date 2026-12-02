@@ -12,6 +12,7 @@ import {
     busyRetryDelay,
     canOpenRequest,
     displayState,
+    endsAtMidnight,
     formatRemainingTime,
     remainingSeconds,
     requestCompletionState,
@@ -946,7 +947,8 @@ test('broker replacement cannot duplicate or strand an already pending lock requ
         Gio: {DBus: {session: {call(...args) { callbacks.push(args.at(-1)); }}},
             DBusCallFlags: {NONE: 0}},
         Main: {sessionMode: {isLocked: false, isGreeter: false},
-            timeLimitsManager: {dailyLimitEnabled: true}},
+            timeLimitsManager: {dailyLimitEnabled: true, getCurrentTime: () => 100}},
+        endsAtMidnight,
         SCREEN_SAVER_NAME: 'org.gnome.ScreenSaver',
         SCREEN_SAVER_PATH: '/org/gnome/ScreenSaver',
         SCREEN_SAVER_INTERFACE: 'org.gnome.ScreenSaver',
@@ -995,7 +997,7 @@ function lockHarness() {
         Main: {sessionMode: mode, timeLimitsManager: manager},
         Gio: {DBus: {session: {call(...args) { requests.push(args); }}},
             DBusCallFlags: {NONE: 0}}, logInfo() {}, logWarning() {},
-        displayState, remainingSeconds,
+        displayState, endsAtMidnight, remainingSeconds,
         queryEstimatedTimes: () => new Promise(resolve => { resolveEstimate = resolve; }),
         calculateOwnDeadline: async () => 100_000_000,
     });
@@ -1092,6 +1094,28 @@ test('final timeout reports, while secure recovery and renewal cancel scheduled 
         assert.equal(h.requests.length, 1);
         assert.equal(h.reports.length, 0);
         assert.equal(h.indicator._lockDecision, null);
+    }
+});
+
+test('a deadline at midnight waits for the new daily allowance before locking', () => {
+    const midnight = new Date(2026, 5, 10).getTime() / 1000;
+    assert.equal(endsAtMidnight(midnight), true);
+    assert.equal(endsAtMidnight(midnight - 60), false);
+    for (const renewed of [true, false]) {
+        const h = lockHarness();
+        const start = h.manager.getCurrentTime();
+        const monotonic = h.manager.getCurrentTime;
+        h.manager.getCurrentTime = () => midnight + monotonic() - start;
+        h.indicator._sync();
+        h.tick();
+        assert.equal(h.requests.length, 0, 'GNOME may not have started the new day yet');
+        if (renewed)
+            h.indicator._deadlineUsec += 1800e6;
+        for (let tick = 0; tick < 4; tick++)
+            h.tick();
+        assert.equal(h.requests.length, renewed ? 0 : 1);
+        if (!renewed)
+            assert.equal(h.requests[0][7], 10000, 'the wait stays inside the original window');
     }
 });
 

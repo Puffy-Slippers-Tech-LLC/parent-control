@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 5991 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6025 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 270 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 350 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 124 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 141 | 143 | 143 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6625** | **265** | **260** | **260** |  |
+| E2E | — | 146 | 148 | 148 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **6659** | **270** | **265** | **265** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">143</span>/<span style="color: gray">43</span>/186 |
+| customer-journey | <span style="color: green">148</span>/<span style="color: gray">43</span>/191 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">143</span>/<span style="color: gray">44</span>/187** |
+| **Total** | **<span style="color: green">148</span>/<span style="color: gray">44</span>/192** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -181,8 +181,13 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [267](#scenario-267) | Save a running grant at the kiosk and use it later (return: retained unlock) | `E2E-066/saved-time-retained-unlock` | ready |
 | [268](#scenario-268) | Save a running grant at the kiosk and use it later (return: fresh login) | `E2E-066/saved-time-fresh-login` | ready |
 | [269](#scenario-269) | Pause and reuse approved time at the kiosk without losing seconds | `E2E-067/saved-time-kiosk-pause-reuse` | ready |
-| [270](#scenario-270) | Pause, save and use approved time from the child overlay (daily time: none) | `E2E-068/saved-time-overlay-pause` | ready |
-| [271](#scenario-271) | Pause, save and use approved time from the child overlay (daily time: remaining) | `E2E-068/saved-time-overlay-daily` | ready |
+| [270](#scenario-270) | Pause, save and use approved time with and without daily time left (daily time: none) | `E2E-068/saved-time-overlay-pause` | ready |
+| [271](#scenario-271) | Pause, save and use approved time with and without daily time left (daily time: remaining) | `E2E-068/saved-time-overlay-daily` | ready |
+| [272](#scenario-272) | Pause, save and use approved time with and without daily time left (daily time: remaining away) | `E2E-068/saved-time-away-daily` | ready |
+| [273](#scenario-273) | Pause, save and use approved time with and without daily time left (daily time: runs out) | `E2E-068/saved-time-runs-out` | ready |
+| [274](#scenario-274) | Pause, save and use approved time with and without daily time left (daily time: midnight saved) | `E2E-068/saved-time-midnight-saved` | ready |
+| [275](#scenario-275) | Pause, save and use approved time with and without daily time left (daily time: midnight running) | `E2E-068/saved-time-midnight-running` | ready |
+| [276](#scenario-276) | Pause, save and use approved time with and without daily time left (daily time: midnight rest of day) | `E2E-068/saved-time-midnight-rest` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -2240,7 +2245,7 @@ Variant: surface: kiosk
 
 ### Scenario 270
 
-**Pause, save and use approved time from the child overlay (daily time: none)**
+**Pause, save and use approved time with and without daily time left (daily time: none)**
 
 Case: `E2E-068/saved-time-overlay-pause` · Category: customer-journey · Status: **ready**
 
@@ -2248,14 +2253,14 @@ Variant: daily time: none
 
 **Steps:**
 
-- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left.
-- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps.
-- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save one more minute from the overlay, read the new total, confirm Log out and pause, and sign in again.
-- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
 
 ### Scenario 271
 
-**Pause, save and use approved time from the child overlay (daily time: remaining)**
+**Pause, save and use approved time with and without daily time left (daily time: remaining)**
 
 Case: `E2E-068/saved-time-overlay-daily` · Category: customer-journey · Status: **ready**
 
@@ -2263,10 +2268,85 @@ Variant: daily time: remaining
 
 **Steps:**
 
-- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left.
-- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps.
-- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save one more minute from the overlay, read the new total, confirm Log out and pause, and sign in again.
-- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown.
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
+
+### Scenario 272
+
+**Pause, save and use approved time with and without daily time left (daily time: remaining away)**
+
+Case: `E2E-068/saved-time-away-daily` · Category: customer-journey · Status: **ready**
+
+Variant: daily time: remaining away
+
+**Steps:**
+
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
+
+### Scenario 273
+
+**Pause, save and use approved time with and without daily time left (daily time: runs out)**
+
+Case: `E2E-068/saved-time-runs-out` · Category: customer-journey · Status: **ready**
+
+Variant: daily time: runs out
+
+**Steps:**
+
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
+
+### Scenario 274
+
+**Pause, save and use approved time with and without daily time left (daily time: midnight saved)**
+
+Case: `E2E-068/saved-time-midnight-saved` · Category: customer-journey · Status: **ready**
+
+Variant: daily time: midnight saved
+
+**Steps:**
+
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
+
+### Scenario 275
+
+**Pause, save and use approved time with and without daily time left (daily time: midnight running)**
+
+Case: `E2E-068/saved-time-midnight-running` · Category: customer-journey · Status: **ready**
+
+Variant: daily time: midnight running
+
+**Steps:**
+
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
+
+### Scenario 276
+
+**Pause, save and use approved time with and without daily time left (daily time: midnight rest of day)**
+
+Case: `E2E-068/saved-time-midnight-rest` · Category: customer-journey · Status: **ready**
+
+Variant: daily time: midnight rest of day
+
+**Steps:**
+
+- Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time, or fifteen minutes through Request & Use Later with daily time left. In the away history, keep the child signed out: press USE ALLOWANCE at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and save fifteen minutes during play. In the midnight histories, sign in half an hour before midnight, submit work, and save fifteen minutes beside ten daily minutes, or approve two hours or Rest of the day beside thirty.
+- With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let daily time run out with the saved time waiting, try to sign in, use the saved time at the station and unlock. In the midnight histories, let daily time run out beside the saved time and read the station, or keep playing and read Approved time, all before midnight.
+- With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, save five more minutes from the overlay, read the new total, confirm Log out and pause, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
+- Use the saved time at the kiosk and unlock the same desktop, or submit an immediate overlay approval and compare the combined timer and daily time. In the daily-time history, pause that timer with a confirmed logout, read the saved time at the kiosk and sign in again. Then approve Rest of the day, open and dismiss the Pause timer explanation, and read the original desktop countdown. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
 
 <div style="color: gray">
 

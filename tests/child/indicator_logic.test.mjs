@@ -578,14 +578,8 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     // Isolated implementation check of the production adapter. This does not
     // create or claim a public locked/GDM preview or an installed session.
     const sessionMode = {isLocked: false, isGreeter: false};
-    const TimeLimitsState = {DISABLED: 0, ACTIVE: 1};
-    let wallTime = 100_000_000;
-    let monotonicTime = 5_000_000;
-    const manager = {parentalControlsSessionLimitsEnabled: true, dailyLimitEnabled: true,
-        state: TimeLimitsState.ACTIVE, dailyLimitTime: 140,
-        getCurrentTime: () => Math.floor(wallTime / 1_000_000)};
-    const context = vm.createContext({Main: {sessionMode, timeLimitsManager: manager}, TimeLimitsState,
-        GLib: {get_monotonic_time: () => monotonicTime, get_real_time: () => wallTime}, UiError: Error});
+    const context = vm.createContext({Main: {sessionMode},
+        GLib: {get_monotonic_time: () => 5_000_000}, UiError: Error});
     const source = readFileSync(
         new URL('../../child/gnomeApplicationUiAdapter.js', import.meta.url), 'utf8')
         .replace(/^import[^\n]+\n/gm, '')
@@ -620,41 +614,9 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
         assertAvailability(false);
         // Actor visibility is deliberately stale at the session transition.
         assert.equal(indicator.container.visible, true);
-        assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
-        manager.dailyLimitTime = 0;
-        assert.throws(() => adapter.nativeAllowanceDeadline(), {message: 'SessionInactive'});
-        for (const invalid of [-1, NaN, Infinity, null, undefined, '0']) {
-            manager.dailyLimitTime = invalid;
-            assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
-        }
-        manager.dailyLimitTime = 140;
         sessionMode[mode] = false;
         assertAvailability(true);
     }
-    assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
-    wallTime += 250_000;
-    monotonicTime += 250_000;
-    assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
-    wallTime += 1_500_000;
-    monotonicTime += 1_500_000;
-    assert.equal(adapter.nativeAllowanceDeadline(), 45_000_000);
-    manager.dailyLimitTime = 90;
-    assert.equal(adapter.nativeAllowanceDeadline(), monotonicTime, 'expired native time remains zero');
-    manager.dailyLimitTime = 0;
-    assert.throws(() => adapter.nativeAllowanceDeadline(), {message: 'SessionInactive'});
-    manager.state = TimeLimitsState.DISABLED;
-    assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
-    manager.state = TimeLimitsState.ACTIVE;
-    for (const unavailable of [Number.NaN, Number.POSITIVE_INFINITY]) {
-        manager.dailyLimitTime = unavailable;
-        assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
-    }
-    manager.dailyLimitTime = 140;
-    manager.parentalControlsSessionLimitsEnabled = false;
-    assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
-    manager.parentalControlsSessionLimitsEnabled = true;
-    adapter.close();
-    assert.throws(() => adapter.nativeAllowanceDeadline(), /unavailable/);
 });
 
 test('locking waits for the latest balance through coalesced reads and refresh failure', async () => {

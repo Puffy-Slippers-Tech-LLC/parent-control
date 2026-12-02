@@ -1848,11 +1848,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Заблокувати екран, щоб продовжити дію «Попросити й використати пізніше»?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "Буде збережено приблизно %(duration)s. Екран зараз заблокується, і для повернення знадобиться пароль. Скористайтеся збереженим часом тут, на вкладці «Схвалений час», поки не вичерпано денний ліміт, або на станції запитів."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Буде збережено приблизно %(duration)s. Екран зараз заблокується, і для повернення знадобиться пароль. Перш ніж повернутися, почніть користуватися збереженим часом на станції запитів."
 
 msgid "PAUSE & LOCK"
 msgstr "ПРИЗУПИНИТИ Й ЗАБЛОКУВАТИ"

@@ -21,7 +21,7 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
 from .core import (
-    AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeDeadlineSuspended, NativeGrantRefused,
+    AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeGrantRefused,
     SessionState, UserAccount,
 )
 
@@ -58,7 +58,6 @@ RUNTIME_MAX_USEC_INFINITY = (1 << 64) - 1
 CALL_TIMEOUT_MS = 30_000
 USAGE_HELPER = "/usr/libexec/oh-no-parent-control-query-usage"
 MAX_USAGE_HELPER_OUTPUT_BYTES = 8 * 1024 * 1024
-NATIVE_SESSION_INACTIVE_EXIT = 84
 # Private exit statuses emitted by the fixed query helper. Keep the public
 # backend-unavailable failure while retaining its reviewed cause in diagnostics.
 USAGE_HELPER_ERROR_CATEGORIES = {
@@ -751,8 +750,7 @@ class TimerUsage:
     def _query_usage_with_identity(
             self, uid: int, reader_uid: int,
             reader_gid: int, *, deadline: float | None = None) -> tuple[tuple[int, int], ...]:
-        raw = self._query_helper([str(uid)], reader_uid, reader_gid, {"LANG": "C.UTF-8"},
-                                 deadline=deadline)
+        raw = self._query_helper(uid, reader_uid, reader_gid, deadline=deadline)
         if not isinstance(raw, list):
             raise TimerUsageError("invalid-helper-reply")
 
@@ -766,22 +764,7 @@ class TimerUsage:
         LOG.info("adapters.010", interval_count=len(intervals))
         return tuple(intervals)
 
-    def query_native_deadline(self, uid: int, *, timeout_seconds: float | None = None) -> int:
-        """Read the selected child's native deadline on its own session bus."""
-        try:
-            identity = pwd.getpwuid(uid)
-        except KeyError as error:
-            raise TimerUsageError("child-unavailable") from error
-        runtime = "/run/user/" + str(uid)
-        raw = self._query_helper(["--native-deadline"], uid, identity.pw_gid, {
-            "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": runtime,
-            "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + runtime + "/bus",
-        }, deadline=None if timeout_seconds is None else _bounded_deadline(timeout_seconds))
-        if type(raw) is not int or not 0 <= raw <= (1 << 64) - 1:
-            raise TimerUsageError("invalid-helper-reply")
-        return raw
-
-    def _query_helper(self, arguments, reader_uid, reader_gid, environment, *, deadline=None):
+    def _query_helper(self, uid, reader_uid, reader_gid, *, deadline=None):
         LOG.info("adapters.006")
         try:
             with tempfile.TemporaryFile() as output:
@@ -789,7 +772,7 @@ class TimerUsage:
                 if timeout <= 0:
                     raise TimerUsageError("timeout")
                 result = subprocess.run(
-                    [USAGE_HELPER, *arguments],
+                    [USAGE_HELPER, str(uid)],
                     stdin=subprocess.DEVNULL,
                     stdout=output,
                     stderr=subprocess.DEVNULL,
@@ -798,7 +781,7 @@ class TimerUsage:
                     shell=False,
                     close_fds=True,
                     cwd="/",
-                    env=environment,
+                    env={"LANG": "C.UTF-8"},
                     user=reader_uid,
                     group=reader_gid,
                     extra_groups=(),
@@ -806,9 +789,6 @@ class TimerUsage:
                 )
                 if deadline is not None and time.monotonic() >= deadline:
                     raise TimerUsageError("timeout")
-                if (result.returncode == NATIVE_SESSION_INACTIVE_EXIT and
-                        arguments == ["--native-deadline"]):
-                    raise NativeDeadlineSuspended
                 if result.returncode != 0:
                     timer_category = USAGE_HELPER_ERROR_CATEGORIES.get(result.returncode)
                     if timer_category is not None:

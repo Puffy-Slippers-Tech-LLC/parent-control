@@ -10,7 +10,7 @@ from gi.repository import Gio, GLib
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
 OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
-GRANT_STATUS_SIGNATURE = "(ttuuuuustu)"
+GRANT_STATUS_SIGNATURE = "(ttuuuuustub)"
 STATUS_TIMEOUT_MS = 30_000
 TRANSFER_TIMEOUT_MS = 120_000
 # G_MAXINT disables Gio's timeout while the approver decides.
@@ -28,21 +28,35 @@ class GrantStatus(NamedTuple):
     running_mode: str
     running_end_epoch_seconds: int
     estimate_seconds: int
+    counting: bool
+
+    @property
+    def allowance_ticking(self) -> bool:
+        return self.counting and self.daily_remaining_seconds > 0
+
+    def at(self, now: int) -> "GrantStatus":
+        """Advance this sample to ``now`` for display between reads.
+
+        Daily allowance counts down first, while GNOME counts. A running grant
+        ends on the clock and adds what reaches beyond daily allowance.
+        """
+        elapsed = max(0, now - self.evaluated_at_epoch_seconds)
+        daily = max(0, self.daily_remaining_seconds - (elapsed if self.counting else 0))
+        running = max(0, self.running_end_epoch_seconds - self.evaluated_at_epoch_seconds - elapsed)
+        beyond_daily = max(0, running - daily)
+        grant = self.saved_seconds + beyond_daily
+        return self._replace(
+            daily_remaining_seconds=daily, grant_remaining_seconds=grant, total_seconds=daily + grant,
+            running_beyond_daily_seconds=min(self.running_beyond_daily_seconds, beyond_daily),
+            running_mode=self.running_mode if running else "none",
+            running_end_epoch_seconds=self.running_end_epoch_seconds if running else 0,
+        )
 
 
 class DeferredApproval(NamedTuple):
     correlation_id: str
     result_code: str
     pause_error: str
-
-
-def elapsed_running_grant_seconds(evaluated_at: int, now: int, grant_seconds: int) -> int:
-    """Advance a broker countdown sample for display between reads."""
-    return min(max(0, grant_seconds), max(0, now - evaluated_at))
-
-
-def remaining_allowance_seconds(deadline_us: int, now_us: int) -> int:
-    return max(0, (deadline_us - now_us + 999_999) // 1_000_000)
 
 
 def saved_time_method_missing(error):
@@ -84,10 +98,6 @@ class RequestGrantClient:
                                     allow_soft_blocked_apps, revision)),
             "(sss)", REQUEST_TIMEOUT_MS, done, DeferredApproval,
         )
-
-    def get_allowance_status(self, target_uid, done):
-        self._call("GetAllowanceStatus", GLib.Variant("(u)", (target_uid,)),
-                   "(st)", STATUS_TIMEOUT_MS, done)
 
     def pause_grant(self, target_uid, revision, done):
         self._transfer("PauseGrant", target_uid, revision, done)

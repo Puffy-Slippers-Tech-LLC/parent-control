@@ -1836,11 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "“అడిగి తర్వాత వాడండి” ఎంపికతో కొనసాగడానికి తెరకు తాళం వేయాలా?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "దాదాపు %(duration)s దాచబడుతుంది. ఇప్పుడు మీ తెరకు తాళం పడుతుంది. తిరిగి రావడానికి మీ సంకేతపదం అవసరం. రోజువారీ సమయం మిగిలి ఉంటే ఇక్కడి «ఆమోదించిన సమయం» నుంచి దాచిన సమయాన్ని వాడటం మొదలుపెట్టవచ్చు. అభ్యర్థన కేంద్రం నుంచి కూడా దాన్ని వాడటం మొదలుపెట్టవచ్చు."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "దాదాపు %(duration)s దాచబడుతుంది. ఇప్పుడు మీ తెరకు తాళం పడుతుంది. తిరిగి రావడానికి మీ సంకేతపదం అవసరం. తిరిగి రావడానికి ముందు, అభ్యర్థన కేంద్రం నుంచి దాచిన సమయాన్ని వాడటం మొదలుపెట్టండి."
 
 msgid "PAUSE & LOCK"
 msgstr "ఆపి తాళం వేయండి"

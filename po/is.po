@@ -1836,8 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Læsa skjánum til að halda áfram með „Biðja um tíma og nota hann seinna“?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "Það verða vistaðar um %(duration)s. Skjánum verður læst núna og þú þarft lykilorðið þitt til að komast aftur inn. Byrjaðu að nota vistaða tímann hér undir „Samþykktur tími“ á meðan enn er daglegur tími eftir, eða í beiðnastöðinni."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Það verða vistaðar um %(duration)s. Skjánum verður læst núna og þú þarft lykilorðið þitt til að komast aftur inn. Áður en þú kemur til baka skaltu byrja að nota vistaða tímann í beiðnastöðinni."
 
 msgid "PAUSE & LOCK"
 msgstr "GERA HLÉ OG LÆSA"

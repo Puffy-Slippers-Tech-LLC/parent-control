@@ -1828,11 +1828,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "要锁定屏幕以继续“请求并稍后使用”吗？"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "将留存约 %(duration)s。屏幕现在会锁定，你需要输入密码才能返回。如果今天的每日可用时间还有剩余，可以在这里的“已批准的时间”中开始使用留存的时间。也可以在时间请求站开始使用。"
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "将留存约 %(duration)s。屏幕现在会锁定，你需要输入密码才能返回。返回之前，请先在时间请求站开始使用留存的时间。"
 
 msgid "PAUSE & LOCK"
 msgstr "暂停并锁定"

@@ -26,7 +26,7 @@ from oh_no_parent_control.core import AccessDenied, RecoveryPending, UserAccount
 from oh_no_parent_control.execution_policy import FapolicydPolicy
 from oh_no_parent_control.grant_store import FixedGrant, GrantRecord, GrantStore, PauseIntent, SavedBalance
 from oh_no_parent_control.service import Service, ServiceDependencies
-from tests.support.broker import Accounts, Authorizer, Extensions, Preferences, RunningApps, TimerUsage
+from tests.support.broker import Accounts, Authorizer, Extensions, Preferences, RunningApps, SignedOut, TimerUsage
 from tests.support.configuration import valid_config
 from tests.support.dbus import (
     RecordingAccounts, RecordingBroker, broker_service, call, close_connection, open_bus,
@@ -278,7 +278,7 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
             accounts=accounts, config_loader=lambda: config, authorizer=Authorizer(),
             preferences=preferences, extensions=Extensions(), timer_usage=TimerUsage(),
             application_catalog=None, running_apps=RunningApps(), now=lambda: now,
-            grant_store=store, policy_rescan_interval_seconds=None,
+            grant_store=store, sessions=SignedOut(), policy_rescan_interval_seconds=None,
         )
         service = Service(server, DailyLogWriter(tmp_path / "logs", now=lambda: now),
                           dependencies=dependencies)
@@ -305,7 +305,7 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         try:
             for _ in range(6):
                 with pytest.raises(GLib.Error) as pending:
-                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuustu)")
+                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuustub)")
                 assert Gio.dbus_error_get_remote_error(pending.value) == RecoveryPending.dbus_name
                 assert started.wait(3)
             worker.assert_called_once_with(1002)

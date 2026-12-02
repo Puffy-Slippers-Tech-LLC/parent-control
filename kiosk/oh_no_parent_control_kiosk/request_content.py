@@ -11,8 +11,8 @@ import json
 import math
 import re
 import time
-from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import NamedTuple
 
 import gi
 
@@ -21,12 +21,13 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
-from common.oh_no_parent_control_ui.grant_client import remaining_allowance_seconds
+from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
     MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, apply_request_font,
 )
+from broker.oh_no_parent_control.grant_store import fixed_credit_fits
 from broker.oh_no_parent_control.preferences import (
     DEFAULT_TIME_GRANT_PRESETS, MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES,
     time_grant_choices,
@@ -68,28 +69,31 @@ NUMBER_RE = re.compile(r"^(?:\d+(?:\.\d+)?|\.\d+)$")
 VISIBLE_ACCOUNT_CHOICES = 2
 
 
-@dataclass(frozen=True)
-class GrantView:
-    """Display values from one status read for the selected child."""
+class ApprovedCard(NamedTuple):
+    """What Approved time shows and offers for one balance."""
 
-    daily_seconds: int = 0
-    total_seconds: int = 0
-    running_mode: str = "none"
-    pausable_seconds: int = 0
-    saved_seconds: int = 0
-    running_end: int = 0
-    requested_seconds: int = 0
-    can_save: bool = False
-    revision: int = 0
-    evaluated_at: int = 0
+    timer: str | None  # "running", "paused", or None with no time left.
+    action: str  # Name of the footer button.
+    pause: str | None = None  # "explain", "sign-out", "lock" or "save".
 
-    @property
-    def tracks_allowance(self):
-        return self.daily_seconds > 0 and self.running_mode == "none"
 
-    @property
-    def allowance_only(self):
-        return self.tracks_allowance and not self.saved_seconds
+def approved_card(status, *, overlay):
+    """Return the row of the design's "Every state" table for this balance."""
+    daily = status.daily_remaining_seconds
+    if status.running_mode == "deadline":
+        return ApprovedCard("running", "pause", "explain")
+    grant_running = status.running_beyond_daily_seconds > 0
+    # The overlay's child is at the desktop, so daily allowance left there is
+    # paused by signing out even if GNOME has not counted the latest input.
+    if status.allowance_ticking or (grant_running and overlay and daily):
+        return ApprovedCard("running", "pause", "sign-out")
+    if grant_running:
+        return ApprovedCard("running", "pause", "lock" if overlay else "save")
+    if status.saved_seconds:
+        return ApprovedCard("paused", "use-saved")
+    if daily:
+        return ApprovedCard("paused", "use-allowance")
+    return ApprovedCard(None, "request-more")
 
 
 GRANT_STATUS_TEXT = {
@@ -477,8 +481,6 @@ class RequestContent(MetalBoard):
         self._validation_error = None
         self._grant_state = "unavailable"
         self._grant_view = None
-        self._allowance_status = (None, 0)
-        self._approved_tab_visit = 0
         self._grant_pending_message = m.UPDATING_APPROVED_TIME
         self._approved_state = "loading"
         self._approved_remaining_seconds = None
@@ -788,8 +790,6 @@ class RequestContent(MetalBoard):
             return
         self.dismiss_request_menu()
         self.dismiss_account_choices()
-        self._approved_tab_visit += 1
-        self._allowance_status = (None, 0)
         self._pages.set_visible_child_name(name)
         self._sync_tabs()
         self._render_approved()
@@ -997,19 +997,12 @@ class RequestContent(MetalBoard):
     def set_grant_status(self, state, status=None, *, pending_message=m.UPDATING_APPROVED_TIME):
         """Render a status update already bound to the current account by the caller."""
         if state == "ready":
-            if not isinstance(status, GrantView):
+            if not isinstance(status, GrantStatus):
                 raise ValueError("ready time status requires a snapshot")
         elif state not in {"loading", "unavailable", "busy", "recovery", "pending"} or status is not None:
             raise ValueError("invalid time status")
-        previous = self._grant_view
         self._grant_state = state
         self._grant_view = status
-        if (status is None or not status.daily_seconds
-                or (previous is not None and
-                    (previous.revision, previous.running_end) != (status.revision, status.running_end))):
-            self._allowance_status = (None, 0)
-        elif self._allowance_status[0] == "settling":
-            self._allowance_status = ("paused", 0)
         self._grant_pending_message = pending_message
         self._update_controls()
         self._update_status()
@@ -1025,81 +1018,25 @@ class RequestContent(MetalBoard):
             return "pending"
         if self._screen_time_limit_enabled is None:
             return "unavailable" if self._accounts_loaded and not self._account_uids else "loading"
-        if view is not None:
-            allowance_state = self._allowance_status[0]
-            if allowance_state == "settling" or (view.tracks_allowance and allowance_state is None):
-                return "loading"
-            if view.running_mode == "none" and not view.saved_seconds:
-                return "empty"
+        if view is not None and not view.total_seconds:
+            return "empty"
         return self._grant_state
 
     def _displayed_grant(self):
         if (self._controls_enabled and self._screen_time_limit_enabled is True
                 and self._grant_state == "ready"):
-            view = self._grant_view
-            if view.running_mode == "none" or not view.evaluated_at:
-                return view
-            now = max(view.evaluated_at, int(time.time()))
-            running = max(0, view.running_end - now)
-            pausable = min(view.pausable_seconds, max(0, running - view.daily_seconds))
-            state, deadline = self._allowance_status
-            daily = view.daily_seconds
-            if state == "effective":
-                native = remaining_allowance_seconds(deadline, GLib.get_monotonic_time())
-                # GNOME supplies combined time. It can cap the recorded
-                # allowance without identifying an independent daily balance.
-                daily = min(daily, native)
-            total = max(daily, running)
-            return replace(view, daily_seconds=min(view.daily_seconds, total), total_seconds=total,
-                           pausable_seconds=pausable,
-                           running_mode=view.running_mode if running else "none")
+            return self._grant_view.at(int(time.time()))
         return None
 
     def grant_revision(self):
         return self._grant_view.revision if self._displayed_grant() is not None else None
 
-    def allowance_selection(self):
-        view = self._displayed_grant()
-        if self._pages.get_visible_child_name() == "approved" and view and self._grant_view.daily_seconds:
-            account = self.selected_child_account()
-            if account is not None:
-                return account[0], self._approved_tab_visit, view.revision, view.running_end, view.running_mode
-        return None
-
-    def set_allowance_status(self, status):
-        needs_balance = status[0] == "paused"
-        if needs_balance:
-            if self._allowance_status[0] in ("paused", "settling"):
-                return False
-            # A status read cannot settle usage from the interval that just ended.
-            status = ("settling", 0)
-        self._allowance_status = status
+    def tick_approved_time(self):
+        """Advance the visible card; return whether GNOME's counting can change it."""
+        if self._pages.get_visible_child_name() != "approved":
+            return False
         self._render_approved()
-        return needs_balance
-
-    def _allowance_remaining(self, view):
-        state, deadline = self._allowance_status
-        if state == "running":
-            seconds = remaining_allowance_seconds(deadline, GLib.get_monotonic_time())
-            return min(view.daily_seconds, seconds)
-        return view.daily_seconds
-
-    def allowance_paused(self):
-        return self._allowance_status[0] == "paused"
-
-    def tick_grant_view(self):
-        now = GLib.get_monotonic_time()
-        next_tick = now + 1_000_000
-        view = self._grant_view
-        if view is not None and self._pages.get_visible_child_name() == "approved":
-            if view.running_mode != "none":
-                next_tick -= GLib.get_real_time() % 1_000_000
-            state, deadline = self._allowance_status
-            if state in ("running", "effective"):
-                native_tick = now + ((deadline - now) % 1_000_000 or 1_000_000)
-                next_tick = min(next_tick, native_tick)
-            self._render_approved()
-        return next_tick
+        return bool(self._approved_daily_seconds)
 
     def set_grant_feedback(self, message):
         self._grant_feedback = message
@@ -1107,90 +1044,65 @@ class RequestContent(MetalBoard):
         self._render_approved()
         self._update_status()
 
+    def _approved_card(self, view):
+        return approved_card(view, overlay=self._lock_child_selector)
+
     def _render_approved(self):
         view = self._displayed_grant()
         state = self._approved_state = self._approved_display_state(view)
-        allowance = view is not None and view.tracks_allowance
-        allowance_state = self._allowance_status[0] if allowance else None
-        total = daily = grant = None
-        if view is not None and state != "loading":
-            daily = self._allowance_remaining(view) if allowance else view.daily_seconds
-            grant = view.total_seconds - view.daily_seconds
-            total = daily + grant
-        has_allowance = allowance and bool(daily)
-        allowance_running = has_allowance and allowance_state in ("running", "effective")
-        self._approved_remaining_seconds = total
-        self._approved_daily_seconds = daily
-        self._approved_grant_seconds = grant
+        card = None if view is None else self._approved_card(view)
         if state == "pending":
             message = (self._grant_pending_message if self._grant_state == "pending"
                        else m.UPDATING_APPROVED_TIME)
-        elif allowance_state == "unavailable":
-            message = m.TIME_STATUS_UNAVAILABLE
         else:
-            message = "" if state == "empty" and total else GRANT_STATUS_TEXT.get(state, "")
+            message = GRANT_STATUS_TEXT.get(state, "")
         set_text(self._approved_status, "label", message)
         self._approved_status.set_visible(bool(message))
         self._approved_feedback.set_visible(bool(self._grant_feedback)
                                             and state not in {"loading", "recovery"})
-        self._remaining_row.set_visible(total is not None)
-        for label, seconds in ((self._remaining_balance, total), (self._daily_balance, daily),
-                               (self._grant_balance, grant)):
+        self._approved_remaining_seconds, self._approved_daily_seconds, self._approved_grant_seconds = (
+            (None,) * 3 if view is None else
+            (view.total_seconds, view.daily_remaining_seconds, view.grant_remaining_seconds))
+        self._remaining_row.set_visible(view is not None)
+        for label, seconds in ((self._remaining_balance, self._approved_remaining_seconds),
+                               (self._daily_balance, self._approved_daily_seconds),
+                               (self._grant_balance, self._approved_grant_seconds)):
             set_text(label, "label", format_duration(seconds) if seconds is not None else "")
 
-        running = total is not None and view.running_mode != "none"
-        fixed = running and view.running_mode == "fixed"
-        can_pause = fixed and view.pausable_seconds > 0
-        deadline = running and view.running_mode == "deadline"
-        saved = total is not None and view.saved_seconds > 0
-        self._timer_row.set_visible(running or saved or has_allowance)
-        caption = ""
-        if running or allowance_running:
-            caption = m.TIMER_RUNNING
-        elif allowance_state != "unavailable" and (saved or has_allowance):
-            caption = m.TIMER_PAUSED
-        set_text(self._timer_status, "label", caption)
-        self._timer_status.set_visible(bool(caption))
+        timer = card and card.timer
+        self._timer_row.set_visible(bool(timer))
+        set_text(self._timer_status, "label",
+                 {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
+        self._timer_status.set_visible(bool(timer))
+        deadline = card is not None and card.pause == "explain"
         self._deadline_hint.set_visible(deadline)
         if deadline:
-            end = GLib.DateTime.new_from_unix_local(view.running_end)
+            end = GLib.DateTime.new_from_unix_local(view.running_end_epoch_seconds)
             set_text(self._deadline_hint, "label", m.APPROVED_UNTIL % {"time": end.format("%H:%M")})
-        self._render_approved_actions(state, can_pause, saved, has_allowance and view.allowance_only,
-                                      deadline=deadline)
+        self._render_approved_actions(state, card)
 
-    def _render_approved_actions(self, state, can_pause, saved, allowance, *, deadline):
+    def _render_approved_actions(self, state, card):
         retry = state in {"busy", "unavailable"}
         loading = state in {"loading", "recovery"}
         can_retry = bool(retry and self._grant_actions.get("retry") and self._account_uids)
         self._retry.set_sensitive(can_retry)
         self._request_retry.set_sensitive(can_retry)
         self._request_retry.set_visible(retry)
-        self._use_saved.set_sensitive(bool(saved and self._grant_actions.get("use_saved")))
-        use_allowance = allowance and self.allowance_paused()
-        self._use_allowance.set_sensitive(bool(use_allowance and self._grant_actions.get("use_allowance")))
-        pause_action = "pause_allowance" if allowance else "pause"
-        pause_visible = can_pause or deadline or (allowance and self._allowance_status[0] == "running")
-        self._pause.set_sensitive(bool(pause_visible and self._grant_actions.get(pause_action)))
-
-        primary = "request-more"
-        if saved:
-            primary = "use-saved"
-        elif pause_visible:
-            primary = "pause"
-        elif use_allowance:
-            primary = "use-allowance"
-        elif retry or loading:
-            primary = "retry"
+        if retry or loading:
             set_text(self._retry.get_child(), "label", m.LOADING if loading else m.TRY_AGAIN)
 
-        self._pause_hint.set_visible(
-            primary == "pause" and not deadline and self._pause.get_sensitive())
-        self._start_hint.set_visible(
-            (primary == "use-saved" and self._use_saved.get_sensitive())
-            or (primary == "use-allowance" and not self._lock_child_selector
-                and self._use_allowance.get_sensitive()))
+        offered = card.action if card is not None else None
+        pause_action = "pause_allowance" if card is not None and card.pause == "sign-out" else "pause"
+        for name, button, action in (("use-saved", self._use_saved, "use_saved"),
+                                     ("use-allowance", self._use_allowance, "use_allowance"),
+                                     ("pause", self._pause, pause_action)):
+            button.set_sensitive(bool(offered == name and self._grant_actions.get(action)))
+        self._pause_hint.set_visible(self._pause.get_sensitive() and card.pause != "explain")
+        self._start_hint.set_visible(self._use_saved.get_sensitive() or (
+            self._use_allowance.get_sensitive() and not self._lock_child_selector))
         if state != "pending":
-            self._approved_primary.set_visible_child_name(primary)
+            self._approved_primary.set_visible_child_name(
+                offered or ("retry" if retry or loading else "request-more"))
 
     def _run_grant_action(self, name):
         action = self._grant_actions.get(name)
@@ -1207,9 +1119,10 @@ class RequestContent(MetalBoard):
         view = self._displayed_grant()
         if not seconds or view is None:
             return
-        if self._lock_child_selector and view.running_mode != "none":
-            carry = view.pausable_seconds if view.running_mode == "fixed" else 0
-            self._confirm_lock("request_use_later", seconds + carry, view.revision)
+        if (self._lock_child_selector and view.running_mode != "none"
+                and not view.daily_remaining_seconds):
+            self._confirm_lock("request_use_later", seconds + view.running_beyond_daily_seconds,
+                               view.revision)
         else:
             self._run_grant_action("request_use_later")
 
@@ -1218,8 +1131,9 @@ class RequestContent(MetalBoard):
         view = self._displayed_grant()
         if view is None:
             return
-        if view.running_mode == "deadline":
-            end = GLib.DateTime.new_from_unix_local(view.running_end)
+        pause = self._approved_card(view).pause
+        if pause == "explain":
+            end = GLib.DateTime.new_from_unix_local(view.running_end_epoch_seconds)
             if end.format("%H:%M:%S") == "00:00:00":
                 title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
             else:
@@ -1228,51 +1142,43 @@ class RequestContent(MetalBoard):
                 body = m.DEADLINE_PAUSE_TIME % operands
             self._show_grant_dialog("kiosk-deadline", "kiosk-deadline-explanation",
                                     title, body, m.GOT_IT)
-        elif view.running_mode == "fixed" and view.pausable_seconds > 0:
-            if self._lock_child_selector:
-                self._confirm_lock("pause", view.pausable_seconds, view.revision)
-            else:
-                self._run_grant_action("pause")
-        elif (view.allowance_only and self._allowance_status[0] == "running"
-              and self._allowance_remaining(view) > 0):
-            self._confirm_allowance_logout()
+        elif pause == "sign-out":
+            confirm = self._confirmed("pause_allowance", self._pause, lambda current: (
+                self._approved_card(current).pause == "sign-out"))
+            self._show_grant_dialog(
+                "kiosk-allowance-logout", "kiosk-allowance-logout-confirmation",
+                m.PAUSE_TIMER, m.PAUSE_ALLOWANCE_CONFIRMATION, m.CANCEL_2,
+                confirm=(m.LOG_OUT_AND_PAUSE, confirm),
+            )
+        elif pause == "lock":
+            self._confirm_lock("pause", view.running_beyond_daily_seconds, view.revision)
+        elif pause == "save":
+            self._run_grant_action("pause")
 
-    def _confirm_allowance_logout(self):
+    def _confirmed(self, action, source, still_offered):
+        """Run a confirmed action only if the same child's card still offers it."""
         account = self.selected_child_account()
 
         def confirm():
             view = self._displayed_grant()
-            if (self._pause.is_sensitive() and account == self.selected_child_account()
-                    and view is not None and view.allowance_only
-                    and self._allowance_status[0] == "running" and self._allowance_remaining(view) > 0):
-                self._run_grant_action("pause_allowance")
-            elif self.grant_revision() is not None:
+            if view is None:
+                return
+            if (source.is_sensitive() and account == self.selected_child_account()
+                    and still_offered(view)):
+                self._run_grant_action(action)
+            else:
                 self.set_grant_feedback(m.TIME_STATUS_CHANGED)
 
-        self._show_grant_dialog(
-            "kiosk-allowance-logout", "kiosk-allowance-logout-confirmation",
-            m.PAUSE_TIMER, m.PAUSE_ALLOWANCE_CONFIRMATION, m.CANCEL_2,
-            confirm=(m.LOG_OUT_AND_PAUSE, confirm),
-        )
+        return confirm
 
     def _confirm_lock(self, action, seconds, revision):
         saving = action == "request_use_later"
-        account = self.selected_child_account()
         title = m.REQUEST_USE_LATER_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
-        body = m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)}
-
-        def confirm():
-            source = self._request_use_later if saving else self._pause
-            view = self._displayed_grant()
-            matches = view is not None and revision == view.revision and (saving or not view.allowance_only)
-            if (source.is_sensitive() and account == self.selected_child_account()
-                    and matches):
-                self._run_grant_action(action)
-            elif self.grant_revision() is not None:
-                self.set_grant_feedback(m.TIME_STATUS_CHANGED)
-
+        confirm = self._confirmed(action, self._request_use_later if saving else self._pause, lambda view: (
+            view.revision == revision and (saving or self._approved_card(view).pause == "lock")))
         self._show_grant_dialog(
-            "kiosk-lock", "kiosk-lock-confirmation", title, body,
+            "kiosk-lock", "kiosk-lock-confirmation", title,
+            m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)},
             m.CANCEL if saving else m.CANCEL_2,
             confirm=(m.CONTINUE if saving else m.PAUSE_AND_LOCK, confirm),
         )
@@ -1578,7 +1484,6 @@ class RequestContent(MetalBoard):
             self._time_estimate = None
             self._grant_state = "unavailable"
             self._grant_view = None
-            self._allowance_status = (None, 0)
             self.set_grant_feedback(None)
             self._update_ready()
             if self._on_account_selected is not None:
@@ -1836,7 +1741,8 @@ class RequestContent(MetalBoard):
         available = (
             self._request.get_sensitive() and self._grant_state == "ready"
             and self._ui_duration_value() != "0" and self._grant_actions.get("request_use_later")
-            and (choice is None or (choice[1] == view.requested_seconds and view.can_save))
+            and (choice is None or fixed_credit_fits(
+                view.saved_seconds + view.running_beyond_daily_seconds, choice[1]))
         )
         self._request_use_later.set_sensitive(bool(available))
 

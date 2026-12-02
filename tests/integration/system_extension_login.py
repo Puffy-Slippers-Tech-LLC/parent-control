@@ -12,7 +12,7 @@ import sys
 import time
 
 import system_guest as guest
-from system_assertions import accepted, account_property, call, session_limits
+from system_assertions import accepted, account_property, call, counting_daily_allowance, session_limits
 from system_extension_monitor import BrokerEvents, UUID, invocation, native_choices, state_digest
 from system_extension_parent import recovery_proof
 from system_graphical_expiry import child_session, screen_lock_observation, wait_for
@@ -222,20 +222,11 @@ def recovered(history, manager, accounts, kind):
     expected = history['choices']['child']
     guest.require(choices == [expected[0] + [UUID], expected[1], False],
                   'extension-login:activation-choices')
-    # The supported fixed-purpose native query reads Shell's dailyLimitTime.
-    # Its deadline uses the same guest monotonic clock, in microseconds.
-    def native_time_usable():
-        from oh_no_parent_control.adapters import TimerUsageError
-        try:
-            return timer().query_native_deadline(child) > time.monotonic_ns() // 1000
-        except TimerUsageError as error:
-            if str(error) != 'backend-unavailable':
-                raise
-            return False  # Shell is active before its native-time endpoint is ready.
-    wait_for(native_time_usable, 'extension-login:no-positive-native-daily-time')
+    wait_for(lambda: counting_daily_allowance(accounts['parent'], child),
+             'extension-login:no-positive-daily-allowance')
     preserved(history, manager, accounts)
     history['proofs'][kind] = {**proof, 'single_authentication': True,
-        'configured_and_active': True, 'positive_native_daily_time': True,
+        'configured_and_active': True, 'positive_daily_allowance': True,
         'no_grant': True, 'global_switch_recovered': True, 'state_preserved': True,
         'same_session': kind == 'unlock'}
 

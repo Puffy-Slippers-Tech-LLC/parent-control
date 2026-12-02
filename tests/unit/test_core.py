@@ -20,7 +20,7 @@ from oh_no_parent_control.app_termination import RunningAppTerminator
 from oh_no_parent_control.core import (
     AccessDenied, AccountMissing, BackendFailure, Broker, Busy, DesktopInUse, GrantAccountChanged,
     InvalidRequest, RollbackFailure,
-    NativeDeadlineSuspended, NativeGrantRefused, RecoveryPending, SessionState, Stale, UserAccount,
+    NativeGrantRefused, RecoveryPending, SessionState, Stale, UserAccount,
     TRANSFER_MARGIN_SECONDS, calculate_active_extension_seconds,
     emit_backend_failure,
     seconds_until_local_midnight,
@@ -87,12 +87,12 @@ def local_session(session_id, uid, **changes):
     return replace(SessionState(
         path=f"/org/freedesktop/login1/session/{session_id}", session_id=session_id,
         uid=uid, remote=False, active=True, locked=False, state="active", kind="wayland",
-        started_monotonic=1,
+        started_monotonic=1, idle=True,
     ), **changes)
 
 
 @pytest.fixture
-def saved_time_session():
+def saved_time_session(tmp_path):
     accounts, preferences = Accounts(), Preferences()
     preferences.values[1001].update(parent_control_enabled=True, daily_time_limit_minutes=2)
     kiosk, child = local_session("kiosk", 991), local_session("child", 1001)
@@ -106,7 +106,6 @@ def saved_time_session():
     sessions.for_user.side_effect = sessions_for_user
     usage = mock.Mock(spec=TimerUsage)
     usage.query_usage.return_value = ()
-    usage.query_native_deadline.return_value = (1 << 64) - 1
     now = datetime(2026, 8, 30, 10, tzinfo=ZoneInfo("America/Los_Angeles"))
     elapsed = 0.0
 
@@ -123,6 +122,7 @@ def saved_time_session():
     broker = Broker(
         lambda: validate(valid_config()), Authorizer(), accounts, preferences,
         timer_usage=usage, sessions=sessions, now=clock, monotonic=monotonic, sleep=sleep,
+        grant_store=GrantStore(tmp_path),
     )
     return SimpleNamespace(broker=broker, sessions=sessions, usage=usage, accounts=accounts,
                            preferences=preferences, child=child, kiosk=kiosk,
@@ -131,63 +131,138 @@ def saved_time_session():
                            clock=clock, monotonic=monotonic, sleep=sleep)
 
 
-def test_allowance_status_reads_native_accounting_even_in_a_locked_session(saved_time_session):
+def counting(fixture, since, *, started=1, **changes):
+    """GNOME has counted the child's use since monotonic second ``since``."""
+    return replace(fixture.child, idle=False, idle_since_monotonic=int(since * 1_000_000),
+                   started_monotonic=int(started * 1_000_000), **changes)
+
+
+def daily_left(state):
+    return state.broker.get_time_status(1003, 1001).daily_allowance_remaining_seconds
+
+
+def grant_status(state, *, caller=1003):
+    return state.broker.get_grant_status(caller, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
+
+
+# The fixture starts at monotonic second 100 with a two-minute allowance.
+@pytest.mark.parametrize(("started", "idle_since", "recorded", "expected"), [
+    (70, 0, (), 90),                      # The first stretch since sign-in.
+    (10, 80, (), 100),                    # A later stretch since the child came back.
+    (10, 80, ((-85, -25),), 40),          # Earlier stretches count too.
+    (70, 0, ((-30, -10),), 90),           # GNOME recorded the stretch so far at a limit or grant change.
+    (70, 0, ((-60, -20),), 60),           # Overlapping time counts once.
+    (1, 0, ((-99, -40), (3600, 3700)), 21),  # A record from a corrected clock bounds nothing.
+], ids=("sign-in", "came back", "earlier stretches", "recorded part", "overlap", "corrected clock"))
+def test_daily_allowance_counts_the_unrecorded_part_of_the_open_stretch(
+        saved_time_session, started, idle_since, recorded, expected):
     state = saved_time_session
-    state.sessions.resolve.return_value = replace(state.child, active=False, locked=True, state="online")
-    state.usage.query_native_deadline.return_value = 200_000_000
-    assert state.broker.get_allowance_status(991, 1001) == ("running", 200_000_000)
-    assert state.broker.get_allowance_status(1003, 1001) == ("running", 200_000_000)
-    state.usage.query_native_deadline.side_effect = NativeDeadlineSuspended
-    assert state.broker.get_allowance_status(1001, 1001) == ("paused", 0)
-    state.usage.query_native_deadline.side_effect = OSError
-    with pytest.raises(BackendFailure, match="allowance timer status is unavailable"):
-        state.broker.get_allowance_status(1003, 1001)
-    state.usage.query_native_deadline.reset_mock()
-    state.sessions.resolve.return_value = replace(state.child, state="closing")
-    assert state.broker.get_allowance_status(991, 1001) == ("paused", 0)
-    state.usage.query_native_deadline.assert_not_called()
+    state.sessions.resolve.return_value = counting(state, idle_since, started=started)
+    state.usage.query_usage.return_value = tuple((state.epoch + a, state.epoch + b) for a, b in recorded)
+    assert daily_left(state) == expected
+    state.sleep(10)
+    assert daily_left(state) == expected - 10
+    state.sleep(200)
+    assert daily_left(state) == 0
+
+
+def test_open_stretch_counts_only_since_midnight(saved_time_session):
+    state = saved_time_session
+    state.sessions.resolve.return_value = counting(state, 0, started=100)
+    state.sleep(seconds_until_local_midnight(state.clock()) - 1)
+    assert daily_left(state) == 0
+    state.sleep(31)
+    assert daily_left(state) == 90
+
+
+def test_time_asleep_or_a_clock_change_adds_no_use(saved_time_session):
+    state = saved_time_session
+    state.sessions.resolve.return_value = counting(state, 0, started=70)
+    state.broker._now = lambda: state.clock() + timedelta(hours=1)
+    assert daily_left(state) == 90
+
+
+@pytest.mark.parametrize("session", [
+    {"idle": True, "idle_since_monotonic": 60_000_000},                  # Idle or locked.
+    {"idle": False, "started_monotonic": 70_000_000, "state": "closing"},
+    {"idle": False, "started_monotonic": 70_000_000, "kind": "tty"},
+    None,
+], ids=("idle", "closing", "text console", "signed out"))
+def test_daily_allowance_holds_still_while_gnome_is_not_counting(saved_time_session, session):
+    state = saved_time_session
+    state.sessions.resolve.return_value = replace(state.child, **session) if session else None
+    state.usage.query_usage.return_value = ((state.epoch - 60, state.epoch - 40),)
+    assert daily_left(state) == 100
+    state.sleep(30)
+    assert daily_left(state) == 100
+    assert grant_status(state).counting is False
+
+
+def test_any_counting_desktop_spends_the_allowance_from_the_earliest_stretch(saved_time_session):
+    state = saved_time_session
+    sessions = (counting(state, 80), counting(state, 60, locked=True), replace(state.child, idle=True))
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: sessions
+    assert daily_left(state) == 80
+
+
+@pytest.mark.parametrize(("record_after", "expected", "waited"), [(0.2, 90, 0.2), (None, 120, 4)])
+def test_a_stretch_that_just_ended_waits_for_its_record(saved_time_session, record_after, expected, waited):
+    state = saved_time_session
+    state.sessions.resolve.return_value = replace(state.child, idle=True, idle_since_monotonic=99_000_000)
+
+    def usage(_uid, **_kwargs):
+        recorded = record_after is not None and state.elapsed() >= record_after
+        return ((state.epoch - 31, state.epoch - 1),) if recorded else ()
+
+    state.usage.query_usage.side_effect = usage
+    assert daily_left(state) == expected
+    assert state.elapsed() == pytest.approx(waited)
+
+
+@pytest.mark.parametrize("failure", ["logind", "idle state"])
+def test_unreadable_activity_is_an_error_and_not_unused_time(saved_time_session, failure):
+    state = saved_time_session
+    if failure == "logind":
+        state.sessions.for_user.side_effect = OSError
+    else:
+        state.sessions.resolve.return_value = replace(state.child, idle=None)
+    with pytest.raises(BackendFailure):
+        state.broker.get_time_status(1001, 1001)
+    with pytest.raises(BackendFailure):
+        grant_status(state)
+
+
+def test_grant_status_reports_a_locked_desktop_that_gnome_still_counts(saved_time_session):
+    state = saved_time_session
+    state.sessions.resolve.return_value = counting(state, 80, active=False, locked=True, state="online")
+    state.accounts.extension = (0, 0)
+    for caller in (991, 1003, 1001):
+        status = grant_status(state, caller=caller)
+        assert (status.daily_remaining_seconds, status.counting) == (100, True)
     state.sessions.lock.assert_not_called()
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
 
 
-def test_allowance_status_rechecks_cross_account_access(saved_time_session):
+def test_grant_status_refuses_other_children_and_a_replaced_account(saved_time_session):
     state = saved_time_session
+    state.accounts.extension = (0, 0)
     with pytest.raises(AccessDenied):
-        state.broker.get_allowance_status(1002, 1001)
-    state.sessions.for_user.assert_not_called()
-    with pytest.raises(AccessDenied):
-        state.broker.get_allowance_status(1003, 991)
+        grant_status(state, caller=1002)
     state.sessions.for_user.assert_not_called()
 
-    def replaced(uid):
+    def replaced(uid, **_kwargs):
         state.accounts.users[uid] = replace(state.accounts.users[uid], username="replacement")
-        return 200_000_000
+        return ()
 
-    state.usage.query_native_deadline.side_effect = replaced
+    state.usage.query_usage.side_effect = replaced
     with pytest.raises(Busy, match="selected account changed"):
-        state.broker.get_allowance_status(1003, 1001)
-
-
-def test_allowance_status_distinguishes_effective_deadlines_and_rejects_grant_changes(saved_time_session):
-    state = saved_time_session
-
-    def grant_started(_uid):
-        state.accounts.extension = (state.epoch, 120)
-        return 220_000_000
-
-    state.usage.query_native_deadline.side_effect = grant_started
-    with pytest.raises(Busy, match="native grant changed"):
-        state.broker.get_allowance_status(1003, 1001)
-
-    state.usage.query_native_deadline.side_effect = None
-    state.usage.query_native_deadline.return_value = 220_000_000
-    assert state.broker.get_allowance_status(1003, 1001) == ("effective", 220_000_000)
+        grant_status(state)
 
 
 @pytest.fixture
-def allowance_pause(saved_time_session, tmp_path):
+def allowance_pause(saved_time_session):
     state = saved_time_session
-    state.broker._grant_store = GrantStore(tmp_path)
+    state.accounts.extension = (0, 0)
     child = replace(state.child, graphical_login=True, desktop="gnome", idle=False,
                     started_monotonic=90_000_000)
     kiosk = replace(state.kiosk, graphical_login=True, desktop="oh-no-parent-control")
@@ -208,11 +283,7 @@ def allowance_pause(saved_time_session, tmp_path):
         else:
             del live[session.path]
 
-    def native(uid, **_kwargs):
-        return 180_000_000 if not live[child.path].locked else 0
-
     sessions.send_session_action.side_effect = send
-    state.usage.query_native_deadline.side_effect = native
     state.broker._sessions = sessions
     auth = Authorizer(resolve_session=sessions.resolve)
     state.broker._authorizer = auth
@@ -237,7 +308,6 @@ def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allo
     state.sessions.resolve.return_value = state.kiosk
     if not has_other_child:
         del state.accounts.users[1002]
-    state.usage.query_usage.side_effect = OSError("unavailable")
     assert state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
     assert len(state.auth.calls) == int(has_other_child)
     if has_other_child:
@@ -325,21 +395,99 @@ def test_allowance_pause_does_not_sign_out_an_ambiguous_unnamed_desktop(allowanc
     assert state.live[unnamed.path] == unnamed
 
 
-def test_allowance_pause_rechecks_unnamed_desktop_after_native_read(allowance_pause):
+def test_allowance_pause_rechecks_unnamed_desktop_after_reading_usage(allowance_pause):
     state = allowance_pause
     child = replace(state.child, desktop="")
     state.sessions.resolve.return_value = child
     state.live[child.path] = child
 
-    def native(_uid, **_kwargs):
+    def usage(_uid, **_kwargs):
         other = local_session("new-desktop", child.uid, graphical_login=True, desktop="plasmawayland")
-        state.live[other.path] = other
-        return 180_000_000
+        if sessions_read:
+            state.live[other.path] = other
+        return ()
 
-    state.usage.query_native_deadline.side_effect = native
+    sessions_read = False
+
+    def admitted(*_args, **_kwargs):
+        nonlocal sessions_read
+        sessions_read = True
+        return True
+
+    state.usage.query_usage.side_effect = usage
+    state.sessions.verify_owner.side_effect = admitted
     with pytest.raises(Stale, match="selected desktop changed"):
         state.broker.pause_allowance(child.uid, ":1.42", child.uid)
     assert state.actions == []
+
+
+@pytest.mark.parametrize("caller", ["child", "kiosk"])
+@pytest.mark.parametrize("idle", [False, True])
+def test_pausing_daily_allowance_saves_a_running_grant_before_signing_out(allowance_pause, caller, idle):
+    state = allowance_pause
+    if caller == "kiosk":
+        state.sessions.resolve.return_value = state.kiosk
+    if idle:  # The child confirmed. GNOME may have stopped counting since.
+        state.child = replace(state.child, idle=True, idle_since_monotonic=90_000_000)
+        state.live[state.child.path] = state.child
+        if caller == "child":
+            state.sessions.resolve.return_value = state.child
+    store = state.broker._grant_store
+    state.accounts.extension = source = (state.epoch - 60, 660)
+    seed_record(store, fixed=FixedGrant(source, True))
+    send = state.sessions.send_session_action.side_effect
+
+    def check_saved(session, method):
+        assert store.load(1001, "child").saved is not None
+        assert sum(state.accounts.extension) <= state.clock().timestamp()
+        send(session, method)
+
+    state.sessions.send_session_action.side_effect = check_saved
+    assert state.broker.pause_allowance(getattr(state, caller).uid, ":1.42", state.child.uid)
+
+    # Ten seconds were used at the start. The stretch keeps spending daily
+    # allowance until the cutover, where the grant part is 595 - 105 seconds.
+    daily = 120 if idle else 120 - 10 - TRANSFER_MARGIN_SECONDS
+    assert store.load(1001, "child").saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - daily, True)
+    assert [action[0] for action in state.actions] == ["Lock", "Terminate"]
+    assert state.actions[0][2] >= TRANSFER_MARGIN_SECONDS
+
+
+@pytest.mark.parametrize("grant", ["saved", "adds nothing"])
+def test_pausing_daily_allowance_leaves_other_grants_alone(allowance_pause, grant):
+    state = allowance_pause
+    store = state.broker._grant_store
+    if grant == "saved":
+        before = seed_record(store, saved=SavedBalance(300, True))
+    else:
+        state.accounts.extension = (state.epoch - 60, 100)
+        before = seed_record(store, fixed=FixedGrant(state.accounts.extension, True))
+    assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
+    assert store.load(1001, "child") == before
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+    assert [action[0] for action in state.actions] == ["Lock", "Terminate"]
+
+
+@pytest.mark.parametrize("reason", ["rest of the day", "daily used up", "save fails", "corrupt record"])
+def test_pausing_daily_allowance_refuses_before_signing_out(allowance_pause, reason):
+    state = allowance_pause
+    store = state.broker._grant_store
+    state.accounts.extension = source = (state.epoch - 60, 660)
+    seed_record(store, **({"deadline": source} if reason == "rest of the day"
+                          else {"fixed": FixedGrant(source, True)}))
+    error = Stale
+    if reason == "daily used up":
+        state.usage.query_usage.return_value = ((state.epoch - 120, state.epoch),)
+    elif reason == "save fails":
+        state.accounts.set_extension = mock.Mock(side_effect=OSError("write failed"))
+        error = BackendFailure
+    elif reason == "corrupt record":
+        record, = store.directory.iterdir()
+        record.write_bytes(b"corrupt")
+        error = BackendFailure
+    with pytest.raises(error):
+        state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
+    assert state.actions == [] and state.accounts.extension == source
 
 
 @pytest.mark.parametrize("caller_uid", [0, 1002, 1003])
@@ -391,225 +539,6 @@ def test_saved_time_admission_rechecks_the_target(saved_time_session, change):
         fixture.preferences.values[1001]["parent_control_enabled"] = False
     with pytest.raises(AccessDenied):
         fixture.broker._recheck_saved_time_context(context, fixture.grant_record)
-
-
-@pytest.mark.parametrize(("native_deadline", "daily"), [(0, 0), (125_000_000, 25), ((1 << 64) - 1, 100)])
-def test_overlay_use_saved_time_can_only_lower_completed_daily_time(
-        saved_time_session, native_deadline, daily):
-    fixture = saved_time_session
-    fixture.usage.query_usage.return_value = ((fixture.epoch - 60, fixture.epoch - 40),)
-    fixture.usage.query_native_deadline.return_value = native_deadline
-    context = fixture.broker._saved_time_context(1001, ":1.42", 1001)
-
-    capture = fixture.broker._capture_use_saved_time_daily_remaining(context, fixture.grant_record)
-    assert capture.daily_remaining_seconds == daily
-    fixture.broker._recheck_saved_time_context(capture.context, fixture.grant_record)
-    fixture.usage.query_native_deadline.assert_called_once_with(1001)
-    fixture.sessions.lock.assert_not_called()
-
-
-@pytest.mark.parametrize("method", ["_capture_pause_daily_remaining", "_capture_use_saved_time_daily_remaining"])
-def test_kiosk_capture_refuses_a_child_using_the_desktop_before_it_locks_sessions(
-        saved_time_session, method):
-    fixture = saved_time_session
-    fixture.sessions.resolve.return_value = fixture.kiosk
-    fixture.sessions.for_user.side_effect = None
-    fixture.sessions.for_user.return_value = (
-        local_session("inactive", 1001, active=False, state="online"), fixture.child,
-    )
-    context = fixture.broker._saved_time_context(991, ":1.42", 1001)
-
-    with pytest.raises(DesktopInUse):
-        getattr(fixture.broker, method)(context, fixture.grant_record)
-    fixture.sessions.lock.assert_not_called()
-    assert fixture.accounts.events == []
-
-
-@pytest.mark.parametrize("changes", [{"active": True}, {"locked": True}])
-def test_kiosk_rechecks_target_state_immediately_before_lock(saved_time_session, changes):
-    fixture = saved_time_session
-    fixture.sessions.resolve.return_value = fixture.kiosk
-    target = replace(fixture.child, active=False, state="online")
-    fixture.sessions.for_user.side_effect = None
-    fixture.sessions.for_user.return_value = (target,)
-    fixture.sessions.get.return_value = replace(target, **changes)
-    context = fixture.broker._saved_time_context(991, ":1.42", 1001)
-
-    error = DesktopInUse if changes.get("active") else BackendFailure
-    with pytest.raises(error):
-        fixture.broker._capture_pause_daily_remaining(context, fixture.grant_record)
-    fixture.sessions.lock.assert_not_called()
-
-
-@pytest.mark.parametrize("clock_corrected", [False, True])
-def test_overlay_pause_observes_lock_and_fresh_completed_usage_before_admission(
-        saved_time_session, clock_corrected):
-    fixture = saved_time_session
-    stale = (fixture.epoch - 45, fixture.epoch - 30)
-    completed = (fixture.epoch - 21, fixture.epoch - 1)
-    prior = (stale,)
-    if clock_corrected:
-        prior += ((fixture.epoch + 3600, fixture.epoch + 3700),)
-    locked = replace(fixture.child, active=False, locked=True, state="online")
-    fixture.sessions.get.side_effect = lambda *_args, **_kwargs: fixture.sessions.resolve.return_value
-    fixture.usage.query_native_deadline.return_value = 0
-    observed = []
-
-    def lock(session_id, *, timeout_seconds):
-        assert session_id == fixture.child.session_id
-        assert 0 < timeout_seconds <= 5
-        fixture.sessions.resolve.return_value = locked
-
-    def query(uid, **_kwargs):
-        assert uid == 1001
-        observed.append(fixture.sessions.resolve.return_value.locked)
-        if (len(observed) > 2 and all(observed[-2:])):
-            return (*prior, completed)
-        return prior
-
-    fixture.sessions.lock.side_effect = lock
-    fixture.usage.query_usage.side_effect = query
-    context = fixture.broker._saved_time_context(1001, ":1.42", 1001)
-    capture = fixture.broker._capture_pause_daily_remaining(context, fixture.grant_record)
-
-    assert capture.daily_remaining_seconds == 85
-    assert observed[0] is False and all(observed[1:]) and len(observed) >= 3
-    fixture.usage.query_native_deadline.assert_not_called()
-    fixture.broker._recheck_saved_time_context(capture.context, fixture.grant_record)
-    with pytest.raises(AccessDenied):
-        fixture.broker._recheck_saved_time_context(context, fixture.grant_record)
-    fixture.sessions.resolve.return_value = replace(locked, uid=1002)
-    with pytest.raises(AccessDenied):
-        fixture.broker._recheck_saved_time_context(capture.context, fixture.grant_record)
-    assert fixture.accounts.events == []
-
-
-def test_overlay_pause_refuses_a_non_graphical_caller_before_lock(saved_time_session):
-    fixture = saved_time_session
-    fixture.sessions.resolve.return_value = replace(fixture.child, kind="tty")
-    context = fixture.broker._saved_time_context(1001, ":1.42", 1001)
-
-    with pytest.raises(AccessDenied):
-        fixture.broker._capture_pause_daily_remaining(context, fixture.grant_record)
-    fixture.sessions.lock.assert_not_called()
-
-
-@pytest.mark.parametrize("other_active", [False, True])
-def test_overlay_pause_captures_other_unlocked_desktops_before_it_locks_the_caller(
-        saved_time_session, other_active):
-    fixture = saved_time_session
-    other = local_session("other", 1001, active=other_active, state="active" if other_active else "online")
-    state = {session.path: session for session in (fixture.child, other)}
-    records = []
-    fixture.sessions.for_user.side_effect = lambda *_args, **_kwargs: tuple(state.values())
-    fixture.sessions.get.side_effect = lambda path, **_kwargs: state[path]
-    fixture.sessions.resolve.side_effect = lambda *_args, **_kwargs: state[fixture.child.path]
-    fixture.usage.query_usage.side_effect = lambda *_args, **_kwargs: tuple(records)
-
-    def lock(session_id, **_kwargs):
-        session = next(session for session in state.values() if session.session_id == session_id)
-        state[session.path] = replace(session, locked=True)
-        end = fixture.epoch + int(fixture.elapsed())
-        records[:] = [(fixture.epoch - 20, end)]
-
-    fixture.sessions.lock.side_effect = lock
-    context = fixture.broker._saved_time_context(1001, ":1.42", 1001)
-    capture = fixture.broker._capture_pause_daily_remaining(context, fixture.grant_record)
-
-    assert [call.args[0] for call in fixture.sessions.lock.call_args_list] == ["other", "child"]
-    assert capture.daily_remaining_seconds == 100 - (records[0][1] - fixture.epoch)
-    fixture.broker._recheck_saved_time_context(capture.context, fixture.grant_record)
-
-
-@pytest.mark.parametrize(("method", "missing_last_record"), [
-    ("_capture_pause_daily_remaining", False),
-    ("_capture_use_saved_time_daily_remaining", False),
-    ("_capture_pause_daily_remaining", True),
-])
-def test_kiosk_capture_requires_a_record_for_each_switched_away_local_graphical_session(
-        saved_time_session, method, missing_last_record):
-    fixture = saved_time_session
-    fixture.sessions.resolve.return_value = fixture.kiosk
-    graphical = (
-        local_session("wayland", 1001, active=False, state="online"),
-        local_session("x11", 1001, active=False, state="online", kind="x11"),
-    )
-    ignored = (
-        replace(fixture.child, locked=True), local_session("tty", 1001, kind="tty"),
-        local_session("remote", 1001, remote=True),
-    )
-    state = {session.path: session for session in (*graphical, *ignored)}
-    fixture.sessions.for_user.side_effect = lambda *_args, **_kwargs: tuple(state.values())
-    fixture.sessions.get.side_effect = lambda path, **_kwargs: state[path]
-    records = [(fixture.epoch - 75, fixture.epoch - 35)]
-
-    def lock(session_id, *, timeout_seconds):
-        assert 0 < timeout_seconds <= 5
-        session = next(session for session in graphical if session.session_id == session_id)
-        state[session.path] = replace(session, locked=True)
-        end = fixture.epoch + int(fixture.elapsed())
-        if fixture.sessions.lock.call_count == 1:
-            records.append((fixture.epoch - 31, end))
-        elif not missing_last_record:
-            assert end > records[-1][1]
-            # Malcontent merges an overlapping completion into the first one.
-            records[-1] = (records[-1][0], end)
-
-    fixture.sessions.lock.side_effect = lock
-    fixture.usage.query_usage.side_effect = lambda _uid, **_kwargs: tuple(records)
-    context = fixture.broker._saved_time_context(991, ":1.42", 1001)
-    capture_daily_time = getattr(fixture.broker, method)
-    if missing_last_record:
-        with pytest.raises(BackendFailure):
-            capture_daily_time(context, fixture.grant_record)
-        assert fixture.sessions.lock.call_count == 2
-        assert fixture.accounts.events == []
-        return
-
-    capture = capture_daily_time(context, fixture.grant_record)
-
-    assert capture.daily_remaining_seconds == 49 - (records[-1][1] - fixture.epoch)
-    assert {call.args[0] for call in fixture.sessions.lock.call_args_list} == {"wayland", "x11"}
-    assert fixture.sessions.lock.call_count == 2
-    fixture.usage.query_native_deadline.assert_not_called()
-    fixture.broker._recheck_saved_time_context(capture.context, fixture.grant_record)
-    state[fixture.child.path] = fixture.child
-    with pytest.raises(DesktopInUse):
-        fixture.broker._recheck_saved_time_context(capture.context, fixture.grant_record)
-    assert fixture.accounts.events == []
-
-
-@pytest.mark.parametrize(("lock_observed", "record_end_offset"), [(False, 0), (True, 0), (True, 2), (None, 0)])
-def test_pause_bounds_wait_for_lock_and_new_usage(
-        saved_time_session, lock_observed, record_end_offset, saved_time_events):
-    fixture = saved_time_session
-    state = fixture.child
-    fixture.sessions.get.side_effect = lambda *_args, **_kwargs: state
-    end = fixture.epoch + record_end_offset
-    recorded = ((end - 20, end),)
-    # A fresh record alone cannot attest a lock, and an old record cannot be
-    # reused if its end is close to the request or the wall clock catches up to it.
-    fixture.usage.query_usage.side_effect = lambda *_args, **_kwargs: (
-        recorded if lock_observed or fixture.sessions.lock.called else ())
-
-    def lock(_session_id, *, timeout_seconds):
-        nonlocal state
-        if lock_observed is None:
-            raise OSError(PRIVATE_DIAGNOSTIC_INPUT)
-        if lock_observed:
-            state = replace(state, locked=True)
-
-    fixture.sessions.lock.side_effect = lock
-    context = fixture.broker._saved_time_context(1001, ":1.42", 1001)
-    with pytest.raises(BackendFailure):
-        fixture.broker._capture_pause_daily_remaining(context, fixture.grant_record)
-
-    fixture.sessions.lock.assert_called_once()
-    assert fixture.elapsed() == pytest.approx(0 if lock_observed is None else 5)
-    assert fixture.accounts.events == []
-    expected = {None: "request-failed", False: "lock-unconfirmed", True: "usage-unconfirmed"}
-    saved_time_events(("grant.lock", {"operation": "pause", "surface": "child",
-                                      "outcome": expected[lock_observed]}))
 
 
 @pytest.mark.parametrize('approval_utc, midnight_utc', (
@@ -1574,7 +1503,7 @@ class CoreTests(unittest.TestCase):
         broker = make_broker(accounts=accounts, preferences=Preferences(),
                              timer_usage=timer_usage)
         broker.get_time_status(1003, 1001)
-        timer_usage.query_usage.assert_called_once_with(1001)
+        timer_usage.query_usage.assert_called_once_with(1001, timeout_seconds=None)
         self.assertEqual(accounts.events, [("get_extension", 1001)])
 
         for is_admin, is_local in ((False, True), (True, False)):
@@ -2282,95 +2211,34 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(accounts.filter, (False, ("org.example.Game",)))
         self.assertIn(("set_extension", 1001, accounts.extension), accounts.events)
 
-    def test_child_estimate_and_approval_include_ongoing_use_without_increasing_authority(self):
-        for native, grant, expected in ((1699, 600, 1729), (9999, 0, 1830), (0, 600, 630)):
-            with self.subTest(native=native, grant=grant):
-                accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
-                preferences.values[1001].update(parent_control_enabled=True,
-                                               daily_time_limit_minutes=30)
-                broker = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage)
-                accounts.extension = (int(broker._now().timestamp()), grant)
-                usage.query_native_deadline = mock.Mock(return_value=(100 + native) * 1_000_000)
-                status = broker.get_time_status(1001, 1001, 30)
-                self.assertEqual(status.calculated_active_extension_seconds, expected)
-                self.assertEqual(broker.request_own_access(1001, ":1.child", 1003, 30, True)[1:],
-                                 ("approved", expected))
-                self.assertEqual(usage.as_calls, [(1001, 1003, "admin")])
-                self.assertEqual(usage.query_native_deadline.call_args_list,
-                                 [mock.call(1001), mock.call(1001)])
+    def test_estimates_and_approvals_include_ongoing_use(self):
+        for used, grant, expected in ((101, 600, 1729), (0, 0, 1830), (1800, 600, 630)):
+            for surface in ("child", "kiosk"):
+                with self.subTest(used=used, grant=grant, surface=surface):
+                    accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
+                    preferences.values[1001].update(parent_control_enabled=True, daily_time_limit_minutes=30)
+                    sessions = mock.Mock()
+                    sessions.for_user.return_value = (local_session(
+                        "child", 1001, idle=False, started_monotonic=(2000 - used) * 1_000_000),)
+                    broker = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage,
+                                         sessions=sessions, clock=lambda: 2000)
+                    accounts.extension = (int(broker._now().timestamp()), grant)
+                    status = broker.get_time_status(1001 if surface == "child" else 991, 1001, 30)
+                    self.assertEqual(status.calculated_active_extension_seconds, expected)
+                    self.assertEqual(submit_request(broker, surface, duration=30, allow_soft=True)[1], "approved")
+                    self.assertEqual(accounts.extension[1], expected)
+                    self.assertEqual(usage.as_calls, [(1001, 1003, "admin")])
 
-    def test_fresh_native_status_reads_consume_one_deadline_without_writes(self):
-        accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
-        preferences.values[1001].update(parent_control_enabled=True,
-                                       daily_time_limit_minutes=30)
-        usage.query_native_deadline = mock.Mock(return_value=200_500_000)
-        clock = mock.Mock(return_value=100)
-        broker = make_broker(accounts=accounts, preferences=preferences,
-                             timer_usage=usage, clock=clock)
-        accounts.extension = (int(broker._now().timestamp()), 60)
-        for elapsed, daily in ((100, 101), (140, 61), (180, 21)):
-            with self.subTest(elapsed=elapsed):
-                clock.return_value = elapsed
-                status = broker.get_time_status(1001, 1001, 30)
-                self.assertEqual(status.daily_allowance_remaining_seconds, daily)
-                self.assertEqual(status.one_time_grant_remaining_seconds, 60)
-                self.assertEqual(status.calculated_active_extension_seconds, max(daily, 60) + 30)
-        self.assertEqual(usage.query_native_deadline.call_args_list, [mock.call(1001)] * 3)
-        self.assertEqual(usage.calls, [1001] * 3)
-        self.assertFalse(any(event[0].startswith("set_") for event in accounts.events))
-
-    def test_unavailable_native_status_refuses_instead_of_using_recorded_balance(self):
-        accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
-        preferences.values[1001].update(parent_control_enabled=True,
-                                       daily_time_limit_minutes=30)
-        usage.query_native_deadline = mock.Mock(side_effect=RuntimeError("unavailable"))
-        broker = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage)
+    def test_unreadable_activity_cannot_write_a_grant(self):
+        accounts, preferences, sessions = Accounts(), Preferences(), mock.Mock()
+        preferences.values[1001].update(parent_control_enabled=True, daily_time_limit_minutes=30)
+        sessions.for_user.side_effect = RuntimeError("private backend failure")
+        broker = make_broker(accounts=accounts, preferences=preferences, sessions=sessions)
         with self.assertRaises(BackendFailure):
             broker.get_time_status(1001, 1001, 30)
-        usage.query_native_deadline.assert_called_once_with(1001)
-        self.assertEqual(accounts.events, [])
-
-    def test_suspended_native_status_defers_estimates_and_cancels_approval(self):
-        accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
-        authorizer, running_apps = Authorizer(), RunningApps()
-        preferences.values[1001].update(parent_control_enabled=True, daily_time_limit_minutes=30)
-        usage.query_native_deadline = mock.Mock(side_effect=NativeDeadlineSuspended)
-        broker = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage,
-                             authorizer=authorizer, running_apps=running_apps)
-
-        with self.assertRaises(Busy):
-            broker.get_time_status(1001, 1001, 30)
-        request_id, outcome, duration = broker.request_own_access(1001, ":1.child", 1003, 30, False)
-        self.assertEqual((outcome, duration), ("cancelled", 0))
-        self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
-        self.assertEqual(running_apps.calls, [])
-        self.assertTrue(authorizer.pending.closed)
-        self.assertFalse(authorizer.pending.admitted)
-
-        usage.query_native_deadline.side_effect = None
-        usage.query_native_deadline.return_value = 160_000_000
-        self.assertEqual(broker.get_time_status(1001, 1001, 30).daily_allowance_remaining_seconds, 60)
-        fresh_id, outcome, duration = broker.request_own_access(1001, ":1.child", 1003, 30, True)
-        self.assertNotEqual(request_id, fresh_id)
-        self.assertEqual((outcome, duration), ("approved", 90))
-        self.assertEqual(len(authorizer.calls), 2)
-
-    def test_native_balance_failure_or_identity_change_cannot_write_a_grant(self):
-        for invalidation in ("unavailable", "approver-changed"):
-            with self.subTest(invalidation=invalidation):
-                accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
-                preferences.values[1001].update(parent_control_enabled=True,
-                                               daily_time_limit_minutes=30)
-                def native(_uid):
-                    if invalidation == "unavailable":
-                        raise RuntimeError("private backend failure")
-                    accounts.users[1003] = replace(accounts.users[1003], is_admin=False)
-                    return 200 * 1_000_000
-                usage.query_native_deadline = native
-                broker = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage)
-                with self.assertRaises(BackendFailure if invalidation == "unavailable" else AccessDenied):
-                    broker.request_own_access(1001, ":1.child", 1003, 30, True)
-                self.assertFalse(any(event[0].startswith("set_") for event in accounts.events))
+        with self.assertRaises(BackendFailure):
+            broker.request_own_access(1001, ":1.child", 1003, 30, True)
+        self.assertFalse(any(event[0].startswith("set_") for event in accounts.events))
 
     def test_managed_child_no_soft_request_terminates_only_its_blocked_apps(self):
         accounts, preferences = Accounts(), Preferences()
@@ -2516,7 +2384,7 @@ class CoreTests(unittest.TestCase):
                 accounts, preferences, usage = Accounts(), Preferences(), TimerUsage()
                 preferences.values[1001].update(parent_control_enabled=True,
                                                daily_time_limit_minutes=30)
-                usage.query_native_deadline = mock.Mock(side_effect=RuntimeError("unavailable"))
+                usage.query_usage = mock.Mock(side_effect=RuntimeError("unavailable"))
                 usage.query_usage_as = mock.Mock(side_effect=RuntimeError("unavailable"))
                 broker = make_broker(accounts=accounts, preferences=preferences, timer_usage=usage)
                 accounts.extension = (int(broker._now().timestamp()), 24 * 60 * 60)
@@ -2526,7 +2394,8 @@ class CoreTests(unittest.TestCase):
                     result = broker.request_access(991, ":1.kiosk", 1001, 1003, 0, False)
                 self.assertEqual(result[1], "approved")
                 self.assertEqual(accounts.extension[1], 14 * 60 * 60)
-                usage.query_native_deadline.assert_not_called()
+                # Only the request that lets the change reach GNOME, at best effort.
+                usage.query_usage.assert_called_once_with(1001, timeout_seconds=None)
                 usage.query_usage_as.assert_not_called()
 
     def test_denial_makes_no_writes_and_one_check(self):
@@ -2536,7 +2405,6 @@ class CoreTests(unittest.TestCase):
                 preferences, running_apps = Preferences(), RunningApps()
                 preferences.values[1001].update(parent_control_enabled=True,
                                                daily_time_limit_minutes=30)
-                timer_usage.query_native_deadline = mock.Mock(side_effect=RuntimeError("unavailable"))
                 broker = make_broker(auth, accounts, preferences=preferences,
                                      timer_usage=timer_usage, running_apps=running_apps)
                 if surface == "child":
@@ -2546,7 +2414,7 @@ class CoreTests(unittest.TestCase):
                 self.assertEqual(result[1], "denied")
                 self.assertEqual(len(auth.calls), 1)
                 self.assertEqual(timer_usage.as_calls, [])
-                timer_usage.query_native_deadline.assert_not_called()
+                self.assertEqual(timer_usage.calls, [])
                 self.assertTrue(all(event[0] == "get_extension" for event in accounts.events))
                 self.assertEqual(running_apps.calls, [])
 
@@ -2655,7 +2523,6 @@ class CoreTests(unittest.TestCase):
         accounts.extension = (int(now.timestamp()), 10 * 60)
         start = int(datetime(2026, 8, 30, tzinfo=now.tzinfo).timestamp())
         usage = TimerUsage(((start, start + 60),))
-        usage.query_native_deadline = mock.Mock(side_effect=RuntimeError("unavailable"))
 
         broker = make_broker(
             accounts=accounts,
@@ -2668,7 +2535,6 @@ class CoreTests(unittest.TestCase):
         broker.request_access(991, ":1.2", 1001, 1003, 5 * 60, False)
 
         self.assertEqual(accounts.extension[1], 36 * 60)
-        usage.query_native_deadline.assert_not_called()
 
     def test_request_restores_configured_daily_allowance(self):
         accounts = Accounts()
@@ -3355,7 +3221,6 @@ def tracked(tmp_path):
     store = GrantStore(tmp_path / "grants")
     usage = mock.Mock(spec=TimerUsage)
     usage.query_usage.return_value = usage.query_usage_as.return_value = ()
-    usage.query_native_deadline.return_value = (1 << 64) - 1
     broker = make_broker(accounts=accounts, preferences=preferences, grant_store=store, timer_usage=usage)
     return accounts, store, broker
 
@@ -3394,15 +3259,13 @@ def pause_transaction(saved_time_session, tmp_path, monkeypatch):
     def record():
         return state.store.load(1001, "child")
 
-    def overlay_lock(*, completed=True):
+    def overlay_lock():
         state.sessions.resolve.return_value = state.child
         state.sessions.get.side_effect = lambda *_args, **_kwargs: state.sessions.resolve.return_value
 
         def lock(session_id, *, timeout_seconds):
             assert session_id == state.child.session_id and timeout_seconds > 0
             state.sessions.resolve.return_value = replace(state.child, locked=True)
-            if completed:
-                state.usage.query_usage.return_value = ((state.epoch - 20, state.epoch),)
 
         state.sessions.lock.side_effect = lock
 
@@ -3423,7 +3286,11 @@ def pause_transaction(saved_time_session, tmp_path, monkeypatch):
     state.reads, state.writes = [], []
     monkeypatch.setattr(state.accounts, "get_extension", read_extension)
     monkeypatch.setattr(state.accounts, "set_extension", write_extension)
-    state.restart, state.pause, state.record, state.overlay_lock = restart, pause, record, overlay_lock
+    def use_up_daily():
+        state.usage.query_usage.return_value = ((state.epoch - 240, state.epoch),)
+
+    state.restart, state.pause, state.record = restart, pause, record
+    state.overlay_lock, state.use_up_daily = overlay_lock, use_up_daily
     restart()
     return state
 
@@ -3556,7 +3423,7 @@ def test_expiry_retirement_refuses_changes_after_the_unlocked_read(
     broker = state.broker
     state.accounts.extension = (state.epoch - 60, 60)
     before = seed_record(state.store, fixed=FixedGrant(state.accounts.extension, True))
-    calculate = broker._daily_remaining_from_usage
+    calculate = broker._daily_remaining
 
     def change_before_retirement(*args, **kwargs):
         # Status calculation follows the unlocked reads and precedes the retirement lock.
@@ -3575,7 +3442,7 @@ def test_expiry_retirement_refuses_changes_after_the_unlocked_read(
         assert not broker._request_lock.locked()
         queued.append(uid)
 
-    monkeypatch.setattr(broker, "_daily_remaining_from_usage", change_before_retirement)
+    monkeypatch.setattr(broker, "_daily_remaining", change_before_retirement)
     queued = []
     try:
         with pytest.raises(RecoveryPending if change == "account renamed" else Busy):
@@ -3731,6 +3598,7 @@ def test_deferred_approval_saves_only_after_the_running_grant_ends(
     if condition == "daily covers remaining":
         state.preferences.values[1001]["daily_time_limit_minutes"] = 15
     if condition == "desktop in use":
+        state.use_up_daily()
         state.sessions.for_user.return_value = (state.child,)
         state.sessions.for_user.side_effect = None
     if condition == "native write":
@@ -3770,6 +3638,7 @@ def test_deferred_approval_saves_only_after_the_running_grant_ends(
     ("rest of day", InvalidRequest), ("cross-account rest of day", AccessDenied),
     ("stale at entry", Stale), ("stale after prompt", Stale),
     ("native replacement", Stale), ("native revival after prompt", Stale),
+    ("daily used up during prompt", Stale),
     ("approver replaced", AccessDenied), ("preferences changed", AccessDenied),
     ("child promoted", AccessDenied),
 ])
@@ -3777,6 +3646,8 @@ def test_deferred_approval_revalidates_before_effect_admission(pause_transaction
     state = pause_transaction
     if change == "native revival after prompt":
         state.source = state.accounts.extension = (state.epoch - 60, 50)
+        state.overlay_lock()
+    elif change == "daily used up during prompt":
         state.overlay_lock()
     fixed = None if change == "native revival after prompt" else FixedGrant(state.source, True)
     before = seed_record(state.store, fixed=fixed)
@@ -3789,7 +3660,10 @@ def test_deferred_approval_revalidates_before_effect_admission(pause_transaction
         elif change == "native replacement":
             state.accounts.extension = (state.epoch, 700)
         elif change == "native revival after prompt":
+            state.use_up_daily()
             state.broker._now = lambda: state.clock() - timedelta(seconds=20)
+        elif change == "daily used up during prompt":
+            state.use_up_daily()
         elif change == "approver replaced":
             admin = state.accounts.users[1003]
             state.accounts.users[1003] = replace(admin, username="replacement")
@@ -3800,7 +3674,8 @@ def test_deferred_approval_revalidates_before_effect_admission(pause_transaction
 
     authorizer.callback = during_prompt
     revision = before.revision - 1 if change == "stale at entry" else before.revision
-    caller = {"cross-account rest of day": 1002, "native revival after prompt": 1001}.get(change, 991)
+    caller = {"cross-account rest of day": 1002, "native revival after prompt": 1001,
+              "daily used up during prompt": 1001}.get(change, 991)
     seconds = 0 if change in {"rest of day", "cross-account rest of day"} else 300
     with pytest.raises(error):
         state.broker.request_deferred_access(caller, ":1.42", 1001, 1003, seconds, True, revision)
@@ -3850,6 +3725,7 @@ def test_deferred_approval_cancels_before_effect_admission_when_requester_leaves
         pause_transaction, monkeypatch, phase):
     state = pause_transaction
     state.overlay_lock()
+    state.use_up_daily()
     before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     authorizer = state.broker._authorizer
     if phase == "before prompt":
@@ -3865,7 +3741,8 @@ def test_deferred_approval_cancels_before_effect_admission_when_requester_leaves
         enumerate_sessions = state.sessions.for_user.side_effect
 
         def cancel_before_lock(uid, **kwargs):
-            authorizer.pending.cancel()
+            if authorizer.pending is not None:
+                authorizer.pending.cancel()
             return enumerate_sessions(uid, **kwargs)
 
         state.sessions.for_user.side_effect = cancel_before_lock
@@ -3882,18 +3759,34 @@ def test_deferred_approval_cancels_before_effect_admission_when_requester_leaves
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
 
 
-@pytest.mark.parametrize(("caller", "daily"), [
-    (991, 0),
-    (1001, 100),
-])
-def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry(
-        pause_transaction, caller, daily):
+@pytest.mark.parametrize("mode", ("fixed", "deadline"))
+@pytest.mark.parametrize("caller", (1001, 991))
+def test_deferred_approval_leaves_the_child_playing_on_daily_allowance(pause_transaction, caller, mode):
     state = pause_transaction
+    before = seed_record(state.store, **({"fixed": FixedGrant(state.source, True)} if mode == "fixed"
+                                         else {"deadline": state.source}))
+    playing = counting(state, 90)
+    state.sessions.resolve.return_value = playing if caller == 1001 else state.kiosk
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (playing,)
+
+    result = state.broker.request_deferred_access(caller, ":1.42", 1001, 1003, 300, False, before.revision)
+
+    # Ten seconds are used and the stretch goes on until the cutover.
+    daily = 120 - 10 - TRANSFER_MARGIN_SECONDS
+    credit = 600 - TRANSFER_MARGIN_SECONDS - daily if mode == "fixed" else 0
+    assert (result.result_code, result.saved_seconds) == ("saved", credit + 300)
+    assert state.record().saved == SavedBalance(credit + 300, False)
+    assert state.accounts.extension == state.destination
+    state.sessions.lock.assert_not_called()
+
+
+@pytest.mark.parametrize("caller", (991, 1001))
+def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry(
+        pause_transaction, caller):
+    state = pause_transaction
+    state.use_up_daily()
     if caller == 1001:
         state.overlay_lock()
-    else:
-        state.usage.query_usage.return_value = ((state.epoch - 120, state.epoch),)
-    state.usage.query_native_deadline.return_value = 0
     before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     # File persistence consumes part of the same write/read-back budget.
     write_record = state.store.write
@@ -3908,17 +3801,14 @@ def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry
 
     transfer_at = state.epoch + TRANSFER_MARGIN_SECONDS
     running = remaining_seconds(state.source, transfer_at)
-    expected_saved = running - daily
     assert (state.accounts.extension, sum(state.accounts.extension)) == (state.destination, transfer_at)
     assert state.record() == replace(before, revision=before.revision + 2, intent=None,
                                      fixed=FixedGrant(state.destination, True, ended_by_pause=True,
                                                       credit_seconds=0),
-                                     saved=SavedBalance(expected_saved, True))
-    assert daily + expected_saved == max(daily, running)
+                                     saved=SavedBalance(running, True))
     assert state.writes == [(1, 100 + TRANSFER_MARGIN_SECONDS)]
     assert state.writes[0] in state.reads
     assert state.sessions.lock.call_count == (caller == 1001)
-    state.usage.query_native_deadline.assert_not_called()
     assert state.accounts.filter == (False, ("org.example.Game",))
     assert state.running_apps.calls == []
 
@@ -3931,6 +3821,86 @@ def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry
     assert [name for name, *_ in state.running_apps.calls] == ["preflight", "terminate"]
     assert state.record() == after
     assert state.accounts.extension == state.destination
+
+
+@pytest.mark.parametrize("failure", ["request-failed", "lock-unconfirmed"])
+def test_pause_bounds_its_wait_for_the_lock(pause_transaction, failure, saved_time_events):
+    state = pause_transaction
+    state.use_up_daily()
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+    state.overlay_lock()
+    state.sessions.lock.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT) if failure == "request-failed" else None
+    with pytest.raises(BackendFailure):
+        state.pause(before.revision, caller=1001)
+    state.sessions.lock.assert_called_once()
+    assert state.elapsed() == pytest.approx(0 if failure == "request-failed" else 5)
+    assert state.record() == before and state.writes == []
+    saved_time_events(
+        ("grant.lock", {"operation": "pause", "surface": "child", "outcome": failure}),
+        ("grant.pause", {"surface": "child", "outcome": "failed", "transferred_seconds": 0}),
+    )
+
+
+def test_overlay_pause_locks_other_desktops_before_its_own(pause_transaction):
+    state = pause_transaction
+    state.use_up_daily()
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+    sessions = {session.path: session for session in (
+        state.child, local_session("other", 1001, active=False, state="online"),
+        local_session("locked", 1001, locked=True), local_session("tty", 1001, kind="tty"),
+        local_session("remote", 1001, remote=True),
+    )}
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: tuple(sessions.values())
+    state.sessions.get.side_effect = lambda path, **_kwargs: sessions[path]
+    state.sessions.resolve.side_effect = lambda *_args, **_kwargs: sessions[state.child.path]
+
+    def lock(session_id, **_kwargs):
+        path, = (path for path, session in sessions.items() if session.session_id == session_id)
+        sessions[path] = replace(sessions[path], locked=True)
+
+    state.sessions.lock.side_effect = lock
+    state.pause(before.revision, caller=1001)
+    assert [call.args[0] for call in state.sessions.lock.call_args_list] == ["other", "child"]
+    assert state.record().saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS, True)
+
+
+@pytest.mark.parametrize("session", ["playing", "switched away"])
+def test_station_saves_the_grant_only_when_the_child_is_not_playing(pause_transaction, session):
+    state = pause_transaction
+    state.use_up_daily()
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+    desktop = state.child if session == "playing" else replace(state.child, active=False, state="online")
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (desktop,)
+    state.sessions.get.side_effect = lambda *_args, **_kwargs: desktop
+
+    def lock(*_args, **_kwargs):
+        nonlocal desktop
+        desktop = replace(desktop, locked=True)
+
+    state.sessions.lock.side_effect = lock
+    if session == "playing":
+        with pytest.raises(DesktopInUse):
+            state.pause(before.revision)
+        state.sessions.lock.assert_not_called()
+        assert state.record() == before and state.writes == []
+    else:
+        state.pause(before.revision)
+        state.sessions.lock.assert_called_once()
+        assert state.record().saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS, True)
+
+
+@pytest.mark.parametrize(("caller", "ticking"), [(1001, True), (1001, False), (991, True)])
+def test_the_grant_cannot_be_saved_alone_while_daily_allowance_would_tick_on(pause_transaction, caller, ticking):
+    state = pause_transaction
+    before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+    state.overlay_lock()
+    desktop = counting(state, 100) if ticking else state.child
+    state.sessions.resolve.return_value = desktop if caller == 1001 else state.kiosk
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (desktop,)
+    with pytest.raises(Stale, match="signs the child out"):
+        state.pause(before.revision, caller=caller)
+    assert state.record() == before and state.writes == []
+    state.sessions.lock.assert_not_called()
 
 
 @pytest.mark.parametrize("action", ("pause", "deferred approval"))
@@ -3982,22 +3952,25 @@ def test_pause_contention_reports_saved_time_operation_categories(pause_transact
 
 @pytest.mark.parametrize(("refusal", "error", "locks"), [
     ("stale revision", Stale, 0), ("deadline tuple", Stale, 0), ("expired", Stale, 0),
-    ("zero beyond daily", Stale, 1), ("replacement during capture", Stale, 1),
-    ("failed lock", BackendFailure, 1), ("missing completed usage", BackendFailure, 1),
+    ("expires at cutover", Stale, 1), ("replacement during capture", Stale, 1),
+    ("failed lock", BackendFailure, 1), ("missing usage", BackendFailure, 0),
 ])
 def test_pause_refusal_preserves_time_and_apps(pause_transaction, refusal, error, locks):
     state = pause_transaction
     source = state.source
     if refusal == "expired":
         source = (state.epoch - 70, 60)
-    elif refusal == "zero beyond daily":
-        source = (state.epoch - 60, 160 + TRANSFER_MARGIN_SECONDS)
+    elif refusal == "expires at cutover":
+        source = (state.epoch - 60, 60 + TRANSFER_MARGIN_SECONDS)
     elif refusal == "deadline tuple":
         source = (state.epoch, 50)
     state.accounts.extension = source
     before = (seed_record(state.store, deadline=source) if refusal == "deadline tuple"
               else seed_record(state.store, fixed=FixedGrant(source, True)))
-    state.overlay_lock(completed=refusal != "missing completed usage")
+    state.overlay_lock()
+    state.use_up_daily()
+    if refusal == "missing usage":
+        state.usage.query_usage.side_effect = OSError("usage unavailable")
     initial_lock = state.sessions.lock.side_effect
     if refusal == "failed lock":
         state.sessions.lock.side_effect = RuntimeError("lock unavailable")
@@ -4123,6 +4096,7 @@ def test_early_unlock_during_capture_keeps_the_original_pause_boundary(
         pause_transaction, delayed_observation, monkeypatch):
     state = pause_transaction
     state.overlay_lock()
+    state.use_up_daily()
     before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     delayed = False
 
@@ -4151,17 +4125,18 @@ def test_early_unlock_during_capture_keeps_the_original_pause_boundary(
     assert state.pause(before.revision, caller=1001) is None
     assert delayed and state.accounts.extension == state.destination
     assert state.writes == [(3, 100 + TRANSFER_MARGIN_SECONDS)]
-    assert state.record().saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS - 100, True)
+    assert state.record().saved == SavedBalance(600 - TRANSFER_MARGIN_SECONDS, True)
 
 
 def test_pause_refuses_stale_usage_if_the_child_unlocks_during_recheck(pause_transaction):
     state = pause_transaction
     state.overlay_lock()
+    state.use_up_daily()
     before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     recheck = state.broker._recheck_saved_time_context
 
     def unlock_and_delay(context, record):
-        if context.lock_capture_complete:
+        if context.desktops_locked:
             state.sessions.resolve.return_value = state.child
             state.sleep(TRANSFER_MARGIN_SECONDS + 1)
         recheck(context, record)
@@ -4198,6 +4173,7 @@ def test_pause_does_not_shorten_an_expired_grant_after_wall_clock_jump(pause_tra
 def test_early_unlock_waits_for_overlapping_pause_recovery_before_restoring_apps(pause_transaction):
     state = pause_transaction
     state.overlay_lock()
+    state.use_up_daily()
     before = seed_record(state.store, fixed=FixedGrant(state.source, True))
     write = state.accounts.set_extension
     wait = state.broker._wait_for_active_pause
@@ -4725,7 +4701,8 @@ def redemption(saved_time_session, tmp_path):
 def test_approved_time_uses_the_same_balance_for_child_kiosk_and_parent(redemption):
     state = redemption
     seed_record(state.store, saved=SavedBalance(900, True))
-    state.usage.query_native_deadline.return_value = 125_000_000  # 25 seconds of live daily time
+    playing = counting(state, 100)
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (playing,)
 
     def status(caller, requested=0):
         return state.broker.get_grant_status(
@@ -4736,24 +4713,19 @@ def test_approved_time_uses_the_same_balance_for_child_kiosk_and_parent(redempti
     assert status(1003) == status(1001) == kiosk
     assert (kiosk.daily_remaining_seconds, kiosk.saved_seconds, kiosk.total_seconds) == (120, 900, 1020)
     assert kiosk.running_mode == "none"
-    state.usage.query_native_deadline.assert_not_called()
 
+    state.sleep(95)
     child = status(1001, 300)
-    assert child.estimate_seconds == 25 + 900 + 300
-    assert replace(child, estimate_seconds=0) == kiosk
+    assert (child.daily_remaining_seconds, child.total_seconds, child.estimate_seconds) == (25, 925, 1225)
+    assert status(991, 300) == status(1003, 300) == child
     legacy = state.broker.get_time_status(1001, 1001, 300)
     assert legacy.daily_allowance_remaining_seconds == 25
     assert legacy.calculated_active_extension_seconds == child.estimate_seconds
 
-    state.usage.query_native_deadline.side_effect = NativeDeadlineSuspended
-    assert status(1001, 300) == kiosk
-    with pytest.raises(Busy):
-        state.broker.get_time_status(1001, 1001, 300)
-
 
 def test_overlay_starts_saved_time_after_daily_time_and_applies_current_hard_blocks(redemption):
     state = redemption
-    state.usage.query_native_deadline.return_value = 125_000_000  # D capped at 25 s
+    state.usage.query_usage.return_value = ((state.epoch - 95, state.epoch),)
     before = seed_record(state.store, saved=SavedBalance(300, True))
     other = state.store.write(GrantRecord(1002, "other", saved=SavedBalance(700, False)))
     # The parent promoted the soft app to hard and added a different soft app.
@@ -4774,7 +4746,6 @@ def test_overlay_starts_saved_time_after_daily_time_and_applies_current_hard_blo
     assert state.running_apps.calls == state.authorizer.calls == []
     assert state.store.load(1002, "other") == other
     assert all(event[1] == 1001 for event in state.accounts.events)
-    state.usage.query_native_deadline.assert_called_once_with(1001)
     state.sessions.lock.assert_not_called()
 
     events = state.accounts.events[:]
@@ -4783,21 +4754,12 @@ def test_overlay_starts_saved_time_after_daily_time_and_applies_current_hard_blo
     assert state.record() == result and state.accounts.events == events
 
 
-def test_kiosk_uses_completed_usage_and_journals_before_stopping_blocked_apps(redemption, saved_time_events):
+def test_kiosk_journals_before_stopping_blocked_apps_and_leaves_the_desktop_alone(redemption, saved_time_events):
     state = redemption
     before = seed_record(state.store, saved=SavedBalance(300, False))
-    desktop = replace(state.child, active=False, state="online")
-    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (desktop,)
-    state.sessions.get.side_effect = lambda *_args, **_kwargs: desktop
-    state.usage.query_native_deadline.return_value = 0
-
-    def lock(session_id, **_kwargs):
-        nonlocal desktop
-        assert session_id == desktop.session_id
-        desktop = replace(desktop, locked=True)
-        state.usage.query_usage.return_value = ((state.epoch - 20, state.epoch),)
-
-    state.sessions.lock.side_effect = lock
+    state.usage.query_usage.return_value = ((state.epoch - 20, state.epoch),)
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (
+        replace(state.child, active=False, state="online"),)
     terminate = state.running_apps.terminate
 
     def check_then_terminate(uid, targets, patterns):
@@ -4815,13 +4777,140 @@ def test_kiosk_uses_completed_usage_and_journals_before_stopping_blocked_apps(re
     assert state.running_apps.calls[-1] == ("terminate", 1001, state.accounts.filter[1], ())
     assert state.extensions.recoveries == [1001]
     assert (state.record().saved, state.record().intent) == (None, None)
-    state.sessions.lock.assert_called_once()
-    state.usage.query_native_deadline.assert_not_called()
+    state.sessions.lock.assert_not_called()
     logged = saved_time_events(
-        ("grant.lock", {"operation": "redemption", "surface": "kiosk", "outcome": "usage-observed"}),
         ("grant.redemption", {"surface": "kiosk", "outcome": "committed", "redeemed_seconds": 300}),
     )
     assert logged.isdisjoint({"core.026", "core.032", "core.grant-rest-of-day"})
+
+
+@pytest.mark.parametrize("caller", (1001, 991))
+def test_use_saved_time_is_refused_while_daily_allowance_ticks(redemption, caller):
+    state = redemption
+    before = seed_record(state.store, saved=SavedBalance(300, True))
+    playing = counting(state, 100)
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (playing,)
+    with pytest.raises(Stale, match="daily allowance is running"):
+        state.use(before.revision, caller=caller)
+    assert state.record() == before and state.accounts.extension == (0, 0)
+    # With the allowance used up nothing ticks, although GNOME may still count.
+    state.sleep(120)
+    state.use(before.revision, caller=caller)
+    assert state.accounts.extension == (state.epoch + 120, 300)
+
+
+@pytest.mark.parametrize("entry", ("sign-in", "unlock", "unlock after a key press"))
+def test_entering_the_desktop_starts_the_saved_grant_exactly_once(redemption, saved_time_events, entry):
+    state = redemption
+    before = seed_record(state.store, saved=SavedBalance(300, False))
+    other = state.store.write(GrantRecord(1002, "other", saved=SavedBalance(700, False)))
+    state.usage.query_usage.return_value = ((state.epoch - 20, state.epoch),)
+    # Typing the password makes GNOME count on the lock screen. A new sign-in has no session yet.
+    sessions = {"sign-in": (), "unlock": (replace(state.child, locked=True),),
+                "unlock after a key press": (counting(state, 100, locked=True),)}[entry]
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: sessions
+
+    assert state.broker.enter_desktop(0, 1001)
+
+    destination = (state.epoch, 400)
+    result = state.record()
+    assert state.accounts.extension == destination
+    assert result == replace(before, revision=result.revision, saved=None,
+                             fixed=FixedGrant(destination, False, credit_seconds=300))
+    # The same activation and app-policy effects as Use saved time.
+    assert state.extensions.recoveries == [1001]
+    assert state.accounts.filter == (False, ("/usr/bin/game", "org.example.Game"))
+    assert state.running_apps.calls[-1] == ("terminate", 1001, state.accounts.filter[1], ())
+    assert state.store.load(1002, "other") == other
+    state.sessions.lock.assert_not_called()
+
+    assert state.broker.enter_desktop(0, 1001)
+    with pytest.raises(Stale):
+        state.use(before.revision)
+    assert state.record() == result and state.accounts.extension == destination
+    saved_time_events(
+        ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}))
+
+
+@pytest.mark.parametrize(("condition", "allowed"), [
+    ("daily used up with a saved grant", False), ("nothing left", False),
+    ("daily used up with a running grant", True), ("daily left with a running grant", True),
+    ("daily only", True),
+    ("parent control off", True), ("not a child", True),
+])
+def test_entering_the_desktop_without_a_grant_to_start(redemption, condition, allowed):
+    state = redemption
+    target = 1001
+    before = seed_record(state.store, saved=SavedBalance(300, True)) if condition in {
+        "daily used up with a saved grant", "parent control off"} else state.record()
+    if condition.endswith("with a running grant"):
+        state.accounts.extension = (state.epoch, 300)
+        before = seed_record(state.store, fixed=FixedGrant(state.accounts.extension, True))
+    if condition.startswith(("daily used up", "nothing left")):
+        state.usage.query_usage.return_value = ((state.epoch - 120, state.epoch),)
+    elif condition == "parent control off":
+        state.preferences.values[1001]["parent_control_enabled"] = False
+    elif condition == "not a child":
+        target = 1003
+    assert state.broker.enter_desktop(0, target) is allowed
+    assert state.record() == before
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+@pytest.mark.parametrize("caller", (1001, 1003, 991))
+def test_only_the_sign_in_check_can_enter_a_desktop(redemption, caller):
+    state = redemption
+    before = seed_record(state.store, saved=SavedBalance(300, True))
+    with pytest.raises(AccessDenied):
+        state.broker.enter_desktop(caller, 1001)
+    assert state.record() == before
+
+
+def test_entering_the_desktop_waits_for_a_change_in_progress(redemption):
+    state = redemption
+    seed_record(state.store, saved=SavedBalance(300, True))
+    lock = mock.Mock(wraps=state.broker._request_lock)
+    with mock.patch.object(state.broker, "_request_lock", lock):
+        assert state.broker.enter_desktop(0, 1001)
+        assert lock.acquire.call_args == mock.call(timeout=30)
+        lock.acquire = mock.Mock(return_value=False)
+        with pytest.raises(Busy):
+            state.broker.enter_desktop(0, 1001)
+
+
+@pytest.mark.parametrize("step", ("authentication", "entry"))
+@pytest.mark.parametrize("problem", ("corrupt record", "unfinished transfer", "unfinished start"))
+def test_signing_in_waits_for_recovery_and_refuses_if_it_fails(redemption, step, problem):
+    state = redemption
+    enter = state.broker.enter_desktop if step == "entry" else state.broker.recover_child_extension
+    saved = SavedBalance(300, True)
+    if problem == "corrupt record":
+        seed_record(state.store, saved=saved)
+        path, = state.store.directory.iterdir()
+        path.write_bytes(b"corrupt")
+        with pytest.raises(BackendFailure):
+            enter(0, 1001)
+        assert path.read_bytes() == b"corrupt"
+        return
+    if problem == "unfinished transfer":
+        source = (state.epoch - 60, 660)
+        shortened = (source[0], 62)
+        state.accounts.extension = shortened
+        seed_record(state.store, fixed=FixedGrant(source, True), intent=PauseIntent(source, shortened, saved))
+    else:
+        seed_record(state.store, saved=saved, intent=RedeemIntent((0, 0), (state.epoch, 420), True, True,
+                                                                  fixed_credit_seconds=300))
+    with mock.patch.object(state.accounts, "get_extension", side_effect=OSError):
+        with pytest.raises((RecoveryPending, BackendFailure)):
+            enter(0, 1001)
+    assert state.record().intent is not None
+    assert enter(0, 1001)
+    record = state.record()
+    assert record.intent is None
+    if step == "entry":
+        assert record.saved is None and running_mode(
+            record, state.accounts.extension, remaining_seconds(
+                state.accounts.extension, int(state.clock().timestamp()))) == "fixed"
 
 
 @pytest.mark.parametrize("legacy", (False, True))
@@ -5239,7 +5328,6 @@ def test_daily_allowance_edit_shifts_a_fixed_timer_by_the_sampled_daily_change(
 
     assert broker.set_parent_control(0, 1001, True, minutes)["daily_time_limit_minutes"] == minutes
 
-    usage.assert_called_once()
     destination = (source if new_duration is None else
                    (TRACKING_SECONDS, new_duration) if new_duration else (0, 0))
     writes = [event[2] for event in accounts.events if event[0] == "set_extension"]
@@ -5272,7 +5360,8 @@ def test_daily_allowance_edit_keeps_a_deadline_or_saved_balance(tracked, mode):
 
     assert accounts.daily_limit == 900 and accounts.extension == old_extension
     assert store.load(1001, "child") == before
-    broker._timer_usage.query_usage.assert_not_called()
+    # Only the request that lets the change reach GNOME.
+    broker._timer_usage.query_usage.assert_called_once_with(1001, timeout_seconds=None)
     assert not any(event[0] == "set_extension" for event in accounts.events)
     status = broker.get_grant_status(991, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
     assert (status.daily_remaining_seconds, status.grant_remaining_seconds, status.saved_seconds) == (

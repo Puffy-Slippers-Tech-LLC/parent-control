@@ -76,6 +76,15 @@ def accepted(reply, *, category='authorization:expected-success'):
     return reply['result']
 
 
+def counting_daily_allowance(parent, child):
+    """Report whether GNOME is using up daily allowance that is still left."""
+    reply = call(parent, 'GetGrantStatus', '(uu)', (child, 0))
+    if 'result' not in reply:
+        return False  # The broker can still be reconciling after boot or sign-in.
+    daily, counting = reply['result'][2], reply['result'][10]
+    return counting and daily > 0
+
+
 def account_property(uid, interface, prop):
     return json.loads(guest.run([
         'busctl', '--system', '--json=short', 'get-property',

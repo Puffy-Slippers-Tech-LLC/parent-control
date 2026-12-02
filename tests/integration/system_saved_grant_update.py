@@ -154,7 +154,7 @@ def settled_status(accounts, child):
         if reply.get('error') in (BUSY, RECOVERY_PENDING):
             return None
         result = accepted(reply, category='saved-grant-update:grant-status-unavailable')
-        guest.require(len(result) == 12, 'saved-grant-update:grant-status-shape')
+        guest.require(len(result) == 11, 'saved-grant-update:grant-status-shape')
         return result
 
     return wait_for(read, 'saved-grant-update:grant-status-did-not-settle')
@@ -166,8 +166,8 @@ def verify_saved(accounts, saved, *, previous_digest=None):
     expected = saved if previous_digest is not None else dict(
         saved, version=2, legacy_saved=False, revision=saved['revision'] + 1)
     observed, digest = grant_record(child)
-    guest.require(status[0] == expected['revision'] and status[3:6] == [0, 0, SAVED_SECONDS]
-                  and status[8:10] == ['none', 0] and observed == expected and
+    guest.require(status[0] == expected['revision'] and status[3] == status[6] == SAVED_SECONDS
+                  and status[5] == 0 and status[7:9] == ['none', 0] and observed == expected and
                   (previous_digest is None or digest == previous_digest),
                   'saved-grant-update:saved-seconds-or-app-choice-changed')
 
@@ -242,7 +242,8 @@ def verify_merged(state):
                            'ended_by_pause': True, 'allow_soft_blocked_apps': False},
                     saved={'seconds': saved['seconds'], 'allow_soft_blocked_apps': False})
     guest.require(observed == expected and status[0] == expected['revision'] and
-                  status[3:6] == [0, 0, saved['seconds']] and status[8:10] == ['none', 0],
+                  status[3] == status[6] == saved['seconds'] and
+                  status[5] == 0 and status[7:9] == ['none', 0],
                   'saved-grant-update:only-one-strict-saved-grant-not-observed')
 
 
@@ -252,8 +253,8 @@ def verify_deadline(state):
     child = accounts['child']
     status = settled_status(accounts, child)
     guest.require(account_property(child, LIMITS, 'ActiveExtension') == state['running'] and
-                  status[3] > 0 and status[4:6] == [0, 0] and
-                  status[8:10] == ['deadline', sum(state['running'])],
+                  status[4] > 0 and status[5:7] == [0, 0] and
+                  status[7:9] == ['deadline', sum(state['running'])],
                   'saved-grant-update:pre-store-deadline-changed')
 
 
@@ -312,9 +313,9 @@ def replace_deadline(state, record):
     running = account_property(child, LIMITS, 'ActiveExtension')
     guest.require(began <= running[0] <= finished and
                   REPLACEMENT_SECONDS <= running[1] <= REPLACEMENT_SECONDS + DAILY_MINUTES * 60 and
-                  sum(running) < sum(state['running']) and status[3] > 0 and
-                  0 < status[4] <= REPLACEMENT_SECONDS and status[5] == 0 and
-                  status[8:10] == ['fixed', sum(running)] and
+                  sum(running) < sum(state['running']) and status[4] > 0 and
+                  0 < status[5] <= REPLACEMENT_SECONDS and status[6] == 0 and
+                  status[7:9] == ['fixed', sum(running)] and
                   observed['fixed'] == {'issued_at': running[0], 'duration': running[1],
                                         'credit_seconds': REPLACEMENT_SECONDS, 'ended_by_pause': False,
                                         'allow_soft_blocked_apps': False} and

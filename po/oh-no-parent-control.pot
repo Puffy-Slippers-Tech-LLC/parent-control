@@ -99,7 +99,7 @@ msgstr ""
 
 #. Shared message: LOCK_CONFIRMATION_BODY
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr ""
 
 #. Shared message: PAUSE_AND_LOCK

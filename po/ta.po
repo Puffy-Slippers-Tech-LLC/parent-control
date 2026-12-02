@@ -1836,11 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "“கேட்டுப் பின்னர் பயன்படுத்தவும்” விருப்பத்துடன் தொடரத் திரையைப் பூட்டவா?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "சுமார் %(duration)s சேமிக்கப்படும். உங்கள் திரை இப்போது பூட்டப்படும். மீண்டும் திறக்க உங்கள் கடவுச்சொல் தேவைப்படும். தினசரி நேரம் மீதமிருந்தால், இங்குள்ள «அனுமதிக்கப்பட்ட நேரம்» பகுதியில் சேமித்த நேரத்தைப் பயன்படுத்தத் தொடங்கலாம். கோரிக்கை நிலையத்திலும் அதைத் தொடங்கலாம்."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "சுமார் %(duration)s சேமிக்கப்படும். உங்கள் திரை இப்போது பூட்டப்படும். மீண்டும் திறக்க உங்கள் கடவுச்சொல் தேவைப்படும். திரும்பி வருவதற்கு முன், கோரிக்கை நிலையத்தில் சேமித்த நேரத்தைப் பயன்படுத்தத் தொடங்குங்கள்."
 
 msgid "PAUSE & LOCK"
 msgstr "இடைநிறுத்திப் பூட்டவும்"

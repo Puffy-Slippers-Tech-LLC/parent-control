@@ -46,7 +46,7 @@ from common.oh_no_parent_control_ui.errors import (
 from common.oh_no_parent_control_ui.user_icon import parse_listed_user
 
 from .client import (BUS_NAME, BrokerClient, configure_logging, management_access_denied,
-                     broker_reboot_required, broker_unavailable, project_screen_time_status)
+                     broker_reboot_required, broker_unavailable)
 from .language_dialog import LanguageDialog
 from .whats_new_dialog import WhatsNewDialog
 
@@ -149,15 +149,15 @@ def _daily_limit_keyboard_selection(text):
 
 
 def _time_breakdown_states(status):
-    daily_state = m.TIMER_RUNNING if status.get("allowance_running") else ""
+    mode = status.running_mode
+    daily_state = m.TIMER_RUNNING if status.allowance_ticking and mode == "none" else ""
     grant_state = ""
-    mode = status["running_mode"]
-    if status["saved_seconds"]:
+    if status.saved_seconds:
         grant_state = m.TIMER_PAUSED
     elif mode == "fixed":
         grant_state = m.TIMER_RUNNING
     elif mode == "deadline":
-        end = GLib.DateTime.new_from_unix_local(status["running_end_epoch_seconds"])
+        end = GLib.DateTime.new_from_unix_local(status.running_end_epoch_seconds)
         grant_state = m.APPROVED_UNTIL % {"time": end.format("%H:%M")}
     return daily_state, grant_state
 
@@ -2299,32 +2299,27 @@ class ParentWindow(Adw.ApplicationWindow):
         elif error is not None:
             self._time_status_failed(uid, error)
         else:
-            self._time_status_loaded(status)
+            self._time_status_loaded(*status)
 
-    def _time_status_loaded(self, status):
+    def _time_status_loaded(self, status, running_apps=None):
         self._cancel_time_status_retry()
         self._time_status_retry_count = 0
         self._cancel_time_status_tick()
-        displayed, running = project_screen_time_status(
-            status, int(time.time()), GLib.get_monotonic_time(),
-        )
-        # The last second can expire between the worker's check and this render.
-        needs_zero_check = (displayed["total_seconds"] == 0 < status["total_seconds"]
-                            and "has_running_soft_blocked_apps" not in status)
-        evaluated = status.get("evaluated_at_epoch_seconds")
-        sampled_grant = evaluated is not None and status["running_end_epoch_seconds"] > evaluated
-        if running or needs_zero_check or sampled_grant:
+        displayed = status.at(int(time.time()))
+        # The last second can expire between the worker's read and this render.
+        # The first tick then reads the new state.
+        if status.running_end_epoch_seconds or status.allowance_ticking:
             self._time_status_tick_id = GLib.timeout_add_seconds(1, self._tick_time_status, status)
         self._time_status_can_revoke = False
-        self._has_running_soft_blocked_apps = status.get("has_running_soft_blocked_apps", False)
+        self._has_running_soft_blocked_apps = bool(running_apps)
         self._render_time_status(displayed)
-        detail = m.CHILD_CAN_START_SAVED_TIME_LATER if status["saved_seconds"] else m.TIME_LEFT_FOR_TODAY
+        detail = m.CHILD_CAN_START_SAVED_TIME_LATER if status.saved_seconds else m.TIME_LEFT_FOR_TODAY
         ParentWindow._set_time_status_detail(self, detail)
         self._time_status_retry.set_visible(False)
         LOG.info(
             "parent.013",
-            daily=displayed["daily_remaining_seconds"],
-            grant=displayed["grant_remaining_seconds"],
+            daily=displayed.daily_remaining_seconds,
+            grant=displayed.grant_remaining_seconds,
             additional=0,
             calculated=self._remaining_time_seconds,
         )
@@ -2334,22 +2329,21 @@ class ParentWindow(Adw.ApplicationWindow):
         self._load_pending_time_status_refresh()
 
     def _render_time_status(self, status):
-        self._remaining_time_seconds = status["total_seconds"]
+        self._remaining_time_seconds = status.total_seconds
         total = format_duration(self._remaining_time_seconds)
         set_text(self._time_status_value, 'label', total)
-        self._show_time_breakdown((format_duration(status["daily_remaining_seconds"]),
-                                   format_duration(status["grant_remaining_seconds"]), total),
+        self._show_time_breakdown((format_duration(status.daily_remaining_seconds),
+                                   format_duration(status.grant_remaining_seconds), total),
                                   _time_breakdown_states(status))
 
     def _tick_time_status(self, status):
-        displayed, running = project_screen_time_status(
-            status, int(time.time()), GLib.get_monotonic_time(),
-        )
-        if not running or displayed["total_seconds"] != self._remaining_time_seconds:
+        displayed = status.at(int(time.time()))
+        running = bool(displayed.running_end_epoch_seconds) or displayed.allowance_ticking
+        if not running or displayed.total_seconds != self._remaining_time_seconds:
             self._render_time_status(displayed)
         if running:
             return GLib.SOURCE_CONTINUE
-        if displayed["total_seconds"] == 0:
+        if displayed.total_seconds == 0:
             self._set_apps_sensitive(True)
         if self._loading or self._save_in_progress or self._system_shutting_down:
             return GLib.SOURCE_CONTINUE

@@ -1830,8 +1830,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "‘요청하고 나중에 사용하기’를 진행하려고 화면을 잠글까요?"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "저장될 시간은 약 %(duration)s입니다. 지금 화면이 잠기며, 돌아오려면 비밀번호가 필요합니다. 일일 허용 시간이 남아 있다면 여기 ‘승인된 시간’에서 저장된 시간을 사용할 수 있습니다. 요청 스테이션에서도 사용할 수 있습니다."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "저장될 시간은 약 %(duration)s입니다. 지금 화면이 잠기며, 돌아오려면 비밀번호가 필요합니다. 돌아오기 전에 요청 스테이션에서 저장된 시간을 사용하기 시작하세요."
 
 msgid "PAUSE & LOCK"
 msgstr "일시 정지하고 잠그기"

@@ -1836,11 +1836,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "Scherm vergrendelen om door te gaan met ‘Aanvragen en later gebruiken’?"
 
 #, python-format
-msgid ""
-"About %(duration)s will be saved. Your screen will lock now and you’ll need "
-"your password to return. Start saved time from Approved time here while daily "
-"time remains, or at the request station."
-msgstr "Er wordt ongeveer %(duration)s bewaard. Je scherm wordt nu vergrendeld en je hebt je wachtwoord nodig om terug te keren. Start je bewaarde tijd hier onder ‘Goedgekeurde tijd’ zolang je nog tijd over hebt van je dagelijkse tijdbudget, of bij het aanvraagstation."
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "Er wordt ongeveer %(duration)s bewaard. Je scherm wordt nu vergrendeld en je hebt je wachtwoord nodig om terug te keren. Start je bewaarde tijd bij het aanvraagstation voordat je terugkeert."
 
 msgid "PAUSE & LOCK"
 msgstr "PAUZEREN EN VERGRENDELEN"

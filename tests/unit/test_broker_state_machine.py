@@ -14,7 +14,7 @@ from oh_no_parent_control.config import validate
 from oh_no_parent_control.core import AccessDenied, BackendFailure, Broker, BrokerError, UserAccount
 from oh_no_parent_control.preferences import default_preferences, validate_preferences
 from tests.support.configuration import valid_config
-from tests.support.broker import Approval
+from tests.support.broker import Approval, SignedOut
 
 
 CHILDREN = (1001, 1002)
@@ -188,6 +188,7 @@ class BrokerTransactionMachine(RuleBasedStateMachine):
             self.preferences, self.extensions, ModelTimerUsage(),
             running_apps=ModelRunningApps(), monotonic=lambda: 100,
             now=lambda: self.now, caller_alive=lambda _sender: self.caller_alive,
+            sessions=SignedOut(),
         )
 
     def snapshot(self):

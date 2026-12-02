@@ -55,6 +55,8 @@ CLOCK_SAMPLE_TOLERANCE_USEC = 1000
 EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS = 30
 SESSION_LOCK_TIMEOUT_SECONDS = 5
 SESSION_LOCK_POLL_SECONDS = 0.05
+# GNOME records a stretch of use as soon as it ends. Allow its write to arrive.
+USAGE_RECORD_SECONDS = 5
 ALLOWANCE_CHECK_INTERVAL = 0.2
 TRANSFER_MARGIN_SECONDS = 5
 PAUSE_SESSION_ENTRY_TIMEOUT_SECONDS = SESSION_LOCK_TIMEOUT_SECONDS + 2 * TRANSFER_MARGIN_SECONDS
@@ -118,10 +120,6 @@ class RollbackFailure(BrokerError):
 
 class NativeGrantRefused(BackendFailure):
     """A grant-dependent write was refused before dispatch or by the native service."""
-
-
-class NativeDeadlineSuspended(RuntimeError):
-    """The child session reports that native time is suspended."""
 
 
 class AccountMissing(LookupError):
@@ -189,6 +187,7 @@ class GrantStatus:
     running_mode: str
     running_end_epoch_seconds: int
     estimate_seconds: int
+    counting: bool
 
 
 @dataclass(frozen=True)
@@ -216,7 +215,7 @@ class SavedTimeContext:
     target: UserAccount
     preferences: dict
     session: SessionState | None
-    lock_capture_complete: bool = False
+    desktops_locked: bool = False
 
 
 @dataclass(frozen=True)
@@ -228,12 +227,14 @@ class DeferredApproval:
 
 
 @dataclass(frozen=True)
-class DailyCapture:
-    context: SavedTimeContext
-    evaluated_at: datetime
-    daily_remaining_seconds: int
-    transfer_anchor: tuple[datetime, float]
-    usage: UsageIntervals
+class DailyUse:
+    """One reading of a child's use of the daily allowance.
+
+    ``open_since`` is when GNOME's current stretch of use began, in epoch
+    seconds. It is None while GNOME is not counting.
+    """
+    recorded: UsageIntervals
+    open_since: float | None = None
 
 
 @dataclass(frozen=True)
@@ -328,7 +329,6 @@ class TimerUsage(Protocol):
                     timeout_seconds: float | None = None) -> UsageIntervals: ...
     def query_usage_as(
             self, uid: int, approver: UserAccount) -> UsageIntervals: ...
-    def query_native_deadline(self, uid: int, *, timeout_seconds: float | None = None) -> int: ...
 
 
 class Sessions(Protocol):
@@ -900,6 +900,9 @@ class Broker:
                 preferences = self._load_request_preferences(target.uid)
                 if not preferences["parent_control_enabled"]:
                     return False
+                if caller_uid == 0:
+                    # PAM can refuse an unlock only here, before EnterDesktop.
+                    self._recover_grant_record_locked(target)
                 if self._extensions is None:
                     raise BackendFailure("extension management is unavailable")
                 try:
@@ -926,79 +929,22 @@ class Broker:
         if caller_uid != target.uid and not self._can_manage_or_kiosk(config, caller_uid):
             raise AccessDenied("caller cannot inspect time for this account")
         if additional_seconds and self._grant_store is not None:
-            status, estimate_daily = self._get_grant_status(
-                caller_uid, target_uid, additional_seconds,
-                schedule_recovery=schedule_recovery, require_estimate=True,
-            )
-            return TimeStatus(estimate_daily, status.running_remaining_seconds,
+            status = self.get_grant_status(caller_uid, target_uid, additional_seconds,
+                                           schedule_recovery=schedule_recovery)
+            return TimeStatus(status.daily_remaining_seconds, status.running_remaining_seconds,
                               additional_seconds, status.estimate_seconds)
-        return self._time_status(target.uid, additional_seconds,
-                                 own=caller_uid == target.uid)
-
-    def get_grant_status(
-            self, caller_uid: int, target_uid: int, requested_seconds: int = 0, *,
-            schedule_recovery: Callable[[int], None],
-    ) -> GrantStatus:
-        status, _ = self._get_grant_status(
-            caller_uid, target_uid, requested_seconds,
-            schedule_recovery=schedule_recovery, require_estimate=False,
-        )
-        return status
-
-    def get_allowance_status(self, caller_uid: int, target_uid: int) -> tuple[str, int]:
-        """Read GNOME's daily or combined session deadline for the selected child."""
-        config = self._load_config()
-        if caller_uid != target_uid and not self._can_manage_or_kiosk(config, caller_uid):
-            raise AccessDenied("caller cannot inspect allowance for this account")
-        target = self._target(config, target_uid)
-        if self._preferences is None or self._timer_usage is None or self._sessions is None:
-            raise BackendFailure("allowance timer status is unavailable")
-        transaction_revision = self._transaction_revision
-        state, deadline = "unavailable", 0
-        try:
-            preferences = self._preferences.load(target.uid)
-            if not (preferences["parent_control_enabled"] and preferences["daily_time_limit_minutes"] > 0):
-                return "unavailable", 0
-            self._check_time_status_transaction(transaction_revision)
-            sessions = self._sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
-            if any(session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing"
-                   for session in sessions):
-                grant = self._read_live_grant(target.uid)
-                live = grant[1] and remaining_seconds(grant, int(self._now().timestamp()))
-                try:
-                    deadline = self._native_deadline(target.uid, preferences) or 0
-                    if deadline:
-                        # With a live grant GNOME reports combined access, so
-                        # callers must not treat this as the daily deadline.
-                        state = "effective" if live else "running"
-                except NativeDeadlineSuspended:
-                    state = "paused"
-                if self._read_live_grant(target.uid) != grant:
-                    raise Busy("the native grant changed during the status read")
-            else:
-                state = "paused"
-        except BrokerError:
-            raise
-        except Exception as error:
-            raise BackendFailure("allowance timer status is unavailable", expected=True) from error
-        if state != "unavailable" and caller_uid != target_uid:
-            current = self._target(config, target_uid)
-            if current.username != target.username:
-                raise Busy("selected account changed during the status read")
-        self._check_time_status_transaction(transaction_revision)
-        return state, deadline
+        return self._time_status(target.uid, additional_seconds)
 
     def _check_time_status_transaction(self, revision: int) -> None:
         if self._request_lock.locked() or self._transaction_revision != revision:
             raise Busy("another request is already in progress")
 
-    def _get_grant_status(
-            self, caller_uid: int, target_uid: int, requested_seconds: int, *,
-            schedule_recovery: Callable[[int], None], require_estimate: bool,
-    ) -> tuple[GrantStatus, int]:
+    def get_grant_status(
+            self, caller_uid: int, target_uid: int, requested_seconds: int = 0, *,
+            schedule_recovery: Callable[[int], None],
+    ) -> GrantStatus:
         config = self._load_config()
-        own = caller_uid == target_uid
-        if not (own or caller_uid == config.kiosk_uid or
+        if not (caller_uid == target_uid or caller_uid == config.kiosk_uid or
                 self._is_admin(caller_uid, unavailable_is_backend_failure=True)):
             raise AccessDenied("caller cannot inspect time for this account")
         self._validate_approval_values(requested_seconds, False)
@@ -1012,26 +958,9 @@ class Broker:
             raise BackendFailure("remaining-time status is unavailable")
         try:
             preferences = self._preferences.load(target.uid)
-            usage = self._timer_usage.query_usage(target.uid)
-            native_deadline = None
-            estimate_available = True
-            if own and requested_seconds:
-                try:
-                    native_deadline = self._native_deadline(target.uid, preferences)
-                except NativeDeadlineSuspended:
-                    if require_estimate:
-                        raise
-                    estimate_available = False
-                except Exception as error:
-                    if require_estimate:
-                        raise
-                    LOG.warning("core.009", stage="usage", error_type=error_code(error))
-                    estimate_available = False
+            use = self._read_daily_use(target.uid)
             live = self._read_live_grant(target.uid)
             now = self._now()
-            evaluated_monotonic = self._monotonic() if native_deadline is not None else None
-        except NativeDeadlineSuspended as error:
-            raise Busy("native time is suspended while the child session is inactive") from error
         except BrokerError:
             raise
         except Exception as error:
@@ -1041,9 +970,7 @@ class Broker:
             evaluated_at = int(now.timestamp())
             if not 0 <= evaluated_at <= UINT64_MAX:
                 raise ValueError("evaluation time is outside the supported range")
-            daily = self._daily_remaining_from_usage(
-                preferences, usage, now, evaluated_at, None, report_uid=target.uid,
-            )
+            daily = self._daily_remaining(preferences, use, now, report_uid=target.uid)
             running = remaining_seconds(live, evaluated_at) if live[1] else 0
             mode = running_mode(record, live, running)
             reason = self._grant_reconciliation_reason(record, live, running, mode)
@@ -1065,11 +992,9 @@ class Broker:
         except (KeyError, TypeError, ValueError, OverflowError, OSError) as error:
             raise BackendFailure("remaining-time status is invalid") from error
 
-        # Only the estimate can account for unfinished usage in the child's session.
-        estimate_daily = self._cap_daily_remaining(daily, native_deadline, evaluated_monotonic)
         estimate = 0
-        if estimate_available and requested_seconds and fixed_credit_fits(beyond_daily + saved, requested_seconds):
-            estimate = estimate_daily + beyond_daily + saved + requested_seconds
+        if requested_seconds and fixed_credit_fits(beyond_daily + saved, requested_seconds):
+            estimate = daily + beyond_daily + saved + requested_seconds
         if retire_expired:
             record = self._retire_expired_grant_for_status(record, live, transaction_revision, schedule_recovery)
             LOG.info("core.grant-expiry-settled")
@@ -1084,11 +1009,10 @@ class Broker:
                 schedule_recovery(target_uid)
                 raise Busy("the native grant changed during the status read")
             self._check_time_status_transaction(transaction_revision)
-        status = GrantStatus(
+        return GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
-            beyond_daily, saved, mode, running_end, estimate,
+            beyond_daily, saved, mode, running_end, estimate, use.open_since is not None,
         )
-        return status, estimate_daily
 
     def _retire_expired_grant_for_status(
             self, record: GrantRecord, live: GrantTuple, transaction_revision: int,
@@ -1200,102 +1124,113 @@ class Broker:
                 raise BackendFailure("running application status is unavailable") from error
         return tuple(sorted(running))
 
-    def _time_status(self, target_uid: int, additional_seconds: int,
-                     *, own: bool = False) -> TimeStatus:
+    def _time_status(self, target_uid: int, additional_seconds: int) -> TimeStatus:
         if self._preferences is None or self._timer_usage is None:
             raise BackendFailure("remaining-time status is unavailable")
         stage = "preferences"
         try:
             preferences = self._preferences.load(target_uid)
             stage = "usage"
-            usage_entries = self._timer_usage.query_usage(target_uid)
-            native_deadline = self._native_deadline(target_uid, preferences) if own else None
+            use = self._read_daily_use(target_uid)
             stage = "grant"
-            grant_time, grant_duration = self._accounts.get_extension(target_uid)
-        except NativeDeadlineSuspended as error:
-            raise Busy("native time is suspended while the child session is inactive") from error
+            grant = self._accounts.get_extension(target_uid)
         except Exception as error:
             LOG.warning("core.009", stage=stage, error_type=error_code(error))
             raise BackendFailure("remaining-time status is unavailable") from error
 
-        return self._time_status_from_usage(
-            preferences, usage_entries, grant_time, grant_duration, additional_seconds,
-            native_deadline=native_deadline,
-        )
-
-    def _native_deadline(self, target_uid: int, preferences: dict) -> int | None:
-        if not (preferences["parent_control_enabled"] and
-                preferences["daily_time_limit_minutes"] > 0):
-            return None
-        deadline = self._timer_usage.query_native_deadline(target_uid)
-        if type(deadline) is not int or not 0 <= deadline <= (1 << 64) - 1:
-            raise BackendFailure("native remaining time is invalid")
-        return deadline
-
-    def _time_status_from_usage(
-            self, preferences: dict, usage_entries: UsageIntervals,
-            grant_time: int, grant_duration: int, additional_seconds: int,
-            evaluated_at: datetime | None = None,
-            *, native_deadline: int | None = None) -> TimeStatus:
-        now = evaluated_at or self._now()
-        now_seconds = int(now.timestamp())
-        daily_remaining = self._daily_remaining_from_usage(
-            preferences, usage_entries, now, now_seconds, native_deadline,
-        )
+        now = self._now()
+        daily = self._daily_remaining(preferences, use, now)
         try:
-            grant_remaining = remaining_seconds((grant_time, grant_duration), now_seconds)
+            running = remaining_seconds(grant, int(now.timestamp()))
         except ValueError as error:
             raise InvalidRequest("remaining-time values must be unsigned 32-bit integers") from error
-        calculated = calculate_active_extension_seconds(
-            daily_remaining, grant_remaining, additional_seconds,
-        )
-        return TimeStatus(
-            daily_remaining, grant_remaining, additional_seconds, calculated,
-        )
+        return TimeStatus(daily, running, additional_seconds,
+                          calculate_active_extension_seconds(daily, running, additional_seconds))
 
-    def _daily_remaining_from_usage(
-            self, preferences: dict, usage_entries: UsageIntervals, now: datetime,
-            now_seconds: int, native_deadline: int | None, *, report_uid: int | None = None,
-    ) -> int:
-        daily_limit_seconds = (
-            preferences["daily_time_limit_minutes"] * 60
-            if preferences["parent_control_enabled"] else 0
-        )
-        start_of_today = datetime.combine(
-            now.date(), datetime.min.time(), tzinfo=now.tzinfo,
-        )
-        start_of_today_seconds = int(start_of_today.timestamp())
-        today_intervals = []
-        for start, end in usage_entries:
-            if not _valid_usage_interval(start, end):
-                raise BackendFailure("timer usage returned an invalid interval")
-            clipped_start = max(start, start_of_today_seconds)
-            clipped_end = min(end, now_seconds)
-            if clipped_end > clipped_start:
-                today_intervals.append((clipped_start, clipped_end))
-        used_today = sum(end - start for start, end in _merge_usage_intervals(today_intervals))
+    def _read_daily_use(self, uid: int, *, query: Callable[[], UsageIntervals] | None = None) -> DailyUse:
+        """Read GNOME's counting state and Malcontent's record of completed use.
+
+        The sessions come first: a stretch that ends between the two reads is
+        then in the record, and its end bounds the part still counted as open.
+        """
+        while True:
+            try:
+                open_since, ended_at = self._current_stretch(uid)
+            except Exception as error:
+                raise BackendFailure("the child's activity is unavailable") from error
+            recorded = self._completed_usage(uid, query)
+            settled = ended_at is None or any(end >= ended_at - 2 for _, end in recorded)
+            if open_since is not None or settled or self._now().timestamp() - ended_at >= USAGE_RECORD_SECONDS:
+                return DailyUse(recorded, open_since)
+            self._sleep(ALLOWANCE_CHECK_INTERVAL)
+
+    def _current_stretch(self, uid: int) -> tuple[float | None, float | None]:
+        """Return when GNOME began counting, or when it last stopped.
+
+        Logind's idle flag follows GNOME's counting state. A session that has
+        never been idle has counted since it started.
+        """
+        sessions = tuple(session for session in
+                         self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                         if session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing")
+        if any(type(session.idle) is not bool for session in sessions):
+            raise RuntimeError("a child session has no idle state")
+        # Use elapsed time, so the time asleep or a clock change adds no use. GNOME
+        # also marks the session idle for a suspend, unless the screen does not lock.
+        offset = self._now().timestamp() - self._monotonic()
+        counting = [session.idle_since_monotonic or session.started_monotonic
+                    for session in sessions if not session.idle]
+        if counting:
+            return min(counting) / 1_000_000 + offset, None
+        ended = max((session.idle_since_monotonic for session in sessions), default=0)
+        return None, ended / 1_000_000 + offset if ended else None
+
+    def _completed_usage(self, uid: int, query=None, *, timeout: float | None = None) -> UsageIntervals:
+        if self._timer_usage is None:
+            raise BackendFailure("completed usage is unavailable")
+        try:
+            usage = tuple(self._timer_usage.query_usage(uid, timeout_seconds=timeout) if query is None else query())
+            valid = all(isinstance(entry, tuple) and len(entry) == 2 and
+                        _valid_usage_interval(*entry) for entry in usage)
+        except Exception as error:
+            raise BackendFailure("completed usage is unavailable") from error
+        if not valid:
+            raise BackendFailure("timer usage returned an invalid interval")
+        return usage
+
+    def _start_timer_service(self, uid: int) -> None:
+        """Help the next grant or limit change reach GNOME.
+
+        Malcontent announces changes only while its timer service runs, which
+        is 30 seconds after a request. Any usage query is such a request.
+        """
+        try:
+            self._completed_usage(uid)
+        except BackendFailure:
+            pass  # GNOME still catches up when the child comes back.
+
+    def _daily_remaining(self, preferences: dict, use: DailyUse, now: datetime, *,
+                         report_uid: int | None = None) -> int:
+        """Return today's allowance left at ``now``, with the open stretch charged until then."""
+        limit = preferences["daily_time_limit_minutes"] * 60 if preferences["parent_control_enabled"] else 0
+        now_seconds = int(now.timestamp())
+        today = int(datetime.combine(now.date(), datetime.min.time(), tzinfo=now.tzinfo).timestamp())
+        intervals = list(use.recorded)
+        if use.open_since is not None:
+            # GNOME records the stretch so far at every limit or grant change.
+            last_record = max((end for _, end in use.recorded if end <= now_seconds), default=0)
+            intervals.append((max(int(use.open_since), last_record), now_seconds))
+        used = sum(end - start for start, end in _merge_usage_intervals(
+            (max(start, today), min(end, now_seconds)) for start, end in intervals
+            if min(end, now_seconds) > max(start, today)))
         if report_uid is not None:
             # Status polling repeats; log each new exhausted reading once.
-            exhausted = (daily_limit_seconds, used_today) if 0 < daily_limit_seconds <= used_today else None
+            exhausted = (limit, used) if 0 < limit <= used else None
             if self._exhausted_daily_usage.get(report_uid) != exhausted:
                 self._exhausted_daily_usage[report_uid] = exhausted
                 if exhausted is not None:
-                    LOG.info("core.daily-usage-exhausted", allowance_seconds=daily_limit_seconds,
-                             used_seconds=used_today)
-        daily_remaining = max(0, daily_limit_seconds - used_today)
-        return self._cap_daily_remaining(daily_remaining, native_deadline)
-
-    def _cap_daily_remaining(self, daily_remaining: int, native_deadline: int | None,
-                             evaluated_monotonic: float | None = None) -> int:
-        if native_deadline is not None:
-            # Completed records omit uninterrupted activity. The child's fresh
-            # native deadline may only reduce that operand; the live grant and
-            # authenticated additional interval remain broker-owned.
-            if evaluated_monotonic is None:
-                evaluated_monotonic = self._monotonic()
-            native_remaining = max(0, math.ceil(native_deadline / 1_000_000 - evaluated_monotonic))
-            daily_remaining = min(daily_remaining, native_remaining)
-        return daily_remaining
+                    LOG.info("core.daily-usage-exhausted", allowance_seconds=limit, used_seconds=used)
+        return max(0, limit - used)
 
     @staticmethod
     def _check_caller(config: Configuration, caller_uid: int) -> None:
@@ -1350,11 +1285,11 @@ class Broker:
             self._require_no_unlocked_child_desktops(context)
             return
         self._recheck_saved_time_selection(config, context, record)
-        if context.lock_capture_complete:
+        if context.desktops_locked:
             self._require_no_unlocked_child_desktops(context)
         self._resolve_saved_time_session(
             context.caller_uid, context.sender, expected=context.session,
-            after_own_lock=context.lock_capture_complete and context.request_kind == "child",
+            after_own_lock=context.desktops_locked and context.request_kind == "child",
         )
         if not self._caller_alive(context.sender):
             raise AccessDenied("caller disconnected during request")
@@ -1380,21 +1315,32 @@ class Broker:
                 raise InvalidRequest("grant record revision is invalid")
             context = self._saved_time_context(caller_uid, sender, target_uid)
             record = self._recover_grant_record_locked(context.target, revision=revision)
+            daily, counting = self._daily_allowance(context.target.uid, context.preferences)
+            if daily and (counting or context.request_kind == "child"):
+                raise Stale("pausing the daily allowance signs the child out")
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 try:
-                    self._pause_grant_locked(context, record)
+                    self._pause_grant_locked(context, record, lock=True)
                 except GrantAccountChanged:
                     self._reject_invalid_grant(record)
         finally:
             self._release_request_lock()
 
+    def _daily_allowance(self, uid: int, preferences: dict) -> tuple[int, bool]:
+        """Return the daily allowance left and whether GNOME is counting."""
+        use = self._read_daily_use(uid)
+        return self._daily_remaining(preferences, use, self._now()), use.open_since is not None
+
+    @buffer_saved_time_logs
     def pause_allowance(self, caller_uid: int, sender: str, target_uid: int) -> bool:
-        if not self._acquire_request_lock():
+        """Save a running fixed grant, then sign the child out."""
+        if not self._acquire_request_lock("pause"):
             raise Busy("another request is already in progress")
         try:
             config = self._load_config()
             kind = self._saved_time_request_kind(config, caller_uid, target_uid)
-            target = self._target(config, target_uid)
+            target, preferences = self._saved_time_target(config, target_uid)
+            self._recover_grant_record_locked(target)
             kiosk = kind == "kiosk"
             with self._authorizer.watch_deferred(
                 "kiosk-pause" if kiosk else kind, sender, str(uuid.uuid4()), caller_uid,
@@ -1411,7 +1357,7 @@ class Broker:
                     raise Stale("the child has no selected local desktop")
                 password = kiosk and not self._only_kiosk_child(caller_uid, target.uid)
                 if password:
-                    self._check_running_allowance(target)
+                    self._allowance_pause_record(target, preferences)
                     language = self.get_child_language(caller_uid, target.uid)
                     translations = load_translations(language, (target.desktop_language,))
                     if approval.authenticate(target.label, str(target.uid), translations.gettext("Pause timer")) != "approved":
@@ -1426,7 +1372,10 @@ class Broker:
                             or not self._allowance_desktop(graphical[0])):
                         raise Stale("the selected desktop changed")
 
+                record, running = None, False
+
                 def validate():
+                    nonlocal record, running
                     current_config = self._load_config()
                     if (self._saved_time_request_kind(current_config, caller_uid, target_uid) != kind
                             or self._target(current_config, target_uid) != target):
@@ -1435,12 +1384,22 @@ class Broker:
                         raise Stale("the station now requires child authentication")
                     sessions.verify_owner(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
                     validate_unnamed_desktop()
-                    self._check_running_allowance(target)
+                    record, running = self._allowance_pause_record(target, preferences)
                     validate_unnamed_desktop()
                     self._resolve_saved_time_session(caller_uid, sender, expected=caller)
 
                 if not approval.admit(validate=validate, without_authentication=not password):
                     return False
+                if running:
+                    # The grant's end time would keep running after the sign-out.
+                    context = SavedTimeContext(caller_uid, sender, kind, target, preferences, caller)
+                    with self._accounts.bind_grant_mutations(record.uid, record.username):
+                        try:
+                            self._pause_grant_locked(context, record, lock=False)
+                        except _NoPausableTime:
+                            pass  # The grant adds nothing beyond the daily allowance.
+                        except GrantAccountChanged:
+                            self._reject_invalid_grant(record)
                 self._stop_allowance_desktops(sessions, originals)
         finally:
             self._release_request_lock()
@@ -1477,20 +1436,17 @@ class Broker:
             return True
         return session.desktop == KIOSK_DESKTOP if kiosk else session.desktop in GNOME_ALLOWANCE_DESKTOPS
 
-    def _check_running_allowance(self, target: UserAccount) -> None:
-        preferences = self._load_request_preferences(target.uid)
+    def _allowance_pause_record(self, target: UserAccount, preferences: dict) -> tuple[GrantRecord, bool]:
+        """Check that signing out pauses allowance; return the record and whether a fixed grant runs."""
+        if self._load_request_preferences(target.uid) != preferences:
+            raise Stale("preferences changed during request")
         record = self._load_saved_time_record(target)
-        now = int(self._now().timestamp())
-        if (not preferences["parent_control_enabled"] or not preferences["daily_time_limit_minutes"]
-                or record.saved is not None or record.intent is not None or record.daily_credit_edit is not None
-                or record.bridge_repair is not None or remaining_seconds(self._read_live_grant(target.uid), now)):
-            raise Stale("only a running daily allowance can be paused")
-        try:
-            deadline = self._native_deadline(target.uid, preferences)
-        except NativeDeadlineSuspended as error:
-            raise Stale("daily allowance is already paused") from error
-        if not deadline or deadline <= self._monotonic() * 1_000_000:
-            raise Stale("daily allowance is no longer running")
+        live = self._read_live_grant(target.uid)
+        mode = running_mode(record, live, remaining_seconds(live, int(self._now().timestamp())))
+        pending = any((record.intent, record.daily_credit_edit, record.bridge_repair))
+        if pending or mode == "deadline" or not self._daily_allowance(target.uid, preferences)[0]:
+            raise Stale("signing out does not pause the current timer")
+        return record, mode == "fixed"
 
     def _original_allowance_desktop(self, sessions, original, deadline):
         current = sessions.find(original.path, timeout_seconds=deadline - self._monotonic())
@@ -1574,12 +1530,7 @@ class Broker:
             last = current.idle_since_monotonic / 1_000_000
             if not first <= cutoff_monotonic <= last <= self._monotonic():
                 return False
-            try:
-                if self._timer_usage.query_native_deadline(uid, timeout_seconds=deadline - self._monotonic()):
-                    return False
-            except NativeDeadlineSuspended:
-                pass
-            usage = self._saved_time_usage(uid, deadline=deadline)
+            usage = self._completed_usage(uid, timeout=self._lock_time_remaining(deadline))
             if self._original_allowance_desktop(sessions, original, deadline) != current:
                 return False
         except Exception:
@@ -1604,54 +1555,96 @@ class Broker:
                 raise Stale("no saved time remains")
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 try:
-                    self._use_saved_time_locked(context, record)
+                    with self._log_redemption(context.request_kind, record):
+                        self._redeem_saved_time_locked(context, record)
                 except GrantAccountChanged:
                     self._reject_invalid_grant(record)
         finally:
             self._release_request_lock()
 
-    def _use_saved_time_locked(self, context: SavedTimeContext, record: GrantRecord) -> None:
+    @contextmanager
+    def _log_redemption(self, surface: str, record: GrantRecord):
         outcome, seconds = "failed", 0
         try:
-            self._redeem_saved_time_locked(context, record)
+            yield
         except (RecoveryPending, RollbackFailure):
             outcome = "pending"
             raise
         else:
             outcome, seconds = "committed", record.saved.seconds
         finally:
-            log_saved_time("grant.redemption", surface=context.request_kind,
-                           outcome=outcome, redeemed_seconds=seconds)
+            log_saved_time("grant.redemption", surface=surface, outcome=outcome, redeemed_seconds=seconds)
+
+    @buffer_saved_time_logs
+    def enter_desktop(self, caller_uid: int, target_uid: int) -> bool:
+        """Start a saved grant for PAM as the child enters the desktop.
+
+        Return whether any time is left. With the daily allowance used up the
+        saved grant waits for Use saved time at the request station.
+        """
+        if caller_uid != 0:
+            raise AccessDenied("only the sign-in check can enter a desktop")
+        if not self._acquire_request_lock("session-entry", timeout=EXTENSION_RECOVERY_LOCK_TIMEOUT_SECONDS):
+            raise Busy("another request is already in progress")
+        try:
+            try:
+                target = self._grant_mutation_target(self._load_config(), target_uid)
+            except AccessDenied:
+                return True  # An adult's own limits are Malcontent's alone.
+            preferences = self._load_request_preferences(target.uid)
+            if not preferences["parent_control_enabled"]:
+                return True
+            record = self._recover_grant_record_locked(target)
+            use = self._read_daily_use(target.uid)
+            now = self._now()
+            daily = self._daily_remaining(preferences, use, now)
+            if not daily or record is None or record.saved is None:
+                return bool(daily or remaining_seconds(self._read_live_grant(target.uid), int(now.timestamp())))
+
+            with (self._accounts.bind_grant_mutations(record.uid, record.username),
+                  self._log_redemption("entry", record)):
+                try:
+                    self._start_saved_grant(target, record, preferences, daily, int(now.timestamp()),
+                                            lambda: self._check_record_account(record),
+                                            activate_child_extension=True)
+                except GrantAccountChanged:
+                    self._reject_invalid_grant(record)
+            return True
+        finally:
+            self._release_request_lock()
 
     def _redeem_saved_time_locked(self, context: SavedTimeContext, record: GrantRecord) -> None:
-        uid = context.target.uid
-        correlation_id = str(uuid.uuid4())
-        allow_soft = record.saved.allow_soft_blocked_apps
-        desired_filter, termination_patterns = self._approval_app_policy(
-            uid, context.preferences, allow_soft,
-        )
-        source = self._read_live_grant(uid)
-        capture = self._capture_use_saved_time_daily_remaining(context, record)
-        issued_at = int(capture.evaluated_at.timestamp())
-        if not 0 < issued_at <= UINT64_MAX:
-            raise BackendFailure("redemption issuance is outside the supported range")
-        daily = capture.daily_remaining_seconds
-        if remaining_seconds(source, issued_at):
-            raise RecoveryPending("a native grant conflicts with saved time")
-        duration = daily + record.saved.seconds
-        destination = self._activation_tuple(source, issued_at, duration)
-        intent = RedeemIntent(source, destination, allow_soft,
-                              True, activate_child_extension=context.request_kind == "kiosk",
-                              fixed_credit_seconds=record.saved.seconds)
+        self._recheck_saved_time_context(context, record)
+        use = self._read_daily_use(context.target.uid)
+        now = self._now()
+        daily = self._daily_remaining(context.preferences, use, now)
+        if daily and use.open_since is not None:
+            raise Stale("the daily allowance is running")
 
-        def recheck():
-            self._recheck_saved_time_context(capture.context, record)
-            if self._load_saved_time_record(context.target) != record:
+        self._start_saved_grant(context.target, record, context.preferences, daily, int(now.timestamp()),
+                                lambda: self._recheck_saved_time_context(context, record),
+                                activate_child_extension=context.request_kind == "kiosk")
+
+    def _start_saved_grant(self, target, record, preferences, daily, issued_at, recheck, *,
+                           activate_child_extension):
+        """Start the whole saved grant beyond ``daily``, with its saved app choice."""
+        def admit():
+            recheck()
+            if self._load_saved_time_record(target) != record:
                 raise Stale("grant record changed while preparing the redemption")
             return True
 
-        self._start_grant(record, intent, context.preferences, desired_filter, termination_patterns,
-                          correlation_id, recheck)
+        if not 0 < issued_at <= UINT64_MAX:
+            raise BackendFailure("redemption issuance is outside the supported range")
+        allow_soft = record.saved.allow_soft_blocked_apps
+        desired_filter, patterns = self._approval_app_policy(record.uid, preferences, allow_soft)
+        source = self._read_live_grant(record.uid)
+        if remaining_seconds(source, issued_at):
+            raise RecoveryPending("a native grant conflicts with saved time")
+        intent = RedeemIntent(source, self._activation_tuple(source, issued_at, daily + record.saved.seconds),
+                              allow_soft, True, activate_child_extension=activate_child_extension,
+                              fixed_credit_seconds=record.saved.seconds)
+        self._start_grant(record, intent, preferences, desired_filter, patterns, str(uuid.uuid4()), admit)
 
     def _start_grant(self, record, intent, preferences, desired_filter, patterns, correlation_id, admit):
         attempt = _RedeemAttempt(record, intent)
@@ -1902,7 +1895,7 @@ class Broker:
                         preferences = self._load_request_preferences(record.uid)
                         context = SavedTimeContext(record.uid, "", "recovery", target, preferences, None)
                         allow_soft = record.saved.allow_soft_blocked_apps and record.fixed.allow_soft_blocked_apps
-                        return self._transfer_pause_locked(context, record, source=live,
+                        return self._transfer_pause_locked(context, record, lock=True, source=live,
                                                            added=record.saved.seconds, allow_soft=allow_soft)
                     # A new native timer cannot run alongside a paused product grant.
                     if self._read_live_grant(record.uid) != live:
@@ -1917,11 +1910,10 @@ class Broker:
                     return self._write_grant_record(record, replace(record, fixed=None, deadline=live,
                                                                    deadline_allow_soft_blocked_apps=None))
                 preferences = self._load_request_preferences(record.uid)
-                usage = self._saved_time_usage(record.uid)
+                use = self._read_daily_use(record.uid)
                 now = self._now()
-                evaluated = int(now.timestamp())
-                daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated, None)
-                credit = self._running_credit(record, mode, daily, remaining_seconds(live, evaluated))
+                credit = self._running_credit(record, mode, self._daily_remaining(preferences, use, now),
+                                              remaining_seconds(live, int(now.timestamp())))
                 if self._read_live_grant(record.uid) != live:
                     raise RecoveryPending("the native grant changed during recovery")
                 return self._write_grant_record(record, replace(record, fixed=replace(record.fixed,
@@ -2055,10 +2047,10 @@ class Broker:
             raise BackendFailure("remaining-time grant is invalid")
         return issued, duration
 
-    def _pause_grant_locked(self, context: SavedTimeContext, record: GrantRecord) -> GrantRecord:
+    def _pause_grant_locked(self, context: SavedTimeContext, record: GrantRecord, *, lock: bool) -> GrantRecord:
         outcome, seconds = "failed", 0
         try:
-            result = self._transfer_pause_locked(context, record)
+            result = self._transfer_pause_locked(context, record, lock=lock)
         except _NoPausableTime:
             outcome = "not-pausable"
             raise
@@ -2073,7 +2065,13 @@ class Broker:
             log_saved_time("grant.pause", surface=context.request_kind,
                            outcome=outcome, transferred_seconds=seconds)
 
-    def _save_approved_grant(self, context, record, source, added, allow_soft, validate, before_effect):
+    def _deferral_locks(self, target, preferences, record, source):
+        """Ending a running grant locks the child out once the daily allowance is used up."""
+        remaining = remaining_seconds(source, int(self._now().timestamp()))
+        return (running_mode(record, source, remaining) != "none"
+                and not self._daily_allowance(target.uid, preferences)[0])
+
+    def _save_approved_grant(self, context, record, source, added, allow_soft, lock, validate, before_effect):
         remaining = remaining_seconds(source, int(self._now().timestamp()))
         if running_mode(record, source, remaining) == "none":
             validate()
@@ -2083,10 +2081,10 @@ class Broker:
                 raise InvalidRequest("approval would exceed the approved-time limit") from error
             before_effect()
             return self._store_saved_grant(record, SavedBalance(seconds, allow_soft)), False
-        result = self._transfer_pause_locked(context, record, source=source, added=added,
+        result = self._transfer_pause_locked(context, record, lock=lock, source=source, added=added,
                                               allow_soft=allow_soft, validate=validate,
                                               before_effect=before_effect)
-        return result, context.request_kind == "child"
+        return result, lock and context.request_kind == "child"
 
     def _store_saved_grant(self, record, balance):
         try:
@@ -2096,7 +2094,7 @@ class Broker:
         except GrantStoreError as error:
             raise RecoveryPending("saved grant durability is uncertain") from error
 
-    def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord, *,
+    def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord, *, lock: bool,
                                source: GrantTuple | None = None, added: int = 0,
                                allow_soft: bool | None = None, validate=lambda: None,
                                before_effect=lambda: None) -> GrantRecord:
@@ -2112,20 +2110,25 @@ class Broker:
             allow_soft = record.fixed.allow_soft_blocked_apps
 
         self._active_pause = _ActivePause(uid)
-        capture = self._capture_pause_daily_remaining(context, record, before_lock=before_effect)
+        self._recheck_saved_time_context(context, record)
+        anchor = None
+        if lock:
+            anchor = self._lock_child_desktops(context, before_effect)
+            context = replace(context, desktops_locked=True)
+        use = self._read_daily_use(uid)
+        anchor_at, anchor_monotonic = anchor or (self._now(), self._monotonic())
         if self._load_saved_time_record(context.target) != record or self._read_live_grant(uid) != source:
             raise Stale("grant changed while capturing completed usage")
-        self._recheck_saved_time_context(capture.context, record)
+        self._recheck_saved_time_context(context, record)
         validate()
 
-        # Charge work after the capture anchor to one margin on both clocks.
-        anchor_at, anchor_monotonic = capture.transfer_anchor
+        # Charge work after the anchor to one margin on both clocks. Until the
+        # cutover an open stretch spends the daily allowance first.
         anchor_timestamp = anchor_at.timestamp()
         boundary = int(anchor_timestamp) + TRANSFER_MARGIN_SECONDS
         transfer_deadline = anchor_monotonic + (boundary - anchor_timestamp)
-        cutover = datetime.fromtimestamp(boundary, capture.evaluated_at.tzinfo)
-        cutover_daily = self._daily_remaining_from_usage(context.preferences, capture.usage,
-                                                         cutover, boundary, None)
+        cutover_daily = self._daily_remaining(context.preferences, use,
+                                              datetime.fromtimestamp(boundary, anchor_at.tzinfo))
         prior = self._running_credit(record, mode, cutover_daily,
                                      remaining_seconds(source, boundary))
         if not (prior or added):
@@ -2136,7 +2139,7 @@ class Broker:
             raise InvalidRequest("pause would exceed the approved-time limit") from error
         if sum(source) <= boundary:
             self._wait_for_pause_boundary(sum(source), None)
-            self._recheck_saved_time_context(capture.context, record)
+            self._recheck_saved_time_context(context, record)
             validate()
             if self._read_live_grant(uid) != source:
                 raise Stale("grant changed before it expired")
@@ -2259,71 +2262,35 @@ class Broker:
             # Either version can safely be read or recovered on the next call.
             raise RecoveryPending("pause result durability is uncertain") from error
 
-    def _capture_pause_daily_remaining(self, context: SavedTimeContext, record: GrantRecord, *,
-                                       before_lock=lambda: None) -> DailyCapture:
-        return self._capture_saved_time_daily_remaining(
-            context, record, operation_kind="pause", lock_before_capture=True, before_lock=before_lock,
-        )
-
-    def _capture_use_saved_time_daily_remaining(self, context: SavedTimeContext, record: GrantRecord) -> DailyCapture:
-        return self._capture_saved_time_daily_remaining(
-            context, record, operation_kind="redemption", lock_before_capture=context.request_kind == "kiosk",
-        )
-
-    def _capture_saved_time_daily_remaining(
-            self, context: SavedTimeContext, record: GrantRecord, *,
-            operation_kind: str, lock_before_capture: bool, before_lock=lambda: None) -> DailyCapture:
-        self._recheck_saved_time_context(context, record)
-        uid = context.target.uid
-        usage = None
-        transfer_anchor = None
-        witnesses = []
-        if lock_before_capture:
-            own_session = context.session if context.request_kind == "child" else None
-            if own_session is not None and own_session.kind not in GRAPHICAL_SESSION_TYPES:
-                raise AccessDenied("pausing requires the child's local graphical session")
-            targets = self._unlocked_child_desktops(context)
-            if context.request_kind == "recovery" and targets:
-                raise RecoveryPending("the child desktop must be locked before merging old grants")
-            if own_session is not None:
-                targets += (own_session,)
-            seen_ends = set()
-            for session in targets:
-                usage, lock_anchor = self._lock_and_observe_usage(
-                    context, session, seen_ends, witnesses, operation_kind=operation_kind,
-                    before_lock=before_lock,
-                )
-                if session is own_session:
-                    # The caller can unlock while the lock's usage is still being collected.
-                    transfer_anchor = lock_anchor
-        if usage is None:
-            usage = self._saved_time_usage(uid)
-        if transfer_anchor is None:
-            observed_monotonic = self._monotonic()
-            transfer_anchor = (self._now(), observed_monotonic)
-        if witnesses:
-            coverage = _merge_usage_intervals(usage)
-            if not all(any(start <= first and last <= end for start, end in coverage)
-                       for first, last in witnesses):
-                raise BackendFailure("completed usage changed during desktop locking")
-        if lock_before_capture:
-            self._require_no_unlocked_child_desktops(context)
-
-        native_deadline = None
-        if not lock_before_capture:
+    def _lock_child_desktops(self, context: SavedTimeContext, before_lock) -> tuple[datetime, float] | None:
+        """Lock the child's local desktops and return when the caller's own lock was requested."""
+        others = self._unlocked_child_desktops(context)
+        if context.request_kind == "recovery" and others:
+            raise RecoveryPending("the child desktop must be locked before merging old grants")
+        own = context.session if context.request_kind == "child" else None
+        if own is not None and own.kind not in GRAPHICAL_SESSION_TYPES:
+            raise AccessDenied("pausing requires the child's local graphical session")
+        own_locked_at = None
+        for session in (*others, *((own,) if own is not None else ())):
+            deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
+            before_lock()
+            requested_at = self._now(), self._monotonic()
+            outcome = "request-failed"
             try:
-                native_deadline = self._native_deadline(uid, context.preferences)
-            except NativeDeadlineSuspended as error:
-                raise Busy("native time is suspended while the child session is inactive") from error
-            except Exception as error:
-                raise BackendFailure("native remaining time is unavailable") from error
-        evaluated_at = self._now()
-        status = self._time_status_from_usage(
-            context.preferences, usage, 0, 0, 0, evaluated_at, native_deadline=native_deadline,
-        )
-        return DailyCapture(replace(context, lock_capture_complete=lock_before_capture),
-                            evaluated_at, status.daily_allowance_remaining_seconds,
-                            transfer_anchor, usage)
+                try:
+                    self._sessions.lock(session.session_id, timeout_seconds=self._lock_time_remaining(deadline))
+                except Exception as error:
+                    raise BackendFailure("could not lock desktop session") from error
+                outcome = "lock-unconfirmed"
+                while not self._read_lock_session(session, deadline).locked:
+                    self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
+                outcome = "locked"
+            finally:
+                log_saved_time("grant.lock", operation="pause", surface=context.request_kind, outcome=outcome)
+            if session is own:
+                # The child can unlock while the transfer is still running.
+                own_locked_at = requested_at
+        return own_locked_at
 
     def _require_no_unlocked_child_desktops(self, context: SavedTimeContext) -> None:
         if self._unlocked_child_desktops(context):
@@ -2346,22 +2313,6 @@ class Broker:
             raise DesktopInUse("child desktop is active and unlocked")
         return unlocked
 
-    def _saved_time_usage(self, uid: int, *, deadline: float | None = None) -> UsageIntervals:
-        timeout = None if deadline is None else self._lock_time_remaining(deadline)
-        if self._timer_usage is None:
-            raise BackendFailure("completed usage is unavailable")
-        try:
-            usage = self._timer_usage.query_usage(uid, timeout_seconds=timeout)
-            valid = all(isinstance(entry, tuple) and len(entry) == 2 and
-                        _valid_usage_interval(*entry) for entry in usage)
-        except Exception as error:
-            raise BackendFailure("completed usage is unavailable") from error
-        if not valid:
-            raise BackendFailure("timer usage returned an invalid interval")
-        if deadline is not None:
-            self._lock_time_remaining(deadline)
-        return usage
-
     def _lock_time_remaining(self, deadline: float) -> float:
         remaining = deadline - self._monotonic()
         if remaining <= 0:
@@ -2379,71 +2330,6 @@ class Broker:
                 current.kind != session.kind):
             raise BackendFailure("desktop session changed during locking")
         return current
-
-    def _lock_and_observe_usage(
-            self, context: SavedTimeContext, session: SessionState,
-            seen_ends: set[int], witnesses: list[tuple[int, int]], *, operation_kind: str,
-            before_lock=lambda: None,
-    ) -> tuple[UsageIntervals, tuple[datetime, float]]:
-        uid = context.target.uid
-        deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
-        # QueryUsage merges overlaps and has second precision. Give each lock
-        # a new end timestamp, including one second of API rounding tolerance.
-        while True:
-            baseline = self._saved_time_usage(uid, deadline=deadline)
-            seen_ends.update(end for _, end in baseline)
-            now = self._now().timestamp()
-            # After the wall clock moves back, a previously seen record may
-            # be in the future. Keep it as old evidence without waiting for it.
-            watermark = max((end for end in seen_ends if end <= now), default=-1)
-            delay = watermark + 2 - now
-            if delay <= 0:
-                break
-            self._sleep(min(delay, self._lock_time_remaining(deadline)))
-        caller = self._resolve_saved_time_session(
-            context.caller_uid, context.sender, expected=context.session,
-            timeout_seconds=self._lock_time_remaining(deadline),
-        )
-        if context.request_kind == "child" and caller.kind not in GRAPHICAL_SESSION_TYPES:
-            raise AccessDenied("pausing requires the child's local graphical session")
-        if not _same_session(caller, session):
-            current = self._read_lock_session(session, deadline)
-            if current.locked:
-                raise BackendFailure("child desktop locked before usage could be captured")
-            if context.request_kind == "kiosk" and current.active:
-                raise DesktopInUse("child desktop is active and unlocked")
-        before_lock()
-        lock_monotonic = self._monotonic()
-        lock_at = self._now()
-        earliest_end = int(lock_at.timestamp()) - 1
-        if earliest_end <= watermark:
-            raise BackendFailure("wall clock changed before desktop locking")
-        timeout = self._lock_time_remaining(deadline)
-        outcome = "request-failed"
-        try:
-            try:
-                self._sessions.lock(session.session_id, timeout_seconds=timeout)
-            except Exception as error:
-                raise BackendFailure("could not lock desktop session") from error
-            outcome = "lock-unconfirmed"
-            while not self._read_lock_session(session, deadline).locked:
-                self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
-
-            outcome = "usage-unconfirmed"
-            while True:
-                usage = self._saved_time_usage(uid, deadline=deadline)
-                observed_at = int(self._now().timestamp())
-                self._lock_time_remaining(deadline)
-                witness = next(((start, end) for start, end in usage
-                                if earliest_end <= end <= observed_at and end not in seen_ends), None)
-                seen_ends.update(end for _, end in usage)
-                if witness is not None:
-                    witnesses.append(witness)
-                    outcome = "usage-observed"
-                    return usage, (lock_at, lock_monotonic)
-                self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
-        finally:
-            log_saved_time("grant.lock", operation=operation_kind, surface=context.request_kind, outcome=outcome)
 
     @staticmethod
     def _eligible(config: Configuration, user: UserAccount) -> bool:
@@ -3172,6 +3058,7 @@ class Broker:
             expected_extension = (0, 0) if extension_changed else None
             publication_attempted = False
             preferences_save_started = False
+            self._start_timer_service(target.uid)
             try:
                 with ExitStack() as effects:
                     if pending is not None:
@@ -3377,20 +3264,19 @@ class Broker:
             live = self._read_live_grant(record.uid)
         if record.fixed.grant != live:
             return None
-        usage = self._saved_time_usage(record.uid)
+        use = self._read_daily_use(record.uid)
         now = self._now()
         evaluated = int(now.timestamp())
         if retime and not live[0] <= evaluated < sum(live):
             return None
-        daily = self._daily_remaining_from_usage(preferences, usage, now, evaluated, None)
+        daily = self._daily_remaining(preferences, use, now)
         remaining = remaining_seconds(live, evaluated)
         if not remaining:
             return None
         destination = None
         if retime:
             requested = {**preferences, "daily_time_limit_minutes": daily_limit_minutes}
-            new_daily = self._daily_remaining_from_usage(requested, usage, now, evaluated, None)
-            delta = new_daily - daily
+            delta = self._daily_remaining(requested, use, now) - daily
             if delta == 0:
                 return None
             duration = max(0, remaining + delta)
@@ -3586,6 +3472,7 @@ class Broker:
                 LOG.warning("core.021", error_type=error_code(error))
                 raise BackendFailure("one-time grant state is unavailable") from error
             termination_may_have_changed_processes = False
+            self._start_timer_service(target.uid)
             try:
                 self._accounts.set_filter(target.uid, desired_filter)
                 if self._accounts.get_filter(target.uid) != desired_filter:
@@ -3737,6 +3624,7 @@ class Broker:
                 if seconds and not fixed_credit_fits(saved + minimum_credit, seconds):
                     raise InvalidRequest("approval would exceed the approved-time limit")
 
+                lock = deferred and self._deferral_locks(target, preferences, record, source)
                 deadline = None
                 if mode == "deadline":
                     deadline = datetime.fromtimestamp(sum(source), prompt_at.tzinfo).strftime("%H:%M")
@@ -3775,10 +3663,6 @@ class Broker:
                         raise Stale("grant record changed during authorization")
                     if self._read_live_grant(target.uid) != source:
                         raise Stale("the approved-time source changed during authorization")
-                    if deferred and kind == "child" and mode == "none":
-                        live_seconds = remaining_seconds(source, int(self._now().timestamp()))
-                        if running_mode(record, source, live_seconds) != "none":
-                            raise Stale("the child must confirm locking this desktop")
                     if midnight is not None:
                         if _local_midnight_epoch(self._now()) != midnight:
                             raise Stale("the local midnight approved by the parent changed")
@@ -3802,6 +3686,9 @@ class Broker:
                     except AccessDenied:
                         return correlation_id, "cancelled", 0
                     context = SavedTimeContext(caller_uid, sender, kind, target, preferences, approval.session)
+                    confirmed, lock = lock, self._deferral_locks(target, preferences, record, source)
+                    if lock and kind == "child" and not confirmed:
+                        raise Stale("the child must confirm locking this desktop")
                     admitted = False
 
                     def before_effect():
@@ -3814,7 +3701,8 @@ class Broker:
                     try:
                         with self._accounts.bind_grant_mutations(target.uid, target.username):
                             result, locked = self._save_approved_grant(context, record, source, seconds,
-                                                                      allow_soft, validate_selection, before_effect)
+                                                                      allow_soft, lock, validate_selection,
+                                                                      before_effect)
                     except _ApprovalCancelled:
                         return correlation_id, "cancelled", 0
                     except GrantAccountChanged:
@@ -3837,34 +3725,27 @@ class Broker:
                 raise BackendFailure("remaining-time status is unavailable")
             LOG.info("core.029", request=correlation_id)
             try:
-                usage = self._timer_usage.query_usage_as(target.uid, approver)
+                use = self._read_daily_use(
+                    target.uid, query=lambda: self._timer_usage.query_usage_as(target.uid, approver))
             except Exception as error:
                 raise BackendFailure("remaining-time status is unavailable") from error
             LOG.info("core.031", request=correlation_id)
             if not self._caller_alive(sender):
                 return "cancelled", 0
             validate()
-            try:
-                native = self._native_deadline(target.uid, preferences) if kind == "child" else None
-            except NativeDeadlineSuspended:
-                return "cancelled", 0
-            except Exception as error:
-                raise BackendFailure("remaining-time status is unavailable") from error
         desired_filter, patterns = self._approval_app_policy(target.uid, preferences, allow_soft)
         now = self._now()
         issued_at = int(now.timestamp())
         if midnight is None:
-            daily = self._daily_remaining_from_usage(preferences, usage, now, issued_at, native)
+            daily = self._daily_remaining(preferences, use, now)
             remaining = remaining_seconds(source, issued_at)
             if record is None:
                 # Broker embeddings without the persistent store have no saved-time API.
                 duration = calculate_active_extension_seconds(daily, remaining, seconds)
             else:
                 mode = running_mode(record, source, remaining)
-                trusted_daily = (daily if native is None else
-                                 self._daily_remaining_from_usage(preferences, usage, now, issued_at, None))
                 previous = (record.saved.seconds if record.saved else
-                            self._running_credit(record, mode, trusted_daily, remaining))
+                            self._running_credit(record, mode, daily, remaining))
                 try:
                     credit = merged_saved_seconds(previous, seconds)
                 except ValueError as error:
@@ -3880,6 +3761,7 @@ class Broker:
             duration = midnight - issued_at
             if duration <= 0:
                 raise Stale("the local midnight approved by the parent has passed")
+            self._start_timer_service(target.uid)
             LOG.info("core.grant-rest-of-day", request=correlation_id, calculated=duration)
         destination = self._activation_tuple(source, issued_at, duration)
         if record is None:

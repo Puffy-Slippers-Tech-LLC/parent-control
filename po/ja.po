@@ -1828,8 +1828,8 @@ msgid "Lock the screen for Request & Use Later?"
 msgstr "「リクエストして後で使う」を進めるために画面をロックしますか？"
 
 #, python-format
-msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Start saved time from Approved time here while daily time remains, or at the request station."
-msgstr "約%(duration)sが保存されます。画面は今すぐロックされ、戻るにはパスワードが必要です。今日の通常の利用時間が残っている間は、ここにある「許可された時間」から保存した時間の利用を開始できます。リクエストステーションからも開始できます。"
+msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
+msgstr "約%(duration)sが保存されます。画面は今すぐロックされ、戻るにはパスワードが必要です。戻る前に、リクエストステーションで保存した時間の利用を開始してください。"
 
 msgid "PAUSE & LOCK"
 msgstr "一時停止してロック"

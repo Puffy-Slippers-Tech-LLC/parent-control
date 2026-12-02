@@ -11,7 +11,7 @@ from common.oh_no_parent_control_ui import messages as m
 
 from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from parent.oh_no_parent_control_parent.main import (
-    ACCOUNT_REFRESH_SECONDS, APPLICATION_ICON_NAME, APP_LIST_STATES, CATALOG_ROW_BATCH_SIZE, CUSTOM_DAILY_LIMIT_INDEX, DAILY_LIMIT_PRESETS, MATCH_RULES, MAX_TIME_STATUS_RETRIES, STATES, ParentAccountSelector, ParentWindow, _can_start, _daily_limit_label, _daily_limit_selection, _minutes_label,
+    ACCOUNT_REFRESH_SECONDS, APPLICATION_ICON_NAME, APP_LIST_STATES, CATALOG_ROW_BATCH_SIZE, CUSTOM_DAILY_LIMIT_INDEX, DAILY_LIMIT_PRESETS, MATCH_RULES, TIME_STATUS_RETRY_DELAYS_SECONDS, STATES, ParentAccountSelector, ParentWindow, _can_start, _daily_limit_label, _daily_limit_selection, _minutes_label,
     _time_breakdown_states,
     _daily_limit_keyboard_selection,
 )
@@ -1343,7 +1343,7 @@ class ParentWindowTests(unittest.TestCase):
         log.assert_called_once_with("parent.013", daily=30, grant=60, additional=0, calculated=90)
         self.assertTrue(window._revoke.sensitive)
 
-    def test_transient_time_status_failure_retries_with_an_explicit_busy_state(self):
+    def test_transient_time_status_failure_stays_loading_during_backoff(self):
         window = type("WindowHarness", (), {
             "_retry_time_status": ParentWindow._retry_time_status,
         })()
@@ -1363,34 +1363,72 @@ class ParentWindowTests(unittest.TestCase):
             "parent.oh_no_parent_control_parent.main.GLib.timeout_add_seconds",
             return_value=73,
         ) as timeout_add:
+            for delay in (1, 2, 4, 8):
+                ParentWindow._time_status_failed(window, 1001, error)
+                window._set_time_status_unreadable.assert_called_with(
+                    m.LOADING, detail=m.TIME_CONTROLS_BUSY, can_retry=False, can_revoke=False,
+                )
+                self.assertEqual(timeout_add.call_args.args[0], delay)
+                self.assertEqual(window._time_status_retry_id, 73)
+                retry_callback = timeout_add.call_args.args[1]
+                self.assertEqual(retry_callback(), GLib.SOURCE_REMOVE)
+                self.assertEqual(window._time_status_retry_id, 0)
+            window._show_refresh_error = mock.Mock()
             ParentWindow._time_status_failed(window, 1001, error)
-
-        window._set_time_status_unreadable.assert_called_once_with(
+        self.assertEqual(timeout_add.call_count, 4)
+        self.assertEqual(window._load_time_status.call_args_list,
+                         [mock.call(retry=True)] * 4)
+        window._set_time_status_unreadable.assert_called_with(
             m.UNAVAILABLE, detail=m.TIME_CONTROLS_BUSY, can_retry=True, can_revoke=False,
         )
-        self.assertEqual(window._time_status_retry_id, 73)
-        retry_callback = timeout_add.call_args.args[1]
-        self.assertEqual(retry_callback(), 0)
-        window._load_time_status.assert_called_once_with(retry=True)
+        window._show_refresh_error.assert_not_called()
 
     def test_time_status_failure_shows_unavailable_after_bounded_retries(self):
         window = type("WindowHarness", (), {})()
         window._time_status_loading = True
         window._time_status_refresh_pending = False
         window._time_status_retry_id = 0
-        window._time_status_retry_count = MAX_TIME_STATUS_RETRIES
+        window._time_status_retry_count = 0
+        window._retry_time_status = mock.Mock()
         window._show_error = mock.Mock()
         window._show_refresh_error = mock.Mock()
         window._selected_uid = lambda: 1001
         window._set_time_status_unreadable = mock.Mock()
         window._set_apps_sensitive = mock.Mock()
 
-        ParentWindow._time_status_failed(window, 1001, RuntimeError("busy"))
+        with mock.patch.object(GLib, "timeout_add_seconds") as timeout_add:
+            ParentWindow._time_status_failed(window, 1001, RuntimeError("unavailable"))
+            window._set_time_status_unreadable.assert_called_once_with(
+                m.LOADING, detail=m.TIME_LEFT_FOR_TODAY, can_retry=False, can_revoke=False,
+            )
+            window._show_refresh_error.assert_not_called()
+            timeout_add.assert_called_once_with(1, window._retry_time_status)
+            window._set_time_status_unreadable.reset_mock()
+            window._time_status_retry_count = len(TIME_STATUS_RETRY_DELAYS_SECONDS)
+            ParentWindow._time_status_failed(window, 1001, RuntimeError("unavailable"))
+            self.assertEqual(timeout_add.call_count, 1)
 
         window._set_time_status_unreadable.assert_called_once_with(
             m.UNAVAILABLE, detail=m.TIME_STATUS_UNAVAILABLE, can_retry=True, can_revoke=False,
         )
         window._show_refresh_error.assert_called_once()
+
+    def test_returning_to_parent_refreshes_time_only_after_startup_and_before_close(self):
+        window = SimpleNamespace(
+            is_active=mock.Mock(return_value=False), _content_built=True, _closed=False,
+            _refresh_time_status=mock.Mock(),
+        )
+        ParentWindow._window_active_changed(window)
+        window.is_active.return_value = True
+        window._content_built = False
+        ParentWindow._window_active_changed(window)
+        window._refresh_time_status.assert_not_called()
+        window._content_built = True
+        ParentWindow._window_active_changed(window)
+        window._refresh_time_status.assert_called_once_with()
+        window._closed = True
+        ParentWindow._window_active_changed(window)
+        self.assertEqual(window._refresh_time_status.call_count, 1)
 
     def test_overlapping_time_status_refresh_is_coalesced(self):
         window = type("WindowHarness", (), {})()

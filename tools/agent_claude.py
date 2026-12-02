@@ -41,9 +41,20 @@ GIT_REMOTE_GUIDANCE = (
     'unreachable. Use a separate `cd` call if needed. This refusal is a command-shape '
     'correction, not a permission denial: retry the bare command.'
 )
-# Upper bound a session may request for one waiting command, such as an installed
-# E2E run on several VMs; the default command timeout stays unchanged.
+# Upper bound a session may request for one waiting command; the default command
+# timeout stays unchanged.
 MAX_COMMAND_TIMEOUT_MS = 4 * 60 * 60 * 1000
+# Only the coordinator's VM runs get this limit, so many E2E cases reach their verdict.
+VM_RUN_TIMEOUT_MS = 24 * 60 * 60 * 1000
+VM_RUNS = {'e2e', 'e2e-general', 'e2e-heavy', 'system', 'vm', 'all'}
+VM_RUN_GUIDANCE = (
+    'The launcher starts your `tools/run-tests` VM runs (e2e, system, vm, all) in the background '
+    'so developer messages reach you; completion starts your next turn. Do not poll, sleep, '
+    'start another copy or change files meanwhile: end your turn. If a structured result is '
+    'required while the run continues, submit status `continue`; the launcher discards it and '
+    'accepts only a result given after the run finishes. Read the named output file for the '
+    'verdict. Other commands stay in the foreground.'
+)
 # Inherited identities and overrides would attach to, or reconfigure, another session.
 INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
              'CLAUDE_CODE_PARENT_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_EFFORT_LEVEL',
@@ -76,6 +87,34 @@ def standalone_hook_result(command):
     return {}
 
 
+def interactive_hook():
+    """Background the coordinator's VM runs; keep other commands and helpers joined."""
+    command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--interactive-hook'))
+    return {'matcher': 'Bash|Agent', 'hooks': [{'type': 'command', 'command': command}]}
+
+
+def interactive_hook_result(event):
+    value = event['tool_input']
+    # Agent may default to background; Bash only on request.
+    background = value.get('run_in_background', event['tool_name'] == 'Agent')
+    changes = {'run_in_background': False} if background else {}
+    if event['tool_name'] == 'Bash':
+        try:
+            tokens = shlex.split(value['command'])
+        except ValueError:
+            tokens = []
+        if ('agent_id' not in event and tokens and tokens[0] in (TEST_RUNNER, './' + TEST_RUNNER)
+                and VM_RUNS.intersection(tokens)
+                and not {'--list', '--help', '-h', '-k', '-m'}.intersection(tokens)):
+            changes = {'run_in_background': True, 'timeout': VM_RUN_TIMEOUT_MS}
+        elif (value.get('timeout') or 0) > MAX_COMMAND_TIMEOUT_MS:
+            changes['timeout'] = MAX_COMMAND_TIMEOUT_MS
+    if not changes:
+        return {}
+    # Without a permission decision, the ordinary rules still decide.
+    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': value | changes}}
+
+
 def host_policy(root):
     """Render the maintained Codex rules as Claude command patterns.
 
@@ -95,15 +134,18 @@ def host_policy(root):
     return allowed, denied
 
 
-def settings(request):
+def settings(request, *, interactive=False):
     """Workspace sessions run other shell commands in a fail-closed OS sandbox."""
     if request.permissions == 'read_only':
         return {'permissions': {'allow': list(READ_TOOLS)}}
     allowed, denied = host_policy(request.root)
+    hooks = standalone_hook()
+    if interactive:
+        hooks['PreToolUse'].append(interactive_hook())
     return {
         'permissions': {'allow': [*READ_TOOLS, *(f'Bash({command})' for command in allowed)],
                         'deny': [f'Bash({command})' for command in denied]},
-        'hooks': standalone_hook(),
+        'hooks': hooks,
         # Ubuntu's AppArmor bwrap profile strips the capability Claude's Unix
         # socket seccomp filter needs. Sockets stay open; files and network stay confined.
         'sandbox': {'enabled': True, 'failIfUnavailable': True, 'autoAllowBashIfSandboxed': True,
@@ -112,7 +154,7 @@ def settings(request):
     }
 
 
-def session_instructions(request, roles):
+def session_instructions(request, roles, *, interactive=False):
     text = (f'Repository objective for this session: {SESSION_GOAL}\n'
             'The launcher pins this objective in this session and in every helper; there is no '
             'native goal tool. Instructions to activate, keep or complete the repository '
@@ -128,6 +170,8 @@ def session_instructions(request, roles):
             'visible text before the next tool call, then continue the assignment.\n\n')
     if request.permissions == 'workspace':
         text += TEST_RUNNER_GUIDANCE + '\n\n'
+        if interactive:
+            text += VM_RUN_GUIDANCE + '\n\n'
     text += request.instructions
     if roles:
         text += (f'Delegate only to the configured {", ".join(sorted(roles))} agents, within '
@@ -323,8 +367,8 @@ class ClaudeAdapter:
                 '--strict-mcp-config', '--mcp-config', NO_MCP, '--no-chrome',
                 '--permission-mode', 'acceptEdits' if workspace else 'dontAsk',
                 '--permission-prompts', 'none', '--tools', ','.join(tools),
-                '--settings', json.dumps(settings(request)),
-                '--append-system-prompt', session_instructions(request, roles)]
+                '--settings', json.dumps(settings(request, interactive=not batch)),
+                '--append-system-prompt', session_instructions(request, roles, interactive=not batch)]
         if roles:
             argv += ['--agents', json.dumps(roles)]
         if request.schema is not None:
@@ -341,8 +385,12 @@ class ClaudeAdapter:
             ENABLE_CLAUDEAI_MCP_SERVERS='false',
             # Only the configured roles, no forks, and helpers always joined.
             CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS='1', CLAUDE_CODE_FORK_SUBAGENT='0',
-            CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1',
-            BASH_MAX_TIMEOUT_MS=str(MAX_COMMAND_TIMEOUT_MS),
+            # Read-only and batch sessions have no VM run to wait for.
+            CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='0' if workspace and not batch else '1',
+            # A VM run must outlast idle waiting while its guests use host memory.
+            CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP='1',
+            CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS='1',
+            BASH_MAX_TIMEOUT_MS=str(MAX_COMMAND_TIMEOUT_MS if batch else VM_RUN_TIMEOUT_MS),
             CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(request.delegation.max_concurrent),
             CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(request.delegation.max_depth))
         protocol = (ClaudeGoalProtocol(request.model, request.effort) if goal else
@@ -359,6 +407,16 @@ def text_of(content):
         return '\n'.join(block.get('text', '') for block in content
                          if isinstance(block, dict) and block.get('type') == 'text')
     return ''
+
+
+def output_tail(path, size=30_000):
+    """Show a finished background command's output as a foreground result would."""
+    try:
+        with open(path, 'rb') as output:
+            output.seek(max(0, output.seek(0, 2) - size))
+            return output.read().decode('utf-8', errors='replace')
+    except (OSError, TypeError):
+        return ''
 
 
 def tool_item(block):
@@ -462,10 +520,11 @@ class ClaudeProtocol(ClaudeStream):
     """Interactive turns; the shared AppSession owns mailbox and acceptance gates.
 
     Claude reads input sent during a native turn after the running tool call, or
-    starts another native turn when it arrives too late for that. A result is
-    therefore final only once every steered message has been read. An interrupt
-    withdraws unread messages, which return through retry_input after cleanup,
-    discards that turn's candidate and settles once the CLI acknowledges it.
+    starts another native turn when it arrives too late for that. A finished
+    background command also starts one. A result is therefore final only once the
+    CLI is idle with every steered message read and no background command left.
+    An interrupt stops background commands, withdraws unread messages, which
+    return through retry_input after cleanup, and discards the candidate.
     Model choices come from the initialize catalog; changes apply to later turns.
     """
 
@@ -484,7 +543,9 @@ class ClaudeProtocol(ClaudeStream):
         self.unread = {}  # Steered message UUID to text, until Claude reads it.
         self.withdrawals = {}
         self.withdrawn = []
-        self.between_turns = False
+        self.background = {}  # Running background task ID to its displayed command, if any.
+        self.idle = True
+        self.candidate = None
         self.requests = 0
 
     def send(self, packet):
@@ -514,6 +575,8 @@ class ClaudeProtocol(ClaudeStream):
         if self.active_turn or self.turn_requests_pending:
             raise ValueError('Claude previous turn has not drained')
         self.interrupted = False
+        self.idle = False
+        self.candidate = None
         self.user(text)
 
     def steer(self, text):
@@ -554,6 +617,11 @@ class ClaudeProtocol(ClaudeStream):
             request = self.control_request('cancel_async_message', message_uuid=identity)
             self.withdrawals[request] = identity
         self.control_request('interrupt')
+        self.stop(self.background)
+
+    def stop(self, tasks):
+        for task in tasks:
+            self.control_request('stop_task', task_id=task)
 
     def packet(self, packet):
         if packet.get('type') == 'control_response':
@@ -566,9 +634,37 @@ class ClaudeProtocol(ClaudeStream):
                                               'running tool call finishes.'})
             elif packet.get('state') in ('started', 'completed'):
                 del self.unread[packet['command_uuid']]
-                self.between_turns = False
+        elif packet.get('type') == 'system':
+            yield from self.system(packet)
         else:
             yield from super().packet(packet)
+
+    def system(self, packet):
+        kind, task = packet.get('subtype'), packet.get('task_id')
+        if kind == 'background_tasks_changed':
+            known = self.background
+            self.background = {entry['task_id']: known.get(entry['task_id'])
+                               for entry in packet.get('tasks') or ()}
+            if self.interrupted:
+                # A command can reach the background just after the interrupt.
+                self.stop(self.background.keys() - known.keys())
+        elif kind == 'task_started' and task in self.background:
+            # Display the command as running until its own completion.
+            self.background[task] = self.tools.pop(packet.get('tool_use_id'), None)
+        elif kind == 'task_notification' and (item := self.background.get(task)):
+            self.background[task] = None
+            completed = packet.get('status') == 'completed'
+            yield SessionEvent('item', {'complete': True, 'item': dict(
+                item, status='completed' if completed else 'failed', exit_code=None,
+                aggregated_output=output_tail(packet.get('output_file')))})
+        elif kind == 'session_state_changed':
+            self.idle = packet.get('state') == 'idle'
+            yield from self.settle_idle()
+
+    def settle_idle(self):
+        if self.active_turn and self.idle and not self.unread and not self.background:
+            self.active_turn = False
+            yield from self.settle(None if self.interrupted else self.candidate)
 
     def control(self, response):
         request = str(response.get('request_id', ''))
@@ -579,10 +675,9 @@ class ClaudeProtocol(ClaudeStream):
             identity = self.withdrawals.pop(request)
             if (response.get('response') or {}).get('cancelled') is True and identity in self.unread:
                 self.withdrawn.append(self.unread.pop(identity))
-                if self.between_turns and not self.unread:
-                    # The withdrawn input was all that would have started another turn.
-                    self.active_turn = self.between_turns = False
-                    yield from self.settle(None)
+                yield from self.settle_idle()
+        elif request.startswith('stop_task-'):
+            pass  # An error means the command had already finished.
         elif request in self.model_changes:
             model, effort = self.model_changes.pop(request)
             if response.get('subtype') == 'success':
@@ -603,12 +698,13 @@ class ClaudeProtocol(ClaudeStream):
         if not self.active_turn:
             return  # Not attributable to a submitted coordinator turn.
         yield usage_event(packet)
-        event = None if self.interrupted else result_event(packet, structured=self.structured)
-        if self.unread and (event is None or event.kind != 'failure'):
-            self.between_turns = True  # Claude starts another turn with the unread input.
+        if self.interrupted:
             return
-        self.active_turn = False
-        yield from self.settle(event)
+        # A turn that only waits for a background command has no result to give yet.
+        self.candidate = result_event(packet, structured=self.structured and not self.background)
+        if self.candidate is not None and self.candidate.kind == 'failure':
+            self.active_turn = False
+            yield from self.settle(self.candidate)
 
     def settle(self, event):
         if event is not None:
@@ -658,6 +754,7 @@ class ClaudeGoalProtocol(ClaudeProtocol):
         yield from super().settle(event)
 
 
-if __name__ == '__main__' and sys.argv[1:] == ['--standalone-hook']:
+if __name__ == '__main__' and sys.argv[1:] in (['--standalone-hook'], ['--interactive-hook']):
     tool = json.load(sys.stdin)
-    print(json.dumps(standalone_hook_result(tool['tool_input']['command'])))
+    print(json.dumps(interactive_hook_result(tool) if sys.argv[1:] == ['--interactive-hook'] else
+                     standalone_hook_result(tool['tool_input']['command'])))

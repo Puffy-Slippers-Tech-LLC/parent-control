@@ -248,7 +248,7 @@ def test_selector_persistence_failures_distinguish_stage_without_contents_or_ide
 def diagnostic_window(overlay):
     window = bind_methods(SimpleNamespace(
         _preview=False, _child_overlay=overlay, _applying_preferences=False,
-        _estimate_closed=False, _request_revision=0,
+        _estimate_closed=False, _request_revision=0, _preferences_revision=1,
         _applied_language='en', _desktop_language='',
         _request_content=Mock(), _state=RequestState(), _bus_call=Mock(),
         _queue_time_estimate=Mock(), _apply_mute=Mock(), _mute_surface=lambda: "kiosk",
@@ -272,7 +272,7 @@ def test_request_diagnostics_trace_restoration_edits_and_submission_without_iden
     form.selected.return_value = (1234567, secret, 7654321, 1800, False)
     form.selected_preferences.return_value = ("1800", 45.0, False)
     connection = SimpleNamespace(call_finish=lambda _: SimpleNamespace(unpack=lambda: ("{}",)))
-    window._preferences_done(1234567, connection, object())
+    window._preferences_done(1234567, connection, object(), 1)
     form.selected.return_value = (1234567, secret, 7654321, 2700, False)
     form.selected_preferences.return_value = ("custom", 45.0, False)
     window._persist_form_values()
@@ -285,7 +285,7 @@ def test_request_diagnostics_trace_restoration_edits_and_submission_without_iden
         {"stage": "submitted", "kind": "custom", "duration_seconds": 2700, "overlay": overlay},
     ]
     # The recorded submission must match the duration frozen for authentication.
-    assert window._pending_request == (1234567, 7654321, 2700, False)
+    assert window._pending_request == (1234567, 7654321, 2700, False, None)
     for private in (secret, "1234567", "7654321"):
         assert private not in caplog.text
         assert private not in repr(payloads)
@@ -317,7 +317,7 @@ def test_duration_diagnostics_do_not_log_invalid_text_or_obsolete_preferences(ca
     assert not caplog.records
     window._request_content.is_selected_account.return_value = False
     connection = SimpleNamespace(call_finish=lambda _: SimpleNamespace(unpack=lambda: ("{}",)))
-    window._preferences_done(1001, connection, object())
+    window._preferences_done(1001, connection, object(), 1)
     window._request_content.set_preferences.assert_not_called()
     assert not caplog.records
 

@@ -18,6 +18,23 @@ transient-download retries and uses `APT::Update::Error-Mode=any` so an exhauste
 index refresh stops before installation. Package configuration failures are not
 retried; machine APT configuration is unchanged.
 
+Before unpacking an upgrade, the shared DEB/RPM lifecycle stops the broker,
+validates the package-owned kiosk identity, and temporarily expires that account
+to block new entry. It asks logind to terminate only that user's sessions. If the
+station has not exited after three seconds, it requests SIGKILL for that same
+verified user, then allows five more seconds for lease release and executor exit.
+Each logind command has its own five-second timeout. An
+unreleased lease or failed native operation preserves quarantine and recovery
+state and fails with a retryable diagnostic. Parent and child desktop sessions
+are preserved. When closing a background station makes GDM open its login screen
+on seat0, the lifecycle helper uses logind to return to the same previously
+active desktop if it is still unlocked and the new greeter remains in front.
+Restoration is bounded to ten seconds from the initial termination request.
+If the desktop cannot be restored, installation can proceed. Configuration
+entered without pre-installation uses the same step after stopping the broker.
+Fresh account creation retains its normal
+quarantine, and successful configuration restores the original account expiry.
+
 DEB and RPM installation/reinstallation/upgrade do not gate on distribution
 identity, version or edition, and do not require an `os-release` file.
 `make install` selects the format from `INSTALL_PACKAGE`, an explicit
@@ -150,7 +167,8 @@ an existing broker is stopped and verified inactive. The direct broker entry als
 checks exact trust before importing code, so D-Bus activation cannot bypass it.
 The 180-second service startup budget includes the trust wait. Exact database
 records do not prove a fresh Shell import or usable UI; a cached failed import
-needs a new child session. Configuration never forces logout. Modified owned
+needs a new child session. Configuration preserves parent and child desktops;
+only the package-owned request station is closed for installation. Modified owned
 trust blocks configuration/removal; removal deletes only owned records and
 refreshes a surviving daemon.
 
@@ -270,8 +288,9 @@ The heading preserves its incoming anchor.
 The transaction consumes the numeric UID, UID-bound expiry, known legacy/removal
 records and a finite capture receipt. Only recorded original/generated/previous/
 removal PAM states are accepted; unrelated edits remain untouched and stop work.
-Live admissions, kiosk processes and retained executors prevent retirement without
-being signalled. Locks/private legacy generations remain until reboot, never swept.
+Live admissions, kiosk processes and retained executors prevent retirement.
+Installation first uses the bounded kiosk-only termination above; removal never
+signals them. Locks/private legacy generations remain until reboot, never swept.
 The lifecycle writer may repair safe stale admission-lease permissions to 0600
 only after exclusive acquisition and fresh owner, type, single-link and named-inode
 checks. It changes the locked descriptor, preserving live/foreign state and strict

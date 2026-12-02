@@ -249,9 +249,9 @@ def test_capture_publication_interruption_retries_from_original_attested_bytes(t
         return original(*args, **options)
     monkeypatch.setattr(migration.os, 'link', link)
     with pytest.raises(OSError, match='capture publication interruption'):
-        migration.capture_policy()
+        migration.prepare_install()
     assert migration.capture_record()['phase'] == 'capture'
-    migration.capture_policy()
+    migration.prepare_install()
     assert migration.capture_record()['phase'] == 'ready'
     migration.verify_capture(migration.capture_record())
 
@@ -414,7 +414,7 @@ def test_prepared_lifecycle_composes_fresh_and_owned_upgrade(tmp_path, monkeypat
     runtime = tmp_path / 'run/oh-no-parent-control-confinement/generation-foreign'
     runtime.mkdir(parents=True)
     inode = runtime.stat().st_ino
-    migration.prepare()
+    migration.prepare_install()
     assert machine.expires == 1
     if saved:
         assert not machine.loaded
@@ -438,6 +438,271 @@ def test_prepared_lifecycle_composes_fresh_and_owned_upgrade(tmp_path, monkeypat
     assert retained.read_text() == '{"language":"fr","daily_time_limit_minutes":75}\n'
     assert unrelated.read_text() == 'retain ordinary policy\n'
     assert runtime.stat().st_ino == inode
+
+
+@pytest.mark.parametrize('exit_at', ['logout', 'kill', 'slow-kill', 'stuck', 'orphan'])
+def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
+        tmp_path, monkeypatch, exit_at):
+    import fcntl
+    import os
+    from types import SimpleNamespace
+
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
+    migration = machine.migration
+    lock = migration.LOCKS[0]
+    lock.touch(mode=0o600)
+    inode = lock.stat().st_ino
+    held = [os.open(lock, os.O_RDONLY)]
+    fcntl.flock(held[0], fcntl.LOCK_SH)
+    clock = [0.0]
+    commands = []
+    native_run = migration.run
+    capture = migration.capture_policy
+
+    def capture_policy():
+        if exit_at == 'slow-kill' and clock[0] == 0:
+            clock[0] = 10
+            raise BlockingIOError('slow busy probe')
+        return capture()
+
+    def release():
+        if held:
+            os.close(held.pop())
+
+    def sleep(seconds):
+        clock[0] += seconds
+        if exit_at == 'logout' and clock[0] >= 0.2:
+            release()
+
+    def run(arguments, **options):
+        if arguments[0] != 'loginctl':
+            return native_run(arguments)
+        assert options == {'timeout': 5}
+        commands.append(arguments)
+        assert machine.expires == 1
+        if arguments[-1] == 'list-users':
+            return SimpleNamespace(stdout='1001 parent\n' + (
+                f'1006 {migration.USER}\n' if held and exit_at != 'orphan' else ''))
+        if arguments[-1] == 'list-sessions':
+            return SimpleNamespace(stdout='[]')
+        assert arguments in (
+            ['loginctl', '--no-ask-password', 'terminate-user', '1006'],
+            ['loginctl', '--no-ask-password', 'kill-user', '--signal=KILL', '1006'])
+        if 'kill-user' in arguments and exit_at in ('kill', 'slow-kill'):
+            assert clock[0] >= 3
+            release()
+        return SimpleNamespace(stdout='')
+
+    monkeypatch.setattr(migration, 'run', run)
+    monkeypatch.setattr(migration, 'capture_policy', capture_policy)
+    monkeypatch.setattr(migration, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
+    try:
+        if exit_at in ('stuck', 'orphan'):
+            with pytest.raises(ValueError, match='admission lease or executors remain active'):
+                migration.prepare_install()
+            assert 8 <= clock[0] < 8.2
+            assert migration.expiry_record(1006)['phase'] == 'quarantined'
+        else:
+            migration.prepare_install()
+            assert not held
+        assert lock.stat().st_ino == inode
+        assert machine.expires == 1
+        assert any('terminate-user' in command for command in commands) == (exit_at != 'orphan')
+        assert any('kill-user' in command for command in commands) == (exit_at in ('kill', 'slow-kill', 'stuck'))
+    finally:
+        release()
+
+
+@pytest.mark.parametrize('foreground', [
+    'greeter', 'delayed-greeter', 'old-greeter', 'late-unrelated-greeter', 'already-locked', 'now-locked',
+    'another-user', 'replaced', 'closing', 'late-station',
+])
+def test_installation_returns_to_the_original_unlocked_desktop_after_gdm_switch(
+        tmp_path, monkeypatch, foreground):
+    from types import SimpleNamespace
+
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
+    migration = machine.migration
+    native_run = migration.run
+    desktop = {'User': '1001', 'Seat': 'seat0', 'Type': 'wayland', 'Class': 'user',
+               'Remote': 'no', 'State': 'active', 'LockedHint': 'no', 'VTNr': '2',
+               'TimestampMonotonic': '1000000'}
+    greeter = {'Seat': 'seat0', 'Class': 'greeter', 'Service': 'gdm-launch-environment',
+               'State': 'active', 'VTNr': '1', 'TimestampMonotonic': '6000000'}
+    if foreground == 'old-greeter':
+        greeter['TimestampMonotonic'] = '2000000'
+    elif foreground == 'late-unrelated-greeter':
+        greeter['TimestampMonotonic'] = '16000000'
+    station = dict(desktop, User='1006', Service='gdm-password', VTNr='3', State='online')
+    active = '11'
+    clock = [5.0]
+    activations = []
+    late_station = foreground == 'late-station'
+    station_terminated = False
+    if foreground == 'already-locked':
+        desktop['LockedHint'] = 'yes'
+
+    capture = migration.capture_policy
+
+    def capture_policy():
+        if late_station and not station_terminated:
+            raise BlockingIOError('station admission lease is still held')
+        return capture()
+
+    def sleep(seconds):
+        nonlocal active
+        assert seconds == 0.1
+        clock[0] += seconds
+        if foreground == 'delayed-greeter':
+            assert active in ('11', '')
+            active = '' if active == '11' else 'c4'
+        else:
+            assert late_station
+
+    def run(arguments, **options):
+        nonlocal active, station_terminated
+        if arguments[0] != 'loginctl':
+            return native_run(arguments)
+        command = arguments[2]
+        if arguments[-1] == 'list-users':
+            output = '' if late_station and clock[0] < 6 else f'1006 {migration.USER}\n'
+        elif arguments[-1] == 'list-sessions':
+            output = json.dumps([{'session': '8', 'uid': 1006, 'user': migration.USER, 'seat': 'seat0'}])
+        elif command == 'show-seat':
+            output = active
+        elif command == 'show-session':
+            values = {'8': station, '11': desktop, 'c4': greeter,
+                      '12': {'Seat': 'seat0', 'Class': 'user'}}[arguments[3]]
+            output = '\n'.join(f'{key}={value}' for key, value in values.items())
+        elif command in ('terminate-user', 'kill-user'):
+            expected = ['kill-user', '--signal=KILL', '1006'] if late_station else ['terminate-user', '1006']
+            assert arguments[2:] == expected
+            station_terminated = True
+            active = {'another-user': '12', 'delayed-greeter': '11'}.get(foreground, 'c4')
+            if late_station:
+                clock[0] += 1
+                greeter['TimestampMonotonic'] = str(int(clock[0] * 1_000_000))
+            else:
+                clock[0] = 16.5 if foreground == 'late-unrelated-greeter' else 6.0
+            desktop['State'] = 'closing' if foreground == 'closing' else 'online'
+            if foreground == 'now-locked':
+                desktop['LockedHint'] = 'yes'
+            if foreground == 'replaced':
+                desktop['TimestampMonotonic'] = '56789'
+            output = ''
+        else:
+            assert command == 'activate'
+            activations.append(arguments[3:])
+            output = ''
+        return SimpleNamespace(stdout=output)
+
+    monkeypatch.setattr(migration, 'run', run)
+    monkeypatch.setattr(migration, 'capture_policy', capture_policy)
+    monkeypatch.setattr(migration, 'time', SimpleNamespace(
+        monotonic=lambda: clock[0], monotonic_ns=lambda: int(clock[0] * 1_000_000_000), sleep=sleep))
+    migration.prepare_install()
+    assert activations == ([['11']] if foreground in ('greeter', 'delayed-greeter', 'late-station') else [])
+
+
+@pytest.mark.parametrize('changed', ['uid', 'reverse-uid', 'duplicate-uid', 'administrator', 'linked-lease'])
+def test_installation_refuses_foreign_station_before_requesting_logout(tmp_path, monkeypatch, changed):
+    import os
+    from types import SimpleNamespace
+
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
+    migration = machine.migration
+    if changed == 'uid':
+        migration.OWNERSHIP.write_text('1007\n')
+    elif changed == 'reverse-uid':
+        monkeypatch.setattr(migration.pwd, 'getpwuid', lambda identity: SimpleNamespace(pw_name='parent'))
+    elif changed == 'duplicate-uid':
+        monkeypatch.setattr(migration.pwd, 'getpwall', lambda: [
+            machine.user, SimpleNamespace(pw_uid=1006, pw_name='parent')])
+    elif changed == 'administrator':
+        monkeypatch.setattr(migration.grp, 'getgrall', lambda: [
+            SimpleNamespace(gr_name='sudo', gr_mem=[migration.USER], gr_gid=27)])
+    else:
+        migration.LOCKS[0].touch(mode=0o600)
+        os.link(migration.LOCKS[0], tmp_path / 'foreign-lease')
+    with pytest.raises(ValueError):
+        migration.prepare_install()
+    assert machine.commands == []
+    assert machine.expires is None and not migration.EXPIRY.exists()
+
+
+def test_installation_records_prelease_boot_and_recovers_after_reboot(tmp_path, monkeypatch):
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch)
+    migration = machine.migration
+    saved = migration.state()
+    saved.pop('admission_protocol')
+    migration.save(migration.STATE, saved)
+    with pytest.raises(ValueError, match='legacy-pam-reboot-required'):
+        migration.prepare_install()
+    assert migration.state()['prelease_upgrade_boot_id'] == migration.BOOT.read_text().strip()
+    migration.BOOT.write_text('22222222-2222-2222-2222-222222222222\n')
+    migration.prepare_install()
+    assert machine.expires == 1 and not machine.loaded
+
+
+@pytest.mark.parametrize('distribution,kind', [('ubuntu', 'file'), ('fedora', 'symlink')])
+def test_upgrade_preserves_legacy_payload_when_station_account_is_missing(tmp_path, distribution, kind):
+    machine = Machine(tmp_path, distribution)
+    machine.baseline()
+    machine.write('var/lib/oh-no-parent-control/package-created-kiosk-uid', '1006\n').chmod(0o600)
+    legacy = tmp_path / 'var/lib/oh-no-parent-control/kiosk-confinement.json'
+    if kind == 'file':
+        legacy.write_text('retained legacy state\n')
+    else:
+        legacy.symlink_to(tmp_path / 'missing-legacy-state')
+    payload = machine.write('usr/share/oh-no-parent-control/confinement/onpc-kiosk.apparmor',
+                            'original rollback payload\n')
+    result = machine.run('preinst', 'upgrade')
+    assert result.returncode != 0
+    assert 'changed-kiosk-identity' in result.stderr
+    assert payload.read_text() == 'original rollback payload\n'
+    assert (tmp_path / 'var/lib/oh-no-parent-control/migration-in-progress').exists()
+
+
+@pytest.mark.parametrize('fault', ['command', 'logind-identity'])
+def test_failed_station_termination_preserves_quarantine_and_allows_install_retry(tmp_path, monkeypatch, fault):
+    import fcntl
+    import os
+    from types import SimpleNamespace
+
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
+    migration = machine.migration
+    machine.expires = 19000
+    migration.LOCKS[0].touch(mode=0o600)
+    held = os.open(migration.LOCKS[0], os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_SH)
+    native_run = migration.run
+    failure = [True]
+
+    def run(arguments, **options):
+        if arguments[0] != 'loginctl':
+            return native_run(arguments)
+        if arguments[-1] == 'list-users':
+            name = 'parent' if failure[0] and fault == 'logind-identity' else migration.USER
+            return SimpleNamespace(stdout=f'1006 {name}\n')
+        if arguments[-1] == 'list-sessions':
+            return SimpleNamespace(stdout='[]')
+        if failure[0]:
+            raise subprocess.CalledProcessError(1, arguments)
+        fcntl.flock(held, fcntl.LOCK_UN)
+        return SimpleNamespace(stdout='')
+
+    monkeypatch.setattr(migration, 'run', run)
+    try:
+        with pytest.raises(ValueError if fault == 'logind-identity' else subprocess.CalledProcessError):
+            migration.prepare_install()
+        assert migration.expiry_record(1006)['expires'] == 19000
+        assert machine.expires == 1
+        failure[0] = False
+        migration.prepare_install()
+        migration.release_account()
+        assert machine.expires == 19000 and not migration.EXPIRY.exists()
+    finally:
+        os.close(held)
 
 
 @pytest.mark.parametrize('backend', ['apparmor', 'selinux'])
@@ -1317,7 +1582,7 @@ def test_owned_passwordless_configuration_stays_expired_until_both_guards_pass(p
     source = stub.read_text()
     boundary = 'case "$name" in\n'
     lifecycle = r'''case "$name:$*" in
-    oh-no-parent-control-kiosk-lifecycle:*prepare)
+    oh-no-parent-control-kiosk-lifecycle:*prepare|oh-no-parent-control-kiosk-lifecycle:*prepare-install)
         printf '1\n' > "$AUDIT_ROOT/account-expiry"
         ;;
     usermod:*|passwd:*)
@@ -2282,7 +2547,9 @@ def test_preinst_requires_completed_shutdown_before_unpack(tmp_path, distributio
     from tests.support.package_scripts import Machine
     machine = Machine(tmp_path, distribution)
     machine.baseline()
-    result = machine.run('preinst', 'upgrade', BROKER_ACTIVE='1', BROKER_STOP_STATUS='1',
+    # An initially transitional broker need not satisfy is-active. Its stop
+    # and authoritative exit observation are still required before unpack.
+    result = machine.run('preinst', 'upgrade', BROKER_ACTIVE='0', BROKER_STOP_STATUS='1',
         BROKER_STOP_TRANSIENT='1', BROKER_STOP_STATE='inactive' if settles else 'deactivating')
     assert (result.returncode == 0) == settles, result.stderr
     state = tmp_path / 'var/lib/oh-no-parent-control'
@@ -2295,12 +2562,14 @@ def test_preinst_requires_completed_shutdown_before_unpack(tmp_path, distributio
 @pytest.mark.parametrize('state', ['inactive', 'failed', 'active', 'activating', 'deactivating'])
 def test_canceled_stop_requires_confirmed_broker_exit_before_migration(package_machine, state):
     root, saved, run = package_machine
-    (root / 'broker-active').touch()
+    if state not in ('activating', 'deactivating'):
+        (root / 'broker-active').touch()
     result = run(BROKER_STOP_STATUS='1', BROKER_STOP_STATE=state)
     stopped = state in ('inactive', 'failed')
     assert (result.returncode == 0) == stopped, result.stderr
     commands = (root / 'commands').read_text()
     assert ('oh-no-parent-control-migrate-state ' in commands) == stopped
+    assert (' prepare-install' in commands) == stopped
     assert (saved / 'migration-in-progress').exists() != stopped
     assert (f'systemctl --system restart {BROKER}' in commands) == stopped
 

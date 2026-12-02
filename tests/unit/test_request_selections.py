@@ -141,6 +141,7 @@ def test_form_restores_local_choices_and_keeps_child_identity(tmp_path, overlay)
     form._selection_store = SelectionStore(path, child_overlay=overlay)
     form._lock_child_selector = overlay
     form._update_ready = lambda: None
+    form.set_grant_feedback = lambda _message: None
     loaded = []
     form._on_account_selected = loaded.append
     form._accounts = Selector(form._account_changed)

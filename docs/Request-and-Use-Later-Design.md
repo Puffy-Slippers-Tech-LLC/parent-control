@@ -6,7 +6,9 @@ owns the product requirements. The
 [saved-time engineering checks](../tests/integration/README.md#saved-time-engineering-checks)
 own installed engineering qualification and the
 [E2E scenario recipes](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
-own the installed customer journeys.
+own the installed customer journeys. The
+[Approved time states](SystemDesign/Approved-Time-States.md) design owns what
+the Approved time card shows and does in every state.
 
 ## Customer contract
 
@@ -77,14 +79,10 @@ from the overlay, the overlay locks and closes as it does for Pause.
 
 ### Approved time
 
-| State | Display | Action |
-| --- | --- | --- |
-| Running fixed grant with approved time left | **Timer running** | **Pause timer** |
-| Running fixed grant covered by the daily allowance | **Timer running**, with a zero one-time grant contribution | **Request more time** |
-| Running deadline | **Timer running**, with **Approved until HH:MM** beneath the capsule | **Pause timer** (opens an explanation) |
-| Saved grant | **Timer running** while daily usage counts down. **Timer paused** otherwise. | **Use saved time** |
-| Daily allowance only | GNOME's running or paused state and remaining allowance | **Pause timer** while running. **USE ALLOWANCE** while paused. |
-| Empty | **No approved time available** | **Request more time** |
+The [Approved time states](SystemDesign/Approved-Time-States.md) design owns
+the card's states, its status capsule, the button for each state and every
+move between them, on both surfaces. It also owns what starts a saved grant,
+including the child entering the desktop.
 
 The page shows the remaining total above **Daily allowance left** +
 **One-time grant left**. For example, 7m 54s of daily time and 1h 5m 9s saved
@@ -94,14 +92,16 @@ Busy, unavailable, or recovering status uses the
 existing progress or retry treatment. Refresh after each action and bind replies
 to the selected child.
 
-For running allowance-only, the confirmation signs the child out through
-the [broker](SystemDesign/Broker.md#allowance-pause). **USE ALLOWANCE**
-returns to the overlay's desktop or returns the station to sign-in after the
-three-second countdown. GNOME controls when daily usage is charged.
+When **Pause timer** signs the child out, the
+[broker](SystemDesign/Broker.md#allowance-pause) performs the sign-out.
+**USE ALLOWANCE** returns to the overlay's desktop or returns the station to
+sign-in after the three-second countdown. GNOME controls when daily usage is
+charged.
 
 ![Running layout reference](images/request-and-use-later/approved-time-running.png)
 
-The drafts illustrate layout. The table defines the display and actions. Reuse
+The drafts illustrate layout. The [states design](SystemDesign/Approved-Time-States.md#every-state)
+defines the display and actions. Reuse
 the established accessible [control IDs](TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)
 for retained actions, duration formatting and the
 [localization workflow](SystemDesign/Localization.md).
@@ -123,17 +123,24 @@ Reuse the same dialog for other deadline grants with their actual end time.
 
 ### Overlay lock confirmation
 
-For a running fixed grant, **Pause timer** asks the child to confirm the
-lock. **Request & Use Later** asks before the parent prompt when it would end
-a running grant. The broker locks after the required confirmations and
-approval. Cancelling leaves the grant as it was, subject to elapsed time.
+With daily allowance used up, **Pause timer** on a running fixed grant asks
+the child to confirm the lock. **Request & Use Later** asks before the parent
+prompt when it would end a running grant with daily allowance used up, because
+that locks the child out. The broker locks after the required confirmations
+and approval. Cancelling leaves the grant as it was, subject to elapsed time.
 If a failure occurs after the screen locks, the refreshed form shows the
 error when the child can return.
 
-With daily time left, the child can unlock and use it or start the saved grant
-from the overlay. With daily time exhausted, the child starts the saved grant
-from the kiosk. **Use saved time** there returns to sign-in with the timer
-already running. Ordinary password authentication still applies.
+While daily allowance is ticking, **Pause timer** shows the sign-out warning
+instead: it saves any running grant and signs the child out. See
+[Pause timer](SystemDesign/Approved-Time-States.md#pause-timer).
+
+A saved grant starts when the child next
+[enters the desktop](SystemDesign/Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved),
+or with **Use saved time** at the kiosk. A child locked out of an open desktop
+with daily time exhausted starts it at the kiosk. **Use saved time** there
+returns to sign-in with the timer already running. Ordinary password
+authentication still applies.
 
 ## Customer scenarios
 
@@ -170,11 +177,12 @@ Starting it and pausing it again saves only the unspent remainder.
 
 ### Scenario 3: pause, save and use time from the child overlay
 
-Riley pauses a timer from the overlay. On confirmation the screen locks and
-the remaining approved time is saved. If daily time is exhausted, Riley starts
-the grant at the kiosk. If 30m of daily time remains and there is no grant,
-Jamie can save 15m from the overlay without a lock. Starting it from the overlay
-adds 15m beyond the daily time left.
+With daily time exhausted, Riley pauses a timer from the overlay. On
+confirmation the screen locks and the remaining approved time is saved. Riley
+starts the grant at the kiosk. If 30m of daily time remains and there is no
+grant, Jamie can save 15m from the overlay without a lock. It stays saved while
+Riley keeps playing. The next time Riley enters the desktop it starts and adds
+15m beyond the daily time left.
 
 ## State and time arithmetic
 
@@ -220,8 +228,9 @@ daily allowance, and an overflowing request leaves the current grant intact.
 For both surfaces, resolve the current state once and calculate one
 destination from the action table. Use the same transition rules for
 estimates and commits. Keep authorization and native effects at their
-existing boundaries. Approval to run and **Use saved time** share native
-activation and app-policy effects. Approval to save and **Pause timer** share
+existing boundaries. Approval to run, **Use saved time** and the start of a
+saved grant when the child enters the desktop share native activation and
+app-policy effects. Approval to save and **Pause timer** share
 the native stop when a grant is running. With no running grant, saving is one
 durable record write. Remove the intermediate save and follow-up pause path.
 
@@ -345,7 +354,9 @@ remain in force. Revoke clears the grant and follows the
 - Extend the existing scenarios to check denial, failed pause, lost reply,
   reboot and repeat use. Each settled result shows at most one grant, and a
   failed deferred merge cannot leave a second balance. With no daily time,
-  show that a paused grant alone cannot admit a fresh login or retained unlock.
+  show that a fresh sign-in starts a paused grant and opens the desktop, and
+  that a locked-out retained desktop stays locked until the grant is started at
+  the kiosk.
 - At the owning layers, check that fixed approvals replace deadlines without
   saving any of the deadline's time, that an allowance decrease cannot
   create credit, and that 24h saved can start with daily time remaining.

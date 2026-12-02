@@ -1046,6 +1046,62 @@ sub saved_time_overlay_daily {
     $journey->finish();
 }
 
+sub saved_time_away_daily {
+    onpc_progress::operation('Saving and using approved time at the station while the child is away');
+    my ($exchange, $declared, $challenges, $binding) = @_;
+    die 'saved-time-away-daily:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($binding) eq 'ARRAY' && join(',', @$binding) eq 'child,parent,1200,0';
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-away-daily', review => 0);
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+    my $leave_child = sub {
+        my ($prefix) = @_;
+        $journey->consume_observation("$prefix-switch-ready", $journey->seen("$prefix-switch-ready"));
+        $journey->seen("$prefix-$_") for qw(switch greeter retained-locked);
+    };
+    my $visit = sub {
+        my ($prefix, @stages) = @_;
+        onpc_gdm::enter_station($journey->scope($prefix), '');
+        $journey->seen("$prefix-$_") for qw(child tab read), @stages;
+    };
+
+    onpc_parent::set_allowance($journey, 'gdm', 'parent', 'fresh', 'new', 'child', 0, 30, 1);
+    onpc_desktop_session::switch_user($journey, $journey->seen('repeat-desktop'), 'repeat-desktop');
+    $visit->('allowance', qw(use returned));
+    $visit->('save');
+    my $save = $journey->scope('save');
+    $save->{kiosk_request} = $binding;
+    $save->seen('request-tab');
+    prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 1200, 0, 'kiosk');
+    $save->consume_observation('approval-open', $save->seen('approval-open'));
+    onpc_password::enter_kiosk_mate_password($save, 'bound-request');
+    $save->consume_observation('approval-success', $save->seen('approval-success'));
+    $journey->seen($_) for qw(saved-read saved-cancel saved-returned);
+    onpc_gdm::reject_child_password($journey, 'wrong');
+    $visit->('kept', qw(cancel returned));
+
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
+    $journey->seen($_) for qw(fresh-countdown fresh-session);
+    $leave_child->('away');
+    $visit->('away', qw(reread pause use use-returned));
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'retained');
+    $journey->seen($_) for qw(retained-countdown idle-delay);
+    $leave_child->('again');
+    $visit->('again', qw(pause cancel returned));
+
+    $journey->seen('touched-enter-locked');
+    onpc_desktop_session::observe_lock($journey->scope('touched'));
+    $journey->seen("touched-$_") for qw(return-greeter greeter);
+    $visit->('counting', qw(idle-read cancel returned));
+    $journey->seen('unlock-enter-locked');
+    onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'success', 'unlock');
+    $journey->seen('unlock-countdown');
+    $leave_child->('short');
+    $visit->('short', qw(spent-read cancel returned));
+    $journey->finish();
+}
+
 sub kiosk_delayed_approval {
     onpc_progress::operation('Approving two station requests while preserving [Child user] work');
     my ($exchange, $declared, $challenges, $binding, $balance) = @_;

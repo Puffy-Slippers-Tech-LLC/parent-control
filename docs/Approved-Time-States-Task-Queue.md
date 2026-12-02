@@ -11,7 +11,7 @@
 | [x] | 005 | [Show the right status and button in every state](Approved-Time-States-Tasks/005.md) | 003 | Shared form, dialogs, languages | 60–90 min |
 | [x] | 006 | [Check saved time when the daily allowance is used up](Approved-Time-States-Tasks/006.md) | 004, 005 | Cases 267–270, time allowance | 120 min |
 | [x] | 008 | [Check saved time while the daily allowance is running](Approved-Time-States-Tasks/008.md) | 006 | Case 271 | 120 min |
-| [ ] | 009 | [Check saved time while the child is away with daily allowance left](Approved-Time-States-Tasks/009.md) | 008 | New case 272 | 120 min |
+| [x] | 009 | [Check saved time while the child is away with daily allowance left](Approved-Time-States-Tasks/009.md) | 008 | New case 272 | Passed on Ubuntu and Fedora |
 | [ ] | 010 | [Check what happens when the daily allowance runs out](Approved-Time-States-Tasks/010.md) | 009 | New case 273 | 120 min |
 | [ ] | 011 | [Check saved time across midnight](Approved-Time-States-Tasks/011.md) | 010 | New case 274 | 120 min |
 | [ ] | 012 | [Check the parts the customer cannot trigger](Approved-Time-States-Tasks/012.md) | 006 | Installed engineering checks | 90 min |

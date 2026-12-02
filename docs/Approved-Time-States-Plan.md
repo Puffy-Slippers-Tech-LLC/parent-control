@@ -5,7 +5,7 @@ design on the request station and in the child overlay, with tests for every
 state and every transition at the lowest effective scope.
 
 Task queue: [Ordered task queue](Approved-Time-States-Task-Queue.md).
-Next task: **009 — [Check saved time while the child is away with daily allowance left](Approved-Time-States-Tasks/009.md)**.
+Next task: **010 — [Check what happens when the daily allowance runs out](Approved-Time-States-Tasks/010.md)**.
 
 ## Decisions on the questions the design left open
 

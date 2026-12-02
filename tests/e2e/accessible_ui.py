@@ -12927,7 +12927,7 @@ class AccessibleUI:
         status = targets['kiosk-approved-running-status']
         caption = status.get_name() if self.showing(status) else None
         deadline = targets['kiosk-approved-deadline']
-        timer_state = 'none'
+        timer_state, grant = 'none', None
         if state == 'ready':
             # One action is offered for each balance, and the caption agrees with it.
             offered = [name for name, identity in SAVED_TIME_ACTIONS.items()
@@ -12951,7 +12951,7 @@ class AccessibleUI:
         value = {'surface': 'child-overlay' if overlay else 'kiosk',
                  'child': CHILD_IDENTITIES[child or self.saved_time_child(overlay)],
                  'tab': targets['kiosk-request-tabs'].getValue(), 'state': state,
-                 'remaining_seconds': seconds, 'timer_state': timer_state,
+                 'remaining_seconds': seconds, 'grant_seconds': grant, 'timer_state': timer_state,
                  'actions': {name: self.available(targets[identity])
                              for name, identity in SAVED_TIME_ACTIONS.items()},
                  'observed_monotonic_ns': observed_ns}

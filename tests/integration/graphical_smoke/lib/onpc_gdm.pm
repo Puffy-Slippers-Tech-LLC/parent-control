@@ -11,16 +11,31 @@ use onpc_password ();
 sub sign_in_challenge {
     onpc_progress::operation('Signing in through the declared graphical challenge');
     my ($journey, $id, $list_stage, $focused_stage, $desktop_stage) = @_;
-    die 'gdm:challenge-binding' unless @_ == 5 && ref($journey) eq 'onpc_journey'
+    die 'gdm:challenge-binding' unless @_ == 5;
+    submit_challenge($journey, $id, $list_stage, $focused_stage);
+    return $journey->invoke($desktop_stage);
+}
+
+sub submit_challenge {
+    my ($journey, $id, $list_stage, $focused_stage, @wrong) = @_;
+    die 'gdm:challenge-binding' unless ref($journey) eq 'onpc_journey'
         && ref($journey->{challenges}{$id}) eq 'ARRAY';
     die 'gdm:console' unless testapi::current_console() eq 'sut';
     my $list = $journey->invoke($list_stage);
     my $focused = $journey->highlight_choice($list, $list_stage, $focused_stage);
     $journey->consume_observation($focused_stage, $focused);
     testapi::send_key('ret');
-    onpc_password::enter_gdm_challenge($journey, $id);
+    onpc_password::enter_gdm_challenge($journey, $id, @wrong);
     testapi::send_key('ret');
-    return $journey->invoke($desktop_stage);
+}
+
+# One wrong password for the child, then the ordinary return to the account list.
+sub reject_child_password {
+    onpc_progress::operation('Submitting one wrong password for [Child user]');
+    my ($journey, $prefix) = @_;
+    die 'gdm:wrong-password-binding' unless @_ == 2 && defined($prefix) && $prefix =~ /\A[a-z][a-z0-9-]*\z/;
+    submit_challenge($journey, $prefix, "$prefix-installed-greeter", "$prefix-child-focused", 'wrong');
+    return return_from_time_denial($journey, map { "$prefix-denied-$_" } qw(return-ready return-state returned));
 }
 
 sub named_login {

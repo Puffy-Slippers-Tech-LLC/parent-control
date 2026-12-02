@@ -163,16 +163,17 @@ sub lunar_access_request {
             'other-child,parent,900,' . ($row eq 'included' ? '1' : '0');
 }
 
-# Case 271's finite overlay requests.
+# The finite overlay requests of cases 271 and 273.
 sub saved_time_daily_request {
     my ($journey) = @_;
     return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey';
-    my ($row) = ($journey->{prefix} // '') =~ /\Asaved-time-overlay-daily-(save|defer|more|deadline)\z/;
-    my %bindings = (save => 'child,parent,900,1', defer => 'child,parent,300,1',
-                    more => 'child,parent,600,0', deadline => 'child,parent,0,0');
-    return defined($row) && ($journey->{stage_prefix} // '') eq "$row-"
+    my %bindings = ('overlay-daily-save' => 'child,parent,900,1', 'overlay-daily-defer' => 'child,parent,300,1',
+                    'overlay-daily-more' => 'child,parent,600,0', 'overlay-daily-deadline' => 'child,parent,0,0',
+                    'runs-out-save' => 'child,parent,900,0');
+    my ($binding, $row) = ($journey->{prefix} // '') =~ /\Asaved-time-([a-z-]+-([a-z]+))\z/;
+    return defined($row) && exists($bindings{$binding}) && ($journey->{stage_prefix} // '') eq "$row-"
         && ref($journey->{overlay_request}) eq 'ARRAY'
-        && join(',', @{$journey->{overlay_request}}) eq $bindings{$row};
+        && join(',', @{$journey->{overlay_request}}) eq $bindings{$binding};
 }
 
 sub game_permission_request {

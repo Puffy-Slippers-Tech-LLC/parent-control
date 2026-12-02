@@ -2724,6 +2724,8 @@ def test_e2e_listing_is_host_safe_and_pending_execution_refused(monkeypatch, tmp
 
     monkeypatch.setattr(fix_tests.launcher, 'select', start)
     monkeypatch.setattr(fix_tests.launcher, 'report_start', lambda *args, **kwargs: 0)
+    monkeypatch.setattr(fix_tests.launcher, 'agent_command',
+                        lambda *args, **kwargs: SimpleNamespace(preflight=lambda: None))
     assert launcher_controller._entry(ROOT, 'fix-tests', None, request, fix_tests.main) == 0
     assert json.loads((tmp_path / 'vm.json').read_text())['vm']['vms'] == [vm.name for vm in targets]
     saved = json.loads((tmp_path / 'request.json').read_text())

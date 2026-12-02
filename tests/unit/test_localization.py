@@ -299,9 +299,10 @@ def test_trusted_approval_prompt_has_distinct_localized_modes(production_catalog
         translations = load_translations(language, localedir=production_catalogues)
         immediate = format_approval_message(300, True, translations)
         deferred = format_approval_message(300, True, translations, deferred=True)
-        request, mode = deferred.rsplit('\n\n', 1)
-        assert immediate.rsplit('\n\n', 1)[0] == request, language
+        request, mode, scope = deferred.rsplit('\n\n', 2)
+        assert immediate.rsplit('\n\n', 2)[0] == request, language
         assert mode == m.POLKIT_APPROVE_LATER.render(translations), language
+        assert scope == m.POLKIT_GRANT_SOFT_SCOPE.render(translations), language
         assert mode != m.POLKIT_APPROVE_NOW.render(translations), language
         assert mode != m.POLKIT_APPROVE_LATER.source or language == 'en'
         assert '$(target-account)' in request, language
@@ -314,6 +315,7 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
     from oh_no_parent_control import core
     from tests.support.broker import Authorizer, Preferences, make_broker
     from common.oh_no_parent_control_ui import messages as m
+    from common.oh_no_parent_control_ui.approval_prompt import format_requested_duration
 
     preferences = Preferences()
     preferences.values[1001]['parent_control_enabled'] = True
@@ -341,14 +343,15 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
             assert result[1] == 'denied'
             kind, sender, _correlation, target, approver, message = authorizer.calls[-1]
             assert (kind, sender, target, approver) == (surface, ':1.42', 'Child', 'admin')
-            duration = core.format_requested_duration(seconds, translations)
+            duration = format_requested_duration(seconds, translations)
             template = m.POLKIT_GRANT_SOFT_APPS if allow_soft else m.POLKIT_GRANT
             expected = translations.gettext(template.source) % {
                 'target': '$(target-account)', 'duration': duration,
             }
-            request, mode = message.rsplit('\n\n', 1)
+            request, mode, scope = message.rsplit('\n\n', 2)
             assert request == expected
             assert mode == translations.gettext(m.POLKIT_APPROVE_NOW.source)
+            assert scope == translations.gettext(m.POLKIT_GRANT_SOFT_SCOPE.source)
             lines = request.splitlines()
             assert len(lines) == 4, (language, message)
             assert lines[0].strip() and '$(target-account)' in lines[0], language
@@ -381,7 +384,7 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
     ('', 0, 'Rest of the day'),
 ])
 def test_polkit_duration_plural_wording_and_fallback(production_catalogues, language, seconds, expected):
-    from oh_no_parent_control.core import format_requested_duration
+    from common.oh_no_parent_control_ui.approval_prompt import format_requested_duration
     assert format_requested_duration(
         seconds, load_translations(language, localedir=production_catalogues)) == expected
 

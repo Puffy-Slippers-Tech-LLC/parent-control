@@ -1023,7 +1023,7 @@ def _authenticated_request_rejects_deleted_target(accounts, callers, passwords,
             deleted_record = record.read_bytes() if record.exists() else None
             agent.authenticate(passwords['parent1'])
             reply = caller.receive()
-            guest.require(reply.get('error') == guest.BUS + '.Error.InvalidRequest',
+            guest.require(reply.get('error') == DENIED,
                           'authorization:authenticated-deleted-target:' + surface)
             require_connected()
             guest.require(account_states(before) == before,
@@ -1034,7 +1034,7 @@ def _authenticated_request_rejects_deleted_target(accounts, callers, passwords,
                 manager.call('ListManagedUsers'))[0]},
                 'authorization:authenticated-deleted-target-reappeared:' + surface)
             record_testsuite_property('onpc.inflight-target-result',
-                                      surface + ':authenticated-invalid-request-state-preserved')
+                                      surface + ':authenticated-denied-state-preserved')
             print(f'onpc-system: stage=inflight-target-deletion surface={surface} '
                   'outcome=authenticated-denied-state-preserved', flush=True)
 

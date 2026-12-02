@@ -17,6 +17,5 @@ Content = '''
 ProductVersion = "2.1"
 Content = '''
 ## New features
-- **Remaining time reminders:** Playdate at a friend’s house? No problem! Save your extra time for later. Click the arrow next to REQUEST & USE NOW and choose REQUEST & USE LATER.
-When you’re ready, start your timer from the Approved time tab in Kiosk. You can pause it anytime and save the rest for later!
+- **Remaining time reminders:** Playdate at a friend’s house? No problem! Save your extra time for later. Click the arrow next to REQUEST & USE NOW and choose REQUEST & USE LATER. When you’re ready, start your timer from the Approved time tab in Kiosk. You can pause it anytime and save the rest for later!
 '''

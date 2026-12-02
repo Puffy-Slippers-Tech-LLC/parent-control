@@ -3738,10 +3738,14 @@ class Broker:
                         self._reject_invalid_grant(record)
                     return correlation_id, "saved_paused" if locked else "saved", result.saved.seconds
 
-                result = self._run_approved_grant(target, preferences, approver, kind, source, record,
-                                                  seconds, midnight, allow_soft, correlation_id, admit,
-                                                  validate_selection, sender)
-                return correlation_id, *result
+                outcome, duration = self._run_approved_grant(
+                    target, preferences, approver, kind, source, record, seconds, midnight, allow_soft,
+                    correlation_id, admit, validate_selection, sender)
+                if outcome == "approved":
+                    LOG.info("core.032", request=correlation_id)
+                else:
+                    LOG.info("core.027", request=correlation_id, outcome=outcome)
+                return correlation_id, outcome, duration
 
     def _run_approved_grant(self, target, preferences, approver, kind, source, record,
                             seconds, midnight, allow_soft, correlation_id, admit, validate, sender):

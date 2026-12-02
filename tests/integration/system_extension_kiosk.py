@@ -93,8 +93,10 @@ def verify(record):
                 request, outcome = accepted(caller.receive())
                 guest.require(outcome == 'approved', 'extension-kiosk:request-not-approved')
             extension = account_property(child, LIMITS, 'ActiveExtension')
+            # The broker did not approve the fixture's native grant, so it is a
+            # deadline. A fixed approval replaces it with only the new minutes.
             guest.require(started_epoch <= extension[0] <= int(time.time())
-                          and extension[1] == max(0, sum(before[3]) - extension[0]) + seconds,
+                          and extension[1] == seconds,
                           'extension-kiosk:incorrect-single-grant')
             wait_for(healthy, 'extension-kiosk:native-activation-not-observed')
 

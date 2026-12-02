@@ -25,8 +25,7 @@ from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
-    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, apply_request_font,
-    timer_icon,
+    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, TimerIcon, apply_request_font,
 )
 from broker.oh_no_parent_control.grant_store import fixed_credit_fits
 from broker.oh_no_parent_control.preferences import (
@@ -941,7 +940,7 @@ class RequestContent(MetalBoard):
         self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         capsule = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER,
                           css_classes=["oh-no-parent-control-approved-state"])
-        self._timer_icons = {state: timer_icon(state) for state in ("running", "paused")}
+        self._timer_icons = {state: TimerIcon(state) for state in ("running", "paused")}
         for icon in self._timer_icons.values():
             capsule.append(icon)
         self._timer_status = self._approved_label("kiosk-approved-running-status")
@@ -957,6 +956,9 @@ class RequestContent(MetalBoard):
             self._timer_row.append(label)
         body.append(self._timer_row)
         return page
+
+    def animate_timer_icon(self, time_us):
+        self._timer_icons["running"].advance(time_us)
 
     def _build_approved_breakdown(self):
         row = Gtk.CenterBox()

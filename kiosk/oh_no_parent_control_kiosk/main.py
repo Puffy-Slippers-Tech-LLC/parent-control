@@ -265,14 +265,13 @@ class BrokerLogHandler(logging.Handler):
 class GatewayBackground(Gtk.Widget):
     """Gateway artwork with lava heat, floating islands, snow and lightning."""
 
-    def __init__(self):
+    def __init__(self, *, static):
         super().__init__(hexpand=True, vexpand=True)
         self._started_at = GLib.get_monotonic_time() / 1_000_000
-        self._static = STATIC_REQUEST_BACKDROP.is_file()
+        self._static = static
         started = time.monotonic_ns()
         self._texture = self._load_texture()
         _log_timing('background', started)
-        self._frame_source_id = None
         self._last_scene_layout = None
         self._random = random.SystemRandom()
         self._lightning_bolts = []
@@ -282,8 +281,6 @@ class GatewayBackground(Gtk.Widget):
         if not self._static:
             self._load_effects()
             self._snowflakes = SnowflakeField()
-            self._frame_source_id = GLib.timeout_add(GATEWAY_EFFECT_FRAME_MS, self._next_frame)
-            self.connect("destroy", self._stop_animation)
 
     def _load_effects(self):
         started = time.monotonic_ns()
@@ -312,15 +309,6 @@ class GatewayBackground(Gtk.Widget):
         if not self._static:
             self._load_effects()
         self.queue_draw()
-
-    def _next_frame(self):
-        self.queue_draw()
-        return GLib.SOURCE_CONTINUE
-
-    def _stop_animation(self, *_args):
-        if self._frame_source_id is not None:
-            GLib.source_remove(self._frame_source_id)
-            self._frame_source_id = None
 
     def set_lightning_audio(self, play_thunder):
         """Connect bolt starts to the window-owned, muteable audio effect."""
@@ -1090,10 +1078,11 @@ class RequestWindow(Adw.ApplicationWindow):
             self._agent_locale.close()
         if self._session_logout is not None:
             self._session_logout.close()
-        for source_id in (self._estimate_debounce_id, self._estimate_refresh_id, self._grant_tick_id):
+        for source_id in (self._artwork_frame_id, self._estimate_debounce_id,
+                          self._estimate_refresh_id, self._grant_tick_id):
             if source_id:
                 GLib.source_remove(source_id)
-        self._estimate_debounce_id = self._estimate_refresh_id = 0
+        self._artwork_frame_id = self._estimate_debounce_id = self._estimate_refresh_id = 0
         self._grant_tick_id = 0
         self._cancel_success_dismiss()
         if self._thunder is not None:
@@ -1139,7 +1128,8 @@ class RequestWindow(Adw.ApplicationWindow):
     def _build(self):
         self._stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         set_automation_id(self._stack, "kiosk-request-pages")
-        self._background = GatewayBackground()
+        static_backdrop = STATIC_REQUEST_BACKDROP.is_file()
+        self._background = GatewayBackground(static=static_backdrop)
         set_automation_id(self._background, "kiosk-background")
         self._background.add_css_class("oh-no-parent-control-gateway-background")
         self._background.set_can_target(False)
@@ -1296,8 +1286,6 @@ class RequestWindow(Adw.ApplicationWindow):
                 child_overlay=self._child_overlay,
             )),
         )
-        if STATIC_REQUEST_BACKDROP.is_file():
-            self._request_content.add_css_class("oh-no-parent-control-static")
         # The static preview handles both request actions and pausing its
         # running allowance on its own. Time transfers need a broker, which
         # only the interactive preview has.
@@ -1380,6 +1368,14 @@ class RequestWindow(Adw.ApplicationWindow):
         self._result_surface = GatewayAlignedRequest(self._result_view, "result")
         set_automation_id(self._result_surface, "kiosk-result-surface")
         self._stack.add_named(self._result_surface, "result")
+        self._artwork_frame_id = 0
+        if not static_backdrop:
+            self._artwork_frame_id = GLib.timeout_add(GATEWAY_EFFECT_FRAME_MS, self._animate_artwork)
+
+    def _animate_artwork(self):
+        self._background.queue_draw()
+        self._request_content.animate_timer_icon(GLib.get_monotonic_time())
+        return GLib.SOURCE_CONTINUE
 
     def _result_dismissed(self, *_args):
         if self._error_report is not None and self._report_error.get_active():

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import uuid
 
 from agent_adapter import (BACKEND_REVIEW_INSTRUCTIONS, ROLES, SESSION_GOAL, AgentSelection,
                            ModelProfile, PreparedSession, SessionEvent, helper_profile,
@@ -111,7 +112,8 @@ def session_instructions(request, roles):
             'outside the sandbox (with network access) only when the whole Bash command '
             'matches its grant: where instructions say to set the working directory, run '
             '`cd` as its own Bash call (the directory persists), then the bare command, never '
-            '`cd DIR && command`.\n\n')
+            '`cd DIR && command`. Answer a developer message that arrives during the work in '
+            'visible text before the next tool call, then continue the assignment.\n\n')
     if request.permissions == 'workspace':
         text += TEST_RUNNER_GUIDANCE + '\n\n'
     text += request.instructions
@@ -447,11 +449,15 @@ class ClaudeBatchPresentation(ClaudeStream):
 class ClaudeProtocol(ClaudeStream):
     """Interactive turns; the shared AppSession owns mailbox and acceptance gates.
 
-    Input sent during a native turn runs as a later native turn, so follow-ups
-    wait for the current result and return through retry_input. An interrupt
+    Claude reads input sent during a native turn after the running tool call, or
+    starts another native turn when it arrives too late for that. A result is
+    therefore final only once every steered message has been read. An interrupt
+    withdraws unread messages, which return through retry_input after cleanup,
     discards that turn's candidate and settles once the CLI acknowledges it.
     Model choices come from the initialize catalog; changes apply to later turns.
     """
+
+    structured = True
 
     def __init__(self, model, effort):
         super().__init__()
@@ -463,7 +469,10 @@ class ClaudeProtocol(ClaudeStream):
         self.active_turn = False
         self.turn_requests_pending = False
         self.interrupted = False
-        self.queued = []
+        self.unread = {}  # Steered message UUID to text, until Claude reads it.
+        self.withdrawals = {}
+        self.withdrawn = []
+        self.between_turns = False
         self.requests = 0
 
     def send(self, packet):
@@ -478,8 +487,10 @@ class ClaudeProtocol(ClaudeStream):
 
     def user(self, text):
         self.active_turn = True
+        identity = str(uuid.uuid4())
         self.send({'type': 'user', 'message': {'role': 'user', 'content': text},
-                   'parent_tool_use_id': None, 'session_id': ''})
+                   'parent_tool_use_id': None, 'session_id': '', 'uuid': identity})
+        return identity
 
     def start(self):
         self.control_request('initialize')
@@ -494,7 +505,7 @@ class ClaudeProtocol(ClaudeStream):
         self.user(text)
 
     def steer(self, text):
-        self.queued.append(text)
+        self.unread[self.user(text)] = text
 
     def list_models(self):
         pass  # The session's catalog is fixed and was published at initialization.
@@ -526,11 +537,24 @@ class ClaudeProtocol(ClaudeStream):
     def interrupt(self):
         self.interrupted = True
         self.turn_requests_pending = True
+        # An unread message would start another turn before owned cleanup.
+        for identity in self.unread:
+            request = self.control_request('cancel_async_message', message_uuid=identity)
+            self.withdrawals[request] = identity
         self.control_request('interrupt')
 
     def packet(self, packet):
         if packet.get('type') == 'control_response':
             yield from self.control(packet.get('response') or {})
+        elif packet.get('type') == 'command_lifecycle':
+            if packet.get('command_uuid') not in self.unread:
+                return
+            if packet.get('state') == 'queued' and self.tools:
+                yield SessionEvent('notice', {'text': 'Message received. Claude reads it when the '
+                                              'running tool call finishes.'})
+            elif packet.get('state') in ('started', 'completed'):
+                del self.unread[packet['command_uuid']]
+                self.between_turns = False
         else:
             yield from super().packet(packet)
 
@@ -539,6 +563,14 @@ class ClaudeProtocol(ClaudeStream):
         if request.startswith('interrupt-'):
             # Even a late interrupt is acknowledged; the result was discarded.
             self.turn_requests_pending = False
+        elif request in self.withdrawals:
+            identity = self.withdrawals.pop(request)
+            if (response.get('response') or {}).get('cancelled') is True and identity in self.unread:
+                self.withdrawn.append(self.unread.pop(identity))
+                if self.between_turns and not self.unread:
+                    # The withdrawn input was all that would have started another turn.
+                    self.active_turn = self.between_turns = False
+                    yield from self.settle(None)
         elif request in self.model_changes:
             model, effort = self.model_changes.pop(request)
             if response.get('subtype') == 'success':
@@ -558,20 +590,23 @@ class ClaudeProtocol(ClaudeStream):
     def result(self, packet):
         if not self.active_turn:
             return  # Not attributable to a submitted coordinator turn.
-        self.active_turn = False
         yield usage_event(packet)
-        yield from self.settle(packet)
+        event = None if self.interrupted else result_event(packet, structured=self.structured)
+        if self.unread and (event is None or event.kind != 'failure'):
+            self.between_turns = True  # Claude starts another turn with the unread input.
+            return
+        self.active_turn = False
+        yield from self.settle(event)
 
-    def settle(self, packet):
-        if not self.interrupted:
-            event = result_event(packet, structured=True)
+    def settle(self, event):
+        if event is not None:
             yield event
             if event.kind == 'failure':
                 return
         yield SessionEvent('turn_completed', {'interrupted': self.interrupted})
-        if self.queued:
-            yield SessionEvent('retry_input', {'text': '\n\n'.join(self.queued)})
-            self.queued.clear()
+        if self.withdrawn:
+            yield SessionEvent('retry_input', {'text': '\n\n'.join(self.withdrawn)})
+            self.withdrawn.clear()
 
     def finalize_result(self, text):
         try:
@@ -582,11 +617,13 @@ class ClaudeProtocol(ClaudeStream):
 
 
 class ClaudeGoalProtocol(ClaudeProtocol):
-    """One fresh plain assignment; queued developer input runs as follow-up turns.
+    """One fresh plain assignment, steered by developer input.
 
-    The session ends when a successful turn leaves no queued input. There is
+    The session ends when a successful turn leaves no unread input. There is
     no output schema; the runner's own results decide what remains.
     """
+
+    structured = False
 
     def __init__(self, model, effort):
         super().__init__(model, effort)
@@ -603,19 +640,10 @@ class ClaudeGoalProtocol(ClaudeProtocol):
         self.started = True
         super().start_turn(text)
 
-    def settle(self, packet):
-        event = result_event(packet, structured=False)
-        if event is not None:
-            self.done = True
-            yield event
-            return
-        if self.queued:
-            self.user('\n\n'.join(self.queued))
-            self.queued.clear()
-        else:
-            self.done = True
-            self.status = 0
-        yield SessionEvent('turn_completed', {'interrupted': False})
+    def settle(self, event):
+        self.done = True
+        self.status = 0 if event is None else 1
+        yield from super().settle(event)
 
 
 if __name__ == '__main__' and sys.argv[1:] == ['--test-runner-hook']:

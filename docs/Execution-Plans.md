@@ -177,9 +177,13 @@ When `agent` is `claude`, there is no native goal API for headless sessions. The
 [Claude adapter](../tools/agent_claude.py) instead pins the same objective in the
 appended system prompt of every coordinator and in every helper role prompt, and
 maps goal-activation wording to it. This is an instruction, not native goal
-state: it gives no automatic continuation. Each fresh `claude -p` session ends
-when its turn ends without queued developer input. Repair sessions run one turn
-plus queued follow-ups; plan sessions keep their structured result schema.
+state: it gives no automatic continuation. Developer messages reach the running
+turn: Claude reads them when its current tool call finishes, so a long test
+command or helper delays the answer, and Watch says so. A message that arrives
+too late for the turn starts a follow-up turn. Each fresh `claude -p` session ends
+when its turn ends without unread developer input; plan sessions keep their
+structured result schema. Interrupting a turn withdraws unread messages and
+delivers them after owned cleanup.
 Sessions do not persist or resume Claude conversations. Native roles are fixed
 per session: built-in agents and forks are disabled, helpers run in the foreground
 and are joined, and the delegation concurrency and depth limits are enforced

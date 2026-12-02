@@ -321,8 +321,8 @@ with no foreground access. Missing or ambiguous records fail the observation.
 The tuple is the fresh-child tuple above.
 
 `rejected_gdm_return` / `onpc_gdm::return_from_time_denial` freshly observe
-the greeter after the system confirms time denial. A usable account list ends
-recovery. An explicit time-limit message or a fresh, empty and sensitive
+the greeter after the system confirms time denial, or after one submitted wrong
+password. A usable account list ends recovery. An explicit time-limit message or a fresh, empty and sensitive
 password field for the same child permits Escape.
 After that Escape, a fresh observation of a sensitive, focused, empty password
 field for the same child permits one more Escape. This also covers GDM showing
@@ -1602,6 +1602,13 @@ approval explanation in the Shell prompt. Continue through the standard Shell
 approval sequence. `overlay-saved-approval-success` waits for the saved balance
 in the open form, where Pause timer stays the only action. The case reads the
 saved grant at the station after a sign-out with a grant waiting.
+
+Case 272 covers the station while daily allowance waits. It reads both parts of
+the card from the total and `grant_seconds`. `onpc_gdm::reject_child_password`
+submits one wrong password for a declared child challenge and returns to the
+account list through `return_from_time_denial`. `child-idle-delay` gives the
+child's GNOME session an idle delay, so counting stops again after a key press on
+the lock screen.
 
 #### Overlay Shell prompt and Cancel qualification
 

@@ -954,8 +954,8 @@ OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily 
 def saved_time_state(value, surface):
     """Approved time page projection: displayed total, timer state and actions."""
     require(type(value) is dict and set(value) == {
-                'surface', 'child', 'tab', 'state', 'remaining_seconds', 'timer_state',
-                'actions', 'observed_monotonic_ns'}
+                'surface', 'child', 'tab', 'state', 'remaining_seconds', 'grant_seconds',
+                'timer_state', 'actions', 'observed_monotonic_ns'}
             and value['surface'] == surface and value['tab'] == 'approved'
             and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
             and value['state'] in ('ready', 'empty', 'unavailable', 'busy', 'recovery', 'disabled')
@@ -965,6 +965,8 @@ def saved_time_state(value, surface):
             and (type(value['remaining_seconds']) is int and 0 <= value['remaining_seconds'] <= 2 * 86400
                  and (value['remaining_seconds'] > 0) == (value['state'] == 'ready')
                  if value['state'] in ('ready', 'empty') else value['remaining_seconds'] is None)
+            and (type(value['grant_seconds']) is int and 0 <= value['grant_seconds'] <= value['remaining_seconds']
+                 if value['state'] == 'ready' else value['grant_seconds'] is None)
             and type(value['observed_monotonic_ns']) is int and value['observed_monotonic_ns'] > 0
             and saved_time_actions(value['actions']), 'ui:saved-time-state')
     return value
@@ -1902,12 +1904,13 @@ class UiObservations:
         require(child is None or (child in accessible_ui.NAMED_CUSTOM_CHILDREN and
                 operation in accessible_ui.NAMED_CHILD_OPERATIONS), 'ui:custom-child-binding')
         if operation in accessible_ui.GDM_DENIAL_OPERATIONS:
+            # A wrong password has no time denial to record first.
             previous = {
-                'gdm-child-denied-return-ready': 'gdm-child-time-denied',
-                'gdm-child-denied-return-state': 'gdm-child-denied-return-ready',
-                'gdm-child-denied-returned': 'gdm-child-denied-return-state',
+                'gdm-child-denied-return-ready': ('gdm-child-time-denied', 'gdm-child-recipient-rechecked'),
+                'gdm-child-denied-return-state': ('gdm-child-denied-return-ready',),
+                'gdm-child-denied-returned': ('gdm-child-denied-return-state',),
             }
-            require(self.last_operation == previous[operation], 'ui:denial-order')
+            require(self.last_operation in previous[operation], 'ui:denial-order')
             require(self.last_child == (child or 'child'), 'ui:denial-child-changed')
         import re
         # Qualifications lack a scenario recorder, but use the same existing

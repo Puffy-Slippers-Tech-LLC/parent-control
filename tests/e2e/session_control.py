@@ -37,6 +37,12 @@ LABELS = {'switch-user': 'Switching to the greeter',
 LABELS.update({'command-context': 'Verifying the administrator package command context',
                'command-refused': 'Checking command refusal outside the fixture desktop',
                'continuous-activity': 'Preparing the Parent desktop for continuous accessibility input'})
+# Baseline turns the idle delay off, so GNOME would count forever after a key
+# press on the lock screen. This is the shortest GNOME choice that leaves time
+# to read the station while GNOME still counts.
+IDLE_DELAY_SECONDS = 240
+BINDINGS['child-idle-delay'] = ('child', 'idle-delay')
+LABELS['idle-delay'] = 'Setting the child’s GNOME idle delay'
 BINDINGS['child-enter-locked'] = ('child', 'enter-locked')
 LABELS['enter-locked'] = 'Entering the preserved locked child session'
 BINDINGS['child-enter-locked-from-parent'] = ('child', 'enter-locked-from-parent')
@@ -862,6 +868,14 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
         require(source_session(sessions(), account.pw_uid) == source, 'source-changed')
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 'idle_delay_seconds': 0, 'previous_idle_delay_seconds': previous}
+    if action == 'idle-delay':
+        key = ['org.gnome.desktop.session', 'idle-delay']
+        call(['/usr/bin/gsettings', 'set', *key, f'uint32 {IDLE_DELAY_SECONDS}'])
+        require(call(['/usr/bin/gsettings', 'get', *key]).strip() == f'uint32 {IDLE_DELAY_SECONDS}',
+                'idle-delay-readback')
+        require(source_session(sessions(), account.pw_uid) == source, 'source-changed')
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                'idle_delay_seconds': IDLE_DELAY_SECONDS}
     if action == 'command-context':
         require(os.geteuid() == account.pw_uid and administrator_gid in os.getgroups(),
                 'administrator-authority')
@@ -989,6 +1003,10 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
             and type(result['idle_delay_seconds']) is int and result['idle_delay_seconds'] == 0
             and type(result['previous_idle_delay_seconds']) is int
             and 0 <= result['previous_idle_delay_seconds'] <= 4294967295, 'response')
+        return result
+    if action == 'idle-delay':
+        require(result == {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                           'idle_delay_seconds': IDLE_DELAY_SECONDS}, 'response')
         return result
     if action == 'command-refused':
         require(result == {'operation': binding, 'outcome': 'passed',

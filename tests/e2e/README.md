@@ -182,7 +182,9 @@ twice, requiring the zero value prepared by baseline. Application UI API actions
 not reset the hardware idle timer. The envelope records readiness before
 acknowledging the desktop; stale configuration stops the attempt with baseline
 refresh required. There is no runtime settings write. Child desktop idle/expiry
-policy and explicit locking retain their scenario assertions.
+policy and explicit locking retain their scenario assertions. A case that needs
+GNOME to become idle declares `child-idle-delay`, which sets a four-minute delay
+on the child's own unlocked desktop. The attempt reset restores the baseline.
 
 [`journey_blocks.py`](journey_blocks.py) and the shared `onpc_parent::sign_in` /
 `onpc_gdm::enter_station` workers go straight to the intended account. Customer
@@ -814,7 +816,7 @@ titles, steps, variants or readiness. Edit the source inventory, not that docume
 
 The [customer recipes](../../docs/TestAutomation/E2E-Scenario-Recipes.md) bind
 all customer steps to public actions, finite matrices and independent setup.
-The inventory has 241 cases: 240 customer cases and one harness case. Retired
+The inventory has 242 cases: 241 customer cases and one harness case. Retired
 E2E IDs 140–150 remain engineering system-test obligations outside this UI
 inventory. Displaced backend assertions remain under the [engineering
 reconciliation](../../docs/TestAutomation/E2E-Building-Blocks.md#inventory-reconciliation).

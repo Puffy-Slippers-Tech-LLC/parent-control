@@ -31,10 +31,11 @@ my $active_challenge;
 # is never cleared, and any uncertainty poisons every later secret route.
 sub enter_gdm_challenge {
     onpc_progress::operation('Qualifying and consuming the declared password challenge');
-    my ($journey, $id) = @_;
+    my ($journey, $id, $wrong) = @_;
     die "secret:input-refused\n" if $failed;
     my $ok = eval {
-        die 'secret:challenge' unless @_ == 2 && ref($journey) eq 'onpc_journey'
+        die 'secret:challenge' unless (@_ == 2 || @_ == 3 && $wrong eq 'wrong')
+            && ref($journey) eq 'onpc_journey'
             && !$journey->{review} && defined($id) && !$challenges_used{$id}
             && ref($journey->{challenges}) eq 'HASH'
             && ref($journey->{challenges}{$id}) eq 'ARRAY';
@@ -58,7 +59,7 @@ sub enter_gdm_challenge {
                 && ($context->{surface} // '') eq 'gdm' && ($context->{check} // '') eq $check;
         }
         $active_challenge = {journey => $journey, id => $id, role => $role,
-                             stage => $second, proof => $proof};
+                             stage => $second, proof => $proof, wrong => defined($wrong)};
         type_fixture_secret($role, $journey, $proof, $id);
         1;
     };
@@ -295,6 +296,9 @@ sub enter_kiosk_mate_password {
             $saved_time ||= ($journey->{prefix} // '') eq 'saved-time-kiosk-pause-reuse-save'
                 && ($journey->{stage_prefix} // '') eq 'save-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,300,0';
+            $saved_time ||= ($journey->{prefix} // '') eq 'saved-time-away-daily-save'
+                && ($journey->{stage_prefix} // '') eq 'save-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $calendar || $game || $reminders || $saved_work || $saved_time ||

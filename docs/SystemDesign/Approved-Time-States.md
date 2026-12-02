@@ -146,10 +146,20 @@ adds nothing shows **0m**.
 - One-time grant left: the total minus daily allowance left, never below zero.
   A one-time grant saved counts in full.
 
-Only one part ticks at a time on the card: daily allowance first, then the
-one-time grant. Underneath, both run (G11, G12). While GNOME counts with daily
-allowance left, daily allowance shrinks and the lock-out time stays put, so the
-one-time grant part holds still.
+Only one part ticks at a time on the card. Which one depends on whether GNOME is
+counting, not on whether the station or the overlay shows the card:
+
+- GNOME counting, daily allowance left: daily allowance ticks. The lock-out time
+  stays put, so a running one-time grant's part holds still.
+- GNOME not counting, daily allowance left: daily allowance holds still and a
+  running one-time grant's part ticks until it adds nothing.
+- Daily allowance used up: a running one-time grant ticks, counting or not.
+
+Underneath, a running one-time grant always runs on the clock (G11), and daily
+allowance is used whenever GNOME counts (G12). While the one-time grant adds
+time, the total drops one second each second in every case. It is clock time,
+not guaranteed play time: time away comes off the one-time grant part unless
+Pause timer saves it.
 
 The status capsule says **Timer running** when either part is ticking, and
 **Timer paused** when time is left and nothing is ticking.
@@ -379,6 +389,22 @@ total.
 
 From 10:50 the card shows **Daily allowance paused** at the station, or
 **Daily allowance running** in the desktop, with 40m + 0m.
+
+**Approved at the station, then in and out of the desktop.** Riley instead has
+15 m of daily allowance and no one-time grant. A parent approves 30 m with
+**Request & use now** at the station. The one-time grant ends 45 minutes later.
+
+| Minutes since approval | What Riley did since the row above | Total | Daily allowance left | One-time grant left | Part that ticked |
+| --- | --- | --- | --- | --- | --- |
+| 0 | Approval at the station | 45m | 15m | 30m | |
+| 5 | Stayed signed out | 40m | 15m | 25m | One-time grant |
+| 10 | Played | 35m | 10m | 25m | Daily allowance |
+| 15 | Locked the screen and left | 30m | 10m | 20m | One-time grant |
+| 35 | Stayed away | 10m | 10m | 0m | One-time grant |
+
+After that nothing ticks until Riley comes back. Riley was away for 30 minutes
+in total, which used up the one-time grant part, and has 15 minutes of play
+altogether. Playing straight through would have given 45 minutes.
 
 ## Verification scope
 

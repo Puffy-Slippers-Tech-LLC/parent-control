@@ -992,10 +992,10 @@ def test_shared_request_preview_smoke(
     assert ('help' in commands) is overlay
     wait_for_accessible_state(lambda: ui.getValue("kiosk-request-tabs") == "approved",
                               "preview opens Approved time")
-    caption = "Timer running" if overlay else "Timer paused"
     wait_for_accessible_state(lambda: ui.showing("kiosk-approved-running-status")
-                              and ui.getText("kiosk-approved-running-status") == caption,
-                              "preview shows its allowance status")
+                              and ui.getText("kiosk-approved-running-status") == "Timer running"
+                              and ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE),
+                              "preview shows a running timer")
 
 
 @pytest.mark.parametrize("scenario, daily, grant, total, state", (

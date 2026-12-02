@@ -526,6 +526,7 @@ class GatewayAlignedRequest(Gtk.Widget):
         super().__init__(hexpand=True, vexpand=True)
         self._child = child
         self._form_corners = ()
+        self._chains = self._chains_layout = None
         self._last_layout = None
         self._viewport = RequestViewport(
             hscrollbar_policy=Gtk.PolicyType.NEVER,
@@ -682,7 +683,16 @@ class GatewayAlignedRequest(Gtk.Widget):
         height = self.get_height()
         if width <= 0 or height <= 0 or len(self._form_corners) != 4:
             return
+        # The chains hang still, so redraw them only when the layout moves.
+        layout = (width, height, self._form_corners)
+        if layout != self._chains_layout:
+            recorded = Gtk.Snapshot()
+            self._paint_gateway_chains(recorded, width, height)
+            self._chains, self._chains_layout = recorded.to_node(), layout
+        if self._chains is not None:
+            snapshot.append_node(self._chains)
 
+    def _paint_gateway_chains(self, snapshot, width, height):
         link_length = max(18.0, min(42.0, min(width, height) * 0.03))
         # Rasterize all four chains on the same coarse, screen-aligned grid.
         # Rotating a full-resolution link smooths away its pixel-art shape;
@@ -724,12 +734,17 @@ class GatewayAlignedRequest(Gtk.Widget):
             )
         context.restore()
 
-        bounds = Graphene.Rect().init(0, 0, width, height)
-        output = snapshot.append_cairo(bounds)
-        output.scale(pixel_size, pixel_size)
-        output.set_source_surface(pixels, 0, 0)
-        output.get_source().set_filter(cairo.Filter.NEAREST)
-        output.paint()
+        # A texture is uploaded once. GTK would redraw a window-sized Cairo
+        # layer on every backdrop frame and starve the turning timer icon.
+        pixels.flush()
+        texture = Gdk.MemoryTexture.new(
+            pixels.get_width(), pixels.get_height(),
+            Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED,
+            GLib.Bytes.new(bytes(pixels.get_data())), pixels.get_stride(),
+        )
+        snapshot.append_scaled_texture(texture, Gsk.ScalingFilter.NEAREST, Graphene.Rect().init(
+            0, 0, pixels.get_width() * pixel_size, pixels.get_height() * pixel_size,
+        ))
 
     @classmethod
     def _draw_minecraft_chain(
@@ -1281,14 +1296,18 @@ class RequestWindow(Adw.ApplicationWindow):
                 child_overlay=self._child_overlay,
             )),
         )
-        # The static preview handles both request actions on its own. Time
-        # transfers need a broker, which only the interactive preview has.
+        if STATIC_REQUEST_BACKDROP.is_file():
+            self._request_content.add_css_class("oh-no-parent-control-static")
+        # The static preview handles both request actions and pausing its
+        # running allowance on its own. Time transfers need a broker, which
+        # only the interactive preview has.
         broker = not self._preview or self._interactive_preview
+        self._preview_counting = True
         self._request_content.set_grant_actions(
             request_use_later=self._request_use_later, retry=self._retry_grant_status,
             pause=self._pause_grant if broker else None,
             use_saved=self._use_saved_time if broker else None,
-            pause_allowance=self._pause_allowance if broker else None,
+            pause_allowance=self._pause_allowance if broker else self._pause_preview,
             use_allowance=self._use_allowance,
         )
         self._request_surface = GatewayAlignedRequest(
@@ -2033,7 +2052,7 @@ class RequestWindow(Adw.ApplicationWindow):
                 self._request_content.set_time_estimate(_time_estimate_label(combined))
             started = int(time.time()) - (time.monotonic_ns() - PROCESS_STARTED_NS) // 1_000_000_000
             self._request_content.set_grant_status("ready", GrantStatus(
-                0, started, daily, 0, daily, 0, 0, "none", 0, combined, self._child_overlay))
+                0, started, daily, 0, daily, 0, 0, "none", 0, combined, self._preview_counting))
             return GLib.SOURCE_CONTINUE
         selection = self._request_content.grant_status_selection()
         if selection is None:
@@ -2418,6 +2437,10 @@ class RequestWindow(Adw.ApplicationWindow):
 
     def _pause_allowance(self):
         self._start_time_action("pause-allowance", self._grant_client.pause_allowance, m.PAUSING_TIMER)
+
+    def _pause_preview(self):
+        self._preview_counting = False
+        self._refresh_time_estimate()
 
     def _use_allowance(self):
         if self._child_overlay:

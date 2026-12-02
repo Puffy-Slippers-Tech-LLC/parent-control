@@ -219,6 +219,25 @@ button.about-link > label {
   font-weight: 600;
 }
 
+/* Drawn at twice its 18px size and scaled down, so every angle stays crisp. */
+.oh-no-parent-control-timer-icon {
+  margin: -9px;
+  transform: scale(0.5);
+}
+
+@keyframes timer-turn {
+  from { transform: rotate(0) scale(0.5); }
+  to { transform: rotate(1turn) scale(0.5); }
+}
+
+.oh-no-parent-control-timer-running {
+  animation: timer-turn 5s linear infinite;
+}
+
+.oh-no-parent-control-static .oh-no-parent-control-timer-running {
+  animation: none;
+}
+
 .oh-no-parent-control-approved-hint {
   margin: 0 9px;
   line-height: 1.3;

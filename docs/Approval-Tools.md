@@ -155,10 +155,11 @@ libvirt or D-Bus. Its host grants are derived from `config/codex-tests.rules`:
 `allow` rules run outside the sandbox, `prompt` and `forbidden` rules are
 denied, and the most restrictive rule wins, as in unattended Codex. The
 machine-wide `curl -fsSL` public-read grant is added. Run `tools/run-tests`
-from the checkout root in its own Bash call. Claude's sandbox exclusion can
+from the checkout root in its own Bash call, and `git fetch`, `git pull` and
+`git push` as bare standalone calls. Claude's sandbox exclusion can
 be lost when the call also changes directory, pipes output or redirects to a
 file. The launcher hook rejects these common compound forms before execution
-and tells the agent to retry the same selection as a standalone call.
+and tells the agent to retry the same command as a standalone call.
 The default shell command timeout is unchanged. A session may request a timeout
 of up to four hours for one command (`BASH_MAX_TIMEOUT_MS`), so a waiting test run,
 such as installed E2E on several VMs, reaches its verdict. Read-only

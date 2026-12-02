@@ -368,17 +368,37 @@ _TIMER_ARTWORK = {
 }
 
 
-def timer_icon(state):
-    """Decorative hourglass for a timer caption; style.css turns the running one."""
-    color, paths = _TIMER_ARTWORK[state]
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
-           f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.8" '
-           f'stroke-linecap="round" stroke-linejoin="round">{paths}</svg>')
-    return Gtk.Image(gicon=Gio.BytesIcon.new(GLib.Bytes.new(svg.encode("utf-8"))),
-                     pixel_size=36, valign=Gtk.Align.CENTER,
-                     accessible_role=Gtk.AccessibleRole.PRESENTATION,
-                     css_classes=["oh-no-parent-control-timer-icon",
-                                  f"oh-no-parent-control-timer-{state}"])
+class TimerIcon(Gtk.Box):
+    """Decorative hourglass rotated by the request window's artwork clock."""
+
+    def __init__(self, state):
+        super().__init__(valign=Gtk.Align.CENTER,
+                         accessible_role=Gtk.AccessibleRole.PRESENTATION,
+                         css_classes=["oh-no-parent-control-timer-icon"])
+        color, paths = _TIMER_ARTWORK[state]
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+               f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.8" '
+               f'stroke-linecap="round" stroke-linejoin="round">{paths}</svg>')
+        self.append(Gtk.Image(gicon=Gio.BytesIcon.new(GLib.Bytes.new(svg.encode("utf-8"))),
+                              pixel_size=36, accessible_role=Gtk.AccessibleRole.PRESENTATION))
+        self._angle = 0.0
+
+    def advance(self, time_us):
+        if self.get_mapped():
+            self._angle = (time_us % 5_000_000) * (360 / 5_000_000)
+            self.queue_draw()
+
+    def do_snapshot(self, snapshot):
+        if not self._angle:
+            Gtk.Box.do_snapshot(self, snapshot)
+            return
+        x, y = self.get_width() / 2, self.get_height() / 2
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(x, y))
+        snapshot.rotate(self._angle)
+        snapshot.translate(Graphene.Point().init(-x, -y))
+        Gtk.Box.do_snapshot(self, snapshot)
+        snapshot.restore()
 
 
 def _painted_once(paint):

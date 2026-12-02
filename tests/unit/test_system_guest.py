@@ -207,15 +207,20 @@ def test_activation_greeter_renewal_never_terminates_a_personal_session(monkeypa
                   'inactive': 'Class=greeter\nType=wayland',
                   'ssh': 'Class=user\nType=tty',
                   'personal': 'Class=user\nType=wayland'}
+    refusals = {'personal': 'personal-session-active', 'inactive': 'greeter-inactive',
+                'unknown': 'session-state-unavailable'}
     calls = []
     def run(argv, **options):
         calls.append(argv)
         if argv[0] == 'loginctl':
             return '1 1000 fixture' if argv[1] == 'list-sessions' else properties.get(session, '')
+        if argv[1] == 'show':
+            return ('ActiveState=active\nResult=success\nExecMainStatus=0\nNRestarts=0\n'
+                    'ExecMainStartTimestampMonotonic=1\nActiveEnterTimestampMonotonic=2')
         return 'inactive' if session == 'inactive' else 'active'
     monkeypatch.setattr(guest, 'run', run)
-    if session in ('personal', 'inactive', 'unknown'):
-        with pytest.raises(guest.GuestError):
+    if session in refusals:
+        with pytest.raises(guest.GuestError, match=refusals[session]):
             guest.prepare_activation_greeter()
     else:
         guest.prepare_activation_greeter()

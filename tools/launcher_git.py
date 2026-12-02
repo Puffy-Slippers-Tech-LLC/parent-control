@@ -727,6 +727,9 @@ On a transient Git network/service failure, journal progress and return blocked
 with the exact Git diagnostic. The controller owns timed outage retries using
 this same journal; never create a second completion commit. Permission or
 authentication denials are blockers, not outage evidence.
+A blocker in the previous journal describes that earlier session. Before
+returning blocked for it, check it once here with the bare granted command;
+a denial of that correctly shaped command is a blocker.
 Accepted task scope and original branch identity:
 {json.dumps(assigned_intent, indent=2)}
 Session ownership and acceptance context (read only): {run / 'checkpoint.json'}

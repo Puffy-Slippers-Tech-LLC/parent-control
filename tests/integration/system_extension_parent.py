@@ -5,11 +5,7 @@ session. Its normal restored-VM lifetime owns policy/settings cleanup. No
 monitor-only repair is accepted as a successful Parent recovery.
 """
 
-from contextlib import contextmanager
 import json
-import os
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import time
 
 import system_guest as guest
@@ -20,44 +16,6 @@ from system_extension_monitor import (
 )
 from system_graphical_expiry import child_session, wait_for
 from system_session_expiry import grant, identities, installed_manager
-
-
-@contextmanager
-def isolated_extension_monitor():
-    """Use the installed broker with only its optional monitor factory absent."""
-    from oh_no_parent_control import extension_monitor
-
-    guest.guard()
-    overrides = Path('/run/systemd/system') / (guest.BROKER + '.d')
-    override = overrides / 'onpc-test-extension-monitor.conf'
-    overrides.mkdir(exist_ok=True)
-    # Keep the bind source visible to systemd when the broker uses PrivateTmp.
-    with TemporaryDirectory(prefix='no-extension-monitor-', dir=overrides) as work:
-        module = Path(work) / 'extension_monitor.py'
-        module.write_text('ExtensionMonitor = None\n')
-        unit = f'[Service]\nBindReadOnlyPaths={module}:{extension_monitor.__file__}\n'
-        identity = None
-        started = False
-        try:
-            with guest.isolated_broker_for_faults():
-                with override.open('x') as stream:
-                    status = os.fstat(stream.fileno())
-                    identity = (status.st_dev, status.st_ino)
-                    stream.write(unit)
-                guest.run(['systemctl', 'daemon-reload'])
-            started = True
-            yield
-        finally:
-            if identity is not None:
-                status = override.lstat()
-                guest.require((status.st_dev, status.st_ino) == identity,
-                              'extension-parent:monitor-override-replaced')
-                override.unlink()
-                guest.run(['systemctl', 'daemon-reload'])
-                if started:
-                    # Prevent pending child requests from cancelling the stop.
-                    with guest.isolated_broker_for_faults():
-                        pass
 
 
 # Run as the administrator on that administrator's real session bus. The
@@ -160,7 +118,7 @@ def verify(publish):
         # Saved-off autologin need not start the D-Bus-activated broker. Start
         # it through a read before the shared isolation helper pins its owner.
         accepted(call(accounts['parent'], 'GetPreferences', '(u)', (child,)))
-        with isolated_extension_monitor():
+        with guest.isolated_extension_monitor():
             verify_actions(publish, accounts, manager, shell, session)
     finally:
         shell.close()

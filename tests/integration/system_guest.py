@@ -144,6 +144,44 @@ def isolated_broker_for_faults():
         activate_broker(restart=False)
 
 
+@contextmanager
+def isolated_extension_monitor():
+    """Use the installed broker with only its optional monitor factory absent."""
+    from oh_no_parent_control import extension_monitor
+
+    guard()
+    overrides = Path('/run/systemd/system') / (BROKER + '.d')
+    override = overrides / 'onpc-test-extension-monitor.conf'
+    overrides.mkdir(exist_ok=True)
+    # Keep the bind source visible to systemd when the broker uses PrivateTmp.
+    with tempfile.TemporaryDirectory(prefix='no-extension-monitor-', dir=overrides) as work:
+        module = Path(work) / 'extension_monitor.py'
+        module.write_text('ExtensionMonitor = None\n')
+        unit = f'[Service]\nBindReadOnlyPaths={module}:{extension_monitor.__file__}\n'
+        identity = None
+        started = False
+        try:
+            with isolated_broker_for_faults():
+                with override.open('x') as stream:
+                    status = os.fstat(stream.fileno())
+                    identity = (status.st_dev, status.st_ino)
+                    stream.write(unit)
+                run(['systemctl', 'daemon-reload'])
+            started = True
+            yield
+        finally:
+            if identity is not None:
+                status = override.lstat()
+                require((status.st_dev, status.st_ino) == identity,
+                        'extension-parent:monitor-override-replaced')
+                override.unlink()
+                run(['systemctl', 'daemon-reload'])
+                if started:
+                    # Prevent pending child requests from cancelling the stop.
+                    with isolated_broker_for_faults():
+                        pass
+
+
 def sha(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()

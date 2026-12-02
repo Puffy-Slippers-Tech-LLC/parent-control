@@ -576,9 +576,8 @@ class ExtensionMonitor:
             self._retry(watch)
         except Busy:
             self._decision(watch, "broker-busy", "wait", delay_ms=500)
-            # Polkit can hold the transaction lock indefinitely. A failed
-            # try-lock performs no account/session probes and must remain
-            # pending until that transaction completes.
+            # A failed try-lock performs no account/session probes and must
+            # remain pending until that transaction completes.
             watch.next_check = time.monotonic() + 0.5
             self._schedule(watch)
         except Exception as error:

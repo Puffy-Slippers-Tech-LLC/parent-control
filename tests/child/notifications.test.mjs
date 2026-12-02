@@ -149,12 +149,15 @@ function harness() {
             chrome.splice(chrome.indexOf(actor), 1);
             if (banners.includes(actor)) banners.splice(banners.indexOf(actor), 1);
         }});
+    class GLibError extends Error {
+        constructor(remote) { super('private failure'); this.remote = remote; }
+    }
     const context = vm.createContext({
-        Gio: {FileIcon: class {constructor(params) { Object.assign(this, params); }
+        Gio: {DBusError: {get_remote_error: error => error.remote}, FileIcon: class {constructor(params) { Object.assign(this, params); }
                 get_file() { return file(this.file); }},
             File: {new_for_path: path => path}, Cancellable: class {cancel() { cancelled.push(true); }},
             DBusCallFlags: {NONE: 0}, DBus: {system: {call: (...args) => callbacks.push(args.at(-1))}}},
-        GLib: {VariantType: class {}, get_monotonic_time: () => now,
+        GLib: {Error: GLibError, VariantType: class {}, get_monotonic_time: () => now,
             uuid_string_random: () => `delivery-${++deliverySerial}`,
             timeout_add: (_priority, _interval, callback) => { timers.set(++serial, callback); return serial; },
             source_remove: id => timers.delete(id), SOURCE_REMOVE: false, SOURCE_CONTINUE: true},
@@ -185,11 +188,12 @@ function harness() {
         error => errors.push(error), () => {}, () => preferencesOpened++);
     const reply = settings => callbacks.shift()({call_finish: () => ({deep_unpack: () => [JSON.stringify(settings)]})}, {});
     const policyReply = allowed => callbacks.shift()({call_finish: () => ({deep_unpack: () => [allowed]})}, {});
+    const policyFailure = remote => callbacks.shift()({call_finish: () => { throw new GLibError(remote); }}, {});
     const advance = milliseconds => {
         now += milliseconds * 1000;
         for (const [id, callback] of [...timers]) if (!callback()) timers.delete(id);
     };
-    return {notifier, sources, errors, callbacks, cancelled, banners, chrome, layers, topWindowGroup, reply, policyReply,
+    return {notifier, sources, errors, callbacks, cancelled, banners, chrome, layers, topWindowGroup, reply, policyReply, policyFailure,
         advance, timers, sessionMode, layoutManager, context, diagnostics, preferencesOpened: () => preferencesOpened,
         unredirectHolds: () => unredirectHolds};
 }
@@ -398,6 +402,20 @@ test('second defaults schedule live ticks and delayed policy replies use the lat
     delayed.notifier.update(12, true);
     delayed.policyReply(false);
     assert.equal(delayed.notifier.current.notification.body, '12 seconds left');
+});
+
+test('a policy read refused while the broker is busy keeps the plain warning without an error report', () => {
+    const broker = 'com.puffyslippers.OhNoParentControl1.Error';
+    for (const [remote, reports] of [[`${broker}.Busy`, 0], [`${broker}.BackendFailure`, 1],
+        ['org.freedesktop.MalcontentTimer1.Child.Error.Busy', 1], [null, 1]]) {
+        const h = harness();
+        h.notifier.preferences = {show_in_fullscreen: true, reminders};
+        h.notifier.update(16, true);
+        h.notifier.update(15, true);
+        h.policyFailure(remote);
+        assert.equal(h.notifier.current.notification.body, '15 seconds left');
+        assert.equal(h.errors.length, reports, String(remote));
+    }
 });
 
 test('minute banners expire after five seconds and subminute countdowns persist until dismissed', () => {

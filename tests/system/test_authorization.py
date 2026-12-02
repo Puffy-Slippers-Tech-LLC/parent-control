@@ -884,8 +884,8 @@ def _requester_disconnect_during_approval(accounts, callers, passwords,
             with PersistentCaller(accounts['kiosk']) as observer, \
                     PersistentCaller(caller_uid) as caller, TextAgent(
                         caller, record_diagnostic=authentication_diagnostics) as agent:
-                # Invalid duration is checked after acquiring the transaction
-                # lock and before authentication or writes. This public method
+                # Invalid duration is checked after admission as the only open
+                # approval, and before authentication or writes. This method
                 # is therefore a side-effect-free Busy -> InvalidRequest probe.
                 def transaction_probe():
                     return observer.call('RequestAccess', '(uuub)',
@@ -919,7 +919,7 @@ def _requester_disconnect_during_approval(accounts, callers, passwords,
                 record_testsuite_property('onpc.requester-disconnect',
                                           surface + ':bus-name-gone-before-authentication')
                 # Keep the registered agent alive and never enter a password.
-                # The broker must cancel Polkit itself and release its lock.
+                # The broker must cancel Polkit itself and admit another approval.
                 deadline = time.monotonic() + 10
                 while True:
                     result = transaction_probe()
@@ -951,7 +951,7 @@ def _requester_disconnect_during_approval(accounts, callers, passwords,
                 record_testsuite_property('onpc.requester-disconnect-result', json.dumps({
                     'surface': surface, 'request': correlation,
                     'outcome': 'disconnected-cancelled-state-preserved',
-                    'transaction': 'busy-then-released',
+                    'approval': 'busy-then-released',
                 }, sort_keys=True))
                 print(f'onpc-system: stage=requester-disconnect surface={surface} '
                       'outcome=disconnected-cancelled-state-preserved', flush=True)

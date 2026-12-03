@@ -3,7 +3,19 @@
 Read this procedure only when a merge or saved-work restoration conflict occurs.
 Follow the [shared propagation contract](../../../../docs/Execution-Plans.md#shared-worktree-propagation).
 
-Use a dedicated subagent with the selected agent's `conflict-resolver` profile
+`tools/propagate-commit` leaves a branch it cannot merge unchanged by that merge.
+Merge the reported commit there yourself and push without force:
+
+- **Checked-out branch** (the source or a registered worktree): merge from that
+  checkout. If Git refuses because of active or staged edits, first save them with
+  the [destination snapshot procedure](../../../../docs/Approval-Tools.md#destination-work-snapshots-with-existing-grants),
+  then restore them with their index state.
+- **Remote-only branch:** fetch its exact ref, add a detached worktree at the
+  fetched commit, merge and push `HEAD` to that ref, then remove the worktree.
+  Never switch an active checkout or advance an unchecked local branch.
+
+When only saving and restoring is needed and no conflict occurs, do it directly.
+For a content or restoration conflict, use a dedicated subagent with the selected agent's `conflict-resolver` profile
 from `config/environment.json` for resolution. Give the agent the
 affected checkout, pinned source commit, branch/upstream identities, conflict
 paths, original staged/unstaged/untracked state, exact backup stash identities

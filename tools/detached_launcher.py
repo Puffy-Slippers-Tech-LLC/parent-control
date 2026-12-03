@@ -1229,7 +1229,7 @@ def worktree_resolution_owner(root, session):
             if record.get('pull'):
                 checkpoint = checkpoint.get('upstream_pull', {})
             targets = checkpoint.get('worktree_propagation', {}).get('targets', [])
-            if not any(item['path'] == str(root.resolve()) and item.get('phase') in
+            if not any(item.get('path') == str(root.resolve()) and item.get('phase') in
                        ('upstream', 'merge', 'restoring') for item in targets):
                 raise ValueError('destination has no retained propagation transaction')
             yield

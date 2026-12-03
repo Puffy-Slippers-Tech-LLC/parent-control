@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -IB
+"""Push this checkout's HEAD, then merge it into every other configured branch.
+
+With -m and paths, first commit exactly those files, keeping other staged work staged.
+Safe to repeat: finished branches are skipped. Conflicts and refused merges leave
+that branch unchanged and are reported for the commit skill to resolve.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import detached_launcher as launcher
+from launcher_worktrees import configured_targets, merge_and_push, transaction_lock
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def git(root, *arguments, check=True):
+    """Fail promptly; the launchers' three-hour outage retries are not for a live session."""
+    return subprocess.run(['git', *arguments], cwd=root, check=check, text=True,
+                          stdin=subprocess.DEVNULL, capture_output=True,
+                          env=dict(launcher.environment(), LC_ALL='C', GIT_TERMINAL_PROMPT='0'))
+
+
+def commit_paths(messages, paths):
+    """Commit whole files; hunk-only commits are made with Git before this command."""
+    literal = ('--literal-pathspecs',)
+    if not git(ROOT, *literal, 'status', '--porcelain', '--untracked-files=all', '--', *paths).stdout:
+        print('No changes to commit in the given paths; propagating HEAD.', flush=True)
+        return
+    new = git(ROOT, *literal, 'ls-files', '--others', '--exclude-standard', '-z', '--', *paths).stdout
+    if new:
+        git(ROOT, *literal, 'add', '--', *filter(None, new.split('\0')))
+    text = [argument for message in messages for argument in ('-m', message)]
+    git(ROOT, *literal, 'commit', '--quiet', '--only', *text, '--', *paths)
+    print(git(ROOT, 'show', '--stat', '--format=Committed %H %s', 'HEAD').stdout, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('-m', dest='messages', action='append', default=[], metavar='MESSAGE',
+                        help='commit message; repeat for more paragraphs')
+    parser.add_argument('paths', nargs='*', metavar='PATH', help='changed file, relative to the checkout root')
+    args = parser.parse_args()
+    if bool(args.messages) != bool(args.paths):
+        parser.error('give both -m MESSAGE and PATH, or neither')
+    if any((ROOT / path).is_dir() and not (ROOT / path).is_symlink() for path in args.paths):
+        parser.error('name files, not directories')
+    for path in args.paths:
+        if not os.path.lexists(ROOT / path) and git(ROOT, 'cat-file', '-e', 'HEAD:' + path, check=False).returncode:
+            parser.error('no such file here or in HEAD: ' + path)
+    failed = False
+    # The lock reads only cancellation and owner metadata, which this run lacks.
+    with transaction_lock(ROOT, ROOT / 'output', git=git):
+        targets = configured_targets(ROOT, git=git)
+        if args.paths:
+            commit_paths(args.messages, args.paths)
+        branch = git(ROOT, 'symbolic-ref', '--short', 'HEAD').stdout.strip()
+        commit = git(ROOT, 'rev-parse', '--verify', 'HEAD').stdout.strip()
+        commit = merge_and_push(git, ROOT, branch, commit, ROOT)
+        print(f'{branch}: pushed {commit}', flush=True)
+        for target in targets:
+            try:
+                head = merge_and_push(git, ROOT, target['branch'], commit, target.get('path'))
+                print(f"{target['branch']}: contains it at {head[:12]}", flush=True)
+            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                failed = True
+                print(f"{target['branch']}: NOT DONE: {getattr(error, 'stderr', '') or error}", flush=True)
+    return int(failed)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print('propagate-commit: ' + (getattr(error, 'stderr', '') or str(error)), file=sys.stderr)
+        sys.exit(1)

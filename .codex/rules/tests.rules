@@ -84,6 +84,8 @@ prefix_rule(
         "./tools/prepare-e2e-needle",
         "tools/prepare-vm",
         "./tools/prepare-vm",
+        "tools/propagate-commit",
+        "./tools/propagate-commit",
         "tools/publish.py",
         "./tools/publish.py",
         "tools/publishing/signing.py",

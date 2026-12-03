@@ -365,11 +365,17 @@ _TIMER_ARTWORK = {
                            'M17 3c0 5-5 6-5 9s5 4 5 9"/>'
                            '<path d="M10 19.5l2-3 2 3Z"/>'),
     "paused": ("#ef7f7f", '<path d="M8 3h11M5 21h11M17 3c0 5-5 6-5 9s-5 4-5 9M3 2l18 20"/>'),
+    # Soft blocks on: a closed shackle and a keyhole. Off: the shackle swings
+    # wide open on its right leg, leaving the body's left side bare.
+    "soft-blocks-on": ("#ef7f7f", '<rect x="5" y="11" width="14" height="10" rx="2"/>'
+                                  '<path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/>'),
+    "soft-blocks-off": ("#a8f78f", '<rect x="2" y="11" width="14" height="10" rx="2"/>'
+                                   '<path d="M13 11V7a4 4 0 0 1 8 0v1M9 15v2"/>'),
 }
 
 
 class TimerIcon(Gtk.Box):
-    """Decorative hourglass rotated by the request window's artwork clock."""
+    """Decorative status artwork; the window's artwork clock rotates the hourglass."""
 
     def __init__(self, state):
         super().__init__(valign=Gtk.Align.CENTER,

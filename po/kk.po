@@ -1818,6 +1818,12 @@ msgstr "Күнделікті бөлінген уақытың әлі бар. Жа
 msgid "Timer running"
 msgstr "Таймер жұмыс істеп тұр"
 
+msgid "Soft blocks on"
+msgstr "Шартты бұғаттау қосулы"
+
+msgid "Soft blocks off"
+msgstr "Шартты бұғаттау өшірулі"
+
 msgid "Pause timer"
 msgstr "Таймерді уақытша тоқтату"
 

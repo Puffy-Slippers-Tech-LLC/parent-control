@@ -301,7 +301,7 @@ INTROSPECTION_XML = f"""
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
       <arg name="estimate_seconds" type="u" direction="out"/>
       <arg name="counting" type="b" direction="out"/>
-      <arg name="deadline_allow_soft_blocked_apps" type="b" direction="out"/>
+      <arg name="allow_soft_blocked_apps" type="b" direction="out"/>
     </method>
   </interface>
 </node>
@@ -1046,7 +1046,7 @@ class Service:
                     status.running_end_epoch_seconds,
                     status.estimate_seconds,
                     status.counting,
-                    status.deadline_allow_soft_blocked_apps,
+                    status.allow_soft_blocked_apps,
                 ))
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)

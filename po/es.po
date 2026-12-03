@@ -1822,6 +1822,12 @@ msgstr "Todavía te queda límite diario. Solo tienes que iniciar sesión y tu t
 msgid "Timer running"
 msgstr "Temporizador en marcha"
 
+msgid "Soft blocks on"
+msgstr "Bloqueos con permiso activados"
+
+msgid "Soft blocks off"
+msgstr "Bloqueos con permiso desactivados"
+
 msgid "Pause timer"
 msgstr "Pausar el temporizador"
 

@@ -1818,6 +1818,12 @@ msgstr "كۈندىلىك ۋاقتىڭدىن يەنە قالغىنى بار. كى
 msgid "Timer running"
 msgstr "ۋاقىت ھېسابلىغۇچ ئىشلەۋاتىدۇ"
 
+msgid "Soft blocks on"
+msgstr "ۋاقىتلىق چەكلەش ئوچۇق"
+
+msgid "Soft blocks off"
+msgstr "ۋاقىتلىق چەكلەش تاقاق"
+
 msgid "Pause timer"
 msgstr "ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىڭ"
 

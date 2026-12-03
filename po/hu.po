@@ -1824,6 +1824,12 @@ msgstr "Még maradt a napi időkeretedből. Csak jelentkezz be, és az időzít�
 msgid "Timer running"
 msgstr "Az időzítő fut"
 
+msgid "Soft blocks on"
+msgstr "Feltételes tiltások bekapcsolva"
+
+msgid "Soft blocks off"
+msgstr "Feltételes tiltások kikapcsolva"
+
 msgid "Pause timer"
 msgstr "Időzítő szüneteltetése"
 

@@ -1824,6 +1824,12 @@ msgstr "Ti reste ancjemò timp di ogni dì. Jentre e vonde, e il to temporizadô
 msgid "Timer running"
 msgstr "Temporizadôr in vore"
 
+msgid "Soft blocks on"
+msgstr "Blocs gjavabii ativâts"
+
+msgid "Soft blocks off"
+msgstr "Blocs gjavabii disativâts"
+
 msgid "Pause timer"
 msgstr "Met in pause il temporizadôr"
 

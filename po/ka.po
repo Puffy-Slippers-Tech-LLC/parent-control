@@ -1818,6 +1818,12 @@ msgstr "დღიური ლიმიტიდან დრო ჯერ კ�
 msgid "Timer running"
 msgstr "ტაიმერი მუშაობს"
 
+msgid "Soft blocks on"
+msgstr "მოსახსნელი ბლოკირება ჩართულია"
+
+msgid "Soft blocks off"
+msgstr "მოსახსნელი ბლოკირება გამორთულია"
+
 msgid "Pause timer"
 msgstr "დროებით შეაჩერეთ ტაიმერი"
 

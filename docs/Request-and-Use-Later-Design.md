@@ -322,9 +322,10 @@ Every mutation, including the legacy immediate entry points, uses the same
 one-grant rules. Project one settled state into the existing status fields
 with at most one positive running or saved amount. The `GetGrantStatus` reply is
 `(ttuuuuustubb)`. Its last two values say whether GNOME is counting the child's
-use and whether a running deadline allows soft-blocked apps. The second is false
-when no choice was recorded. The form needs it for the
-[app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
+use and the one-time grant's approved soft-app choice: the running grant's,
+otherwise the saved grant's. It is false with no grant and for a deadline
+without a recorded choice. The form shows it beside the timer capsule and needs
+it for the [app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
 start a saved grant as the child enters the desktop. The
 [broker interface](SystemDesign/Broker.md#broker-interface-and-roles) describes
 both methods. `GetTimeStatus` continues

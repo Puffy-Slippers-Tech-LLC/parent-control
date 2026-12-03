@@ -697,7 +697,7 @@ def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     assert error is None
     assert (status.revision, status.running_mode, status.saved_seconds,
             status.total_seconds, status.estimate_seconds, status.counting,
-            status.deadline_allow_soft_blocked_apps) == (
+            status.allow_soft_blocked_apps) == (
         2**40, "none", 600, 630, 930, True, False,
     )
 
@@ -1267,8 +1267,13 @@ def test_approved_time_counts_down_one_part_at_a_time(status, samples):
 
 
 def test_recorded_app_choice_ends_with_its_deadline():
-    status = balance(60, running=90, mode="deadline")._replace(deadline_allow_soft_blocked_apps=True)
-    assert [status.at(1000 + later).deadline_allow_soft_blocked_apps for later in (89, 90)] == [True, False]
+    status = balance(60, running=90, mode="deadline")._replace(allow_soft_blocked_apps=True)
+    assert [status.at(1000 + later).allow_soft_blocked_apps for later in (89, 90)] == [True, False]
+
+
+def test_saved_grant_keeps_its_app_choice():
+    status = balance(0, saved=600)._replace(allow_soft_blocked_apps=True)
+    assert status.at(1000 + 3600).allow_soft_blocked_apps is True
 
 
 def test_periodic_read_keeps_the_card_while_another_operation_is_busy():

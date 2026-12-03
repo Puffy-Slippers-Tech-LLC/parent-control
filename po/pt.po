@@ -1825,6 +1825,12 @@ msgstr "Ainda tens limite diário restante. Basta iniciares sessão e o temporiz
 msgid "Timer running"
 msgstr "Temporizador em curso"
 
+msgid "Soft blocks on"
+msgstr "Bloqueios removíveis ativados"
+
+msgid "Soft blocks off"
+msgstr "Bloqueios removíveis desativados"
+
 msgid "Pause timer"
 msgstr "Pausar o temporizador"
 

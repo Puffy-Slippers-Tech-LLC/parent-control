@@ -1836,6 +1836,12 @@ msgstr "Na voljo imaš še nekaj dnevno dovoljenega časa. Samo prijavi se in č
 msgid "Timer running"
 msgstr "Časovnik teče"
 
+msgid "Soft blocks on"
+msgstr "Pogojne blokade vklopljene"
+
+msgid "Soft blocks off"
+msgstr "Pogojne blokade izklopljene"
+
 msgid "Pause timer"
 msgstr "Začasno ustavi časovnik"
 

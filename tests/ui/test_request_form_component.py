@@ -373,6 +373,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     for component in ("running", "saved"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
+    assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocks on"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
@@ -573,15 +574,18 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
+@pytest.mark.parametrize("approved_soft_apps", (False, True), ids=("excluded", "included"))
 def test_midnight_deadline_explanations_preserve_the_grant_and_session(
-        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay, approved_soft_apps):
     ui, wait = request_ui, wait_for_accessible_state
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay,
-                        scenario="approved-deadline",
+                        scenario="approved-deadline-soft-apps" if approved_soft_apps else "approved-deadline",
                         select_request=False)
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert ui.getText("kiosk-approved-soft-blocks-status") == (
+        "Soft blocks off" if approved_soft_apps else "Soft blocks on")
     assert ui.getText("kiosk-approved-deadline") == "Approved until 00:00"
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")
@@ -595,6 +599,8 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
     status(ui, wait, "Approved until midnight")
     ui.setValue("kiosk-duration", "0")
     assert ui.getValue("kiosk-soft-apps-toggle") is False
+    # Asking again for the approved app choice explains the deadline instead.
+    ui.setValue("kiosk-soft-apps-toggle", approved_soft_apps)
     status(ui, wait, "Approved until midnight")
     for action in ("kiosk-request-submit", "kiosk-request-use-later"):
         check_explanation(ui, wait, path, action, title, body, deadline=True)

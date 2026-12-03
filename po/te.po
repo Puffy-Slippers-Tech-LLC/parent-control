@@ -1824,6 +1824,12 @@ msgstr "నీ రోజువారీ పరిమితిలో ఇంకా
 msgid "Timer running"
 msgstr "టైమర్ నడుస్తోంది"
 
+msgid "Soft blocks on"
+msgstr "తొలగించగల నిరోధాలు ఆన్"
+
+msgid "Soft blocks off"
+msgstr "తొలగించగల నిరోధాలు ఆఫ్"
+
 msgid "Pause timer"
 msgstr "టైమర్‌ను తాత్కాలికంగా ఆపండి"
 

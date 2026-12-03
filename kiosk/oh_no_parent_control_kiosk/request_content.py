@@ -952,14 +952,12 @@ class RequestContent(MetalBoard):
         body.append(self._remaining_row)
 
         self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        capsule = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER,
-                          css_classes=["oh-no-parent-control-approved-state"])
-        self._timer_icons = {state: TimerIcon(state) for state in ("running", "paused")}
-        for icon in self._timer_icons.values():
-            capsule.append(icon)
-        self._timer_status = self._approved_label("kiosk-approved-running-status")
-        capsule.append(self._timer_status)
-        self._timer_row.append(capsule)
+        capsules = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        self._timer_icons, self._timer_status = self._approved_capsule(
+            capsules, "kiosk-approved-running-status", ("running", "paused"))
+        self._soft_block_icons, self._soft_block_status = self._approved_capsule(
+            capsules, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
+        self._timer_row.append(capsules)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
         self._start_hint = self._approved_label("kiosk-approved-saved-hint")
@@ -968,6 +966,16 @@ class RequestContent(MetalBoard):
             self._timer_row.append(label)
         body.append(self._timer_row)
         return page
+
+    def _approved_capsule(self, row, identity, states):
+        capsule = Gtk.Box(spacing=8, css_classes=["oh-no-parent-control-approved-state"])
+        icons = {state: TimerIcon(state) for state in states}
+        for icon in icons.values():
+            capsule.append(icon)
+        label = self._approved_label(identity)
+        capsule.append(label)
+        row.append(capsule)
+        return icons, label
 
     def animate(self, time_us):
         """Advance the decorative animations driven by the window's redraw loop."""
@@ -1111,6 +1119,12 @@ class RequestContent(MetalBoard):
         self._timer_status.set_visible(bool(timer))
         for name, icon in self._timer_icons.items():
             icon.set_visible(name == timer)
+        # The one-time grant's approved app choice, running or saved; a saved choice applies when it starts.
+        soft_blocks = "soft-blocks-off" if view is not None and view.allow_soft_blocked_apps else "soft-blocks-on"
+        set_text(self._soft_block_status, "label",
+                 m.SOFT_BLOCKS_OFF if soft_blocks == "soft-blocks-off" else m.SOFT_BLOCKS_ON)
+        for name, icon in self._soft_block_icons.items():
+            icon.set_visible(name == soft_blocks)
         end = _deadline_end(view)
         self._deadline_hint.set_visible(end is not None)
         if end is not None:
@@ -1186,7 +1200,7 @@ class RequestContent(MetalBoard):
             return False
         if _is_midnight(end):
             if (request_now and self._ui_duration_value() == "0"
-                    and self._allow_soft.get_active() != view.deadline_allow_soft_blocked_apps):
+                    and self._allow_soft.get_active() != view.allow_soft_blocked_apps):
                 return False
             title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
         elif request_now:

@@ -1830,6 +1830,12 @@ msgstr "Mai ai timp zilnic rămas. Doar conectează-te, iar cronometrul va porni
 msgid "Timer running"
 msgstr "Temporizatorul este pornit"
 
+msgid "Soft blocks on"
+msgstr "Blocări condiționate active"
+
+msgid "Soft blocks off"
+msgstr "Blocări condiționate inactive"
+
 msgid "Pause timer"
 msgstr "Pune temporizatorul pe pauză"
 

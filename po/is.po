@@ -1824,6 +1824,12 @@ msgstr "Þú átt enn daglegan tíma eftir. Skráðu þig bara inn og tímamæli
 msgid "Timer running"
 msgstr "Tímamælirinn er í gangi"
 
+msgid "Soft blocks on"
+msgstr "Afléttanlegar lokanir virkar"
+
+msgid "Soft blocks off"
+msgstr "Afléttanlegar lokanir óvirkar"
+
 msgid "Pause timer"
 msgstr "Gera hlé á tímamæli"
 

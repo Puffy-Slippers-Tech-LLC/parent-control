@@ -1848,6 +1848,12 @@ msgstr "ما زال لديك وقت متبقٍ من الحصة اليومية. �
 msgid "Timer running"
 msgstr "المؤقت يعمل"
 
+msgid "Soft blocks on"
+msgstr "الحظر القابل للسماح مفعّل"
+
+msgid "Soft blocks off"
+msgstr "الحظر القابل للسماح متوقف"
+
 msgid "Pause timer"
 msgstr "أوقف المؤقت مؤقتًا"
 

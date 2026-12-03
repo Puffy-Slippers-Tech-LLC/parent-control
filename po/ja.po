@@ -1816,6 +1816,12 @@ msgstr "1日の利用可能時間がまだ残っているよ。サインイン�
 msgid "Timer running"
 msgstr "タイマー作動中"
 
+msgid "Soft blocks on"
+msgstr "一時許可ブロック：オン"
+
+msgid "Soft blocks off"
+msgstr "一時許可ブロック：オフ"
+
 msgid "Pause timer"
 msgstr "タイマーを一時停止"
 

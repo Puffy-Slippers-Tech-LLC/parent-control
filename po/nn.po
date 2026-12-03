@@ -1824,6 +1824,12 @@ msgstr "Du har framleis dagleg tid att. Berre logg inn, så startar tidtakaren a
 msgid "Timer running"
 msgstr "Nedteljinga går"
 
+msgid "Soft blocks on"
+msgstr "Opphevbare blokkeringar på"
+
+msgid "Soft blocks off"
+msgstr "Opphevbare blokkeringar av"
+
 msgid "Pause timer"
 msgstr "Set nedteljinga på pause"
 

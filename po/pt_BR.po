@@ -1822,6 +1822,12 @@ msgstr "Você ainda tem limite diário restante. É só entrar, e seu temporizad
 msgid "Timer running"
 msgstr "Temporizador em andamento"
 
+msgid "Soft blocks on"
+msgstr "Bloqueios liberáveis ativados"
+
+msgid "Soft blocks off"
+msgstr "Bloqueios liberáveis desativados"
+
 msgid "Pause timer"
 msgstr "Pausar o temporizador"
 

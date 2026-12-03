@@ -1836,6 +1836,12 @@ msgstr "Још имаш преосталог дневног времена. Са
 msgid "Timer running"
 msgstr "Тајмер ради"
 
+msgid "Soft blocks on"
+msgstr "Условне блокаде укључене"
+
+msgid "Soft blocks off"
+msgstr "Условне блокаде искључене"
+
 msgid "Pause timer"
 msgstr "Паузирај тајмер"
 

@@ -1824,6 +1824,12 @@ msgstr "Sul on päevast aega veel alles. Logi lihtsalt sisse ja taimer käivitub
 msgid "Timer running"
 msgstr "Taimer töötab"
 
+msgid "Soft blocks on"
+msgstr "Tingimuslikud blokeeringud sees"
+
+msgid "Soft blocks off"
+msgstr "Tingimuslikud blokeeringud väljas"
+
 msgid "Pause timer"
 msgstr "Peata taimer ajutiselt"
 

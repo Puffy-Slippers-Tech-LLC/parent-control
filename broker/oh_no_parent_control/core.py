@@ -184,7 +184,7 @@ class GrantStatus:
     running_end_epoch_seconds: int
     estimate_seconds: int
     counting: bool
-    deadline_allow_soft_blocked_apps: bool
+    allow_soft_blocked_apps: bool
 
 
 @dataclass(frozen=True)
@@ -1028,8 +1028,17 @@ class Broker:
         return GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate, use.open_since is not None,
-            mode == "deadline" and bool(record.deadline_allow_soft_blocked_apps),
+            self._approved_soft_apps(record, mode),
         )
+
+    @staticmethod
+    def _approved_soft_apps(record: GrantRecord, mode: str) -> bool:
+        """Return the one-time grant's approved soft-app choice: the running grant's, else the saved grant's."""
+        if mode == "fixed":
+            return record.fixed.allow_soft_blocked_apps
+        if mode == "deadline":
+            return bool(record.deadline_allow_soft_blocked_apps)
+        return record.saved is not None and record.saved.allow_soft_blocked_apps
 
     def _retire_expired_grant_for_status(
             self, record: GrantRecord, live: GrantTuple, transaction_revision: int,

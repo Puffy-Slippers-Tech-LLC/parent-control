@@ -1824,6 +1824,12 @@ msgstr "ਤੁਹਾਡੀ ਰੋਜ਼ਾਨਾ ਹੱਦ ਵਿੱਚੋਂ �
 msgid "Timer running"
 msgstr "ਟਾਈਮਰ ਚੱਲ ਰਿਹਾ ਹੈ"
 
+msgid "Soft blocks on"
+msgstr "ਮਨਜ਼ੂਰੀਯੋਗ ਰੋਕਾਂ ਚਾਲੂ"
+
+msgid "Soft blocks off"
+msgstr "ਮਨਜ਼ੂਰੀਯੋਗ ਰੋਕਾਂ ਬੰਦ"
+
 msgid "Pause timer"
 msgstr "ਟਾਈਮਰ ਰੋਕੋ"
 

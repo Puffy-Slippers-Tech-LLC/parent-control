@@ -1830,6 +1830,12 @@ msgstr "Tev vēl ir atlicis dienas laiks. Vienkārši pieraksties, un taimeris t
 msgid "Timer running"
 msgstr "Taimeris darbojas"
 
+msgid "Soft blocks on"
+msgstr "Nosacītie bloķējumi ieslēgti"
+
+msgid "Soft blocks off"
+msgstr "Nosacītie bloķējumi izslēgti"
+
 msgid "Pause timer"
 msgstr "Apturēt taimeri"
 

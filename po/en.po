@@ -288,6 +288,12 @@ msgstr "You still have daily allowance left. Just sign in, and your timer will s
 msgid "Timer running"
 msgstr "Timer running"
 
+msgid "Soft blocks on"
+msgstr "Soft blocks on"
+
+msgid "Soft blocks off"
+msgstr "Soft blocks off"
+
 msgid "Pause timer"
 msgstr "Pause timer"
 

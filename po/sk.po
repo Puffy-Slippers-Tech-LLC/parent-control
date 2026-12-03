@@ -1830,6 +1830,12 @@ msgstr "Ešte ti zostáva denný čas. Stačí sa prihlásiť a časovač sa spu
 msgid "Timer running"
 msgstr "Časovač beží"
 
+msgid "Soft blocks on"
+msgstr "Podmienené blokovanie zapnuté"
+
+msgid "Soft blocks off"
+msgstr "Podmienené blokovanie vypnuté"
+
 msgid "Pause timer"
 msgstr "Pozastaviť časovač"
 

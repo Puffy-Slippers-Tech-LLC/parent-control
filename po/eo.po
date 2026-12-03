@@ -1824,6 +1824,12 @@ msgstr "Vi ankoraŭ havas restantan ĉiutagan tempon. Simple ensalutu, kaj via t
 msgid "Timer running"
 msgstr "La tempigilo funkcias"
 
+msgid "Soft blocks on"
+msgstr "Malblokeblaj blokoj ŝaltitaj"
+
+msgid "Soft blocks off"
+msgstr "Malblokeblaj blokoj malŝaltitaj"
+
 msgid "Pause timer"
 msgstr "Paŭzigi la tempigilon"
 

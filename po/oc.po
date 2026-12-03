@@ -1824,6 +1824,12 @@ msgstr "Te demòra encara de temps jornalièr. Connècta-te simplament, e ton mi
 msgid "Timer running"
 msgstr "Lo temporizador es en cors"
 
+msgid "Soft blocks on"
+msgstr "Blocatges suaus activats"
+
+msgid "Soft blocks off"
+msgstr "Blocatges suaus desactivats"
+
 msgid "Pause timer"
 msgstr "Metre lo temporizador en pausa"
 

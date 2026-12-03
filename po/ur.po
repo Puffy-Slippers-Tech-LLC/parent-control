@@ -1824,6 +1824,12 @@ msgstr "تمہارے روزانہ کے مختص وقت میں ابھی وقت ب
 msgid "Timer running"
 msgstr "ٹائمر چل رہا ہے"
 
+msgid "Soft blocks on"
+msgstr "قابلِ اجازت پابندیاں فعال"
+
+msgid "Soft blocks off"
+msgstr "قابلِ اجازت پابندیاں غیر فعال"
+
 msgid "Pause timer"
 msgstr "ٹائمر عارضی طور پر روکیں"
 

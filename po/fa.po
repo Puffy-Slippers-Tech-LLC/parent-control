@@ -1824,6 +1824,12 @@ msgstr "هنوز از سهمیهٔ روزانه‌ات زمان باقی مان�
 msgid "Timer running"
 msgstr "زمان‌سنج در حال اجراست"
 
+msgid "Soft blocks on"
+msgstr "مسدودسازی قابل اجازه روشن"
+
+msgid "Soft blocks off"
+msgstr "مسدودسازی قابل اجازه خاموش"
+
 msgid "Pause timer"
 msgstr "توقف موقت زمان‌سنج"
 

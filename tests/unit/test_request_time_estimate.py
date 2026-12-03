@@ -11,7 +11,7 @@ from gi.repository import Gio, GLib
 from common.oh_no_parent_control_ui.duration import format_duration
 from common.oh_no_parent_control_ui.diagnostic_events import decode
 from common.oh_no_parent_control_ui.grant_client import GRANT_STATUS_SIGNATURE, GrantStatus, RequestGrantClient
-from oh_no_parent_control_kiosk.main import RequestWindow, _time_estimate_label
+from oh_no_parent_control_kiosk.main import RequestWindow, _time_action_outcome, _time_estimate_label
 from oh_no_parent_control_kiosk.model import RequestState
 from oh_no_parent_control_kiosk.request_content import RequestContent, approved_card
 from tests.support.objects import bind_methods
@@ -234,7 +234,7 @@ def test_destroy_cancels_settled_dispatch_and_late_reply(estimate_scheduler, err
     callback = next(iter(estimate_scheduler.pending.values()))
     window._startup_clock_handler = window._estimate_refresh_id = 0
     window._whats_new = Mock()
-    window._agent_locale = window._session_logout = window._thunder = None
+    window._agent_locale = window._session_logout = window._session_activity = window._thunder = None
     window._cancel_success_dismiss = Mock()
     window._on_destroy()
     assert not estimate_scheduler.pending
@@ -531,7 +531,7 @@ def request_window(overlay=False):
         _bus_call=Mock(), _log_duration_selection=Mock(), _set_request_controls=Mock(),
         _show_error=Mock(), _show_result=Mock(), _show_child_success=Mock(),
         _schedule_success_logout=Mock(), _queue_time_estimate=Mock(), _stack=Mock(),
-        _startup_clock_handler=0, _whats_new=Mock(), _session_logout=None,
+        _startup_clock_handler=0, _whats_new=Mock(), _session_logout=None, _session_activity=None,
         _estimate_debounce_id=0, _estimate_refresh_id=0, _grant_tick_id=0, _artwork_frame_id=0,
         _cancel_success_dismiss=Mock(), _thunder=None,
     ), RequestWindow, (
@@ -1581,3 +1581,19 @@ def test_kiosk_markdown_keeps_link_labels_without_external_actions():
     from common.oh_no_parent_control_ui.release_markdown import markdown_blocks
     assert markdown_blocks('**[Read more](https://example.com)**', links_enabled=False) == [
         ('paragraph', '<b>Read more</b>')]
+
+
+@pytest.mark.parametrize("action, reply, error, outcome", [
+    ("pause", (), None, "completed"),
+    ("pause-allowance", (True,), None, "completed"),
+    ("pause-allowance", (False,), None, "not-approved"),
+    ("deferred", SimpleNamespace(result_code="saved"), None, "completed"),
+    ("deferred", SimpleNamespace(result_code="denied"), None, "not-approved"),
+    ("use", None, None, "unavailable"),
+    ("pause", None, "com.puffyslippers.OhNoParentControl1.Error.DesktopInUse", "desktop-in-use"),
+    ("pause-allowance", None, "org.freedesktop.DBus.Error.NoReply", "failed"),
+])
+def test_time_action_outcome_names_the_reply(action, reply, error, outcome):
+    if error is not None:
+        error = Gio.DBusError.new_for_dbus_error(error, "PRIVATE detail")
+    assert _time_action_outcome(action, reply, error) == outcome

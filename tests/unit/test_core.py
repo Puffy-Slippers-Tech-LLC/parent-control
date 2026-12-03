@@ -319,6 +319,29 @@ def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allo
     assert state.actions[1:] == [("Kill", state.child.path, pytest.approx(5))]
 
 
+@pytest.mark.parametrize("caller, usage_start, expected", [
+    ("child", -10, {"outcome": "signed-out", "wait": "cutoff", "end": "terminate"}),
+    ("kiosk", -1, {"outcome": "signed-out", "wait": "deadline", "end": "kill"}),
+    ("kiosk", None, {"outcome": "not-approved", "wait": "none", "end": "none"}),
+])
+def test_allowance_pause_reports_how_the_desktop_ended(allowance_pause, caplog, caller, usage_start, expected):
+    state = allowance_pause
+    caplog.set_level("INFO")
+    if caller == "kiosk":
+        state.sessions.resolve.return_value = state.kiosk
+    if usage_start is None:
+        state.auth.outcome = "cancelled"
+    else:
+        state.usage.query_usage.return_value = ((state.epoch + usage_start, state.epoch),)
+        del state.accounts.users[1002]
+    assert state.broker.pause_allowance(getattr(state, caller).uid, ":1.42", state.child.uid) is (
+        usage_start is not None)
+    reports = [diagnostic_events.decode(record.onpc_payload, component="broker")["fields"]
+               for record in caplog.records if getattr(record, "onpc_payload", None)
+               and '"grant.allowance-pause"' in record.onpc_payload]
+    assert reports == [{"surface": caller, **expected, "elapsed_ms": mock.ANY}]
+
+
 def test_kiosk_cancelled_child_authentication_leaves_the_desktop_alone(allowance_pause):
     state = allowance_pause
     state.sessions.resolve.return_value = state.kiosk

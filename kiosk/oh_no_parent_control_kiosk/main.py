@@ -951,6 +951,20 @@ def _grant_error_kind(error):
     return name.removeprefix(prefix) if isinstance(name, str) and name.startswith(prefix) else None
 
 
+TIME_ACTION_ERRORS = {"Stale": "stale", "Busy": "busy", "DesktopInUse": "desktop-in-use",
+                      "RecoveryPending": "recovery-pending"}
+
+
+def _time_action_outcome(action, reply, error):
+    """Name the reply to an Approved time action for diagnostics."""
+    if reply is None:
+        return "unavailable" if error is None else TIME_ACTION_ERRORS.get(_grant_error_kind(error), "failed")
+    if action == "deferred":
+        return {"saved": "completed", "denied": "not-approved",
+                "cancelled": "not-approved"}.get(reply.result_code, "other")
+    return "not-approved" if action == "pause-allowance" and reply != (True,) else "completed"
+
+
 class PendingApproval(NamedTuple):
     target_uid: int
     approver_uid: int
@@ -1003,11 +1017,12 @@ class RequestWindow(Adw.ApplicationWindow):
         self._child_display = ChildDisplay(self._bus_call)
         self._preview_languages = {}
         self._agent_locale = None if child_overlay else KioskAgentLocale()
-        self._session_logout = None
+        self._session_logout = self._session_activity = None
         if not preview and not child_overlay:
-            from .session_logout import KioskLogout
+            from .session_logout import KioskLogout, SessionActivity
             self._session_logout = KioskLogout(application)
             self._session_logout.prepare()
+            self._session_activity = SessionActivity()
         self._startup_frame = None
         self._startup_presented_ns = 0
         self._startup_clock = None
@@ -1078,6 +1093,8 @@ class RequestWindow(Adw.ApplicationWindow):
             self._agent_locale.close()
         if self._session_logout is not None:
             self._session_logout.close()
+        if self._session_activity is not None:
+            self._session_activity.close()
         for source_id in (self._artwork_frame_id, self._estimate_debounce_id,
                           self._estimate_refresh_id, self._grant_tick_id):
             if source_id:
@@ -2439,11 +2456,17 @@ class RequestWindow(Adw.ApplicationWindow):
         self._refresh_time_estimate()
 
     def _use_allowance(self):
+        self._log_time_action("use-allowance", "started")
         if self._child_overlay:
             self._close_overlay()
             return
         self._show_result(m.USE_ALLOWANCE, "")
         self._schedule_success_logout()
+
+    @operation_scope
+    def _log_time_action(self, action, outcome):
+        # A separate operation keeps a repeated attempt from being suppressed as a duplicate.
+        LOG.info("kiosk.time-action", action=action, outcome=outcome, overlay=self._child_overlay)
 
     def _start_time_action(self, action, start, progress_message):
         account = self._request_content.selected_child_account()
@@ -2457,6 +2480,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._set_request_controls(False)
         self._request_content.set_grant_feedback(None)
         self._request_content.set_grant_status("pending", pending_message=progress_message)
+        self._log_time_action(action, "started")
         try:
             start(account[0], grant_revision, lambda reply, error: self._grant_mutation_done(
                 action, revision, reply, error))
@@ -2466,6 +2490,7 @@ class RequestWindow(Adw.ApplicationWindow):
     def _grant_mutation_done(self, action, revision, reply, error):
         if not self._request_is_current(revision, 'approval'):
             return
+        self._log_time_action(action, _time_action_outcome(action, reply, error))
         self._finish_request()
         if reply is None:
             if broker_reboot_required(error):

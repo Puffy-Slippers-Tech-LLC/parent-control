@@ -21,7 +21,10 @@ Frontends submit role-scoped `LogEvent` envelopes; broker events are internal.
 Human-readable runtime-helper prefixes use `onpc.<domain>`.
 
 Each component retains three available UTC dates with three 256 KiB segments
-per date. Identical events within 60 seconds are suppressed/counted.
+per date. Identical events from one source within 60 seconds are
+suppressed/counted. Each frontend D-Bus connection is its own source, so every
+new kiosk or overlay process keeps its start and exit events; the connection
+name scopes suppression only and is never stored.
 Routine countdown observations are sampled, retaining increases/zero transitions.
 An error, invalid grant, clock divergence or unattributed increase pins the
 preceding 40 records per component into the bounded latest incident; error
@@ -327,7 +330,13 @@ durability reports an unconfirmed balance. A committed pause or redemption
 reports the seconds moved by that operation. Recovery records a closed stage and
 the disposition of the transfer or temporary time settings.
 Lock diagnostics distinguish a failed request, an unconfirmed lock and an
-observed lock. The pause overrun records
+observed lock. Each sign-out pause records its surface, outcome, what ended the
+wait for the usage cutoff (the desktop ending, a recorded cutoff or the
+deadline), which end request the broker dispatched (kill from the station,
+terminate from the child's desktop; logind's reply is not observed), `none`
+when dispatch was not reached, `not-sent` when no request went out in the
+dispatch window, and the elapsed time. `not-approved` covers a declined
+password prompt and an approval that ended before admission. The pause overrun records
 elapsed time past the monotonic budget during an attempted AccountsService
 write or read-back. The three public mutations buffer their new events until the
 broker releases the transaction lock, so those timestamps reflect emission.
@@ -417,6 +426,13 @@ The kiosk and child overlay record manual retry requests, automatic retry
 scheduling, and whether that sequence settles, stays busy, or leaves the
 balance unavailable. These events retain only a retry outcome, the automatic
 attempt count, and the surface category.
+Approved time actions record when pause, sign-out pause, use saved time and
+sign in with daily allowance start after any confirmation, and the reply
+category the form received for each broker action, including save for later.
+Each record is its own operation, so a repeated attempt is not suppressed. The station records changes to its
+own logind session's Active flag: inactive while the station still runs means
+another session or the sign-in screen took the display. The observation names
+neither the actor nor the cause, and its failure is recorded as unavailable.
 
 Catalogue and producers/validators must ship together. Broker readers load on
 process restart, GTK readers on relaunch and child code on session renewal.

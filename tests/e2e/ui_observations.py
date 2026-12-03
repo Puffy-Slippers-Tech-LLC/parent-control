@@ -160,10 +160,11 @@ OPERATION_LABELS = {
     'overlay-saved-retry': 'Trying again after the child form’s time status was unavailable',
     'overlay-allowance-pause': 'Opening the logout confirmation from the daily allowance',
     'overlay-allowance-logout-confirm': 'Logging out the child desktop from Approved time',
-    'overlay-saved-shell-open': 'Opening the Shell approval for Request & Use Later',
-    'overlay-saved-approval-success': 'Reading the saved time after approval in the child form',
     'overlay-saved-pause': 'Pausing the timer from the child form',
     'overlay-saved-deadline-explanation': 'Checking the midnight explanation on the child desktop',
+    'overlay-saved-pause-first': 'Checking in the child form why the timer must be paused before saving',
+    'overlay-saved-deadline-later': 'Checking the midnight explanation when the child asks to save time',
+    'overlay-saved-deadline-now': 'Checking the midnight explanation when the child asks to use time now',
     'overlay-saved-lock-cancel': 'Cancelling the pause and lock confirmation',
     'overlay-saved-lock-confirm': 'Confirming pause and lock from the child form',
     'kiosk-request-select': 'Choosing the child, parent and requested time at the station',
@@ -1323,6 +1324,7 @@ class UiObservations:
                             or operation in accessible_ui.TRANSFER_OPERATIONS
                             or operation in accessible_ui.APPROVER_CHANGE_OPERATIONS
                             or operation in accessible_ui.OVERLAY_GRANT_FORM_SECONDS
+                            or operation in accessible_ui.SAVED_TIME_OPERATIONS
                             or operation in ('overlay-request-form',
                                              'overlay-request-read',
                                              'overlay-panel-ready', 'overlay-panel-launch', 'overlay-panel-launch-fresh',
@@ -1624,7 +1626,7 @@ class UiObservations:
                     if first:
                         self.lock_recipient_checked = time.monotonic()
                 shell_index = getattr(self, 'shell_approval_index', 0)
-                if (operation in ('overlay-shell-open', *accessible_ui.SHELL_SAVED_OPENINGS)
+                if (operation == 'overlay-shell-open'
                         and shell_index == len(accessible_ui.SHELL_APPROVAL_ORDER)
                         and getattr(self, 'shell_returned', False)
                         and previous_operation == 'overlay-request-estimate'):
@@ -1660,16 +1662,10 @@ class UiObservations:
                     if shell_index == 0:
                         self.shell_rejection = operation == accessible_ui.SHELL_REJECTION_ORDER[0]
                         self.shell_hebrew = operation == accessible_ui.SHELL_HEBREW_APPROVAL_ORDER[0]
-                        self.shell_saved = (operation if operation in accessible_ui.SHELL_SAVED_OPENINGS
-                                            else None)
                     order = (accessible_ui.SHELL_REJECTION_ORDER if getattr(self, 'shell_rejection', False) else
                              accessible_ui.SHELL_HEBREW_APPROVAL_ORDER if getattr(self, 'shell_hebrew', False) else
                              accessible_ui.SHELL_APPROVAL_ORDER)
-                    if getattr(self, 'shell_saved', None):
-                        # The deferred opening and result replace the ends of the same order.
-                        order = (self.shell_saved, *order[1:-1],
-                                 accessible_ui.SHELL_SAVED_OPENINGS[self.shell_saved])
-                    elif not getattr(self, 'shell_rejection', False) and not getattr(self, 'shell_hebrew', False) \
+                    if not getattr(self, 'shell_rejection', False) and not getattr(self, 'shell_hebrew', False) \
                             and operation == 'overlay-approval-immediate':
                         order = (*order[:-1], operation)
                     require(shell_index < len(order) and operation == order[shell_index],
@@ -2937,10 +2933,7 @@ class UiObservations:
         if operation in accessible_ui.SHELL_APPROVAL_OPERATIONS:
             require(type(result) is dict and set(result) == {*expected, 'approval'}, 'ui:shell-response')
             value = result['approval']
-            if operation in accessible_ui.SHELL_SAVED_RESULTS:
-                require(value == {'approved': True, 'saved': True}
-                        and all(type(item) is bool for item in value.values()), 'ui:shell-saved-result')
-            elif operation in accessible_ui.SHELL_SUCCESS_OPERATIONS:
+            if operation in accessible_ui.SHELL_SUCCESS_OPERATIONS:
                 require(value == {'approved': True, 'form_success': True,
                                   **({'immediate_exit': True} if operation == 'overlay-approval-immediate' else {})}
                         and all(type(item) is bool for item in value.values()), 'ui:shell-result')

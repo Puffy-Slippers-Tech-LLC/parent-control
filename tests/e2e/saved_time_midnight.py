@@ -39,7 +39,7 @@ def request(history):
         **native_activity_entry('activity', child='child'),
         **({'fresh-countdown': 'ui:child-countdown-present'} if history == 'saved' else {}),
         **overlay_entry('reopen', 'command', form_operation='request-overlay-riley-ready'),
-        **overlay_request('request', ('child', 'parent', seconds, False), deferred=history == 'saved'),
+        **overlay_request('request', ('child', 'parent', seconds, False)),
     }
 
 

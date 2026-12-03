@@ -59,7 +59,7 @@ the real GNOME, GDM and Malcontent.
 | The same with a fresh sign-in, a second approval added to a saved one, refused sign-in | 268 |
 | Station Pause timer with daily allowance used up; Request more time; Rest of the day and its explanation | 269 |
 | Overlay Pause timer with daily allowance used up: confirm, lock, refused unlock | 270 |
-| Daily allowance running alone, with a one-time grant saved and with one waiting; Request & Use Later during play; sign-out from each; entering starts the saved grant | 271 |
+| Daily allowance running alone and with a one-time grant waiting; Request & Use Later during play explained; sign-out from both; entering starts the saved grant; requests during Rest of the day, and its other app choice | 271 |
 | Daily allowance paused alone, with a one-time grant saved and with one running; USE ALLOWANCE; Use saved time and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
 | Daily allowance runs out alone, with a one-time grant saved and with one waiting; a parent changes the daily limit | 273 |
 | Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274, 275 and 276 |
@@ -216,44 +216,44 @@ It composes `saved_time_overlay_daily.PLAN` and
 `onpc_request_flow::saved_time_overlay_daily`.
 
 The history follows [every transition](../SystemDesign/Approved-Time-States.md#every-transition)
-while daily allowance ticks.
+while daily allowance ticks, and the rules for
+[Request & Use Later](../SystemDesign/Approved-Time-States.md#request--use-later-needs-a-stopped-timer)
+and [Rest of the day](../SystemDesign/Approved-Time-States.md#rest-of-the-day-cannot-be-extended-or-saved).
 
 Jamie enables 30 minutes of daily time for Riley and saves H and S as Soft
 apps. Riley signs in. Approved time shows the running daily allowance and
-offers Pause timer. Confirm logout, sign in through GDM, verify the desktop
-has a fresh session identity, and reopen the overlay. Jamie saves 15 minutes for
-later, soft apps included, through the split
-menu and the trusted Shell prompt. Approved time stays open and shows the
-added 900 seconds, accounting for elapsed daily time. It keeps Timer running and
-Pause timer, without Use saved time. The same session stays unlocked.
+offers Pause timer. In the overlay, choose 15 custom minutes with soft apps and
+press Request & Use Later. Dismiss the pause-first explanation with Got it and
+require that no parent prompt appears. Approved time has only counted down. Click
+Pause timer and confirm logout. At the station, require Timer paused, **USE
+ALLOWANCE** and the same total. Jamie saves the 15 minutes there, soft apps
+included. Require **Use saved time** and exactly 900 saved seconds beside
+unchanged daily time.
 
-Jamie switches in and hardens H, leaving S Soft. Riley returns through normal
-sign-in with one password entry. Entering starts the saved grant: the same
-session continues, and the countdown equals the displayed total less the daily
-time that could have elapsed. Approved time shows Timer running and Pause timer.
-S opens and H stays blocked through the normal command routes.
+Jamie unlocks the retained Parent window and hardens H, leaving S Soft. Riley
+signs in with one password entry and a fresh session identity. Entering starts
+the saved grant: the countdown equals the station's total less the time that
+could have elapsed. S opens and H stays blocked through the normal command routes.
 
-Reopen Approved time and read the running total. Save five more minutes. Approve
-in Shell without a lock confirmation. The overlay stays open, the same session
-stays unlocked, and the total is the last running total plus 300 seconds,
-accounting for the measured interval, five-second transfer window and the
-[time allowance](#time-allowance-in-the-approved-time-cases). The card still offers Pause timer. Compare the dock countdown
-with that total. Click Pause timer and confirm logout. Sign in through GDM,
-verify a fresh session identity, and compare the running countdown with the total
-before logout. Entering started the saved grant, so the form offers Pause timer.
+With that grant waiting behind daily allowance, Approved time shows Timer running
+and Pause timer. Choose ten custom minutes and repeat the pause-first explanation
+and the confirmed logout. At the station, require Timer paused, **Use saved time**
+and the same grant: it was saved before the sign-out. Jamie saves the ten minutes
+there, and exactly 600 seconds are added. Riley signs in with a fresh session
+identity. Compare the countdown with the station's total.
 
-Approve ten minutes now,
-soft apps excluded. Read the dock and Approved time again. Both show the combined
-total with the new 600 seconds on a running timer. Click Pause timer and confirm
-logout with that grant waiting. At the station, require Timer paused and **Use
-saved time** with the same total: the grant was saved before the sign-out. Cancel,
-sign in through GDM, verify a fresh session identity and compare the countdown.
+Approve Rest of the day from the overlay, soft apps excluded. The countdown ends
+at midnight and S is blocked. Reopen Approved time and open the midnight
+explanation through Pause timer. Keep Rest of the day with the same app choice,
+and open the same explanation through Request & Use Later and Request & use now.
+Dismiss each with Got it, require that no parent prompt appears, and read the same
+midnight deadline. Choose Rest of the day with soft apps included and press
+Request & use now. Jamie approves it in the trusted Shell prompt. The session is
+the same, S opens, and the countdown and Approved time still end at midnight.
 
-Approve Rest of the day from the overlay. Sample the desktop countdown, then reopen
-Approved time, open Pause timer and dismiss the midnight explanation. Require
-the same displayed midnight deadline. Close the overlay normally and verify
-that the original desktop stays unlocked and its countdown still ends at midnight. The
-3,600-second budget includes preparation and cleanup. Restore the owned baseline.
+Use the [time allowance](#time-allowance-in-the-approved-time-cases) for every
+comparison. The 3,600-second budget includes preparation and cleanup. Restore the
+owned baseline.
 
 ## Save and use approved time at the station while the child is away
 

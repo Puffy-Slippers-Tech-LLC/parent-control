@@ -44,6 +44,7 @@ class HostConfig:
     disk_concurrency: int = 1
     default_host: bool = False
     host_test_concurrency: int = DEFAULT_HOST_TEST_CONCURRENCY
+    guestvm_mounted_branch: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,11 @@ def branch_registry(document):
             raise ValueError('vm-config:duplicate branch or host checkout')
         branches[name] = dict(entry)
         locations.add(location)
+    for host in hosts.values():
+        mount = host.guestvm_mounted_branch
+        if mount is not None and branches.get(mount, {}).get('host') != host.name:
+            raise ValueError(f'vm-config:host {host.name} guestvm_mounted_branch must name '
+                             'a configured branch on that host')
     return branches
 
 
@@ -234,9 +240,13 @@ def host_registry(document):
         root = absolute_path(entry['backup_root'], 'backup_root') if 'backup_root' in entry else None
         if 'virt-manager' in entry:
             absolute_path(entry['virt-manager'], 'virt-manager')
+        mount = entry.get('guestvm_mounted_branch')
+        if 'guestvm_mounted_branch' in entry and (not isinstance(mount, str) or not mount):
+            raise ValueError('vm-config:host guestvm_mounted_branch must name a branch')
         hosts[name] = HostConfig(name, entry['enabled'] == 'true', transport, compute, root, port,
                                  disk_concurrency, default_host == 'true',
-                                 host_test_concurrency=host_test_concurrency)
+                                 host_test_concurrency=host_test_concurrency,
+                                 guestvm_mounted_branch=mount)
     if sum(host.transport == 'local' for host in hosts.values()) > 1:
         raise ValueError('vm-config:only one local host is allowed')
     return hosts

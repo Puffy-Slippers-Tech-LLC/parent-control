@@ -591,12 +591,13 @@ the existing case or unfinished brief, linked here.
   Reuse matching state without rewriting it, update only proven owned inputs,
   preserve unrelated files/accounts/settings, and safely resume partial work.
   Refuse links, foreign ownership, ambiguous state and unexpected collisions.
-  For a VM exporting host `/Data` as writable virtiofs tag `data`, preparation
-  configures the permanent guest mount at `/Data`, preserving identical host/guest
-  paths. It creates an absent local mount point and adds
-  `data /Data virtiofs defaults,nofail 0 0` to `/etc/fstab` after preparation boots.
-  Reuse matching configuration; refuse conflicting mount records, unsafe paths
-  and nonempty local mount points. VMs without tag `data` remain unchanged.
+  The only developer filesystem export is the checkout of the VM host's
+  `guestvm_mounted_branch`, read-only in both the VM definition and the guest.
+  Preparation replaces the old `/Data` export and removes its known fstab entry. See the
+  [developer share configuration](../../tests/integration/Environment.md#creating-a-blank-vm)
+  for the mount and host requirements. Reuse matching guest configuration and
+  refuse unexpected exports, conflicting mount records, unsafe paths and
+  nonempty local mount points.
   Preparation may label the local mount point and fstab offline, never host
   contents. Shared contents and ownership remain outside the preparation inventory;
   tests never configure or require these mounts. Test inputs use the existing

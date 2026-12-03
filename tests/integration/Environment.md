@@ -43,7 +43,7 @@ Full provisioning also needs `xorriso`, `openssl` and the existing
 noninteractive test-pool and preparation grants on the selected VM host.
 `./setup.sh --vm-host-only` installs its host prerequisites. Installation and
 the update boots use the registered VM's compute reservation and the
-host disk queue. The writable developer share is detached during those boots.
+host disk queue. Developer filesystem shares are absent during those boots.
 These boots use one-time libvirt configuration, so an interrupted install cannot
 leave the unattended installer armed for the next start.
 A failed install or update preserves the registered VM, disk, and any referenced
@@ -87,17 +87,23 @@ because those settings can override or conflict with the profile's RAM size.
 unrestricted host CPU placement, virtio graphics without 3D,
 sound and a guest-agent channel. The local template uses 6 vCPUs (3 cores,
 2 threads per core); the myserver template uses 4 vCPUs (4 cores, 1 thread per
-core). Both export host `/Data` as a writable virtiofs share with mount tag
-`data`. `tools/prepare-vm` creates the guest `/Data` mount point and adds the
-persistent fstab entry `data /Data virtiofs defaults,nofail 0 0` after its
-preparation boots, so normal guest boots expose the same paths as the host,
-including `/Data/Code/PST/parent-control-test`. Matching entries are reused;
-conflicting configuration or nonempty local mount points are refused. VMs
-without the `data` export are left unchanged. These developer shares are optional
-and unrelated to test inputs; `nofail` permits booting when a share is detached.
+core). The templates start with no host filesystem exports. During baseline
+preparation, `tools/prepare-vm` removes the legacy `/Data` export and its known
+fstab entry. After preparation boots, it exports only the `repo_root` of the
+branch named by the VM host's `guestvm_mounted_branch` in
+[the environment registry](../../config/environment.json) as read-only virtiofs
+tag `parent-control` and mounts it at `~/parent-control` for the `edgar`
+provisioning account. The registry requires that branch to be checked out on
+the same host; a host without `guestvm_mounted_branch` exports nothing. The
+mount is read-only and uses `nofail` so the guest can boot when the share is
+detached. The optional export requires
+the configured directory on the VM host, libvirt 11.0.0 or later, and virtiofsd
+1.13.0 or later. Preparation skips the export if the directory or provisioning
+account is absent. It reuses matching guest configuration and refuses
+conflicting records or nonempty local mount points.
 Under the [shared-folder boundary](../../docs/Mandates/VM-Mandate.MD#vm-host-setup-and-baseline),
 tests leave the guest mount configuration alone, and preparation never changes
-host share contents or ownership. Neither migrates old share records.
+host share contents or ownership.
 Maintained guest modules and attempt inputs are staged
 privately through their existing owners, independently of developer shares.
 

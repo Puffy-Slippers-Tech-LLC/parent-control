@@ -1904,8 +1904,8 @@ msgstr "ഇതിനകം സൂക്ഷിച്ചത്: %(duration)s"
 msgid "Got it"
 msgstr "മനസ്സിലായി"
 
-msgid "You already have until midnight to play!"
-msgstr "നിനക്ക് ഇതിനകം തന്നെ അർധരാത്രി വരെ കളിക്കാൻ സമയമുണ്ട്!"
+msgid "You can already use the computer until midnight."
+msgstr "നിനക്ക് ഇപ്പോൾ തന്നെ അർധരാത്രി വരെ കമ്പ്യൂട്ടർ ഉപയോഗിക്കാം."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "ഇഷ്ടമുള്ളപ്പോൾ ഇടവേള എടുക്കാം. അർധരാത്രി വരെ എപ്പോൾ വേണമെങ്കിലും നിനക്ക് തിരിച്ചുവരാം. കൂടുതൽ സമയം ചോദിച്ചാലും ടൈമർ താൽക്കാലികമായി നിർത്തിയാലും ഇന്ന് നിനക്ക് കൂടുതൽ സമയം കിട്ടില്ല."

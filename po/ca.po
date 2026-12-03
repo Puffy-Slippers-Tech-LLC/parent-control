@@ -1904,8 +1904,8 @@ msgstr "Ja desat: %(duration)s"
 msgid "Got it"
 msgstr "Entesos"
 
-msgid "You already have until midnight to play!"
-msgstr "Ja tens fins a mitjanit per jugar!"
+msgid "You can already use the computer until midnight."
+msgstr "Ja pots fer servir l’ordinador fins a mitjanit."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Fes una pausa quan vulguis. Pots tornar en qualsevol moment fins a mitjanit. Demanar més temps o posar en pausa el temporitzador no et donarà temps extra avui."

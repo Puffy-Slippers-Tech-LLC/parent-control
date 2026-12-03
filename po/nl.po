@@ -1904,8 +1904,8 @@ msgstr "Al bewaard: %(duration)s"
 msgid "Got it"
 msgstr "Begrepen"
 
-msgid "You already have until midnight to play!"
-msgstr "Je hebt al tot middernacht de tijd om te spelen!"
+msgid "You can already use the computer until midnight."
+msgstr "Je mag de computer al tot middernacht gebruiken."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Neem pauze wanneer je wilt. Je kunt tot middernacht op elk moment terugkomen. Meer tijd vragen of je timer pauzeren geeft je vandaag geen extra tijd."

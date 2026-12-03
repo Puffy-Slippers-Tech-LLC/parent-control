@@ -1908,8 +1908,8 @@ msgstr "Już zachowano: %(duration)s"
 msgid "Got it"
 msgstr "Rozumiem"
 
-msgid "You already have until midnight to play!"
-msgstr "Masz już czas na grę do północy!"
+msgid "You can already use the computer until midnight."
+msgstr "Już możesz korzystać z komputera do północy."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Zrób sobie przerwę, kiedy chcesz. Możesz wrócić w dowolnej chwili aż do północy. Prośba o więcej czasu ani wstrzymanie licznika nie dadzą ci dziś dodatkowego czasu."

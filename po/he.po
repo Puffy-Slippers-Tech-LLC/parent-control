@@ -1904,8 +1904,8 @@ msgstr "כבר נשמר: %(duration)s"
 msgid "Got it"
 msgstr "הבנתי"
 
-msgid "You already have until midnight to play!"
-msgstr "כבר יש לך זמן לשחק עד חצות!"
+msgid "You can already use the computer until midnight."
+msgstr "כבר אפשר להשתמש במחשב עד חצות."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "אפשר לקחת הפסקה מתי שרוצים. אפשר לחזור בכל רגע עד חצות. בקשת זמן נוסף או השהיית הטיימר לא יתנו לך עוד זמן היום."

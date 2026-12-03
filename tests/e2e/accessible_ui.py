@@ -13141,7 +13141,7 @@ class AccessibleUI:
         child = self.saved_time_child(overlay)
         prefix, identity, title_text, body_text = {
             'midnight': ('kiosk-deadline', 'kiosk-deadline-explanation',
-                         'You already have until midnight to play!',
+                         'You can already use the computer until midnight.',
                          'Take a break whenever you like. You can come back at any time until midnight. '
                          "Asking for more time or pausing your timer won't give you any extra time today."),
             'pause-first': ('kiosk-request-explanation', 'kiosk-request-explanation-window',

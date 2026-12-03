@@ -1898,8 +1898,8 @@ msgstr "เวลาที่เก็บไว้แล้ว: %(duration)s"
 msgid "Got it"
 msgstr "เข้าใจแล้ว"
 
-msgid "You already have until midnight to play!"
-msgstr "เธอมีเวลาเล่นจนถึงเที่ยงคืนอยู่แล้ว!"
+msgid "You can already use the computer until midnight."
+msgstr "เธอใช้คอมพิวเตอร์ได้จนถึงเที่ยงคืนอยู่แล้ว"
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "พักเมื่อไหร่ก็ได้ กลับมาได้ทุกเมื่อจนถึงเที่ยงคืน การขอเวลาเพิ่มหรือพักตัวจับเวลาจะไม่ทำให้เธอมีเวลาเพิ่มในวันนี้"

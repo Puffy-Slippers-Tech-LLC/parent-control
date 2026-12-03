@@ -1902,8 +1902,8 @@ msgstr "Ya guardado: %(duration)s"
 msgid "Got it"
 msgstr "Entendido"
 
-msgid "You already have until midnight to play!"
-msgstr "¡Ya tienes hasta medianoche para jugar!"
+msgid "You can already use the computer until midnight."
+msgstr "Ya puedes usar la computadora hasta medianoche."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Tómate un descanso cuando quieras. Puedes volver en cualquier momento hasta medianoche. Pedir más tiempo o pausar el temporizador no te dará tiempo extra hoy."

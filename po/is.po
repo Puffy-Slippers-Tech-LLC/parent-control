@@ -1904,8 +1904,8 @@ msgstr "Þegar vistað: %(duration)s"
 msgid "Got it"
 msgstr "Skil það"
 
-msgid "You already have until midnight to play!"
-msgstr "Þú hefur nú þegar til miðnættis til að spila!"
+msgid "You can already use the computer until midnight."
+msgstr "Þú mátt nú þegar nota tölvuna til miðnættis."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Taktu þér hlé hvenær sem þú vilt. Þú getur komið aftur hvenær sem er til miðnættis. Þú færð engan aukatíma í dag með því að biðja um meiri tíma eða setja tímamælinn á pásu."

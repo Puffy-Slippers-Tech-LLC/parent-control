@@ -39,7 +39,8 @@
       "max_compute_unit": 13.5,
       "disk_concurrency": 1,
       "host_test_concurrency": 4,
-      "backup_root": "/Data/virt-manager/backups/onpc"
+      "backup_root": "/Data/virt-manager/backups/onpc",
+      "guestvm_mounted_branch": "main"
     },
     {
       "name": "myserver",
@@ -49,6 +50,7 @@
       "virt-manager": "/Data/virt-manager",
       "ssh_port": 22,
       "backup_root": "/Data/virt-manager/backups/onpc",
+      "guestvm_mounted_branch": "test",
       "max_compute_unit": 40.5,
       "host_test_concurrency": 8,
       "disk_concurrency": 4,

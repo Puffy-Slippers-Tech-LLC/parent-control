@@ -22,6 +22,8 @@ UNIT = '/etc/systemd/system/onpc-baseline-preparation.service'
 LINK = '/etc/systemd/system/multi-user.target.wants/onpc-baseline-preparation.service'
 SOURCE_RETIREMENT = STAGE + '/source-retirement.json'
 SOURCE_STAGING = STAGE + '/source-staging.json'
+REPO_TAG = 'parent-control'
+REPO_MOUNT = '/home/edgar/parent-control'
 STAGED_MOVABLE_SOURCES = (*prepare_vm.SNAPSHOT_SOURCE_SYMBOLS,
                          'common/oh_no_parent_control_ui/gtk_automation.py',
                          'tests/fixtures/gui_runtime.py', 'tests/fixtures/gui_application.py',
@@ -218,23 +220,100 @@ def recover_source_staging(g):
         g.sync()
 
 
-def configure_developer_share(g, root):
-    """Preserve host paths through the templates' optional data virtiofs share."""
-    shares = [share for share in root.findall('devices/filesystem')
-              if share.find('target') is not None and share.find('target').get('dir') == 'data']
+def developer_checkout():
+    """Return the VM host's configured guestvm_mounted_branch checkout, if any."""
+    config = prepare_vm.vm_config
+    document = config.read_document(source_path(config.CONFIG), validate_agent=False)
+    name = config.host_registry(document)[prepare_vm.VM.host.name].guestvm_mounted_branch
+    if name is None:
+        print('prepare-vm: The VM host has no guestvm_mounted_branch; skipping the developer share',
+              flush=True)
+        return None
+    # The registry guarantees that the mounted branch is checked out on this host.
+    checkout = Path(config.branch_registry(document)[name]['repo_root'])
+    require(checkout.resolve() == checkout, 'guest:developer-share-repo-link')
+    if not checkout.exists():
+        print(f'prepare-vm: The {name} repo_root is absent on the VM host; '
+              'skipping the developer share', flush=True)
+        return None
+    require(checkout.is_dir() and (checkout / '.git').exists()
+            and (checkout / 'config/environment.json').is_file(), 'guest:developer-share-repo')
+    return checkout
+
+
+def matches_developer_share(share, tag, *, readonly, directory=None):
+    source = share.find('source')
+    return (share.get('type') == 'mount' and share.find("driver[@type='virtiofs']") is not None
+            and share.find(f"target[@dir='{tag}']") is not None
+            and source is not None and set(source.attrib) == {'dir'}
+            and (directory is None or source.get('dir') == directory)
+            and (share.find('readonly') is not None) == readonly)
+
+
+def remove_developer_share(root):
+    """Detach the managed legacy or current share before a preparation boot."""
+    devices = root.find('devices')
+    require(root.find('{http://libvirt.org/schemas/domain/qemu/1.0}commandline') is None,
+            'guard:qemu-override')
+    require(devices.find("channel/source[@channel='org.spice-space.webdav.0']") is None
+            and devices.find("channel/target[@name='org.spice-space.webdav.0']") is None,
+            'guest:developer-share-webdav')
+    shares = devices.findall('filesystem')
     if not shares:
         return
-    require(len(shares) == 1, 'guest:developer-share-duplicate')
+    require(len(shares) == 1, 'guest:developer-share-unexpected-filesystems')
     share = shares[0]
-    require(share.get('type') == 'mount' and share.find('driver') is not None
-            and share.find('driver').get('type') == 'virtiofs'
-            and share.find('source') is not None and share.find('source').get('dir') == '/Data'
-            and share.find('readonly') is None, 'guest:developer-share-mapping')
-    for base in ('/etc/systemd/system', '/usr/lib/systemd/system'):
-        for unit in ('Data.mount', 'Data.automount'):
-            path = base + '/' + unit
-            require(not g.exists(path) and not g.is_symlink(path),
-                    'guest:developer-share-unit-conflict')
+    require(matches_developer_share(share, 'data', directory='/Data', readonly=False)
+            or matches_developer_share(share, REPO_TAG, readonly=True),
+            'guest:developer-share-unexpected-filesystem')
+    devices.remove(share)
+
+
+def publish_developer_share(capture, checkout):
+    capture.revalidate(off=True)
+    source = capture.source
+    inactive = source.api.VIR_DOMAIN_XML_INACTIVE
+    root = ET.fromstring(source.domain.XMLDesc(inactive))
+    require(not root.findall('devices/filesystem'), 'guest:developer-share-unexpected-filesystems')
+    share = ET.SubElement(root.find('devices'), 'filesystem', type='mount', accessmode='passthrough')
+    ET.SubElement(share, 'driver', type='virtiofs')
+    ET.SubElement(share, 'source', dir=str(checkout))
+    ET.SubElement(share, 'target', dir=REPO_TAG)
+    ET.SubElement(share, 'readonly')
+    source.connection.defineXML(ET.tostring(root, encoding='unicode'))
+    capture.revalidate(off=True)
+    shares = ET.fromstring(source.domain.XMLDesc(inactive)).findall('devices/filesystem')
+    require(len(shares) == 1 and matches_developer_share(
+        shares[0], REPO_TAG, directory=str(checkout), readonly=True),
+        'guest:developer-share-mapping-readback')
+
+
+def fstab_fields(line):
+    return [re.sub(rb'\\([0-3][0-7]{2})', lambda match: bytes([int(match[1], 8)]), field)
+            for field in line.split(b'#', 1)[0].split()]
+
+
+def configure_developer_mount(g, checkout):
+    """Retire the old /Data entry and mount the dedicated read-only export."""
+    accounts = []
+    if checkout is not None:
+        accounts = [line.split(b':') for line in g.read_file('/etc/passwd').splitlines()
+                    if line.startswith(b'edgar:')]
+    if accounts:
+        home = str(Path(REPO_MOUNT).parent)
+        require(len(accounts) == 1 and len(accounts[0]) == 7
+                and accounts[0][5] == home.encode() and accounts[0][2].isdigit()
+                and accounts[0][3].isdigit(), 'guest:developer-share-account')
+        uid, gid = map(int, accounts[0][2:4])
+        info = g.lstatns(home)
+        require(uid > 0 and g.realpath(home) == home and stat.S_ISDIR(info['st_mode'])
+                and (info['st_uid'], info['st_gid']) == (uid, gid)
+                and not info['st_mode'] & 0o7022, 'guest:developer-share-home')
+        for base in ('/etc/systemd/system', '/usr/lib/systemd/system'):
+            for suffix in ('.mount', '.automount'):
+                unit = base + r'/home-edgar-parent\x2dcontrol' + suffix
+                require(not g.exists(unit) and not g.is_symlink(unit),
+                        'guest:developer-share-unit-conflict')
     path = '/etc/fstab'
     require(g.realpath(path) == path, 'guest:developer-share-fstab-path')
     info = g.lstatns(path)
@@ -244,35 +323,47 @@ def configure_developer_share(g, root):
     require(g.filesize(path) <= 65536, 'guest:developer-share-fstab-size')
     original = g.read_file(path)
     require(b'\x00' not in original, 'guest:developer-share-fstab-content')
-    expected = b'data /Data virtiofs defaults,nofail 0 0'
-    related = []
-    for line in original.splitlines():
-        fields = line.split(b'#', 1)[0].split()
-        # Decode fstab's escapes before checking for conflicting mount points.
-        decoded = [re.sub(rb'\\([0-7]{3})', lambda match: bytes([int(match[1], 8)]), field)
-                   for field in fields]
-        if decoded and (decoded[0] == b'data' or len(decoded) > 1 and
-                        (decoded[1] == b'/Data' or decoded[1].startswith(b'/Data/'))):
-            related.append(decoded)
-    require(not related or related == [expected.split()],
-            'guest:developer-share-fstab-conflict; expected data /Data virtiofs defaults,nofail 0 0')
-    present = g.exists('/Data') or g.is_symlink('/Data')
-    if present:
-        info = g.lstatns('/Data')
-        require(g.realpath('/Data') == '/Data' and stat.S_ISDIR(info['st_mode'])
-                and info['st_uid'] == info['st_gid'] == 0 and not info['st_mode'] & 0o7022
-                and info['st_mode'] & 0o555 == 0o555, 'guest:developer-share-directory')
-        require(not g.ls('/Data'), 'guest:developer-share-directory-not-empty')
-    else:
-        g.mkdir('/Data')
-        g.chmod(0o755, '/Data')
-    desired = original if related else original + (b'\n' if original and not original.endswith(b'\n')
-                                                  else b'') + expected + b'\n'
+    legacy = b'data /Data virtiofs defaults,nofail 0 0'.split()
+    tag, mountpoint = REPO_TAG.encode(), REPO_MOUNT.encode()
+    entry = b'%s %s virtiofs ro,nofail 0 0' % (tag, mountpoint)
+    lines = []
+    matching = False
+    for line in original.splitlines(keepends=True):
+        fields = fstab_fields(line)
+        if fields and fields[0] == b'data':
+            require(fields == legacy, 'guest:developer-share-fstab-conflict; check /Data')
+            continue
+        target = os.path.normpath(fields[1]) if len(fields) > 1 else b''
+        if fields[:1] == [tag] or accounts and (target == mountpoint
+                                                or target.startswith(mountpoint + b'/')):
+            require(not matching and fields == entry.split(),
+                    'guest:developer-share-fstab-conflict; check ~/parent-control')
+            matching = True
+            if not accounts:
+                continue
+        lines.append(line)
+    if accounts:
+        if g.exists(REPO_MOUNT) or g.is_symlink(REPO_MOUNT):
+            info = g.lstatns(REPO_MOUNT)
+            require(g.realpath(REPO_MOUNT) == REPO_MOUNT and stat.S_ISDIR(info['st_mode'])
+                    and info['st_uid'] == info['st_gid'] == 0 and not info['st_mode'] & 0o7022
+                    and info['st_mode'] & 0o555 == 0o555, 'guest:developer-share-directory')
+            require(not g.ls(REPO_MOUNT), 'guest:developer-share-directory-not-empty')
+        else:
+            g.mkdir(REPO_MOUNT)
+            g.chmod(0o755, REPO_MOUNT)
+    desired = b''.join(lines)
+    if accounts and not matching:
+        desired += (b'\n' if desired and not desired.endswith(b'\n') else b'') + entry + b'\n'
     if desired != original:
         g.write(path, desired)
     require(g.read_file(path) == desired, 'guest:developer-share-fstab-readback')
     # Only these local paths are labelled, never the host share's contents.
-    label_preparation(g, [path, '/Data'])
+    if accounts:
+        label_preparation(g, [path, REPO_MOUNT])
+    elif desired != original:
+        label_preparation(g, [path])
+    return bool(accounts)
 
 
 def prepare_source_retirement(g, legacy_marker):
@@ -597,12 +688,14 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
             verify_clean(g)
             if os_id == 'ubuntu':
                 verify_native_rules(g)
-    # Publish developer mounts only after all preparation boots have finished.
+    # Publish the developer share only after all preparation boots have finished.
     # Test leases continue to detach host shares; nofail permits those boots.
-    with operation('Configuring the permanent developer share'), mounted(guestfs, capture) as g:
-        root = ET.fromstring(capture.source.domain.XMLDesc(
-            capture.source.api.VIR_DOMAIN_XML_INACTIVE))
-        configure_developer_share(g, root)
+    with operation('Configuring the permanent developer share'):
+        checkout = developer_checkout()
+        with mounted(guestfs, capture) as g:
+            configured = configure_developer_mount(g, checkout)
+        if configured:
+            publish_developer_share(capture, checkout)
 
 
 def configure_clipboard(root):
@@ -675,7 +768,9 @@ def boot_and_wait(capture):
     # Install the same output-only endpoint used by all later isolated leases;
     # it has no host listener and becomes part of the accepted baseline.
     from e2e_watch import DisplayAdapter, attach_display, configuration_digest, display_endpoint
-    root = ET.fromstring(source.domain.XMLDesc(source.api.VIR_DOMAIN_XML_INACTIVE))
+    inactive = source.api.VIR_DOMAIN_XML_INACTIVE
+    root = ET.fromstring(source.domain.XMLDesc(inactive))
+    remove_developer_share(root)
     configure_cpu(root)
     configure_snapshot_memory(root)
     configure_clipboard(root)
@@ -683,6 +778,8 @@ def boot_and_wait(capture):
     configure_suspend(root)
     source.connection.defineXML(ET.tostring(root, encoding='unicode'))
     capture.revalidate(off=True)
+    require(not ET.fromstring(source.domain.XMLDesc(inactive)).findall('devices/filesystem'),
+            'guest:preparation-filesystems')
     source.domain.create()
     instance = source.domain.ID()
     require(instance >= 0, 'guest:preparation-start')

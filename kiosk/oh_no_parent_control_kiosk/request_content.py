@@ -1078,7 +1078,10 @@ class RequestContent(MetalBoard):
             message = GRANT_STATUS_TEXT.get(state, "")
         set_text(self._approved_status, "label", message)
         self._approved_status.set_visible(bool(message))
+        # The stack also measures this page while hidden, so a message here would
+        # open a gap on Request time, where the footer already shows it.
         self._approved_feedback.set_visible(bool(self._grant_feedback)
+                                            and self._pages.get_visible_child_name() == "approved"
                                             and state not in {"loading", "recovery"})
         self._approved_remaining_seconds, self._approved_daily_seconds, self._approved_grant_seconds = (
             (None,) * 3 if view is None else

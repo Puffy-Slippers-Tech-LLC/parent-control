@@ -7,7 +7,7 @@ the [rules agreed later](#rules-agreed-after-task-012) for **Request & Use
 Later** and **Rest of the day**.
 
 Task queue: [Ordered task queue](Approved-Time-States-Task-Queue.md).
-Next task: **019 — [Keep the request form the same size when a message appears](Approved-Time-States-Tasks/019.md)**.
+Next task: none.
 
 ## Decisions on the questions the design left open
 

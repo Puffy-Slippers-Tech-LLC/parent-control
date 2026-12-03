@@ -66,6 +66,62 @@ def test_translated_request_preserves_choices_and_custom_draft(
     assert soft_label == soft[language]
 
 
+@pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
+def test_refused_action_message_does_not_resize_request_time(hermetic_ui_session, overlay):
+    """Isolated check of the form's size request; no product surface is launched.
+
+    The component tests read the message itself through the Application UI API.
+    """
+    import subprocess
+    import sys
+    from tests.support.paths import ROOT
+
+    # The AT-SPI observer loads GTK 3, so measure GTK 4 in one waited child.
+    script = '''
+import sys
+import time
+import gi
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gdk, Gtk
+from common.oh_no_parent_control_ui import messages as m
+from common.oh_no_parent_control_ui.grant_client import GrantStatus
+from kiosk.oh_no_parent_control_kiosk.request_content import RequestContent
+
+Gtk.init()
+provider = Gtk.CssProvider()
+provider.load_from_path('kiosk/oh_no_parent_control_kiosk/style.css')
+Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                          Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+nothing = lambda *_: None
+form = RequestContent(nothing, nothing, lock_child_selector=sys.argv[1] == 'True')
+window = Gtk.Window(child=form)
+form.set_accounts([(1001, 'Alex', '')])
+form.set_approvers([(1000, 'Taylor', '')])
+form.set_preferences({'parent_control_enabled': True})
+form.set_grant_actions(request_use_later=nothing, pause=nothing, use_saved=nothing, retry=nothing)
+now = int(time.time())
+form.set_grant_status('ready', GrantStatus(
+    5, now, 0, 1070, 1070, 1070, 0, 'fixed', now + 1070, 0, False))
+form.select_tab('request')
+
+def height():
+    return form._pages.measure(Gtk.Orientation.VERTICAL, 360).natural
+
+before = height()
+form.set_grant_feedback(m.TIME_STATUS_CHANGED)
+assert height() == before, (before, height())
+# The message needs room on its own page, so this layout can expose the gap.
+form.select_tab('approved')
+assert form._approved_feedback.get_visible() and height() > before, (before, height())
+form.select_tab('request')
+assert height() == before, (before, height())
+window.destroy()
+'''
+    result = subprocess.run([sys.executable, '-c', script, str(overlay)], cwd=ROOT,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.parametrize("overlay,dpi_scale", (
     (False, 1), (True, 1.25),
 ), ids=("kiosk", "child-fractional"))

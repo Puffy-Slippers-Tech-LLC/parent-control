@@ -1830,6 +1830,12 @@ msgstr "У цябе яшчэ засталася штодзённая норма.
 msgid "Timer running"
 msgstr "Таймер працуе"
 
+msgid "Soft blocks on"
+msgstr "Умоўнае блакіраванне ўключана"
+
+msgid "Soft blocks off"
+msgstr "Умоўнае блакіраванне выключана"
+
 msgid "Pause timer"
 msgstr "Прыпыніць таймер"
 

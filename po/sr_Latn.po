@@ -1836,6 +1836,12 @@ msgstr "Još imaš preostalog dnevnog vremena. Samo se prijavi, a tajmer će se 
 msgid "Timer running"
 msgstr "Tajmer radi"
 
+msgid "Soft blocks on"
+msgstr "Uslovne blokade uključene"
+
+msgid "Soft blocks off"
+msgstr "Uslovne blokade isključene"
+
 msgid "Pause timer"
 msgstr "Pauziraj tajmer"
 

@@ -1819,6 +1819,12 @@ msgstr "你今天的每日可用時間還有剩餘。只要登入，計時就會
 msgid "Timer running"
 msgstr "計時器正在運作"
 
+msgid "Soft blocks on"
+msgstr "軟封鎖已開啟"
+
+msgid "Soft blocks off"
+msgstr "軟封鎖已關閉"
+
 msgid "Pause timer"
 msgstr "暫停計時器"
 

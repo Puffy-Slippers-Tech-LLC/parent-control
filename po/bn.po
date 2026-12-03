@@ -1824,6 +1824,12 @@ msgstr "তোমার দৈনিক বরাদ্দের সময় �
 msgid "Timer running"
 msgstr "টাইমার চলছে"
 
+msgid "Soft blocks on"
+msgstr "অনুমতিযোগ্য অবরোধ চালু"
+
+msgid "Soft blocks off"
+msgstr "অনুমতিযোগ্য অবরোধ বন্ধ"
+
 msgid "Pause timer"
 msgstr "টাইমার সাময়িকভাবে থামান"
 

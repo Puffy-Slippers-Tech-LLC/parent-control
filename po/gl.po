@@ -1824,6 +1824,12 @@ msgstr "Aínda che queda cota diaria. Só tes que iniciar sesión e o temporizad
 msgid "Timer running"
 msgstr "Temporizador en marcha"
 
+msgid "Soft blocks on"
+msgstr "Bloqueos revogables activados"
+
+msgid "Soft blocks off"
+msgstr "Bloqueos revogables desactivados"
+
 msgid "Pause timer"
 msgstr "Pór en pausa o temporizador"
 

@@ -29,7 +29,7 @@ class GrantStatus(NamedTuple):
     running_end_epoch_seconds: int
     estimate_seconds: int
     counting: bool
-    deadline_allow_soft_blocked_apps: bool = False
+    allow_soft_blocked_apps: bool = False
 
     @property
     def allowance_ticking(self) -> bool:
@@ -51,7 +51,7 @@ class GrantStatus(NamedTuple):
             running_beyond_daily_seconds=min(self.running_beyond_daily_seconds, beyond_daily),
             running_mode=self.running_mode if running else "none",
             running_end_epoch_seconds=self.running_end_epoch_seconds if running else 0,
-            deadline_allow_soft_blocked_apps=self.deadline_allow_soft_blocked_apps and running > 0,
+            allow_soft_blocked_apps=self.allow_soft_blocked_apps and (running > 0 or self.saved_seconds > 0),
         )
 
 

@@ -1824,6 +1824,12 @@ msgstr "तिम्रो दैनिक सीमामा अझै सम�
 msgid "Timer running"
 msgstr "टाइमर चलिरहेको छ"
 
+msgid "Soft blocks on"
+msgstr "हटाउन मिल्ने रोक सक्रिय"
+
+msgid "Soft blocks off"
+msgstr "हटाउन मिल्ने रोक निष्क्रिय"
+
 msgid "Pause timer"
 msgstr "टाइमर रोक्नुहोस्"
 

@@ -3425,15 +3425,29 @@ def test_daily_use_that_starts_during_the_prompt_does_not_change_what_is_saved(p
     assert state.record().saved == SavedBalance(SAVED.seconds + 300, False)
 
 
-@pytest.mark.parametrize("choice", (None, False, True))
-def test_grant_status_reports_the_app_choice_of_a_running_deadline(pause_transaction, choice):
+@pytest.mark.parametrize("mode, choice", (
+    ("deadline", None), ("deadline", False), ("deadline", True), ("fixed", False), ("fixed", True),
+))
+def test_grant_status_reports_the_app_choice_of_a_running_grant(pause_transaction, mode, choice):
     state = pause_transaction
-    seed_record(state.store, deadline=state.source, deadline_allow_soft_blocked_apps=choice)
+    if mode == "fixed":
+        seed_record(state.store, fixed=FixedGrant(state.source, choice))
+    else:
+        seed_record(state.store, deadline=state.source, deadline_allow_soft_blocked_apps=choice)
     status = grant_status(state)
-    assert (status.running_mode, status.deadline_allow_soft_blocked_apps) == ("deadline", choice is True)
+    assert (status.running_mode, status.allow_soft_blocked_apps) == (mode, choice is True)
     state.sleep(sum(state.source) - state.epoch)
     status = grant_status(state)
-    assert (status.running_mode, status.deadline_allow_soft_blocked_apps) == ("none", False)
+    assert (status.running_mode, status.allow_soft_blocked_apps) == ("none", False)
+
+
+@pytest.mark.parametrize("choice", (False, True))
+def test_grant_status_reports_the_app_choice_a_saved_grant_starts_with(pause_transaction, choice):
+    state = pause_transaction
+    state.accounts.extension = (0, 0)
+    seed_record(state.store, saved=SavedBalance(600, choice))
+    status = grant_status(state)
+    assert (status.running_mode, status.saved_seconds, status.allow_soft_blocked_apps) == ("none", 600, choice)
 
 
 @pytest.mark.parametrize("tracking", (
@@ -3891,6 +3905,8 @@ def test_pause_conserves_seconds_at_boundary_and_restores_strict_policy_on_entry
                                      fixed=FixedGrant(state.destination, True, ended_by_pause=True,
                                                       credit_seconds=0),
                                      saved=SavedBalance(running, True))
+    # The paused grant keeps the app choice it was approved with.
+    assert grant_status(state).allow_soft_blocked_apps is True
     assert state.writes == [(1, 100 + TRANSFER_MARGIN_SECONDS)]
     assert state.writes[0] in state.reads
     assert state.sessions.lock.call_count == (caller == 1001)

@@ -1824,6 +1824,12 @@ msgstr "Sinulla on vielä päivittäistä aikaa jäljellä. Kirjaudu vain sisä�
 msgid "Timer running"
 msgstr "Ajastin käy"
 
+msgid "Soft blocks on"
+msgstr "Ehdolliset estot päällä"
+
+msgid "Soft blocks off"
+msgstr "Ehdolliset estot pois"
+
 msgid "Pause timer"
 msgstr "Keskeytä ajastin"
 

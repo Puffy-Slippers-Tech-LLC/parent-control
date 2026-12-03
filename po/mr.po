@@ -1824,6 +1824,12 @@ msgstr "तुझ्या दैनंदिन मर्यादेतील 
 msgid "Timer running"
 msgstr "टायमर चालू आहे"
 
+msgid "Soft blocks on"
+msgstr "परवानगीयोग्य अवरोध सुरू"
+
+msgid "Soft blocks off"
+msgstr "परवानगीयोग्य अवरोध बंद"
+
 msgid "Pause timer"
 msgstr "टायमर तात्पुरता थांबवा"
 

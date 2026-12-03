@@ -1822,6 +1822,12 @@ msgstr "Il te reste encore du quota quotidien. Connecte-toi simplement, et ton m
 msgid "Timer running"
 msgstr "Minuteur en cours"
 
+msgid "Soft blocks on"
+msgstr "Blocages souples activés"
+
+msgid "Soft blocks off"
+msgstr "Blocages souples désactivés"
+
 msgid "Pause timer"
 msgstr "Mettre le minuteur en pause"
 

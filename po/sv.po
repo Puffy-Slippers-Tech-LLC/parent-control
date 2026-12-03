@@ -1824,6 +1824,12 @@ msgstr "Du har fortfarande daglig tid kvar. Logga bara in, så startar timern au
 msgid "Timer running"
 msgstr "Timern är igång"
 
+msgid "Soft blocks on"
+msgstr "Mjuka blockeringar på"
+
+msgid "Soft blocks off"
+msgstr "Mjuka blockeringar av"
+
 msgid "Pause timer"
 msgstr "Pausa timern"
 

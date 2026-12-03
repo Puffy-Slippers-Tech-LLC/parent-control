@@ -1830,6 +1830,12 @@ msgstr "Ještě ti zbývá denní příděl. Stačí se přihlásit a časovač 
 msgid "Timer running"
 msgstr "Časovač běží"
 
+msgid "Soft blocks on"
+msgstr "Podmíněné blokování zapnuto"
+
+msgid "Soft blocks off"
+msgstr "Podmíněné blokování vypnuto"
+
 msgid "Pause timer"
 msgstr "Pozastavit časovač"
 

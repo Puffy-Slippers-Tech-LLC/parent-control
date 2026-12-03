@@ -1824,6 +1824,12 @@ msgstr "Du har fortsatt daglig tid igjen. Bare logg inn, så starter tidtakeren 
 msgid "Timer running"
 msgstr "Nedtellingen går"
 
+msgid "Soft blocks on"
+msgstr "Betingede blokkeringer på"
+
+msgid "Soft blocks off"
+msgstr "Betingede blokkeringer av"
+
 msgid "Pause timer"
 msgstr "Sett nedtellingen på pause"
 

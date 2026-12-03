@@ -1818,6 +1818,12 @@ msgstr "일일 허용 시간이 아직 남아 있어. 로그인만 하면 타이
 msgid "Timer running"
 msgstr "타이머 실행 중"
 
+msgid "Soft blocks on"
+msgstr "임시 허용 차단 켜짐"
+
+msgid "Soft blocks off"
+msgstr "임시 허용 차단 꺼짐"
+
 msgid "Pause timer"
 msgstr "타이머 일시 정지"
 

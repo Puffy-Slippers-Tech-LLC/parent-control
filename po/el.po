@@ -1824,6 +1824,12 @@ msgstr "Σου απομένει ακόμα ημερήσιος χρόνος. Απ
 msgid "Timer running"
 msgstr "Ο χρονομετρητής λειτουργεί"
 
+msgid "Soft blocks on"
+msgstr "Αποκλεισμοί υπό όρους ενεργοί"
+
+msgid "Soft blocks off"
+msgstr "Αποκλεισμοί υπό όρους ανενεργοί"
+
 msgid "Pause timer"
 msgstr "Παύση χρονομετρητή"
 

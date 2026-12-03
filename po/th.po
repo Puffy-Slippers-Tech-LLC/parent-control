@@ -1818,6 +1818,12 @@ msgstr "เธอยังมีเวลาในโควตารายวั
 msgid "Timer running"
 msgstr "ตัวจับเวลากำลังทำงาน"
 
+msgid "Soft blocks on"
+msgstr "บล็อกแบบอนุญาตชั่วคราว: เปิด"
+
+msgid "Soft blocks off"
+msgstr "บล็อกแบบอนุญาตชั่วคราว: ปิด"
+
 msgid "Pause timer"
 msgstr "พักตัวจับเวลา"
 

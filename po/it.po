@@ -1822,6 +1822,12 @@ msgstr "Hai ancora tempo giornaliero disponibile. Ti basta accedere e il timer p
 msgid "Timer running"
 msgstr "Timer in corso"
 
+msgid "Soft blocks on"
+msgstr "Blocchi sbloccabili attivi"
+
+msgid "Soft blocks off"
+msgstr "Blocchi sbloccabili disattivati"
+
 msgid "Pause timer"
 msgstr "Metti in pausa il timer"
 

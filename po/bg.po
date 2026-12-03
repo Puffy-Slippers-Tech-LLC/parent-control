@@ -1824,6 +1824,12 @@ msgstr "Все още ти остава дневно време. Просто в
 msgid "Timer running"
 msgstr "Таймерът работи"
 
+msgid "Soft blocks on"
+msgstr "Условните блокировки са включени"
+
+msgid "Soft blocks off"
+msgstr "Условните блокировки са изключени"
+
 msgid "Pause timer"
 msgstr "Поставете таймера на пауза"
 

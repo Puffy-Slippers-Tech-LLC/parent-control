@@ -1824,6 +1824,12 @@ msgstr "നിന്റെ പ്രതിദിന സമയപരിധിയ�
 msgid "Timer running"
 msgstr "ടൈമർ പ്രവർത്തിക്കുന്നു"
 
+msgid "Soft blocks on"
+msgstr "അനുമതി നൽകാവുന്ന തടയൽ ഓൺ"
+
+msgid "Soft blocks off"
+msgstr "അനുമതി നൽകാവുന്ന തടയൽ ഓഫ്"
+
 msgid "Pause timer"
 msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തുക"
 

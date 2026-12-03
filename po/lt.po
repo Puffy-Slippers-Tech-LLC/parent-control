@@ -1830,6 +1830,12 @@ msgstr "Tau dar liko dienos laiko. Tiesiog prisijunk, o laikmatis pasileis autom
 msgid "Timer running"
 msgstr "Laikmatis veikia"
 
+msgid "Soft blocks on"
+msgstr "Sąlyginiai blokavimai įjungti"
+
+msgid "Soft blocks off"
+msgstr "Sąlyginiai blokavimai išjungti"
+
 msgid "Pause timer"
 msgstr "Pristabdyti laikmatį"
 

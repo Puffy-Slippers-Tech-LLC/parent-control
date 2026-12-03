@@ -1819,6 +1819,12 @@ msgstr "Kunlik ajratilgan vaqting hali bor. Shunchaki tizimga kir, taymering avt
 msgid "Timer running"
 msgstr "Taymer ishlayapti"
 
+msgid "Soft blocks on"
+msgstr "Shartli bloklar yoqilgan"
+
+msgid "Soft blocks off"
+msgstr "Shartli bloklar oʻchirilgan"
+
 msgid "Pause timer"
 msgstr "Taymerni vaqtincha to‘xtatish"
 

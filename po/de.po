@@ -1822,6 +1822,12 @@ msgstr "Du hast noch Tageskontingent übrig. Melde dich einfach an, und dein Tim
 msgid "Timer running"
 msgstr "Timer läuft"
 
+msgid "Soft blocks on"
+msgstr "Freigebbare Sperren an"
+
+msgid "Soft blocks off"
+msgstr "Freigebbare Sperren aus"
+
 msgid "Pause timer"
 msgstr "Timer pausieren"
 

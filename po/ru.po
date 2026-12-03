@@ -1828,6 +1828,12 @@ msgstr "У тебя ещё остался дневной лимит. Прост�
 msgid "Timer running"
 msgstr "Таймер запущен"
 
+msgid "Soft blocks on"
+msgstr "Мягкие блокировки включены"
+
+msgid "Soft blocks off"
+msgstr "Мягкие блокировки выключены"
+
 msgid "Pause timer"
 msgstr "Приостановить таймер"
 

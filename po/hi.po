@@ -1824,6 +1824,12 @@ msgstr "तुम्हारी दैनिक समय सीमा मे�
 msgid "Timer running"
 msgstr "टाइमर चल रहा है"
 
+msgid "Soft blocks on"
+msgstr "अनुमति योग्य अवरोध चालू"
+
+msgid "Soft blocks off"
+msgstr "अनुमति योग्य अवरोध बंद"
+
 msgid "Pause timer"
 msgstr "टाइमर रोकें"
 

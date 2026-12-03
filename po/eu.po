@@ -1824,6 +1824,12 @@ msgstr "Oraindik eguneko kuota geratzen zaizu. Hasi saioa, besterik gabe, eta te
 msgid "Timer running"
 msgstr "Tenporizadorea martxan"
 
+msgid "Soft blocks on"
+msgstr "Blokeo kengarriak aktibatuta"
+
+msgid "Soft blocks off"
+msgstr "Blokeo kengarriak desaktibatuta"
+
 msgid "Pause timer"
 msgstr "Pausatu tenporizadorea"
 

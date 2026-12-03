@@ -1836,6 +1836,12 @@ msgstr "У тебе ще залишився щоденний ліміт. Про�
 msgid "Timer running"
 msgstr "Таймер працює"
 
+msgid "Soft blocks on"
+msgstr "Умовні блокування увімкнено"
+
+msgid "Soft blocks off"
+msgstr "Умовні блокування вимкнено"
+
 msgid "Pause timer"
 msgstr "Призупинити таймер"
 

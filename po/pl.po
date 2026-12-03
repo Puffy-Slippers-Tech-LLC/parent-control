@@ -1828,6 +1828,12 @@ msgstr "Masz jeszcze niewykorzystany limit dzienny. Po prostu się zaloguj, a mi
 msgid "Timer running"
 msgstr "Licznik działa"
 
+msgid "Soft blocks on"
+msgstr "Blokady tymczasowe włączone"
+
+msgid "Soft blocks off"
+msgstr "Blokady tymczasowe wyłączone"
+
 msgid "Pause timer"
 msgstr "Wstrzymaj licznik"
 

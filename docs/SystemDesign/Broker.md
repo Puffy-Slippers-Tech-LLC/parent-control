@@ -169,8 +169,9 @@ time, daily balance, grant contribution and total, pausable fixed credit and
 saved seconds, timer mode and endpoint, and one fixed-request estimate shared
 by both actions. `counting` says whether GNOME is counting the child's use now,
 so the front ends know whether the daily balance is running down. The last
-value says whether a running deadline allows soft-blocked apps. It is false for
-a deadline without a recorded choice and for every other timer mode.
+value is the one-time grant's approved soft-app choice: the running fixed or
+deadline grant's, otherwise the saved grant's, which applies when it starts. It
+is false for a deadline without a recorded choice and when there is no grant.
 The [time calculation](Screen-Time.md#saved-time-transfers) defines the display
 amounts and the separate pausable credit. Every caller gets the same
 [daily arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities),

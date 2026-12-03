@@ -1824,6 +1824,12 @@ msgstr "Encara et queda temps diari. Només has d'iniciar sessió, i el temporit
 msgid "Timer running"
 msgstr "Temporitzador en marxa"
 
+msgid "Soft blocks on"
+msgstr "Bloquejos revocables activats"
+
+msgid "Soft blocks off"
+msgstr "Bloquejos revocables desactivats"
+
 msgid "Pause timer"
 msgstr "Posa en pausa el temporitzador"
 

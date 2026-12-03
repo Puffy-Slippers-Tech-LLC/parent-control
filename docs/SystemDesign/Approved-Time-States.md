@@ -165,7 +165,11 @@ not guaranteed play time: time away comes off the one-time grant part unless
 Pause timer saves it.
 
 The status capsule says **Timer running** when either part is ticking, and
-**Timer paused** when time is left and nothing is ticking.
+**Timer paused** when time is left and nothing is ticking. Beside it, a second
+capsule shows the one-time grant's approved app choice, running or saved:
+**Soft blocks off** with a green open lock when it allows soft-blocked apps, and
+**Soft blocks on** with a red closed lock otherwise. A saved grant's choice
+applies as soon as the grant starts.
 
 ### Entering the desktop starts a one-time grant saved
 

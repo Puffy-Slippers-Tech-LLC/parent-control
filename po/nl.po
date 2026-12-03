@@ -1824,6 +1824,12 @@ msgstr "Je hebt nog dagelijks tijdbudget over. Meld je gewoon aan en je timer st
 msgid "Timer running"
 msgstr "Timer loopt"
 
+msgid "Soft blocks on"
+msgstr "Opheffbare blokkades aan"
+
+msgid "Soft blocks off"
+msgstr "Opheffbare blokkades uit"
+
 msgid "Pause timer"
 msgstr "Timer pauzeren"
 

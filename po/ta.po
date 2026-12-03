@@ -1824,6 +1824,12 @@ msgstr "உன் தினசரி வரம்பில் இன்னும
 msgid "Timer running"
 msgstr "நேரக்கணிப்பான் இயங்குகிறது"
 
+msgid "Soft blocks on"
+msgstr "நீக்கக்கூடிய தடைகள் இயக்கத்தில்"
+
+msgid "Soft blocks off"
+msgstr "நீக்கக்கூடிய தடைகள் முடக்கத்தில்"
+
 msgid "Pause timer"
 msgstr "நேரக்கணிப்பானை இடைநிறுத்தவும்"
 

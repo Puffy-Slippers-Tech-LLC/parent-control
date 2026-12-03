@@ -76,6 +76,14 @@ msgstr ""
 msgid "Timer running"
 msgstr ""
 
+#. Shared message: SOFT_BLOCKS_ON
+msgid "Soft blocks on"
+msgstr ""
+
+#. Shared message: SOFT_BLOCKS_OFF
+msgid "Soft blocks off"
+msgstr ""
+
 #. Shared message: PAUSE_TIMER
 msgid "Pause timer"
 msgstr ""

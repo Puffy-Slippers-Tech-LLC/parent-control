@@ -1824,6 +1824,12 @@ msgstr "עדיין נשאר לך זמן מהמכסה היומית. צריך רק
 msgid "Timer running"
 msgstr "הטיימר פועל"
 
+msgid "Soft blocks on"
+msgstr "חסימות עם היתר זמני פעילות"
+
+msgid "Soft blocks off"
+msgstr "חסימות עם היתר זמני כבויות"
+
 msgid "Pause timer"
 msgstr "להשהות את הטיימר"
 

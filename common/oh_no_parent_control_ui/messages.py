@@ -179,6 +179,8 @@ KIOSK_START_TIMER_HINT = gettext('Click the big green button to start your timer
 KIOSK_DAILY_ALLOWANCE_HINT = gettext(
     'You still have daily allowance left. Just sign in, and your timer will start automatically.')
 TIMER_RUNNING = gettext('Timer running')
+SOFT_BLOCKS_ON = gettext('Soft blocks on')
+SOFT_BLOCKS_OFF = gettext('Soft blocks off')
 PAUSE_TIMER = gettext('Pause timer')
 PAUSE_TIMER_FIRST = gettext('Pause your timer first')
 PAUSE_TIMER_FIRST_BODY = gettext(

@@ -1,49 +1,51 @@
-"""Case 271: save and use approved time alongside daily time from the child overlay."""
+"""Case 271: the child overlay's explanations, and saved time started by entering the desktop."""
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS, OVERLAY_BOUND_OPERATIONS
+from accessible_ui import (KIOSK_BOUND_OPERATIONS, MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS,
+                           OVERLAY_BOUND_OPERATIONS)
 from countdown import CountdownSample
 from guest_observations import calendar_epoch_bounds
 from installed_journey import JourneyPlan, record_installed_journey
-from journey_blocks import (desktop_entry, fresh_desktop, native_blocked_app, native_usable_app,
-                            overlay_entry, parent_management, prefixed_stages, retained_parent_entry,
-                            station_entry)
+from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_blocked_app,
+                            native_usable_app, overlay_entry, parent_management, prefixed_stages,
+                            retained_parent_entry)
 from named_app_set import named_app_set
 from native_fixtures import fixture_actions
 from policy_edits import AppPolicyJourney
 from private_artifacts import require
 from request_flow import overlay_authentication, prepared_request
-from saved_time_retained_unlock import SECONDS_MARGIN, elapsed_interval, elapsed_result
+from saved_time_away_daily import check_decrease, station
+from saved_time_fresh_login import deferred_approval
+from saved_time_retained_unlock import (MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, elapsed_interval,
+                                       elapsed_result)
 
 
 DAILY_SECONDS = 1800
 SAVED_SECONDS = 900
-DEFERRED_SECONDS = 300
-IMMEDIATE_SECONDS = 600
-REQUESTS = {'save': ('child', 'parent', SAVED_SECONDS, True),
-            'defer': ('child', 'parent', DEFERRED_SECONDS, True),
-            'more': ('child', 'parent', IMMEDIATE_SECONDS, False),
-            'deadline': ('child', 'parent', 0, False)}
+MORE_SECONDS = 600
+SAVE = ('child', 'parent', SAVED_SECONDS, True)
+MORE = ('child', 'parent', MORE_SECONDS, True)
+REST_OF_DAY = ('child', 'parent', 0, False)
+OTHER_CHOICE = ('child', 'parent', 0, True)
+# Stage prefixes whose request is not the first one.
+REQUESTS = {'waiting': MORE, 'more': MORE, 'deadline': REST_OF_DAY, 'rest': REST_OF_DAY, 'choice': OTHER_CHOICE}
 # Both apps start Soft. Parent hardens H while the time is saved.
 APPS = ((MATCH_APPS['H'], 'match-hard-precise', 'conditional'),
         (MATCH_APPS['S'], 'match-soft-wildcard', 'conditional'))
 MAXIMUM_SECONDS = 3600
 
 
-def overlay_request(prefix, request, *, deferred=False):
+def overlay_request(prefix, request):
     """One bound overlay request through its Shell approval."""
     _child, _approver, seconds, soft = request
-    stages = {
+    return prefixed_stages(prefix, {
         **prepared_request(prefix='new', entry='open', initial='observed', surface='overlay',
                            child='fixture-child', approver='fixture-parent',
                            duration_seconds=seconds, allow_soft=soft),
         **overlay_authentication(result='approval', prefix='approval'),
-    }
-    stages['approval-open'] = 'ui:overlay-saved-shell-open' if deferred else 'ui:overlay-shell-open'
-    stages['approval-success'] = 'ui:overlay-saved-approval-success' if deferred else 'ui:overlay-approval-success'
-    return prefixed_stages(prefix, stages)
+    })
 
 
 def approved_time(prefix):
@@ -52,10 +54,20 @@ def approved_time(prefix):
             prefix + '-read': 'ui:overlay-saved-read'}
 
 
-def sign_out(prefix):
-    """Pause timer on the open Approved time page, confirmed as a logout."""
-    return {prefix + '-pause': 'ui:overlay-allowance-pause',
-            prefix + '-confirm': 'ui:overlay-allowance-logout-confirm'}
+def pause_first(prefix):
+    """The running timer explains Request & Use Later; pausing it signs the child out."""
+    return {**approved_time(prefix), **prefixed_stages(prefix, {
+        'choices': 'ui:overlay-request-select', 'pause-first': 'ui:overlay-saved-pause-first',
+        'approved-tab': 'ui:overlay-saved-tab-approved', 'reread': 'ui:overlay-saved-read',
+        'pause': 'ui:overlay-allowance-pause', 'confirm': 'ui:overlay-allowance-logout-confirm',
+        'returned': 'ui:gdm-returned',
+    })}
+
+
+def save_at_station(prefix):
+    return {**station(prefix, request_tab='kiosk-saved-tab-request'), **deferred_approval(prefix),
+            prefix + '-saved-read': 'ui:kiosk-saved-read', prefix + '-cancel': 'ui:kiosk-request-cancel',
+            prefix + '-returned': 'ui:gdm-station-returned'}
 
 
 def sign_in(prefix):
@@ -63,99 +75,77 @@ def sign_in(prefix):
             prefix + '-session': 'system:child-entry-same'}
 
 
-SETUP = {
+# Daily allowance running alone, then the first minutes saved at the station.
+ALONE = {
     **fresh_desktop('parent'), **parent_management(),
     'allowance-configured': 'ui:time-explanation-setup-thirty-read',
     **named_app_set(source='desktop', entry='same-user', window='retained',
                     child='child', apps=APPS, prefix='rules'),
-    **sign_in('fresh'),
+    **sign_in('fresh'), **pause_first('initial'), **save_at_station('save'),
 }
-# Daily allowance running alone, then with a one-time grant saved during play.
-SAVE = {
-    **approved_time('initial'), **sign_out('initial'), **sign_in('allowance-return'),
-    **overlay_entry('save-reopen', 'command', form_operation='request-overlay-riley-ready'),
-    **overlay_request('save', REQUESTS['save'], deferred=True),
-    'saved-read': 'ui:overlay-saved-read',
-    'saved-unlocked': 'system:child-entry-same',
-    'saved-cancel': 'ui:overlay-request-cancel', 'saved-closed': 'ui:overlay-desktop',
-}
-# Unlocking starts the saved grant: S opens only while approved time is in use.
+# Signing in starts the saved grant: S opens only while approved time is in use.
 ENTER = {
-    **prefixed_stages('edit', retained_parent_entry(source='child-desktop')),
+    **prefixed_stages('edit', desktop_entry('parent', source='gdm', entry='retained')),
+    **prefixed_stages('edit', retained_parent_entry(source='same-user', desktop_observation=False)),
     'edit-apps': 'ui:parent-apps-page',
     'edit-save': 'ui:access-hard-permanent', 'edit-access': 'ui:access-hard-row',
     'edit-match': 'ui:match-hard-row', 'edit-soft-access': 'ui:access-soft-row',
-    **prefixed_stages('child-return', desktop_entry('child', source='desktop', entry='retained',
-                                                 source_account='parent')),
-    'entered-countdown': 'ui:child-countdown-present',
-    **approved_time('entered'),
-    'entered-cancel': 'ui:overlay-request-cancel', 'entered-closed': 'ui:overlay-desktop',
+    **desktop_return('leave', account='parent'),
+    **sign_in('entered'), 'entered-countdown': 'ui:child-countdown-present',
     **prefixed_stages('soft', native_usable_app('command', child='child', role='S')),
     'soft-close': 'ui:overlay-native-soft-close', 'soft-closed': 'ui:overlay-native-soft-closed',
     **prefixed_stages('hard', native_blocked_app('H', child='child')),
 }
-# The running grant moves into the saved one without a lock. Sign out from there.
-DEFER = {
-    **approved_time('defer'),
-    'defer-request-tab': 'ui:overlay-saved-tab-request',
-    **overlay_request('defer', REQUESTS['defer'], deferred=True),
-    'after-unlocked': 'system:child-entry-same',
-    'after-cancel': 'ui:overlay-request-cancel', 'after-closed': 'ui:overlay-desktop',
-    'after-countdown': 'ui:child-countdown-present',
-    **approved_time('after'), **sign_out('after'), **sign_in('saved-return'),
-    'saved-return-countdown': 'ui:child-countdown-present',
-}
-# A grant waiting behind daily allowance is saved before the sign-out.
+# The same with that grant waiting behind daily allowance.
 WAITING = {
-    **approved_time('resumed'),
-    'resumed-request-tab': 'ui:overlay-saved-tab-request',
-    **overlay_request('more', REQUESTS['more']),
-    'more-returned': 'ui:overlay-desktop',
-    'more-countdown': 'ui:child-countdown-present',
-    **approved_time('waiting'), **sign_out('waiting'),
-    'waiting-returned': 'ui:gdm-returned',
-    **prefixed_stages('station', station_entry()),
-    'station-child': 'ui:kiosk-request-child',
-    'station-tab': 'ui:kiosk-saved-tab-approved',
-    'station-read': 'ui:kiosk-saved-read',
-    'station-cancel': 'ui:kiosk-request-cancel',
-    'station-returned': 'ui:gdm-station-returned',
-    **sign_in('waiting-return'),
-    'waiting-return-countdown': 'ui:child-countdown-present',
+    **pause_first('waiting'), **save_at_station('more'),
+    **sign_in('again'), 'again-countdown': 'ui:child-countdown-present',
 }
-MIDNIGHT = {
-    **overlay_entry('deadline-reopen', 'command', form_operation='request-overlay-riley-ready'),
-    **overlay_request('deadline', REQUESTS['deadline']),
-    'deadline-returned': 'ui:overlay-desktop',
-    'deadline-before-countdown': 'ui:child-countdown-present',
-    **overlay_entry('deadline', 'command', form_operation='request-overlay-riley-ready'),
-    'deadline-tab': 'ui:overlay-saved-tab-approved',
-    'deadline-explanation': 'ui:overlay-saved-deadline-explanation',
-    'deadline-cancel': 'ui:overlay-request-cancel', 'deadline-closed': 'ui:overlay-desktop',
-    'deadline-unlocked': 'system:child-entry-same',
-    'deadline-countdown': 'ui:child-countdown-present',
+REST = {
+    **overlay_entry('reopen', 'command', form_operation='request-overlay-riley-ready'),
+    **overlay_request('deadline', REST_OF_DAY),
+    'deadline-returned': 'ui:overlay-desktop', 'deadline-countdown': 'ui:child-countdown-present',
+    **prefixed_stages('excluded', native_blocked_app('S', child='child')),
+    **approved_time('rest'),
+    'rest-explanation': 'ui:overlay-saved-deadline-explanation',
+    'rest-choices': 'ui:overlay-request-select',
+    'rest-later': 'ui:overlay-saved-deadline-later', 'rest-now': 'ui:overlay-saved-deadline-now',
+    'rest-approved-tab': 'ui:overlay-saved-tab-approved', 'rest-reread': 'ui:overlay-saved-read',
+    **overlay_request('choice', OTHER_CHOICE),
+    'choice-returned': 'ui:overlay-desktop', 'choice-countdown': 'ui:child-countdown-present',
+    'choice-session': 'system:child-entry-same',
+    **prefixed_stages('included', native_usable_app('command', child='child', role='S')),
+    'included-close': 'ui:overlay-native-soft-close', 'included-closed': 'ui:overlay-native-soft-closed',
+    **approved_time('final'),
+    'final-cancel': 'ui:overlay-request-cancel', 'final-closed': 'ui:overlay-desktop',
 }
-GROUPS = ({**SETUP, **SAVE}, ENTER, DEFER, {**WAITING, **MIDNIGHT})
+GROUPS = (ALONE, ENTER, WAITING, REST)
 SCREENS = {stage: tag for screens in GROUPS for stage, tag in screens.items()}
-LOGINS = {'': 'parent', 'fresh-': 'child', 'allowance-return-': 'child',
-          'edit-': 'parent', 'child-return-': 'child', 'saved-return-': 'child',
-          'waiting-return-': 'child'}
-LOGIN_STAGES = {prefix + stage for prefix, account in LOGINS.items() for stage in fresh_desktop(account)}
-OVERLAY_ENTRIES = {stage for prefix in ('initial', 'save-reopen', 'entered', 'defer', 'after', 'resumed',
-                                        'waiting', 'deadline-reopen', 'deadline')
-                   for stage in overlay_entry(prefix, 'command')}
+LOGINS = {'': 'parent', 'fresh-': 'child', 'edit-': 'parent', 'entered-': 'child', 'again-': 'child'}
+INVOCATIONS = {
+    *(prefix + stage for prefix, account in LOGINS.items() for stage in fresh_desktop(account)),
+    *(stage for prefix in ('initial', 'waiting', 'reopen', 'rest', 'final')
+      for stage in overlay_entry(prefix, 'command')),
+}
 RECIPIENTS = {'parent': ('recipient-qualified', 'recipient-rechecked'),
               'child': ('child-recipient-qualified', 'child-recipient-rechecked')}
+
+
+def bound_requests(operations):
+    return {stage: REQUESTS[stage.split('-', 1)[0]] for stage, tag in SCREENS.items()
+            if stage.split('-', 1)[0] in REQUESTS and tag.removeprefix('ui:') in operations}
+
+
 PLAN = JourneyPlan(
     prefix='saved-time-overlay-daily', worker_mode='saved_time_overlay_daily', screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: f'step-{index}' for index, screens in enumerate(GROUPS, 1) for stage in screens},
             'installed-greeter': 'start'},
-    advance_after={'saved-closed': 'step-2', 'hard-command': 'step-3', 'saved-return-countdown': 'step-4'},
+    advance_after={'save-returned': 'step-2', 'hard-command': 'step-3', 'again-countdown': 'step-4'},
     stage_actions={'desktop': 'native-verify'},
     child_bindings={stage: 'child' for stage, tag in SCREENS.items()
                     if tag.removeprefix('ui:') in NAMED_CHILD_OPERATIONS},
-    invocations=tuple(stage for stage in SCREENS if stage in LOGIN_STAGES or stage in OVERLAY_ENTRIES),
+    invocations=tuple(stage for stage in SCREENS if stage in INVOCATIONS),
     challenges={prefix.removesuffix('-') or 'parent-login': (
                     account, *(prefix + recipient for recipient in RECIPIENTS[account]))
                 for prefix, account in LOGINS.items()},
@@ -168,17 +158,21 @@ PLAN = JourneyPlan(
                    'edit-access': (MATCH_APPS['H'], 'permanent'),
                    'edit-soft-access': (MATCH_APPS['S'], 'conditional')},
     ordinary_daytime=True,
-    # The station only reads the same child; both surfaces share one binding.
-    overlay_request=REQUESTS['save'], kiosk_request=REQUESTS['save'],
-    overlay_requests={stage: REQUESTS[stage.split('-', 1)[0]] for stage, tag in SCREENS.items()
-                      if stage.split('-', 1)[0] in ('defer', 'more', 'deadline')
-                      and tag.removeprefix('ui:') in OVERLAY_BOUND_OPERATIONS},
-    assertions_after={'saved-unlocked': 'overlay-approval-applies',
+    overlay_request=SAVE, kiosk_request=SAVE,
+    overlay_requests=bound_requests(OVERLAY_BOUND_OPERATIONS),
+    kiosk_requests=bound_requests(KIOSK_BOUND_OPERATIONS),
+    assertions_after={'save-saved-read': 'overlay-approval-applies',
                       'hard-command': 'approved-time-action-result',
-                      'saved-return-session': 'lock-follows-pause',
-                      'saved-return-countdown': 'saved-balance-conserved',
-                      'deadline-countdown': 'later-time-result'},
+                      'again-session': 'lock-follows-pause',
+                      'again-countdown': 'saved-balance-conserved',
+                      'final-read': 'later-time-result'},
 )
+# The card and its only button at each reading.
+CARDS = {**dict.fromkeys(('initial-read', 'initial-reread'), ('allowance-running', 'pause')),
+         **dict.fromkeys(('waiting-read', 'waiting-reread'), ('fixed', 'pause')),
+         'save-read': ('allowance-paused', 'use_allowance'),
+         **dict.fromkeys(('save-saved-read', 'more-read', 'more-saved-read'), ('saved', 'use_saved')),
+         **dict.fromkeys(('rest-read', 'rest-explanation', 'rest-reread', 'final-read'), ('deadline', 'pause'))}
 
 
 class SavedTimeOverlayDailyJourney(AppPolicyJourney):
@@ -186,124 +180,87 @@ class SavedTimeOverlayDailyJourney(AppPolicyJourney):
         super().__init__(context, progress, plan,
                          actions=fixture_actions(include_refusal=False) if actions is None else actions)
         self.session = None
-        self.total = None
-        self.deadline_clock = None
-        self.midnight_epoch_ns = None
-        self.deadline_before = None
+        # The last total, its one-time grant part, and when they were read.
+        self.total = self.grant = self.bounds = None
+        self.clock = self.midnight_epoch_ns = None
 
-    def sample(self, observed):
-        return CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
+    def elapsed(self):
+        return elapsed_interval(self.bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
 
-    def check_total(self, seconds, error, *, added=0, away=False):
-        """Compare a total with the previous one, less the time that counted.
-
-        The dock and Approved time show the same total, so either can follow the
-        other. Only part of an interval with the child away could count.
-        """
-        before, bounds = self.total
-        low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=MAXIMUM_SECONDS)
-        decrease = before + added - seconds
-        require((0 if away else low) - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN, error)
-        self.total = seconds, self.ui.read_bounds
-        return {'before_seconds': before, 'added_seconds': added, 'after_seconds': seconds,
-                'elapsed_interval_seconds': elapsed_result(low, high)}
-
-    def check_midnight(self, bounds, seconds, error):
-        start, end = calendar_epoch_bounds(self.deadline_clock, bounds)
+    def check_midnight(self, bounds, seconds):
+        start, end = calendar_epoch_bounds(self.clock, bounds)
         low = (start - self.midnight_epoch_ns) / 1e9 + seconds
         high = (end - self.midnight_epoch_ns) / 1e9 + seconds
-        require(low <= SECONDS_MARGIN and high >= -SECONDS_MARGIN, error)
-        return elapsed_result(low, high)
+        require(low <= SECONDS_MARGIN and high >= -SECONDS_MARGIN, 'saved-time:midnight-end')
+        return {'midnight_offset_seconds': elapsed_result(low, high)}
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
-        system = observed.get('system', {})
-        if stage == 'fresh-session':
-            self.session = system['session_sha256']
-        elif stage in ('allowance-return-session', 'saved-return-session', 'waiting-return-session'):
-            require(self.session is not None and system['session_sha256'] != self.session,
-                    'saved-time:pause-retained-the-old-session')
-            self.session = system['session_sha256']
-        elif stage in ('saved-unlocked', 'child-return-entry-guard', 'after-unlocked', 'deadline-unlocked'):
-            require(self.session is not None and system['session_sha256'] == self.session,
-                    'saved-time:overlay-session-replaced')
+        if self.plan.screen_tags.get(stage) == 'system:child-entry-same':
+            session = observed['system']['session_sha256']
+            # Only Rest of the day keeps the session; every Pause timer signed the child out.
+            require((session == self.session) is (stage == 'choice-session'), 'saved-time:session')
+            self.session = session
+        elif stage in ('entered-countdown', 'again-countdown'):
+            seconds = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256']).countdown.seconds
+            # Nothing counts until the child is back in the desktop.
+            check_decrease(self.total - seconds, 0, self.elapsed()[1], 'saved-time:entry-countdown')
+            observed['comparison'] = {'total_decrease_seconds': self.total - seconds}
+            self.total, self.bounds = seconds, self.ui.read_bounds
+        elif stage in ('deadline-new-estimate', 'choice-new-estimate'):
+            require(observed['ui']['valid_choice']['estimate'] == {'kind': 'midnight'},
+                    'saved-time:rest-of-day-estimate')
+            if self.clock is None:
+                self.clock = observed['calendar'] = self.vm.local_calendar()
+                require(self.clock['boot_sha256'] == observed['boot_sha256'], 'saved-time:calendar-boot')
+                local = datetime.fromtimestamp(self.clock['epoch_ns'] / 1e9, ZoneInfo(self.clock['timezone']))
+                midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                self.midnight_epoch_ns = int(midnight.timestamp()) * 1_000_000_000
+        elif stage in ('deadline-countdown', 'choice-countdown'):
+            sample = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
+            observed['comparison'] = self.check_midnight(sample.guest_read_bounds, sample.countdown.seconds)
+        elif stage in CARDS:
+            value = observed['ui']['saved_time']
+            for card in (value['before'], value['after']) if stage == 'rest-explanation' else (value,):
+                self.check_card(stage, card, observed)
 
-        ui = observed.get('ui', {})
-        value = ui.get('saved_time')
-        if value is not None and 'actions' in value:
-            # Daily allowance ticks on the open desktop, so Pause timer is the only
-            # action there. At the station nothing ticks after the sign-out.
-            state = {'initial-read': 'allowance-running', 'station-read': 'saved'}.get(stage, 'fixed')
-            require(value['child'] == 'fixture-child' and value['timer_state'] == state
-                    and value['actions']['use_saved'] is (state == 'saved')
-                    and value['actions']['pause'] is (state != 'saved'), 'saved-time:approved-time-state')
+    def check_card(self, stage, value, observed):
+        timer, action = CARDS[stage]
+        require(value['child'] == 'fixture-child' and value['timer_state'] == timer
+                and [name for name, offered in value['actions'].items() if offered] == [action],
+                'saved-time:approved-time-state')
+        if timer == 'deadline':
+            require(value['deadline'] == '00:00', 'saved-time:rest-of-day-deadline')
+            stamp = value['observed_monotonic_ns']
+            observed['comparison'] = self.check_midnight((stamp, stamp), value['remaining_seconds'])
+            return
+        total, grant = value['remaining_seconds'], value['grant_seconds']
+        daily = total - grant
+        require(daily >= MINIMUM_RUNNING_SECONDS, 'saved-time:short-daily')
         if stage == 'initial-read':
-            require(value['remaining_seconds'] <= DAILY_SECONDS, 'saved-time:initial-balance')
-            self.total = value['remaining_seconds'], self.ui.read_bounds
-        elif stage == 'saved-read':
-            observed['comparison'] = self.check_total(value['remaining_seconds'],
-                'saved-time:deferred-balance', added=SAVED_SECONDS, away=True)
-        elif stage in ('entered-countdown', 'saved-return-countdown', 'waiting-return-countdown'):
-            observed['comparison'] = self.check_total(self.sample(observed).countdown.seconds,
-                                                      'saved-time:entry-countdown', away=True)
-        elif stage in ('entered-read', 'defer-read', 'after-read', 'resumed-read', 'waiting-read'):
-            observed['comparison'] = self.check_total(value['remaining_seconds'], 'saved-time:running-total')
-        elif stage == 'after-countdown':
-            # The running grant and the new minutes are saved beside daily allowance.
-            observed['comparison'] = self.check_total(self.sample(observed).countdown.seconds,
-                'saved-time:overlay-deferral-conservation', added=DEFERRED_SECONDS)
-        elif stage == 'more-new-estimate':
-            choice = ui['valid_choice']
-            require(choice['estimate']['kind'] == 'fixed'
-                    and choice['request']['duration_seconds'] == IMMEDIATE_SECONDS,
-                    'saved-time:immediate-approval-estimate')
-            observed['comparison'] = self.check_total(choice['estimate']['seconds'],
-                'saved-time:immediate-approval-estimate', added=IMMEDIATE_SECONDS)
-        elif stage == 'more-countdown':
-            observed['comparison'] = self.check_total(self.sample(observed).countdown.seconds,
-                                                      'saved-time:immediate-approval-countdown')
-        elif stage == 'station-read':
-            # The grant was saved before the sign-out stopped daily allowance.
-            observed['comparison'] = self.check_total(value['remaining_seconds'],
-                                                      'saved-time:waiting-grant-saved', away=True)
-        elif stage == 'deadline-new-estimate':
-            require(ui['valid_choice']['estimate'] == {'kind': 'midnight'}, 'saved-time:deadline-estimate')
-            clock = self.vm.local_calendar()
-            require(clock['boot_sha256'] == observed['boot_sha256'], 'saved-time:deadline-boot')
-            local = datetime.fromtimestamp(clock['epoch_ns'] / 1e9, ZoneInfo(clock['timezone']))
-            midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-            self.deadline_clock = clock
-            self.midnight_epoch_ns = int(midnight.timestamp()) * 1_000_000_000
-            observed['calendar'] = clock
-        elif stage == 'deadline-explanation':
-            before, after = value['before'], value['after']
-            offsets = []
-            for state in (before, after):
-                require(state['child'] == 'fixture-child' and state['timer_state'] == 'deadline',
-                        'saved-time:deadline-approved-time')
-                stamp = state['observed_monotonic_ns']
-                offsets.append(self.check_midnight((stamp, stamp), state['remaining_seconds'],
-                                                    'saved-time:deadline-approved-time'))
-            observed['comparison'] = {'midnight_offset_intervals_seconds': offsets}
-        elif stage in ('deadline-before-countdown', 'deadline-countdown'):
-            sample = self.sample(observed)
-            countdown = sample.countdown
-            end_ns = countdown.observed_monotonic_ns + countdown.seconds * 1_000_000_000
-            observed['comparison'] = {'midnight_offset_interval_seconds': self.check_midnight(
-                sample.guest_read_bounds, countdown.seconds, 'saved-time:deadline-desktop-countdown')}
-            if stage == 'deadline-before-countdown':
-                self.deadline_before = end_ns
-            else:
-                shift = (end_ns - self.deadline_before) / 1e9
-                require(abs(shift) <= SECONDS_MARGIN, 'saved-time:deadline-explanation-changed-end')
-                observed['comparison']['deadline_shift_seconds'] = round(shift, 3)
+            require((grant, daily <= DAILY_SECONDS) == (0, True), 'saved-time:initial-balance')
+        elif stage.endswith('-saved-read'):
+            # Nothing counts at sign-in, and the saved grant has no clock.
+            added = SAVED_SECONDS if stage == 'save-saved-read' else MORE_SECONDS
+            require(grant == self.grant + added, 'saved-time:saved-addition')
+            check_decrease(self.total + added - total, 0, 0, 'saved-time:daily-at-sign-in')
+        else:
+            low, high = self.elapsed()
+            # An explanation changes nothing, and a sign-out only stops the counting.
+            check_decrease(self.total - total, 0 if timer in ('allowance-paused', 'saved') else low, high,
+                           'saved-time:total')
+            # Daily allowance is used first, so the waiting grant is still whole.
+            check_decrease(self.grant - grant, 0, 0, 'saved-time:grant')
+            observed['comparison'] = {'total_decrease_seconds': self.total - total,
+                                      'elapsed_interval_seconds': elapsed_result(low, high)}
+        self.total, self.grant, self.bounds = total, grant, self.ui.read_bounds
 
 
 def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-068/saved-time-overlay-daily'
-    record_installed_journey(recorder, context, PLAN, timeout=3600,
+    record_installed_journey(recorder, context, PLAN, timeout=MAXIMUM_SECONDS,
                              journey_type=SavedTimeOverlayDailyJourney)
 
 

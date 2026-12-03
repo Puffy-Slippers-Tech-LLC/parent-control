@@ -1564,8 +1564,8 @@ The qualified GDM and GNOME Shell bindings use `en_US.UTF-8` and `xkb/us`.
 | `onpc-Fedora44-201` | `1:50.3-1.fc44` | `0:50.6-1.fc44` |
 | `onpc-Fedora45-301` | `1:51.1.1-1.fc45` | `0:51.1-1.fc45` |
 
-Complete customer journeys use their own inputs and results, including overlay
-deferred approval, overlay redemption and kiosk pause.
+Complete customer journeys use their own inputs and results, including kiosk
+pause.
 The [saved-time recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk)
 combine these actions with password entry, the public countdown and real use
 of a soft-blocked app. Case 267 covers return to a retained desktop.
@@ -1594,8 +1594,9 @@ verify the owned midnight explanation and dismiss it through Got it. They
 compare the displayed deadline, timer state and total before and after,
 and separately check the child's session. Case 269 uses
 `AccessibleUI.saved_request_explanation` for both request buttons with a fixed
-duration and reads the same deadline after dismissing both dialogs. The overlay also measures the desktop
-countdown before opening and after dismissing the explanation. The
+duration and reads the same deadline after dismissing both dialogs. Case 271 uses
+it in the overlay for the pause-first explanation and for Rest of the day with the
+running app choice. The
 [case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)
 own the distinct input histories.
 
@@ -1604,12 +1605,10 @@ the balance. System 321 uses it while it controls Malcontent's timer.
 Case 271 covers the overlay while daily allowance ticks.
 `AccessibleUI.overlay_allowance_logout` opens Pause timer's logout confirmation
 and confirms it once; a fresh GDM sign-in and session identity are observed
-separately. The `overlay-saved-shell-open` opening shares
-`AccessibleUI.submit_saved_request` with the kiosk and verifies the deferred
-approval explanation in the Shell prompt. Continue through the standard Shell
-approval sequence. `overlay-saved-approval-success` waits for the saved balance
-in the open form, where Pause timer stays the only action. The case reads the
-saved grant at the station after a sign-out with a grant waiting.
+separately. The overlay never saves time itself: the case saves the minutes at
+the station after each sign-out, where it also reads the grant that Pause timer
+saved. Rest of the day with the other app choice reuses the standard Shell approval
+sequence, whose prompt names the midnight end that it replaces.
 
 Case 272 covers the station while daily allowance waits. It reads both parts of
 the card from the total and `grant_seconds`. `onpc_gdm::reject_child_password`

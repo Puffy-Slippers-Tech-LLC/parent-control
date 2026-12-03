@@ -48,7 +48,7 @@ SAVE = {
                                              source_account='parent')),
     'raised-countdown': 'ui:child-countdown-present',
     **overlay_entry('save-reopen', 'command', form_operation='request-overlay-riley-ready'),
-    **overlay_request('save', REQUEST, deferred=True),
+    **overlay_request('save', REQUEST),
     'saved-read': 'ui:overlay-saved-read',
     'saved-cancel': 'ui:overlay-request-cancel', 'saved-closed': 'ui:overlay-desktop',
 }

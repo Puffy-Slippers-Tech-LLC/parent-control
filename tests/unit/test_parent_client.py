@@ -19,7 +19,7 @@ class FakeConnection:
     """An administrator without retained AccountsService authorization."""
 
     def __init__(self, status=(1800, 600, 300, 2100), error=None,
-                 grant_status=(2**40, 1234, 30, 60, 90, 40, 0, "fixed", 1324, 390, False),
+                 grant_status=(2**40, 1234, 30, 60, 90, 40, 0, "fixed", 1324, 390, False, False),
                  grant_error=None):
         self.status = status
         self.error = error
@@ -201,7 +201,7 @@ class ParentClientTests(unittest.TestCase):
 
     def test_screen_time_status_includes_saved_time_and_checks_apps_at_zero_total(self):
         connection = FakeConnection(
-            grant_status=(1, 1234, 0, 600, 600, 0, 600, "none", 0, 0, False),
+            grant_status=(1, 1234, 0, 600, 600, 0, 600, "none", 0, 0, False, False),
         )
         client = BrokerClient(connection)
 
@@ -210,7 +210,7 @@ class ParentClientTests(unittest.TestCase):
         self.assertIsNone(running_apps)
         self.assertEqual([call[3:5] for call in connection.calls], [("GetGrantStatus", (1001, 0))])
 
-        connection.grant_status = (2, 1240, 0, 0, 0, 0, 0, "none", 0, 0, False)
+        connection.grant_status = (2, 1240, 0, 0, 0, 0, 0, "none", 0, 0, False, False)
         self.assertIs(client.get_screen_time_status(1001)[1], True)
         self.assertEqual([call[3:5] for call in connection.calls[1:]], [
             ("GetGrantStatus", (1001, 0)),
@@ -218,7 +218,7 @@ class ParentClientTests(unittest.TestCase):
         ])
 
     def test_screen_time_status_checks_apps_once_the_counted_allowance_has_run_out(self):
-        connection = FakeConnection(grant_status=(1, 1234, 60, 0, 60, 0, 0, "none", 0, 0, True))
+        connection = FakeConnection(grant_status=(1, 1234, 60, 0, 60, 0, 0, "none", 0, 0, True, False))
         with mock.patch("parent.oh_no_parent_control_parent.client.time.time", side_effect=(1293, 1294)):
             for expected in (None, True):
                 status, running_apps = BrokerClient(connection).get_screen_time_status(1001)

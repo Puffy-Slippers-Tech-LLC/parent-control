@@ -5,24 +5,6 @@ const BUS_NAME = 'com.puffyslippers.OhNoParentControl1';
 const OBJECT_PATH = '/com/puffyslippers/OhNoParentControl1';
 const INTERFACE = BUS_NAME;
 
-export function getOwnSavedBalance(owner, cancellable) {
-    const uid = Gio.Credentials.new().get_unix_user();
-    return new Promise((resolve, reject) => {
-        Gio.DBus.system.call(
-            owner, OBJECT_PATH, INTERFACE, 'GetGrantStatus',
-            new GLib.Variant('(uu)', [uid, 0]), new GLib.VariantType('(ttuuuuustub)'),
-            Gio.DBusCallFlags.NONE, 30_000, cancellable, (connection, result) => {
-                try {
-                    const [, , dailySeconds, , , , savedSeconds] =
-                        connection.call_finish(result).deepUnpack();
-                    resolve(savedSeconds > 0 ? {dailySeconds, savedSeconds} : null);
-                } catch (error) {
-                    reject(error);
-                }
-            });
-    });
-}
-
 export function calculateOwnRemainingTime(dailyAllowanceRemainingSeconds) {
     if (!Number.isSafeInteger(dailyAllowanceRemainingSeconds) ||
         dailyAllowanceRemainingSeconds < 0 ||

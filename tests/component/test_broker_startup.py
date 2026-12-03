@@ -305,7 +305,7 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         try:
             for _ in range(6):
                 with pytest.raises(GLib.Error) as pending:
-                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuustub)")
+                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuustubb)")
                 assert Gio.dbus_error_get_remote_error(pending.value) == RecoveryPending.dbus_name
                 assert started.wait(3)
             worker.assert_called_once_with(1002)

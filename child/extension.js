@@ -100,8 +100,7 @@ export default class OhNoParentControlExtension extends Extension {
                 this._refreshLanguage();
             });
         this._requestRefreshWatch = watchOverlayRefresh(Gio.DBus.session,
-            () => this._requestProcess, () => this._indicator?.refreshEstimate(),
-            () => this._indicator?.refreshSavedTotal());
+            () => this._requestProcess, () => this._indicator?.refreshEstimate());
         this._refreshLanguage();
     }
 

@@ -14,8 +14,9 @@ from policy_edits import AppPolicyJourney
 from private_artifacts import require
 from real_interval import interval_action
 from saved_time_retained_unlock import (APPS, DEFERRED_SECONDS, EXPIRE, EXPIRY_OPTIONS, INITIAL_SECONDS,
-                                       MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, TRANSFER_LEAD_SECONDS,
-                                       PLAN as RETAINED_PLAN, approved_time, elapsed_interval, elapsed_result)
+                                       MINIMUM_RUNNING_SECONDS, PAUSE_BEFORE_APPROVAL, SECONDS_MARGIN,
+                                       PLAN as RETAINED_PLAN, approved_time, check_paused_balance,
+                                       check_running_decrease, elapsed_interval, elapsed_result)
 
 
 FIRST_SECONDS = 480
@@ -63,6 +64,7 @@ RUNNING = {
     'running-reread': 'ui:kiosk-saved-read',
 }
 SAVE_AND_REBOOT = {
+    **PAUSE_BEFORE_APPROVAL,
     'extra-request-tab': 'ui:kiosk-saved-tab-request',
     **deferred_approval('extra'),
     'combined-read': 'ui:kiosk-saved-read',
@@ -113,6 +115,7 @@ PLAN = JourneyPlan(
     kiosk_requests={**{stage: FIRST_REQUEST for stage in deferred_approval('first')},
                     **{stage: CANCELLED_REQUEST for stage in (
                         'cancel-new-choices', 'cancel-new-estimate', 'cancel-prompt')},
+                    **{stage: EXTRA_REQUEST for stage in PAUSE_BEFORE_APPROVAL},
                     **{stage: EXTRA_REQUEST for stage in deferred_approval('extra')}},
     assertions_after={'running-reread': 'running-time-elapses', 'reuse-read': 'time-saved-and-stable',
                       'soft-submitted': 'saved-time-restores-access',
@@ -128,7 +131,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
         } if actions is None else actions)
         self.immediate_approval_bounds = None
         self.running = None
-        self.transfer = None
+        self.paused = None
         self.saved = None
         self.redemption = None
         self.expiry_sample = None
@@ -136,6 +139,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
     @staticmethod
     def check_balance(value, *, saved, running):
         require(value['child'] == 'fixture-child' and value['remaining_seconds'] == saved + running
+                and (not (saved or running) or value['grant_seconds'] == saved + running)
                 and value['timer_state'] == ('saved' if saved else 'fixed' if running else 'none')
                 and value['state'] == ('ready' if saved or running else 'empty')
                 and value['actions']['use_saved'] is bool(saved)
@@ -153,7 +157,7 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
             self.check_balance(value, saved=FIRST_SECONDS, running=0)
         elif stage == 'immediate-approval-success':
             self.immediate_approval_bounds = self.ui.read_bounds
-        elif stage in ('running-read', 'running-reread'):
+        elif stage in ('running-read', 'running-reread', 'running-after-explanation'):
             seconds = value['remaining_seconds']
             require(type(seconds) is int and MINIMUM_RUNNING_SECONDS <= seconds <= COMBINED_RUNNING_SECONDS,
                     'saved-time:immediate-running-grant')
@@ -171,30 +175,17 @@ class SavedTimeFreshLoginJourney(AppPolicyJourney):
                                           'deducted_seconds': deduction,
                                           'elapsed_interval_seconds': elapsed_result(low, high)}
             else:
-                before, bounds = self.running
-                low, high = elapsed_interval(bounds, self.ui.read_bounds)
-                decrease = before - seconds
-                require(0 < decrease and low - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN,
-                        'saved-time:running-decrease')
-                observed['comparison'] = {'decrease_seconds': decrease,
-                                          'elapsed_interval_seconds': elapsed_result(low, high)}
+                observed['comparison'] = check_running_decrease(self.running, seconds, self.ui.read_bounds)
             self.running = (seconds, self.ui.read_bounds)
-        elif stage == 'extra-approval-success':
-            self.transfer = self.ui.read_bounds
+        elif stage == 'pause-to-save':
+            observed['comparison'] = check_paused_balance(self.running, value, self.ui.read_bounds)
+            self.paused = observed['comparison']['saved_seconds']
         elif stage == 'combined-read':
             self.saved = value['remaining_seconds']
-            require(type(self.saved) is int and DEFERRED_SECONDS < self.saved
-                    <= MAXIMUM_SAVED_SECONDS, 'saved-time:combined-balance')
+            require(self.saved == self.paused + DEFERRED_SECONDS <= MAXIMUM_SAVED_SECONDS,
+                    'saved-time:deferred-approval-addition')
             self.check_balance(value, saved=self.saved, running=0)
-            before, bounds = self.running
-            low, high = elapsed_interval(bounds, self.transfer)
-            transferred = self.saved - DEFERRED_SECONDS
-            require(before - high - TRANSFER_LEAD_SECONDS - SECONDS_MARGIN <= transferred
-                    <= before - low - TRANSFER_LEAD_SECONDS + SECONDS_MARGIN,
-                    'saved-time:transfer-conservation')
-            observed['comparison'] = {'transferred_seconds': transferred,
-                'elapsed_interval_seconds': elapsed_result(low + TRANSFER_LEAD_SECONDS,
-                                                          high + TRANSFER_LEAD_SECONDS)}
+            observed['comparison'] = {'added_seconds': self.saved - self.paused}
         elif stage in ('rebooted-read', 'reuse-read'):
             self.check_balance(value, saved=self.saved, running=0)
         elif stage == 'use-saved':

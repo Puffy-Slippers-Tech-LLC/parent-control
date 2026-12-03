@@ -62,7 +62,16 @@ RUNNING = {
     'running-read': 'ui:kiosk-saved-read',
     'running-reread': 'ui:kiosk-saved-read',
 }
+PAUSE_BEFORE_APPROVAL = {
+    'blocked-request-tab': 'ui:kiosk-saved-tab-request',
+    'blocked-choices': 'ui:kiosk-request-select',
+    'pause-first-explanation': 'ui:kiosk-saved-pause-first',
+    'blocked-approved-tab': 'ui:kiosk-saved-tab-approved',
+    'running-after-explanation': 'ui:kiosk-saved-read',
+    'pause-to-save': 'ui:kiosk-saved-pause',
+}
 SAVE = {
+    **PAUSE_BEFORE_APPROVAL,
     'request-tab': 'ui:kiosk-saved-tab-request',
     'new-choices': 'ui:kiosk-request-select',
     'new-estimate': 'ui:kiosk-request-estimate',
@@ -147,6 +156,32 @@ def elapsed_result(low, high):
     return [round(low, 3), round(high, 3)]
 
 
+def check_running_decrease(running, seconds, read_bounds):
+    before, bounds = running
+    low, high = elapsed_interval(bounds, read_bounds)
+    decrease = before - seconds
+    require(0 < decrease and low - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN,
+            'saved-time:running-decrease')
+    return {'decrease_seconds': decrease, 'elapsed_interval_seconds': elapsed_result(low, high)}
+
+
+def check_paused_balance(running, result, read_bounds):
+    before, bounds = running
+    low, high = elapsed_interval(bounds, read_bounds)
+    low += TRANSFER_LEAD_SECONDS
+    high += TRANSFER_LEAD_SECONDS
+    value = result['time']
+    saved = value['remaining_seconds']
+    require(result['paused'] and result['remaining_seconds'] >= MINIMUM_RUNNING_SECONDS
+            and value['child'] == 'fixture-child' and value['state'] == 'ready'
+            and value['timer_state'] == 'saved' and value['actions']['use_saved']
+            and not value['actions']['pause'] and value['grant_seconds'] == saved
+            and 0 < saved and before - high - SECONDS_MARGIN <= saved <= before - low + SECONDS_MARGIN,
+            'saved-time:pause-conservation')
+    return {'saved_seconds': saved, 'running_before_seconds': before,
+            'elapsed_interval_seconds': elapsed_result(low, high)}
+
+
 class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
     def __init__(self, context, progress, plan, *, actions=None):
         super().__init__(context, progress, plan, grant_seconds=INITIAL_SECONDS, actions={
@@ -155,7 +190,7 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             'natural-expiry': self.natural_expiry,
         } if actions is None else actions)
         self.running = None
-        self.transfer = None
+        self.paused = None
         self.saved = None
         self.redemption = None
         self.retained_session = None
@@ -173,22 +208,18 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
                     'saved-time:retained-session-replaced')
 
         value = observed.get('ui', {}).get('saved_time')
-        if stage in ('running-read', 'running-reread', 'saved-read', 'reuse-read', 'after-read'):
+        if stage in ('running-read', 'running-reread', 'running-after-explanation',
+                     'saved-read', 'reuse-read', 'after-read'):
             require(value['child'] == 'fixture-child', 'saved-time:wrong-child')
-        if stage in ('running-read', 'running-reread'):
+        if stage in ('running-read', 'running-reread', 'running-after-explanation'):
             seconds = value['remaining_seconds']
             require(value['state'] == 'ready' and type(seconds) is int
                     and MINIMUM_RUNNING_SECONDS <= seconds <= INITIAL_SECONDS
-                    and value['timer_state'] == 'fixed' and value['actions']['pause']
+                    and value['timer_state'] == 'fixed' and value['grant_seconds'] == seconds
+                    and value['actions']['pause']
                     and not value['actions']['use_saved'], 'saved-time:initial-running-grant')
-            if stage == 'running-reread':
-                before, bounds = self.running
-                low, high = elapsed_interval(bounds, self.ui.read_bounds)
-                decrease = before - seconds
-                require(0 < decrease and low - SECONDS_MARGIN <= decrease <= high + SECONDS_MARGIN,
-                        'saved-time:running-decrease')
-                observed['comparison'] = {'decrease_seconds': decrease,
-                                          'elapsed_interval_seconds': elapsed_result(low, high)}
+            if stage != 'running-read':
+                observed['comparison'] = check_running_decrease(self.running, seconds, self.ui.read_bounds)
             self.running = (seconds, self.ui.read_bounds)
         elif stage == 'profile-request-new-estimate':
             initial = observed['ui']['valid_choice']
@@ -204,28 +235,20 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             require(choice['child'] == 'fixture-child' and choice['approver'] == 'fixture-parent'
                     and choice['duration_seconds'] == DEFERRED_SECONDS and choice['custom_text'] == '5'
                     and choice['allow_soft'] is True, 'saved-time:deferred-request')
-        elif stage == 'approval-success':
-            self.transfer = self.ui.read_bounds
+        elif stage == 'pause-to-save':
+            observed['comparison'] = check_paused_balance(self.running, value, self.ui.read_bounds)
+            self.paused = observed['comparison']['saved_seconds']
         elif stage in ('saved-read', 'reuse-read'):
             saved = value['remaining_seconds']
             require(value['state'] == 'ready' and type(saved) is int
                     and DEFERRED_SECONDS < saved <= INITIAL_SECONDS + DEFERRED_SECONDS
-                    and value['timer_state'] == 'saved' and value['actions']['use_saved']
+                    and value['timer_state'] == 'saved' and value['grant_seconds'] == saved
+                    and value['actions']['use_saved']
                     and not value['actions']['pause'], 'saved-time:saved-without-running-time')
             if stage == 'saved-read':
-                before, bounds = self.running
-                low, high = elapsed_interval(bounds, self.transfer)
-                # The kiosk schedules the end of the running grant five seconds
-                # after capture during approval. Account for that interval even
-                # if the success screen appears before the scheduled end.
-                low += TRANSFER_LEAD_SECONDS
-                high += TRANSFER_LEAD_SECONDS
-                transferred = saved - DEFERRED_SECONDS
-                require(before - high - SECONDS_MARGIN <= transferred <= before - low + SECONDS_MARGIN,
-                        'saved-time:transfer-conservation')
+                require(saved == self.paused + DEFERRED_SECONDS, 'saved-time:deferred-approval-addition')
                 self.saved = saved
-                observed['comparison'] = {'transferred_seconds': transferred,
-                                          'elapsed_interval_seconds': elapsed_result(low, high)}
+                observed['comparison'] = {'added_seconds': saved - self.paused}
             else:
                 require(saved == self.saved, 'saved-time:changed-across-kiosk-visits')
         elif stage == 'use-saved':

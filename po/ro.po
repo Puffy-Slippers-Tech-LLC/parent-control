@@ -1816,6 +1816,9 @@ msgstr "FOLOSEȘTE TIMPUL ZILNIC"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Apasă pe butonul verde mare ca să pornești cronometrul. Apoi te poți conecta din nou!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Mai ai timp zilnic rămas. Doar conectează-te, iar cronometrul va porni automat."
+
 msgid "Timer running"
 msgstr "Temporizatorul este pornit"
 

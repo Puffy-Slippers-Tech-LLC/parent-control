@@ -1822,6 +1822,9 @@ msgstr "UPORABI DNEVNI ČAS"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni veliki zeleni gumb, da zaženeš časovnik. Potem se lahko znova prijaviš!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Na voljo imaš še nekaj dnevno dovoljenega časa. Samo prijavi se in časovnik se bo zagnal samodejno."
+
 msgid "Timer running"
 msgstr "Časovnik teče"
 

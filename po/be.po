@@ -1816,6 +1816,9 @@ msgstr "ВЫКАРЫСТАЦЬ ШТОДЗЁННЫ ЧАС"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Націсні на вялікую зялёную кнопку, каб запусціць таймер. Пасля гэтага можна зноў увайсці ў сістэму!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "У цябе яшчэ засталася штодзённая норма. Проста ўвайдзі ў сістэму, і таймер запусціцца аўтаматычна."
+
 msgid "Timer running"
 msgstr "Таймер працуе"
 

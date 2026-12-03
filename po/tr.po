@@ -1804,6 +1804,9 @@ msgstr "GÜNLÜK SÜREYİ KULLAN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Zamanlayıcını başlatmak için büyük yeşil düğmeye tıkla. Sonra tekrar oturum açabilirsin!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Hâlâ günlük süre hakkın var. Oturum açman yeterli, zamanlayıcın otomatik olarak başlar."
+
 msgid "Timer running"
 msgstr "Zamanlayıcı çalışıyor"
 

@@ -1802,6 +1802,9 @@ msgstr "使用每日限额"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "点击绿色大按钮开始计时。然后就可以重新登录啦！"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "你今天的每日可用时间还有剩余。只要登录，计时就会自动开始。"
+
 msgid "Timer running"
 msgstr "计时器正在运行"
 

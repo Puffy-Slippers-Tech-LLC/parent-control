@@ -374,8 +374,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getText("kiosk-approved-saved-hint") == (
-        "Add saved time to the timer" if overlay else
-        "Click the big green button to start your timer. Then you can sign in again!"
+        "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
     assert not ui.showing("kiosk-approved-pause-hint")
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
@@ -528,7 +527,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert ui.getText("kiosk-approved-saved-hint") == (
-        "Click the big green button to start your timer. Then you can sign in again!"
+        "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
     ui.activate("kiosk-approved-use-saved")
     assert [item["values"] for item in calls(path, "UseSavedTime")] == [[1001, 6]]
@@ -700,7 +699,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         assert ui.getValue("kiosk-approved-daily") == 720
         assert ui.getText("kiosk-approved-use-allowance") == "USE ALLOWANCE"
         assert ui.getText("kiosk-approved-saved-hint") == (
-            "Click the big green button to start your timer. Then you can sign in again!"
+            "You still have daily allowance left. Just sign in, and your timer will start automatically."
         )
         assert not ui.showing("kiosk-approved-pause")
         timer_phase.write_text("running")

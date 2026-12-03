@@ -1810,6 +1810,9 @@ msgstr "दैनिक समय प्रयोग गर्नुहोस्
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "टाइमर सुरु गर्न ठूलो हरियो बटनमा क्लिक गर। त्यसपछि फेरि साइन इन गर्न सक्छौ!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "तिम्रो दैनिक सीमामा अझै समय बाँकी छ। बस साइन इन गर, र तिम्रो टाइमर आफैँ सुरु हुनेछ।"
+
 msgid "Timer running"
 msgstr "टाइमर चलिरहेको छ"
 

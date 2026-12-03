@@ -1804,6 +1804,9 @@ msgstr "GUNAKAN PERUNTUKAN HARIAN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik butang hijau yang besar untuk memulakan pemasa. Kemudian kamu boleh log masuk semula!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Kamu masih ada baki peruntukan harian. Log masuk sahaja, dan pemasa akan bermula secara automatik."
+
 msgid "Timer running"
 msgstr "Pemasa sedang berjalan"
 

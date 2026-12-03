@@ -958,9 +958,7 @@ class RequestContent(MetalBoard):
         self._timer_row.append(capsule)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
-        start_message = (m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
-                         else m.KIOSK_START_TIMER_HINT)
-        self._start_hint = self._approved_label("kiosk-approved-saved-hint", start_message)
+        self._start_hint = self._approved_label("kiosk-approved-saved-hint")
         for label in (self._deadline_hint, self._pause_hint, self._start_hint):
             label.add_css_class("oh-no-parent-control-approved-hint")
             self._timer_row.append(label)
@@ -1122,8 +1120,11 @@ class RequestContent(MetalBoard):
                                      ("pause", self._pause, pause_action)):
             button.set_sensitive(bool(offered == name and self._grant_actions.get(action)))
         self._pause_hint.set_visible(self._pause.get_sensitive() and card.pause != "explain")
-        self._start_hint.set_visible(self._use_saved.get_sensitive() or (
-            self._use_allowance.get_sensitive() and not self._lock_child_selector))
+        self._start_hint.set_visible(card is not None and card.timer == "paused")
+        set_text(self._start_hint, "label",
+                 m.KIOSK_DAILY_ALLOWANCE_HINT if self._approved_daily_seconds
+                 else m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
+                 else m.KIOSK_START_TIMER_HINT)
         if state != "pending":
             self._approved_primary.set_visible_child_name(
                 offered or ("retry" if retry or loading else "request-more"))

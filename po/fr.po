@@ -1808,6 +1808,9 @@ msgstr "UTILISER LE TEMPS QUOTIDIEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clique sur le gros bouton vert pour démarrer ton minuteur. Ensuite, tu pourras te reconnecter !"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Il te reste encore du quota quotidien. Connecte-toi simplement, et ton minuteur démarrera automatiquement."
+
 msgid "Timer running"
 msgstr "Minuteur en cours"
 

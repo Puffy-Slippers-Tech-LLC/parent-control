@@ -175,6 +175,8 @@ CLEARS_SAVED_TIME = gettext('This also clears saved time.')
 USE_SAVED_TIME = gettext('Use saved time')
 USE_ALLOWANCE = gettext('USE ALLOWANCE')
 KIOSK_START_TIMER_HINT = gettext('Click the big green button to start your timer. Then you can sign in again!')
+KIOSK_DAILY_ALLOWANCE_HINT = gettext(
+    'You still have daily allowance left. Just sign in, and your timer will start automatically.')
 TIMER_RUNNING = gettext('Timer running')
 PAUSE_TIMER = gettext('Pause timer')
 PAUSE_TIMER_FIRST = gettext('Pause your timer first')

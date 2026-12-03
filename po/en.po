@@ -279,6 +279,9 @@ msgstr "USE ALLOWANCE"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Click the big green button to start your timer. Then you can sign in again!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "You still have daily allowance left. Just sign in, and your timer will start automatically."
+
 msgid "Timer running"
 msgstr "Timer running"
 

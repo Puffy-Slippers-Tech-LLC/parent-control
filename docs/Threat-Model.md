@@ -77,7 +77,8 @@ account. A replacement account created with the same UID and username while
 the broker is offline can inherit the record. A lapse in eligibility that ends
 between checks can also go undetected.
 
-The broker waits for the lock and completed usage before capturing the balance.
+The broker waits for the required lock, then captures the balance with any open
+stretch of use charged until the pause boundary.
 Unlocking after capture and before the pause boundary can leave up to five
 seconds of daily use uncredited. A native write or read-back stall can overrun
 the transfer window. See the [screen-time timing limits](SystemDesign/Screen-Time.md#saved-time-transfers).
@@ -91,9 +92,11 @@ five-second deadline, the whole unrecorded usage interval can be lost.
 See [allowance pause](SystemDesign/Broker.md#allowance-pause).
 
 Broker recovery serializes product writes and resolves the durable transfer
-intent. Native PAM and GDM admission can observe an already published grant
-while recovery is pending. Saved balance alone supplies no usable time for
-admission. See the [lifecycle boundary](SystemDesign/Lifecycle.md#broker-readiness).
+intent. GDM sign-in and unlock wait for that recovery and are refused if it does
+not finish. Entry starts a saved grant only with daily allowance left. Saved
+time alone does not admit the child. See the
+[entry rules](SystemDesign/Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
+and the [lifecycle boundary](SystemDesign/Lifecycle.md#broker-readiness).
 
 ## Required failure behavior
 
@@ -194,7 +197,7 @@ qualification remains separate. Audit current run evidence before claiming cover
 | TM-24 | Private GNOME APIs create an unsupported lock-screen or session guarantee. | Source-contract rejection plus supported-image VM behavior. |
 | TM-25 | Install, upgrade, activation, migration, or uninstall leaves unsafe/stale policy. | Unit installer/migration/activation/uninstall tests; clean-install and upgrade VM jobs. |
 | TM-26 | The kiosk gains a desktop or arbitrary execution through late GDM selection, its user manager, an interpreter/plugin, an executable FD or writable mount/configuration. | Unit routing, fixed-launcher and ownership recovery tests; Ubuntu AppArmor and Fedora SELinux installed allow/deny, policy-loss, reexec and upgrade checks; public kiosk entry, approval, notifications, wellbeing and feedback workflows. |
-| TM-27 | A saved-time action changes another child's balance, adds unapproved time or reuses a withdrawn balance. | Grant-store and broker authorization/recovery checks, installed lock/capture and lifecycle checks, and [customer cases 267–271](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk). |
+| TM-27 | A saved-time action changes another child's balance, adds unapproved time or reuses a withdrawn balance. | Grant-store and broker authorization/recovery checks, installed lock/capture and lifecycle checks, and [customer cases 267–276](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk). |
 
 Each applicable threat must map to executable tests and accepted evidence in
 the declared supported environment. A documentation owner or an existing file

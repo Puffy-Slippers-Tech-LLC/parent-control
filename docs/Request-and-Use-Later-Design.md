@@ -319,10 +319,14 @@ broker must be able to replace other deadlines.
 Keep the existing [D-Bus methods and signatures](../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml).
 Every mutation, including the legacy immediate entry points, uses the same
 one-grant rules. Project one settled state into the existing status fields
-with at most one positive running or saved amount. `GetGrantStatus` is not in a
-release yet, so its reply can also carry the soft-app choice approved for a
-running deadline. It is false when none was recorded. The form needs it for the
-[app-choice exception](#deadline-grants). `GetTimeStatus` continues
+with at most one positive running or saved amount. The `GetGrantStatus` reply is
+`(ttuuuuustubb)`. Its last two values say whether GNOME is counting the child's
+use and whether a running deadline allows soft-blocked apps. The second is false
+when no choice was recorded. The form needs it for the
+[app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
+start a saved grant as the child enters the desktop. The
+[broker interface](SystemDesign/Broker.md#broker-interface-and-roles) describes
+both methods. `GetTimeStatus` continues
 to report usable time when no approval is being estimated. A deferred approval
 has one successful result, because it never locks. **Pause timer** keeps the
 result that tells the overlay whether it locked. Keep the old reply field for
@@ -334,11 +338,11 @@ to bring the broker and forms onto the same behavior.
 Keep the [broker role rules](SystemDesign/Broker.md#broker-interface-and-roles),
 selected-parent authentication and local session checks. The kiosk can pause
 or start approved time for its selected child and refuses to lock an active,
-unlocked child desktop. The overlay acts for its signed-in child. Use the
-existing public logind lock and completed-usage capture before computing time
-to save. A child-supplied native estimate can lower daily time when starting
-access, where that shortens the grant. It cannot determine a saved amount,
-where lowering daily time would inflate the amount.
+unlocked child desktop. The overlay acts for its signed-in child. A pause that
+needs a lock uses the public logind lock before computing time to save. Every
+amount uses the broker's own
+[daily arithmetic](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities),
+which charges the open stretch of use. The child's extension supplies none of them.
 
 ### Serialization and status reads
 

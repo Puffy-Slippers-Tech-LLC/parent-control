@@ -61,7 +61,8 @@ the real GNOME, GDM and Malcontent.
 | Overlay Pause timer with daily allowance used up: confirm, lock, refused unlock | 270 |
 | Daily allowance running alone and with a one-time grant waiting; Request & Use Later during play explained; sign-out from both; entering starts the saved grant; requests during Rest of the day, and its other app choice | 271 |
 | Daily allowance paused alone, with a one-time grant saved and with one running; USE ALLOWANCE; Use saved time and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
-| Daily allowance runs out alone, with a one-time grant saved and with one waiting; a parent changes the daily limit | 273 |
+| Daily allowance runs out alone and with a one-time grant waiting; a grant saved from Nothing left, refused sign-in and Use saved time; a parent changes the daily limit | 273 |
+| Daily allowance runs out with a one-time grant saved, which needs a key press on the lock screen | Host test |
 | Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274, 275 and 276 |
 | Status unknown and Try again | Installed engineering check |
 
@@ -320,16 +321,16 @@ sign-in until the observer's interval for this lock has passed.
 
 Jamie raises the limit to 20 minutes. The key presses on Riley's lock screen made
 GNOME count again, so the new time is fourteen minutes less at most the time
-since the lock. Riley unlocks the same session through GDM. Read the countdown
-before any grant exists, because the panel later includes saved time. From the
-overlay, Jamie saves 15 minutes through Request & Use Later, soft apps excluded.
-Require Timer running, **Pause timer**, exactly 900 saved seconds and daily time
-that kept running. Observe the lock at the end of daily time from the earlier
-countdown: the saved grant did not extend it. Return to sign-in without touching
-the lock screen. Riley's correct password is refused. At the station, require
-Timer paused, the unchanged 900 seconds without daily time, and **Use saved
-time**. Use it and unlock the same session. The countdown equals 900 seconds
-less the time since the click.
+since the lock. Riley unlocks the same session through GDM. Read the countdown and
+observe the lock at the end of that daily time. Return to sign-in without touching
+the lock screen, so nothing counts. At the station, require no approved time
+available and **Request more time**. There, Jamie saves 15 minutes through Request
+& Use Later, soft apps excluded. Require Timer paused, **Use saved time** and
+exactly 900 saved seconds without daily time. Return to sign-in, where Riley's
+correct password is refused. Reopen the station and require the same card. Use the
+saved time and unlock the same session. The countdown equals 900 seconds less the
+time since the click. Running out with a one-time grant saved needs a key press on
+the lock screen and stays host-tested.
 
 While that grant runs, Jamie raises the limit to 30 minutes. Riley returns to the
 desktop. Approved time shows daily time again, at most ten minutes. The grant part
@@ -356,15 +357,16 @@ attempt. They compose the plans in `saved_time_midnight` and
 Each attempt follows the [preset guest clock](#natural-calendar-windows) and starts
 30 minutes before an ordinary midnight, which then passes at normal speed. Read the
 guest clock again after midnight and require the same midnight. Jamie enables the
-daily time, and Riley signs in, submits recognizable work and asks Jamie for time
-from the overlay, soft apps excluded.
+daily time, and Riley signs in and submits recognizable work. In 275 and 276, Riley
+asks Jamie for time from the overlay. Every request excludes soft apps.
 
-- **274, saved.** Riley has 10 daily minutes. Sample the countdown, then save 15
-  minutes through Request & Use Later. Observe the natural lock at the end of daily
-  time from that sample and return to sign-in without touching the lock screen. At
-  the station, require Timer paused, **Use saved time** and exactly 900 saved
-  seconds without daily time. Keep the station open across midnight and wait 45
-  seconds after it for the form's 30-second balance refresh. Require the
+- **274, saved.** Riley has 10 daily minutes. Sample the countdown, observe the
+  natural lock at the end of daily time from that sample and return to sign-in
+  without touching the lock screen. At the station, require no approved time
+  available. There, Jamie saves 15 minutes through Request & Use Later. Require
+  Timer paused, **Use saved time** and exactly 900 saved seconds without daily
+  time. Keep the station open across midnight and wait 45 seconds after it for the
+  form's 30-second balance refresh. Require the
   same button and saved amount beside the full 10 minutes. Riley signs in to the
   retained session. The countdown equals both parts less the elapsed time. Switch
   away and require Timer running and **Pause timer** at the station, with at most

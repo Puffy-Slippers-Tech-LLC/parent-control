@@ -1531,7 +1531,8 @@ are unnecessary.
 Use `AccessibleUI.select_request_tab` to activate the owned Request time
 or Approved time tab. `AccessibleUI.saved_time_state` reads the displayed total
 in seconds, the enabled actions, and the timer state from the offered action,
-the visible caption and the grant amount.
+the visible caption and the grant amount. It reads again when the display ticked
+between the total and the grant amount.
 Cases establish daily time independently when comparing grant amounts. The
 single Pause, Use saved time, Use allowance or Request more time action is bound directly
 through its public ID. These operations bind the selected child. The overlay
@@ -1617,10 +1618,10 @@ account list through `return_from_time_denial`. `child-idle-delay` gives the
 child's GNOME session an idle delay, so counting stops again after a key press on
 the lock screen.
 
-Case 273 observes three natural expiries of one retained session. The panel
-countdown includes a saved grant, so the sample for the second lock is read
-before the grant is saved. Key presses on a locked-out screen make GNOME count
-again, so the raised limits leave room for them.
+Case 273 observes three natural expiries of one retained session. Key presses on a
+locked-out screen make GNOME count again, so the raised limits leave room for them.
+After the second lock nobody touches that screen, and `save_at_station` saves the
+grant from Nothing left. Cases 271 and 274 share it.
 
 Cases 274–276 cross the preset guest's real midnight with a daily allowance. They
 place the guest's midnight on the controller clock once, read it again after the

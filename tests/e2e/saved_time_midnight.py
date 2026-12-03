@@ -14,43 +14,41 @@ from private_artifacts import require
 from real_interval import wait_until
 from saved_time_away_daily import CLOSE, check_decrease, station
 from saved_time_kiosk_pause_reuse import leave_child
-from saved_time_overlay_daily import approved_time, overlay_request
+from saved_time_overlay_daily import approved_time, overlay_request, save_at_station
 from saved_time_retained_unlock import (EXPIRY_OPTIONS, MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN,
                                        elapsed_interval, elapsed_result)
 
 
-# Daily minutes and the one overlay request of each history.
+# Daily minutes and the one request of each history.
 SAVED_SECONDS = 900
 GRANT_SECONDS = 7200
 HISTORIES = {'saved': (10, SAVED_SECONDS), 'running': (30, GRANT_SECONDS), 'rest': (30, 0)}
 MAXIMUM_SECONDS = 3600
 # A daily allowance that did not renew differs by at least this long.
 PLAYED_SECONDS = 240
-# The open station reads a used-up balance again every 30 seconds.
+# The open station reads the balance again every 30 seconds.
 AFTER_MIDNIGHT_SECONDS = {'saved': 45, 'running': 5, 'rest': 5}
 
 
-def request(history):
-    minutes, seconds = HISTORIES[history]
+def signed_in(history):
     return {
-        **daily_time_profile(source='gdm', entry='fresh', window='new', initial_enabled=False, minutes=minutes),
+        **daily_time_profile(source='gdm', entry='fresh', window='new', initial_enabled=False,
+                             minutes=HISTORIES[history][0]),
         **prefixed_stages('fresh', desktop_entry('child', source='gdm', entry='fresh')),
         'fresh-session': 'system:child-entry-same',
         **native_activity_entry('activity', child='child'),
-        **({'fresh-countdown': 'ui:child-countdown-present'} if history == 'saved' else {}),
-        **overlay_entry('reopen', 'command', form_operation='request-overlay-riley-ready'),
-        **overlay_request('request', ('child', 'parent', seconds, False)),
     }
 
 
 OVERLAY_CLOSE = {'cancel': 'ui:overlay-request-cancel', 'closed': 'ui:overlay-desktop'}
-# Daily time runs out beside the saved grant; entering after midnight starts it.
+# Daily time runs out, then the station saves a grant; entering after midnight starts it.
 SAVED = (
-    {**request('saved'), 'saved-read': 'ui:overlay-saved-read', **prefixed_stages('saved', OVERLAY_CLOSE)},
-    {'saved-expiry': 'ui:overlay-native-activity',
-     'saved-return-greeter': 'system:child-return-greeter', 'saved-greeter': 'ui:gdm-returned',
-     'saved-locked': 'system:child-retained-locked', **station('used-up')},
-    {**station('used-up', renewed_read='kiosk-saved-read', **CLOSE),
+    {**signed_in('saved'), 'fresh-countdown': 'ui:child-countdown-present',
+     'fresh-expiry': 'ui:overlay-native-activity',
+     'fresh-return-greeter': 'system:child-return-greeter', 'fresh-greeter': 'ui:gdm-returned',
+     'fresh-locked': 'system:child-retained-locked', **station('save')},
+    save_at_station('save'),
+    {**save_at_station('save', renewed_read='kiosk-saved-read', **CLOSE),
      **prefixed_stages('entered', desktop_entry('child', source='gdm', entry='retained')),
      'entered-countdown': 'ui:child-countdown-present'},
     {**leave_child('leave'), **station('started', **CLOSE)},
@@ -60,7 +58,10 @@ SAVED = (
 def playing(history):
     """Riley stays in the desktop across midnight."""
     return (
-        {**request(history), 'request-returned': 'ui:overlay-desktop',
+        {**signed_in(history),
+         **overlay_entry('reopen', 'command', form_operation='request-overlay-riley-ready'),
+         **overlay_request('request', ('child', 'parent', HISTORIES[history][1], False)),
+         'request-returned': 'ui:overlay-desktop',
          'approved-countdown': 'ui:child-countdown-present'},
         {**approved_time('before'), **prefixed_stages('before', OVERLAY_CLOSE)},
         {'crossed-session': 'system:child-entry-same', 'crossed-countdown': 'ui:child-countdown-present'},
@@ -88,7 +89,7 @@ def midnight_plan(history, groups, *, logins, overlays, assertions, stage_action
                if phases[following] != phases[stage] and phases[stage] != 'start'}
     logins = {'': 'parent', 'fresh-': 'child', **logins}
     invocations = {*(prefix + stage for prefix, account in logins.items() for stage in fresh_desktop(account)),
-                   *(stage for prefix in ('reopen', *overlays) for stage in overlay_entry(prefix, 'command'))}
+                   *(stage for prefix in overlays for stage in overlay_entry(prefix, 'command'))}
     binding = ('child', 'parent', seconds, False)
     return JourneyPlan(
         prefix='saved-time-midnight-' + history, worker_mode='saved_time_midnight_' + history,
@@ -101,17 +102,17 @@ def midnight_plan(history, groups, *, logins, overlays, assertions, stage_action
                         account, *(prefix + recipient for recipient in RECIPIENTS[account]))
                     for prefix, account in logins.items()},
         balance_checks={'profile-configured': minutes * 60},
-        # The station only reads the same child; both surfaces share one binding.
+        # Each history requests on one surface; both share one binding.
         overlay_request=binding, kiosk_request=binding,
         assertions_after=dict(zip(assertions, ASSERTIONS)), **options)
 
 
 PLANS = {
     'saved': midnight_plan('saved', SAVED, logins={'entered-': 'child'}, overlays=(),
-        stage_actions={'saved-expiry': 'natural-expiry', 'used-up-read': 'midnight'},
-        activity_checks={'saved-expiry': ('activity-capture', 'same')},
-        assertions=('saved-read', 'used-up-read', 'used-up-renewed-read', 'entered-countdown', 'started-read')),
-    **{history: midnight_plan(history, playing(history), logins={}, overlays=('before', 'after'),
+        stage_actions={'fresh-expiry': 'natural-expiry', 'save-saved-read': 'midnight'},
+        activity_checks={'fresh-expiry': ('activity-capture', 'same')},
+        assertions=('save-read', 'save-saved-read', 'save-renewed-read', 'entered-countdown', 'started-read')),
+    **{history: midnight_plan(history, playing(history), logins={}, overlays=('reopen', 'before', 'after'),
         stage_actions={'before-closed': 'midnight'},
         activity_checks={'continued-opened': ('activity-capture', 'same')},
         assertions=('approved-countdown', 'before-read', 'crossed-session', 'crossed-countdown', 'after-read'))
@@ -119,8 +120,8 @@ PLANS = {
 }
 # The card and its only button at each reading.
 CARDS = {
-    'saved': {'saved-read': ('fixed', 'pause'), 'used-up-read': ('saved', 'use_saved'),
-              'used-up-renewed-read': ('saved', 'use_saved'), 'started-read': ('fixed', 'pause')},
+    'saved': {'save-read': ('none', 'request_more'), 'save-saved-read': ('saved', 'use_saved'),
+              'save-renewed-read': ('saved', 'use_saved'), 'started-read': ('fixed', 'pause')},
     'running': {'before-read': ('fixed', 'pause'), 'after-read': ('fixed', 'pause')},
     'rest': {'before-read': ('deadline', 'pause'), 'after-read': ('allowance-running', 'pause')},
 }
@@ -234,6 +235,9 @@ class SavedTimeMidnightJourney(InstalledJourney):
         self.total, self.bounds = seconds, self.ui.read_bounds
 
     def check_saved_card(self, stage, total, grant, observed):
+        if stage == 'save-read':
+            require(total == 0, 'midnight:time-left')
+            return
         daily = total - grant
         observed['comparison'] = {'daily_seconds': daily, 'grant_seconds': grant}
         if stage == 'started-read':
@@ -242,9 +246,7 @@ class SavedTimeMidnightJourney(InstalledJourney):
             require(grant >= MINIMUM_RUNNING_SECONDS, 'midnight:started-grant')
             return
         require(grant == SAVED_SECONDS, 'midnight:saved-balance')
-        if stage == 'saved-read':
-            check_decrease(self.total - daily, *self.elapsed(self.bounds), 'midnight:daily-beside-saved')
-        elif stage == 'used-up-read':
+        if stage == 'save-saved-read':
             require(daily == 0, 'midnight:daily-left')
         else:
             check_decrease(self.daily_seconds - daily, 0, 0, 'midnight:daily-not-renewed')

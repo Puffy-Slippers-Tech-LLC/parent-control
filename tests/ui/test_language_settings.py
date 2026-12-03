@@ -1353,7 +1353,10 @@ def test_parent_upgrade_notes_wait_for_language_result_and_acknowledge_on_close(
          'closing displayed notes saves the acknowledgement')
     assert committed(path) == (['de'] if save else [])
     wait(lambda: not ui.showing('whats-new-dialog'), 'notes return to management')
-    wait(lambda: any(event['event'] == 'whats-new-read' for event in read_events(path)[-1:]),
+    # Background Parent refreshes may log after the reply, so require a read
+    # after the acknowledgement rather than as the final event.
+    names = lambda: [event['event'] for event in read_events(path)]
+    wait(lambda: 'whats-new-read' in names()[names().index('whats-new-acknowledge') + 1:],
          'acknowledgement reply is applied')
     assert 'whats-new' in ui.getChoices('parent-menu-button')
     ui.setValue('parent-menu-button', 'whats-new')

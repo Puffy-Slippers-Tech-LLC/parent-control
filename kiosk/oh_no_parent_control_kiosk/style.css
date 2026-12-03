@@ -589,6 +589,21 @@ button.oh-no-parent-control-request-menu,
   text-shadow: none;
 }
 
+/* Like Cancel, keep the clamps at the frame and pad the label clear of them.
+   The split button's clamps are on its frame, so it keeps its own padding. */
+button.oh-no-parent-control-request-button {
+  padding: 3px 2px;
+}
+button.oh-no-parent-control-request-button > label {
+  padding: 0 18px;
+}
+.oh-no-parent-control-request-split button.oh-no-parent-control-request-button {
+  padding: 3px 6px;
+}
+.oh-no-parent-control-request-split button.oh-no-parent-control-request-button > label {
+  padding: 0;
+}
+
 /* The split button and its flyout share the frame's inset and padding. */
 .oh-no-parent-control-request-split {
   border: 3px solid #222922;

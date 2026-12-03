@@ -831,9 +831,9 @@ class RequestContent(MetalBoard):
         return True
 
     @staticmethod
-    def _action_button(caption, identity, clicked, *, primary=True):
+    def _action_button(caption, identity, clicked, *, primary=True, wrap=True):
         button = ArmoredButton(armor_kind="request" if primary else "cancel")
-        button.set_child(localized(Gtk.Label, label=caption, wrap=True,
+        button.set_child(localized(Gtk.Label, label=caption, wrap=wrap,
                                    wrap_mode=Pango.WrapMode.WORD_CHAR,
                                    justify=Gtk.Justification.CENTER))
         button.add_css_class("oh-no-parent-control-request-button" if primary
@@ -1277,9 +1277,10 @@ class RequestContent(MetalBoard):
             if dismissed is not None:
                 dismissed()
 
+        # Unwrapped captions make the dialog at least as wide as its buttons.
         actions = Gtk.Box(spacing=6, homogeneous=True)
         dismiss = self._action_button(dismiss_text, f"{prefix}-{'cancel' if confirm else 'dismiss'}",
-                                      dismiss_clicked, primary=confirm is None)
+                                      dismiss_clicked, primary=confirm is None, wrap=False)
         actions.append(dismiss)
         if confirm is not None:
             caption, callback = confirm
@@ -1288,7 +1289,7 @@ class RequestContent(MetalBoard):
                 close()
                 callback()
 
-            actions.append(self._action_button(caption, f"{prefix}-confirm", confirmed))
+            actions.append(self._action_button(caption, f"{prefix}-confirm", confirmed, wrap=False))
         content.append(actions)
         board.append(content)
         dialog.set_child(board)

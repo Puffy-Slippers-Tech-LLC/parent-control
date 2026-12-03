@@ -58,7 +58,7 @@ from tests.support.broker import Accounts, Authorizer, Extensions, Preferences, 
 from tests.support.configuration import valid_config
 
 
-GRANT_STATUS_REPLY = "(ttuuuuustub)"
+GRANT_STATUS_REPLY = "(ttuuuuustubb)"
 CHILD_UID = 1001
 OTHER_CHILD_UID = 1002
 ADMIN_UID = 1003
@@ -479,7 +479,7 @@ def test_saved_time_roles_are_bound_to_bus_senders(saved_time_bus, caller_uid, t
                            GRANT_STATUS_REPLY, read_error.dbus_name)
     else:
         assert grant_status(client, target_uid) == (
-            0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 0, False,
+            0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 0, False, False,
         )
     for method, parameters, reply_signature in saved_time_mutations(target_uid):
         assert_bus_refusal(client, method, parameters, reply_signature, write_error.dbus_name)
@@ -523,30 +523,30 @@ def test_saved_time_cross_client_revision_race_and_legacy_desktop_status(saved_t
     state = saved_time_bus
     child, kiosk = state.client, state.client_for(KIOSK_UID)
     starting = grant_status(child, requested_seconds=300)
-    assert starting == (0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 420, False)
+    assert starting == (0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 420, False, False)
     assert grant_status(kiosk, requested_seconds=300) == starting
 
     correlation_id, result, pause_error = call(
-        child, "RequestDeferredAccess", deferred_arguments(revision=starting[0]), "(sss)",
+        kiosk, "RequestDeferredAccess", deferred_arguments(revision=starting[0]), "(sss)",
     ).unpack()
     assert correlation_id
     assert (result, pause_error) == ("saved", "")
-    assert state.authorizer.calls[0][:3] == ("child", child.get_unique_name(), correlation_id)
-    state.sessions[CHILD_UID] = replace(state.sessions[CHILD_UID], active=False, locked=True)
+    assert state.authorizer.calls[0][:3] == ("kiosk", kiosk.get_unique_name(), correlation_id)
 
     # Both clients observed the original revision before the first commit.
-    assert_bus_refusal(kiosk, "UseSavedTime", GLib.Variant("(ut)", (CHILD_UID, starting[0])),
+    assert_bus_refusal(child, "UseSavedTime", GLib.Variant("(ut)", (CHILD_UID, starting[0])),
                        "()", Stale.dbus_name)
+    state.sessions[CHILD_UID] = replace(state.sessions[CHILD_UID], active=False, locked=True)
     saved = grant_status(kiosk)
     assert saved[0] != starting[0]
-    assert saved[1:] == (state.epoch, 120, 300, 420, 0, 300, "none", 0, 0, False)
+    assert saved[1:] == (state.epoch, 120, 300, 420, 0, 300, "none", 0, 0, False, False)
     legacy_arguments = GLib.Variant("(uu)", (CHILD_UID, 60))
     assert call(child, "GetTimeStatus", legacy_arguments, "(uuuu)").unpack() == (120, 0, 60, 480)
 
     assert call(kiosk, "UseSavedTime", GLib.Variant("(ut)", (CHILD_UID, saved[0])), "()").unpack() == ()
     running = grant_status(child)
     assert running[0] != saved[0]
-    assert running[1:] == (state.epoch, 120, 300, 420, 300, 0, "fixed", state.epoch + 420, 0, False)
+    assert running[1:] == (state.epoch, 120, 300, 420, 300, 0, "fixed", state.epoch + 420, 0, False, False)
     assert call(child, "GetTimeStatus", legacy_arguments, "(uuuu)").unpack() == (120, 420, 60, 480)
     assert call(kiosk, "PauseGrant", GLib.Variant("(ut)", (CHILD_UID, running[0])), "()").unpack() == ()
     paused = grant_status(kiosk)
@@ -567,12 +567,13 @@ def test_parent_grant_contribution_includes_only_timer_excess(saved_time_bus, mo
         CHILD_UID, "child",
         fixed=FixedGrant(grant, False, credit_seconds=60) if mode == "fixed" else None,
         deadline=grant if mode == "deadline" else None,
+        deadline_allow_soft_blocked_apps=True if mode == "deadline" else None,
     ))
 
     parent = state.client_for(ADMIN_UID)
     assert grant_status(parent, requested_seconds=60) == (
         record.revision, state.epoch, 120, contribution, 120 + contribution,
-        0, 0, mode, state.epoch + duration, 180, False,
+        0, 0, mode, state.epoch + duration, 180, False, mode == "deadline",
     )
 
 
@@ -796,7 +797,7 @@ def test_own_grant_status_uses_one_evaluation_time_during_usage_processing(saved
     assert status[:9] == grant_status(state.client_for(KIOSK_UID), requested_seconds=300)[:9]
 
 
-def test_deferred_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_in_use(saved_time_bus):
+def test_pause_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_in_use(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
     state.preferences.values[CHILD_UID]["daily_time_limit_minutes"] = 0
@@ -804,15 +805,15 @@ def test_deferred_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_
     before = state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(state.accounts.extension, False,
                                                                                credit_seconds=480)))
 
-    assert_bus_refusal(kiosk, "RequestDeferredAccess", deferred_arguments(revision=before.revision),
-                       "(sss)", DesktopInUse.dbus_name)
+    assert_bus_refusal(kiosk, "PauseGrant", GLib.Variant("(ut)", (CHILD_UID, before.revision)),
+                       "()", DesktopInUse.dbus_name)
     status = grant_status(kiosk, requested_seconds=300)
     assert status[0] == before.revision
-    assert status[1:] == (state.epoch, 0, 600, 600, 480, 0, "fixed", state.epoch + 600, 780, False)
+    assert status[1:] == (state.epoch, 0, 600, 600, 480, 0, "fixed", state.epoch + 600, 780, False, False)
     assert call(kiosk, "GetTimeStatus", GLib.Variant("(uu)", (CHILD_UID, 60)), "(uuuu)").unpack() == (0, 600, 60, 540)
 
 
-def test_deferred_approval_merges_only_the_fixed_remainder_and_refuses_overflow(saved_time_bus):
+def test_deferred_approval_needs_a_paused_grant_and_refuses_overflow(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
     state.sessions[CHILD_UID] = replace(state.sessions[CHILD_UID], active=False, locked=True)
@@ -825,18 +826,24 @@ def test_deferred_approval_merges_only_the_fixed_remainder_and_refuses_overflow(
     estimate = grant_status(kiosk, requested_seconds=requested)
     assert estimate[3:7] == (480, 600, 480, 0)
     assert estimate[9] == 900
-    assert_bus_refusal(kiosk, "RequestDeferredAccess",
-                       deferred_arguments(duration=MAX_SAVED_SECONDS, revision=before.revision),
-                       "(sss)", InvalidRequest.dbus_name)
+    assert_bus_refusal(kiosk, "RequestDeferredAccess", deferred_arguments(revision=before.revision),
+                       "(sss)", Stale.dbus_name)
     assert state.accounts.extension == source
     assert grant_status(kiosk, requested_seconds=requested) == estimate
+
+    call(kiosk, "PauseGrant", GLib.Variant("(ut)", (CHILD_UID, before.revision)), "()")
+    paused = grant_status(kiosk)
+    assert paused[3:7] == (475, 595, 0, 475)
+    assert_bus_refusal(kiosk, "RequestDeferredAccess",
+                       deferred_arguments(duration=MAX_SAVED_SECONDS, revision=paused[0]),
+                       "(sss)", InvalidRequest.dbus_name)
+    assert grant_status(kiosk) == paused
     assert state.authorizer.calls == []
 
     reply = call(kiosk, "RequestDeferredAccess",
-                 deferred_arguments(duration=requested, revision=before.revision), "(sss)").unpack()
+                 deferred_arguments(duration=requested, revision=paused[0]), "(sss)").unpack()
     assert reply[1:] == ("saved", "")
     saved = grant_status(kiosk, requested_seconds=requested)
-    assert saved[0] != before.revision
     assert saved[3:7] == (775, 895, 0, 775)
     assert saved[9] == 1195
     assert len(state.authorizer.calls) == 1
@@ -980,7 +987,8 @@ def test_failed_saved_start_before_publication_keeps_full_credit_after_recovery(
 def test_disabled_control_allows_reading_status_and_refuses_new_mutations(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
-    assert grant_status(kiosk, OTHER_CHILD_UID) == (0, state.epoch, 0, 0, 0, 0, 0, "none", 0, 0, False)
+    assert grant_status(kiosk, OTHER_CHILD_UID) == (
+        0, state.epoch, 0, 0, 0, 0, 0, "none", 0, 0, False, False)
     for method, parameters, reply_signature in saved_time_mutations(OTHER_CHILD_UID):
         assert_bus_refusal(kiosk, method, parameters, reply_signature, AccessDenied.dbus_name)
     assert state.authorizer.calls == []

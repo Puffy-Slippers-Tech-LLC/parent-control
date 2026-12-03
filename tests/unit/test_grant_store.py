@@ -308,7 +308,7 @@ def test_pause_intent_must_shorten_its_own_tuple_or_clear_it(directory):
     with pytest.raises(GrantStoreError, match="pause destination"):
         GrantStore(directory).load(UID, USERNAME)
 
-    # A deferred approval can end an untracked native deadline with a clear.
+    # A record from an earlier version can end an untracked native deadline with a clear.
     store = GrantStore(directory)
     document["intent"]["destination"] = {"issued_at": 0, "duration": 0}
     document["fixed"] = None

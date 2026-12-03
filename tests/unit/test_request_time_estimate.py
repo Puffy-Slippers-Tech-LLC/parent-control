@@ -38,7 +38,7 @@ def estimate_window():
     return bind_methods(SimpleNamespace(
         _request_content=form, _estimate_closed=False, _estimate_revision=1,
         _request_revision=0,
-        _estimate_in_flight=False, _estimate_debounce_id=0, _grant_tick_id=0,
+        _estimate_in_flight=False, _estimate_debounce_id=0, _grant_tick_id=0, _artwork_frame_id=0,
         _status_read_at=0, _status_settled=None,
         _grant_client=client, _grant_methods_missing=False, _grant_retry_step=None,
         _preferences_revision=1,
@@ -532,7 +532,7 @@ def request_window(overlay=False):
         _show_error=Mock(), _show_result=Mock(), _show_child_success=Mock(),
         _schedule_success_logout=Mock(), _queue_time_estimate=Mock(), _stack=Mock(),
         _startup_clock_handler=0, _whats_new=Mock(), _session_logout=None,
-        _estimate_debounce_id=0, _estimate_refresh_id=0, _grant_tick_id=0,
+        _estimate_debounce_id=0, _estimate_refresh_id=0, _grant_tick_id=0, _artwork_frame_id=0,
         _cancel_success_dismiss=Mock(), _thunder=None,
     ), RequestWindow, (
         '_request_access', '_request_is_current', '_preferences_saved', '_agent_prepared',
@@ -682,7 +682,7 @@ def test_request_snapshot_and_each_async_stage_are_single_use(overlay):
 def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     connection = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True),
+        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True, False),
     )
     done = Mock()
 
@@ -696,8 +696,9 @@ def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     status, error = done.call_args.args
     assert error is None
     assert (status.revision, status.running_mode, status.saved_seconds,
-            status.total_seconds, status.estimate_seconds, status.counting) == (
-        2**40, "none", 600, 630, 930, True,
+            status.total_seconds, status.estimate_seconds, status.counting,
+            status.deadline_allow_soft_blocked_apps) == (
+        2**40, "none", 600, 630, 930, True, False,
     )
 
 
@@ -731,11 +732,11 @@ def test_saved_time_mutations_send_the_revision_and_keep_old_broker_unavailable(
     connection.call.assert_called_once()
 
 
-def test_deferred_approval_reports_that_the_running_grant_was_paused():
+def test_deferred_approval_reply_reports_the_saved_result():
     connection = Mock()
     done = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        "(sss)", ("approval-id", "saved_paused", ""),
+        "(sss)", ("approval-id", "saved", ""),
     )
 
     RequestGrantClient(connection).request_deferred_access(1001, 1000, 300, True, 8, done)
@@ -744,7 +745,7 @@ def test_deferred_approval_reports_that_the_running_grant_was_paused():
     reply, error = done.call_args.args
     assert error is None
     assert (reply.correlation_id, reply.result_code, reply.pause_error) == (
-        "approval-id", "saved_paused", "",
+        "approval-id", "saved", "",
     )
 
 
@@ -1263,6 +1264,11 @@ def test_approved_time_counts_down_one_part_at_a_time(status, samples):
         assert (shown.daily_remaining_seconds, shown.grant_remaining_seconds, shown.total_seconds) == (
             daily, grant, daily + grant)
         assert approved_card(shown, overlay=False).action == button
+
+
+def test_recorded_app_choice_ends_with_its_deadline():
+    status = balance(60, running=90, mode="deadline")._replace(deadline_allow_soft_blocked_apps=True)
+    assert [status.at(1000 + later).deadline_allow_soft_blocked_apps for later in (89, 90)] == [True, False]
 
 
 def test_periodic_read_keeps_the_card_while_another_operation_is_busy():

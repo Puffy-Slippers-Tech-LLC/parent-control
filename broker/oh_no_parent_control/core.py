@@ -98,10 +98,6 @@ class _NoPausableTime(Stale):
     """The running fixed grant contributes no time that can be transferred."""
 
 
-class _ApprovalCancelled(Exception):
-    pass
-
-
 class RecoveryPending(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.RecoveryPending"
 
@@ -188,6 +184,7 @@ class GrantStatus:
     running_end_epoch_seconds: int
     estimate_seconds: int
     counting: bool
+    deadline_allow_soft_blocked_apps: bool
 
 
 @dataclass(frozen=True)
@@ -1031,6 +1028,7 @@ class Broker:
         return GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate, use.open_since is not None,
+            mode == "deadline" and bool(record.deadline_allow_soft_blocked_apps),
         )
 
     def _retire_expired_grant_for_status(
@@ -1334,8 +1332,8 @@ class Broker:
                 raise InvalidRequest("grant record revision is invalid")
             context = self._saved_time_context(caller_uid, sender, target_uid)
             record = self._recover_grant_record_locked(context.target, revision=revision)
-            daily, counting = self._daily_allowance(context.target.uid, context.preferences)
-            if daily and (counting or context.request_kind == "child"):
+            _, in_use = self._daily_allowance(context.target.uid, context.preferences, context.request_kind)
+            if in_use:
                 raise Stale("pausing the daily allowance signs the child out")
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 try:
@@ -1345,10 +1343,14 @@ class Broker:
         finally:
             self._release_request_lock()
 
-    def _daily_allowance(self, uid: int, preferences: dict) -> tuple[int, bool]:
-        """Return the daily allowance left and whether GNOME is counting."""
+    def _daily_allowance(self, uid: int, preferences: dict, request_kind: str) -> tuple[int, bool]:
+        """Return the daily allowance left and whether it is in use.
+
+        A child in the overlay is at the desktop, even if GNOME is not counting yet.
+        """
         use = self._read_daily_use(uid)
-        return self._daily_remaining(preferences, use, self._now()), use.open_since is not None
+        daily = self._daily_remaining(preferences, use, self._now())
+        return daily, daily > 0 and (use.open_since is not None or request_kind == "child")
 
     @buffer_saved_time_logs
     def pause_allowance(self, caller_uid: int, sender: str, target_uid: int) -> bool:
@@ -1462,7 +1464,8 @@ class Broker:
         live = self._read_live_grant(target.uid)
         mode = running_mode(record, live, remaining_seconds(live, int(self._now().timestamp())))
         pending = any((record.intent, record.daily_credit_edit, record.bridge_repair))
-        if pending or mode == "deadline" or not self._daily_allowance(target.uid, preferences)[0]:
+        if (pending or mode == "deadline" or
+                not self._daily_remaining(preferences, self._read_daily_use(target.uid), self._now())):
             raise Stale("signing out does not pause the current timer")
         return record, mode == "fixed"
 
@@ -2091,26 +2094,15 @@ class Broker:
             log_saved_time("grant.pause", surface=context.request_kind,
                            outcome=outcome, transferred_seconds=seconds)
 
-    def _deferral_locks(self, target, preferences, record, source):
-        """Ending a running grant locks the child out once the daily allowance is used up."""
+    def _save_approved_grant(self, context, record, source, added, allow_soft):
+        """Add approved seconds to the saved grant. The timer is stopped, so nothing running merges."""
         remaining = remaining_seconds(source, int(self._now().timestamp()))
-        return (running_mode(record, source, remaining) != "none"
-                and not self._daily_allowance(target.uid, preferences)[0])
-
-    def _save_approved_grant(self, context, record, source, added, allow_soft, lock, validate, before_effect):
-        remaining = remaining_seconds(source, int(self._now().timestamp()))
-        if running_mode(record, source, remaining) == "none":
-            validate()
-            try:
-                seconds = merged_saved_seconds(record.saved.seconds if record.saved else 0, added)
-            except ValueError as error:
-                raise InvalidRequest("approval would exceed the approved-time limit") from error
-            before_effect()
-            return self._store_saved_grant(record, SavedBalance(seconds, allow_soft)), False
-        result = self._transfer_pause_locked(context, record, lock=lock, source=source, added=added,
-                                              allow_soft=allow_soft, validate=validate,
-                                              before_effect=before_effect)
-        return result, lock and context.request_kind == "child"
+        if running_mode(record, source, remaining) != "none":
+            # A fixed grant that adds nothing still has a future end time to clear.
+            return self._transfer_pause_locked(context, record, lock=False, source=source, added=added,
+                                               allow_soft=allow_soft)
+        seconds = merged_saved_seconds(record.saved.seconds if record.saved else 0, added)
+        return self._store_saved_grant(record, SavedBalance(seconds, allow_soft))
 
     def _store_saved_grant(self, record, balance):
         try:
@@ -2122,15 +2114,14 @@ class Broker:
 
     def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord, *, lock: bool,
                                source: GrantTuple | None = None, added: int = 0,
-                               allow_soft: bool | None = None, validate=lambda: None,
-                               before_effect=lambda: None) -> GrantRecord:
-        """Move fixed credit and newly approved seconds at one verified cutover."""
+                               allow_soft: bool | None = None) -> GrantRecord:
+        """Move fixed credit and any added seconds at one verified cutover."""
         uid = context.target.uid
         if source is None:
             source = self._read_live_grant(uid)
         remaining = remaining_seconds(source, int(self._now().timestamp()))
         mode = running_mode(record, source, remaining)
-        if mode != "fixed" and not (added and mode == "deadline"):
+        if mode != "fixed":
             raise _NoPausableTime("there is no running grant to pause")
         if allow_soft is None:
             allow_soft = record.fixed.allow_soft_blocked_apps
@@ -2139,14 +2130,13 @@ class Broker:
         self._recheck_saved_time_context(context, record)
         anchor = None
         if lock:
-            anchor = self._lock_child_desktops(context, before_effect)
+            anchor = self._lock_child_desktops(context)
             context = replace(context, desktops_locked=True)
         use = self._read_daily_use(uid)
         anchor_at, anchor_monotonic = anchor or (self._now(), self._monotonic())
         if self._load_saved_time_record(context.target) != record or self._read_live_grant(uid) != source:
             raise Stale("grant changed while capturing completed usage")
         self._recheck_saved_time_context(context, record)
-        validate()
 
         # Charge work after the anchor to one margin on both clocks. Until the
         # cutover an open stretch spends the daily allowance first.
@@ -2166,17 +2156,14 @@ class Broker:
         if sum(source) <= boundary:
             self._wait_for_pause_boundary(sum(source), None)
             self._recheck_saved_time_context(context, record)
-            validate()
             if self._read_live_grant(uid) != source:
                 raise Stale("grant changed before it expired")
-            before_effect()
             return self._store_saved_grant(record, balance)
 
         shortened = (source[0], boundary - source[0])
         if shortened[1] <= 0:
             raise BackendFailure("grant was issued after the pause boundary")
         intent = PauseIntent(source, shortened, balance)
-        before_effect()
         if self._extension_window_elapsed(transfer_deadline, boundary):
             raise BackendFailure("completed usage is too old for the pause transfer", expected=True)
         try:
@@ -2288,7 +2275,7 @@ class Broker:
             # Either version can safely be read or recovered on the next call.
             raise RecoveryPending("pause result durability is uncertain") from error
 
-    def _lock_child_desktops(self, context: SavedTimeContext, before_lock) -> tuple[datetime, float] | None:
+    def _lock_child_desktops(self, context: SavedTimeContext) -> tuple[datetime, float] | None:
         """Lock the child's local desktops and return when the caller's own lock was requested."""
         others = self._unlocked_child_desktops(context)
         if context.request_kind == "recovery" and others:
@@ -2299,7 +2286,6 @@ class Broker:
         own_locked_at = None
         for session in (*others, *((own,) if own is not None else ())):
             deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
-            before_lock()
             requested_at = self._now(), self._monotonic()
             outcome = "request-failed"
             try:
@@ -3640,6 +3626,12 @@ class Broker:
                 mode = running_mode(record, source, remaining) if record is not None else "none"
                 if record is not None and self._grant_reconciliation_reason(record, source, remaining, mode):
                     raise Stale("the approved-time source changed before authorization")
+                if deferred:
+                    daily, in_use = self._daily_allowance(target.uid, preferences, kind)
+                    # A timer can still add time after its credit ceiling reached zero.
+                    if in_use or mode == "deadline" or (
+                            mode == "fixed" and beyond_daily_seconds(daily, remaining)):
+                        raise Stale("the timer must be stopped before time can be saved")
                 midnight = _local_midnight_epoch(prompt_at) if seconds == 0 else None
                 # Completed usage can reduce this upper bound on daily time.
                 # Reject before authentication when even the minimum credit cannot fit.
@@ -3648,7 +3640,6 @@ class Broker:
                 if seconds and not fixed_credit_fits(saved + minimum_credit, seconds):
                     raise InvalidRequest("approval would exceed the approved-time limit")
 
-                lock = deferred and self._deferral_locks(target, preferences, record, source)
                 deadline = None
                 if mode == "deadline":
                     deadline = datetime.fromtimestamp(sum(source), prompt_at.tzinfo).strftime("%H:%M")
@@ -3719,28 +3710,14 @@ class Broker:
                     except AccessDenied:
                         return correlation_id, "cancelled", 0
                     context = SavedTimeContext(caller_uid, sender, kind, target, preferences, approval.session)
-                    confirmed, lock = lock, self._deferral_locks(target, preferences, record, source)
-                    if lock and kind == "child" and not confirmed:
-                        raise Stale("the child must confirm locking this desktop")
-                    admitted = False
-
-                    def before_effect():
-                        nonlocal admitted
-                        if not admitted:
-                            if not admit():
-                                raise _ApprovalCancelled
-                            admitted = True
-
                     try:
                         with self._accounts.bind_grant_mutations(target.uid, target.username):
-                            result, locked = self._save_approved_grant(context, record, source, seconds,
-                                                                      allow_soft, lock, validate_selection,
-                                                                      before_effect)
-                    except _ApprovalCancelled:
-                        return correlation_id, "cancelled", 0
+                            if not admit():
+                                return correlation_id, "cancelled", 0
+                            result = self._save_approved_grant(context, record, source, seconds, allow_soft)
                     except GrantAccountChanged:
                         self._reject_invalid_grant(record)
-                    return correlation_id, "saved_paused" if locked else "saved", result.saved.seconds
+                    return correlation_id, "saved", result.saved.seconds
 
                 outcome, duration = self._run_approved_grant(
                     target, preferences, approver, kind, source, record, seconds, midnight, allow_soft,

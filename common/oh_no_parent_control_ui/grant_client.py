@@ -10,7 +10,7 @@ from gi.repository import Gio, GLib
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
 OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
-GRANT_STATUS_SIGNATURE = "(ttuuuuustub)"
+GRANT_STATUS_SIGNATURE = "(ttuuuuustubb)"
 STATUS_TIMEOUT_MS = 30_000
 TRANSFER_TIMEOUT_MS = 120_000
 # G_MAXINT disables Gio's timeout while the approver decides.
@@ -29,6 +29,7 @@ class GrantStatus(NamedTuple):
     running_end_epoch_seconds: int
     estimate_seconds: int
     counting: bool
+    deadline_allow_soft_blocked_apps: bool = False
 
     @property
     def allowance_ticking(self) -> bool:
@@ -50,6 +51,7 @@ class GrantStatus(NamedTuple):
             running_beyond_daily_seconds=min(self.running_beyond_daily_seconds, beyond_daily),
             running_mode=self.running_mode if running else "none",
             running_end_epoch_seconds=self.running_end_epoch_seconds if running else 0,
+            deadline_allow_soft_blocked_apps=self.deadline_allow_soft_blocked_apps and running > 0,
         )
 
 

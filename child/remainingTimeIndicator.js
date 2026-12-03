@@ -11,7 +11,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {describeControl, setAutomationId} from './accessibility.js';
 import {queryEstimatedTimes, timerErrorCategory} from './timerQuery.js';
-import {calculateOwnDeadline, getOwnSavedBalance} from './timeCalculationClient.js';
+import {calculateOwnDeadline} from './timeCalculationClient.js';
 import {prepareOwnSession} from './sessionPreparationClient.js';
 import {RemainingTimeNotifications} from './remainingTimeNotifications.js';
 import {ResumeEstimateRefresh} from './resumeEstimateRefresh.js';
@@ -34,7 +34,6 @@ const SCREEN_SAVER_INTERFACE = 'org.gnome.ScreenSaver';
 const COUNTDOWN_ANIMATION_KEY = 'one-minute-countdown-animation';
 const BROKER_NAME = 'com.puffyslippers.OhNoParentControl1';
 const REFRESH_RETRY_DELAYS_MS = [1000, 3000, 10000];
-const SAVED_TOTAL_REFRESH_SECONDS = 30;
 const LOCK_WINDOW_USEC = 15_000_000;
 const MIDNIGHT_RENEWAL_SECONDS = 5;
 
@@ -190,15 +189,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._refreshRetries = 0;
         this._refreshFailures = 0;
         this._brokerOwner = null;
-        this._savedBalance = null;
-        this._savedTotalCall = null;
-        this._savedTotalRefreshAgain = false;
-        this._savedTotalRefreshId = this._preview ? 0 : GLib.timeout_add_seconds(
-            GLib.PRIORITY_DEFAULT, SAVED_TOTAL_REFRESH_SECONDS, () => {
-                if (!this._savedTotalCall)
-                    this.refreshSavedTotal();
-                return GLib.SOURCE_CONTINUE;
-            });
         this._sessionPreparePending = false;
         this._sessionPrepared = false;
         this._sessionPrepareRetryId = 0;
@@ -231,8 +221,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._connect(Main.timeLimitsManager, 'notify::daily-limit-enabled',
             () => this.refreshEstimate());
         this._connect(Main.sessionMode, 'updated', () => {
-            if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
-                this._clearSavedTotal();
             this.refreshEstimate();
             this._sync();
             if (!Main.sessionMode.isLocked && !Main.sessionMode.isGreeter)
@@ -525,10 +513,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._cancelLockDecision();
         this._cancelRefreshRetry();
         this._refreshCancellable?.cancel();
-        this._clearSavedTotal();
-        if (this._savedTotalRefreshId)
-            GLib.source_remove(this._savedTotalRefreshId);
-        this._savedTotalRefreshId = 0;
         if (this._sessionPrepareRetryId) {
             GLib.source_remove(this._sessionPrepareRetryId);
             this._sessionPrepareRetryId = 0;
@@ -625,18 +609,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             GLib.get_monotonic_time() / 1_000_000);
     }
 
-    _displayedSeconds(usableSeconds = this._remainingSeconds()) {
-        if (!this._savedBalance)
-            return usableSeconds;
-        const {dailySeconds, savedSeconds} = this._savedBalance;
-        const manager = Main.timeLimitsManager;
-        const end = manager.dailyLimitTime;
-        const daily = Number.isFinite(end) && end > 0
-            ? Math.min(dailySeconds, Math.max(0, remainingSeconds(end, manager.getCurrentTime())))
-            : dailySeconds;
-        return daily + savedSeconds;
-    }
-
     refreshEstimate() {
         if (this._preview || this._destroyed)
             return;
@@ -649,45 +621,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         if (this._destroyed || owner === this._brokerOwner)
             return;
         this._brokerOwner = owner;
-        this._clearSavedTotal();
         this.refreshEstimate();
-    }
-
-    _clearSavedTotal() {
-        this._savedTotalCall?.cancel();
-        this._savedTotalCall = null;
-        this._savedTotalRefreshAgain = false;
-        this._savedBalance = null;
-    }
-
-    async refreshSavedTotal() {
-        if (!this._savedTotalRefreshId || !this._brokerOwner ||
-            Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
-            return;
-        if (this._savedTotalCall) {
-            this._savedTotalRefreshAgain = true;
-            return;
-        }
-        const call = new Gio.Cancellable();
-        this._savedTotalCall = call;
-        let balance = null;
-        try {
-            balance = await getOwnSavedBalance(this._brokerOwner, call);
-        } catch (_error) {
-            // A failed status read cannot confirm a saved balance. Fall back to the usable deadline.
-        }
-        if (this._savedTotalCall !== call)
-            return;
-        this._savedTotalCall = null;
-        if (this._savedTotalRefreshAgain) {
-            this._savedTotalRefreshAgain = false;
-            this.refreshSavedTotal();
-        }
-        if (balance?.dailySeconds !== this._savedBalance?.dailySeconds ||
-            balance?.savedSeconds !== this._savedBalance?.savedSeconds) {
-            this._savedBalance = balance;
-            this._sync();
-        }
     }
 
     _cancelRefreshRetry() {
@@ -756,7 +690,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             }
             this._refreshRetries = 0;
             this._refreshFailures = 0;
-            this.refreshSavedTotal();
             logInfo('child.estimate', {remaining: diagnosticSeconds(this._remainingSeconds())});
         } catch (error) {
             if (!this._destroyed && serial === this._refreshSerial) {
@@ -883,7 +816,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             }
             this._sessionPrepared = true;
             this._sessionPrepareRetries = 0;
-            this.refreshSavedTotal();
             this._recordPreparation(attempt, started, reconciled ? 'reconciled' : 'unchanged');
             logInfo('child.prepared', {reconciled});
         } catch (error) {
@@ -1114,14 +1046,13 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             this._clearCountdownWarning();
 
         const compact = this._syncOrientation();
-        const total = this._displayedSeconds(remainingSecs);
-        this._label.text = formatRemainingTime(total, compact);
-        if (compact && total > 60) {
-            const minutes = Math.floor(total / 60);
+        this._label.text = formatRemainingTime(remainingSecs, compact);
+        if (compact && remainingSecs > 60) {
+            const minutes = Math.floor(remainingSecs / 60);
             this._label.text = this._text(minutes >= 60 ? 'COMPACT_HOURS' : 'COMPACT_MINUTES',
                 {count: minutes >= 60 ? Math.floor(minutes / 60) : minutes});
         }
-        const time = formatRemainingTime(total, false, true);
+        const time = formatRemainingTime(remainingSecs, false, true);
         this._tooltip.text = this._text('PANEL_TOOLTIP', {time});
         if (this._tooltip.visible)
             this._syncTooltip();

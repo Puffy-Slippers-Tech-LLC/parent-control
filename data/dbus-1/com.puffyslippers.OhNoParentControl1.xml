@@ -245,6 +245,7 @@
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
       <arg name="estimate_seconds" type="u" direction="out"/>
       <arg name="counting" type="b" direction="out"/>
+      <arg name="deadline_allow_soft_blocked_apps" type="b" direction="out"/>
     </method>
   </interface>
 </node>

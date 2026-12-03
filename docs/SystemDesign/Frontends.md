@@ -58,16 +58,21 @@ selection and human password-entry time do not gate request lifetime.
 
 ### Approved time on both request surfaces
 
+The explanations below are
+[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
+
 Both surfaces use the same Request time and Approved time pages. The first
 ready snapshot for the opening child selects Approved time when the total
 remaining time is positive. Changing the selected child or choosing a tab
 before the snapshot arrives preserves the user's navigation. The request split
-menu offers **Request & Use Later** as its only option and disables it for
-**Rest of the day**. Both request actions share the footer estimate, which adds
-remaining daily time, running or saved fixed credit, and the requested duration.
-For **Rest of the day**, the footer shows that access ends at midnight. The
-form binds actions and asynchronous status to the selected child and the broker
-revision.
+menu offers **Request & Use Later** as its only option. Both request actions
+share the footer estimate, which adds remaining daily time, running or saved
+fixed credit, and the requested duration. When **Rest of the day** is chosen or
+already running, the footer shows that access ends at midnight. A request that
+cannot help opens an informational dialog and sends nothing. The
+[explanations](../Request-and-Use-Later-Design.md#explanations) own when each
+dialog appears and its wording. The form binds actions and asynchronous status
+to the selected child and the broker revision.
 During a mutation it suspends tab and action input. Ordinary grant expiry
 returns the remaining daily balance on the first verified read. Status reads
 retry with bounded backoff during broker recovery and after a timer action.
@@ -109,15 +114,14 @@ desktop or returns the station to sign-in with the usual three-second countdown.
 
 Deferred approval and every pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer…** and **Starting timer…** while
-those actions are pending. Deferred approval without a lock stays in the overlay.
-With daily allowance used up, pausing a fixed timer or deferring an approval
-that ends a running timer from the overlay asks for lock confirmation,
-defaulting to Cancel. The
-overlay closes after a successful lock and transfer. A failed deferred
-transfer shows the error and refreshes status. Using saved time at the station
-shows **Timer running** and returns to sign-in. The overlay
-requests a balance refresh through its registered session-bus name. The panel
-also refreshes the usable-time deadline when it started that overlay process. The
+those actions are pending. Deferred approval never locks the child out.
+With daily allowance used up, pausing a fixed timer from the overlay asks for
+lock confirmation, defaulting to Cancel. The overlay closes after a successful
+lock and transfer. A failed deferred approval shows the error and refreshes
+status. Using saved time at the station shows **Timer running** and returns to
+sign-in. After a change to running time, the overlay requests a refresh through
+its registered session-bus name. The panel refreshes the usable-time deadline
+when it started that overlay process. The
 [public IDs](../TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)
 identify the controls.
 

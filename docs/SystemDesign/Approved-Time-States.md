@@ -7,6 +7,9 @@ combination of daily allowance and one-time grant, on the request station and
 in the child overlay. This document owns the states, the button for each state
 and the moves between them.
 
+The rules for **Request & Use Later** and **Rest of the day** are
+[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
+
 Related owners:
 
 - The [specification](../Specification.md#saving-pausing-and-using-approved-time)
@@ -23,9 +26,12 @@ Related owners:
 ![Approved time state machine: three daily allowance states across, three one-time grant states down, and Rest of the day outside the grid](../images/approved-time-states/state-machine.svg)
 
 Columns are the three states of daily allowance. Rows are the three states of
-the one-time grant. Each box shows the card's status and its button. Parent
-approvals, midnight and a changed daily limit can move the card from any state.
-They are listed under [every transition](#every-transition) and not drawn.
+the one-time grant. Each box shows the card's status and its button. The two
+**Request & Use Later** arrows start where nothing is ticking and no one-time
+grant is saved. With a one-time grant saved and nothing ticking, the approval
+adds its minutes and the state stays. Other parent approvals, midnight and a
+changed daily limit can apply in almost any state. They are listed under
+[every transition](#every-transition) and not drawn.
 
 ## Terms
 
@@ -181,9 +187,12 @@ Daily allowance and the one-time grant then count as one unbroken period.
   desktop.
 - **Request & use now** is unaffected and starts at once, wherever the child
   is.
-- A **Request & Use Later** approval that arrives while the child is in the
-  desktop stays saved. It starts the next time the child enters the desktop, or
-  at the station after daily allowance runs out.
+- **A child in the desktop has no one-time grant saved.** Entering starts it,
+  and **Request & Use Later** needs a stopped timer. Only a failure leaves one
+  saved: the sign-out of Pause timer fails after the grant was saved, the entry
+  step fails during an unlock, or a raw console switch skips the login screen.
+  The child then plays on daily allowance, and the child panel shows that time
+  only. The card still shows the one-time grant saved.
 - If the desktop fails to open after the check passed, that counts as leaving
   without Pause timer.
 
@@ -205,17 +214,46 @@ and an unlock alike, and starts the grant in the `account` step. Only a problem
 that begins between the two steps of an unlock can still let the child in. The
 child then plays on daily allowance and the one-time grant stays saved.
 
+### Request & Use Later needs a stopped timer
+
+**Request & Use Later** goes to the parent only when the card says **Timer
+paused** or nothing is left. While the card says **Timer running**, the click
+explains to pause first and nothing changes. An approval then only adds minutes
+to the one-time grant saved. It never locks the child out and never changes
+running time.
+
+- In the desktop a timer is always running, so the overlay explains in practice.
+  The child uses Pause timer and makes the request at the station. The broker
+  refuses the request from the overlay while daily allowance is left, even if
+  the card has not caught up with GNOME yet.
+- A locked child who touched the keyboard is counting (G3). The station then
+  explains too, until GNOME stops counting or Pause timer signs the child out.
+
+### Rest of the day cannot be extended or saved
+
+While Rest of the day is running, **Request & use now**, **Request & Use Later**
+and **Pause timer** all show the same explanation and nothing changes. The only
+request that reaches the parent is **Request & use now** for Rest of the day
+with a different choice for soft-blocked apps. It keeps the midnight end.
+
+When Rest of the day is chosen and not running, **Request & Use Later** explains
+that it cannot be saved.
+
+[Explanations](../Request-and-Use-Later-Design.md#explanations) owns the wording
+and which dialog appears first. It also covers a deadline from outside the
+product that does not end at midnight.
+
 ### Pause timer
 
 Pause timer always ends in a state where nothing ticks, with any one-time grant
-saved.
+saved. Rest of the day is the exception.
 
 | Situation | What Pause timer does |
 | --- | --- |
 | Daily allowance ticking | Warn, then save any running one-time grant and sign the child out. |
 | Daily allowance used up, one-time grant running | Lock, then save the one-time grant. The overlay asks first. The station just saves. |
 | Daily allowance paused, one-time grant running | The child is away, so this happens only at the station, which saves the one-time grant. |
-| Rest of the day | Explain that pausing gives no more time. Nothing changes. |
+| Rest of the day | [Explain](#rest-of-the-day-cannot-be-extended-or-saved) that the child can come back until midnight. Nothing changes. |
 
 - **Pausing daily allowance means signing out.** A lock is undone by one key
   press on the lock screen or by coming back to it (G3). Only sign-out stops
@@ -300,25 +338,29 @@ and Rest of the day replaces both, so the list is complete.
 | Nothing left | Daily allowance used up | No approved time available | **Request more time** | Opens Request time. |
 | **One-time grant saved** | | | | |
 | Daily allowance paused, one-time grant saved | The child is away from the desktop with daily allowance left | Timer paused | **Use saved time** | Starts the whole one-time grant saved, on top of daily allowance left. Entering the desktop does the same. |
-| Daily allowance running, one-time grant saved | Daily allowance is ticking and the one-time grant saved has not been started: after a Use Later approval that arrives during use, or after a key press on the lock screen | Timer running | **Pause timer** | Warning, then sign out. The one-time grant stays saved. |
+| Daily allowance running, one-time grant saved | Daily allowance is ticking and the one-time grant saved has not been started: after a key press on the lock screen, or after a [failure](#entering-the-desktop-starts-a-one-time-grant-saved) | Timer running | **Pause timer** | Warning, then sign out. The one-time grant stays saved. |
 | Daily allowance used up, one-time grant saved | Daily allowance used up. The child is signed out, or locked out of an open desktop | Timer paused | **Use saved time** | At the station. Starts the one-time grant saved. The child can then sign in or unlock. |
 | **One-time grant running** | | | | |
 | Daily allowance paused, one-time grant running | The child left without Pause timer. The one-time grant runs on the clock while daily allowance waits | Timer running | **Pause timer** | Station: saves what is left of the one-time grant. |
 | Daily allowance running, one-time grant waiting | The child is in the desktop with daily allowance left. The card counts daily allowance down first | Timer running | **Pause timer** | Warning, then save the one-time grant and sign out. |
 | Daily allowance used up, one-time grant running | Daily allowance used up. The child is playing on the one-time grant, or is away while it runs | Timer running | **Pause timer** | Overlay: confirm, then lock and save the one-time grant. Station: save the one-time grant. |
 | **Outside the grid** | | | | |
-| Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You already have until midnight to play! Pausing the timer won’t give you more time." Nothing changes. |
+| Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You already have until midnight to play!" Nothing changes. Both request buttons open it too. |
 | Status unknown | GNOME's state cannot be read | Time status unavailable | **Try again** | Reads the status again. |
 
 **Use saved time** is offered only while daily allowance is not ticking. While
-it ticks, Pause timer is the only button.
+it ticks, Pause timer is the only button on the card.
+
+On the Request time tab, **Request & Use Later** reaches the parent from four
+states: Daily allowance paused and Nothing left, and the same two columns with a
+one-time grant saved.
 
 **At the station.** The child's desktop can still be counting while the station
 is in front (G4), and a locked-out child who touched the keyboard is counting
 too (G3). So the station can show any state of the middle column, and it shows
 the truth: **Daily allowance running**, with Pause timer signing the child out
-while the station stays in front.
-**Use saved time** appears once GNOME stops counting.
+while the station stays in front. **Use saved time** appears, and **Request &
+Use Later** reaches the parent, once GNOME stops counting.
 
 ## Every transition
 
@@ -358,9 +400,13 @@ while the station stays in front.
 | Daily allowance used up, one-time grant running | The one-time grant end time passes | Nothing left | GNOME locks at the one-time grant end time. |
 | Rest of the day | Midnight | Daily allowance running or Daily allowance paused | No lock at midnight. The new day's allowance starts in full. |
 | **A parent acts, or the day changes** | | | |
-| Any | Request & use now approved | One-time grant running or waiting, same column | Starts at once, wherever the child is. |
-| Any | Request & Use Later approved | One-time grant saved, same column | A running one-time grant is moved into the one-time grant saved in the same step. With daily allowance used up, that locks the child out until the one-time grant saved is started. |
-| Any | Rest of the day approved | Rest of the day | Replaces any running one-time grant or one-time grant saved. |
+| Any except Rest of the day | Request & use now approved | One-time grant running or waiting, same column | Starts at once, wherever the child is. |
+| Daily allowance paused; Daily allowance paused, one-time grant saved | Request & Use Later approved | Daily allowance paused, one-time grant saved | Adds the minutes to the one-time grant saved. |
+| Nothing left; Daily allowance used up, one-time grant saved | Request & Use Later approved | Daily allowance used up, one-time grant saved | Adds the minutes to the one-time grant saved. |
+| Any with Timer running, except Rest of the day | Request & Use Later clicked | Same state | Explains to pause first. No request is sent. |
+| Any except Rest of the day | Rest of the day approved | Rest of the day | Replaces any running one-time grant or one-time grant saved. |
+| Rest of the day | Request & use now or Request & Use Later clicked | Same state | Explanation only, except for the next row. |
+| Rest of the day | Rest of the day approved again with a different app choice | Rest of the day | The end stays midnight. The new app choice applies. |
 | Any | Midnight | Daily allowance renews | The used-up column moves to paused or running. A running one-time grant keeps its end time and adds only what reaches beyond the new allowance. |
 | Any, one-time grant running | A parent changes the daily limit | Same state | The one-time grant end time moves by the same amount, so the one-time grant part stays what it was. |
 

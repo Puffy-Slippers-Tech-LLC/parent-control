@@ -76,6 +76,17 @@ def test_duplicates_are_counted_and_error_context_survives_rotation(tmp_path, mo
     assert len(list((tmp_path / "broker").iterdir())) <= 4
 
 
+def test_duplicates_from_another_frontend_connection_are_kept(tmp_path):
+    writer = DailyLogWriter(tmp_path)
+    for sender in (":1.10", ":1.10", ":1.11"):
+        writer.write("kiosk", "INFO", payload(), source_uid=1098765, sender=sender)
+    assert writer.summary()["suppressed"] == 1
+    lines = (tmp_path / "kiosk").glob("*.events")
+    text = "".join(path.read_text() for path in lines)
+    assert len(text.splitlines()) == 2
+    assert ":1.1" not in text
+
+
 def test_unattributed_increase_pins_history_without_an_exception(tmp_path):
     writer = DailyLogWriter(tmp_path)
     for source in ("initial", "broker-write-verified", "unattributed"):
@@ -108,7 +119,7 @@ def test_saved_time_catalog_projects_unfamiliar_categories_before_export(tmp_pat
     handler = BrokerFileHandler(writer)
     expected = []
     for name in ("grant.deferred-approval", "grant.pause", "grant.redemption", "grant.recovery",
-                 "grant.lock", "grant.pause-overrun", "core.transaction-busy"):
+                 "grant.lock", "grant.pause-overrun", "grant.allowance-pause", "core.transaction-busy"):
         definition = diagnostic_events.CATALOG[name]
         fields = definition["fields"]
         private = "/home/private-child"

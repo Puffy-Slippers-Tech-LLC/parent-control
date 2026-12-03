@@ -90,7 +90,12 @@ class DailyLogWriter:
             if fd >= 0:
                 os.close(fd)
 
-    def write(self, component, level, message, *, source_uid=None):
+    def write(self, component, level, message, *, source_uid=None, sender=None):
+        """Store one event; ``sender`` scopes duplicate suppression and is never stored.
+
+        Each frontend process repeats its lifecycle events, so identical events
+        from another D-Bus connection are kept.
+        """
         if component not in COMPONENTS or component == "broker" and source_uid is not None:
             raise ValueError("Invalid diagnostic component")
         if level not in LEVELS:
@@ -98,7 +103,7 @@ class DailyLogWriter:
         safe = decode(message, component=component)
         now = self._clock()
         with self._lock:
-            key = (component, encode(safe))
+            key = (component, sender, encode(safe))
             prior = self._recent.get(key)
             if prior is not None and now - prior < 60:
                 self._suppressed += 1

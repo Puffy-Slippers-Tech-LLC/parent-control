@@ -1355,10 +1355,31 @@ class Broker:
     @buffer_saved_time_logs
     def pause_allowance(self, caller_uid: int, sender: str, target_uid: int) -> bool:
         """Save a running fixed grant, then sign the child out."""
+        report = {"surface": "other", "outcome": "failed", "wait": "none", "end": "none"}
+        started = self._monotonic()
+        try:
+            signed_out = self._pause_allowance(caller_uid, sender, target_uid, report)
+            report["outcome"] = "signed-out" if signed_out else "not-approved"
+            return signed_out
+        except Stale:
+            report["outcome"] = "stale"
+            raise
+        except AccessDenied:
+            report["outcome"] = "denied"
+            raise
+        except Busy:
+            report["outcome"] = "busy"
+            raise
+        finally:
+            log_saved_time("grant.allowance-pause", **report,
+                           elapsed_ms=int(min(2147483647, max(0, self._monotonic() - started) * 1000)))
+
+    def _pause_allowance(self, caller_uid: int, sender: str, target_uid: int, report: dict) -> bool:
         with self._approval_slot(), ExitStack() as scope:
             with self._transaction("pause"):
                 config = self._load_config()
                 kind = self._saved_time_request_kind(config, caller_uid, target_uid)
+                report["surface"] = kind
                 target, preferences = self._saved_time_target(config, target_uid)
                 self._recover_grant_record_locked(target)
                 kiosk = kind == "kiosk"
@@ -1422,13 +1443,14 @@ class Broker:
                             pass  # The grant adds nothing beyond the daily allowance.
                         except GrantAccountChanged:
                             self._reject_invalid_grant(record)
-                self._stop_allowance_desktops(sessions, originals, kiosk=kiosk)
+                self._stop_allowance_desktops(sessions, originals, kiosk=kiosk, report=report)
 
         deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
         while self._monotonic() < deadline:
             if all(self._allowance_desktop_ended(sessions, original, deadline) for original in originals):
                 return True
             self._sleep(min(ALLOWANCE_CHECK_INTERVAL, max(0, deadline - self._monotonic())))
+        report["outcome"] = "unconfirmed"
         raise BackendFailure("child desktop logout could not be confirmed")
 
     def _only_kiosk_child(self, caller_uid: int, target_uid: int) -> bool:
@@ -1480,7 +1502,7 @@ class Broker:
         except Exception:
             return False
 
-    def _stop_allowance_desktops(self, sessions, originals, *, kiosk):
+    def _stop_allowance_desktops(self, sessions, originals, *, kiosk, report):
         # GDM's session worker switches to the login screen whenever it exits
         # cleanly, even for a session in the background. Killing it with the
         # rest of the session keeps the request station in front.
@@ -1500,12 +1522,17 @@ class Broker:
         while self._monotonic() < deadline:
             sample = min(deadline, self._monotonic() + 0.5)
             if all(self._allowance_desktop_ended(sessions, original, sample) for original in originals):
+                report["wait"] = "ended"
                 return
             if len(originals) == 1 and self._allowance_cutoff_recorded(
                 sessions, originals[0], cutoff, cutoff_monotonic, sample,
             ):
+                report["wait"] = "cutoff"
                 break
             self._sleep(min(ALLOWANCE_CHECK_INTERVAL, max(0, deadline - self._monotonic())))
+        else:
+            report["wait"] = "deadline"
+        report["end"] = "not-sent"
 
         dispatch_deadline = self._monotonic() + 0.5
         sessions.verify_owner(timeout_seconds=dispatch_deadline - self._monotonic())
@@ -1522,6 +1549,7 @@ class Broker:
                 if current is not None and self._allowance_desktop(current) and current.state != "closing":
                     try:
                         sessions.send_session_action(current, end_session)
+                        report["end"] = end_session.lower()
                     except Exception:
                         # Observe the original session even if sending fails.
                         pass

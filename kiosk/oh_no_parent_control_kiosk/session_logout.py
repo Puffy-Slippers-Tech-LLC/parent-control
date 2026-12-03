@@ -1,7 +1,8 @@
-"""Cooperate with GNOME's public logout protocol before exiting the station."""
+"""Cooperate with GNOME's public logout protocol before exiting the station,
+and record when the station's session loses or regains the display."""
 
 from gi.repository import Gio, GLib
-from common.oh_no_parent_control_ui.diagnostic_events import get_logger, record_exception
+from common.oh_no_parent_control_ui.diagnostic_events import get_logger, operation_scope, record_exception
 
 LOG = get_logger('kiosk')
 
@@ -135,3 +136,75 @@ class KioskLogout:
         if self._deadline:
             GLib.source_remove(self._deadline)
             self._deadline = 0
+
+
+LOGIN1 = 'org.freedesktop.login1'
+
+
+class SessionActivity:
+    """Record logind's Active flag for the station's session; observation only."""
+
+    def __init__(self):
+        self._cancellable = Gio.Cancellable()
+        self._proxy = None
+        self._handler = 0
+        self._state = None
+        Gio.bus_get(Gio.BusType.SYSTEM, self._cancellable, self._bus_ready)
+
+    def _bus_ready(self, _source, result):
+        try:
+            bus = Gio.bus_get_finish(result)
+            # The app runs as a user service, outside the session; logind's
+            # Display property names the user's graphical session.
+            bus.call(LOGIN1, '/org/freedesktop/login1/user/self', 'org.freedesktop.DBus.Properties',
+                     'Get', GLib.Variant('(ss)', (LOGIN1 + '.User', 'Display')),
+                     GLib.VariantType.new('(v)'), Gio.DBusCallFlags.NONE, 5000,
+                     self._cancellable, self._display_found)
+        except Exception:
+            self._unavailable()
+
+    def _display_found(self, bus, result):
+        try:
+            (_session_id, path), = bus.call_finish(result).unpack()
+            if path == '/':
+                raise ValueError('no graphical session')
+            Gio.DBusProxy.new(bus, Gio.DBusProxyFlags.NONE, None, LOGIN1, path,
+                              LOGIN1 + '.Session', self._cancellable, self._proxy_ready)
+        except Exception:
+            self._unavailable()
+
+    def _proxy_ready(self, _source, result):
+        try:
+            self._proxy = Gio.DBusProxy.new_finish(result)
+            self._handler = self._proxy.connect('g-properties-changed', lambda *_: self._observe())
+            self._observe()
+        except Exception:
+            self._unavailable()
+
+    def _observe(self):
+        value = self._proxy.get_cached_property('Active')
+        self._record('unavailable' if value is None else 'active' if value.unpack() else 'inactive')
+
+    def _unavailable(self):
+        if not self._cancellable.is_cancelled():
+            self._record('unavailable')
+
+    def _record(self, state):
+        if state != self._state:
+            self._state = state
+            self._log(state)
+
+    @staticmethod
+    @operation_scope
+    def _log(state):
+        # A separate operation keeps active -> inactive -> active in storage.
+        try:
+            LOG.info('kiosk.session-active', state=state)
+        except Exception:
+            pass
+
+    def close(self):
+        self._cancellable.cancel()
+        if self._handler:
+            self._proxy.disconnect(self._handler)
+            self._handler = 0

@@ -878,7 +878,8 @@ class Service:
                 component, level, message = parameters.unpack()
                 self.broker.authorize_log_component(caller_uid, component)
                 try:
-                    self.log_writer.write(component, level, message, source_uid=caller_uid)
+                    self.log_writer.write(component, level, message, source_uid=caller_uid,
+                                          sender=sender)
                 except ValueError as error:
                     raise InvalidRequest(str(error)) from error
                 invocation.return_value(None)

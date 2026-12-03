@@ -423,7 +423,9 @@ Expanded account lists open over the controls below their triggers, keeping the
 account icons, labels and form at their collapsed positions.
 The request form measures both tabs. Below the shared action row, one footer
 plate shows the Request time status or a short static Approved time hint.
-Switching tabs keeps the frame, action row and footer in place. The Approved time panel fills the space above the row. Cancel
+Switching tabs keeps the frame, action row and footer in place. The Approved time panel fills the space above the row.
+An error from the last action appears in the footer on Request time and in the panel
+on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.
 External scrollbar allocation follows the projected viewport so its input target
 matches its visible track. Results share the same sizing/overflow container.

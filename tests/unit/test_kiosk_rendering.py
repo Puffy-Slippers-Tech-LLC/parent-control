@@ -434,7 +434,8 @@ class KioskRenderingTests(unittest.TestCase):
         for path, widget, identity, callback in (
             (KIOSK_MAIN, "self._result_action", "kiosk-result-action",
              "self._result_dismissed"),
-            (KIOSK_CONTENT, "self._request", "kiosk-request-submit", "on_request"),
+            (KIOSK_CONTENT, "self._request", "kiosk-request-submit",
+             "self._request_use_now_clicked"),
             (KIOSK_CONTENT, "self._cancel", "kiosk-request-cancel", "on_cancel"),
         ):
             with self.subTest(identity=identity):
@@ -742,10 +743,10 @@ class KioskRenderingTests(unittest.TestCase):
             "armor_kind"
         ].default
         calls = [node for node in ast.walk(constructor) if isinstance(node, ast.Call)]
-        for attribute, label, accessible_label, description, identity, callback in (
+        for attribute, label, accessible_label, description, identity, *callback in (
             ("_request", "m.REQUEST_USE_NOW", "m.REQUEST_USE_NOW",
              "m.SUBMIT_THE_SELECTED_DURATION_AND_APP_ACCESS_CHOICE_FOR_APPROVAL",
-             "kiosk-request-submit", "on_request"),
+             "kiosk-request-submit", "self._request_use_now_clicked", "on_request"),
             ("_cancel", "m.CANCEL_2", "m.CANCEL_REQUEST",
              "m.CLOSE_THIS_REQUEST_SCREEN_WITHOUT_REQUESTING_ADDITIONAL_TIME",
              "kiosk-request-cancel", "on_cancel"),
@@ -791,7 +792,7 @@ class KioskRenderingTests(unittest.TestCase):
                             if ast.unparse(call.func) == f"{target}.connect"]
                 self.assertEqual(
                     [[ast.unparse(arg) for arg in call.args] for call in handlers],
-                    [["'clicked'", callback]],
+                    [["'clicked'", *callback]],
                 )
 
         self.assertIn('set_automation_id(self, "kiosk-request-form")', content)

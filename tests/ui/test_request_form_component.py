@@ -914,6 +914,7 @@ def test_stale_deferred_request_preserves_saved_time_and_refreshes_status(
     assert ui.showing("kiosk-approved-use-saved")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getValue("kiosk-approved-remaining") == 480
+    assert ui.showing("kiosk-approved-feedback")
     assert ui.getText("kiosk-approved-feedback") == feedback
     assert not events(path, "close_overlay") and not events(path, "logout")
     assert not events(path, "countdown-refresh")

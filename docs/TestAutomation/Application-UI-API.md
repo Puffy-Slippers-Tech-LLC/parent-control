@@ -200,12 +200,12 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-soft-apps-toggle` | Boolean get/set |
 | `kiosk-request-submit`, `kiosk-request-cancel` | Request & use now and ordinary form cancellation. Authentication remains external. |
 | `kiosk-request-status`, `kiosk-screen-limit-notice` | Current estimate, progress or validation text. The fixed-request estimate combines daily time, existing fixed credit and requested time for both actions. It stays in the footer when the menu opens. While Rest of the day runs, the footer shows **Approved until midnight** for every duration. |
-| `kiosk-request-retry` | Reread time status from the request page when it is busy, unavailable or recovering |
+| `kiosk-request-retry` | Reread time status from the request page when it is busy or unavailable |
 | `kiosk-request-menu` | Open by activation or get/set boolean open state. Closing the split menu leaves the form open. |
-| `kiosk-request-use-later` | **Request & Use Later**, the sole action in the open menu. With time status available, it remains enabled for Rest of the day and opens an explanation. A fixed request is disabled if the requested minutes plus saved time exceed the credit limit. |
+| `kiosk-request-use-later` | **Request & Use Later**, the sole action in the open menu. With time status available, it remains enabled for Rest of the day and while a timer runs, and opens an explanation without sending a request. A fixed request is disabled if the requested minutes plus saved time exceed the credit limit. |
 | `kiosk-approved-page`, `kiosk-approved-status` | Approved time page and canonical `ready`, `empty`, `loading`, `unavailable`, `busy`, `recovery`, `pending` or `disabled` state. Displayed messages are translated. |
 | `kiosk-approved-feedback` | Translated error from the last action, visible alongside refreshed balances when available |
-| `kiosk-approved-remaining-title`, `kiosk-approved-remaining` | Localized heading and formatted total remaining time from the broker. The amount exposes canonical seconds. An unavailable snapshot has no seconds value. Read the grant status and action availability as well. |
+| `kiosk-approved-remaining-title`, `kiosk-approved-remaining` | Localized heading and formatted total remaining time from the broker. The amount exposes canonical seconds and counts down between reads. While daily allowance is left the visible page reads the status again every five seconds. An unavailable snapshot has no seconds value. Read the grant status and action availability as well. |
 | `kiosk-approved-daily`, `kiosk-approved-grant`, `kiosk-approved-plus`, `kiosk-approved-daily-label`, `kiosk-approved-grant-label` | Formatted daily allowance and one-time grant contributions, plus sign and localized captions. Each amount exposes canonical seconds and follows the displayed total. |
 | `kiosk-approved-running-status`, `kiosk-approved-deadline`, `kiosk-approved-pause-hint`, `kiosk-approved-saved-hint` | Translated combined timer caption, deadline detail and action hints. The capsule shows **Timer running** when either timer runs and **Timer paused** when both are paused and time remains. An unavailable read appears in `kiosk-approved-status`. The start hint accompanies saved time on both forms and paused daily allowance at the station. |
 | `kiosk-approved-footer-hint` | Static translated hint in the shared footer plate, visible only on Approved time |
@@ -248,8 +248,7 @@ screen-time control and absent accounts retain their existing restrictions.
 | `reminder-editor-preview` | Show current editor text or translated duration using the real reminder banner renderer with Critical urgency, without saving; editor dismissal closes the preview |
 
 The shared view exposes the approved-time controls and their current
-availability. Read the current status and balances after a timer action. A
-saved approval can succeed while its pause fails, so read the feedback too.
+availability. Read the current status and balances after a timer action.
 The approving-parent selector and duration fields belong to the request page.
 Both pages share the selected child and the form's Cancel action. Escape
 dismisses the split menu or active dialog before it can close the form.
@@ -341,7 +340,7 @@ DOM selectors, supply HTML or bypass attachment/submission validation. It uses
 | --- | --- |
 | `child-screen-time-indicator` | Panel surface metadata |
 | `child-request-button` | Open the ordinary child request overlay; translated action text |
-| `child-remaining-time` | Canonical seconds and localized text for the displayed balance, including saved time |
+| `child-remaining-time` | Canonical seconds and localized text for the displayed usable time, without saved time |
 | `child-request-tooltip` | Localized tooltip text |
 | `child-countdown-menu` | Open the ordinary context menu |
 | `child-countdown-animation-toggle` | Boolean get/set or toggle; same preference handler updates the actual menu control even without opening its popup |

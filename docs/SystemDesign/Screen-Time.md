@@ -315,9 +315,9 @@ requires one broker-verified transaction. It writes the public AccountsService
 elapsed timer. Fixed approvals and saved-time actions calculate one destination
 under the [transfer rules](#saved-time-transfers).
 
-The Parent App reads recorded balances through `GetGrantStatus` and the
-live daily deadline through `GetAllowanceStatus`. It does not read the
-AccountsService grant directly: cross-account
+The Parent App and both request forms read balances and GNOME's counting state
+through `GetGrantStatus`. Parent does not read the AccountsService grant
+directly: cross-account
 `SessionLimits.ReadAny` requires Polkit authentication, so a periodic direct
 read can fail when no retained authorization is available. The broker owns the
 read and calculation under the authorization boundary described below.
@@ -349,33 +349,27 @@ Daily usage calculations clip intervals to the current local day and current
 time and merge overlaps before subtraction, so concurrent/overlapping recorded
 intervals are not counted twice. Unavailable usage is an error, not zero use.
 
-During uninterrupted activity, completed records omit the current interval.
-Child-overlay estimates and fixed starts may cap the recorded-use daily operand
-with a fresh native effective balance where it shortens access. The cap may
-lower time contributed by the daily allowance. It supplies no fixed credit or
-authenticated additional interval. Capture completed usage to determine time
-that will be saved. Rest-of-day and zero-daily-limit requests need no native cap.
+Malcontent's records omit the open stretch of use, so the broker charges it
+itself. This is the daily arithmetic of `GetTimeStatus`, `GetGrantStatus`,
+approval, pause, **Use saved time** and session entry:
 
-The extension exports the read-only product interface
-`com.puffyslippers.OhNoParentControl.NativeTime1.GetDeadline() -> (t)` at
-`/com/puffyslippers/OhNoParentControl/NativeTime`, under its existing
-`com.puffyslippers.OhNoParentControl.ChildUI` session-bus name and same-user
-credential/lifecycle guards. This reads the supported native `dailyLimitTime`
-directly, independently of UI controls and retained panel estimates, and returns
-a monotonic-microsecond deadline so helper latency consumes time normally. The
-conversion uses the realtime clock in microseconds to preserve the deadline
-across reads at different points within a second.
-It requires GNOME's parental-controls limit to be enabled and the native
-manager to be running. A zero deadline from that manager reports inactivity,
-including when the desktop is unlocked and idle. Parent uses the broker's
-[allowance status](Broker.md#broker-interface-and-roles) to display the live
-daily balance when no one-time grant is running. Both Approved time forms use
-the same method when daily time remains, including with a saved or running
-grant. GNOME's effective session deadline can include a live grant. [Malcontent session limits](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent/session-limits.c#L415-428)
-The fixed usage helper's `--native-deadline` mode opens a fresh session-bus
-connection as the exact child, with no service activation. Missing or nonfinite
-native state fails the estimate/approval without account writes. It never
-checkpoints usage, changes policy or calls private Shell methods.
+1. Read logind first. GNOME is counting while any Wayland or X11 session of the
+   child that is not closing has `IdleHint` false. The stretch began at the
+   earliest of those sessions' last idle change, or at the session's start when
+   it has never been idle. Logind's monotonic timestamps place it on the clock,
+   so time asleep or a clock change adds no use.
+2. Then read Malcontent's records. If a stretch just ended, its record can still
+   be on the way. The broker reads again every 0.2 seconds until a record ends
+   within two seconds of the stretch, or until five seconds after the stretch
+   ended.
+3. The open part runs from the latest of the stretch start, the end of the last
+   record and local midnight until now. Merge it with today's records and
+   subtract the total from the daily limit, never below zero.
+
+An unavailable session or usage read is an error. The
+[design](Approved-Time-States.md#show-what-gnome-will-enforce) explains why
+this matches GNOME, and its [verification scope](Approved-Time-States.md#verification-scope)
+records the known limitation with GNOME's automatic screen lock turned off.
 
 For `GetTimeStatus`, the broker first validates the caller and selected child,
 then runs the same fixed-purpose usage helper as that child to read only its own
@@ -418,15 +412,12 @@ Let `D` be remaining daily time, `A` the live timer's remaining time, `S` the
 saved balance and `N` the new fixed seconds. In one settled sample Parent
 shows `D`, `S + max(0, A - D)`, and their sum. An absent timer or saved grant
 contributes zero. A deadline contributes only its excess over daily time.
-Usable time is `max(D, A)`. Parent's trusted recorded-use sample can lag an
-open usage interval. Recording it may change the two balances even at the
-same elapsed point. The approved fixed credit
+Usable time is `max(D, A)`. `D` always comes from the
+[daily arithmetic](#grant-arithmetic-and-usage-identities), which includes the
+open stretch. The approved fixed credit
 `B` is the saved amount for a paused grant. For a tracked running fixed timer,
 `B` is `max(0, A - D)` limited by the stored credit ceiling. A deadline,
 including an unmatched native timer, contributes zero fixed credit.
-Use trusted recorded daily time to determine `B`. A child-supplied native cap
-can shorten the daily operand in a displayed estimate or a new timer without
-increasing `B`.
 
 - Both fixed request modes estimate `D + B + N`.
 - **Request & use now** starts a timer of `D + B + N`, or `max(D, A) + N`
@@ -462,24 +453,30 @@ keeps its balance and a deadline keeps its endpoint. For an allowance change,
 The [allowance transaction](Broker.md#authorization-and-grant-transactions)
 owns commit and undo. Daily renewal adds no fixed credit.
 
-Pause and kiosk redemption first observe the qualifying graphical locks and
-completed usage records. GNOME's Switch User locks the session. Usage capture
-still requires a settled record because [GNOME can keep an interval open](#native-usage-after-switch-user).
-A raw VT switch can leave the session inactive and unlocked,
-with the switched-away interval still counting as use. The broker locks such
-a session through logind's `LockSession` and waits for both `LockedHint` and the
-completed record within a five-second budget per session. It refuses a transfer
-when capture fails, even if a lock already took effect. Overlay redemption
-uses the current native deadline cap without locking.
+**Pause timer** for a one-time grant first locks the child's unlocked graphical
+sessions through logind's `LockSession` and waits up to five seconds each for
+`LockedHint`. From the overlay this includes the caller's own session. The
+station refuses while the child's desktop is active and unlocked, so there it
+only locks a session that a raw VT switch left unlocked. The broker then reads
+daily use. GNOME [can still be counting behind the lock](#native-usage-after-switch-user),
+so the cutover charges an open stretch until its boundary. The pause fails if a
+lock or the read fails, even if another lock already took effect.
+
+**Use saved time** locks nothing. The broker refuses it while daily allowance is
+ticking. It refuses **Pause timer** for a one-time grant while the child is using
+daily allowance, and from the overlay while any is left, because pausing then
+means [signing out](Broker.md#allowance-pause). That sign-out saves a running
+fixed grant first, without a separate lock.
 
 Pause, and a deferred approval that clears a grant adding nothing, use the
 verified native cutover. The broker publishes one saved grant after the live timer has ended.
 A timer that expires naturally before cutover contributes zero. The transfer
 uses the daily allowance for the local date at cutover. If the source
 survives a failed transfer, it remains the sole grant. The new approval adds
-no credit. The five-second cutover window starts at the overlay's lock request
-or the kiosk's completed usage observation. An unlock after capture and before
-the grant ends can leave up to five seconds of daily use uncredited. An
+no credit. The five-second cutover window starts at the overlay's lock request,
+or at the usage read when the caller's own desktop is not locked. An unlock
+after that read and before the grant ends can leave up to five seconds of daily
+use uncredited. An
 AccountsService write or read-back stall can overrun the window and is reported
 through the [pause overrun diagnostic](Logging-and-Feedback.md#schema-and-field-provenance).
 At the shortened grant's deadline, GNOME Shell shows its
@@ -534,8 +531,7 @@ temporary read failure. At expiry, deduplicated diagnostics record whether the
 estimate and daily limit are loaded, whether Shell is already in lock/greeter
 mode, and whether a lock request is pending. These contain no account/session
 identifiers; a separate fixed message records each actual Lock request.
-The tooltip displays `HH:MM:SS` on compact panels. It counts down every second
-while showing usable time or an active daily allowance with a saved grant. The
+The tooltip displays usable time as `HH:MM:SS` and counts down every second. The
 [right-click preference](Frontends.md#child-panel-preference) controls only
 countdown effects, not the estimate, request action or enforcement.
 
@@ -552,10 +548,9 @@ wider than 1 ms or clock-offset intervals inconsistent beyond 1 ms fail through
 normal read-error handling. The earlier sampled offset converts the original
 endpoint conservatively; calculation and reply latency never restart time.
 The extension subtracts its current monotonic time and rounds once for display;
-it does not reconstruct entitlement from a returned duration. The native timing
-export described above continues reading GNOME directly, independently of the
-broker result and panel cache. This calculation is distinct from Parent's
-`GetTimeStatus` and approval-time arithmetic.
+it does not reconstruct entitlement from a returned duration. This calculation
+is separate from the broker's [daily arithmetic](#grant-arithmetic-and-usage-identities)
+and shows no saved time.
 
 Initial load, native state/deadline/enabled notifications, the timer's estimate
 signal, session-mode transitions, overlay completion and broker-owner changes
@@ -813,18 +808,30 @@ It reevaluates enforcement when the retained desktop is unlocked without new
 time. Grant expiry alone does not lock a desktop with daily time remaining.
 An initial failed estimate read is reported; the extension does not treat the
 uninitialized zero as confirmed exhaustion. `pam_malcontent` independently
-denies a fresh login at zero. GDM unlocks
-an existing session through PAM authentication without repeating PAM account
-management, so the product PAM profile applies Malcontent's public remaining-
-time check to `gdm-password` authentication as well. A confirmed zero-time
+denies a fresh login at zero. GDM runs the `auth` and `account` steps at an
+unlock too, but ignores a refusal from the `account` step there. The product PAM
+profile therefore splits its check, for every `gdm-*` service except
+`gdm-launch-environment`:
+
+- The `auth` step applies Malcontent's public remaining-time check, recovers the
+  child extension and the grant record through
+  [`RecoverChildExtension`](Broker.md#authorization-and-grant-transactions), and
+  checks the time again. It can refuse a sign-in and an unlock alike.
+- The `account` step runs after the sign-in is accepted. It repeats Malcontent's
+  check and calls `EnterDesktop`, which
+  [starts a saved grant](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved).
+  With no time left it refuses, and the saved grant waits for **Use saved time**
+  at the station.
+
+A confirmed zero-time
 result uses PAM's public `PAM_ACCT_EXPIRED` status, which GDM renders as its
 localized time-limit explanation; an indeterminate check remains fail-closed
 without being mislabeled as confirmed exhaustion. This closes the retained-
 session path while preserving active one-time grants; the kiosk and Ubuntu
 administrator accounts bypass this authentication check in the PAM profile;
 the helper also permits UID 0. For a nonzero daily allowance without an active
-grant, the helper also reads `GetTimeStatus` as root. The broker's existing
-child-owned usage query accounts for recorded use; passing zero used seconds to
+grant, the `auth` step also reads `GetTimeStatus` as root. The broker's
+daily arithmetic accounts for use; passing zero used seconds to
 Malcontent alone would admit an already exhausted allowance. A zero broker
 total denies access, while an unavailable or inconsistent read remains a check
 error. Unrestricted accounts and active grants keep their native admission path.

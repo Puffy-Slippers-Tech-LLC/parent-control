@@ -1570,9 +1570,12 @@ The [saved-time recipes](E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at
 combine these actions with password entry, the public countdown and real use
 of a soft-blocked app. Case 267 covers return to a retained desktop.
 Case 268 uses the guarded [customer reboot route](#customer-reboot-continuity)
-and fresh password denial and success. Both cases measure the transfer and
-redemption intervals. Case 268 also measures the single timer started by
-immediate approval when saved time exists. Case 269 adds `AccessibleUI.kiosk_saved_pause`, which
+and fresh password denial and success. Both cases use
+`AccessibleUI.saved_request_explanation` to check the pause-first explanation
+without a parent prompt. They measure elapsed time, then pause the timer and
+check the exact addition to the saved balance after approval. Case 268 also
+measures the single timer started by immediate approval when saved time exists.
+Case 269 uses `AccessibleUI.kiosk_saved_pause`, which
 activates the station's Pause timer, refuses any authentication prompt and
 waits for the paused timer and its settled total. It shares the Pause activation
 with the overlay through `AccessibleUI.invoke_saved_pause`. Case 270 reuses
@@ -1581,14 +1584,17 @@ and uses the saved time at the kiosk.
 
 Cases 268 and 269 use `AccessibleUI.kiosk_mate_cancel` with `bound=True` to
 cancel the request bound by the journey and then check the unchanged saved
-balance. Case 269 then approves the same Rest of the day request and checks the
-midnight deadline. Its `AccessibleUI.kiosk_saved_request_more` presses Request
+balance. Case 269 also tries to save Rest of the day while the timer is stopped
+and verifies the cannot-be-saved explanation. The case then approves Rest of
+the day and checks the midnight deadline. Its `AccessibleUI.kiosk_saved_request_more` presses Request
 more time on an empty Approved time page and waits for the Request time page.
 Cases 269 and 271 use
 `AccessibleUI.saved_deadline_explanation` to open the public Pause action,
 verify the owned midnight explanation and dismiss it through Got it. They
 compare the displayed deadline, timer state and total before and after,
-and separately check the child's session. The overlay also measures the desktop
+and separately check the child's session. Case 269 uses
+`AccessibleUI.saved_request_explanation` for both request buttons with a fixed
+duration and reads the same deadline after dismissing both dialogs. The overlay also measures the desktop
 countdown before opening and after dismissing the explanation. The
 [case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)
 own the distinct input histories.

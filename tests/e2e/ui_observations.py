@@ -146,6 +146,10 @@ OPERATION_LABELS = {
     'kiosk-use-allowance': 'Using the daily allowance at the station',
     'kiosk-saved-pause': 'Pausing the timer at the station',
     'kiosk-saved-deadline-explanation': 'Checking the midnight explanation at the station',
+    'kiosk-saved-pause-first': 'Checking why the timer must be paused before saving',
+    'kiosk-saved-cannot-save': 'Checking why Rest of the day cannot be saved',
+    'kiosk-saved-deadline-later': 'Checking the midnight explanation when asking to save time',
+    'kiosk-saved-deadline-now': 'Checking the midnight explanation when asking to use time now',
     'kiosk-saved-read-after-recovery': 'Reading the station’s balances after grant expiry',
     'kiosk-saved-request-more': 'Opening Request time from the station’s empty Approved time page',
     'kiosk-saved-disabled': 'Reading Approved time for a child without screen limits',
@@ -954,9 +958,10 @@ OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily 
 
 def saved_time_state(value, surface):
     """Approved time page projection: displayed total, timer state and actions."""
+    deadline = type(value) is dict and value.get('timer_state') == 'deadline'
     require(type(value) is dict and set(value) == {
                 'surface', 'child', 'tab', 'state', 'remaining_seconds', 'grant_seconds',
-                'timer_state', 'actions', 'observed_monotonic_ns'}
+                'timer_state', 'actions', 'observed_monotonic_ns', *({'deadline'} if deadline else ())}
             and value['surface'] == surface and value['tab'] == 'approved'
             and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
             and value['state'] in ('ready', 'empty', 'unavailable', 'busy', 'recovery', 'disabled')
@@ -968,6 +973,8 @@ def saved_time_state(value, surface):
                  if value['state'] in ('ready', 'empty') else value['remaining_seconds'] is None)
             and (type(value['grant_seconds']) is int and 0 <= value['grant_seconds'] <= value['remaining_seconds']
                  if value['state'] == 'ready' else value['grant_seconds'] is None)
+            and (not deadline or (type(value['deadline']) is str
+                                  and re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', value['deadline'])))
             and type(value['observed_monotonic_ns']) is int and value['observed_monotonic_ns'] > 0
             and saved_time_actions(value['actions']), 'ui:saved-time-state')
     return value
@@ -999,16 +1006,17 @@ def saved_time_result(operation, value):
                 and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
                 and value['state'] == 'disabled' and value['explanation'] == 'screen-limit-notice'
                 and saved_time_actions(value['actions']), 'ui:saved-time-disabled')
-    elif action == 'rest-of-day':
-        require(value == {'duration': 'rest-of-day', 'save_available': False,
-                          'menu_dismissed': True, 'form_open': True},
-                'ui:saved-time-rest-of-day')
+    elif action in ('pause-first', 'cannot-save', 'rest-of-day', 'deadline-later', 'deadline-now'):
+        explanation = {'rest-of-day': 'cannot-save', 'deadline-later': 'midnight',
+                       'deadline-now': 'midnight'}.get(action, action)
+        require(value == {'explanation': explanation}, 'ui:saved-time-explanation')
     elif action == 'deadline-explanation':
         require(type(value) is dict and set(value) == {'before', 'after', 'ends_at'}
                 and value['ends_at'] == '00:00',
                 'ui:saved-time-deadline-explanation')
         before, after = (saved_time_state(value[stage], surface) for stage in ('before', 'after'))
         require(before['child'] == after['child']
+                and before.get('deadline') == after.get('deadline') == value['ends_at']
                 and before['observed_monotonic_ns'] < after['observed_monotonic_ns'],
                 'ui:saved-time-deadline-samples')
     elif action == 'pause' and surface == 'kiosk':

@@ -18,6 +18,7 @@ STABLE_WAIT_SECONDS = 15
 REST_OF_DAY = ('child', 'parent', 0, False)
 DEADLINE_SAVED_SECONDS = 300
 SAVE_BEFORE_DEADLINE = ('child', 'parent', DEADLINE_SAVED_SECONDS, False)
+REQUEST_DURING_DEADLINE = ('child', 'parent', 900, False)
 
 
 def approved_time(prefix):
@@ -96,6 +97,7 @@ DEADLINE = {
     'cancel-request-tab': 'ui:kiosk-saved-tab-request',
     'cancel-new-choices': 'ui:kiosk-request-select',
     'cancel-new-estimate': 'ui:kiosk-request-estimate',
+    'cancel-cannot-save': 'ui:kiosk-saved-cannot-save',
     'cancel-prompt': 'ui:kiosk-mate-bound-cancel',
     'cancel-approved-tab': 'ui:kiosk-saved-tab-approved',
     'deadline-cancelled-read': 'ui:kiosk-saved-read',
@@ -106,6 +108,13 @@ DEADLINE = {
                            allow_soft=False, exit='automatic', explicit=True)}),
     **approved_time('deadline'),
     'deadline-explanation': 'ui:kiosk-saved-deadline-explanation',
+    'deadline-request-tab': 'ui:kiosk-saved-tab-request',
+    'deadline-new-choices': 'ui:kiosk-request-select',
+    'deadline-new-read': 'ui:kiosk-request-read',
+    'deadline-explanation-later': 'ui:kiosk-saved-deadline-later',
+    'deadline-explanation-now': 'ui:kiosk-saved-deadline-now',
+    'deadline-approved-tab': 'ui:kiosk-saved-tab-approved',
+    'deadline-final-read': 'ui:kiosk-saved-read',
     'deadline-cancel': 'ui:kiosk-request-cancel',
     'deadline-returned': 'ui:gdm-station-returned',
     'deadline-retained-locked': 'system:child-retained-locked',
@@ -133,7 +142,11 @@ PLAN = JourneyPlan(
                 'revoke-parent': ('parent', 'revoke-parent-recipient-qualified',
                                   'revoke-parent-recipient-rechecked')},
     kiosk_request=REST_OF_DAY,
-    kiosk_requests={stage: SAVE_BEFORE_DEADLINE for stage in DEADLINE if stage.startswith('save-')},
+    kiosk_requests={
+        **{stage: SAVE_BEFORE_DEADLINE for stage in DEADLINE if stage.startswith('save-')},
+        **dict.fromkeys(('deadline-new-choices', 'deadline-new-read', 'deadline-explanation-later',
+                         'deadline-explanation-now'), REQUEST_DURING_DEADLINE),
+    },
     # Rest of the day must end well after the journey, not at a nearby midnight.
     ordinary_daytime=True,
     assertions_after={'reuse-read': 'pause-saves-stable-balance',
@@ -161,6 +174,7 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
         self.saved = None
         self.redemption = None
         self.other = None
+        self.deadline = None
         self.transfers = []
 
     @staticmethod
@@ -250,6 +264,8 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
             self.check_balance(value, 'none', 0)
         elif stage in ('deadline-saved-read', 'deadline-cancelled-read'):
             self.check_balance(value, 'saved', DEADLINE_SAVED_SECONDS)
+        elif stage == 'cancel-cannot-save':
+            require(value['explanation'] == 'cannot-save', 'saved-time:cannot-save-rest-of-day')
         elif stage == 'cancel-prompt':
             require(ui['mate']['cancelled'] and ui['mate']['duration_seconds'] == 0,
                     'saved-time:rest-of-day-cancel')
@@ -260,9 +276,17 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
                     'saved-time:rest-of-day-request')
         elif stage == 'deadline-read':
             self.check_balance(value, 'deadline')
+            self.deadline = value['deadline']
         elif stage == 'deadline-explanation':
             for sample in (value['before'], value['after']):
                 self.check_balance(sample, 'deadline')
+                require(sample['deadline'] == self.deadline, 'saved-time:pause-changed-deadline')
+        elif stage in ('deadline-explanation-later', 'deadline-explanation-now'):
+            require(value['explanation'] == 'midnight', 'saved-time:request-during-deadline')
+        elif stage == 'deadline-final-read':
+            self.check_balance(value, 'deadline')
+            require(value['deadline'] == self.deadline, 'saved-time:request-changed-deadline')
+            observed['comparison'] = {'before': self.deadline, 'after': value['deadline']}
 
 
 def execute(recorder, context):

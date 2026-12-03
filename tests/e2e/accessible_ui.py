@@ -1478,6 +1478,10 @@ SAVED_TIME_OPERATIONS = {
     'kiosk-use-allowance': ('kiosk', 'use-allowance', None),
     'kiosk-saved-pause': ('kiosk', 'pause', None),
     'kiosk-saved-deadline-explanation': ('kiosk', 'deadline-explanation', None),
+    'kiosk-saved-pause-first': ('kiosk', 'pause-first', None),
+    'kiosk-saved-cannot-save': ('kiosk', 'cannot-save', None),
+    'kiosk-saved-deadline-later': ('kiosk', 'deadline-later', None),
+    'kiosk-saved-deadline-now': ('kiosk', 'deadline-now', None),
     'kiosk-saved-disabled': ('kiosk', 'disabled', None),
     'kiosk-saved-request-more': ('kiosk', 'request-more', None),
     'kiosk-saved-rest-of-day': ('kiosk', 'rest-of-day', None),
@@ -2002,6 +2006,7 @@ def owned_surface_id(identity):
         ('kiosk-lock-', 'kiosk-lock-confirmation'),
         ('kiosk-allowance-logout-', 'kiosk-allowance-logout-confirmation'),
         ('kiosk-deadline-', 'kiosk-deadline-explanation'),
+        ('kiosk-request-explanation-', 'kiosk-request-explanation-window'),
         ('kiosk-', 'kiosk-request-window'),
         ('child-countdown-', 'child-countdown-menu'),
         ('child-', 'child-screen-time-indicator'),
@@ -2921,6 +2926,7 @@ class AccessibleUI:
                     ('parent-window', 'kiosk-request-window') if identity == 'language-dialog' else
                     ('kiosk-request-window',) if identity in ('preview-screen-dialog',
                                                               'kiosk-deadline-explanation',
+                                                              'kiosk-request-explanation-window',
                                                               'kiosk-allowance-logout-confirmation',
                                                               'kiosk-lock-confirmation') else
                     tuple(value for value in primary if value != 'parent-access-denied-window'))
@@ -12691,8 +12697,8 @@ class AccessibleUI:
             messages = (texts['message'],)
         else:
             mode = ('Die genehmigte Zeit jetzt starten.' if language == 'de' else
-                    'Save the approved time for later. This pauses any running fixed-duration '
-                    'grant. The app choice applies when the saved time is used.' if deferred else
+                    'Save the approved time for later. The app choice applies when the saved time is used.'
+                    if deferred else
                     'Start the approved time now.')
             message += '\n\n' + mode
             scope = ('Die App-Auswahl gilt für die gesamte dadurch genehmigte Zeit.' if language == 'de'
@@ -12957,6 +12963,8 @@ class AccessibleUI:
                  'actions': {name: self.available(targets[identity])
                              for name, identity in SAVED_TIME_ACTIONS.items()},
                  'observed_monotonic_ns': observed_ns}
+        if timer_state == 'deadline':
+            value['deadline'] = deadline.get_name().removeprefix('Approved until ')
         require(value['tab'] == 'approved', 'ui:saved-time-tab')
         return value
 
@@ -13060,34 +13068,10 @@ class AccessibleUI:
                 'explanation': 'screen-limit-notice', 'actions': value['actions']}
 
     def kiosk_saved_rest_of_day(self):
-        """Rest of the day leaves the menu open with an unavailable save action."""
+        """Select Rest of the day and check why it cannot be saved."""
         self.set_value('kiosk-duration-choices', '0')
-        menu = self.saved_time_targets(('kiosk-request-menu',), overlay=False)['kiosk-request-menu']
-        require(self.available(menu), 'ui:saved-menu-unavailable')
-        self.input_uncertain = True
-        menu.setValue(True)
-        self.input_uncertain = False
-
-        def restricted():
-            targets = self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-use-later',
-                                               'kiosk-duration-choices'),
-                                              overlay=False)
-            if targets['kiosk-request-menu'].getValue() is not True:
-                return None
-            require(targets['kiosk-duration-choices'].getValue() == '0'
-                    and self.has_state(targets['kiosk-request-use-later'], self.api.StateType.VISIBLE)
-                    and not self.has_state(targets['kiosk-request-use-later'], self.api.StateType.SENSITIVE),
-                    'ui:saved-rest-of-day')
-            return True
-        self.wait(restricted, 'saved-rest-of-day')
-        self.input_uncertain = True
-        self.saved_time_targets(('kiosk-request-menu',), overlay=False)['kiosk-request-menu'].setValue(False)
-        self.input_uncertain = False
-        self.wait(lambda: self.saved_time_targets(('kiosk-request-menu', 'kiosk-request-submit'),
-                                                  overlay=False)['kiosk-request-menu'].getValue() is False,
-                  'saved-menu-dismissed')
-        return {'duration': 'rest-of-day', 'save_available': False,
-                'menu_dismissed': True, 'form_open': True}
+        self.saved_explanation('cannot-save', self.submit_saved_request, overlay=False, tab='request')
+        return {'explanation': 'cannot-save'}
 
     def kiosk_saved_use(self, *, allowance=False):
         """Use the displayed time and observe the owned return-to-sign-in flow."""
@@ -13152,51 +13136,92 @@ class AccessibleUI:
         self._invoke_target(target['kiosk-approved-pause'])
         return before
 
-    def saved_deadline_explanation(self, *, overlay):
-        """Open the midnight explanation and dismiss it through its owned action."""
+    def saved_explanation(self, explanation, trigger, *, overlay, tab):
+        """Open one owned explanation and dismiss it without an authentication prompt."""
         child = self.saved_time_child(overlay)
-        identity = 'kiosk-deadline-explanation'
+        prefix, identity, title_text, body_text = {
+            'midnight': ('kiosk-deadline', 'kiosk-deadline-explanation',
+                         'You already have until midnight to play!',
+                         'Take a break whenever you like. You can come back at any time until midnight. '
+                         "Asking for more time or pausing your timer won't give you any extra time today."),
+            'pause-first': ('kiosk-request-explanation', 'kiosk-request-explanation-window',
+                            'Pause your timer first', 'Your timer is still running. If you want to ask '
+                            'for more time and use it later, please pause your timer first.'),
+            'cannot-save': ('kiosk-request-explanation', 'kiosk-request-explanation-window',
+                            "Rest of the day can't be saved as it won't give you any extra time today.", None),
+        }[explanation]
 
         def dialog():
             observation = self.read_snapshot()
             self.request_surface(observation, overlay=overlay, child=child)
+            nodes, edges, identities, facts = observation
+            require(self.system_prompt_kind(observation=(nodes, edges, facts)) is None,
+                    'ui:saved-explanation-parent-prompt')
             app = self.snapshot_matches(CHILD_APPLICATION if overlay else KIOSK_APPLICATION,
-                                        observation[0], showing=False, identities=observation[2])
+                                        nodes, showing=False, identities=identities)
             node = self.snapshot_owned_target(identity, root=app, observation=observation)
             return node, observation
-
-        def midnight():
-            status = self.saved_time_targets(('kiosk-approved-deadline',), overlay=overlay)
-            caption = status['kiosk-approved-deadline']
-            require(self.showing(caption) and caption.get_name() == 'Approved until 00:00',
-                    'ui:saved-midnight-deadline')
-
-        require(dialog()[0] is None, 'ui:saved-deadline-already-open')
-        midnight()
-        before = self.invoke_saved_pause(overlay=overlay)
 
         def dismissal():
             node, observation = dialog()
             if node is None:
                 return None
-            title, body, dismiss = (self.snapshot_owned_target('kiosk-deadline-' + control,
+            title, body, dismiss = (self.snapshot_owned_target(f'{prefix}-{control}',
                 root=node, observation=observation) for control in ('title', 'body', 'dismiss'))
             require(self.has_state(node, self.api.StateType.MODAL)
-                    and all(control is not None for control in (title, body, dismiss))
-                    and title.get_name() == 'You already have until midnight to play! Pausing the timer won’t give you more time.'
-                    and body.get_name() == 'Take a break whenever you like. You can come back and '
-                    'play before midnight. Pausing won’t make playtime last longer.'
-                    and self.available(dismiss), 'ui:saved-deadline-explanation')
+                    and title is not None and title.get_name() == title_text
+                    and (body is None if body_text is None else
+                         body is not None and body.get_name() == body_text)
+                    and dismiss is not None and dismiss.get_name() == 'Got it'
+                    and self.available(dismiss), 'ui:saved-explanation-' + explanation)
             return dismiss
 
-        self._invoke_target(self.wait(dismissal, 'saved-deadline-explanation'))
-        self.wait(lambda: dialog()[0] is None, 'saved-deadline-dismissed')
-        midnight()
+        def returned():
+            node, observation = dialog()
+            if node is not None:
+                return False
+            targets = self.saved_time_targets(('kiosk-request-tabs',), overlay=overlay,
+                                              observation=observation)
+            return targets['kiosk-request-tabs'].getValue() == tab
+
+        require(dialog()[0] is None, 'ui:saved-explanation-already-open')
+        result = trigger()
+        self._invoke_target(self.wait(dismissal, 'saved-explanation-' + explanation,
+                                      prompt_in_predicate=True))
+        self.wait(returned, 'saved-explanation-dismissed', prompt_in_predicate=True)
+        return result
+
+    def saved_request_explanation(self, explanation, *, now=False):
+        child, approver, seconds, soft = self.kiosk_bound_values()
+
+        def submit():
+            request = self.kiosk_request_form(enabled=True, duration_seconds=seconds,
+                custom_text=KIOSK_REQUEST_MINUTES[seconds],
+                expected_selection=('approver', APPROVER_IDENTITIES[approver]))
+            require(request['child'] == CHILD_IDENTITIES[child] and request['allow_soft'] is soft,
+                    'ui:saved-explanation-request')
+            if now:
+                self._invoke_target(self.kiosk_valid_target('kiosk-request-submit', child=child,
+                                                          approver=approver))
+            else:
+                self.submit_saved_request()
+
+        self.saved_explanation(explanation, submit, overlay=False, tab='request')
+        return {'explanation': explanation}
+
+    def saved_deadline_explanation(self, *, overlay):
+        """Check that using Pause timer at midnight leaves the deadline in place."""
+        def pause():
+            before = self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
+            require(before.get('deadline') == '00:00', 'ui:saved-midnight-deadline')
+            return self.invoke_saved_pause(overlay=overlay)
+
+        before = self.saved_explanation('midnight', pause, overlay=overlay, tab='approved')
         after = self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
-        require(all(value['timer_state'] == 'deadline' and value['remaining_seconds'] > 0
+        require(all(value.get('deadline') == '00:00' and value['remaining_seconds'] > 0
                     and value['actions']['pause'] and not value['actions']['use_saved']
                     for value in (before, after)), 'ui:saved-midnight-balance')
-        return {'before': before, 'after': after, 'ends_at': '00:00'}
+        return {'before': before, 'after': after, 'ends_at': after['deadline']}
 
     def kiosk_saved_pause(self):
         """Pause at the station and observe the saved timer without a prompt."""
@@ -13294,6 +13319,10 @@ class AccessibleUI:
                 return self.wait(lambda: self.saved_time_state(overlay=overlay), 'saved-time-read')
             if action == 'deadline-explanation':
                 return self.saved_deadline_explanation(overlay=overlay)
+            if action in ('pause-first', 'cannot-save'):
+                return self.saved_request_explanation(action)
+            if action in ('deadline-later', 'deadline-now'):
+                return self.saved_request_explanation('midnight', now=action == 'deadline-now')
             if action == 'read-after-recovery':
                 return self.kiosk_saved_read_after_recovery()
             if overlay:

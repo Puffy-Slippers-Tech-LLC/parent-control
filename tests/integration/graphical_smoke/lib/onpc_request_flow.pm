@@ -750,6 +750,13 @@ sub saved_time {
     $journey->finish();
 }
 
+sub pause_before_saved_approval {
+    my ($journey) = @_;
+    local $journey->{kiosk_request} = ['child', 'parent', 300, 1];
+    $journey->seen($_) for qw(blocked-request-tab blocked-choices
+        pause-first-explanation blocked-approved-tab running-after-explanation pause-to-save);
+}
+
 sub saved_time_retained_unlock {
     onpc_progress::operation('Saving running time at the kiosk and unlocking the retained child desktop');
     my ($exchange, $declared, $challenges, $binding) = @_;
@@ -774,7 +781,9 @@ sub saved_time_retained_unlock {
     $journey->consume_observation('child-switch-ready', $journey->seen('child-switch-ready'));
     $journey->seen($_) for qw(child-switch child-greeter retained-before);
     onpc_gdm::enter_station($journey->scope('running'), '');
-    $journey->seen($_) for qw(running-child approved-tab running-read running-reread request-tab);
+    $journey->seen($_) for qw(running-child approved-tab running-read running-reread);
+    pause_before_saved_approval($journey);
+    $journey->seen('request-tab');
     prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 300, 1, 'kiosk');
     $journey->consume_observation('approval-open', $journey->seen('approval-open'));
     onpc_password::enter_kiosk_mate_password($journey, 'bound-request');
@@ -844,6 +853,7 @@ sub saved_time_fresh_login {
     approve($immediate, 'fixture-child', 'fixture-parent', 600, 1, 'automatic');
     onpc_gdm::enter_station($journey->scope('running'), '');
     $journey->seen($_) for qw(running-child running-tab running-read running-reread);
+    pause_before_saved_approval($journey);
     $defer->('extra', 300);
     $journey->seen($_) for qw(combined-read before-reboot-cancel before-reboot-returned);
 
@@ -925,6 +935,7 @@ sub saved_time_kiosk_pause_reuse {
     $cancel->{kiosk_request} = $binding;
     $cancel->seen('request-tab');
     prepare($cancel, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 0, 0, 'kiosk');
+    $cancel->seen('cannot-save');
     $cancel->consume_observation('prompt', $cancel->seen('prompt'));
     $cancel->seen('approved-tab');
     $journey->seen('deadline-cancelled-read');
@@ -935,6 +946,9 @@ sub saved_time_kiosk_pause_reuse {
     prepare($final, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 0, 0, 'kiosk');
     approve($final, 'fixture-child', 'fixture-parent', 0, 0, 'automatic');
     $visit->('deadline', qw(deadline-child deadline-tab deadline-read deadline-explanation
+                          deadline-request-tab deadline-new-choices deadline-new-read
+                          deadline-explanation-later deadline-explanation-now
+                          deadline-approved-tab deadline-final-read
                           deadline-cancel deadline-returned deadline-retained-locked));
     $journey->finish();
 }

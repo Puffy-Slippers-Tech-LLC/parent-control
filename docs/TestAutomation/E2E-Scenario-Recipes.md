@@ -75,16 +75,21 @@ approval route before starting the short grant. Enable screen-time control and
 verify zero daily and granted time in Parent. Jamie approves a real ten-minute
 fixed grant with soft apps included. Riley signs in, submits recognizable work,
 opens the soft-blocked activity, and leaves both open. Lock Riley's desktop and
-switch through sign-in to the kiosk. Sample the running approved seconds twice
-before opening the parent prompt. Require a decrease consistent with elapsed time, no saved time or daily time, and at least three running minutes at
-the second reading. Navigation and preparation share the original grant deadline.
+switch through sign-in to the kiosk. Sample the running approved seconds twice.
+Require a decrease consistent with elapsed time, no saved time or daily time,
+and at least three running minutes at the second reading. Navigation and
+preparation share the original grant deadline.
 
 Select Riley and Jamie, enter exactly `5` in Custom Minutes, include soft apps,
-and authenticate Jamie once in deferred mode. Compare the kiosk's exact saved
-seconds to the second running sample plus 300, subtracting elapsed time through
-the independently bracketed approval plus the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
-Use the [time allowance](#time-allowance-in-the-approved-time-cases). Require that the resulting
-running and daily balances are zero. Cancel
+and press Request & Use Later. Dismiss the pause-first explanation with Got it
+and require that no parent prompt appears. Return to Approved time and check that
+the same timer has only counted down by the elapsed time. Press Pause timer and
+compare the saved seconds with the last running reading, less the bracketed
+pause interval and the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
+Use the [time allowance](#time-allowance-in-the-approved-time-cases). Return to
+Request time, select the same request and authenticate Jamie once in deferred
+mode. Require that the saved balance grows by exactly 300 seconds, with zero
+running and daily time. Cancel
 to sign-in and observe the exhausted native restriction on Riley's retained
 desktop. Return to sign-in, reopen the kiosk, and require the same saved seconds.
 
@@ -111,9 +116,10 @@ the kiosk return to sign-in and reenter. Require one running timer of 1,080
 seconds less the bracketed elapsed time, with zero saved seconds. Measure its
 decrease before the transfer.
 
-Save five custom minutes with soft apps included. Require the remaining running
-grant plus 300 seconds at the same measured transfer boundary as in the
-retained branch. After normal kiosk exit, request
+Follow the retained branch's five-minute request, pause-first explanation,
+running reread and measured pause. Authenticate Jamie for the same request
+after pausing and require exactly 300 seconds added to the saved balance.
+After normal kiosk exit, request
 one ordinary reboot using the [customer reboot route](../../tests/e2e/README.md#customer-reboot-observation-boundary).
 Require a changed boot and fresh sign-in, then read the same saved balance with
 zero running time. Try one fresh child password entry and require the normal
@@ -158,12 +164,17 @@ verifies that the one-time line and total equal the saved grant with zero
 daily time, and confirms Revoke. Switch to the kiosk,
 require Jordan's identical Approved time and Riley's empty page without Use
 saved time. Press Request more time, observe the Request time page and save five
-minutes without soft apps. Cancel a Rest of the day
+minutes without soft apps. With the timer stopped, choose Rest of the day and
+press Request & Use Later. Dismiss the cannot-be-saved explanation with Got it
+and require that no parent prompt appears. Cancel an immediate Rest of the day
 request at the parent prompt and require the same 300 saved seconds. Approve
 Rest of the day without soft apps and observe the automatic return. Reopen
-the kiosk and require a single midnight grant with zero saved seconds. Open
-the enabled Pause timer explanation and dismiss it. Compare the end time
-before and after and confirm Riley's original desktop is still locked after
+the kiosk and require a single midnight grant with zero saved seconds. Observe
+the until-midnight explanation via Pause timer. Choose 15 custom minutes
+without soft apps and observe the same explanation via Request & Use Later and
+Request & use now. Dismiss each with Got it, require that no parent prompt
+appears, and compare the displayed end time before and after all three actions.
+Confirm Riley's original desktop is still locked after
 returning to sign-in. Restore the owned baseline.
 
 ## Pause from the child overlay and use the time at the kiosk

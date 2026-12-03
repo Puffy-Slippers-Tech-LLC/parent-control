@@ -5,7 +5,7 @@ design on the request station and in the child overlay, with tests for every
 state and every transition at the lowest effective scope.
 
 Task queue: [Ordered task queue](Approved-Time-States-Task-Queue.md).
-Next task: **012 — [Check the parts the customer cannot trigger](Approved-Time-States-Tasks/012.md)**.
+Next task: **007 — [Finish the documentation](Approved-Time-States-Tasks/007.md)**.
 
 ## Decisions on the questions the design left open
 

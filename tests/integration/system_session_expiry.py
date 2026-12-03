@@ -319,9 +319,10 @@ def pam_password_status(uid, password, *, account_only=False):
     guest.require(isinstance(password, FixturePassword)
                   and uid == identities()['child'], 'expiry:pam-password-fixture')
     phase = 'account' if account_only else 'authenticate'
-    # Authentication can use two 35-second time reads and 120-second recovery;
-    # retain a finite outer bound with room for the remaining PAM stack.
-    timeout = 30 if account_only else 210
+    # Authentication can use two 35-second time reads and 120-second recovery,
+    # and the account step waits as long for a change in progress. Retain a
+    # finite outer bound with room for the remaining PAM stack.
+    timeout = 210
     print('onpc-system: stage=pam-password-' + phase + ' outcome=started', flush=True)
     raw = guest.commands.run([
         '/usr/bin/python3', '-B', str(guest.PAYLOAD / 'system_session_expiry.py'),

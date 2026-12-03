@@ -2657,12 +2657,13 @@
     "summary": "Check that pausing captures all usage on every target",
     "steps": [
       "Leave a child desktop unlocked and switch away without using the desktop's switch-user action.",
-      "Pause approved time from the request-station account and observe the desktop lock, completed usage and saved balance.",
-      "Start the saved time while the desktop is locked. Restart, use the ordinary switch-user action, then try pausing with the usage service unavailable.",
-      "Restore the usage service and pause with a child SSH session still connected.",
+      "Pause from the request-station account and confirm the child's password. Observe the saved balance, the sign-out and the completed usage.",
+      "Start the saved time and restart. On the child's desktop, open Approved time with the usage service unavailable, then restore the service and choose Try again.",
+      "Use the ordinary switch-user action and try pausing with the usage service unavailable. Restore it and pause with a child SSH session still connected.",
+      "Run the sign-in checks of the locked desktop with a wrong password, with the right password, during a pause and with the daily allowance used up.",
       "Show the native time-limit shield while the grant is paused and choose Ignore."
     ],
-    "expected": "The pause waits for the lock and completed usage. The switched-away time counts as used. A failed capture keeps the running grant intact and saves no minutes. The ordinary switch lets a pause use the completed record while SSH stays connected. The broker withholds a settled result until it clears the native deadline, keeping the saved grant exact."
+    "expected": "The raw switch leaves the daily allowance running, so only the pause that signs the child out is accepted. It saves the grant first and counts the switched-away time as used. The card offers Try again while the status is unknown and recovers. A failed capture keeps the running grant intact and saves no minutes. The ordinary switch lets a pause use the completed record while SSH stays connected. A wrong password starts nothing, an unlock starts the saved grant once, and a sign-in waits for the pause. With the daily allowance used up the sign-in is refused and the grant stays saved. The broker withholds a settled result until it clears the native deadline, keeping the saved grant exact."
   },
   "322": {
     "summary": "Let children with time sign in through SSH on Fedora",

@@ -491,8 +491,8 @@ def test_deferred_approval_names_the_mode_and_only_saves_time(lifecycle, surface
     assert flags == 1
     assert details == {"target-account": "Child", "approver-user": "selected_parent",
                        "polkit.message": "Grant access to $(target-account)\nfor 20 minutes\n\n"
-                       "✓ Soft-blocked apps allowed\n\nSave the approved time for later. This pauses "
-                       "any running fixed-duration grant. The app choice applies when the saved time is used.\n\n"
+                       "✓ Soft-blocked apps allowed\n\nSave the approved time for later. "
+                       "The app choice applies when the saved time is used.\n\n"
                        "The app choice applies to all of the resulting approved time."}
     assert lifecycle.store.load(1001, "child").revision == 0
     authority.reply(authorized=True)

@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "预计剩余时间：%(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "在关闭或返回登录界面前查看错误报告。"
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "打开此请求界面的偏好设置、帮助和产品信息。"
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "返回登录界面"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "暂时无法提交请求"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "无法完成请求，请返回登录界面后稍后重试。"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1799,7 +1799,7 @@ msgstr "使用留存的时间"
 msgid "USE ALLOWANCE"
 msgstr "使用每日限额"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "立即登录"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1921,8 +1921,8 @@ msgstr "这会替换当前将在 %(time)s 结束的授权。"
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "应用选择适用于此次操作后获准使用的全部时间。"
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "注销并暂停"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "你将被注销，计时器也会暂停。未保存的内容都会丢失。要保留你的内容，请选择“取消”，回到桌面，保存后再注销。"

@@ -14,7 +14,7 @@
     </defaults>
   </action>
   <action id="tech.puffyslippers.com.ohnoparentcontrol.kiosk.pause-allowance">
-    <description>Pause the selected child's daily allowance and log out their desktops</description>
+    <description>Pause the selected child's daily allowance and sign them out of their desktop sessions</description>
     <message>Pause timer</message>
     <defaults>
       <allow_any>auth_admin</allow_any>

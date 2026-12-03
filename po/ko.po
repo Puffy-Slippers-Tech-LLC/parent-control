@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "예상 남은 시간: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "닫거나 로그인으로 돌아가기 전에 오류 보고서를 검토합니다."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "이 요청 화면의 환경설정, 도움말 및 제품 정보를 엽니다."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "로그인으로 돌아가기"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "요청을 사용할 수 없음"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "요청을 완료하지 못했습니다. 로그인으로 돌아가 나중에 다시 시도하세요."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1801,7 +1801,7 @@ msgstr "저장된 시간 사용하기"
 msgid "USE ALLOWANCE"
 msgstr "일일 허용 시간 사용"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "지금 로그인"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1923,8 +1923,8 @@ msgstr "%(time)s에 끝나는 현재 승인이 이번 승인으로 바뀝니다.
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "앱 선택은 이 작업으로 승인되는 전체 시간에 적용됩니다."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "로그아웃하고 일시 정지"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "로그아웃되고 타이머가 일시 정지돼요. 저장하지 않은 작업은 모두 사라져요. 작업을 남기려면 ‘취소’를 선택하고 바탕 화면으로 돌아가서, 작업을 저장한 뒤 로그아웃하세요."

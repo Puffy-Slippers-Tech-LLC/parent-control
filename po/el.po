@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Εκτιμώμενος υπολειπόμενος χρόνος: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Ελέγξτε την αναφορά σφάλματος πριν κλείσετε ή επιστρέψετε στη σύνδεση."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Ανοίξτε προτιμήσεις, βοήθεια και πληροφορίες προϊόντος για αυτήν την οθόνη αιτήματος."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Επιστροφή στη σύνδεση"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Το αίτημα δεν είναι διαθέσιμο"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Δεν ήταν δυνατή η ολοκλήρωση του αιτήματος. Επιστρέψτε στη σύνδεση και δοκιμάστε ξανά αργότερα."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Χρησιμοποιήστε τον αποθηκευμένο χρόνο"
 msgid "USE ALLOWANCE"
 msgstr "ΧΡΗΣΗ ΗΜΕΡΗΣΙΟΥ ΧΡΟΝΟΥ"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "ΣΥΝΔΕΣΟΥ ΤΩΡΑ"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Αυτό αντικαθιστά την τρέχουσα έγκριση, 
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Η επιλογή εφαρμογών ισχύει για όλο τον χρόνο που εγκρίνεται με αυτή την αλλαγή."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "ΑΠΟΣΥΝΔΕΣΗ ΚΑΙ ΠΑΥΣΗ"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Θα αποσυνδεθείς και το χρονόμετρό σου θα μπει σε παύση. Ό,τι δεν έχεις αποθηκεύσει θα χαθεί. Για να κρατήσεις τη δουλειά σου, επίλεξε «Ακύρωση», γύρνα στην επιφάνεια εργασίας και αποθήκευσέ τη πριν αποσυνδεθείς."

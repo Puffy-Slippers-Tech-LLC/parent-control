@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "கணிக்கப்பட்ட மீதமுள்ள நேரம்: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "மூடுவதற்கு அல்லது உள்நுழைவுக்குத் திரும்புவதற்கு முன் பிழை அறிக்கையைப் பரிசீலிக்கவும்."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "இந்தக் கோரிக்கைத் திரையின் விருப்பங்கள், உதவி மற்றும் தயாரிப்பின் தகவலைத் திறக்கவும்."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "உள்நுழைவுக்குத் திரும்பவும்"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "கோரிக்கை கிடைக்கவில்லை"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "கோரிக்கையை முடிக்க முடியவில்லை. உள்நுழைவுக்குத் திரும்பி பின்னர் மீண்டும் முயற்சி செய்யவும்."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "சேமித்த நேரத்தைப் பயன்படு�
 msgid "USE ALLOWANCE"
 msgstr "தினசரி ஒதுக்கீட்டைப் பயன்படுத்தவும்"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "இப்போது உள்நுழையவும்"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "இது %(time)s மணிக்கு முடிவடையும�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "இந்தச் செயலால் அனுமதிக்கப்படும் நேரம் முழுவதற்கும் செயலித் தேர்வு பொருந்தும்."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "வெளியேறி நேரக்கணிப்பானை நிறுத்து"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "உங்கள் அமர்விலிருந்து வெளியேற்றப்படுவீர்கள். நேரக்கணிப்பான் தற்காலிகமாக நிறுத்தப்படும். சேமிக்காத அனைத்தும் இழக்கப்படும். உங்கள் வேலையைப் பாதுகாக்க, ‘ரத்துசெய்’ என்பதைத் தேர்ந்தெடுத்து, பணிமேடைக்குத் திரும்பி, வெளியேறுவதற்கு முன் வேலையைச் சேமியுங்கள்."

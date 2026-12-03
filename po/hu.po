@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Becsült hátralévő idő: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Bezárás vagy a bejelentkezéshez való visszatérés előtt tekintse át a hibajelentést."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Beállítások, súgó és termékinformációk megnyitása ehhez a kérési képernyőhöz."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Vissza a bejelentkezéshez"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "A kérés nem érhető el"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "A kérést nem sikerült teljesíteni. Térjen vissza a bejelentkezéshez, és próbálja újra később."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Mentett idő használata"
 msgid "USE ALLOWANCE"
 msgstr "NAPI KERET HASZNÁLATA"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "BEJELENTKEZÉS MOST"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Ez felváltja a jelenlegi jóváhagyást, amely %(time)s-kor jár le."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Az alkalmazásválasztás az így jóváhagyott teljes időtartamra vonatkozik."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "KIJELENTKEZÉS ÉS SZÜNETELTETÉS"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "A rendszer kijelentkeztet, és az időzítőd megáll. Minden el nem mentett munkád elveszik. Ha meg szeretnéd tartani, válaszd a „Mégse” gombot, menj vissza az asztalra, és kijelentkezés előtt mentsd el."

@@ -56,12 +56,12 @@ Set `APT_PACKAGE_PRIVATE_KEY_PASSPHRASE` in `~/.onpc-config/.envrc` from passwor
 Also set `TEST_ACCOUNT_PASSWORD` to your chosen password for all four VM test
 accounts. Baseline preparation and E2E tests require this literal assignment
 in the private `~/.onpc-config/.envrc` file; neither uses an environment-variable fallback.
-You can use the same password to log in manually. Do not commit it or put the
+You can use the same password to sign in manually. Do not commit it or put the
 real value in `.envrc.example`.
 
 Repeat the `TEST_ACCOUNT_PASSWORD` setup on **every VM host** in
 [`config/environment.json`](config/environment.json), including SSH hosts such
-as `myserver`. Use the account that the SSH alias logs in as, and set the same
+as `myserver`. Use the account configured for the SSH alias, and set the same
 chosen test-account password on every host. Remote VM operations read that
 account's private file on the VM host; the local machine's credentials are not
 forwarded. Merge the assignment into an existing file without overwriting its
@@ -182,7 +182,7 @@ local VM qualification and the COPR publishing channel.
 | Package the child extension separately | `make pack-extension` |
 | Install the development extension for the current user | `./setup.sh --install-extension` |
 
-Follow package reboot notices. Log out of the kiosk session before removal; removal retains saved data and logs.
+Follow package reboot notices. Sign out of the kiosk session before removal; removal retains saved data and logs.
 
 ## Run local tests
 

@@ -23,8 +23,8 @@
         "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot and bind fixture accounts and assets."}],
         "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at normal sign-in."}],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "At zero daily time, approve a ten-minute fixed grant. For retained unlock, open child activity and switch to the kiosk. For fresh login, save eight minutes, cancel an immediate request and verify the balance is unchanged. Approve ten minutes now and measure one combined timer. Read the running balance twice before deferred approval."},
-          {"id": "step-2", "operation": "ui", "description": "Ask to save five custom minutes while the timer is running. Dismiss the pause-first explanation and check the timer. Pause it, then authenticate the selected parent for the same request with soft-blocked apps included. For fresh login, reboot and verify the same balance. Confirm saved time alone leaves access restricted and reread the unchanged saved balance after the attempt."},
+          {"id": "step-1", "operation": "ui", "description": "At zero daily time, approve a ten-minute fixed grant. For retained unlock, open child activity and switch to the kiosk. For fresh sign-in, save eight minutes, cancel an immediate request and verify the balance is unchanged. Approve ten minutes now and measure one combined timer. Read the running balance twice before deferred approval."},
+          {"id": "step-2", "operation": "ui", "description": "Ask to save five custom minutes while the timer is running. Dismiss the pause-first explanation and check the timer. Pause it, then authenticate the selected parent for the same request with soft-blocked apps included. For fresh sign-in, reboot and verify the same balance. Confirm saved time alone leaves access restricted and reread the unchanged saved balance after the attempt."},
           {"id": "step-3", "operation": "ui", "description": "Start saved time once and observe return to sign-in. Use ordinary child credentials and verify that the countdown reflects the elapsed time. Confirm the original desktop for retained unlock or a fresh desktop after reboot, and use the soft-blocked activity."},
           {"id": "step-4", "operation": "wait", "description": "Let the original redeemed allowance expire naturally, verify the native time restriction, and confirm that the saved balance is gone and cannot be started again."}
         ],
@@ -34,7 +34,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "running-time-elapses", "step_id": "step-1", "description": "The kiosk's running balance decreases before deferred approval. In the fresh-login history, cancellation preserves saved time and approval starts both amounts on one timer."},
+          {"id": "running-time-elapses", "step_id": "step-1", "description": "The kiosk's running balance decreases before deferred approval. In the fresh sign-in history, cancellation preserves saved time and approval starts both amounts on one timer."},
           {"id": "time-saved-and-stable", "step_id": "step-2", "description": "The explanation opens without a parent prompt and the timer only counts down. Pause saves the measured remainder. Approval adds exactly five minutes. The saved balance stays stable without admitting the child."},
           {"id": "saved-time-restores-access", "step_id": "step-3", "description": "One use starts time before sign-in. The child enters through ordinary authentication with the elapsed interval deducted and can use the soft-blocked activity under the saved choice."},
           {"id": "restriction-returns-without-saved-copy", "step_id": "step-4", "description": "Natural expiry restores the native restriction. The station offers no repeated use of the spent balance."}
@@ -108,9 +108,9 @@
         "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot and bind fixture accounts and assets."}],
         "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at normal sign-in."}],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time. With daily time left, try Request & Use Later in the overlay, dismiss the pause-first explanation, confirm Log out and pause, and save fifteen minutes at the station. In the away history, keep the child signed out: press LOG IN NOW at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and return to the desktop. In the midnight histories, sign in half an hour before midnight and submit work. Then let ten daily minutes run out and read the station, or approve two hours or Rest of the day beside thirty."},
+          {"id": "step-1", "operation": "ui", "description": "Prepare the variant's daily time and any approved grant through public controls, sign the child in and submit one approval from the child overlay: a fixed five-minute grant with no daily time. With daily time left, try Request & Use Later in the overlay, dismiss the pause-first explanation, confirm SIGN OUT & PAUSE, and save fifteen minutes at the station. In the away history, keep the child signed out: press SIGN IN NOW at the station, save twenty minutes there through Request & Use Later, and submit one wrong password at sign-in. In the run-out history, let six daily minutes run out, try the lock screen, read the station, have a parent raise the limit, and return to the desktop. In the midnight histories, sign in half an hour before midnight and submit work. Then let ten daily minutes run out and read the station, or approve two hours or Rest of the day beside thirty."},
           {"id": "step-2", "operation": "ui", "description": "With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let the raised daily time run out, save fifteen minutes at the station, try to sign in, use the saved time at the station and unlock. In the midnight histories, save fifteen minutes at the station, or keep playing and read Approved time, all before midnight."},
-          {"id": "step-3", "operation": "ui", "description": "With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, repeat the explanation with the grant waiting, confirm Log out and pause, save ten more minutes at the station, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop."},
+          {"id": "step-3", "operation": "ui", "description": "With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, repeat the explanation with the grant waiting, confirm SIGN OUT & PAUSE, save ten more minutes at the station, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop."},
           {"id": "step-4", "operation": "ui", "description": "Use the saved time at the kiosk and unlock the same desktop. In the daily-time history, approve Rest of the day, dismiss the midnight explanation of Pause timer and of both request buttons, and approve Rest of the day again with the other app choice. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
@@ -123,7 +123,7 @@
           {"id": "approved-time-action-result", "step_id": "step-2", "description": "Cancelling the lock confirmation saves nothing and keeps the grant running. With daily time left, the saved time starts once when the child enters the desktop, beyond the remaining daily time. In the overlay history, the still-soft app opens and the newly hard-blocked app stays blocked. In the run-out history, the station saves exactly the approved minutes with nothing left, sign-in is refused with the saved time unchanged, and the time starts only with Use saved time at the station. Before midnight, the station shows exactly the saved minutes without daily time, and Approved time shows the running grant beyond daily time or the end at midnight."},
           {"id": "lock-follows-pause", "step_id": "step-3", "description": "With no daily time left, a confirmed pause locks the same desktop at once and the lock screen shows the exhausted-time shield. With daily time left, a confirmed pause signs the child out, alone and with a grant waiting. Leaving a locked desktop without Pause timer keeps the grant running at the station while daily time stands still. With a grant waiting, the end of daily time leaves the desktop unlocked. Midnight does not lock a desktop in use, and renews daily time in full beside unchanged saved time."},
           {"id": "saved-balance-conserved", "step_id": "step-3", "description": "The total after saving carries forward the previous Approved time plus any newly saved minutes, accounting for elapsed time. With daily time left, a confirmed pause saves all of the waiting grant before the child is signed out, and the countdown after the next sign-in agrees with the station's total. In the away history, the time away comes off the grant and not off daily time. In the run-out history, a raised limit adds daily time and leaves the running grant's part unchanged. After midnight, entering starts the saved time beyond the new daily time, a running grant keeps its end time, and the new daily time follows Rest of the day in full."},
-          {"id": "later-time-result", "step_id": "step-4", "description": "Saved time used at the kiosk returns to sign-in and unlocks the same desktop with the elapsed interval deducted. In the daily-time history, dismissing the midnight explanations preserves the end time without a parent prompt, and Rest of the day with the other app choice applies that choice in the same session and keeps the midnight end. In the away history, a key press on the lock screen leaves the saved time saved, unlocking starts it, and once it adds nothing the station offers LOG IN NOW with the unchanged daily time. In the run-out history, the desktop locks at the grant's end time, refuses the unlock, and the station shows no approved time. After midnight, the grant started on entry runs at the station, the original work stays usable, and Approved time shows the new daily time with only the grant that reaches beyond it."}
+          {"id": "later-time-result", "step_id": "step-4", "description": "Saved time used at the kiosk returns to sign-in and unlocks the same desktop with the elapsed interval deducted. In the daily-time history, dismissing the midnight explanations preserves the end time without a parent prompt, and Rest of the day with the other app choice applies that choice in the same session and keeps the midnight end. In the away history, a key press on the lock screen leaves the saved time saved, unlocking starts it, and once it adds nothing the station offers SIGN IN NOW with the unchanged daily time. In the run-out history, the desktop locks at the grant's end time, refuses the unlock, and the station shows no approved time. After midnight, the grant started on entry runs at the station, the original work stays usable, and Approved time shows the new daily time with only the grant that reaches beyond it."}
         ],
         "backend": [], "other_user": []
       },
@@ -184,7 +184,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Jamie enables Riley with zero daily time. Record saved policy, enter the station and independently capture Riley's 75-second request for Jamie with soft apps included."},
           {"id": "step-2", "operation": "ui", "description": "Open What's New and independently read the packaged Child 1.4 content and the installed-version title."},
-          {"id": "step-3", "operation": "ui", "description": "Close normally and require the same usable request. Cancel to sign-in, return to Parent to confirm unchanged policy and zero time, then log out normally."}
+          {"id": "step-3", "operation": "ui", "description": "Close normally and require the same usable request. Cancel to sign-in, return to Parent to confirm unchanged policy and zero time, then sign out normally."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile independent public results, collection and worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Finish owned cleanup and restore the powered-off baseline, preserving unrelated inputs."}]
@@ -221,7 +221,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Jamie enables Riley with zero daily time. Record saved policy, zero grants and the shipped station request presets before editing."},
           {"id": "step-2", "operation": "ui", "description": "Save a ten-minute preset through both Save actions and reopen to read 600 seconds. Select then delete it; retain an equivalent Custom request. Choose 0.1 Hours and read 360 seconds, then restore shipped presets and 1.25 Minutes with soft apps included. Cancel normally to sign-in."},
-          {"id": "step-3", "operation": "ui", "description": "Reenter the station without editing choices and independently compare saved minutes, soft inclusion and shipped presets. Cancel, then read Parent to confirm unchanged time and app policy, zero grant and usable sign-in after normal logout."}
+          {"id": "step-3", "operation": "ui", "description": "Reenter the station without editing choices and independently compare saved minutes, soft inclusion and shipped presets. Cancel, then read Parent to confirm unchanged time and app policy, zero grant and usable sign-in after normal sign-out."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile independent public results, collection and worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Finish owned cleanup and restore the powered-off baseline, preserving unrelated inputs."}]
@@ -233,7 +233,7 @@
           {"id": "selected-deletion", "step_id": "step-2", "description": "Deleting the selected preset retains its 600 seconds as Custom rather than choosing another duration."},
           {"id": "custom-hours", "step_id": "step-2", "description": "Custom 0.1 Hours independently reads as 360 seconds with soft apps included."},
           {"id": "restored-after-reentry", "step_id": "step-3", "description": "Normal Cancel and fresh station entry preserve shipped presets, Custom 1.25 Minutes, 75 seconds, the selected accounts and soft inclusion."},
-          {"id": "unchanged-policy", "step_id": "step-3", "description": "Riley's saved time and app rules are identical, daily and granted time stay zero, and normal logout returns to usable sign-in."}
+          {"id": "unchanged-policy", "step_id": "step-3", "description": "Riley's saved time and app rules are identical, daily and granted time stay zero, and normal sign-out returns to usable sign-in."}
         ],
         "backend": [], "other_user": []
       },
@@ -600,8 +600,8 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Recognize real GDM on a fresh product-free boot through the qualified provider adapter, select the intended account, verify its focus and press Enter. Independently verify the intended recipient and focused password field with the account list hidden, then dismiss with Escape. No graphical password is submitted."},
-          {"id": "step-2", "operation": "ui", "description": "Select the supported serial console, verify the real fixture login prompt and disabled echo, authenticate through the secret-safe API, require actual harmless command output, and perform real logout."},
-          {"id": "step-3", "operation": "ui", "description": "Select graphics after serial logout, independently acknowledge the session-free greeter and fresh public account-list UI, and reconcile ordered functional UI checkpoints and the command result before accepting shutdown."}
+          {"id": "step-2", "operation": "ui", "description": "Select the supported serial console, verify the real fixture sign-in prompt and disabled echo, authenticate through the secret-safe API, require actual harmless command output, and perform real sign-out."},
+          {"id": "step-3", "operation": "ui", "description": "Select graphics after serial sign-out, independently acknowledge the session-free greeter and fresh public account-list UI, and reconcile ordered functional UI checkpoints and the command result before accepting shutdown."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -761,7 +761,7 @@
           {"id": "start", "operation": "begin", "description": "Record input identities and boot/session continuity; begin one independent attempt with no in-journey restore or step resume."}
         ],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Log in once as a standard user and open the app grid."},
+          {"id": "step-1", "operation": "ui", "description": "Sign in once as a standard user and open the app grid."},
           {"id": "step-2", "operation": "ui", "description": "Search for Oh No! Parent Control and independently require no Parent launcher or management window. Do not activate unrelated search results."},
           {"id": "step-3", "operation": "ui", "description": "Reuse PARENT01 to invoke oh-no-parent-control-parent directly as the same standard desktop user. Independently read its management-access denial and administrator-sign-in explanation; no management controls become available. Dismiss the denial normally."}
         ],
@@ -818,7 +818,7 @@
           {"id": "step-1", "operation": "ui", "description": "Sign in as a parent, select the child and prepare the declared time profile using Screen Limits and actual requests. Set one app Always Allowed and another Hard Blocked. Finish preparation with limits off and no grant; retained cases also leave a usable child desktop open."},
           {"id": "step-2", "operation": "ui", "description": "Enable the screen limit and read How it's calculated. In case 7, sign in as Jordan with the Oh No! Parent Control session selected and require a return to the account list before opening his ordinary desktop. Use the declared fresh or retained route. Positive daily time permits entry before any approval. Zero daily time denies entry until the grant-only profile receives approval. For grant-only and combined, approve a real 20-minute request at the station and compare the child countdown with the usable total before editing the allowance."},
           {"id": "step-3", "operation": "ui", "description": "While limits stay on, daily-only and combined move from 30 to 40 to 0 minutes. Grant-only moves from 0 to 30 to 0. Read the saved allowance and daily balance plus one-time contribution after each change. Account for elapsed time and completed usage in the grant comparison. At daily zero, verify denial without a grant and successful entry with a positive grant."},
-          {"id": "step-4", "operation": "ui", "description": "Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Log out between new-session visits and Switch User for retained visits."}
+          {"id": "step-4", "operation": "ui", "description": "Turn limits off and visit the child, then turn them on and revisit. Both toggles show zero grant contribution. Off removes the countdown and time restriction while keeping app blocks. On applies the saved zero allowance. Sign out between new-session visits and Switch User for retained visits."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -969,7 +969,7 @@
     {
       "id": "E2E-008",
       "subcategory": "general",
-      "title": "Natural daily exhaustion, retained unlock and fresh login denial",
+      "title": "Natural daily exhaustion, retained unlock and fresh sign-in denial",
       "category": "customer-journey",
       "owners": ["child-access"],
       "requirements": ["ONPC-CORE-TIME-007", "ONPC-CORE-TIME-008", "ONPC-CORE-TIME-009", "ONPC-COMP-CHILD-006", "ONPC-COMP-CHILD-007"],
@@ -989,7 +989,7 @@
           {"id": "step-1", "operation": "ui", "description": "Set a short daily allowance with limits on and no one-time time displayed. Sign in as the child, explicitly save countdown animation on and independently read it. Confirm unchanged time allowance and app access, allowing actual elapsed use, then use an allowed app."},
           {"id": "step-2", "operation": "wait", "description": "Continue using the app until the allowance runs out and the desktop locks by itself; require the lock to own normal input."},
           {"id": "step-3", "operation": "ui", "description": "Observe the retained child's native pre-authentication time restriction, require its explicit time-limit explanation and continued refusal of desktop access, then return to sign-in without releasing a password."},
-          {"id": "step-4", "operation": "ui", "description": "Obtain legitimate temporary time at the station, unlock the retained child desktop successfully and require usable access, then log out normally and observe sign-in."},
+          {"id": "step-4", "operation": "ui", "description": "Obtain legitimate temporary time at the station, unlock the retained child desktop successfully and require usable access, then sign out normally and observe sign-in."},
           {"id": "step-5", "operation": "ui", "description": "Have the parent revoke the temporary grant, confirm revocation and read daily and grant balances both zero."},
           {"id": "step-6", "operation": "ui", "description": "Try fresh sign-in with the correct child password, read the specific time-limit restriction and require no child desktop access."}
         ],
@@ -1005,7 +1005,7 @@
         "visible": [
           {"id": "natural-lock", "step_id": "step-2", "description": "Natural daily exhaustion with countdown animation enabled locks the desktop and the lock owns normal input; manual locking or configured zero is not sufficient. Use the existing exhaustion wait; effect rendering is outside acceptance."},
           {"id": "retained-denial", "step_id": "step-3", "description": "The retained child's native time-limit restriction blocks authentication before password entry, explains exhausted time and refuses desktop access."},
-          {"id": "approved-recovery", "step_id": "step-4", "description": "Legitimate temporary approval enables successful retained unlock and usable child access before normal logout returns to sign-in."},
+          {"id": "approved-recovery", "step_id": "step-4", "description": "Legitimate temporary approval enables successful retained unlock and usable child access before normal sign-out returns to sign-in."},
           {"id": "revoked-time", "step_id": "step-5", "description": "Confirmed Parent revocation leaves daily and grant balances both zero."},
           {"id": "visible-result", "step_id": "step-6", "description": "Correct credentials cannot bypass exhausted time on fresh sign-in; the time-limit restriction is explained and no child desktop access is granted."}
         ],
@@ -1019,7 +1019,7 @@
           "entry": ["fresh-login"]
         },
         "full_combinations": [],
-        "rationale": "One fresh-login journey consumes real daily time and preserves retained-unlock denial, approved recovery, normal logout, revocation and fresh sign-in denial as intermediate results. The separate unlock case 21 is removed; its ID must not be reused."
+        "rationale": "One fresh sign-in journey consumes real daily time and preserves retained-unlock denial, approved recovery, normal sign-out, revocation and fresh sign-in denial as intermediate results. The separate unlock case 21 is removed; its ID must not be reused."
       },
       "variants": [
         {"coverage_id": 22, "id": "fresh-login", "owner": "child-access", "parameters": {"entry": "fresh-login"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/natural_access.py", "test_id": "fresh-login"}}
@@ -1462,7 +1462,7 @@
           "request": ["approved", "denied", "cancelled"]
         },
         "full_combinations": [],
-        "rationale": "Owns product station restrictions, not shell exploits, SSH or general login tests."
+        "rationale": "Owns product station restrictions, not shell exploits, SSH or general sign-in tests."
       },
       "variants": [
         {"coverage_id": 50, "id": "approved", "owner": "kiosk-session", "parameters": {"request": "approved"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/restricted_station.py", "test_id": "approved"}},
@@ -1741,7 +1741,7 @@
           {"id": "step-1", "operation": "ui", "description": "Save screen limits and app rules through Parent and approve this case's real grant with zero daily allowance. Active and combined idle cases explicitly save and read intended preferences on both forms without approving again; paired expired cases omit that repeated preference preparation. Read remaining grant time and its original deadline before leaving recognizable allowed work open. Cases 118/120 also publicly prepare positive daily access for Riley, save Jordan's countdown animation on and Riley's off, and independently read both. Capture public time and app rules before/after preference writes, allowing actual elapsed use."},
           {"id": "step-2", "operation": "ui", "description": "Perform the declared app restart through its tested public route; use shared system commands for sign-out, reboot and suspend. Idle uses one real 10-minute grant: wait 15 seconds without child activity, return with positive reduced time at the original deadline, compare retained work and read Parent/both forms' saved choices before editing."},
           {"id": "step-3", "operation": "wait", "description": "Expired cases let the original deadline pass naturally. Active cases return before it and read reduced remaining time. The combined idle case leaves the same child desktop idle again through that original deadline, without reset, sign-out, clock change or intervening approval."},
-          {"id": "step-4", "operation": "ui", "description": "Read saved Parent allowance/app rules before editing. Active cases 116/118/120/124 compare complete remembered choices on both forms. Paired expired cases 117/119/121/125 omit the repeated preference tour, prove original-deadline expiry and specific time denial, then explicitly select inputs and parent for real 20-minute replacement approval. Confirm positive usable time and correct allowed/soft/hard app results after recovery. Fresh entry after logout/reboot starts apps anew; retained return compares earlier Always Allowed work. Combined idle keeps its declared preference and recovery checks. Case 118 signs each child out and back in normally; case 120 uses its existing single reboot and fresh login for both children. Independently read Jordan's animation on and Riley's off after the boundary before editing, preserving original time limits, app rules and the positive grant deadline, with no additional approval or exhaustion wait."}
+          {"id": "step-4", "operation": "ui", "description": "Read saved Parent allowance/app rules before editing. Active cases 116/118/120/124 compare complete remembered choices on both forms. Paired expired cases 117/119/121/125 omit the repeated preference tour, prove original-deadline expiry and specific time denial, then explicitly select inputs and parent for real 20-minute replacement approval. Confirm positive usable time and correct allowed/soft/hard app results after recovery. Fresh entry after sign-out/reboot starts apps anew; retained return compares earlier Always Allowed work. Combined idle keeps its declared preference and recovery checks. Case 118 signs each child out and back in normally; case 120 uses its existing single reboot and fresh sign-in for both children. Independently read Jordan's animation on and Riley's off after the boundary before editing, preserving original time limits, app rules and the positive grant deadline, with no additional approval or exhaustion wait."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -1911,7 +1911,7 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work. While it remains open, return to Parent and raise the daily allowance above the grant without toggling limits. The running app remains, although new soft launches are blocked."},
-          {"id": "step-2", "operation": "wait", "description": "Switch away, or sign out for new-login, and let the grant expire while daily time remains. Read zero grant and positive daily balance in Parent before requesting replacement."},
+          {"id": "step-2", "operation": "wait", "description": "Switch away, or sign out for a new sign-in, and let the grant expire while daily time remains. Read zero grant and positive daily balance in Parent before requesting replacement."},
           {"id": "step-3", "operation": "ui", "description": "Approve replacement station time with the declared soft-app choice before fresh sign-in or retained unlock. Check hard/soft launches. Retained cases compare earlier soft work: included preserves it and excluded closes it."}
         ],
         "end": [
@@ -1924,7 +1924,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "Replacement approval determines app access on return. Fresh login checks new launches; retained unlock also checks the earlier activity."}
+          {"id": "visible-result", "step_id": "step-3", "description": "Replacement approval determines app access on return. Fresh sign-in checks new launches; retained unlock also checks the earlier activity."}
         ],
         "backend": [],
         "other_user": []
@@ -1937,7 +1937,7 @@
           "entry": ["new-login", "retained-unlock"]
         },
         "full_combinations": [],
-        "rationale": "Retained unlock covers both replacement choices and verifies closure or survival of the original work. Included replacement also covers fresh login. Retired ID 132 is covered by 133 for exclusion and 134 for fresh login. E2E-009 owns zero-daily recovery; E2E-038 owns return without replacement."
+        "rationale": "Retained unlock covers both replacement choices and verifies closure or survival of the original work. Included replacement also covers fresh sign-in. Retired ID 132 is covered by 133 for exclusion and 134 for fresh sign-in. E2E-009 owns zero-daily recovery; E2E-038 owns return without replacement."
       },
       "variants": [
         {"coverage_id": 133, "id": "excluded-retained-unlock", "owner": "continuous-journeys", "parameters": {"soft-apps": "excluded", "entry": "retained-unlock"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/expired_daily_replacement.py", "test_id": "excluded-retained-unlock"}},
@@ -2392,7 +2392,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity."},
           {"id": "step-2", "operation": "ui", "description": "Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry."},
-          {"id": "step-3", "operation": "ui", "description": "On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh-login denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity."}
+          {"id": "step-3", "operation": "ui", "description": "On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -2507,7 +2507,7 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Use this case's disposable spare accounts. For remove-selected, prepare Jordan and Riley once with distinct saved allowances and request choices; leave Parent selecting Jordan and let the station remember Jordan before exiting it normally. Other branches select their declared child or approver and read its choices."},
-          {"id": "step-2", "operation": "ui", "description": "Through shared system-account commands, remove the selected logged-out spare child exactly once while Parent stays open, remove the last spare child, or change the spare remembered approver to standard. Close request forms before changing their accounts and retain the active administrator."},
+          {"id": "step-2", "operation": "ui", "description": "Through shared system-account commands, remove the selected signed-out spare child exactly once while Parent stays open, remove the last spare child, or change the spare remembered approver to standard. Close request forms before changing their accounts and retain the active administrator."},
           {"id": "step-3", "operation": "ui", "description": "For remove-selected, independently check automatic Parent fallback to Riley in the same window with Riley's own settings, then reopen the station and check automatic fallback to Riley with Riley's own duration, custom value and soft-app choice before any edit or request. Do not reset preparation between results. Other branches check the empty explanation or eligible approver fallback."}
         ],
         "end": [
@@ -2532,7 +2532,7 @@
           "change": ["remove-selected", "remove-last-child", "ineligible-approver"]
         },
         "full_combinations": [],
-        "rationale": "Owns app reactions to real account removals and role changes through shared system commands. Case 180 combines Parent and reopened-station fallback after one logged-out child removal; former case 183 is absorbed and its ID must not be reused. Last-child removal and approver eligibility loss remain independent. Completed E2E-003 case 3 already adds a child while Parent stays open, selects it and checks its settings; duplicate case 179 is removed and its ID must not be reused. Shared spare-account preparation remains for retained changes."
+        "rationale": "Owns app reactions to real account removals and role changes through shared system commands. Case 180 combines Parent and reopened-station fallback after one signed-out child removal; former case 183 is absorbed and its ID must not be reused. Last-child removal and approver eligibility loss remain independent. Completed E2E-003 case 3 already adds a child while Parent stays open, selects it and checks its settings; duplicate case 179 is removed and its ID must not be reused. Shared spare-account preparation remains for retained changes."
       },
       "variants": [
         {"coverage_id": 180, "id": "remove-selected", "owner": "continuous-journeys", "parameters": {"change": "remove-selected"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/account_changes.py", "test_id": "remove-selected"}},
@@ -2823,7 +2823,7 @@
       "category": "customer-journey",
       "owners": ["continuous-journeys"],
       "requirements": ["ONPC-CORE-FEEDBACK-009", "ONPC-CORE-FEEDBACK-010", "ONPC-CORE-FEEDBACK-011", "ONPC-CORE-FEEDBACK-013"],
-      "requirement_gap": "Historical cases 216/218/219/220/221 are pending UI allocations in the existing Parent and error feedback owners. The feedback sending allocation replaces real sending/connectivity with fake responses and observes close/logout callbacks. Installed request-exit owners retain actual child/GDM destinations; no host pass grants installed or delivery credit.",
+      "requirement_gap": "Historical cases 216/218/219/220/221 are pending UI allocations in the existing Parent and error feedback owners. The feedback sending allocation replaces real sending/connectivity with fake responses and observes close/sign-out callbacks. Installed request-exit owners retain actual child/GDM destinations; no host pass grants installed or delivery credit.",
       "contract_refs": ["docs/TestAutomation/E2E-Building-Blocks.md", "docs/TestAutomation/E2E-Scenario-Recipes.md", "docs/Specification.md"],
       "components": ["parent", "child", "kiosk", "broker"],
       "environment": ["ubuntu", "fedora"],
@@ -2867,9 +2867,9 @@
       "variants": [
         {"coverage_id": 216, "id": "app-exit", "owner": "continuous-journeys", "parameters": {"flow": "app-exit"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_parent_feedback.py, task 258. Preserve app exit during retry, fresh-instance reset and no persisted outbox or surprise replay. Missing assertions remain pending; no installed acceptance or delivery credit.", "executable": null},
         {"coverage_id": 218, "id": "overlay-stop", "owner": "continuous-journeys", "parameters": {"flow": "overlay-stop"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_error_feedback.py, tasks 190a/190o/260. Preserve report-open retry, direct Stop, retained editable draft and closure/callback ordering under fake responses. Missing assertions remain pending; actual child return stays with installed request-exit owners. No installed acceptance or delivery credit.", "executable": null},
-        {"coverage_id": 219, "id": "kiosk-stop", "owner": "continuous-journeys", "parameters": {"flow": "kiosk-stop"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_error_feedback.py, tasks 190b/190k/261. Preserve report-open retry, direct Stop, retained editable draft and closure/logout callback ordering under fake responses. Missing assertions remain pending; actual GDM return stays with installed request-exit owners. No installed acceptance or delivery credit.", "executable": null},
+        {"coverage_id": 219, "id": "kiosk-stop", "owner": "continuous-journeys", "parameters": {"flow": "kiosk-stop"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_error_feedback.py, tasks 190b/190k/261. Preserve report-open retry, direct Stop, retained editable draft and closure/sign-out callback ordering under fake responses. Missing assertions remain pending; actual GDM return stays with installed request-exit owners. No installed acceptance or delivery credit.", "executable": null},
         {"coverage_id": 220, "id": "overlay-success", "owner": "continuous-journeys", "parameters": {"flow": "overlay-success"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_error_feedback.py, task 262. Preserve fake success with first@example.invalid, reply-follow-up note, manual thanks dismissal and close_overlay callback ordering. Missing assertions remain pending; actual child return stays installed. No installed acceptance or delivery credit.", "executable": null},
-        {"coverage_id": 221, "id": "kiosk-success", "owner": "continuous-journeys", "parameters": {"flow": "kiosk-success"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_error_feedback.py, task 263. Preserve anonymous fake success, manual thanks dismissal and logout callback ordering. Missing assertions remain pending; actual GDM return stays installed. No installed acceptance or delivery credit.", "executable": null}
+        {"coverage_id": 221, "id": "kiosk-success", "owner": "continuous-journeys", "parameters": {"flow": "kiosk-success"}, "status": "pending", "pending_reason": "Excluded from E2E scheduling: UI allocation to tests/ui/test_error_feedback.py, task 263. Preserve anonymous fake success, manual thanks dismissal and sign-out callback ordering. Missing assertions remain pending; actual GDM return stays installed. No installed acceptance or delivery credit.", "executable": null}
       ]
     },
     {
@@ -3032,7 +3032,7 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work."},
-          {"id": "step-2", "operation": "ui", "description": "Complete all eight recipe rows in each of two cycles: daily homework; included game approval; another included addition on the other form; excluded homework approval; included approval followed by allowance increase then zero; limits off then on; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. Cycle 1 plays windowed and expires with soft apps included before excluded recovery; cycle 2 plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh login and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. Each cycle ends with zero usable time. Visit Riley's same unaffected work after cycle 1."},
+          {"id": "step-2", "operation": "ui", "description": "Complete all eight recipe rows in each of two cycles: daily homework; included game approval; another included addition on the other form; excluded homework approval; included approval followed by allowance increase then zero; limits off then on; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. Cycle 1 plays windowed and expires with soft apps included before excluded recovery; cycle 2 plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. Each cycle ends with zero usable time. Visit Riley's same unaffected work after cycle 1."},
           {"id": "step-3", "operation": "ui", "description": "After cycle 2's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish cycle 2 and the attempt. No reset, hidden grant or restart from a later cycle is allowed."}
         ],
         "end": [
@@ -3045,7 +3045,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "Every cycle preserves the expected current balances, app permissions, authentication and child isolation across repeated mode and session changes. Each request adds the specified seconds to usable time. The eight-minute break leaves a positive running contribution after both allowance edits, including at daily zero. Natural lock retains work until legitimate unlock. Normal logout ends windows. Every intermediate result is required."}
+          {"id": "visible-result", "step_id": "step-3", "description": "Every cycle preserves the expected current balances, app permissions, authentication and child isolation across repeated mode and session changes. Each request adds the specified seconds to usable time. The eight-minute break leaves a positive running contribution after both allowance edits, including at daily zero. Natural lock retains work until legitimate unlock. Normal sign-out ends windows. Every intermediate result is required."}
         ],
         "backend": [],
         "other_user": []
@@ -3645,7 +3645,7 @@
     {
       "id": "E2E-052",
       "subcategory": "e2e-heavy",
-      "title": "Lunar Client login autostart cannot bypass an ungranted soft block",
+      "title": "Lunar Client sign-in autostart cannot bypass an ungranted soft block",
       "category": "customer-journey",
       "owners": ["application-access"],
       "requirements": ["ONPC-CORE-APPS-005", "ONPC-CORE-APPS-008", "ONPC-CORE-APPS-011", "ONPC-CORE-REQUEST-009"],
@@ -3656,20 +3656,20 @@
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api", "supplied-os-specific-launcher-profile", "prepared-minecraft-launcher", "qualified-launcher-command-adapters"],
       "phases": {
         "setup": [
-          {"id": "setup", "operation": "provision", "description": "Use ordinary installed-product setup and verify supplied launchers after restore. Ubuntu resolves its current Lunar AppImage through the stable desktop alias and same-directory version wildcard. Shared package-aware setup completes idempotent command-line integration and handles missing AppImageLauncher first-run configuration before login. Fedora uses supplied system Lunar and Minecraft Flatpaks and an attempt-owned Lunar autostart entry. Normal vendor auto-updates stay enabled and replacement Lunar versions follow the same wildcard. Games use command-only launch, status, denial and stop; no game GUI, vendor sign-in or gameplay. Restore owned fixture changes during cleanup; do not install games or preconfigure product policy/grants."}
+          {"id": "setup", "operation": "provision", "description": "Use ordinary installed-product setup and verify supplied launchers after restore. Ubuntu resolves its current Lunar AppImage through the stable desktop alias and same-directory version wildcard. Shared package-aware setup completes idempotent command-line integration and handles missing AppImageLauncher first-run configuration before sign-in. Fedora uses supplied system Lunar and Minecraft Flatpaks and an attempt-owned Lunar autostart entry. Normal vendor auto-updates stay enabled and replacement Lunar versions follow the same wildcard. Games use command-only launch, status, denial and stop; no game GUI, vendor sign-in or gameplay. Restore owned fixture changes during cleanup; do not install games or preconfigure product policy/grants."}
         ],
         "start": [
           {"id": "start", "operation": "begin", "description": "Begin one independent attempt with the selected child, parent and finite provider profile; record boot/session continuity and secret-excluding evidence. No resume, in-journey snapshot restore or backend product probes."}
         ],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Through Parent enable 120 daily minutes and confirm zero grant with both launchers Allowed. Switch to Jordan's fresh desktop and independently observe the owned login-started Lunar instance within 180 seconds. Stop it by command and require absence. Launch both normal commands once, independently require their owned running identities, stop them and require absence."},
+          {"id": "step-1", "operation": "ui", "description": "Through Parent enable 120 daily minutes and confirm zero grant with both launchers Allowed. Switch to Jordan's fresh desktop and independently observe the owned Lunar instance started at sign-in within 180 seconds. Stop it by command and require absence. Launch both normal commands once, independently require their owned running identities, stop them and require absence."},
           {"id": "step-2", "operation": "ui", "description": "Return to the retained Parent session and save Lunar Soft Blocked with its version pattern on Ubuntu or precise Flatpak identity on Fedora, and Minecraft Soft Blocked; independently read both saved choices. Return to Jordan with no grant. Invoke each same normal command once; require specific public policy denial and independent absence. Daily time and unrelated allowed N remain usable."},
           {"id": "step-3", "operation": "ui", "description": "Request 15 minutes excluding soft apps and obtain real approval. Read the positive grant through Parent, return to Jordan, reboot and sign Jordan in first without changing policy or opening Parent. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward read Parent to confirm the original grant remains positive, then return to Jordan."},
           {"id": "step-4", "operation": "ui", "description": "Request 15 minutes explicitly including soft apps and obtain real approval. Launch both same normal commands, independently require their expected owned running identities, stop them by command and require absence. No app-policy or allowance edit or game-GUI interaction."},
-          {"id": "step-5", "operation": "ui", "description": "Replace approval with soft apps excluded. Repeat the read-only grant visits around reboot and Jordan-first login. Require Lunar absent, both same-command specific denials and independent absence, and usable N before revisiting Parent. The original grant remains positive; no policy repair or grant renewal after boot."}
+          {"id": "step-5", "operation": "ui", "description": "Replace approval with soft apps excluded. Repeat the read-only grant visits around reboot and Jordan-first sign-in. Require Lunar absent, both same-command specific denials and independent absence, and usable N before revisiting Parent. The original grant remains positive; no policy repair or grant renewal after boot."}
         ],
         "end": [
-          {"id": "end", "operation": "collect", "description": "Reconcile each allowed/denied checkpoint, public login observations and boot continuity; collect private secret-excluding evidence and separate product, infrastructure, collection and cleanup outcomes. Preserve the first failure."}
+          {"id": "end", "operation": "collect", "description": "Reconcile each allowed/denied checkpoint, public sign-in observations and boot continuity; collect private secret-excluding evidence and separate product, infrastructure, collection and cleanup outcomes. Preserve the first failure."}
         ],
         "cleanup": [
           {"id": "cleanup", "operation": "outer-reset", "description": "Use the established guarded cleanup and snapshot lifecycle; remove only attempt-owned work, preserve private credentials and source/host state, and never create or replace a baseline for this scenario."}
@@ -3680,9 +3680,9 @@
         "visible": [
           {"id": "allowed-route-control", "step_id": "step-1", "description": "Both normal launcher commands produce their independently observed owned running identities. Lunar uses the original AppImageLauncher route on Ubuntu and its system Flatpak on Fedora, including autostart at the first fresh child sign-in. Command stop independently produces absence. Missing inputs cannot pass a denial check; game GUI and gameplay are outside scope."},
           {"id": "ungranted-soft-denial", "step_id": "step-2", "description": "Both saved soft blocks specifically deny the same normal commands with no grant. Independently observed launcher absence accompanies each denial while daily time and unrelated allowed N remain usable."},
-          {"id": "time-only-boot-denial", "step_id": "step-3", "description": "A still-active time-only grant does not unlock either launcher after reboot and normal child login. Each same normal command receives its specific policy denial and independent absence while unrelated allowed activity stays usable."},
+          {"id": "time-only-boot-denial", "step_id": "step-3", "description": "A still-active time-only grant does not unlock either launcher after reboot and normal child sign-in. Each same normal command receives its specific policy denial and independent absence while unrelated allowed activity stays usable."},
           {"id": "explicit-soft-approval", "step_id": "step-4", "description": "Explicit soft-app approval restores both same-command running identities. Command stop and independent absence complete each control, distinguishing enforcement from broken preparation."},
-          {"id": "replacement-boot-denial", "step_id": "step-5", "description": "Replacement approval excluding soft apps restores both blocks across reboot and child-first login despite positive grant time. Both same commands are specifically denied, launchers remain absent and unrelated allowed activity works."}
+          {"id": "replacement-boot-denial", "step_id": "step-5", "description": "Replacement approval excluding soft apps restores both blocks across reboot and child-first sign-in despite positive grant time. Both same commands are specifically denied, launchers remain absent and unrelated allowed activity works."}
         ],
         "backend": [],
         "other_user": []

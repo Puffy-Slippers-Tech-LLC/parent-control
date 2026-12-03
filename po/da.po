@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Anslået resterende tid: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Gennemgå en fejlrapport, før du lukker eller vender tilbage til login."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Åbn indstillinger, hjælp og produktoplysninger for denne anmodningsskærm."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Tilbage til login"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Anmodning ikke tilgængelig"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Anmodningen kunne ikke fuldføres. Vend tilbage til login, og prøv igen senere."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Brug gemt tid"
 msgid "USE ALLOWANCE"
 msgstr "BRUG DAGLIG TID"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "LOG IND NU"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Dette erstatter den nuværende godkendelse, som udløber kl. %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Valget af apps gælder for hele den godkendte tid, der kommer ud af det."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "LOG UD OG SÆT PÅ PAUSE"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Du bliver logget ud, og din timer sættes på pause. Alt, du ikke har gemt, går tabt. Vælg Annuller, gå tilbage til dit skrivebord, og gem dit arbejde, før du logger ud, hvis du vil beholde det."

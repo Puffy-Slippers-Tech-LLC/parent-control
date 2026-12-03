@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Perkiraan sisa waktu: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Tinjau laporan kesalahan sebelum menutup atau kembali ke layar masuk."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Buka preferensi, bantuan, dan informasi produk untuk layar permintaan ini."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Kembali ke Layar Masuk"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Permintaan tidak tersedia"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Permintaan tidak dapat diselesaikan. Kembali ke layar masuk dan coba lagi nanti."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1801,7 +1801,7 @@ msgstr "Gunakan waktu yang disimpan"
 msgid "USE ALLOWANCE"
 msgstr "GUNAKAN JATAH HARIAN"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "MASUK SEKARANG"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1923,8 +1923,8 @@ msgstr "Ini mengganti persetujuan saat ini, yang berakhir pukul %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Pilihan aplikasi berlaku untuk seluruh waktu yang disetujui melalui tindakan ini."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "KELUAR DAN JEDA"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Kamu akan keluar dan pengatur waktumu akan dijeda. Semua yang belum kamu simpan akan hilang. Agar pekerjaanmu tetap tersimpan, pilih Batal, kembali ke desktop, lalu simpan pekerjaanmu sebelum keluar."

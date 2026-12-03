@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Timp restât stimât: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Controle un rapuart di erôr prime di sierâ o tornâ a jentrâ."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Vierç preferencis, jutori e informazions sul prodot par cheste schermade di domande."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Torne a jentrâ"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Domande no disponibile"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Impussibil completâ la domande. Torne a jentrâ e prove plui indenant."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Dopre il timp salvât"
 msgid "USE ALLOWANCE"
 msgstr "DOPRE IL TIMP DIARI"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "JENTRE CUMÒ"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Chest al sostituìs la autorizazion atuâl, che e finìs aes %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La sielte des aplicazions e vâl par dut il timp aprovât cun cheste azion."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "JES DE SESSION E MET IN PAUSE"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Tu jessarâs de session e il timer al larà in pause. Dut ce che no tu âs salvât si pierdarà. Par tignî il to lavôr, sielç «Anule», torne al scritori e salvilu prime di jessi de session."

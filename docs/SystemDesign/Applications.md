@@ -281,4 +281,4 @@ The [threat model](../Threat-Model.md) retains separate security targets.
 - [Broker transactions](Broker.md#authorization-and-grant-transactions): approval, revocation and irreversible failures.
 - [State](State.md): saved targets and patterns.
 - [Screen time](Screen-Time.md#countdown-and-expiry-enforcement): exhaustion and locking.
-- [Lifecycle](Lifecycle.md#startup-login-and-update-lifecycle): boot readiness.
+- [Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle): boot readiness.

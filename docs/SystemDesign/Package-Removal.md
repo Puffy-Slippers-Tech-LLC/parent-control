@@ -138,7 +138,7 @@ that this package created the unchanged account identity. Installation rejects
 an existing reserved kiosk account without that ownership record before changing
 its credentials or metadata. Existing owned accounts are validated for home
 ownership and administrative privileges before reconfiguration or credential
-changes; home setup runs as the kiosk user. Removal requires kiosk logout and
+changes; home setup runs as the kiosk user. Removal requires kiosk sign-out and
 an inactive kiosk user service. Cleanup never signals kiosk user processes or
 infers process ownership from usernames, environment variables, or host-wide
 process scans. The recorded UID, home path and owner, symlinks, and mounts are
@@ -149,7 +149,7 @@ verified package-created home is removed without following symlinks or crossing
 mounted filesystems, including files left behind by account deletion. The
 ownership marker is retained until cleanup succeeds, allowing safe retries.
 An interrupted configuration can also retain the UID-bound account-expiry
-transaction described in [Lifecycle](Lifecycle.md#startup-login-and-update-lifecycle).
+transaction described in [Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle).
 Removal validates that private record before deleting the account and retires
 it only after the owned identity and home cleanup have succeeded. A changed or
 unowned record is preserved and refuses cleanup.
@@ -228,7 +228,7 @@ The package-created kiosk home is cleaned under the ownership rules above.
 ## Reboot notice
 
 Successful removal records Ubuntu's reboot requirement so existing
-login-manager/PAM transactions are renewed at the next boot. The packaged
+display-manager/PAM transactions are renewed at the next boot. The packaged
 APT `DPkg::Post-Invoke` hook prints
 `*** REBOOT REQUIRED: reboot to finish removing Oh No! Parent Control. ***`
 after dpkg's triggers as the last printed output, in bold red on a capable
@@ -238,7 +238,7 @@ has already been removed. Its APT conffile survives ordinary removal and
 reminds on later package transactions while this package's reboot request
 is outstanding; purge removes the conffile. Direct dpkg removal records the
 Ubuntu reboot requirement without the APT terminal notice.
-Removal never forces logout, restarts the desktop, or reboots automatically. It adds
+Removal never forces sign-out, restarts the desktop, or reboots automatically. It adds
 only this package's reboot request, preserving other entries without duplicates;
 a later purge does not clear or recreate the request after reboot. The reboot
 notifier is optional in `postrm`, when dependencies may already be absent; see

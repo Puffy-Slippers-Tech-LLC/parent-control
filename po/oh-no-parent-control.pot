@@ -60,8 +60,8 @@ msgstr ""
 msgid "USE ALLOWANCE"
 msgstr ""
 
-#. Shared message: LOG_IN_NOW
-msgid "LOG IN NOW"
+#. Shared message: SIGN_IN_NOW
+msgid "SIGN IN NOW"
 msgstr ""
 
 #. Shared message: KIOSK_START_TIMER_HINT
@@ -815,8 +815,8 @@ msgstr ""
 msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr ""
 
-#. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+#. Shared message: REVIEW_ERROR_REPORT_BEFORE_EXIT
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr ""
 
 #. Shared message: PREFERENCES_2
@@ -851,8 +851,8 @@ msgstr ""
 msgid "Open preferences, help and product information for this request screen."
 msgstr ""
 
-#. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+#. Shared message: RETURN_TO_SIGN_IN
+msgid "Return to Sign-In"
 msgstr ""
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -1015,8 +1015,8 @@ msgstr ""
 msgid "Request unavailable"
 msgstr ""
 
-#. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+#. Shared message: REQUEST_FAILED_RETURN_TO_SIGN_IN
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr ""
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1967,8 +1967,8 @@ msgstr ""
 msgid "The app choice applies to all of the resulting approved time."
 msgstr ""
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr ""
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr ""

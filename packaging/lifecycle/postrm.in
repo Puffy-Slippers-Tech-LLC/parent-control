@@ -136,7 +136,7 @@ remove_package_created_kiosk() {
     fi
     if [ -d /run/systemd/system ] &&
        systemctl is-active --quiet "user@$marker_uid.service"; then
-        echo 'oh-no-parent-control: log out of the kiosk session before removal' >&2
+        echo 'oh-no-parent-control: sign out of the kiosk session before removal' >&2
         exit 1
     fi
     if [ -L /home/oh-no-parent-control ] ||

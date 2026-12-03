@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Temps restant estimat: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Revisa un informe d'error abans de tancar-lo o tornar a l'inici de sessió."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Obre les preferències, l'ajuda i la informació del producte per a aquesta pantalla de sol·licitud."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Torna a l'inici de sessió"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Sol·licitud no disponible"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "No s'ha pogut completar la sol·licitud. Torneu a l'inici de sessió i torneu-ho a provar més tard."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Fes servir el temps desat"
 msgid "USE ALLOWANCE"
 msgstr "FES SERVIR EL TEMPS DIARI"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "INICIA LA SESSIÓ ARA"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Això substitueix l’autorització actual, que acaba a les %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La tria d’aplicacions s’aplica a tot el temps aprovat amb aquesta acció."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "TANCA LA SESSIÓ I POSA EL TEMPORITZADOR EN PAUSA"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Es tancarà la teva sessió i el temporitzador es posarà en pausa. Perdràs tot el que no hagis desat. Per conservar la feina, tria «Cancel·la», torna a l’escriptori i desa-la abans de tancar la sessió."

@@ -38,9 +38,9 @@ Implementation: [Parent](../../parent/oh_no_parent_control_parent/main.py),
   The kiosk GNOME session disables XDG autostart, starts its compositor, station,
   notification provider and authentication agent, and excludes Ubuntu's
   systemd-started Apport units only within that session. GNOME session-manager
-  registration happens while idle; logout acknowledgement and a 750 ms exit
+  registration happens while idle; sign-out acknowledgement and a 750 ms exit
   deadline bound handoff, with app-unit `OnSuccess` shutdown as fallback.
-  An externally cancelled logout leaves the idle form open.
+  An externally cancelled sign-out leaves the idle form open.
 
 Both forms require loaded accounts/preferences, an enabled screen-time toggle
 and no pending request. The kiosk broker method has broader permission than
@@ -100,8 +100,8 @@ counting at any time. Otherwise it reads every 30 seconds. A busy reply to one
 of these reads keeps the card. Both forms offer **Pause timer** whenever daily
 allowance is ticking. The shared warning explains sign-out
 and unsaved work, defaults to Cancel, and binds confirmation to the selected child. The broker performs
-logout through [PauseAllowance](Broker.md#allowance-pause).
-For paused allowance, **LOG IN NOW** closes the overlay back to the child's
+sign-out through [PauseAllowance](Broker.md#allowance-pause).
+For paused allowance, **SIGN IN NOW** closes the overlay back to the child's
 desktop or returns the station to sign-in with the usual three-second countdown.
 If a saved grant exists, the button starts it first. **Use saved time** is the
 caption when only a saved grant remains.
@@ -404,7 +404,7 @@ click, and retains its existing boolean API.
 The primary panel action opens one overlay. Its tooltip explains remaining time
 and primary/context actions. The child-owned
 `one-minute-countdown-animation` GSettings boolean defaults false, applies
-immediately and survives login/reboot. It controls final-minute flashing and
+immediately and survives sign-in/reboot. It controls final-minute flashing and
 final-ten-second rotation, with no policy or request-media authority. There is
 no separate child settings window.
 
@@ -544,4 +544,4 @@ normal exit action.
 - [Countdown/enforcement](Screen-Time.md#countdown-and-expiry-enforcement),
   [saved state](State.md) and [kiosk confinement](Kiosk-Confinement.md).
 - [Feedback](Logging-and-Feedback.md#feedback-and-diagnostic-export) and
-  [startup lifecycle](Lifecycle.md#startup-login-and-update-lifecycle).
+  [startup lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle).

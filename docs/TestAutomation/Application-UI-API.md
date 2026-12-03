@@ -135,7 +135,7 @@ do not require running the GNOME desktop. The normal test facade has no desktop
 detection or adapter imports, and a language with its own D-Bus library can use
 the wire protocol directly.
 
-External Polkit/login prompts and OS file choosers keep their provider APIs:
+External Polkit/sign-in prompts and OS file choosers keep their provider APIs:
 this service neither collects passwords nor injects attachments into application state.
 
 ## Parent controls
@@ -209,12 +209,12 @@ screen-time control and absent accounts retain their existing restrictions.
 | `kiosk-approved-daily`, `kiosk-approved-grant`, `kiosk-approved-plus`, `kiosk-approved-daily-label`, `kiosk-approved-grant-label` | Formatted daily allowance and one-time grant contributions, plus sign and localized captions. Each amount exposes canonical seconds and follows the displayed total. |
 | `kiosk-approved-running-status`, `kiosk-approved-deadline`, `kiosk-approved-pause-hint`, `kiosk-approved-saved-hint` | Translated combined timer caption, deadline detail and action hints. The capsule shows **Timer running** when either timer runs and **Timer paused** when both are paused and time remains. An unavailable read appears in `kiosk-approved-status`. The start hint accompanies **Timer paused** on both forms. With daily allowance left it says that signing in starts the timer automatically. Otherwise it explains how to start saved time. |
 | `kiosk-approved-footer-hint` | Static translated hint in the shared footer plate, visible only on Approved time |
-| `kiosk-approved-pause`, `kiosk-approved-use-saved`, `kiosk-approved-use-allowance`, `kiosk-approved-retry`, `kiosk-approved-request-more` | Approved time footer actions, one visible according to the balance and timer state. **LOG IN NOW** starts the station's return-to-login countdown, starting any saved grant first. When only saved time remains, the caption is **Use saved time**. Request more time switches tabs. Pause timer opens the deadline explanation for a deadline grant. |
+| `kiosk-approved-pause`, `kiosk-approved-use-saved`, `kiosk-approved-use-allowance`, `kiosk-approved-retry`, `kiosk-approved-request-more` | Approved time footer actions, one visible according to the balance and timer state. **SIGN IN NOW** starts the station's countdown back to the sign-in screen, starting any saved grant first. When only saved time remains, the caption is **Use saved time**. Request more time switches tabs. Pause timer opens the deadline explanation for a deadline grant. |
 | `kiosk-deadline-explanation`, `kiosk-deadline-title`, `kiosk-deadline-body`, `kiosk-deadline-dismiss` | Informational modal on both surfaces, owned by `kiosk-request-window`. It explains why the running deadline cannot be extended or saved. Bind dismissal to the modal. Got it, close and Escape return to the tab that opened it with the grant and session intact. |
 | `kiosk-request-explanation-window`, `kiosk-request-explanation-title`, `kiosk-request-explanation-body`, `kiosk-request-explanation-dismiss` | Shared informational modal for the pause-first and cannot-be-saved explanations, owned by `kiosk-request-window`. The cannot-be-saved message is in the title alone. Bind dismissal to the modal. Got it, close and Escape return to Request time. |
 | `kiosk-lock-confirmation`, `kiosk-lock-title`, `kiosk-lock-body` | Overlay-only **Pause timer** confirmation owned by `kiosk-request-window`. Close cancels, and activation uses the dialog's default action, Cancel. |
 | `kiosk-lock-cancel`, `kiosk-lock-confirm` | Dismiss the dialog or continue **Pause timer**. Bind to `kiosk-lock-confirmation`. |
-| `kiosk-allowance-logout-confirmation`, `kiosk-allowance-logout-title`, `kiosk-allowance-logout-body`, `kiosk-allowance-logout-cancel`, `kiosk-allowance-logout-confirm` | Shared allowance-only logout warning. Bind the two actions to this modal. Cancel is the default. |
+| `kiosk-allowance-logout-confirmation`, `kiosk-allowance-logout-title`, `kiosk-allowance-logout-body`, `kiosk-allowance-logout-cancel`, `kiosk-allowance-logout-confirm` | Shared allowance-only sign-out warning. Bind the two actions to this modal. Cancel is the default. |
 | `kiosk-menu-button` | `setValue` commands `preferences`/`about`, `whats-new` with current Child notes, plus `help` in overlay; preview additionally offers `change-screens`; `getChoices` reflects actual availability |
 | `kiosk-menu-item-<key>` | Actual menu item action |
 | `kiosk-result-title`, `kiosk-result-detail`, `kiosk-result-child-<uid>`, `kiosk-result-action` | Result readback and dismissal action |

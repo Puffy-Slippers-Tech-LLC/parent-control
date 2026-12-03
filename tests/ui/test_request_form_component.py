@@ -377,7 +377,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
     assert not ui.showing("kiosk-approved-pause-hint")
-    assert ui.getText("kiosk-approved-use-saved") == "LOG IN NOW"
+    assert ui.getText("kiosk-approved-use-saved") == "SIGN IN NOW"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
     assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
     assert not ui.showing("kiosk-approved-pause")
@@ -525,7 +525,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getValue("kiosk-approved-remaining") == 1800
-    assert ui.getText("kiosk-approved-use-saved") == "LOG IN NOW"
+    assert ui.getText("kiosk-approved-use-saved") == "SIGN IN NOW"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
@@ -564,7 +564,7 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
         wait(lambda: total.getValue() < first, "daily allowance counts down during desktop use")
     else:
         assert ui.getText("kiosk-approved-running-status") == "Timer paused"
-        assert ui.getText("kiosk-approved-use-allowance") == "LOG IN NOW"
+        assert ui.getText("kiosk-approved-use-allowance") == "SIGN IN NOW"
         assert ui.getValue("kiosk-approved-remaining") == 720
         assert ui.getText("kiosk-approved-daily") == "12m"
     assert ui.getText("kiosk-approved-grant") == "0m"
@@ -697,7 +697,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         wait(lambda: timer_status("Timer paused"), "signed-out allowance is paused")
         assert ui.getValue("kiosk-approved-remaining") == 720
         assert ui.getValue("kiosk-approved-daily") == 720
-        assert ui.getText("kiosk-approved-use-allowance") == "LOG IN NOW"
+        assert ui.getText("kiosk-approved-use-allowance") == "SIGN IN NOW"
         assert ui.getText("kiosk-approved-saved-hint") == (
             "You still have daily allowance left. Just sign in, and your timer will start automatically."
         )
@@ -720,9 +720,10 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     ui.activate("kiosk-approved-pause")
     confirmation = request_modal(ui, dialog_id)
     assert confirmation.getText("kiosk-allowance-logout-body") == (
-        "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. "
-        "To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+        "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. "
+        "To keep it, choose Cancel, go back to your desktop and save your work before signing out."
     )
+    assert confirmation.getText("kiosk-allowance-logout-confirm") == "SIGN OUT & PAUSE"
     confirmation.activate("kiosk-allowance-logout-cancel")
     wait_for_confirmation_closed(ui, wait, dialog_id)
     assert timer_status("Timer running")
@@ -730,7 +731,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     ui.activate("kiosk-approved-pause")
     request_modal(ui, dialog_id).activate("kiosk-allowance-logout-confirm")
     if overlay:
-        wait(lambda: bool(events(path, "close_overlay")), "logout closes the overlay")
+        wait(lambda: bool(events(path, "close_overlay")), "sign-out closes the overlay")
     else:
         wait(lambda: len(calls(path, "PauseAllowance")) == 1 and timer_status("Timer running"),
              "the station refreshes after signing out the child")
@@ -739,8 +740,8 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         assert ui.getValue("kiosk-approved-remaining") == 665
         ui.activate("kiosk-approved-use-allowance")
         wait(lambda: ui.showing("kiosk-result-action") and re.fullmatch(
-            r"Return to Login \([123]\)", ui.getText("kiosk-result-action")),
-            "allowance returns to login with a countdown")
+            r"Return to Sign-In \([123]\)", ui.getText("kiosk-result-action")),
+            "allowance returns to the sign-in screen with a countdown")
         wait(lambda: bool(events(path, "logout")), "return countdown exits the kiosk")
     assert len(calls(path, "PauseAllowance")) == 1
     assert not calls(path, "PauseGrant") and not calls(path, "UseSavedTime")
@@ -758,7 +759,7 @@ def test_overlay_signs_out_to_pause_daily_allowance_with_a_grant_waiting(
     assert grant.getValue() == 1080
     ui.activate("kiosk-approved-pause")
     request_modal(ui, "kiosk-allowance-logout-confirmation").activate("kiosk-allowance-logout-confirm")
-    wait(lambda: bool(events(path, "close_overlay")), "logout closes the overlay")
+    wait(lambda: bool(events(path, "close_overlay")), "sign-out closes the overlay")
     assert len(calls(path, "PauseAllowance")) == 1 and not calls(path, "PauseGrant")
 
 

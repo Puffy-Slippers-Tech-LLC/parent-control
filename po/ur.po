@@ -684,8 +684,8 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "متوقع باقی وقت: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
-msgstr "بند کرنے یا لاگ اِن پر واپس جانے سے پہلے خرابی کی رپورٹ کا جائزہ لیں۔"
+msgid "Review an error report before closing or returning to the sign-in screen."
+msgstr "بند کرنے یا سائن اِن کی اسکرین پر واپس جانے سے پہلے خرابی کی رپورٹ کا جائزہ لیں۔"
 
 #. Shared message: PREFERENCES_2
 msgid "PREFERENCES"
@@ -720,8 +720,8 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "درخواست کی اس اسکرین کے لیے ترجیحات، مدد اور مصنوع کی معلومات کھولیں۔"
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
-msgstr "لاگ اِن پر واپس جائیں"
+msgid "Return to Sign-In"
+msgstr "سائن اِن کی اسکرین پر واپس جائیں"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
 msgid "Close the result screen or return to the sign-in screen."
@@ -884,8 +884,8 @@ msgid "Request unavailable"
 msgstr "درخواست دستیاب نہیں"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
-msgstr "درخواست مکمل نہیں ہو سکی۔ لاگ اِن پر واپس جائیں اور بعد میں دوبارہ کوشش کریں۔"
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
+msgstr "درخواست مکمل نہیں ہو سکی۔ سائن اِن کی اسکرین پر واپس جائیں اور بعد میں دوبارہ کوشش کریں۔"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
 msgid "The request could not be completed. Please try again later."
@@ -1807,8 +1807,8 @@ msgstr "محفوظ وقت استعمال کریں"
 msgid "USE ALLOWANCE"
 msgstr "روزانہ کا وقت استعمال کریں"
 
-msgid "LOG IN NOW"
-msgstr "ابھی لاگ ان کریں"
+msgid "SIGN IN NOW"
+msgstr "ابھی سائن اِن کریں"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "اپنا ٹائمر شروع کرنے کے لیے بڑے سبز بٹن پر کلک کرو۔ پھر تم دوبارہ سائن اِن کر سکتے ہو!"
@@ -1929,8 +1929,8 @@ msgstr "یہ موجودہ منظوری کی جگہ لے گا، جو %(time)s پ�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ایپس کا انتخاب اس کارروائی کے نتیجے میں منظور ہونے والے تمام وقت پر لاگو ہوگا۔"
 
-msgid "LOG OUT & PAUSE"
-msgstr "لاگ آؤٹ کریں اور ٹائمر روکیں"
+msgid "SIGN OUT & PAUSE"
+msgstr "سائن آؤٹ کریں اور ٹائمر روکیں"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
-msgstr "آپ لاگ آؤٹ ہو جائیں گے اور آپ کا ٹائمر عارضی طور پر رک جائے گا۔ جو کچھ آپ نے محفوظ نہیں کیا وہ ضائع ہو جائے گا۔ اپنا کام رکھنے کے لیے «منسوخ کریں» چنیں، ڈیسک ٹاپ پر واپس جائیں اور لاگ آؤٹ کرنے سے پہلے اپنا کام محفوظ کریں۔"
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+msgstr "آپ سائن آؤٹ ہو جائیں گے اور آپ کا ٹائمر عارضی طور پر رک جائے گا۔ جو کچھ آپ نے محفوظ نہیں کیا وہ ضائع ہو جائے گا۔ اپنا کام رکھنے کے لیے «منسوخ کریں» چنیں، ڈیسک ٹاپ پر واپس جائیں اور سائن آؤٹ کرنے سے پہلے اپنا کام محفوظ کریں۔"

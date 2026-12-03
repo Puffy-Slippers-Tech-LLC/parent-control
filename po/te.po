@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "అంచనా మిగిలిన సమయం: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "మూసివేయడానికి లేదా ప్రవేశ తెరకు తిరిగివెళ్లడానికి ముందు దోష నివేదికను సమీక్షించండి."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "ఈ అభ్యర్థన తెర ప్రాధాన్యతలు, సహాయం మరియు ఉత్పత్తి సమాచారం తెరవండి."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "ప్రవేశ తెరకు తిరిగివెళ్లండి"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "అభ్యర్థన అందుబాటులో లేదు"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "అభ్యర్థనను పూర్తి చేయలేకపోయాము. ప్రవేశ తెరకు తిరిగివెళ్లి తర్వాత మళ్లీ ప్రయత్నించండి."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,8 +1807,8 @@ msgstr "దాచిన సమయాన్ని వాడండి"
 msgid "USE ALLOWANCE"
 msgstr "రోజువారీ సమయాన్ని ఉపయోగించండి"
 
-msgid "LOG IN NOW"
-msgstr "ఇప్పుడే లాగిన్ చేయండి"
+msgid "SIGN IN NOW"
+msgstr "ఇప్పుడే సైన్ ఇన్ చేయండి"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "టైమర్‌ను ప్రారంభించడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి. తర్వాత మళ్లీ సైన్ ఇన్ చేయవచ్చు!"
@@ -1929,8 +1929,8 @@ msgstr "ఇది %(time)sకు ముగిసే ప్రస్తుత అ
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ఈ చర్య ద్వారా ఆమోదించిన మొత్తం సమయానికి యాప్‌ల ఎంపిక వర్తిస్తుంది."
 
-msgid "LOG OUT & PAUSE"
-msgstr "లాగ్ అవుట్ చేసి టైమర్‌ను ఆపు"
+msgid "SIGN OUT & PAUSE"
+msgstr "సైన్ అవుట్ చేసి టైమర్‌ను ఆపు"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
-msgstr "నువ్వు లాగ్ అవుట్ అవుతావు, నీ టైమర్ తాత్కాలికంగా ఆగుతుంది. నువ్వు సేవ్ చేయని పని పోతుంది. నీ పనిని ఉంచుకోవాలంటే ‘రద్దు చేయి’ ఎంచుకుని, డెస్క్‌టాప్‌కు తిరిగి వెళ్లి, లాగ్ అవుట్ అయ్యే ముందు నీ పనిని సేవ్ చేయి."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+msgstr "నువ్వు సైన్ అవుట్ అవుతావు, నీ టైమర్ తాత్కాలికంగా ఆగుతుంది. నువ్వు సేవ్ చేయని పని పోతుంది. నీ పనిని ఉంచుకోవాలంటే ‘రద్దు చేయి’ ఎంచుకుని, డెస్క్‌టాప్‌కు తిరిగి వెళ్లి, సైన్ అవుట్ అయ్యే ముందు నీ పనిని సేవ్ చేయి."

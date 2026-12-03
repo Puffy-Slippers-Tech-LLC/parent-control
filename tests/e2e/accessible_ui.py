@@ -12079,7 +12079,7 @@ class AccessibleUI:
             if not all((title, detail, toggle, action)):
                 return None
             require(title.get_name() == 'Request unavailable' and detail.get_name() ==
-                    'The request could not be completed. Please return to login and try again later.',
+                    'The request could not be completed. Please return to the sign-in screen and try again later.',
                     'ui:kiosk-diagnostic-error')
             require(toggle.getValue() is True and
                     all(self.has_state(node, self.api.StateType.SENSITIVE) for node in (toggle, action)),
@@ -13081,7 +13081,7 @@ class AccessibleUI:
         identity = SAVED_TIME_ACTIONS[action]
         target = self.saved_time_targets((identity,), overlay=False)[identity]
         daily_left = before['remaining_seconds'] > before['grant_seconds']
-        require(target.get_name() == ('LOG IN NOW' if daily_left else 'Use saved time'),
+        require(target.get_name() == ('SIGN IN NOW' if daily_left else 'Use saved time'),
                 'ui:approved-time-action-caption')
         self._invoke_target(target)
         if allowance:

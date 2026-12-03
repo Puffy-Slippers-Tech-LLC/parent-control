@@ -67,7 +67,7 @@ names use the existing account/session checks. GDM account/session checks
 validate the reserved identity without consulting saved routing or session type.
 Missing/unsafe state and persistent contention deny entry. Shared root-owned no-follow
 admission leases persist through PAM teardown, excluding exclusive lifecycle
-writers but not competing logins. They require read access only because GDM and
+writers but not competing sign-ins. They require read access only because GDM and
 user-manager SELinux write authority can differ.
 
 [Distro PAM integration](../../packaging/distro_pam.py) uses Ubuntu
@@ -89,7 +89,7 @@ composition cannot establish usable passwordless graphical entry.
 ## Native execution and executable identity
 
 The Wayland session's [entry command](../../tools/kiosk_entry.c) compares the
-login process UID with the station account's UID and starts the distribution's
+sign-in process UID with the station account's UID and starts the distribution's
 `gnome-session --session oh-no-parent-control` for that account.
 Isolated Python entrypoints run the shared form and notifications; the vendor
 authentication agent retains its public systemd identity. App exit/failure requests
@@ -253,7 +253,7 @@ fabricate a grant or fall back to an unrestricted desktop.
 
 ### Service and routing boundary
 
-Native PAM and the login helper validate the reserved NSS identity, not a
+Native PAM and the sign-in helper validate the reserved NSS identity, not a
 catalogue of familiar services or saved desktop choices. The specific reached
 `su-l` route is denied; unfamiliar service names retain ordinary identity and
 ownership checks. The helper receives user, service and fixed PATH, with bounded
@@ -263,7 +263,7 @@ After a temporary helper/NSS failure, restore the authoritative dependency and
 retry entry; the failure never substitutes for a successful identity check.
 
 Saved session/type and `XDG_SESSION_TYPE` have no admission vote. Provisioning
-owns initial AccountsService routing; login does not query or rewrite it.
+owns initial AccountsService routing; sign-in does not query or rewrite it.
 Stale alternate/empty/`x11` preferences and routing-discovery outages must not
 veto actual dedicated Wayland execution. Saved defaults and command resolution
 alone do not identify the program GDM ultimately starts.
@@ -276,7 +276,7 @@ and user-manager SELinux contexts differ; shared descriptors need no write acces
 Active lifecycle writers exclude admission, and live admissions exclude writers.
 Installation explicitly closes the verified package-owned kiosk session before
 acquiring those writer leases, following the bounded termination route in
-[Lifecycle](Lifecycle.md#startup-login-and-update-lifecycle). Removal continues
+[Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle). Removal continues
 to require leaving the station first. Termination never substitutes for actual
 exclusive lease acquisition or permits replacing a live lock.
 Fresh admission retries a busy shared lock for at most two seconds on the same
@@ -309,7 +309,7 @@ limits in [Localization](Localization.md#native-authentication-fallback) and
 
 The prohibited result is a usable full graphical desktop as the station account,
 with normal launch controls. An ordinary account's desktop, blank compositor,
-missing dependency or generic failed login does not establish that result or a
+missing dependency or generic failed sign-in does not establish that result or a
 successful defense. Retain effective supported mechanisms; add a barrier only
 for a demonstrated reachable gap at its narrowest owner.
 
@@ -347,7 +347,7 @@ selection or saved-routing mutation.
 | About, Help and What's New | Kiosk omits Help and disables external links while retaining readable, dismissible in-app information. The child overlay keeps permitted links. |
 | Error reports and editor | Kiosk hides and guards attachments/download choosers, keeps Privacy in-app and rejects external editor navigation/new windows. Parent attachments and export remain available. |
 | Preferences, reminders and language | Notification actions are dismiss/fixed Preferences only; previews supply no arbitrary launch action. Locale preparation restarts only the fixed vendor authentication-agent unit. Preserve useful dialogs and genuine selected-parent authentication. |
-| Cancel, Escape, result and app exit | Public GNOME logout has a bounded 750-ms handoff with app-quit fallback; app success/failure requests session shutdown. Return to GDM and fresh usable entry, with no desktop fallback. Authentication denial/Cancel grants nothing. |
+| Cancel, Escape, result and app exit | Public GNOME sign-out has a bounded 750-ms handoff with app-quit fallback; app success/failure requests session shutdown. Return to GDM and fresh usable entry, with no desktop fallback. Authentication denial/Cancel grants nothing. |
 
 Standalone terminal/TTY, SSH and other exposed actions/consumed inputs retain
 their distinct confinement obligations. Remote-desktop testing is excluded;
@@ -362,7 +362,7 @@ denial/authentication Cancel without a grant, normal exit and fresh usable
 entry/request. Require the affected candidate on both Ubuntu and Fedora.
 Seeing a window or passing an account-only PAM probe is insufficient.
 
-Add ordinary-account login for shared PAM/session changes, a shared-overlay
+Add ordinary-account sign-in for shared PAM/session changes, a shared-overlay
 request if that caller changes, and representative public time/soft-app/hard-block
 controls if authorization or enforcement can change. Cover directly affected
 benign/fault boundaries with finite representative inputs. Keep injected errors

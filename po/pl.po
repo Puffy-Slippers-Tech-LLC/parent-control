@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Szacowany pozostały czas: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Sprawdź raport błędu przed zamknięciem lub powrotem do logowania."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Otwórz preferencje, pomoc i informacje o produkcie na ekranie prośby."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Wróć do logowania"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Prośba niedostępna"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Nie udało się zrealizować prośby. Wróć do logowania i spróbuj ponownie później."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1811,7 +1811,7 @@ msgstr "Użyj zachowanego czasu"
 msgid "USE ALLOWANCE"
 msgstr "UŻYJ DZIENNEGO LIMITU"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "ZALOGUJ SIĘ TERAZ"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1933,8 +1933,8 @@ msgstr "Spowoduje to zastąpienie obecnej zgody, która wygasa o %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Wybór aplikacji obowiązuje przez cały zatwierdzony w ten sposób czas."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "WYLOGUJ I WSTRZYMAJ"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Nastąpi wylogowanie, a licznik czasu się zatrzyma. Wszystko, czego nie zapiszesz, przepadnie. Aby zachować swoją pracę, wybierz „Anuluj”, wróć na pulpit i zapisz ją przed wylogowaniem."

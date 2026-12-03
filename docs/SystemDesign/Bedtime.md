@@ -141,11 +141,11 @@ reactivates them. An unexpected enabled type, including a crashed transition
 bridge, is unavailable until verified reapply; stable product state is `2`.
 There is no activation marker, grant reconstruction or recovery journal.
 
-## Login, unlock and resume
+## Sign-in, unlock and resume
 
 Access requires native daily permission **and** the bedtime check. Extend the
-product PAM helper to check bedtime before native fresh-login account checks,
-again at session opening, and before GDM password unlock. Use current time,
+product PAM helper to check bedtime before native account checks for a fresh
+sign-in, again at session opening, and before GDM password unlock. Use current time,
 not authentication-start time. Unavailable and confirmed exhausted remain
 distinct. Preserve administrator, kiosk and verified administrative user-bus
 transport exemptions from [existing enforcement](Screen-Time.md#countdown-and-expiry-enforcement).
@@ -270,7 +270,7 @@ midnight, all save/rollback/crash stages and grant/revocation races.
 
 Installed acceptance must cover:
 
-- Bedtime locking with unused allowance; fresh-login/unlock denial; morning
+- Bedtime locking with unused allowance; denial of fresh sign-in and unlock; morning
   return; fixed/rest-of-day grants and revocation through public actions.
 - Different weekday/weekend windows, full-day continuity, both DST directions,
   grants issued yesterday before today's opening, and independent children.

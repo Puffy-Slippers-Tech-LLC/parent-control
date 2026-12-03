@@ -2312,7 +2312,7 @@ def verify_active_kiosk_refusal(record, accounts):
         output = guest.commands.run(removal_command(), check=False, timeout=1800,
                                     merge_stderr=True)
         guest.require(guest.commands.last_returncode != 0 and not package_absent() and
-                      b'log out of the kiosk session before removal' in output,
+                      b'sign out of the kiosk session before removal' in output,
                       'removal:active-kiosk-not-refused')
         # The live manager also holds native PAM's admission lease, so Debian
         # abort-remove cannot finish its exclusive rollback yet. Verify every

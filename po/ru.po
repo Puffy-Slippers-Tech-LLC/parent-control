@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Ожидаемое оставшееся время: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Просмотреть отчёт об ошибке перед закрытием или возвратом ко входу."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Открыть настройки, справку и сведения о продукте на экране запроса."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Вернуться ко входу"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Запрос недоступен"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Не удалось выполнить запрос. Вернитесь к экрану входа и повторите попытку позже."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1811,7 +1811,7 @@ msgstr "Использовать сохранённое время"
 msgid "USE ALLOWANCE"
 msgstr "ИСПОЛЬЗОВАТЬ ДНЕВНОЕ ВРЕМЯ"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "ВОЙТИ СЕЙЧАС"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1933,8 +1933,8 @@ msgstr "Это заменит текущее разрешение, которо�
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Выбор приложений действует на всё одобренное в результате время."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "ВЫЙТИ И ПРИОСТАНОВИТЬ"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Ты выйдешь из системы, и таймер остановится. Всё, что ты не сохранил, будет потеряно. Чтобы сохранить работу, выбери «Отмена», вернись на рабочий стол и сохрани её перед выходом."

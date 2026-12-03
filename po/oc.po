@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Temps restant estimat: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Revisar un rapòrt d'error abans de tampar o de tornar a la connexion."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Dobrir las preferéncias, l'ajuda e las informacions sul produch d'aqueste ecran de demanda."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Tornar a la connexion"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Demanda indisponibla"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "La demanda s'es pas poguda completar. Tornatz a la connexion e tornatz ensajar mai tard."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Utilizar lo temps gardat"
 msgid "USE ALLOWANCE"
 msgstr "UTILIZAR LO TEMPS QUOTIDIAN"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "SE CONNECTAR ARA"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Aquò remplaça l’autorizacion actuala, que s’acaba a %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "La causida de las aplicacions s’aplica a tot lo temps aprovat amb aquesta accion."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "TAMPAR LA SESSION E METRE EN PAUSA"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Ta session serà tampada e ton temporizador serà mes en pausa. Tot çò qu’as pas enregistrat serà perdut. Per gardar ton trabalh, causís « Anullar », torna al burèu e enregistralo abans de tampar la session."

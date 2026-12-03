@@ -4,7 +4,7 @@ Research date: 2026-09-07. Target: the forthcoming Ubuntu 26.04 LTS-based Linux 
 
 ## Short Summary
 
-Supporting this Mint release looks feasible. The main work is making screen-time tracking, the child interface, login/unlock restrictions, and the request kiosk work correctly with Cinnamon and LightDM.
+Supporting this Mint release looks feasible. The main work is making screen-time tracking, the child interface, sign-in/unlock restrictions, and the request kiosk work correctly with Cinnamon and LightDM.
 
 - **Keep Malcontent.** Ubuntu 26.04 provides the interfaces the application uses.
 - **No compatibility reason to downgrade or replace it has been demonstrated.** Either choice would still leave the Cinnamon and LightDM integration work.
@@ -46,13 +46,13 @@ The Cinnamon work would include countdown display, request-form launch, per-chil
 
 Risk is **medium for UI integration and high for accounting/enforcement correctness**. A countdown that appears to work is insufficient evidence of enforced time limits.
 
-### Login and unlock enforcement
+### Sign-in and unlock enforcement
 
 Cinnamon's development lock-screen implementation exposes `org.cinnamon.ScreenSaver`, including lock requests and state notifications. That provides a supported interface to investigate for expiry handling. [Cinnamon screen-saver interface](https://github.com/linuxmint/cinnamon/blob/master/js/misc/screenSaver.js).
 
 A concrete gap exists in the authentication path. The inspected Cinnamon implementation uses the `cinnamon` PAM service. Its authentication helper calls PAM account management but ignores that operation's failure result. The Debian PAM profile includes `common-auth`. Consequently, installing an account-phase restriction alone does not establish exhausted-time unlock denial. [PAM service name](https://github.com/linuxmint/cinnamon/blob/master/src/screensaver/cs-auth.h), [authentication helper](https://github.com/linuxmint/cinnamon/blob/master/src/screensaver/cs-auth-pam.c#L522), [Debian PAM profile](https://github.com/linuxmint/cinnamon/blob/master/data/pam/cinnamon.pam.debian).
 
-The application's [additional PAM authentication check](../tools/session_limit_check.py) currently applies only to `gdm-password`. Mint support would need to apply the remaining-time decision through the supported Cinnamon authentication path and verify the actual LightDM login paths. This must preserve valid grants, deny exhausted accounts, and handle backend errors correctly. Password, fingerprint, autologin, and user-switching paths must be assessed where enabled in the supported configuration.
+The application's [additional PAM authentication check](../tools/session_limit_check.py) currently applies only to `gdm-password`. Mint support would need to apply the remaining-time decision through the supported Cinnamon authentication path and verify the actual LightDM sign-in paths. This must preserve valid grants, deny exhausted accounts, and handle backend errors correctly. Password, fingerprint, automatic sign-in, and user-switching paths must be assessed where enabled in the supported configuration.
 
 The product's required behavior remains locking the retained child session at expiry while preventing usable access without time. Applications must survive screen-time expiry; repeated relocking after a successful unauthorized unlock is not sufficient. See the [screen-time enforcement contract](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement).
 
@@ -60,11 +60,11 @@ This is a **high-risk integration area**. The Cinnamon sources cited here are de
 
 ### LightDM and the request kiosk
 
-The existing kiosk uses a GNOME session declared with `Kiosk=true`, GNOME user service targets, and a kiosk account login check that recognizes GDM-specific authentication. Relevant implementation: [session definition](../data/gnome-session/sessions/oh-no-parent-control.session), [kiosk application service](../data/systemd/user/oh-no-parent-control-app.service), and [login check](../tools/oh-no-parent-control-login-check). The obsolete GDM PreSession hook has been removed.
+The existing kiosk uses a GNOME session declared with `Kiosk=true`, GNOME user service targets, and a kiosk account sign-in check that recognizes GDM-specific authentication. Relevant implementation: [session definition](../data/gnome-session/sessions/oh-no-parent-control.session), [kiosk application service](../data/systemd/user/oh-no-parent-control-app.service), and [sign-in check](../tools/oh-no-parent-control-login-check). The obsolete GDM PreSession hook has been removed.
 
 Keeping GNOME Kiosk as a dedicated request session under LightDM is a plausible option. LightDM supports Wayland session discovery and privileged session setup and cleanup hooks. Those capabilities justify a feasibility test; they do not prove this application's GNOME session starts and shuts down correctly there. [LightDM configuration interfaces](https://github.com/canonical/lightdm/blob/main/data/lightdm.conf).
 
-Qualification must prove that the kiosk account can enter only its intended session, cannot obtain a normal desktop or unrelated login path, and returns safely to the greeter. It must also cover Polkit agent availability, cancelled requests, startup failures, and session cleanup. The child overlay and kiosk share a form, so both entry paths need validation.
+Qualification must prove that the kiosk account can enter only its intended session, cannot obtain a normal desktop or unrelated sign-in path, and returns safely to the greeter. It must also cover Polkit agent availability, cancelled requests, startup failures, and session cleanup. The child overlay and kiosk share a form, so both entry paths need validation.
 
 Risk is **high for confinement and session lifecycle**, with no demonstrated need to replace the kiosk compositor itself.
 
@@ -121,7 +121,7 @@ If implementation is commissioned, budget the first 3–5 engineering days withi
 
 1. Confirm package versions and public interfaces; record the selected Cinnamon session type, locker, LightDM configuration, and authentication methods.
 2. Demonstrate usage reporting and deadline queries across lock/unlock, suspend/resume, and component restart, with correct grant behavior.
-3. Demonstrate that an exhausted child cannot obtain a usable session through the supported login and unlock paths, while a valid grant restores access.
+3. Demonstrate that an exhausted child cannot obtain a usable session through the supported sign-in and unlock paths, while a valid grant restores access.
 4. Demonstrate the dedicated kiosk under LightDM, including account confinement, parent authentication, failed startup, cancellation, and return to greeter.
 
 These results would narrow the integration estimate. Full acceptance would add midnight/time-change cases, concurrent sessions, reporting interruption, backend failure, application enforcement, other-user isolation, package lifecycle tests, and verification of the Malcontent security fix. The existing [threat model](Threat-Model.md) and [E2E building blocks](TestAutomation/E2E-Building-Blocks.md) define the required level of evidence.

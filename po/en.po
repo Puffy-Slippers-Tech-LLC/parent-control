@@ -276,8 +276,8 @@ msgstr "Use saved time"
 msgid "USE ALLOWANCE"
 msgstr "USE ALLOWANCE"
 
-msgid "LOG IN NOW"
-msgstr "LOG IN NOW"
+msgid "SIGN IN NOW"
+msgstr "SIGN IN NOW"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Click the big green button to start your timer. Then you can sign in again!"
@@ -398,8 +398,8 @@ msgstr "This replaces the current approval, which ends at %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "The app choice applies to all of the resulting approved time."
 
-msgid "LOG OUT & PAUSE"
-msgstr "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
+msgstr "SIGN OUT & PAUSE"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
-msgstr "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+msgstr "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."

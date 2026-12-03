@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Áætlaður tími eftir: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Yfirfara villuskýrslu áður en lokað er eða farið aftur á innskráningu."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Opna stillingar, hjálp og vöruupplýsingar fyrir þennan beiðniskjá."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Aftur á innskráningu"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Beiðni ekki tiltæk"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Ekki tókst að ljúka beiðninni. Farðu aftur á innskráningu og reyndu aftur síðar."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,7 +1807,7 @@ msgstr "Nota vistaðan tíma"
 msgid "USE ALLOWANCE"
 msgstr "NOTA DAGLEGAN TÍMA"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "SKRÁÐU ÞIG INN NÚNA"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1929,8 +1929,8 @@ msgstr "Þetta kemur í stað núverandi heimildar sem rennur út kl. %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Val á forritum gildir allan samþykkta tímann sem verður til."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "SKRÁ ÚT OG GERA HLÉ"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Þú verður skráð út og gert verður hlé á tímamælinum. Allt sem þú hefur ekki vistað glatast. Til að halda vinnunni skaltu velja Hætta við, fara aftur á skjáborðið og vista hana áður en þú skráir þig út."

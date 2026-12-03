@@ -12938,6 +12938,8 @@ class AccessibleUI:
             offered = [name for name, identity in SAVED_TIME_ACTIONS.items()
                        if self.showing(targets[identity])]
             grant = targets['kiosk-approved-grant'].getValue()
+            if remaining.getValue() != seconds:
+                return None  # The display ticked between the two balances; read both again.
             require(seconds > 0 and type(grant) is int and 0 <= grant <= seconds
                     and offered in (['pause'], ['use_saved'], ['use_allowance'])
                     and caption == ('Timer running' if offered == ['pause'] else 'Timer paused')

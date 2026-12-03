@@ -16,7 +16,7 @@ from native_fixtures import fixture_actions
 from policy_edits import AppPolicyJourney
 from private_artifacts import require
 from request_flow import overlay_authentication, prepared_request
-from saved_time_away_daily import check_decrease, station
+from saved_time_away_daily import CLOSE, check_decrease, station
 from saved_time_fresh_login import deferred_approval
 from saved_time_retained_unlock import (MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, elapsed_interval,
                                        elapsed_result)
@@ -64,10 +64,10 @@ def pause_first(prefix):
     })}
 
 
-def save_at_station(prefix):
+def save_at_station(prefix, **after):
+    """Approved time, one Request & Use Later approval and the saved amount, then the named later stages."""
     return {**station(prefix, request_tab='kiosk-saved-tab-request'), **deferred_approval(prefix),
-            prefix + '-saved-read': 'ui:kiosk-saved-read', prefix + '-cancel': 'ui:kiosk-request-cancel',
-            prefix + '-returned': 'ui:gdm-station-returned'}
+            **station(prefix, saved_read='kiosk-saved-read', **after)}
 
 
 def sign_in(prefix):
@@ -81,7 +81,7 @@ ALONE = {
     'allowance-configured': 'ui:time-explanation-setup-thirty-read',
     **named_app_set(source='desktop', entry='same-user', window='retained',
                     child='child', apps=APPS, prefix='rules'),
-    **sign_in('fresh'), **pause_first('initial'), **save_at_station('save'),
+    **sign_in('fresh'), **pause_first('initial'), **save_at_station('save', **CLOSE),
 }
 # Signing in starts the saved grant: S opens only while approved time is in use.
 ENTER = {
@@ -98,7 +98,7 @@ ENTER = {
 }
 # The same with that grant waiting behind daily allowance.
 WAITING = {
-    **pause_first('waiting'), **save_at_station('more'),
+    **pause_first('waiting'), **save_at_station('more', **CLOSE),
     **sign_in('again'), 'again-countdown': 'ui:child-countdown-present',
 }
 REST = {

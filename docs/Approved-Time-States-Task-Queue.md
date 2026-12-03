@@ -19,7 +19,7 @@
 | [x] | 014 | [Explain when a request or a pause cannot help](Approved-Time-States-Tasks/014.md) | 013 | Shared form, dialogs, languages, UI API | Host checks passed |
 | [x] | 015 | [Check the explanations at the station](Approved-Time-States-Tasks/015.md) | 014 | Cases 267–269 | Passed on Ubuntu and Fedora |
 | [x] | 016 | [Check the explanations in the desktop](Approved-Time-States-Tasks/016.md) | 015 | Case 271 | Passed on Ubuntu and Fedora |
-| [ ] | 017 | [Check saving time after the daily allowance has run out](Approved-Time-States-Tasks/017.md) | 016 | Cases 273 and 274 | 150 min |
+| [x] | 017 | [Check saving time after the daily allowance has run out](Approved-Time-States-Tasks/017.md) | 016 | Cases 273 and 274 | Passed on Ubuntu and Fedora |
 | [ ] | 018 | [Run the engineering checks with the new status reply](Approved-Time-States-Tasks/018.md) | 013 | Installed engineering checks | 120 min |
 | [ ] | 007 | [Finish the documentation](Approved-Time-States-Tasks/007.md) | 008, 009, 010, 011, 012, 013, 014, 015, 016, 017, 018 | Design docs, coverage | 60 min |
 | [ ] | 019 | [Keep the request form the same size when a message appears](Approved-Time-States-Tasks/019.md) | 014 | Shared form layout, UI API | 30–60 min |

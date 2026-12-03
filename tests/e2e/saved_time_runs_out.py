@@ -1,4 +1,4 @@
-"""Case 273: daily time runs out alone, beside a saved grant and before a waiting one."""
+"""Case 273: daily time runs out alone and before a waiting grant; time saved once nothing is left."""
 
 from accessible_ui import NAMED_CHILD_OPERATIONS, countdown_seconds
 from countdown import CountdownSample
@@ -11,7 +11,7 @@ from policy_edits import AppPolicyJourney
 from private_artifacts import require
 from real_interval import wait_until
 from saved_time_away_daily import CLOSE, check_decrease, station
-from saved_time_overlay_daily import approved_time, overlay_request
+from saved_time_overlay_daily import approved_time, save_at_station
 from saved_time_retained_unlock import (EXPIRY_OPTIONS, MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN,
                                        elapsed_interval, elapsed_result, time_restriction)
 
@@ -32,8 +32,8 @@ def lock_checks(prefix):
             **time_restriction(prefix)}
 
 
-# Daily time alone, then a raised limit and a grant saved during play.
-SAVE = {
+# Daily time alone, then a raised limit.
+ALONE = {
     **daily_time_profile(source='gdm', entry='fresh', window='new', initial_enabled=False, minutes=6),
     **prefixed_stages('fresh', desktop_entry('child', source='gdm', entry='fresh')),
     'fresh-session': 'system:child-entry-same',
@@ -47,16 +47,13 @@ SAVE = {
     **prefixed_stages('raised', desktop_entry('child', source='desktop', entry='retained',
                                              source_account='parent')),
     'raised-countdown': 'ui:child-countdown-present',
-    **overlay_entry('save-reopen', 'command', form_operation='request-overlay-riley-ready'),
-    **overlay_request('save', REQUEST),
-    'saved-read': 'ui:overlay-saved-read',
-    'saved-cancel': 'ui:overlay-request-cancel', 'saved-closed': 'ui:overlay-desktop',
 }
-# Daily time runs out beside the saved grant, which only the station starts.
-USED_UP = {
-    'saved-expiry': 'ui:overlay-native-activity',
-    'saved-return-greeter': 'system:child-return-greeter', 'saved-greeter': 'ui:gdm-returned',
-    'saved-locked': 'system:child-retained-locked',
+# The raised time runs out too. With nothing left, the station saves a grant that only it starts.
+SAVE = {
+    'raised-expiry': 'ui:overlay-native-activity',
+    'raised-return-greeter': 'system:child-return-greeter', 'raised-greeter': 'ui:gdm-returned',
+    'raised-locked': 'system:child-retained-locked',
+    **save_at_station('save', **CLOSE),
     **prefixed_stages('refused', desktop_entry('child', source='gdm', entry='retained',
                                               expected='time-denied')),
     **prefixed_stages('refused', rejected_gdm_return()),
@@ -81,7 +78,7 @@ ENDED = {
     **lock_checks('ended'),
     **station('spent', **CLOSE), 'spent-read': 'ui:kiosk-saved-read-after-recovery',
 }
-GROUPS = (SAVE, USED_UP, RAISED, ENDED)
+GROUPS = (ALONE, SAVE, RAISED, ENDED)
 SCREENS = {stage: tag for screens in GROUPS for stage, tag in screens.items()}
 LOGINS = {'': 'parent', 'fresh-': 'child', 'raise-': 'parent', 'raised-': 'child', 'refused-': 'child',
           'redeemed-': 'child', 'add-': 'parent', 'added-': 'child'}
@@ -89,7 +86,7 @@ INVOCATIONS = {
     *(prefix + stage for prefix, account in LOGINS.items()
       for stage in fresh_desktop(account, 'time-denied' if prefix == 'refused-' else 'success')),
     *prefixed_stages('refused', rejected_gdm_return()),
-    *(stage for prefix in ('save-reopen', 'waiting', 'continued') for stage in overlay_entry(prefix, 'command')),
+    *(stage for prefix in ('waiting', 'continued') for stage in overlay_entry(prefix, 'command')),
     *(f'{prefix}-{stage}' for prefix in ('alone', 'ended') for stage in ('expiry', 'lock-ready', 'lock-result')),
 }
 RECIPIENTS = {'parent': ('recipient-qualified', 'recipient-rechecked'),
@@ -99,10 +96,10 @@ PLAN = JourneyPlan(
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: f'step-{index}' for index, screens in enumerate(GROUPS, 1) for stage in screens},
             'installed-greeter': 'start'},
-    advance_after={'saved-closed': 'step-2', 'redeemed-countdown': 'step-3', 'continued-closed': 'step-4'},
+    advance_after={'raised-countdown': 'step-2', 'redeemed-countdown': 'step-3', 'continued-closed': 'step-4'},
     stage_actions={'desktop': 'native-verify', 'empty-returned': 'expiry-interval',
                    'waiting-closed': 'daily-runs-out',
-                   **{stage: 'natural-expiry' for stage in ('alone-expiry', 'saved-expiry', 'ended-expiry')}},
+                   **{stage: 'natural-expiry' for stage in ('alone-expiry', 'raised-expiry', 'ended-expiry')}},
     child_bindings={stage: 'child' for stage, tag in SCREENS.items()
                     if tag.removeprefix('ui:') in NAMED_CHILD_OPERATIONS},
     invocations=tuple(stage for stage in SCREENS if stage in INVOCATIONS),
@@ -110,21 +107,21 @@ PLAN = JourneyPlan(
                     account, *(prefix + recipient for recipient in RECIPIENTS[account]))
                 for prefix, account in LOGINS.items()},
     activity_entries={stage: 'activity-capture' for stage in ('alone-expiry', 'ended-expiry')},
-    activity_checks={'saved-expiry': ('activity-capture', 'same')},
+    activity_checks={'raised-expiry': ('activity-capture', 'same')},
     balance_checks={'profile-configured': DAILY_SECONDS},
     ordinary_daytime=True,
-    # The station only reads the same child; both surfaces share one binding.
+    # The overlay only reads the same child; both surfaces share one binding.
     overlay_request=REQUEST, kiosk_request=REQUEST,
-    assertions_after={'saved-read': 'overlay-approval-applies',
+    assertions_after={'raised-countdown': 'overlay-approval-applies',
                       'redeemed-countdown': 'approved-time-action-result',
                       'waiting-read': 'saved-balance-conserved',
                       'continued-read': 'lock-follows-pause',
                       'spent-read': 'later-time-result'},
 )
 # The card and its only button at each reading.
-CARDS = {'empty-read': ('none', 'request_more'), 'saved-read': ('fixed', 'pause'),
-         'used-up-read': ('saved', 'use_saved'), 'waiting-read': ('fixed', 'pause'),
-         'continued-read': ('fixed', 'pause'), 'spent-read': ('none', 'request_more')}
+CARDS = {**dict.fromkeys(('empty-read', 'save-read', 'spent-read'), ('none', 'request_more')),
+         **dict.fromkeys(('save-saved-read', 'used-up-read'), ('saved', 'use_saved')),
+         **dict.fromkeys(('waiting-read', 'continued-read'), ('fixed', 'pause'))}
 
 
 class SavedTimeRunsOutJourney(AppPolicyJourney):
@@ -194,7 +191,6 @@ class SavedTimeRunsOutJourney(AppPolicyJourney):
                 check_decrease(FIRST_RAISE_SECONDS - seconds, 0, high - self.total, 'saved-time:first-raise')
             else:
                 check_decrease(self.total - seconds, low, high, 'saved-time:running-countdown')
-        # The panel includes a saved grant, so the next lock is predicted before one exists.
         self.expiry_sample = sample
         self.total, self.bounds = seconds, self.ui.read_bounds
 
@@ -209,15 +205,11 @@ class SavedTimeRunsOutJourney(AppPolicyJourney):
             return
         grant = value['grant_seconds']
         daily = value['remaining_seconds'] - grant
-        if stage == 'used-up-read':
+        if timer == 'saved':
             require((daily, grant) == (0, SAVED_SECONDS), 'saved-time:saved-after-lock')
             return
         low, high = self.elapsed(observed)
         observed['comparison'].update(daily_seconds=daily, grant_seconds=grant)
-        if stage == 'saved-read':
-            require(grant == SAVED_SECONDS, 'saved-time:saved-balance')
-            check_decrease(self.total - daily, low, high, 'saved-time:daily-beside-saved')
-            return
         if stage == 'waiting-read':
             # The grant ran alone until Riley came back to the added daily time.
             require(MINIMUM_RUNNING_SECONDS <= daily <= SECOND_RAISE_SECONDS + SECONDS_MARGIN,

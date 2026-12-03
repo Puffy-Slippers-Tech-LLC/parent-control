@@ -1484,6 +1484,7 @@ SAVED_TIME_OPERATIONS = {
     'overlay-saved-tab-request': ('overlay', 'tab', 'request'),
     'overlay-saved-tab-approved': ('overlay', 'tab', 'approved'),
     'overlay-saved-read': ('overlay', 'read', None),
+    'overlay-saved-retry': ('overlay', 'retry', None),
     'overlay-saved-pause': ('overlay', 'pause', None),
     'overlay-saved-deadline-explanation': ('overlay', 'deadline-explanation', None),
     'overlay-saved-lock-cancel': ('overlay', 'lock-cancel', None),
@@ -13227,6 +13228,17 @@ class AccessibleUI:
         child = self.saved_time_child(True)
         if action.startswith('allowance-'):
             return self.overlay_allowance_logout(child, action)
+        if action == 'retry':
+            before = self.wait(lambda: self.saved_time_state(overlay=True), 'saved-time-read')
+            require(before['state'] == 'unavailable' and before['actions']['retry'],
+                    'ui:saved-time-retry-unavailable')
+            identity = SAVED_TIME_ACTIONS['retry']
+            self._invoke_target(self.saved_time_targets((identity,), overlay=True)[identity])
+
+            def recovered():
+                value = self.saved_time_state(overlay=True)
+                return value if value is not None and value['state'] == 'ready' else None
+            return {'retried': True, 'time': self.wait(recovered, 'saved-time-retry')}
         if action == 'pause':
             before = self.invoke_saved_pause(overlay=True)
             self.wait(lambda: self.overlay_lock_dialog(child=child), 'saved-lock-dialog')

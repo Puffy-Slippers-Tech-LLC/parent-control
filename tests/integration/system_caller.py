@@ -424,14 +424,17 @@ class SessionCaller(PersistentCaller):
 
     systemd opens a real PAM ``login`` session for the account, outside this
     command's root SSH session. Without a seat, logind reports that local
-    session active and unlocked, as saved-time mutations require. It is not a
-    graphical session, so it cannot satisfy a pause step's lock before capture.
+    session active and unlocked, as saved-time mutations require. Pausing daily
+    allowance also requires a GDM desktop session. ``gdm`` opens one through
+    GDM's own PAM service; no desktop runs in it.
     """
 
-    def __init__(self, uid):
+    def __init__(self, uid, *, gdm=False):
         self.unit = 'onpc-session-caller-' + secrets.token_hex(8)
+        session = (['--property=PAMName=gdm-autologin', '--setenv=XDG_SESSION_TYPE=wayland',
+                    '--setenv=XDG_SESSION_CLASS=user'] if gdm else ['--property=PAMName=login'])
         self._spawn(['/usr/bin/systemd-run', '--quiet', '--wait', '--collect', '--pipe',
-                     '--unit=' + self.unit, '--uid=' + str(uid), '--property=PAMName=login',
+                     '--unit=' + self.unit, '--uid=' + str(uid), *session,
                      '/usr/bin/python3', '-I', '-B', '-c', SESSION_WORKER])
         try:
             ready = self.receive(timeout=60)

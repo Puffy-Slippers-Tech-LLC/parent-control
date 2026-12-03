@@ -1593,6 +1593,8 @@ countdown before opening and after dismissing the explanation. The
 [case recipes](E2E-Scenario-Recipes.md#pause-and-reuse-approved-time-at-the-kiosk)
 own the distinct input histories.
 
+`overlay-saved-retry` presses Try again on an unavailable status and waits for
+the balance. System 321 uses it while it controls Malcontent's timer.
 Case 271 covers the overlay while daily allowance ticks.
 `AccessibleUI.overlay_allowance_logout` opens Pause timer's logout confirmation
 and confirms it once; a fresh GDM sign-in and session identity are observed

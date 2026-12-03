@@ -7,9 +7,6 @@ combination of daily allowance and one-time grant, on the request station and
 in the child overlay. This document owns the states, the button for each state
 and the moves between them.
 
-The rules for **Request & Use Later** and **Rest of the day** are
-[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
-
 Related owners:
 
 - The [specification](../Specification.md#saving-pausing-and-using-approved-time)

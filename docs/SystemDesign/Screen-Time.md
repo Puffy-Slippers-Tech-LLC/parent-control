@@ -412,9 +412,7 @@ state that changes during the read still use the broker's recovery path.
 
 The [Approved time states](Approved-Time-States.md) design owns when each
 action below is offered and what starts a saved grant, including the child
-entering the desktop. The stopped-timer rule for **Request & Use Later** and the
-panel without saved time are
-[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
+entering the desktop.
 
 Let `D` be remaining daily time, `A` the live timer's remaining time, `S` the
 saved balance and `N` the new fixed seconds. In one settled sample Parent

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "ابدأ استخدام الوقت الموافق عليه الآن."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "احفظ الوقت الموافق عليه لاستخدامه لاحقًا. يؤدي ذلك إلى إيقاف أي إذن سارٍ محدد المدة مؤقتًا. يسري الخيار المحدد للتطبيقات عند استخدام الوقت المحفوظ."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "احفظ الوقت الموافق عليه لاستخدامه لاحقًا. يسري الخيار المحدد للتطبيقات عند استخدام الوقت المحفوظ."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1813,8 +1813,8 @@ msgstr "المزيد من خيارات الطلب"
 msgid "Request & Use Later"
 msgstr "اطلب الوقت واستخدمه لاحقًا"
 
-msgid "Rest of the day can't be saved."
-msgstr "لا يمكن حفظ الوقت عند اختيار «بقية اليوم»."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "لا يمكن حفظ «بقية اليوم» لأنه لن يمنحك وقتًا إضافيًا اليوم."
 
 msgid "Timer paused"
 msgstr "المؤقّت متوقف مؤقتًا"
@@ -1840,6 +1840,12 @@ msgstr "المؤقت يعمل"
 msgid "Pause timer"
 msgstr "أوقف المؤقت مؤقتًا"
 
+msgid "Pause your timer first"
+msgstr "أوقف مؤقتك مؤقتًا أولًا"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "مؤقتك لا يزال يعمل. إذا أردت طلب المزيد من الوقت لاستخدامه لاحقًا، فأوقف مؤقتك مؤقتًا أولًا."
+
 msgid "Save the remaining time for later."
 msgstr "احفظ الوقت المتبقي لاستخدامه لاحقًا."
 
@@ -1856,9 +1862,6 @@ msgstr "تحقّق من وقتك أو أوقفه مؤقتًا أو استأنف�
 msgid "Pause and lock the screen?"
 msgstr "هل تريد إيقاف المؤقت مؤقتًا وقفل الشاشة؟"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "هل تريد قفل الشاشة للمتابعة مع «اطلب الوقت واستخدمه لاحقًا»؟"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "سيُحفظ نحو %(duration)s. ستُقفل شاشتك الآن وستحتاج إلى كلمة مرورك للعودة. قبل أن تعود، ابدأ استخدام الوقت المحفوظ من محطة الطلبات."
@@ -1872,6 +1875,9 @@ msgstr "لا يتوفر وقت موافق عليه"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "الوقت متاح حتى %(time)s"
+
+msgid "Approved until midnight"
+msgstr "الوقت متاح حتى منتصف الليل"
 
 msgid "Add saved time to the timer"
 msgstr "أضف الوقت المحفوظ إلى المؤقت"
@@ -1916,11 +1922,11 @@ msgstr "المحفوظ مسبقًا: %(duration)s"
 msgid "Got it"
 msgstr "فهمت"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "لديك بالفعل وقت حتى منتصف الليل للعب! إيقاف المؤقت مؤقتًا لن يمنحك وقتًا أكثر."
+msgid "You already have until midnight to play!"
+msgstr "لديك بالفعل وقت حتى منتصف الليل للعب!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "خذ استراحة متى شئت. يمكنك العودة واللعب قبل منتصف الليل. أخذ استراحة لن يطيل وقت اللعب."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "خذ استراحة متى شئت. يمكنك العودة في أي وقت حتى منتصف الليل. طلب المزيد من الوقت أو إيقاف المؤقت مؤقتًا لن يمنحك أي وقت إضافي اليوم."
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "A jóváhagyott idő felhasználásának indítása most."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "A jóváhagyott idő mentése későbbre. Ez szünetelteti az éppen futó, rögzített időtartamú engedélyeket. Az alkalmazásokhoz kiválasztott beállítás a mentett idő felhasználásakor érvényesül."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "A jóváhagyott idő mentése későbbre. Az alkalmazásokhoz kiválasztott beállítás a mentett idő felhasználásakor érvényesül."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "További kérési lehetőségek"
 msgid "Request & Use Later"
 msgstr "Kérés és későbbi használat"
 
-msgid "Rest of the day can't be saved."
-msgstr "„A nap hátralévő része” nem menthető."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "„A nap hátralévő része” nem menthető, mert ma nem adna több időt."
 
 msgid "Timer paused"
 msgstr "Az időzítő szünetel"
@@ -1816,6 +1816,12 @@ msgstr "Az időzítő fut"
 msgid "Pause timer"
 msgstr "Időzítő szüneteltetése"
 
+msgid "Pause your timer first"
+msgstr "Először szüneteltesd az időzítőt"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Az időzítőd még fut. Ha több időt szeretnél kérni, és később használnád fel, először szüneteltesd az időzítőt."
+
 msgid "Save the remaining time for later."
 msgstr "Mentsd el a hátralévő időt későbbre."
 
@@ -1832,9 +1838,6 @@ msgstr "Nézd meg, szüneteltesd vagy folytasd az idődet."
 msgid "Pause and lock the screen?"
 msgstr "Szünetelteted az időzítőt és zárolod a képernyőt?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Zárolod a képernyőt a „Kérés és későbbi használat” művelethez?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Körülbelül %(duration)s lesz elmentve. A képernyő most zárolódik, és a visszatéréshez szükséged lesz a jelszavadra. Mielőtt visszatérsz, indítsd el a mentett időt az időkérő állomáson."
@@ -1848,6 +1851,9 @@ msgstr "Nincs elérhető jóváhagyott idő"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Jóváhagyva eddig: %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Éjfélig jóváhagyva"
 
 msgid "Add saved time to the timer"
 msgstr "Mentett idő hozzáadása az időzítőhöz"
@@ -1892,11 +1898,11 @@ msgstr "Már mentve: %(duration)s"
 msgid "Got it"
 msgstr "Értem"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Már így is éjfélig játszhatsz! Az időzítő szüneteltetése nem ad több időt."
+msgid "You already have until midnight to play!"
+msgstr "Már így is éjfélig játszhatsz!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Tarts szünetet, amikor szeretnél. Éjfél előtt visszatérhetsz játszani. A szünet nem hosszabbítja meg a játékidőt."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Tarts szünetet, amikor szeretnél. Éjfélig bármikor visszajöhetsz. Ha több időt kérsz vagy szünetelteted az időzítőt, ma nem kapsz több időt."
 
 #, python-format
 msgid "You can play until %(time)s"

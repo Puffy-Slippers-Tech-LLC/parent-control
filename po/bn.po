@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "অনুমোদিত সময় এখনই ব্যবহার শুরু করুন।"
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "অনুমোদিত সময় পরে ব্যবহারের জন্য সংরক্ষণ করুন। এতে নির্দিষ্ট মেয়াদের কোনো অনুমতি বর্তমানে সক্রিয় থাকলে তা সাময়িকভাবে থামবে। সংরক্ষিত সময় ব্যবহার করার সময় অ্যাপের জন্য বেছে নেওয়া বিকল্পটি কার্যকর হবে।"
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "অনুমোদিত সময় পরে ব্যবহারের জন্য সংরক্ষণ করুন। সংরক্ষিত সময় ব্যবহার করার সময় অ্যাপের জন্য বেছে নেওয়া বিকল্পটি কার্যকর হবে।"
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "অনুরোধের আরও বিকল্প"
 msgid "Request & Use Later"
 msgstr "অনুরোধ করুন ও পরে ব্যবহার করুন"
 
-msgid "Rest of the day can't be saved."
-msgstr "‘দিনের বাকি সময়’ সংরক্ষণ করা যায় না।"
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "‘দিনের বাকি সময়’ সংরক্ষণ করা যাবে না, কারণ এতে আজ তুমি বাড়তি সময় পাবে না।"
 
 msgid "Timer paused"
 msgstr "টাইমার থামানো আছে"
@@ -1816,6 +1816,12 @@ msgstr "টাইমার চলছে"
 msgid "Pause timer"
 msgstr "টাইমার সাময়িকভাবে থামান"
 
+msgid "Pause your timer first"
+msgstr "প্রথমে তোমার টাইমার থামাও"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "তোমার টাইমার এখনও চলছে। আরও সময় চেয়ে পরে তা ব্যবহার করতে চাইলে প্রথমে তোমার টাইমার থামাও।"
+
 msgid "Save the remaining time for later."
 msgstr "বাকি সময় পরে ব্যবহারের জন্য সংরক্ষণ করুন।"
 
@@ -1832,9 +1838,6 @@ msgstr "আপনার সময় দেখুন, থামান বা আ
 msgid "Pause and lock the screen?"
 msgstr "টাইমার সাময়িকভাবে থামিয়ে স্ক্রিন লক করবেন?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "‘অনুরোধ করুন ও পরে ব্যবহার করুন’ বিকল্পটি নিয়ে এগোতে স্ক্রিন লক করবেন?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "প্রায় %(duration)s সংরক্ষণ করা হবে। আপনার স্ক্রিন এখন লক হবে এবং ফিরে আসতে আপনার পাসওয়ার্ড লাগবে। ফিরে আসার আগে অনুরোধ স্টেশন থেকে সংরক্ষিত সময় ব্যবহার শুরু করুন।"
@@ -1848,6 +1851,9 @@ msgstr "কোনো অনুমোদিত সময় উপলব্ধ �
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s পর্যন্ত অনুমোদিত"
+
+msgid "Approved until midnight"
+msgstr "মধ্যরাত পর্যন্ত অনুমোদিত"
 
 msgid "Add saved time to the timer"
 msgstr "টাইমারে সংরক্ষিত সময় যোগ করুন"
@@ -1892,11 +1898,11 @@ msgstr "ইতিমধ্যে সংরক্ষিত: %(duration)s"
 msgid "Got it"
 msgstr "বুঝেছি"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "তুমি ইতিমধ্যেই মধ্যরাত পর্যন্ত খেলার সময় পেয়েছ! টাইমার থামালে তুমি বেশি সময় পাবে না।"
+msgid "You already have until midnight to play!"
+msgstr "তুমি ইতিমধ্যেই মধ্যরাত পর্যন্ত খেলার সময় পেয়েছ!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "যখন ইচ্ছা বিরতি নাও। তুমি মধ্যরাতের আগে ফিরে এসে খেলতে পারো। বিরতি নিলে খেলার সময় বাড়বে না।"
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "যখন ইচ্ছা বিরতি নাও। মধ্যরাত পর্যন্ত যে কোনো সময় তুমি ফিরে আসতে পারো। আরও সময় চাইলে বা টাইমার থামালে আজ তুমি বাড়তি সময় পাবে না।"
 
 #, python-format
 msgid "You can play until %(time)s"

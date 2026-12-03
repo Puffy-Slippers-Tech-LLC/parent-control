@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Pradėkite naudoti patvirtintą laiką dabar."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Išsaugokite patvirtintą laiką vėlesniam naudojimui. Taip pristabdomi visi galiojantys nustatytos trukmės leidimai. Pasirinkta programų nuostata taikoma naudojant išsaugotą laiką."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Išsaugokite patvirtintą laiką vėlesniam naudojimui. Pasirinkta programų nuostata taikoma naudojant išsaugotą laiką."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1795,8 +1795,8 @@ msgstr "Daugiau prašymo parinkčių"
 msgid "Request & Use Later"
 msgstr "Prašyti ir naudoti vėliau"
 
-msgid "Rest of the day can't be saved."
-msgstr "Parinkties „Likusi dienos dalis“ išsaugoti negalima."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Parinkties „Likusi dienos dalis“ išsaugoti negalima, nes ji nesuteiks tau papildomo laiko šiandien."
 
 msgid "Timer paused"
 msgstr "Laikmatis pristabdytas"
@@ -1822,6 +1822,12 @@ msgstr "Laikmatis veikia"
 msgid "Pause timer"
 msgstr "Pristabdyti laikmatį"
 
+msgid "Pause your timer first"
+msgstr "Pirmiausia pristabdyk laikmatį"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Tavo laikmatis vis dar veikia. Jei nori paprašyti daugiau laiko ir jį panaudoti vėliau, pirmiausia pristabdyk laikmatį."
+
 msgid "Save the remaining time for later."
 msgstr "Išsaugokite likusį laiką vėlesniam naudojimui."
 
@@ -1838,9 +1844,6 @@ msgstr "Peržiūrėti, pristabdyti arba tęsti laiką."
 msgid "Pause and lock the screen?"
 msgstr "Pristabdyti laikmatį ir užrakinti ekraną?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Užrakinti ekraną norint tęsti veiksmą „Prašyti ir naudoti vėliau“?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Bus išsaugota maždaug %(duration)s. Ekranas bus užrakintas dabar, o norint grįžti reikės slaptažodžio. Prieš grįždami pradėkite naudoti išsaugotą laiką prašymų stotyje."
@@ -1854,6 +1857,9 @@ msgstr "Patvirtinto laiko nėra"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Patvirtinta iki %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Patvirtinta iki vidurnakčio"
 
 msgid "Add saved time to the timer"
 msgstr "Pridėti išsaugotą laiką prie laikmačio"
@@ -1898,11 +1904,11 @@ msgstr "Jau išsaugota: %(duration)s"
 msgid "Got it"
 msgstr "Supratau"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Jau turi laiko žaisti iki vidurnakčio! Laikmačio pristabdymas nesuteiks tau daugiau laiko."
+msgid "You already have until midnight to play!"
+msgstr "Jau turi laiko žaisti iki vidurnakčio!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Padaryk pertrauką, kai tik panorėsi. Gali grįžti ir žaisti iki vidurnakčio. Pertrauka žaidimo laiko nepailgins."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Padaryk pertrauką, kai tik panorėsi. Gali grįžti bet kada iki vidurnakčio. Paprašęs daugiau laiko arba pristabdęs laikmatį, šiandien papildomo laiko negausi."
 
 #, python-format
 msgid "You can play until %(time)s"

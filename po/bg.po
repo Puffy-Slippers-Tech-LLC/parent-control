@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Започнете да използвате одобреното време сега."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Запазете одобреното време за по-късно. Това поставя на пауза всяко действащо разрешение с фиксирана продължителност. Избраната настройка за приложенията се прилага при използване на запазеното време."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Запазете одобреното време за по-късно. Избраната настройка за приложенията се прилага при използване на запазеното време."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Още опции за заявка"
 msgid "Request & Use Later"
 msgstr "Поискайте и използвайте по-късно"
 
-msgid "Rest of the day can't be saved."
-msgstr "„Остатъкът от деня“ не може да се запази."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "„Остатъкът от деня“ не може да се запази, тъй като това няма да ти даде допълнително време днес."
 
 msgid "Timer paused"
 msgstr "Таймерът е на пауза"
@@ -1816,6 +1816,12 @@ msgstr "Таймерът работи"
 msgid "Pause timer"
 msgstr "Поставете таймера на пауза"
 
+msgid "Pause your timer first"
+msgstr "Първо постави таймера на пауза"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Таймерът ти още работи. Ако искаш да поискаш още време и да го използваш по-късно, първо постави таймера на пауза."
+
 msgid "Save the remaining time for later."
 msgstr "Запазете оставащото време за по-късно."
 
@@ -1832,9 +1838,6 @@ msgstr "Проверете, паузирайте или продължете в�
 msgid "Pause and lock the screen?"
 msgstr "Да поставите ли таймера на пауза и да заключите екрана?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Да заключите ли екрана, за да продължите с „Поискайте и използвайте по-късно“?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Ще се запазят около %(duration)s. Екранът ще се заключи сега и ще трябва да въведете паролата си, за да се върнете. Преди да се върнете, започнете да използвате запазеното време от станцията за заявки."
@@ -1848,6 +1851,9 @@ msgstr "Няма налично одобрено време"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Одобрено до %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Одобрено до полунощ"
 
 msgid "Add saved time to the timer"
 msgstr "Добавете запазеното време към таймера"
@@ -1892,11 +1898,11 @@ msgstr "Вече запазено: %(duration)s"
 msgid "Got it"
 msgstr "Разбрах"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Вече имаш време за игра до полунощ! Паузирането на таймера няма да ти даде повече време."
+msgid "You already have until midnight to play!"
+msgstr "Вече имаш време за игра до полунощ!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Почини си, когато поискаш. Можеш да се върнеш и да играеш преди полунощ. Почивката няма да удължи времето за игра."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Почини си, когато поискаш. Можеш да се върнеш по всяко време до полунощ. Ако поискаш още време или поставиш таймера на пауза, няма да получиш допълнително време днес."
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Alusta kinnitatud aja kasutamist kohe."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Salvesta kinnitatud aeg hilisemaks. See peatab ajutiselt kõik kehtivad kindla kestusega load. Rakenduste jaoks tehtud valik kehtib salvestatud aja kasutamisel."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Salvesta kinnitatud aeg hilisemaks. Rakenduste jaoks tehtud valik kehtib salvestatud aja kasutamisel."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Rohkem taotlusvalikuid"
 msgid "Request & Use Later"
 msgstr "Küsi ja kasuta hiljem"
 
-msgid "Rest of the day can't be saved."
-msgstr "Valikut „Ülejäänud päev“ ei saa salvestada."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Valikut „Ülejäänud päev“ ei saa salvestada, sest see ei anna sulle täna lisaaega."
 
 msgid "Timer paused"
 msgstr "Taimer on pausil"
@@ -1816,6 +1816,12 @@ msgstr "Taimer töötab"
 msgid "Pause timer"
 msgstr "Peata taimer ajutiselt"
 
+msgid "Pause your timer first"
+msgstr "Peata taimer kõigepealt ajutiselt"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Sinu taimer töötab veel. Kui tahad küsida lisaaega ja seda hiljem kasutada, peata kõigepealt taimer ajutiselt."
+
 msgid "Save the remaining time for later."
 msgstr "Salvesta järelejäänud aeg hilisemaks."
 
@@ -1832,9 +1838,6 @@ msgstr "Vaata, peata või jätka oma aega."
 msgid "Pause and lock the screen?"
 msgstr "Kas peatada taimer ajutiselt ja lukustada ekraan?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Kas lukustada ekraan, et jätkata valikuga „Küsi ja kasuta hiljem“?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Salvestatakse umbes %(duration)s. Ekraan lukustub kohe ja naasmiseks on vaja parooli. Enne naasmist alusta salvestatud aja kasutamist taotlusjaamas."
@@ -1848,6 +1851,9 @@ msgstr "Kinnitatud aega pole saadaval"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Kinnitatud kuni %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Kinnitatud kuni südaööni"
 
 msgid "Add saved time to the timer"
 msgstr "Lisa salvestatud aeg taimerile"
@@ -1892,11 +1898,11 @@ msgstr "Juba salvestatud: %(duration)s"
 msgid "Got it"
 msgstr "Sain aru"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Sul on juba mängimiseks aega kuni südaööni! Taimeri peatamine ei anna sulle rohkem aega."
+msgid "You already have until midnight to play!"
+msgstr "Sul on juba mängimiseks aega kuni südaööni!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Tee paus, millal tahad. Võid enne südaööd tagasi tulla ja edasi mängida. Paus ei pikenda mänguaega."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Tee paus, millal tahad. Võid igal ajal kuni südaööni tagasi tulla. Lisaaja küsimine või taimeri ajutine peatamine ei anna sulle täna lisaaega."
 
 #, python-format
 msgid "You can play until %(time)s"

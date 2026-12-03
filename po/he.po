@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "להתחיל להשתמש בזמן שאושר עכשיו."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "לשמור את הזמן שאושר לשימוש מאוחר יותר. פעולה זו משהה כל הרשאה פעילה לפרק זמן קבוע. הבחירה בנוגע ליישומים תחול בעת השימוש בזמן שנשמר."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "לשמור את הזמן שאושר לשימוש מאוחר יותר. הבחירה בנוגע ליישומים תחול בעת השימוש בזמן שנשמר."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "אפשרויות בקשה נוספות"
 msgid "Request & Use Later"
 msgstr "לבקש ולהשתמש מאוחר יותר"
 
-msgid "Rest of the day can't be saved."
-msgstr "אי אפשר לשמור את האפשרות ״שאר היום״."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "אי אפשר לשמור את האפשרות ״שאר היום״, כי היא לא תיתן לך עוד זמן היום."
 
 msgid "Timer paused"
 msgstr "הטיימר בהשהיה"
@@ -1816,6 +1816,12 @@ msgstr "הטיימר פועל"
 msgid "Pause timer"
 msgstr "להשהות את הטיימר"
 
+msgid "Pause your timer first"
+msgstr "קודם להשהות את הטיימר"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "הטיימר שלך עדיין פועל. כדי לבקש עוד זמן ולהשתמש בו מאוחר יותר, צריך קודם להשהות את הטיימר."
+
 msgid "Save the remaining time for later."
 msgstr "אפשר לשמור את הזמן שנותר למועד מאוחר יותר."
 
@@ -1832,9 +1838,6 @@ msgstr "אפשר לבדוק, להשהות או להמשיך את הזמן שלך
 msgid "Pause and lock the screen?"
 msgstr "להשהות את הטיימר ולנעול את המסך?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "לנעול את המסך כדי להמשיך עם ״לבקש ולהשתמש מאוחר יותר״?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "יישמרו כ־%(duration)s. המסך שלך יינעל עכשיו, וכדי לחזור יהיה צורך בסיסמה שלך. לפני החזרה, יש להתחיל להשתמש בזמן שנשמר בעמדת הבקשות."
@@ -1848,6 +1851,9 @@ msgstr "אין זמן מאושר זמין"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "מאושר עד %(time)s"
+
+msgid "Approved until midnight"
+msgstr "מאושר עד חצות"
 
 msgid "Add saved time to the timer"
 msgstr "להוסיף את הזמן שנשמר לטיימר"
@@ -1892,11 +1898,11 @@ msgstr "כבר נשמר: %(duration)s"
 msgid "Got it"
 msgstr "הבנתי"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "כבר יש לך זמן לשחק עד חצות! השהיית הטיימר לא תיתן לך יותר זמן."
+msgid "You already have until midnight to play!"
+msgstr "כבר יש לך זמן לשחק עד חצות!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "אפשר לקחת הפסקה מתי שרוצים. אפשר לחזור ולשחק לפני חצות. הפסקה לא תאריך את זמן המשחק."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "אפשר לקחת הפסקה מתי שרוצים. אפשר לחזור בכל רגע עד חצות. בקשת זמן נוסף או השהיית הטיימר לא יתנו לך עוד זמן היום."
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Începeți acum să folosiți timpul aprobat."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Salvați timpul aprobat pentru mai târziu. Această acțiune suspendă temporar orice permisiune activă cu durată fixă. Opțiunea aleasă pentru aplicații se aplică atunci când este folosit timpul salvat."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Salvați timpul aprobat pentru mai târziu. Opțiunea aleasă pentru aplicații se aplică atunci când este folosit timpul salvat."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1795,8 +1795,8 @@ msgstr "Mai multe opțiuni de solicitare"
 msgid "Request & Use Later"
 msgstr "Cere și folosește mai târziu"
 
-msgid "Rest of the day can't be saved."
-msgstr "Restul zilei nu poate fi păstrat pentru mai târziu."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Restul zilei nu poate fi păstrat pentru mai târziu, deoarece nu îți va da timp în plus astăzi."
 
 msgid "Timer paused"
 msgstr "Cronometrul este pe pauză"
@@ -1822,6 +1822,12 @@ msgstr "Temporizatorul este pornit"
 msgid "Pause timer"
 msgstr "Pune temporizatorul pe pauză"
 
+msgid "Pause your timer first"
+msgstr "Pune mai întâi temporizatorul pe pauză"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Temporizatorul tău încă funcționează. Dacă vrei să ceri mai mult timp și să-l folosești mai târziu, pune mai întâi temporizatorul pe pauză."
+
 msgid "Save the remaining time for later."
 msgstr "Păstrează timpul rămas pentru mai târziu."
 
@@ -1838,9 +1844,6 @@ msgstr "Verifică, pune pe pauză sau reia timpul tău."
 msgid "Pause and lock the screen?"
 msgstr "Pui temporizatorul pe pauză și blochezi ecranul?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Vrei să blochezi ecranul pentru a continua cu „Cere și folosește mai târziu”?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Se vor păstra aproximativ %(duration)s. Ecranul se va bloca acum, iar pentru a reveni vei avea nevoie de parolă. Înainte de a reveni, începe să folosești timpul păstrat de la stația de solicitări."
@@ -1854,6 +1857,9 @@ msgstr "Nu există timp aprobat disponibil"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprobat până la %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Aprobat până la miezul nopții"
 
 msgid "Add saved time to the timer"
 msgstr "Adaugă timpul păstrat la temporizator"
@@ -1898,11 +1904,11 @@ msgstr "Deja păstrat: %(duration)s"
 msgid "Got it"
 msgstr "Am înțeles"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Ai deja timp să te joci până la miezul nopții! Punerea cronometrului pe pauză nu îți va da mai mult timp."
+msgid "You already have until midnight to play!"
+msgstr "Ai deja timp să te joci până la miezul nopții!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Ia o pauză oricând vrei. Poți reveni să te joci înainte de miezul nopții. Pauza nu prelungește timpul de joacă."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Ia o pauză oricând vrei. Poți reveni oricând până la miezul nopții. Dacă ceri mai mult timp sau pui temporizatorul pe pauză, nu vei primi timp în plus astăzi."
 
 #, python-format
 msgid "You can play until %(time)s"

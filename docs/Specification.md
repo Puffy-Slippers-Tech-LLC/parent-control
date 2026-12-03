@@ -3,8 +3,7 @@
 This specification defines the behavior required for release acceptance on a clean, supported Ubuntu 26.04 Desktop computer. Visual styling, animation, spacing, and other presentation details are outside its scope. A release is accepted only when every applicable statement below is true.
 The audience does not need to understand the technical internals: an end user must be able to follow the actions and check the results.
 
-This document describes the installed application's current functionality,
-except for the [agreed rules not implemented yet](Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
+This document describes the installed application's functionality.
 The [system design](System-Design.md) explains implementation and technical
 limits. Developer previews and test tools are outside the product specification.
 A documented requirement or a runnable test is not evidence that acceptance has

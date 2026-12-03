@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "அனுமதிக்கப்பட்ட நேரத்தை இப்போதே பயன்படுத்தத் தொடங்குங்கள்."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "அனுமதிக்கப்பட்ட நேரத்தைப் பின்னர் பயன்படுத்தச் சேமியுங்கள். இதனால், தற்போது செயலில் உள்ள நிர்ணயிக்கப்பட்ட கால அளவுக்கான எந்த அனுமதியும் இடைநிறுத்தப்படும். சேமித்த நேரத்தைப் பயன்படுத்தும்போது செயலிகளுக்காகத் தேர்ந்தெடுத்த விருப்பம் நடைமுறைக்கு வரும்."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "அனுமதிக்கப்பட்ட நேரத்தைப் பின்னர் பயன்படுத்தச் சேமியுங்கள். சேமித்த நேரத்தைப் பயன்படுத்தும்போது செயலிகளுக்காகத் தேர்ந்தெடுத்த விருப்பம் நடைமுறைக்கு வரும்."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "கோரிக்கைக்கான கூடுதல் விர�
 msgid "Request & Use Later"
 msgstr "கேட்டுப் பின்னர் பயன்படுத்தவும்"
 
-msgid "Rest of the day can't be saved."
-msgstr "நாளின் மீதமுள்ள பகுதியைப் பின்னர் பயன்படுத்தச் சேமிக்க முடியாது."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "நாளின் மீதமுள்ள பகுதியைச் சேமிக்க முடியாது, ஏனெனில் அது இன்று உனக்குக் கூடுதல் நேரத்தைத் தராது."
 
 msgid "Timer paused"
 msgstr "டைமர் இடைநிறுத்தப்பட்டுள்ளது"
@@ -1816,6 +1816,12 @@ msgstr "நேரக்கணிப்பான் இயங்குகிற�
 msgid "Pause timer"
 msgstr "நேரக்கணிப்பானை இடைநிறுத்தவும்"
 
+msgid "Pause your timer first"
+msgstr "முதலில் நேரக்கணிப்பானை இடைநிறுத்து"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "உன் நேரக்கணிப்பான் இன்னும் இயங்குகிறது. கூடுதல் நேரம் கேட்டு அதை பின்னர் பயன்படுத்த விரும்பினால், முதலில் நேரக்கணிப்பானை இடைநிறுத்து."
+
 msgid "Save the remaining time for later."
 msgstr "மீதமுள்ள நேரத்தைப் பின்னர் பயன்படுத்தச் சேமிக்கவும்."
 
@@ -1832,9 +1838,6 @@ msgstr "நேரத்தைப் பார்க்கவும், இடை
 msgid "Pause and lock the screen?"
 msgstr "நேரக்கணிப்பானை இடைநிறுத்தித் திரையைப் பூட்டவா?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "“கேட்டுப் பின்னர் பயன்படுத்தவும்” விருப்பத்துடன் தொடரத் திரையைப் பூட்டவா?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "சுமார் %(duration)s சேமிக்கப்படும். உங்கள் திரை இப்போது பூட்டப்படும். மீண்டும் திறக்க உங்கள் கடவுச்சொல் தேவைப்படும். திரும்பி வருவதற்கு முன், கோரிக்கை நிலையத்தில் சேமித்த நேரத்தைப் பயன்படுத்தத் தொடங்குங்கள்."
@@ -1848,6 +1851,9 @@ msgstr "அனுமதிக்கப்பட்ட நேரம் எது�
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s வரை அனுமதிக்கப்பட்டது"
+
+msgid "Approved until midnight"
+msgstr "நள்ளிரவு வரை அனுமதிக்கப்பட்டது"
 
 msgid "Add saved time to the timer"
 msgstr "சேமித்த நேரத்தை நேரக்கணிப்பானில் சேர்க்கவும்"
@@ -1892,11 +1898,11 @@ msgstr "ஏற்கெனவே சேமித்த நேரம்: %(durati
 msgid "Got it"
 msgstr "புரிந்தது"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "நள்ளிரவு வரை விளையாட உனக்கு ஏற்கனவே நேரம் உள்ளது! டைமரை இடைநிறுத்துவதால் கூடுதல் நேரம் கிடைக்காது."
+msgid "You already have until midnight to play!"
+msgstr "நள்ளிரவு வரை விளையாட உனக்கு ஏற்கனவே நேரம் உள்ளது!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "விரும்பும்போது ஓய்வு எடுத்துக்கொள். நள்ளிரவுக்கு முன் திரும்பி வந்து விளையாடலாம். ஓய்வு எடுப்பதால் விளையாட்டு நேரம் நீளாது."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "விரும்பும்போது ஓய்வு எடுத்துக்கொள். நள்ளிரவு வரை எப்போது வேண்டுமானாலும் திரும்பி வரலாம். கூடுதல் நேரம் கேட்டாலும் நேரக்கணிப்பானை இடைநிறுத்தினாலும் இன்று உனக்குக் கூடுதல் நேரம் கிடைக்காது."
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -10,20 +10,6 @@ own the installed customer journeys. The
 [Approved time states](SystemDesign/Approved-Time-States.md) design owns what
 the Approved time card shows and does in every state.
 
-## Agreed rules not implemented yet
-
-The design documents already describe the rules below. The product, its
-translations and its tests still follow the right-hand column. Tasks 013 to
-018 of the [execution plan](Approved-Time-States-Plan.md) implement them. Remove
-this section and the links to it when the rules are implemented.
-
-| Agreed rule | Product today |
-| --- | --- |
-| **Request & Use Later** needs a stopped timer. While the timer is running, the click explains how to pause first. | Allowed in every state. It merges or ends a running grant and can lock the child out, after a lock confirmation in the overlay. |
-| While **Rest of the day** is running, both request actions and **Pause timer** show one explanation. Only **Rest of the day** with a different soft-app choice can be requested. | Only **Pause timer** explains. A request replaces the deadline. |
-| Choosing **Rest of the day** leaves **Request & Use Later** enabled. The click explains why it cannot be saved. | The button is disabled. |
-| The child panel counts down usable time only. | The panel adds saved time and reads it from the broker every 30 seconds. |
-
 ## Customer contract
 
 A child has at most one approved-time grant. It is **running**, **paused**, or

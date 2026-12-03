@@ -2090,9 +2090,9 @@ class RequestWindow(Adw.ApplicationWindow):
             self._grant_retry_step = None
             combined = status.estimate_seconds
             fixed_credit = status.saved_seconds + status.running_beyond_daily_seconds
-            can_save = fixed_credit_fits(fixed_credit, requested)
             if requested:
-                message = m.TIME_ESTIMATE_UNAVAILABLE if can_save else m.REQUEST_UNAVAILABLE
+                message = (m.TIME_ESTIMATE_UNAVAILABLE if fixed_credit_fits(fixed_credit, requested)
+                           else m.REQUEST_UNAVAILABLE)
                 self._request_content.set_time_estimate(_time_estimate_label(combined) if combined else message)
             self._request_content.set_grant_status("ready", status)
             if requested and combined and self._status_settled != (revision, selection):
@@ -2483,14 +2483,10 @@ class RequestWindow(Adw.ApplicationWindow):
             if outcome in {"denied", "cancelled"}:
                 LOG.info("kiosk.029", request=reply.correlation_id, outcome=outcome)
                 self._present_request_outcome(outcome)
-            elif outcome in {"saved", "saved_paused"}:
+            elif outcome == "saved":
                 self._request_content.set_grant_feedback(None)
                 self._request_content.set_grant_status("loading")
                 self._request_content.select_tab("approved")
-                if self._child_overlay and outcome == "saved_paused":
-                    self._close_overlay()
-                    return
-                self._refresh_child_countdown()
             else:
                 self._request_content.set_grant_status("recovery")
                 self._report_grant_failure(ValueError("broker returned malformed result"))

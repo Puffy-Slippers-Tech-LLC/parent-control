@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Hasi onartutako denbora orain erabiltzen."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Gorde onartutako denbora geroago erabiltzeko. Horrekin, indarrean dagoen iraupen finkoko edozein baimen pausatuko da. Aplikazioetarako hautatutako aukera gordetako denbora erabiltzean aplikatuko da."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Gorde onartutako denbora geroago erabiltzeko. Aplikazioetarako hautatutako aukera gordetako denbora erabiltzean aplikatuko da."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Eskaera egiteko aukera gehiago"
 msgid "Request & Use Later"
 msgstr "Eskatu eta erabili geroago"
 
-msgid "Rest of the day can't be saved."
-msgstr "Ezin da «Egunaren gainerakoa» aukera gorde."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Ezin da «Egunaren gainerakoa» aukera gorde, gaur ez dizulako denbora gehigarririk emango."
 
 msgid "Timer paused"
 msgstr "Tenporizadorea pausatuta"
@@ -1816,6 +1816,12 @@ msgstr "Tenporizadorea martxan"
 msgid "Pause timer"
 msgstr "Pausatu tenporizadorea"
 
+msgid "Pause your timer first"
+msgstr "Pausatu lehenik tenporizadorea"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Zure tenporizadorea martxan dago oraindik. Denbora gehiago eskatu eta geroago erabili nahi baduzu, pausatu lehenik tenporizadorea."
+
 msgid "Save the remaining time for later."
 msgstr "Gorde geratzen den denbora gerorako."
 
@@ -1832,9 +1838,6 @@ msgstr "Ikusi, pausatu edo berrabiarazi zure denbora."
 msgid "Pause and lock the screen?"
 msgstr "Tenporizadorea pausatu eta pantaila blokeatu?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Pantaila blokeatu «Eskatu eta erabili geroago» aukerarekin jarraitzeko?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "%(duration)s inguru gordeko dira. Pantaila orain blokeatuko da eta itzultzeko pasahitza beharko duzu. Itzuli aurretik, hasi gordetako denbora erabiltzen eskaera-gunean."
@@ -1848,6 +1851,9 @@ msgstr "Ez dago onartutako denborarik erabilgarri"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s arte onartuta"
+
+msgid "Approved until midnight"
+msgstr "Gauerdira arte onartuta"
 
 msgid "Add saved time to the timer"
 msgstr "Gehitu gordetako denbora tenporizadoreari"
@@ -1892,11 +1898,11 @@ msgstr "Dagoeneko gordeta: %(duration)s"
 msgid "Got it"
 msgstr "Ulertu dut"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Gauerdira arte duzu jokatzeko denbora jada! Tenporizadorea pausatzeak ez dizu denbora gehiago emango."
+msgid "You already have until midnight to play!"
+msgstr "Gauerdira arte duzu jokatzeko denbora jada!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Hartu atseden nahi duzunean. Gauerdia baino lehen itzuli eta berriz joka dezakezu. Atseden hartzeak ez du jolasteko denbora luzatuko."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Hartu atseden nahi duzunean. Gauerdira arte edozein unetan itzul zaitezke. Denbora gehiago eskatzeak edo tenporizadorea pausatzeak ez dizu denbora gehigarririk emango gaur."
 
 #, python-format
 msgid "You can play until %(time)s"

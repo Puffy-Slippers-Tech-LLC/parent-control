@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Start de goedgekeurde tijd nu."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Bewaar de goedgekeurde tijd voor later. Hierdoor wordt elke lopende toestemming met een vaste duur gepauzeerd. De gekozen app-instelling geldt zodra de bewaarde tijd wordt gebruikt."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Bewaar de goedgekeurde tijd voor later. De gekozen app-instelling geldt zodra de bewaarde tijd wordt gebruikt."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Meer aanvraagopties"
 msgid "Request & Use Later"
 msgstr "Aanvragen en later gebruiken"
 
-msgid "Rest of the day can't be saved."
-msgstr "De rest van de dag kan niet worden bewaard."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "De rest van de dag kan niet worden bewaard, omdat je daarmee vandaag geen extra tijd krijgt."
 
 msgid "Timer paused"
 msgstr "Timer gepauzeerd"
@@ -1816,6 +1816,12 @@ msgstr "Timer loopt"
 msgid "Pause timer"
 msgstr "Timer pauzeren"
 
+msgid "Pause your timer first"
+msgstr "Pauzeer eerst je timer"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Je timer loopt nog. Als je meer tijd wilt vragen en die later wilt gebruiken, pauzeer dan eerst je timer."
+
 msgid "Save the remaining time for later."
 msgstr "Bewaar de resterende tijd voor later."
 
@@ -1832,9 +1838,6 @@ msgstr "Bekijk, pauzeer of hervat je tijd."
 msgid "Pause and lock the screen?"
 msgstr "Timer pauzeren en scherm vergrendelen?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Scherm vergrendelen om door te gaan met ‘Aanvragen en later gebruiken’?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Er wordt ongeveer %(duration)s bewaard. Je scherm wordt nu vergrendeld en je hebt je wachtwoord nodig om terug te keren. Start je bewaarde tijd bij het aanvraagstation voordat je terugkeert."
@@ -1848,6 +1851,9 @@ msgstr "Geen goedgekeurde tijd beschikbaar"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Goedgekeurd tot %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Goedgekeurd tot middernacht"
 
 msgid "Add saved time to the timer"
 msgstr "Bewaarde tijd aan de timer toevoegen"
@@ -1892,11 +1898,11 @@ msgstr "Al bewaard: %(duration)s"
 msgid "Got it"
 msgstr "Begrepen"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Je hebt al tot middernacht de tijd om te spelen! De timer pauzeren geeft je niet meer tijd."
+msgid "You already have until midnight to play!"
+msgstr "Je hebt al tot middernacht de tijd om te spelen!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Neem pauze wanneer je wilt. Je kunt vóór middernacht terugkomen om verder te spelen. Pauzeren verlengt je speeltijd niet."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Neem pauze wanneer je wilt. Je kunt tot middernacht op elk moment terugkomen. Meer tijd vragen of je timer pauzeren geeft je vandaag geen extra tijd."
 
 #, python-format
 msgid "You can play until %(time)s"

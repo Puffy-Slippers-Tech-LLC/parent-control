@@ -58,9 +58,6 @@ selection and human password-entry time do not gate request lifetime.
 
 ### Approved time on both request surfaces
 
-The explanations below are
-[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
-
 Both surfaces use the same Request time and Approved time pages. The first
 ready snapshot for the opening child selects Approved time when the total
 remaining time is positive. Changing the selected child or choosing a tab

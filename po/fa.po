@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "استفاده از زمان تأییدشده را همین حالا شروع کنید."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "زمان تأییدشده را برای بعد ذخیره کنید. با این کار، هر مجوز فعال با مدت‌زمان مشخص موقتاً متوقف می‌شود. گزینهٔ انتخاب‌شده برای برنامه‌ها هنگام استفاده از زمان ذخیره‌شده اعمال می‌شود."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "زمان تأییدشده را برای بعد ذخیره کنید. گزینهٔ انتخاب‌شده برای برنامه‌ها هنگام استفاده از زمان ذخیره‌شده اعمال می‌شود."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "گزینه‌های بیشتر درخواست"
 msgid "Request & Use Later"
 msgstr "درخواست و استفاده در زمانی دیگر"
 
-msgid "Rest of the day can't be saved."
-msgstr "گزینهٔ «باقی روز» را نمی‌توان ذخیره کرد."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "گزینهٔ «باقی روز» را نمی‌توان ذخیره کرد، چون امروز وقت اضافه‌ای به تو نمی‌دهد."
 
 msgid "Timer paused"
 msgstr "زمان‌سنج مکث کرده است"
@@ -1816,6 +1816,12 @@ msgstr "زمان‌سنج در حال اجراست"
 msgid "Pause timer"
 msgstr "توقف موقت زمان‌سنج"
 
+msgid "Pause your timer first"
+msgstr "اول زمان‌سنجت را موقتاً متوقف کن"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "زمان‌سنجت هنوز در حال کار است. اگر می‌خواهی وقت بیشتری درخواست کنی و بعداً از آن استفاده کنی، اول زمان‌سنجت را موقتاً متوقف کن."
+
 msgid "Save the remaining time for later."
 msgstr "زمان باقی‌مانده را برای بعد ذخیره کنید."
 
@@ -1832,9 +1838,6 @@ msgstr "زمانتان را ببینید، متوقف کنید یا ادامه �
 msgid "Pause and lock the screen?"
 msgstr "زمان‌سنج موقتاً متوقف و صفحه قفل شود؟"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "برای ادامه با گزینهٔ «درخواست و استفاده در زمانی دیگر»، صفحه قفل شود؟"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "حدود %(duration)s ذخیره می‌شود. صفحه‌تان اکنون قفل می‌شود و برای بازگشت به گذرواژه نیاز دارید. پیش از بازگشت، استفاده از زمان ذخیره‌شده را در ایستگاه درخواست شروع کنید."
@@ -1848,6 +1851,9 @@ msgstr "زمان تأییدشده‌ای در دسترس نیست"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "تأییدشده تا %(time)s"
+
+msgid "Approved until midnight"
+msgstr "تأییدشده تا نیمه‌شب"
 
 msgid "Add saved time to the timer"
 msgstr "افزودن زمان ذخیره‌شده به زمان‌سنج"
@@ -1892,11 +1898,11 @@ msgstr "از قبل ذخیره شده: %(duration)s"
 msgid "Got it"
 msgstr "متوجه شدم"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "از قبل تا نیمه‌شب وقت بازی داری! متوقف کردن زمان‌سنج وقت بیشتری به تو نمی‌دهد."
+msgid "You already have until midnight to play!"
+msgstr "از قبل تا نیمه‌شب وقت بازی داری!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "هر وقت خواستی استراحت کن. می‌توانی قبل از نیمه‌شب برگردی و بازی کنی. استراحت، زمان بازی را بیشتر نمی‌کند."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "هر وقت خواستی استراحت کن. تا نیمه‌شب هر وقت بخواهی می‌توانی برگردی. درخواست وقت بیشتر یا توقف موقت زمان‌سنج امروز وقت اضافه‌ای به تو نمی‌دهد."
 
 #, python-format
 msgid "You can play until %(time)s"

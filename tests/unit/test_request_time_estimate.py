@@ -1387,6 +1387,7 @@ def test_estimate_refresh_preserves_higher_priority_footer_messages(state, expec
         _approver_uids=[1000], _screen_time_limit_enabled=True,
         _validation_error=None, _controls_enabled=True,
         _grant_state="unavailable", _grant_feedback=None,
+        _displayed_grant=lambda: None,
         selected=Mock(return_value=(1001, "Child", 1000, 300, False)),
         _status=Mock(),
     ), RequestContent, ("set_time_estimate", "_update_status"))
@@ -1413,6 +1414,7 @@ def test_pending_estimate_keeps_label_with_blank_value_until_result():
         _approver_uids=[1000], _screen_time_limit_enabled=True,
         _validation_error=None, _controls_enabled=True,
         _grant_state="unavailable", _grant_feedback=None,
+        _displayed_grant=lambda: None,
         selected=Mock(return_value=(1001, "Child", 1000, 300, False)),
         _status=Mock(),
     ), RequestContent, ("set_time_estimate", "_update_status"))

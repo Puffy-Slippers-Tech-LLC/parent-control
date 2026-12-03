@@ -67,8 +67,8 @@ msgid "Start the approved time now."
 msgstr "許可された時間の利用を今すぐ開始します。"
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "許可された時間を後で使えるように保存します。一定時間の利用許可がすでに有効な場合は、一時停止します。アプリの許可設定は、保存した時間を使うときに適用されます。"
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "許可された時間を後で使えるように保存します。アプリの許可設定は、保存した時間を使うときに適用されます。"
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1781,8 +1781,8 @@ msgstr "その他のリクエストオプション"
 msgid "Request & Use Later"
 msgstr "リクエストして後で使う"
 
-msgid "Rest of the day can't be saved."
-msgstr "「今日の残りすべて」は保存できません。"
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "「今日の残りすべて」は保存できないよ。選んでも今日使える時間は増えないよ。"
 
 msgid "Timer paused"
 msgstr "タイマーは一時停止中"
@@ -1808,6 +1808,12 @@ msgstr "タイマー作動中"
 msgid "Pause timer"
 msgstr "タイマーを一時停止"
 
+msgid "Pause your timer first"
+msgstr "先にタイマーを一時停止してね"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "タイマーはまだ動いているよ。もっと時間をお願いして後で使いたいなら、先にタイマーを一時停止してね。"
+
 msgid "Save the remaining time for later."
 msgstr "残り時間を後で使えるように保存します。"
 
@@ -1824,9 +1830,6 @@ msgstr "時間の確認・一時停止・再開ができます。"
 msgid "Pause and lock the screen?"
 msgstr "タイマーを一時停止して画面をロックしますか？"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "「リクエストして後で使う」を進めるために画面をロックしますか？"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "約%(duration)sが保存されます。画面は今すぐロックされ、戻るにはパスワードが必要です。戻る前に、リクエストステーションで保存した時間の利用を開始してください。"
@@ -1840,6 +1843,9 @@ msgstr "利用できる許可済みの時間はありません"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)sまで利用可能"
+
+msgid "Approved until midnight"
+msgstr "夜の12時まで利用可能"
 
 msgid "Add saved time to the timer"
 msgstr "保存した時間をタイマーに追加"
@@ -1884,11 +1890,11 @@ msgstr "すでに保存されている時間: %(duration)s"
 msgid "Got it"
 msgstr "わかった"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "夜の12時まで、もう遊べる時間があるよ！タイマーを止めても、時間は増えないよ。"
+msgid "You already have until midnight to play!"
+msgstr "夜の12時まで、もう遊べる時間があるよ！"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "好きなときに休憩してね。夜の12時より前なら戻ってきて遊べるよ。休憩しても遊べる時間は延びないよ。"
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "好きなときに休憩してね。夜の12時まではいつでも戻ってこられるよ。時間を追加でお願いしたり、タイマーを一時停止したりしても、今日使える時間は増えないよ。"
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Mulai gunakan waktu yang disetujui sekarang."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Simpan waktu yang disetujui untuk digunakan nanti. Tindakan ini menjeda setiap izin berdurasi tetap yang sedang berjalan. Pilihan untuk aplikasi berlaku saat waktu yang disimpan digunakan."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Simpan waktu yang disetujui untuk digunakan nanti. Pilihan untuk aplikasi berlaku saat waktu yang disimpan digunakan."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "Opsi permintaan lainnya"
 msgid "Request & Use Later"
 msgstr "Minta dan gunakan nanti"
 
-msgid "Rest of the day can't be saved."
-msgstr "Opsi “Sisa hari ini” tidak dapat disimpan."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Opsi “Sisa hari ini” tidak dapat disimpan karena tidak akan memberimu waktu tambahan hari ini."
 
 msgid "Timer paused"
 msgstr "Pengatur waktu dijeda"
@@ -1810,6 +1810,12 @@ msgstr "Pewaktu berjalan"
 msgid "Pause timer"
 msgstr "Jeda pewaktu"
 
+msgid "Pause your timer first"
+msgstr "Jeda pewaktu terlebih dahulu"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Pewaktumu masih berjalan. Jika kamu ingin meminta waktu tambahan untuk digunakan nanti, jeda pewaktumu terlebih dahulu."
+
 msgid "Save the remaining time for later."
 msgstr "Simpan waktu yang tersisa untuk nanti."
 
@@ -1826,9 +1832,6 @@ msgstr "Cek, jeda, atau lanjutkan waktumu."
 msgid "Pause and lock the screen?"
 msgstr "Jeda pewaktu dan kunci layar?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Kunci layar untuk melanjutkan dengan “Minta dan gunakan nanti”?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Sekitar %(duration)s akan disimpan. Layar akan dikunci sekarang dan kamu perlu kata sandi untuk kembali. Sebelum kembali, mulai gunakan waktu yang disimpan dari stasiun permintaan."
@@ -1842,6 +1845,9 @@ msgstr "Tidak ada waktu yang disetujui"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Disetujui sampai pukul %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Disetujui sampai tengah malam"
 
 msgid "Add saved time to the timer"
 msgstr "Tambahkan waktu yang disimpan ke pewaktu"
@@ -1886,11 +1892,11 @@ msgstr "Sudah disimpan: %(duration)s"
 msgid "Got it"
 msgstr "Mengerti"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Kamu sudah punya waktu bermain sampai tengah malam! Menjeda pengatur waktu tidak akan memberimu waktu lebih."
+msgid "You already have until midnight to play!"
+msgstr "Kamu sudah punya waktu bermain sampai tengah malam!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Beristirahatlah kapan saja kamu mau. Kamu bisa kembali bermain sebelum tengah malam. Beristirahat tidak akan memperpanjang waktu bermain."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Istirahatlah kapan saja kamu mau. Kamu bisa kembali kapan saja sampai tengah malam. Meminta waktu tambahan atau menjeda pewaktu tidak akan memberimu waktu tambahan hari ini."
 
 #, python-format
 msgid "You can play until %(time)s"

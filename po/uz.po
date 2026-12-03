@@ -198,8 +198,8 @@ msgid "Start the approved time now."
 msgstr "Tasdiqlangan vaqtdan foydalanishni hozir boshlang."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Tasdiqlangan vaqtni keyinroq foydalanish uchun saqlang. Bu amal muayyan muddatga berilgan barcha faol ruxsatlarni vaqtincha to‘xtatadi. Ilovalar uchun tanlangan sozlama saqlangan vaqtdan foydalanilganda qo‘llanadi."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Tasdiqlangan vaqtni keyinroq foydalanish uchun saqlang. Ilovalar uchun tanlangan sozlama saqlangan vaqtdan foydalanilganda qo‘llanadi."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1784,8 +1784,8 @@ msgstr "Boshqa so‘rov variantlari"
 msgid "Request & Use Later"
 msgstr "So‘rash va keyin ishlatish"
 
-msgid "Rest of the day can't be saved."
-msgstr "Kunning qolgan qismini keyinga saqlab bo‘lmaydi."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Kunning qolgan qismini keyinga saqlab bo‘lmaydi, chunki bu senga bugun qo‘shimcha vaqt bermaydi."
 
 msgid "Timer paused"
 msgstr "Taymer vaqtincha to‘xtatilgan"
@@ -1811,6 +1811,12 @@ msgstr "Taymer ishlayapti"
 msgid "Pause timer"
 msgstr "Taymerni vaqtincha to‘xtatish"
 
+msgid "Pause your timer first"
+msgstr "Avval taymerni vaqtincha to‘xtat"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Taymering hali ishlab turibdi. Ko‘proq vaqt so‘rab, uni keyinroq ishlatmoqchi bo‘lsang, avval taymerni vaqtincha to‘xtat."
+
 msgid "Save the remaining time for later."
 msgstr "Qolgan vaqtni keyinga saqlang."
 
@@ -1827,9 +1833,6 @@ msgstr "Vaqtni ko‘rish, to‘xtatish yoki davom ettirish."
 msgid "Pause and lock the screen?"
 msgstr "Taymer vaqtincha to‘xtatilsin va ekran qulflansinmi?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "“So‘rash va keyin ishlatish” amalini davom ettirish uchun ekran qulflansinmi?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Taxminan %(duration)s saqlanadi. Ekraningiz hozir qulflanadi va qaytish uchun parolingiz kerak bo‘ladi. Qaytishdan oldin saqlangan vaqtni so‘rov punktidan ishga tushiring."
@@ -1843,6 +1846,9 @@ msgstr "Tasdiqlangan vaqt mavjud emas"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s gacha tasdiqlangan"
+
+msgid "Approved until midnight"
+msgstr "Yarim tungacha tasdiqlangan"
 
 msgid "Add saved time to the timer"
 msgstr "Saqlangan vaqtni taymerga qo‘shish"
@@ -1887,11 +1893,11 @@ msgstr "Allaqachon saqlangan: %(duration)s"
 msgid "Got it"
 msgstr "Tushundim"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Yarim tungacha o‘ynash uchun senda allaqachon vaqt bor! Taymerni to‘xtatib turish senga ko‘proq vaqt bermaydi."
+msgid "You already have until midnight to play!"
+msgstr "Yarim tungacha o‘ynash uchun senda allaqachon vaqt bor!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Xohlagan paytingda tanaffus qil. Yarim tungacha qaytib kelib o‘ynashing mumkin. Tanaffus o‘yin vaqtini uzaytirmaydi."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Xohlagan paytingda tanaffus qil. Yarim tungacha istalgan vaqtda qaytib kelishing mumkin. Ko‘proq vaqt so‘rash yoki taymerni vaqtincha to‘xtatish senga bugun qo‘shimcha vaqt bermaydi."
 
 #, python-format
 msgid "You can play until %(time)s"

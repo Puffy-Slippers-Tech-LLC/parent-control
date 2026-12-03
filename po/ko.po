@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "승인된 시간을 지금 사용하기 시작합니다."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "승인된 시간을 나중에 사용할 수 있도록 저장합니다. 정해진 이용 시간이 이미 진행 중이면 일시 중지됩니다. 저장한 시간을 사용할 때 선택한 앱 허용 설정이 적용됩니다."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "승인된 시간을 나중에 사용할 수 있도록 저장합니다. 저장한 시간을 사용할 때 선택한 앱 허용 설정이 적용됩니다."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "다른 요청 옵션"
 msgid "Request & Use Later"
 msgstr "요청하고 나중에 사용하기"
 
-msgid "Rest of the day can't be saved."
-msgstr "‘오늘 남은 시간 전체’ 옵션은 저장할 수 없습니다."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "‘오늘 남은 시간 전체’는 오늘 쓸 수 있는 시간을 늘려 주지 않아서 저장할 수 없어요."
 
 msgid "Timer paused"
 msgstr "타이머 일시 정지"
@@ -1810,6 +1810,12 @@ msgstr "타이머 실행 중"
 msgid "Pause timer"
 msgstr "타이머 일시 정지"
 
+msgid "Pause your timer first"
+msgstr "먼저 타이머를 일시 정지해 주세요"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "타이머가 아직 작동 중이에요. 시간을 더 요청해서 나중에 사용하고 싶다면 먼저 타이머를 일시 정지해 주세요."
+
 msgid "Save the remaining time for later."
 msgstr "남은 시간을 나중에 쓰도록 저장합니다."
 
@@ -1826,9 +1832,6 @@ msgstr "시간을 확인하고 멈추거나 이어서 쓸 수 있어요."
 msgid "Pause and lock the screen?"
 msgstr "타이머를 일시 정지하고 화면을 잠글까요?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "‘요청하고 나중에 사용하기’를 진행하려고 화면을 잠글까요?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "저장될 시간은 약 %(duration)s입니다. 지금 화면이 잠기며, 돌아오려면 비밀번호가 필요합니다. 돌아오기 전에 요청 스테이션에서 저장된 시간을 사용하기 시작하세요."
@@ -1842,6 +1845,9 @@ msgstr "사용할 수 있는 승인된 시간이 없습니다"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s까지 승인됨"
+
+msgid "Approved until midnight"
+msgstr "자정까지 승인됨"
 
 msgid "Add saved time to the timer"
 msgstr "저장된 시간을 타이머에 추가하기"
@@ -1886,11 +1892,11 @@ msgstr "이미 저장된 시간: %(duration)s"
 msgid "Got it"
 msgstr "알겠어요"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "자정까지 놀 수 있는 시간이 이미 있어요! 타이머를 멈춰도 시간이 더 늘어나지는 않아요."
+msgid "You already have until midnight to play!"
+msgstr "자정까지 놀 수 있는 시간이 이미 있어요!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "쉬고 싶을 때 언제든 쉬어도 돼요. 자정 전에 돌아와서 다시 놀 수 있어요. 쉰다고 놀 수 있는 시간이 늘어나지는 않아요."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "쉬고 싶을 때 언제든 쉬어도 돼요. 자정까지 언제든 돌아올 수 있어요. 시간을 더 요청하거나 타이머를 일시 정지해도 오늘 쓸 수 있는 시간은 늘어나지 않아요."
 
 #, python-format
 msgid "You can play until %(time)s"

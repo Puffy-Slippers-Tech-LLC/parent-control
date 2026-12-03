@@ -16,7 +16,7 @@
 | [x] | 011 | [Check saved time across midnight](Approved-Time-States-Tasks/011.md) | 010 | New case 274 | Passed on Ubuntu and Fedora |
 | [x] | 012 | [Check the parts the customer cannot trigger](Approved-Time-States-Tasks/012.md) | 006 | Installed engineering checks | Passed on Ubuntu and Fedora |
 | [x] | 013 | [Save approved time only while the timer is stopped](Approved-Time-States-Tasks/013.md) | 012 | Broker deferred approval, status reply, child panel | Host checks passed |
-| [ ] | 014 | [Explain when a request or a pause cannot help](Approved-Time-States-Tasks/014.md) | 013 | Shared form, dialogs, languages, UI API | 90–120 min |
+| [x] | 014 | [Explain when a request or a pause cannot help](Approved-Time-States-Tasks/014.md) | 013 | Shared form, dialogs, languages, UI API | Host checks passed |
 | [ ] | 015 | [Check the explanations at the station](Approved-Time-States-Tasks/015.md) | 014 | Cases 267–269 | 120 min |
 | [ ] | 016 | [Check the explanations in the desktop](Approved-Time-States-Tasks/016.md) | 015 | Case 271 | 120 min |
 | [ ] | 017 | [Check saving time after the daily allowance has run out](Approved-Time-States-Tasks/017.md) | 016 | Cases 273 and 274 | 150 min |

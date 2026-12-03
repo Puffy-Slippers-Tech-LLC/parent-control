@@ -67,8 +67,8 @@ msgid "Start the approved time now."
 msgstr "Rozpocząć teraz korzystanie z zatwierdzonego czasu."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Zachować zatwierdzony czas na później. Spowoduje to wstrzymanie każdego aktywnego zezwolenia przyznanego na określony czas. Wybrana opcja dostępu do aplikacji obowiązuje podczas korzystania z zapisanego czasu."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Zachować zatwierdzony czas na później. Wybrana opcja dostępu do aplikacji obowiązuje podczas korzystania z zapisanego czasu."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1793,8 +1793,8 @@ msgstr "Więcej opcji prośby"
 msgid "Request & Use Later"
 msgstr "Poproś i użyj później"
 
-msgid "Rest of the day can't be saved."
-msgstr "Nie można zachować reszty dnia na później."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Nie można zachować reszty dnia na później, bo nie da ci to dziś dodatkowego czasu."
 
 msgid "Timer paused"
 msgstr "Minutnik wstrzymany"
@@ -1820,6 +1820,12 @@ msgstr "Licznik działa"
 msgid "Pause timer"
 msgstr "Wstrzymaj licznik"
 
+msgid "Pause your timer first"
+msgstr "Najpierw wstrzymaj licznik"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Twój licznik nadal działa. Jeśli chcesz poprosić o więcej czasu i wykorzystać go później, najpierw wstrzymaj licznik."
+
 msgid "Save the remaining time for later."
 msgstr "Zachowaj pozostały czas na później."
 
@@ -1836,9 +1842,6 @@ msgstr "Sprawdź, wstrzymaj lub wznów swój czas."
 msgid "Pause and lock the screen?"
 msgstr "Wstrzymać licznik i zablokować ekran?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Zablokować ekran, aby kontynuować z opcją „Poproś i użyj później”?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Zachowasz około %(duration)s. Ekran zostanie teraz zablokowany, a do powrotu potrzebne będzie hasło. Zanim wrócisz, zacznij korzystać z zachowanego czasu na stanowisku składania próśb."
@@ -1852,6 +1855,9 @@ msgstr "Brak dostępnego zatwierdzonego czasu"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Zatwierdzono do %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Zatwierdzono do północy"
 
 msgid "Add saved time to the timer"
 msgstr "Dodaj zachowany czas do licznika"
@@ -1896,11 +1902,11 @@ msgstr "Już zachowano: %(duration)s"
 msgid "Got it"
 msgstr "Rozumiem"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Masz już czas na grę do północy! Wstrzymanie licznika nie da ci więcej czasu."
+msgid "You already have until midnight to play!"
+msgstr "Masz już czas na grę do północy!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Zrób sobie przerwę, kiedy chcesz. Możesz wrócić i pograć przed północą. Przerwa nie przedłuży czasu gry."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Zrób sobie przerwę, kiedy chcesz. Możesz wrócić w dowolnej chwili aż do północy. Prośba o więcej czasu ani wstrzymanie licznika nie dadzą ci dziś dodatkowego czasu."
 
 #, python-format
 msgid "You can play until %(time)s"

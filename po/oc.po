@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Començar a utilizar ara lo temps aprovat."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Enregistrar lo temps aprovat per mai tard. Aquò met en pausa tota autorizacion activa de durada fixa. L’opcion causida per las aplicacions s’aplica quand lo temps enregistrat es utilizat."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Enregistrar lo temps aprovat per mai tard. L’opcion causida per las aplicacions s’aplica quand lo temps enregistrat es utilizat."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Mai d’opcions de demanda"
 msgid "Request & Use Later"
 msgstr "Demandar e utilizar mai tard"
 
-msgid "Rest of the day can't be saved."
-msgstr "La rèsta del jorn se pòt pas gardar per mai tard."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "La rèsta del jorn se pòt pas gardar per mai tard, perque te donarà pas de temps en mai uèi."
 
 msgid "Timer paused"
 msgstr "Minutador en pausa"
@@ -1816,6 +1816,12 @@ msgstr "Lo temporizador es en cors"
 msgid "Pause timer"
 msgstr "Metre lo temporizador en pausa"
 
+msgid "Pause your timer first"
+msgstr "Met d’en primièr ton temporizador en pausa"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Ton temporizador es encara en marcha. Se vòls demandar mai de temps per l’utilizar mai tard, met d’en primièr ton temporizador en pausa."
+
 msgid "Save the remaining time for later."
 msgstr "Gardatz lo temps restant per mai tard."
 
@@ -1832,9 +1838,6 @@ msgstr "Veire, metre en pausa o reprendre vòstre temps."
 msgid "Pause and lock the screen?"
 msgstr "Metre en pausa e verrolhar l’ecran?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Verrolhar l’ecran per contunhar amb «Demandar e utilizar mai tard»?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Se gardarà aperaquí %(duration)s. L’ecran se verrolharà ara e vos caldrà vòstre senhal per tornar. Abans de tornar, començatz d’utilizar lo temps gardat a l’estacion de demandes."
@@ -1848,6 +1851,9 @@ msgstr "Cap de temps aprovat disponible"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprovat fins a %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Aprovat fins a mièjanuèch"
 
 msgid "Add saved time to the timer"
 msgstr "Apondre lo temps gardat al temporizador"
@@ -1892,11 +1898,11 @@ msgstr "Ja gardat: %(duration)s"
 msgid "Got it"
 msgstr "Ai comprés"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Ja as fins a mièjanuèch per jogar! Metre lo cronomètre en pausa te donarà pas mai de temps."
+msgid "You already have until midnight to play!"
+msgstr "Ja as fins a mièjanuèch per jogar!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Fai una pausa quand vòls. Pòdes tornar jogar abans mièjanuèch. Far una pausa prolongarà pas lo temps de jòc."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Fai una pausa quand vòls. Pòdes tornar a quin moment que siá fins a mièjanuèch. Demandar mai de temps o metre ton temporizador en pausa te donarà pas de temps en mai uèi."
 
 #, python-format
 msgid "You can play until %(time)s"

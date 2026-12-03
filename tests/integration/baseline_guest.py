@@ -364,7 +364,6 @@ def configure_developer_mount(g, checkout):
     elif desired != original:
         label_preparation(g, [path])
     return bool(accounts)
-    return bool(accounts)
 
 
 def prepare_source_retirement(g, legacy_marker):

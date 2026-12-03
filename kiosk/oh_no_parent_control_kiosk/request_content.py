@@ -67,6 +67,9 @@ DEFAULT_DURATION_SECONDS = OPTIONS["default_duration_seconds"]
 NUMBER_RE = re.compile(r"^(?:\d+(?:\.\d+)?|\.\d+)$")
 # Keep only two rows visible and page with matching chevrons when more exist.
 VISIBLE_ACCOUNT_CHOICES = 2
+# Pause timer flashes three times: lit and unlit halves of 500 ms each.
+PAUSE_FLASH_STEP_US = 500_000
+PAUSE_FLASH_STEPS = 5
 
 
 class ApprovedCard(NamedTuple):
@@ -500,6 +503,7 @@ class RequestContent(MetalBoard):
         self._grant_actions = {}
         self._opening_tab_pending = False
         self._grant_dialog = None
+        self._pause_flash_start_us = None
         self._tabs = {}
         self._lock_child_selector = lock_child_selector
         self._selection_store = selection_store
@@ -965,8 +969,18 @@ class RequestContent(MetalBoard):
         body.append(self._timer_row)
         return page
 
-    def animate_timer_icon(self, time_us):
+    def animate(self, time_us):
+        """Advance the decorative animations driven by the window's redraw loop."""
         self._timer_icons["running"].advance(time_us)
+        lit = False
+        if self._pause_flash_start_us is not None:
+            step = (time_us - self._pause_flash_start_us) // PAUSE_FLASH_STEP_US
+            if step < PAUSE_FLASH_STEPS:
+                lit = step % 2 == 0
+            else:
+                self._pause_flash_start_us = None
+        if lit != self._pause.has_css_class("pause-flash"):
+            (self._pause.add_css_class if lit else self._pause.remove_css_class)("pause-flash")
 
     def _build_approved_breakdown(self):
         row = Gtk.CenterBox()
@@ -1150,13 +1164,21 @@ class RequestContent(MetalBoard):
         if self._ui_duration_value() == "0":
             self._show_request_explanation(m.REST_OF_DAY_CANNOT_BE_SAVED)
         elif self._approved_card(view).timer == "running":
-            self._show_request_explanation(m.PAUSE_TIMER_FIRST, m.PAUSE_TIMER_FIRST_BODY)
+            self._show_request_explanation(m.PAUSE_TIMER_FIRST, m.PAUSE_TIMER_FIRST_BODY,
+                                           dismissed=self._point_to_pause)
         else:
             self._run_grant_action("request_use_later")
 
-    def _show_request_explanation(self, title, body=None):
+    def _show_request_explanation(self, title, body=None, *, dismissed=None):
         self._show_grant_dialog("kiosk-request-explanation", "kiosk-request-explanation-window",
-                                title, body, m.GOT_IT)
+                                title, body, m.GOT_IT, dismissed=dismissed)
+
+    def _point_to_pause(self):
+        """Show Pause timer on Approved time and flash it three times."""
+        self.select_tab("approved")
+        self._pause.grab_focus()
+        # The redraw loop runs the flash, so the static-backdrop flag also stops it.
+        self._pause_flash_start_us = GLib.get_monotonic_time()
 
     def _show_deadline_explanation(self, view, *, request_now=False):
         end = _deadline_end(view)
@@ -1221,7 +1243,8 @@ class RequestContent(MetalBoard):
             m.CANCEL_2, confirm=(m.PAUSE_AND_LOCK, confirm),
         )
 
-    def _show_grant_dialog(self, prefix, identity, title, body, dismiss_text, *, confirm=None):
+    def _show_grant_dialog(self, prefix, identity, title, body, dismiss_text, *,
+                           confirm=None, dismissed=None):
         if self._grant_dialog is not None:
             return
         dialog = Gtk.Window(transient_for=self.get_root(), modal=True,
@@ -1249,9 +1272,14 @@ class RequestContent(MetalBoard):
             dialog.destroy()
             return True
 
+        def dismiss_clicked(_button):
+            close()
+            if dismissed is not None:
+                dismissed()
+
         actions = Gtk.Box(spacing=6, homogeneous=True)
         dismiss = self._action_button(dismiss_text, f"{prefix}-{'cancel' if confirm else 'dismiss'}",
-                                      close, primary=confirm is None)
+                                      dismiss_clicked, primary=confirm is None)
         actions.append(dismiss)
         if confirm is not None:
             caption, callback = confirm

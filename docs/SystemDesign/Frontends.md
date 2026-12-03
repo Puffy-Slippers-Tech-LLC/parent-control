@@ -464,7 +464,8 @@ background and leaves requests available.
 
 The internal `/etc/onpc-static-request-backdrop` flag uses the still artwork on
 both request surfaces and disables the shared redraw loop for the decorative
-backdrop effects and the running timer hourglass.
+backdrop effects, the running timer hourglass and the **Pause timer** flash after
+the pause-first explanation.
 The E2E runner can set the flag in a disposable guest before desktop input. The
 flag belongs to the attempt and is retired by the guest's snapshot restoration.
 

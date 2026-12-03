@@ -83,7 +83,7 @@ preparation share the original grant deadline.
 
 Select Riley and Jamie, enter exactly `5` in Custom Minutes, include soft apps,
 and press Request & Use Later. Dismiss the pause-first explanation with Got it
-and require that no parent prompt appears. Return to Approved time and check that
+and require that no parent prompt appears and that Approved time opens. Check that
 the same timer has only counted down by the elapsed time. Press Pause timer and
 compare the saved seconds with the last running reading, less the bracketed
 pause interval and the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).

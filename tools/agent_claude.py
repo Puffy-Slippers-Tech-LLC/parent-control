@@ -43,8 +43,9 @@ WORKSPACE_GUIDANCE = (
     'exec --` are not affected.\n\n' + TEST_RUNNER_GUIDANCE
 )
 GIT_REMOTE = ('git fetch', 'git pull', 'git push', 'git -C')
+PROPAGATE = 'tools/propagate-commit'
 GIT_REMOTE_GUIDANCE = (
-    'Run `git fetch`, `git pull` and `git push` as standalone Bash calls without `git -C`: a '
+    'Run `tools/propagate-commit`, `git fetch`, `git pull` and `git push` as standalone Bash calls without `git -C`: a '
     'compound, piped, redirected or `-C` call runs inside the sandbox, where the remote is '
     'unreachable. Use a separate `cd` call if needed. This refusal is a command-shape '
     'correction, not a permission denial: retry the bare command.'
@@ -74,7 +75,7 @@ def standalone_hook():
     command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--standalone-hook'))
     return {'PreToolUse': [{'matcher': 'Bash', 'hooks': [
         {'type': 'command', 'if': f'Bash({prefix} *)', 'command': command}
-        for prefix in (TEST_RUNNER, './' + TEST_RUNNER, *GIT_REMOTE)]}]}
+        for prefix in (TEST_RUNNER, './' + TEST_RUNNER, PROPAGATE, './' + PROPAGATE, *GIT_REMOTE)]}]}
 
 
 def standalone_hook_result(command):
@@ -85,7 +86,7 @@ def standalone_hook_result(command):
     compound = re.search(r'[;&|<>\n`]|\$\(', shell)
     for refused, commands, guidance in (
             (compound, rf'(?:\./)?{re.escape(TEST_RUNNER)}', TEST_RUNNER_GUIDANCE),
-            (compound, r'git\s+(?:fetch|pull|push)', GIT_REMOTE_GUIDANCE),
+            (compound, rf'(?:git\s+(?:fetch|pull|push)|(?:\./)?{re.escape(PROPAGATE)})', GIT_REMOTE_GUIDANCE),
             # No grant covers `git -C`, even as a standalone call.
             (True, r'git\s+-C\s+\S+\s+(?:fetch|pull|push)', GIT_REMOTE_GUIDANCE)):
         if refused and re.search(rf'(?:^|[;&|\n(])\s*{commands}(?=\s|[;&|<>()]|$)', shell):

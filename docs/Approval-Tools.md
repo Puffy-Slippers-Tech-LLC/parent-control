@@ -158,7 +158,7 @@ show a rule's justification on denial, so coordinator and worker instructions
 state that host interpreters, shell wrappers and `sed -i` are denied and that
 file changes use Edit or Write. The
 machine-wide `curl -fsSL` public-read grant is added. Run `tools/run-tests`
-from the checkout root in its own Bash call, and `git fetch`, `git pull` and
+from the checkout root in its own Bash call, and `tools/propagate-commit`, `git fetch`, `git pull` and
 `git push` as bare standalone calls without `git -C`. Claude's sandbox exclusion can
 be lost when the call also changes directory, pipes output or redirects to a
 file. The launcher hook rejects these common forms before execution
@@ -647,8 +647,10 @@ the shared conflict-resolution procedure.
 
 ### Isolated staging with existing grants
 
-The commit skill uses direct Git commands for the entire transaction, including
-when unrelated hunks are already staged. Environment-prefixed commands such as
+The commit skill commits whole files through `tools/propagate-commit`, which keeps
+other staged work staged. When only some hunks of a file belong to the session, it
+stages and commits with direct Git commands as below, then runs
+`tools/propagate-commit` without arguments. Environment-prefixed commands such as
 `GIT_INDEX_FILE=... git commit` do not match the direct Git grant and can run in
 the read-only sandbox. Do not use them for routine close-out or request new
 environment/shell grants to compensate.
@@ -947,6 +949,7 @@ validated legacy `/tmp/onpc-*` bundles remain accepted inputs, not output exampl
 | Authenticated installation qualification | `tools/run-tests e2e --vm NAME --qualify-install --artifacts 'ARTIFACTS'` | Fixed package installation through fixture-authenticated serial input; same guarded lease, private capture and owned recovery. No scenario/list selector; diagnostic qualification supplies no complete-scenario acceptance. Current bindings belong to the [scenario inventory](../tests/e2e/scenarios.json). |
 | Established regressions | `make test-all VM=NAME` / `tools/run-tests all --vm NAME` / `tools/run-tests --vm NAME` | All established suites and ready E2E variants, automatic discovery, streaming report, owned cancellation; no selectors. With only `--vm NAME`, starts `all` when idle; [reconnection](../tests/README.md#aggregate-execution-and-reconnection) retains the original canonical selection. |
 | Scripted test repair | `tools/fix-tests [--vm NAME] [CATEGORY ...] [--model MODEL] [--effort EFFORT] [--rounds X] [--tasks N]` / `tools/fix-tests --stop` | The [repair policy](../tests/README.md#scripted-repair-loop) runs pending cases, cancels and joins on failure, then gives one plain goal session diagnosis, editing, validation and ordinary Git close-out. No triage, pre-repair recheck, structured response, source fence or repair transaction recovery. Resume keeps clear terminal results and treats incomplete state as pending. Existing VM booking, disk/compute controls, sandbox and command authorization remain. |
+| Commit propagation | `tools/propagate-commit [-m MESSAGE -- PATH ...]` | Same standalone command for every agent. Optionally commits exactly the named whole files, keeping other staged work staged. Pushes this checkout's HEAD and merges it into every configured branch under the [shared propagation contract](Execution-Plans.md#shared-worktree-propagation). No stashing or force-push; repeating it is safe. Supervised commit-skill sessions must not run it. |
 | Execution plans | `tools/execute-plan PATH [--tasks N] [--stop] [--check]` | The [shared plan contract](Execution-Plans.md) owns format, task budgets and safe resumption. The task limit defaults to zero. Zero/negative task limits mean all remaining; oversized limits warn and finish with the queue. Each task owns its checks. The driver completes owned cleanup and Git close-out, then advances to the next unchecked row without collecting archives or rechecking old reports; `--check` makes no Git changes. Ownership, permissions and operation-specific mandates apply. |
 | Complete host category | `tools/run-tests host [--continue-on-errors]` | All host work, including publishing, two fresh builds and comparison, using the configured host branch limit; no VM discovery, authorization or execution |
 | Complete VM category | `tools/run-tests vm [--vm NAME] [--continue-on-errors]` | System lifecycle, registered standalone checks and ready E2E coverage; required inputs are prepared automatically; independent host runs may overlap |

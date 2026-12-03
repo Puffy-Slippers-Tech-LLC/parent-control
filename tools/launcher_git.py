@@ -624,34 +624,29 @@ def _read_journal(root, session, *, git):
 
 
 def _skill_pushes_recorded(root, intent, targets, progress, *, git):
-    """Recognize a retained handoff with no unfinished skill-owned Git work."""
+    """Recognize a recorded source push with no unfinished skill-owned Git work."""
     from launcher_worktrees import _idle
 
     commit = progress.get('pushed_head')
-    if (not intent.get('controller_remote') or progress.get('stashes') != []
+    if (progress.get('stashes') != []
             or not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit)
             or progress.get('source_commit') != commit or commit == intent['parent']):
         return False
-    destinations = progress.get('destinations')
+    destinations = progress.get('destinations', {})
     if not isinstance(destinations, dict) or destinations.keys() - {target['branch'] for target in targets[1:]}:
         return False
+    # Older sessions also wrote destinations. A finished push, or a failed fetch of
+    # a remote-only branch, needs nothing more; any other entry needs skill recovery.
     for target in targets[1:]:
         entry = destinations.get(target['branch'], {})
         if not isinstance(entry, dict):
             return False
-        if 'path' not in target:
-            # Older sessions could record a failed fetch of a controller-owned branch.
-            # A recorded checkout or any other write intent still needs skill recovery.
-            if entry and (entry.keys() - {'remote_only', 'ref', 'status', 'diagnostic'}
-                          or entry.get('status') != 'blocked' or entry.get('remote_only') is not True
-                          or entry.get('ref') != target['ref']):
-                return False
+        if not entry or ('path' in target and entry.get('checkout') == target['path']
+                         and entry.get('status') == 'pushed'):
             continue
-        if entry.get('checkout') != target['path'] or entry.get('status') != 'pushed':
-            return False
-        destination = Path(target['path'])
-        _idle(git, destination)
-        if git(destination, 'merge-base', '--is-ancestor', commit, 'HEAD', check=False).returncode:
+        if ('path' in target or entry.keys() - {'remote_only', 'ref', 'status', 'diagnostic'}
+                or entry.get('status') != 'blocked' or entry.get('remote_only') is not True
+                or entry.get('ref') != target['ref']):
             return False
     _idle(git, root)
     return True
@@ -709,27 +704,27 @@ def _commit_with_skill(root, run, state, paths, message, *, git, retry_deadline=
             return _verify_skill_completion(root, run, state, intent, targets, previous,
                                             previous, git=git, publishing=publishing,
                                             selection=selection)
-    remote_destinations = [target for target in targets[1:] if 'path' not in target]
     assigned_intent = intent
-    placement_instructions = ''
-    if remote_destinations and not publishing:
-        assigned_intent = dict(intent, targets=[targets[0], *(target for target in targets[1:] if 'path' in target)])
-        placement_instructions = f"""
-The controller will merge and push these remote-only branches through detached
-worktrees, starting from their fetched upstream commits:
-{json.dumps(remote_destinations, indent=2)}
-Your completion covers the source and the configured same-host worktrees with
-explicit paths. Never switch the source or a registered worktree to a destination
-branch. Do not start Git writes for a remote-only destination. On recovery of an
-older journal, reconcile any earlier skill-owned mutations in their recorded
-checkouts and verify restoration before handing off to the controller. A branch
-merely being behind its remote requires no action from you. A historical failed
-fetch with no recorded worktree or pending Git writes is part of the controller's
-scope. Report complete when your assigned branches are verified, even if that
-remote-only branch still has a blocked entry in the journal.
+    if publishing:
+        scope_instructions = f"""Publication has already pushed {published_main} to origin/main. Verify that origin/main
+contains that commit, record it as source_commit and pushed_head, and make no writes to main.
+Merge exactly that commit into each listed destination: fetch its exact ref, add a
+detached worktree at the fetched commit, merge, push to the listed origin ref without
+force, then remove the worktree. Preserve all active checkouts and release refs.
+Report complete only after every listed destination is pushed.
+Journal each one under destinations as {{BRANCH: {{"checkout": PATH, "status": "pushed"}}}}.
+"""
+    else:
+        assigned_intent = dict(intent, targets=targets[:1])
+        scope_instructions = """Commit the task and push the source branch only. The controller then merges the
+pushed commit into every other branch. Do not write to any destination or run
+tools/propagate-commit: it would wait forever for the lock the controller holds.
+If the previous journal records unfinished destination writes or stashes from an
+older session, first finish or restore exactly those in their recorded checkouts.
+Follow docs/Approval-Tools.md section "Destination work snapshots with existing
+grants" for their saved work. A historical failed fetch needs no action.
 If the journal already has pushed_head, verify that exact commit on the source
-remote and resume only unfinished work in the explicit same-host worktrees.
-Keep the original pushed_head and leave the source working files and index intact.
+remote and leave the source working files and index intact.
 """
     schema = dict(type='object', additionalProperties=False,
         properties=dict(status=dict(type='string', enum=['complete', 'blocked']),
@@ -737,15 +732,9 @@ Keep the original pushed_head and leave the source working files and index intac
                         pushed_head=dict(type=['string', 'null'])),
         required=['status', 'summary', 'pushed_head'])
     (session / 'response.schema.json').write_text(json.dumps(schema))
-    publishing_instructions = (
-        f'Publication has already pushed {published_main} to origin/main. Verify that origin/main '
-        'contains that commit, record it as source_commit and pushed_head, and make no writes to main. '
-        'Merge exactly that commit into each listed destination using detached worktrees and push only '
-        'the listed origin refs. Preserve all active checkouts and release refs.\n'
-        if publishing else '')
     (session / 'prompt.txt').write_text(f"""Use $commit, reading {skill}, to close out this accepted launcher task.
-The user authorized the full skill workflow. Do not start another launcher.
-{publishing_instructions}{placement_instructions}The controller holds the repository Git transaction lock. Do not acquire it
+The user authorized this close-out. Do not start another launcher.
+{scope_instructions}The controller holds the repository Git transaction lock. Do not acquire it
 again or invoke private launcher Git helpers. Perform Git operations directly.
 On a transient Git network/service failure, journal progress and return blocked
 with the exact Git diagnostic. The controller owns timed outage retries using
@@ -766,9 +755,8 @@ from its finite deliverable and source changes; omit unrelated candidate files
 and unrelated hunks in shared files. If those boundaries cannot be established,
 return blocked without staging or committing ambiguous work. Do not remove or
 rewrite the ownership baseline or treat this review approval as ownership.
-Before source ownership calculations, read docs/Approval-Tools.md section
-"Source hunk ownership with existing grants", linked from the commit skill.
-This applies to source fingerprint comparisons as well as destination snapshots.
+Only when a retained baseline or unrelated hunk shares a task file, read
+docs/Approval-Tools.md section "Source hunk ownership with existing grants".
 Do not use ad hoc host interpreters, including read-only python3 -c calculations
 or interpreter heredocs: they require approval and block unattended close-out.
 When only a baseline hash is retained, reconstruct the text with only identified
@@ -815,10 +803,8 @@ Previous journal: {json.dumps(previous)}
 Maintain this JSON journal with full 40-character commit IDs, branch/upstream identities,
 per-destination progress and any stash identities before and after Git writes.
 The controller reads these exact top-level keys; never nest or rename them:
-{{"source_commit": ID or null, "pushed_head": ID or null, "stashes": [],
-"destinations": {{BRANCH: {{"checkout": PATH, "status": "pushed"}}}}}}
-List only assigned destinations, excluding the source branch. Use another status
-until a push is verified, and keep stashes empty unless saved work is unrestored.
+{{"source_commit": ID or null, "pushed_head": ID or null, "stashes": [], "destinations": {{}}}}
+Keep stashes empty unless saved work is unrestored.
 Other keys are free. If the previous journal has another layout, correct it first.
 Record the source commit as source_commit immediately after committing, before
 pushing. Record the exact successfully pushed source HEAD as pushed_head before
@@ -827,18 +813,11 @@ unfinished destinations with that same commit and never create another task
 commit. Inspect Git and the journal after an interruption before replaying any
 write. If a write cannot be identified safely, stop blocked and preserve work.
 Restore saved work with its index state; retain recoverable stashes on failure.
-For dirty destination snapshots, follow docs/Approval-Tools.md section
-"Destination work snapshots with existing grants", linked from the commit skill.
-Use its existing direct readers; do not construct ad hoc host interpreter probes.
-Return complete only after every assigned destination is pushed and the source
-checkout is back on its original branch. Otherwise return blocked with the
-exact blocker and completed destinations. Return the journal's pushed_head in the
-result, or null if nothing was pushed. Do not modify the controller checkpoint.
+Return complete only when the scope above is pushed and the source checkout is
+on its original branch. Otherwise return blocked with the exact blocker. Return
+the journal's pushed_head in the result, or null if nothing was pushed. Do not modify the controller checkpoint.
 """)
     result_path.unlink(missing_ok=True)
-    if placement_instructions:
-        intent['controller_remote'] = True
-        launcher.atomic(run / 'checkpoint.json', state)
     with launcher.lock(session / 'owner') as owner:
         fcntl.flock(owner, fcntl.LOCK_EX)
         selected = _operation_selection(root, selection).get()
@@ -900,16 +879,16 @@ def _verify_skill_completion(root, run, state, intent, targets, progress, previo
     # completion credit; the caller still requires every remote check to pass.
     intent['pushed_head'] = commit
     launcher.atomic(run / 'checkpoint.json', state)
-    remote_only = []
-    if intent.get('controller_remote'):
-        remote_only = [target for target in targets[1:] if 'path' not in target]
-    # Verify skill-owned pushes before the controller writes any destinations.
-    _verify_remote_containment(root, commit, [target for target in targets if target not in remote_only], git)
-    if remote_only:
-        destinations = [dict(branch=target['branch'], remote_target=True,
-                             remote=target['remote'], remote_ref=target['ref']) for target in remote_only]
+    if publishing:
+        _verify_remote_containment(root, commit, targets, git)
+    else:
+        # Verify the skill's source push before the controller writes any destination.
+        _verify_remote_containment(root, commit, targets[:1], git)
+        destinations = [dict(branch=target['branch'], path=target['path']) if 'path' in target else
+                        dict(branch=target['branch'], remote_target=True,
+                             remote=target['remote'], remote_ref=target['ref']) for target in targets[1:]]
         propagate(root, run, state, commit, git=git, targets=destinations, selection=selection)
-        _verify_remote_containment(root, commit, remote_only, git)
+        _verify_remote_containment(root, commit, targets[1:], git)
     intent['commit'] = commit
     launcher.atomic(run / 'checkpoint.json', state)
     return commit

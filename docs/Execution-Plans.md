@@ -678,9 +678,9 @@ supplies the pinned model/effort pair. Its supervised caller checks catalogue
 readiness before starting task supervision, retaining the executable check during
 preparation. Loading the shared Git modules or doing deterministic Git work
 requires no agent CLI.
-After acceptance, the skill owns the commit, source push and propagation to
-registered same-host worktrees. The controller handles
-[propagation to branches on other hosts](#shared-worktree-propagation).
+After acceptance, the skill owns the commit and source push. The controller handles
+[propagation to every other branch](#shared-worktree-propagation) without an agent
+session unless a conflict needs a resolver.
 Only successful Git close-out counts the task against the run limit and permits
 selecting the next task. If a pull changes HEAD, encounters merge conflicts or needs local
 edits reconciled, the same task returns to its coordinator before any completion
@@ -773,11 +773,11 @@ verification pin each fetch to a temporary worktree ref, leaving another
 session's `FETCH_HEAD` alone. If the skill
 already finished its assigned branches, recovery uses its retained result and
 journal to continue controller-owned propagation and verification.
-If a blocked skill result records completed pushes for its assigned branches,
-the controller can verify those pushes and resume its own destinations directly.
-This requires a pinned source commit, no saved work or active Git operations, and
-no recorded skill writes to a remote-only checkout. An earlier fetch error for
-a controller-owned branch stays in the journal and does not prevent handoff.
+If a blocked skill result records a completed source push, the controller can
+verify it and resume its own destinations directly. This requires a pinned source
+commit, no saved work or active Git operations, and no unfinished destination
+writes recorded by an older skill session. An earlier fetch error for a
+remote-only branch stays in the journal and does not prevent handoff.
 Verification reports fetch errors separately from missing remote ancestry and
 preserves Git diagnostics. Later task edits
 stay untouched and earn no acceptance credit.
@@ -790,7 +790,8 @@ retroactively committed by restart; preserve their changes for explicit close-ou
 ## Shared worktree propagation
 
 Launcher close-outs use `launcher_git.commit_push_propagate()` for the full
-workflow, including the repository's [`$commit` skill](../.agents/skills/commit/SKILL.md).
+workflow, including the repository's [`$commit` skill](../.agents/skills/commit/SKILL.md)
+for the commit and source push.
 The shared boundary retains the repository
 lock, accepted task context, branch/upstream identity and configured destinations.
 The skill preserves unrelated work and journals Git writes. Merge and saved-work
@@ -829,9 +830,22 @@ Missing or ambiguous remote destinations, existing Git operations or missing
 upstreams on checked-out branches refuse with an actionable retained checkpoint;
 the launcher never creates local branches or changes Git configuration.
 
-For ordinary plan close-out, the controller fetches the exact remote branch.
-If it already contains the pinned commit, the controller records it as done.
-Otherwise it creates a detached worktree at the fetched commit inside the
+Each destination first takes the direct route in `merge_and_push()`, shared with
+`tools/propagate-commit`. It fetches the exact remote branch and checks the merge
+in the Git object database before touching a checkout. A checked-out branch then
+merges beside its active edits; Git refuses if they overlap. A remote-only branch
+gets its merge commit without any checkout. Pushes never force and retry an
+advancing remote up to five times. This route writes no stash or journal, and
+repeating it after an interruption is safe.
+
+`tools/propagate-commit` is the interactive `$commit` entry point: under the same
+repository lock it commits any named files, pushes the current checkout's HEAD and takes the direct route
+for every configured branch. It reports a conflict or refused merge and leaves
+that branch for the skill to finish.
+
+For ordinary plan close-out, a conflict or refused merge enters the saved-work
+transaction described below. For a remote-only branch, the controller fetches it
+and creates a detached worktree at the fetched commit inside the
 retained run allocation, merges the pinned commit and pushes explicitly to
 that remote branch without force. This works with concurrent edits in the
 source checkout and leaves unchecked local branch refs alone. Remote-only commits are

@@ -32,6 +32,10 @@ class RestorationRequired(ValueError):
     """Saved active work still needs the existing restoration resolver."""
 
 
+class MergeBlocked(ValueError):
+    """Git cannot finish this merge alone; every checkout is still unchanged by it."""
+
+
 class _PushAdvanced(Exception):
     """A checked-out destination has a saved refetch/remerge retry."""
 
@@ -589,6 +593,67 @@ def _merge(git, root, target, incoming, resolve):
         raise ValueError('merge left uncommitted changes before stash restoration')
 
 
+def _merged_tree(git, root, ours, incoming):
+    """Merge in the object database, so conflicts never reach a checkout."""
+    result = git(root, 'merge-tree', '--write-tree', '--name-only', '--no-messages',
+                 ours, incoming, check=False)
+    tree, *conflicts = result.stdout.splitlines() or ['']
+    if result.returncode == 1:
+        raise MergeBlocked(f'merging {incoming} conflicts in: ' + ', '.join(conflicts))
+    if result.returncode:
+        raise ValueError('git merge-tree failed: ' + result.stderr.strip())
+    return tree
+
+
+def _contains(git, root, commit, head):
+    result = git(root, 'merge-base', '--is-ancestor', commit, head, check=False)
+    if result.returncode not in (0, 1):
+        raise ValueError('could not verify commit ancestry: ' + result.stderr.strip())
+    return result.returncode == 0
+
+
+def merge_and_push(git, root, branch, commit, path=None):
+    """Push commit into one branch without stashing, journaling or an agent.
+
+    A checked-out branch merges beside its active edits; Git refuses when they
+    overlap. Other branches need no checkout. Repeating this after any failure
+    is safe. Raise MergeBlocked for work that needs a resolver.
+    """
+    remote, ref = _remote_destination(git, root, branch)
+    checkout = Path(path) if path else root
+    for _ in range(5):
+        upstream = fetch_branch_head(git, checkout, remote, ref)
+        if path:
+            _idle(git, checkout)
+            if _run(git, checkout, 'symbolic-ref', '--quiet', '--short', 'HEAD') != branch:
+                raise ValueError(f'{checkout} is no longer on branch {branch}')
+            for incoming in (upstream, commit):
+                if _contains(git, checkout, incoming, 'HEAD'):
+                    continue
+                _merged_tree(git, checkout, 'HEAD', incoming)
+                merged = git(checkout, 'merge', '--no-edit', '--no-autostash', incoming, check=False)
+                if merged.returncode:
+                    raise MergeBlocked(f'git merge {incoming} refused: '
+                                       + (merged.stderr or merged.stdout).strip())
+        # Leave unpublished local commits alone once the remote has this commit.
+        if _contains(git, checkout, commit, upstream):
+            return upstream
+        if path:
+            head = _head(git, checkout)
+        elif _contains(git, root, upstream, commit):
+            head = commit
+        else:
+            tree = _merged_tree(git, root, upstream, commit)
+            head = _run(git, root, 'commit-tree', tree, '-p', upstream, '-p', commit,
+                        '-m', f"Merge commit '{commit}' into {branch}")
+        result = git(checkout, 'push', '--porcelain', remote, head + ':' + ref, check=False)
+        if not result.returncode:
+            return head
+        if not _push_advanced(result):
+            raise ValueError('git push failed: ' + (result.stderr or result.stdout).strip())
+    raise ValueError(f'{remote} {ref} kept advancing; retry')
+
+
 def propagate(root, run, state, commit, *, git=git_output, resolve=None,
               targets=None, checkpoint='checkpoint.json', save_state=None, pull=False,
               selection=None):
@@ -640,6 +705,17 @@ def _propagate_once(root, run, state, commit, *, git=git_output, resolve=None,
                 continue
             if not _configured(root, target, git):
                 raise ValueError('configured destination changed during worktree propagation')
+            if 'phase' not in target and not target.get('pull_only'):
+                try:
+                    merge_and_push(git, root, target['branch'], commit, target.get('path'))
+                except MergeBlocked as error:
+                    print(f"Propagation to {target['branch']} needs the saved-work transaction: {error}",
+                          flush=True)
+                else:
+                    target['phase'] = 'done'
+                    save()
+                    print(f"Propagated {commit[:12]} to {target['branch']} and pushed.", flush=True)
+                    continue
             if target.get('remote_target'):
                 _prepare_remote(git, root, run, target, commit, save)
                 if target['phase'] == 'done':

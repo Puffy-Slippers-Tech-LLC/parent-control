@@ -139,15 +139,15 @@ The card shows the remaining total above **Daily allowance left** +
 **One-time grant left**. The formula always has its two numbers. A part that
 adds nothing shows **0m**.
 
-- Total: the lock-out time minus now while GNOME counts. Otherwise the larger
-  of daily allowance left and the time until the one-time grant end time.
+- Total: daily allowance left plus the one-time grant contribution.
 - Daily allowance left while GNOME counts: the daily limit, minus the use
   Malcontent has recorded today, minus the part of the open stretch that is not
   recorded yet. That part begins at the latest of three times: when logind says
   the stretch began, the end of Malcontent's last record, and the start of
   today (G6, G10).
-- One-time grant left: the total minus daily allowance left, never below zero.
-  A one-time grant saved counts in full.
+- One-time grant left: the full balance for a saved grant. For a running grant,
+  subtract the daily allowance left from the time until the grant ends and
+  floor the result at zero.
 
 Only one part ticks at a time on the card. Which one depends on whether GNOME is
 counting, not on whether the station or the overlay shows the card:
@@ -247,9 +247,9 @@ saved. Rest of the day is the exception.
 
 | Situation | What Pause timer does |
 | --- | --- |
-| Daily allowance ticking | Warn, then save any running one-time grant and sign the child out. |
+| Daily allowance ticking, or daily allowance left with a one-time grant running in the overlay | Warn, then save any running one-time grant and sign the child out. |
 | Daily allowance used up, one-time grant running | Lock, then save the one-time grant. The overlay asks first. The station just saves. |
-| Daily allowance paused, one-time grant running | The child is away, so this happens only at the station, which saves the one-time grant. |
+| Daily allowance paused, one-time grant running at the station | Save the grant while the daily allowance is paused. |
 | Rest of the day | [Explain](#rest-of-the-day-cannot-be-extended-or-saved) that the child can come back until midnight. Nothing changes. |
 
 - **Pausing daily allowance means signing out.** A lock is undone by one key
@@ -263,10 +263,12 @@ saved. Rest of the day is the exception.
   station the child's desktop may be idle already, so a Malcontent request
   comes first to start the service.
 - **Pause timer saves everything that is left of the one-time grant, with daily
-  allowance spent first.** The amount saved is the one-time grant part the card
-  shows.
-- If the card and GNOME ever disagree about whether daily allowance is ticking,
-  the first row applies, so nothing is lost.
+  allowance spent first.** For a pause without a lock, the broker calculates
+  the one-time grant part shown on the card at the
+  [five-second cutover](Screen-Time.md#saved-time-transfers). If the transfer
+  fails, **PauseAllowance** stops before signing the child out.
+- A confirmed **PauseAllowance** action still saves the running grant and signs
+  the child out if GNOME stops counting before the action runs.
 
 ### Leaving without Pause timer saves nothing
 
@@ -338,11 +340,11 @@ and Rest of the day replaces both, so the list is complete.
 | Daily allowance running, one-time grant saved | Daily allowance is ticking and the one-time grant saved has not been started: after a key press on the lock screen, or after a [failure](#entering-the-desktop-starts-a-one-time-grant-saved) | Timer running | **Pause timer** | Warning, then sign out. The one-time grant stays saved. |
 | Daily allowance used up, one-time grant saved | Daily allowance used up. The child is signed out, or locked out of an open desktop | Timer paused | **Use saved time** | At the station. Starts the one-time grant saved. The child can then sign in or unlock. |
 | **One-time grant running** | | | | |
-| Daily allowance paused, one-time grant running | The child left without Pause timer. The one-time grant runs on the clock while daily allowance waits | Timer running | **Pause timer** | Station: saves what is left of the one-time grant. |
+| Daily allowance paused, one-time grant running | The one-time grant runs on the clock while daily allowance waits | Timer running | **Pause timer** | Station: saves what is left of the one-time grant. Overlay: warns, then saves the grant and signs the child out. |
 | Daily allowance running, one-time grant waiting | The child is in the desktop with daily allowance left. The card counts daily allowance down first | Timer running | **Pause timer** | Warning, then save the one-time grant and sign out. |
 | Daily allowance used up, one-time grant running | Daily allowance used up. The child is playing on the one-time grant, or is away while it runs | Timer running | **Pause timer** | Overlay: confirm, then lock and save the one-time grant. Station: save the one-time grant. |
 | **Outside the grid** | | | | |
-| Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You can already use the computer until midnight." Nothing changes. Both request buttons open it too. |
+| Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You can already use the computer until midnight." The request buttons follow the [app-choice exception](#rest-of-the-day-cannot-be-extended-or-saved). |
 | Status unknown | GNOME's state cannot be read | Time status unavailable | **Try again** | Reads the status again. |
 
 The action for saved time reads **SIGN IN NOW** while paused daily allowance
@@ -351,7 +353,9 @@ allowance ticks, Pause timer is the only button on the card.
 
 On the Request time tab, **Request & Use Later** reaches the parent from four
 states: Daily allowance paused and Nothing left, and the same two columns with a
-one-time grant saved.
+one-time grant saved. With daily allowance left, these paused states permit
+deferred requests only at the station. The overlay treats the allowance as in
+use even if GNOME has yet to count the latest input.
 
 **At the station.** The child's desktop can still be counting while the station
 is in front (G4), and a locked-out child who touched the keyboard is counting
@@ -369,6 +373,7 @@ Use Later** reaches the parent, once GNOME stops counting.
 | Daily allowance running, one-time grant saved | Pause timer | Daily allowance paused, one-time grant saved | The one-time grant saved is untouched. |
 | Daily allowance running, one-time grant waiting | Pause timer | Daily allowance paused, one-time grant saved | The one-time grant is saved, then the child is signed out. |
 | Daily allowance paused, one-time grant running | Pause timer at the station | Daily allowance paused, one-time grant saved | Saves what is left of the one-time grant. |
+| Daily allowance paused, one-time grant running | Pause timer in the overlay | Daily allowance paused, one-time grant saved | Warns, saves what is left of the grant and signs the child out. |
 | Daily allowance used up, one-time grant running | Pause timer | Daily allowance used up, one-time grant saved | Lock, then save and clear the one-time grant. GNOME then refuses to unlock. |
 | Rest of the day | Pause timer | Rest of the day | Explanation only. |
 | **Other buttons** | | | |

@@ -403,7 +403,9 @@ choice and the same activation as **Use saved time**, and returns true.
 Otherwise it changes nothing and returns whether daily or running grant time
 is left. An account that is not an eligible child, or has its saved control
 off, is allowed. Entry and **Use saved time** re-read the same record under the
-same lock, so the grant starts only once. See
+same lock, so the grant starts only once. If the station starts it first, entry
+uses the running grant without starting it again. If entry starts it first, the
+station's original revision is stale and the form refreshes its status. See
 [sign-in and unlock enforcement](Screen-Time.md#countdown-and-expiry-enforcement).
 
 The Parent App uses the same recovery method while loading the selected child's

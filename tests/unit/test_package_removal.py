@@ -424,7 +424,7 @@ def test_active_kiosk_refuses_removal_without_signalling_processes(machine, scri
     machine.kiosk()
     result = machine.run(script, "remove", KIOSK_ACTIVE="1")
     assert result.returncode != 0
-    assert "log out" in result.stderr
+    assert "sign out of the kiosk session before removal" in result.stderr
     assert (machine.root / "account").exists()
     assert machine.delete_account not in machine.commands
     assert "terminate" not in machine.commands

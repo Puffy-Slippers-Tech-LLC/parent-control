@@ -64,6 +64,10 @@ msgstr ""
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr ""
 
+#. Shared message: KIOSK_DAILY_ALLOWANCE_HINT
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr ""
+
 #. Shared message: TIMER_RUNNING
 msgid "Timer running"
 msgstr ""

@@ -1816,6 +1816,9 @@ msgstr "NAUDOTI DIENOS LAIKĄ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Spustelėk didelį žalią mygtuką ir paleisk laikmatį. Tada galėsi vėl prisijungti!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Tau dar liko dienos laiko. Tiesiog prisijunk, o laikmatis pasileis automatiškai."
+
 msgid "Timer running"
 msgstr "Laikmatis veikia"
 

@@ -1808,6 +1808,9 @@ msgstr "TAGESKONTINGENT NUTZEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. Dann kannst du dich wieder anmelden!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Du hast noch Tageskontingent übrig. Melde dich einfach an, und dein Timer startet automatisch."
+
 msgid "Timer running"
 msgstr "Timer läuft"
 

@@ -1808,6 +1808,9 @@ msgstr "USAR O TEMPO DIÁRIO"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clique no botão verde grande para iniciar seu temporizador. Depois você pode entrar de novo!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Você ainda tem limite diário restante. É só entrar, e seu temporizador começará automaticamente."
+
 msgid "Timer running"
 msgstr "Temporizador em andamento"
 

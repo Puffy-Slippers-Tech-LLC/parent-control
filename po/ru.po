@@ -1814,6 +1814,9 @@ msgstr "ИСПОЛЬЗОВАТЬ ДНЕВНОЕ ВРЕМЯ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Нажми большую зелёную кнопку, чтобы запустить таймер. Потом можно снова войти в систему!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "У тебя ещё остался дневной лимит. Просто войди в систему, и таймер запустится автоматически."
+
 msgid "Timer running"
 msgstr "Таймер запущен"
 

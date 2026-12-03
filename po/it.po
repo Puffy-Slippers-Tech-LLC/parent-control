@@ -1808,6 +1808,9 @@ msgstr "USA IL TEMPO GIORNALIERO"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fai clic sul grande pulsante verde per avviare il timer. Poi potrai accedere di nuovo!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Hai ancora tempo giornaliero disponibile. Ti basta accedere e il timer partirà automaticamente."
+
 msgid "Timer running"
 msgstr "Timer in corso"
 

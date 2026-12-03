@@ -1810,6 +1810,9 @@ msgstr "BRUK DAGLIG TID"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikk på den store grønne knappen for å starte tidtakeren. Så kan du logge inn igjen!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Du har fortsatt daglig tid igjen. Bare logg inn, så starter tidtakeren automatisk."
+
 msgid "Timer running"
 msgstr "Nedtellingen går"
 

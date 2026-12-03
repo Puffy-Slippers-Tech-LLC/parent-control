@@ -1810,6 +1810,9 @@ msgstr "KÄYTÄ PÄIVITTÄISTÄ AIKAA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta. Sitten voit kirjautua takaisin sisään!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Sinulla on vielä päivittäistä aikaa jäljellä. Kirjaudu vain sisään, niin ajastin käynnistyy automaattisesti."
+
 msgid "Timer running"
 msgstr "Ajastin käy"
 

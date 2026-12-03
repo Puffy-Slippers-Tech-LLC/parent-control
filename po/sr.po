@@ -1822,6 +1822,9 @@ msgstr "ИСКОРИСТИ ДНЕВНО ВРЕМЕ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Кликни на велико зелено дугме да покренеш тајмер. Онда можеш поново да се пријавиш!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Још имаш преосталог дневног времена. Само се пријави, а тајмер ће се покренути аутоматски."
+
 msgid "Timer running"
 msgstr "Тајмер ради"
 

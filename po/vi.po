@@ -1804,6 +1804,9 @@ msgstr "DÙNG THỜI GIAN HẰNG NGÀY"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Bấm nút xanh lá lớn để bắt đầu bộ đếm giờ. Sau đó, bạn có thể đăng nhập lại!"
 
+msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr "Bạn vẫn còn hạn mức hằng ngày. Chỉ cần đăng nhập, và bộ đếm giờ sẽ tự động bắt đầu."
+
 msgid "Timer running"
 msgstr "Đang đếm giờ"
 

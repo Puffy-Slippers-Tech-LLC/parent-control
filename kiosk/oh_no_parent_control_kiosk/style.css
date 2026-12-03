@@ -640,6 +640,15 @@ button.oh-no-parent-control-request-menu:focus-visible,
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.36);
 }
 
+/* After the pause-first explanation, the redraw loop flashes Pause timer. */
+button.oh-no-parent-control-request-button.pause-flash {
+  border-top-color: #ffffff;
+  border-left-color: #f0ffe8;
+  color: #102f0e;
+  background-image: repeating-linear-gradient(to bottom,
+      #d4ffc0 0px, #d4ffc0 2px, #b2f294 2px, #b2f294 4px);
+}
+
 button.oh-no-parent-control-request-button:disabled,
 button.oh-no-parent-control-request-menu:disabled {
   color: rgba(255, 255, 255, 0.42);

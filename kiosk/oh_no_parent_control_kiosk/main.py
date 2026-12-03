@@ -1374,7 +1374,7 @@ class RequestWindow(Adw.ApplicationWindow):
 
     def _animate_artwork(self):
         self._background.queue_draw()
-        self._request_content.animate_timer_icon(GLib.get_monotonic_time())
+        self._request_content.animate(GLib.get_monotonic_time())
         return GLib.SOURCE_CONTINUE
 
     def _result_dismissed(self, *_args):

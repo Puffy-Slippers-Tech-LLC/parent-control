@@ -13208,7 +13208,9 @@ class AccessibleUI:
             else:
                 self.submit_saved_request(overlay=overlay)
 
-        self.saved_explanation(explanation, submit, overlay=overlay, tab='request')
+        # Got it on the pause-first explanation points to Pause timer on Approved time.
+        self.saved_explanation(explanation, submit, overlay=overlay,
+                               tab='approved' if explanation == 'pause-first' else 'request')
         return {'explanation': explanation}
 
     def saved_deadline_explanation(self, *, overlay):

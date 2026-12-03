@@ -274,10 +274,10 @@ def request_side_effects(path):
     )]
 
 
-def check_explanation(ui, wait, path, action, title, body=None, *, deadline=False):
+def check_explanation(ui, wait, path, action, title, body=None, *, deadline=False, tab=None):
     if action == "kiosk-request-use-later":
         open_use_later(ui, wait)
-    tab = ui.getValue("kiosk-request-tabs")
+    tab = tab or ui.getValue("kiosk-request-tabs")
     before = request_side_effects(path)
     ui.activate(action)
     prefix = "kiosk-deadline" if deadline else "kiosk-request-explanation"
@@ -787,14 +787,20 @@ def test_request_explanations_precede_validation_when_timer_is_running(
     ui.setValue("kiosk-duration", "custom")
     ui.setText("kiosk-custom-duration", "0.09")
     status(ui, wait, "Enter a number from 0.1 to 1440 minutes.")
-    check_explanation(ui, wait, path, "kiosk-request-use-later", pause_first, pause_detail)
+    # Got it points to Pause timer on Approved time; the request stays as entered.
+    check_explanation(ui, wait, path, "kiosk-request-use-later", pause_first, pause_detail,
+                      tab="approved")
+    assert ui.showing("kiosk-approved-pause")
+    ui.setValue("kiosk-request-tabs", "request")
     assert ui.getText("kiosk-custom-duration") == "0.09"
 
     # Only saved credit counts against the deferred limit. The running timer
     # plus this request would exceed 24 hours, but the request alone fits.
     ui.setText("kiosk-custom-duration", "1440")
     assert ui.getText("kiosk-custom-duration") == "1440"
-    check_explanation(ui, wait, path, "kiosk-request-use-later", pause_first, pause_detail)
+    check_explanation(ui, wait, path, "kiosk-request-use-later", pause_first, pause_detail,
+                      tab="approved")
+    ui.setValue("kiosk-request-tabs", "request")
 
     ui.setValue("kiosk-duration", "1800")
     ui.activate("kiosk-request-submit")

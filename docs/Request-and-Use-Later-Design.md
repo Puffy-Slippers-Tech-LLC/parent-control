@@ -176,8 +176,9 @@ Pause first:
 > Your timer is still running. If you want to ask for more time and use it
 > later, please pause your timer first.
 
-**Got it** and Escape return to the form. Opening a dialog only changes the
-form. It leaves the grant and the child's session as they were. **Timer
+**Got it** and Escape return to the form. On the pause-first explanation,
+**Got it** also switches to **Approved time** and flashes **Pause timer** three
+times. Opening a dialog only changes the form. It leaves the grant and the child's session as they were. **Timer
 running** is the card's own status, so a dialog and the capsule always agree.
 An explanation comes before the check of a custom duration. If the status is not
 known yet, **Request & use now** continues to the parent prompt, which names

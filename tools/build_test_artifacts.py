@@ -289,6 +289,7 @@ def _build(output, source_root, source_paths, source_digest, metadata, *, packag
                     or package_inputs.digest(source_root, source_paths) != source_digest
                     or package_inputs.digest(source_copy, source_paths) != source_digest):
                 raise ArtifactError('package source inputs changed while copying')
+            package_inputs.stamp_commit(source_copy, metadata['source']['revision'])
             if package_format == 'rpm':
                 if (target.name != RPM_PRIOR_TARGET and 'release_tag' in metadata['source']
                         and adapt_prior_rpm_installer(source_copy)):

@@ -897,6 +897,11 @@ msgstr "요청을 완료하지 못했습니다. 나중에 다시 시도하세요
 msgid "Version %(app_version)s"
 msgstr "버전 %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "버전 %(app_version)s (%(commit_id)s 커밋)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "웹사이트"

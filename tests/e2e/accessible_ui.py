@@ -7515,20 +7515,24 @@ class AccessibleUI:
                 and 1 <= maximum <= 80, 'ui:text-binding')
         require(root.get_role_name() != 'password text', 'ui:masked-text')
         if projection.startswith('about-'):
+            suffix = ''
             if projection == 'about-version':
-                import re
                 require(type(expected) is str and re.fullmatch(r'[0-9][0-9A-Za-z.+:~\-]{0,63}', expected),
                         'ui:version-binding')
                 require(language in ('en', 'he'), 'ui:version-language')
                 label = ('גרסה ' if language == 'he' else 'Version ') + expected
+                commit = 'קומיט' if language == 'he' else 'commit'
+                # The same reader also exercises releases built before source stamps.
+                suffix = rf'(?: \({commit} [0-9a-f]{{7}}\))?'
             else:
                 label = PRODUCT if projection == 'about-product' else ABOUT_FOOTER
-            require(len(label) <= maximum, 'ui:text-bound')
             identity = {'about-product': 'about-product-name',
                         'about-version': 'about-version',
                         'about-footer': 'about-copyright'}[projection]
             node = self.id_target(identity, root=root)
-            require(node.get_name() == label, 'ui:about-label')
+            actual = node.get_name()
+            require(type(actual) is str and len(actual) <= maximum, 'ui:text-bound')
+            require(re.fullmatch(re.escape(label) + suffix, actual), 'ui:about-label')
             return True
         if projection == 'search-query':
             require(expected in ('', PRODUCT[:1], PRODUCT, 'Terminal') and len(expected) <= maximum,

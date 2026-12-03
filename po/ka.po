@@ -897,6 +897,11 @@ msgstr "მოთხოვნა ვერ დასრულდა. მოგ�
 msgid "Version %(app_version)s"
 msgstr "ვერსია %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "ვერსია %(app_version)s (კომიტი %(commit_id)s)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "ვებსაიტი"

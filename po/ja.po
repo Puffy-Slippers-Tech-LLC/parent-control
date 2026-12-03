@@ -897,6 +897,11 @@ msgstr "リクエストを完了できませんでした。しばらくしてか
 msgid "Version %(app_version)s"
 msgstr "バージョン %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "バージョン %(app_version)s（コミット %(commit_id)s）"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "ウェブサイト"

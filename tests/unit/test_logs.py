@@ -7,7 +7,7 @@ import pytest
 
 from oh_no_parent_control.logs import BrokerFileHandler, DailyLogWriter
 from common.oh_no_parent_control_ui.diagnostic_events import encode, event
-from common.oh_no_parent_control_ui import diagnostic_events
+from common.oh_no_parent_control_ui import build_info, diagnostic_events
 from common.oh_no_parent_control_ui.diagnostic_report import read_report
 
 
@@ -27,6 +27,25 @@ def test_component_records_have_utc_times_and_no_caller_identity(tmp_path):
     assert "1098765" not in json.dumps(record)
     assert "09:15" not in json.dumps(record)
     assert "uid" not in record
+
+
+def test_startup_log_exports_the_packaged_source_commit(tmp_path, caplog, monkeypatch):
+    caplog.set_level("INFO")
+    data = tmp_path / "data"
+    data.mkdir()
+    commit = "0123456789abcdef0123456789abcdef01234567"
+    (data / "app.json").write_text('{"version":"2.1"}')
+    (data / "source-commit").write_text(commit + "\n")
+    monkeypatch.setattr(build_info, "SOURCE_DATA_DIR", data)
+    diagnostic_events.log_version()
+
+    now = datetime.fromisoformat("2026-08-31T09:15:00+00:00")
+    writer = DailyLogWriter(tmp_path / "logs", now=lambda: now)
+    writer.write("child", "INFO", diagnostic_events.record_payload(caplog.records[-1]))
+    with ZipFile(BytesIO(writer.snapshot())) as archive:
+        logs, _ = read_report(archive)
+    record, = logs["child/2026-08-31.log"]
+    assert record["fields"] == {"version": "2.1", "commit": commit}
 
 
 def test_utc_midnight_storage_export_and_clock_adjustment(tmp_path):

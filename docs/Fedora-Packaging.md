@@ -351,7 +351,7 @@ package build do not establish these installed behaviors.
 The committed [.copr/Makefile](../.copr/Makefile) implements COPR's documented
 [SCM `make srpm` method](https://docs.copr.fedorainfracloud.org/user_documentation.html#scm).
 It uses the shared SRPM builder, official RPM Release `1` and COPR's supplied
-`outdir`, without uploads or credentials. The recipe installs only Python and RPM build tools inside COPR's
+`outdir`, without uploads or credentials. The recipe installs only Python, RPM build tools and Git, which stamps the source commit, inside COPR's
 disposable source-build chroot before invoking the shared builder. This remote
 recipe is separate from local development setup; do not run it on the host.
 Its invocation and failure handling have a local regression using command doubles;

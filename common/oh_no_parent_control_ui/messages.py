@@ -275,6 +275,8 @@ REQUEST_UNAVAILABLE = gettext('Request unavailable')
 REQUEST_FAILED_RETURN_TO_SIGN_IN = gettext('The request could not be completed. Please return to the sign-in screen and try again later.')
 THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER = gettext('The request could not be completed. Please try again later.')
 VERSION_APP_VERSION_S = gettext('Version %(app_version)s')
+# Translators: commit_id identifies the source code revision used to build this version.
+VERSION_WITH_COMMIT = gettext('Version %(app_version)s (commit %(commit_id)s)')
 WEBSITE = gettext('Website')
 PRIVACY = gettext('Privacy')
 PRIVACY_POLICY = gettext('Privacy policy')

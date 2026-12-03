@@ -4,5 +4,5 @@
 .PHONY: srpm
 srpm:
 	@test -n "$(outdir)" || (echo 'COPR must supply outdir' >&2; exit 2)
-	dnf -y install python3 rpm-build
+	dnf -y install python3 rpm-build git-core
 	/usr/bin/python3 -B tools/build_rpm.py --srpm --output "$(outdir)" --release 1

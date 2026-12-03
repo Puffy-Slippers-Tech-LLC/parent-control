@@ -3,8 +3,28 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+import re
 import shutil
 import subprocess
+
+
+SOURCE_COMMIT = Path('data/source-commit')
+# git archive substitutes this through export-subst; copies are stamped alike.
+COMMIT_PLACEHOLDER = b'$Format:%H$\n'
+
+
+def stamp_commit(root: Path, commit: str) -> None:
+    path = root / SOURCE_COMMIT
+    if path.is_file() and path.read_bytes() == COMMIT_PLACEHOLDER:
+        if not re.fullmatch(r'[0-9a-f]{40}', commit):
+            raise ValueError('invalid package source commit')
+        path.write_text(commit + '\n', encoding='ascii')
+
+
+def checkout_commit(root: Path) -> str:
+    return subprocess.check_output(
+        ['git', 'rev-parse', '--verify', 'HEAD^{commit}'], cwd=root, text=True,
+    ).strip()
 
 
 def paths(root: Path) -> list[Path]:
@@ -31,12 +51,17 @@ def digest(root: Path, selected: list[Path]) -> str:
 
 def copy(root: Path, destination: Path) -> list[Path]:
     selected = paths(root)
+    commit = (checkout_commit(root)
+              if SOURCE_COMMIT in selected and (root / '.git').exists() else None)
     before = digest(root, selected)
     for relative in selected:
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / relative, target)
     if (paths(root) != selected or digest(root, selected) != before
-            or digest(destination, selected) != before):
+            or digest(destination, selected) != before
+            or (commit is not None and checkout_commit(root) != commit)):
         raise ValueError('package source inputs changed while copying')
+    if commit is not None:
+        stamp_commit(destination, commit)
     return selected

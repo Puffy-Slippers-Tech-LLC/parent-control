@@ -122,6 +122,8 @@ def inspect_archive(root: Path, version: str, *, tag: str | None = None) -> None
         metadata, name = entry.split('\t', 1)
         modes[name] = metadata.split()[0]
     required = {path.as_posix() for path in package_inputs.paths(root)}
+    commit_path = package_inputs.SOURCE_COMMIT.as_posix()
+    commit = package_inputs.checkout_commit(root)
     seen = set()
     archive_root = None
     with tarfile.open(archive) as source:
@@ -139,6 +141,8 @@ def inspect_archive(root: Path, version: str, *, tag: str | None = None) -> None
             if relative not in tracked or relative not in required or relative in seen or ".." in parts:
                 raise ValueError(f"unexpected/duplicate archive member: {member.name}")
             expected = subprocess.check_output(["git", "show", f"HEAD:{relative}"], cwd=root)
+            if relative == commit_path and expected == package_inputs.COMMIT_PLACEHOLDER:
+                expected = (commit + '\n').encode('ascii')
             if member.issym():
                 actual = member.linkname.encode()
                 if modes[relative] != '120000':

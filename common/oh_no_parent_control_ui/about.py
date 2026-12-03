@@ -19,26 +19,20 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gio, Graphene, Gsk, Gtk
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
 from .accessibility import (
     add_identified_window_controls,
     describe_control,
     set_automation_id,
 )
+from .build_info import data_dir as _data_dir, source_commit
 
 
-_INSTALLED_DATA_DIR = Path("/usr/share/oh-no-parent-control")
-_SOURCE_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 _ABOUT_LOGO_WIDTH = 126
 _ABOUT_LOGO_HEIGHT = 128
 _PRIVACY_URL = "https://tech.puffyslippers.com/oh-no-parent-control/privacy/"
-
-
-def _data_dir() -> Path:
-    # Source-run frontends must not mix checkout code with an older installation.
-    # Packaged modules have no adjacent data directory and use the installed assets.
-    return _SOURCE_DATA_DIR if _SOURCE_DATA_DIR.is_dir() else _INSTALLED_DATA_DIR
+_SOURCE_URL = "https://github.com/Puffy-Slippers-Tech-LLC/parent-control/commit/"
 
 
 def branding_asset_path(filename: str) -> Path:
@@ -79,6 +73,25 @@ def app_version() -> str:
 
 def _launch_uri(uri: str) -> None:
     Gio.AppInfo.launch_default_for_uri(uri, None)
+
+
+def _version_label(links_enabled: bool) -> Gtk.Label:
+    version = app_version()
+    commit = source_commit()
+    link = bool(commit and links_enabled)
+    if commit:
+        commit_id = commit[:7]
+        if link:
+            version = GLib.markup_escape_text(version)
+            commit_id = f'<a href="{_SOURCE_URL}{commit}">{commit_id}</a>'
+        text = m.VERSION_WITH_COMMIT % {"app_version": version, "commit_id": commit_id}
+    else:
+        text = m.VERSION_APP_VERSION_S % {"app_version": version}
+    label = localized(Gtk.Label, label=text, use_markup=link, wrap=True,
+                      justify=Gtk.Justification.CENTER, halign=Gtk.Align.CENTER,
+                      css_classes=["dim-label"])
+    set_automation_id(label, "about-version")
+    return label
 
 
 def _detail_row(icon_name: str | None, label: str, value: str, uri: str | None, *,
@@ -204,10 +217,7 @@ class AboutDialog(Gtk.Window):
                           halign=Gtk.Align.CENTER, margin_top=10)
         set_automation_id(title, "about-product-name")
         content.append(title)
-        version = localized(Gtk.Label, label=m.VERSION_APP_VERSION_S % {'app_version': app_version()},
-                            css_classes=["dim-label"], halign=Gtk.Align.CENTER)
-        set_automation_id(version, "about-version")
-        content.append(version)
+        content.append(_version_label(links_enabled))
         content.append(localized(Gtk.Label, label=m.HELPING_FAMILIES_BUILD_HEALTHY_DIGITAL_HABITS,
                                  css_classes=["dim-label"], halign=Gtk.Align.CENTER,
                                  margin_bottom=16))

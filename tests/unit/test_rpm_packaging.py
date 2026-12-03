@@ -760,7 +760,7 @@ def test_copr_make_entrypoint_exports_srpm_without_host_setup(tmp_path, prerequi
     commands = tmp_path / 'commands'
     commands.mkdir()
     (commands / 'dnf').write_text(
-        '#!/bin/sh\n[ "$*" = "-y install python3 rpm-build" ] || exit 99\n'
+        '#!/bin/sh\n[ "$*" = "-y install python3 rpm-build git-core" ] || exit 99\n'
         f'exit {prerequisite_status}\n')
     (commands / 'rpmbuild').write_text('''#!/usr/bin/python3
 import pathlib, sys

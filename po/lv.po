@@ -897,6 +897,11 @@ msgstr "Pieprasījumu neizdevās pabeigt. Lūdzu, mēģiniet vēlāk."
 msgid "Version %(app_version)s"
 msgstr "Versija %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "Versija %(app_version)s (komits %(commit_id)s)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "Tīmekļa vietne"

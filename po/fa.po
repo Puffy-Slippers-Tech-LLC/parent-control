@@ -897,6 +897,11 @@ msgstr "درخواست تکمیل نشد. لطفاً بعداً دوباره ت�
 msgid "Version %(app_version)s"
 msgstr "نسخهٔ %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "نسخهٔ %(app_version)s (کامیت %(commit_id)s)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "وبگاه"

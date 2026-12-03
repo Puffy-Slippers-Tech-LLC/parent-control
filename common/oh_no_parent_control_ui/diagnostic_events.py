@@ -22,6 +22,8 @@ import threading
 import time
 import uuid
 
+from .build_info import COMMIT_ID, data_dir, source_commit
+
 
 FAILURE_COMPONENTS = frozenset(("broker", "parent", "child", "kiosk"))
 FAILURE_CATEGORIES = frozenset((
@@ -116,6 +118,9 @@ def _field(spec, value, *, normalize=False):
                 pass
     elif kind == "version":
         if type(value) is str and (value == "unknown" or re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}", value)):
+            return value
+    elif kind == "commit":
+        if type(value) is str and COMMIT_ID.fullmatch(value):
             return value
     elif kind == "local-timestamp":
         if (type(value) is str and re.fullmatch(
@@ -272,18 +277,17 @@ def operation_scope(callback):
 
 
 def log_version():
-    # Read only the packaged version, never uname/hostnames/environment dumps.
-    version = "unknown"
-    paths = (Path(__file__).resolve().parents[2] / "data" / "app.json",
-             Path("/usr/share/oh-no-parent-control/app.json"))
-    for path in paths:
-        try:
-            candidate = json.loads(path.read_text(encoding="utf-8"))["version"]
-            version = _field({"type": "version"}, candidate)
-            break
-        except (OSError, ValueError, TypeError, KeyError):
-            continue
-    get_logger("runtime").info("runtime.version", version=version)
+    try:
+        candidate = json.loads((data_dir() / "app.json").read_text(encoding="utf-8"))["version"]
+        version = _field({"type": "version"}, candidate)
+    except (OSError, ValueError, TypeError, KeyError):
+        version = "unknown"
+    commit = source_commit()
+    logger = get_logger("runtime")
+    if commit:
+        logger.info("runtime.build", version=version, commit=commit)
+    else:
+        logger.info("runtime.version", version=version)
 
 
 # Only shipped module names are eligible fault locations. Never retain a

@@ -897,6 +897,11 @@ msgstr "تعذر إكمال الطلب. يُرجى المحاولة لاحقًا
 msgid "Version %(app_version)s"
 msgstr "الإصدار %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "الإصدار %(app_version)s (التزام %(commit_id)s)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "الموقع الإلكتروني"

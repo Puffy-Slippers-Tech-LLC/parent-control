@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Začnite schválený čas využívať hneď."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Uložte schválený čas na neskôr. Tým sa pozastaví každé prebiehajúce povolenie na pevne stanovený čas. Zvolená možnosť pre aplikácie sa uplatní pri využití uloženého času."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Uložte schválený čas na neskôr. Zvolená možnosť pre aplikácie sa uplatní pri využití uloženého času."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1795,8 +1795,8 @@ msgstr "Ďalšie možnosti žiadosti"
 msgid "Request & Use Later"
 msgstr "Požiadať a použiť neskôr"
 
-msgid "Rest of the day can't be saved."
-msgstr "Zvyšok dňa sa nedá odložiť na neskôr."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Zvyšok dňa sa nedá odložiť na neskôr, pretože by ti dnes nepridal žiadny čas."
 
 msgid "Timer paused"
 msgstr "Časovač je pozastavený"
@@ -1822,6 +1822,12 @@ msgstr "Časovač beží"
 msgid "Pause timer"
 msgstr "Pozastaviť časovač"
 
+msgid "Pause your timer first"
+msgstr "Najprv pozastav časovač"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Časovač ti ešte beží. Ak chceš požiadať o viac času a využiť ho neskôr, najprv pozastav časovač."
+
 msgid "Save the remaining time for later."
 msgstr "Odložte zostávajúci čas na neskôr."
 
@@ -1838,9 +1844,6 @@ msgstr "Skontrolujte, pozastavte alebo obnovte svoj čas."
 msgid "Pause and lock the screen?"
 msgstr "Pozastaviť časovač a zamknúť obrazovku?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Zamknúť obrazovku a pokračovať voľbou „Požiadať a použiť neskôr“?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Odloží sa približne %(duration)s. Obrazovka sa teraz zamkne a na návrat budete potrebovať heslo. Skôr než sa vrátite, začnite používať odložený čas na stanici na podávanie žiadostí."
@@ -1854,6 +1857,9 @@ msgstr "Nie je k dispozícii žiadny schválený čas"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Schválené do %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Schválené do polnoci"
 
 msgid "Add saved time to the timer"
 msgstr "Pridať odložený čas k časovaču"
@@ -1898,11 +1904,11 @@ msgstr "Už odložené: %(duration)s"
 msgid "Got it"
 msgstr "Rozumiem"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Už teraz máš na hranie čas do polnoci! Pozastavenie časovača ti nepridá viac času."
+msgid "You already have until midnight to play!"
+msgstr "Už teraz máš na hranie čas do polnoci!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Urob si prestávku, kedykoľvek chceš. Môžeš sa vrátiť a hrať ešte pred polnocou. Prestávka čas na hranie nepredĺži."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Urob si prestávku, kedykoľvek chceš. Môžeš sa kedykoľvek vrátiť až do polnoci. Ak požiadaš o viac času alebo pozastavíš časovač, dnes tým nezískaš žiadny čas navyše."
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Starta den godkända tiden nu."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Spara den godkända tiden till senare. Det pausar alla pågående tillstånd med fast varaktighet. Valet för apparna gäller när den sparade tiden används."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Spara den godkända tiden till senare. Valet för apparna gäller när den sparade tiden används."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Fler alternativ för begäran"
 msgid "Request & Use Later"
 msgstr "Be om tid och använd den senare"
 
-msgid "Rest of the day can't be saved."
-msgstr "Resten av dagen går inte att spara."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Resten av dagen går inte att spara, eftersom det inte ger dig någon extra tid i dag."
 
 msgid "Timer paused"
 msgstr "Timern är pausad"
@@ -1816,6 +1816,12 @@ msgstr "Timern är igång"
 msgid "Pause timer"
 msgstr "Pausa timern"
 
+msgid "Pause your timer first"
+msgstr "Pausa timern först"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Din timer går fortfarande. Om du vill be om mer tid och använda den senare behöver du pausa timern först."
+
 msgid "Save the remaining time for later."
 msgstr "Spara den återstående tiden till senare."
 
@@ -1832,9 +1838,6 @@ msgstr "Kolla, pausa eller fortsätt din tid."
 msgid "Pause and lock the screen?"
 msgstr "Pausa timern och låsa skärmen?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Vill du låsa skärmen för att fortsätta med ”Be om tid och använd den senare”?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Ungefär %(duration)s sparas. Skärmen låses nu och du behöver ditt lösenord för att komma tillbaka. Börja använda sparad tid vid begäransstationen innan du kommer tillbaka."
@@ -1848,6 +1851,9 @@ msgstr "Ingen godkänd tid tillgänglig"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Godkänd till %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Godkänd till midnatt"
 
 msgid "Add saved time to the timer"
 msgstr "Lägg till sparad tid på timern"
@@ -1892,11 +1898,11 @@ msgstr "Redan sparad: %(duration)s"
 msgid "Got it"
 msgstr "Jag förstår"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Du har redan tid att spela fram till midnatt! Att pausa timern ger dig inte mer tid."
+msgid "You already have until midnight to play!"
+msgstr "Du har redan tid att spela fram till midnatt!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Ta en paus när du vill. Du kan komma tillbaka och spela före midnatt. En paus gör inte speltiden längre."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Ta en paus när du vill. Du kan komma tillbaka när som helst fram till midnatt. Att be om mer tid eller pausa timern ger dig ingen extra tid i dag."
 
 #, python-format
 msgid "You can play until %(time)s"

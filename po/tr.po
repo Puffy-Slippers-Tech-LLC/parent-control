@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Onaylanan süreyi şimdi başlat."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Onaylanan süreyi daha sonra kullanmak üzere kaydet. Bu işlem, sabit süreli etkin izinleri duraklatır. Uygulamalar için yapılan seçim, kaydedilen süre kullanıldığında uygulanır."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Onaylanan süreyi daha sonra kullanmak üzere kaydet. Uygulamalar için yapılan seçim, kaydedilen süre kullanıldığında uygulanır."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "Diğer istek seçenekleri"
 msgid "Request & Use Later"
 msgstr "İste ve sonra kullan"
 
-msgid "Rest of the day can't be saved."
-msgstr "Günün geri kalanı sonraya saklanamaz."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Günün geri kalanı sonraya saklanamaz çünkü bugün sana ek süre kazandırmaz."
 
 msgid "Timer paused"
 msgstr "Zamanlayıcı duraklatıldı"
@@ -1810,6 +1810,12 @@ msgstr "Zamanlayıcı çalışıyor"
 msgid "Pause timer"
 msgstr "Zamanlayıcıyı duraklat"
 
+msgid "Pause your timer first"
+msgstr "Önce zamanlayıcını duraklat"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Zamanlayıcın hâlâ çalışıyor. Daha fazla süre isteyip sonra kullanmak istiyorsan önce zamanlayıcını duraklat."
+
 msgid "Save the remaining time for later."
 msgstr "Kalan süreyi sonraya saklayın."
 
@@ -1826,9 +1832,6 @@ msgstr "Sürenizi görün, duraklatın veya devam ettirin."
 msgid "Pause and lock the screen?"
 msgstr "Zamanlayıcı duraklatılsın ve ekran kilitlensin mi?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "“İste ve sonra kullan” işlemini sürdürmek için ekran kilitlensin mi?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Yaklaşık %(duration)s sonraya saklanacak. Ekranınız şimdi kilitlenecek ve geri dönmek için parolanız gerekecek. Geri dönmeden önce saklanan süreyi istek istasyonundan başlatın."
@@ -1842,6 +1845,9 @@ msgstr "Kullanılabilir onaylanmış süre yok"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s saatine kadar onaylandı"
+
+msgid "Approved until midnight"
+msgstr "Gece yarısına kadar onaylandı"
 
 msgid "Add saved time to the timer"
 msgstr "Saklanan süreyi zamanlayıcıya ekle"
@@ -1886,11 +1892,11 @@ msgstr "Zaten saklanan süre: %(duration)s"
 msgid "Got it"
 msgstr "Anladım"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Gece yarısına kadar oynamak için zaten vaktin var! Zamanlayıcıyı duraklatmak sana daha fazla süre kazandırmaz."
+msgid "You already have until midnight to play!"
+msgstr "Gece yarısına kadar oynamak için zaten vaktin var!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "İstediğin zaman ara ver. Gece yarısından önce dönüp oynayabilirsin. Ara vermek oyun süresini uzatmaz."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "İstediğin zaman ara ver. Gece yarısına kadar istediğin zaman geri dönebilirsin. Daha fazla süre istemek veya zamanlayıcını duraklatmak bugün sana ek süre kazandırmaz."
 
 #, python-format
 msgid "You can play until %(time)s"

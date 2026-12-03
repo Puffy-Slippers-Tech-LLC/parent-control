@@ -331,8 +331,7 @@ refuses while daily allowance is ticking, a fixed grant still adds time or a
 deadline is running. From the overlay it also refuses while any daily allowance
 is left, the rule `PauseGrant` has. Approval to save is then one durable store write. Only a
 fixed grant that adds nothing but still has a future end time needs the native
-stop of **Pause timer**, without a lock. This rule is
-[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
+stop of **Pause timer**, without a lock.
 Pausing retains the grant's app choice and follows the ordinary expiry policy
 at session entry. Deferred approval stores the new choice for later use.
 The legacy `pause_error` reply field stays empty.

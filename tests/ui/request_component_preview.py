@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from broker.oh_no_parent_control.grant_store import fixed_credit_fits
 from tests.support.language_fixture import LanguageFixture
 from broker.oh_no_parent_control.preferences import (
     default_notifications, validate_notifications, DEFAULT_TIME_GRANT_PRESETS, validate_time_grant_presets,
@@ -221,9 +222,12 @@ class Broker:
         if self.scenario == "approved-redeemed":
             beyond = min(beyond, 18 * 60)
         grant = excess + saved
-        estimate = daily + beyond + saved + requested if requested else 0
+        estimate = (daily + beyond + saved + requested
+                    if requested and fixed_credit_fits(beyond + saved, requested) else 0)
+        deadline_allows_soft_apps = mode == "deadline" and self.scenario == "approved-deadline-soft-apps"
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
-                      mode, now + running if running else 0, estimate, self.counting(uid)))
+                      mode, now + running if running else 0, estimate, self.counting(uid),
+                      deadline_allows_soft_apps))
 
     def counting(self, uid):
         """GNOME counts the overlay's child, and a child left signed in at the station."""
@@ -238,12 +242,14 @@ class Broker:
         if self.scenario in {"approved-saved", "approved-saved-with-running-allowance"}:
             return ((5, 7 * 60 + 54, 0, 65 * 60 + 9, "none") if uid == 1001
                     else (6, 0, 0, 480, "none"))
+        if self.scenario in {"approved-saved-no-daily", "deferred-stale"}:
+            return 5, 0, 0, 480, "none"
         if self.scenario == "approved-covered":
             return 5, 720, 600, 0, "fixed"
         if self.scenario == "approved-redeemed":
             # A fresh daily sample leaves a minute of timer time above the saved credit ceiling.
             return 5, 720, 1860, 0, "fixed"
-        if self.scenario == "approved-deadline":
+        if self.scenario in {"approved-deadline", "approved-deadline-soft-apps"}:
             now = self.grant_evaluated_at
             local = time.localtime(now + 15 * 60)
             end = int(time.mktime((local.tm_year, local.tm_mon, local.tm_mday + 1,
@@ -256,14 +262,13 @@ class Broker:
             return 5, 0, remaining, 0, "deadline"
         if self.scenario == "approved-running":
             return 5, 720, 1800, 0, "fixed"
-        if self.scenario in {"approved-used-up", "deferred-pause-failed",
-                             "pause-stale", "pause-after-lock"}:
+        if self.scenario in {"approved-used-up", "pause-stale", "pause-after-lock"}:
             return 5, 0, 1080, 0, "fixed"
         if self.scenario == "approved-retry":
             return 5, 665 if self.allowance_phase() == "paused" else 720, 0, 0, "none"
         if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
-        if self.scenario in {"two-hours-grant-only", "no-remaining-time"}:
+        if self.scenario in {"two-hours-grant-only", "no-remaining-time", "deferred-cancelled"}:
             return 5, 0, 0, 0, "none"
         return (5, 47 * 60, 0, 0, "none") if uid == 1001 else (5, 0, 900, 0, "fixed")
 
@@ -292,15 +297,16 @@ class Broker:
                     "org.freedesktop.DBus.Error.NoReply", "fixture lost reply"))
             return Reply(())
         _approver, requested, _soft = values[1:-1]
+        if (self.scenario == "deferred-stale" or mode == "deadline"
+                or (mode == "fixed" and running > daily)
+                or (daily and (self.overlay or self.counting(uid)))):
+            return self.grant_error("Stale")
+        if not requested or not fixed_credit_fits(saved, requested):
+            return self.grant_error("InvalidRequest")
         if self.scenario == "deferred-cancelled":
             return Reply((REQUEST_ID, "cancelled", ""))
-        if self.scenario == "deferred-pause-failed":
-            error = "BackendFailure" if self.overlay else "DesktopInUse"
-            return self.grant_error(error)
-        pausing = mode != "none" and not daily
-        carry = max(0, running - daily) if mode == "fixed" else saved
-        self.grants[uid] = (revision + 1, daily, 0, carry + requested, "none")
-        return Reply((REQUEST_ID, "saved_paused" if pausing else "saved", ""))
+        self.grants[uid] = (revision + 1, daily, 0, saved + requested, "none")
+        return Reply((REQUEST_ID, "saved", ""))
 
     def reply(self, method, values):
         if self.scenario == 'reboot-required' and method not in (

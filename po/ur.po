@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "منظور شدہ وقت کا استعمال ابھی شروع کریں۔"
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "منظور شدہ وقت بعد میں استعمال کرنے کے لیے محفوظ کریں۔ اس سے مقررہ مدت کی کوئی بھی فعال اجازت عارضی طور پر رک جائے گی۔ ایپس کے لیے منتخب کردہ اختیار محفوظ شدہ وقت استعمال کرنے پر لاگو ہوگا۔"
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "منظور شدہ وقت بعد میں استعمال کرنے کے لیے محفوظ کریں۔ ایپس کے لیے منتخب کردہ اختیار محفوظ شدہ وقت استعمال کرنے پر لاگو ہوگا۔"
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "درخواست کے مزید اختیارات"
 msgid "Request & Use Later"
 msgstr "وقت مانگیں اور بعد میں استعمال کریں"
 
-msgid "Rest of the day can't be saved."
-msgstr "دن کا باقی حصہ بعد کے لیے محفوظ نہیں کیا جا سکتا۔"
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "دن کا باقی حصہ بعد کے لیے محفوظ نہیں کیا جا سکتا کیونکہ اس سے تمہیں آج اضافی وقت نہیں ملے گا۔"
 
 msgid "Timer paused"
 msgstr "ٹائمر عارضی طور پر رکا ہوا ہے"
@@ -1816,6 +1816,12 @@ msgstr "ٹائمر چل رہا ہے"
 msgid "Pause timer"
 msgstr "ٹائمر عارضی طور پر روکیں"
 
+msgid "Pause your timer first"
+msgstr "پہلے اپنا ٹائمر عارضی طور پر روکو"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "تمہارا ٹائمر اب بھی چل رہا ہے۔ اگر تم مزید وقت مانگ کر اسے بعد میں استعمال کرنا چاہتے ہو، تو پہلے اپنا ٹائمر عارضی طور پر روکو۔"
+
 msgid "Save the remaining time for later."
 msgstr "باقی وقت بعد کے لیے محفوظ کریں۔"
 
@@ -1832,9 +1838,6 @@ msgstr "اپنا وقت دیکھیں، روکیں یا دوبارہ شروع ک�
 msgid "Pause and lock the screen?"
 msgstr "ٹائمر روک کر اسکرین لاک کریں؟"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "«وقت مانگیں اور بعد میں استعمال کریں» کے ساتھ آگے بڑھنے کے لیے اسکرین لاک کریں؟"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "تقریباً %(duration)s محفوظ ہو جائے گا۔ آپ کی اسکرین ابھی لاک ہو جائے گی اور واپس آنے کے لیے آپ کو اپنا پاس ورڈ درج کرنا ہوگا۔ واپس آنے سے پہلے درخواست اسٹیشن پر محفوظ وقت استعمال کرنا شروع کریں۔"
@@ -1848,6 +1851,9 @@ msgstr "کوئی منظور شدہ وقت دستیاب نہیں"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s تک منظور شدہ"
+
+msgid "Approved until midnight"
+msgstr "آدھی رات تک منظور شدہ"
 
 msgid "Add saved time to the timer"
 msgstr "محفوظ وقت ٹائمر میں شامل کریں"
@@ -1892,11 +1898,11 @@ msgstr "پہلے سے محفوظ: %(duration)s"
 msgid "Got it"
 msgstr "سمجھ گیا"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "تمہارے پاس پہلے ہی آدھی رات تک کھیلنے کا وقت ہے! ٹائمر روکنے سے تمہیں مزید وقت نہیں ملے گا۔"
+msgid "You already have until midnight to play!"
+msgstr "تمہارے پاس پہلے ہی آدھی رات تک کھیلنے کا وقت ہے!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "جب چاہو وقفہ لو۔ تم آدھی رات سے پہلے واپس آ کر کھیل سکتے ہو۔ وقفہ لینے سے کھیلنے کا وقت نہیں بڑھے گا۔"
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "جب چاہو وقفہ لو۔ تم آدھی رات تک کسی بھی وقت واپس آ سکتے ہو۔ مزید وقت مانگنے یا ٹائمر عارضی طور پر روکنے سے تمہیں آج اضافی وقت نہیں ملے گا۔"
 
 #, python-format
 msgid "You can play until %(time)s"

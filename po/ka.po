@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "დაიწყეთ დამტკიცებული დროის გამოყენება ახლავე."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "შეინახეთ დამტკიცებული დრო მოგვიანებით გამოსაყენებლად. ამით დროებით შეჩერდება ნებისმიერი მოქმედი განსაზღვრული ხანგრძლივობის ნებართვა. აპებისთვის არჩეული პარამეტრი შენახული დროის გამოყენებისას ამოქმედდება."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "შეინახეთ დამტკიცებული დრო მოგვიანებით გამოსაყენებლად. აპებისთვის არჩეული პარამეტრი შენახული დროის გამოყენებისას ამოქმედდება."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "მოთხოვნის სხვა ვარიანტები"
 msgid "Request & Use Later"
 msgstr "მოითხოვეთ და გამოიყენეთ მოგვიანებით"
 
-msgid "Rest of the day can't be saved."
-msgstr "„დღის დარჩენილი ნაწილის“ შენახვა შეუძლებელია."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "„დღის დარჩენილი ნაწილის“ შენახვა შეუძლებელია, რადგან ის დღეს დამატებით დროს არ მოგცემს."
 
 msgid "Timer paused"
 msgstr "ტაიმერი შეჩერებულია"
@@ -1810,6 +1810,12 @@ msgstr "ტაიმერი მუშაობს"
 msgid "Pause timer"
 msgstr "დროებით შეაჩერეთ ტაიმერი"
 
+msgid "Pause your timer first"
+msgstr "ჯერ დროებით შეაჩერე ტაიმერი"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "შენი ტაიმერი ჯერ კიდევ მუშაობს. თუ გინდა მეტი დრო ითხოვო და მოგვიანებით გამოიყენო, ჯერ დროებით შეაჩერე ტაიმერი."
+
 msgid "Save the remaining time for later."
 msgstr "დარჩენილი დრო მოგვიანებით გამოსაყენებლად შეინახეთ."
 
@@ -1826,9 +1832,6 @@ msgstr "შეამოწმეთ, შეაჩერეთ ან გან�
 msgid "Pause and lock the screen?"
 msgstr "დროებით შევაჩეროთ ტაიმერი და დავბლოკოთ ეკრანი?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "დაიბლოკოს ეკრანი „მოითხოვეთ და გამოიყენეთ მოგვიანებით“ მოქმედების გასაგრძელებლად?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "შეინახება დაახლოებით %(duration)s. ეკრანი ახლავე დაიბლოკება და დასაბრუნებლად პაროლი დაგჭირდებათ. დაბრუნებამდე შენახული დროის გამოყენება დაიწყეთ მოთხოვნის სადგურზე."
@@ -1842,6 +1845,9 @@ msgstr "დამტკიცებული დრო არ არის ხ�
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "დამტკიცებულია %(time)s-მდე"
+
+msgid "Approved until midnight"
+msgstr "დამტკიცებულია შუაღამემდე"
 
 msgid "Add saved time to the timer"
 msgstr "დაამატეთ შენახული დრო ტაიმერს"
@@ -1886,11 +1892,11 @@ msgstr "უკვე შენახულია: %(duration)s"
 msgid "Got it"
 msgstr "გასაგებია"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "შენ უკვე გაქვს დრო თამაშისთვის შუაღამემდე! ტაიმერის პაუზაზე დაყენება მეტ დროს არ მოგცემს."
+msgid "You already have until midnight to play!"
+msgstr "შენ უკვე გაქვს დრო თამაშისთვის შუაღამემდე!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "დაისვენე, როცა გინდა. შეგიძლია შუაღამემდე დაბრუნდე და ისევ ითამაშო. შესვენება თამაშის დროს არ გაახანგრძლივებს."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "დაისვენე, როცა გინდა. შუაღამემდე ნებისმიერ დროს შეგიძლია დაბრუნდე. მეტი დროის თხოვნა ან ტაიმერის დროებით შეჩერება დღეს დამატებით დროს არ მოგცემს."
 
 #, python-format
 msgid "You can play until %(time)s"

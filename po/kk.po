@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Мақұлданған уақытты пайдалануды қазір бастаңыз."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Мақұлданған уақытты кейін пайдалану үшін сақтаңыз. Бұл белгіленген мерзімге берілген кез келген қолданыстағы рұқсатты уақытша тоқтатады. Қолданбаларға қатысты таңдалған параметр сақталған уақыт пайдаланылғанда қолданылады."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Мақұлданған уақытты кейін пайдалану үшін сақтаңыз. Қолданбаларға қатысты таңдалған параметр сақталған уақыт пайдаланылғанда қолданылады."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "Сұраудың басқа нұсқалары"
 msgid "Request & Use Later"
 msgstr "Сұрау және кейін пайдалану"
 
-msgid "Rest of the day can't be saved."
-msgstr "«Күннің қалған бөлігі» нұсқасын сақтау мүмкін емес."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "«Күннің қалған бөлігі» нұсқасын сақтау мүмкін емес, өйткені ол бүгін саған қосымша уақыт бермейді."
 
 msgid "Timer paused"
 msgstr "Таймер кідіртілді"
@@ -1810,6 +1810,12 @@ msgstr "Таймер жұмыс істеп тұр"
 msgid "Pause timer"
 msgstr "Таймерді уақытша тоқтату"
 
+msgid "Pause your timer first"
+msgstr "Алдымен таймерді кідірт"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Таймерің әлі жұмыс істеп тұр. Көбірек уақыт сұрап, оны кейін пайдаланғың келсе, алдымен таймерді кідірт."
+
 msgid "Save the remaining time for later."
 msgstr "Қалған уақытты кейінге сақтаңыз."
 
@@ -1826,9 +1832,6 @@ msgstr "Уақытты көру, тоқтату немесе жалғастыр�
 msgid "Pause and lock the screen?"
 msgstr "Таймерді уақытша тоқтатып, экранды құлыптау керек пе?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "«Сұрау және кейін пайдалану» әрекетін жалғастыру үшін экранды құлыптау керек пе?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Шамамен %(duration)s сақталады. Экран қазір құлыпталады, ал қайта кіру үшін құпиясөз қажет болады. Қайта кірмес бұрын сақталған уақытты сұрау бекетінен пайдалана бастаңыз."
@@ -1842,6 +1845,9 @@ msgstr "Мақұлданған уақыт жоқ"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s дейін мақұлданған"
+
+msgid "Approved until midnight"
+msgstr "Түн ортасына дейін мақұлданған"
 
 msgid "Add saved time to the timer"
 msgstr "Сақталған уақытты таймерге қосу"
@@ -1886,11 +1892,11 @@ msgstr "Бұрын сақталған: %(duration)s"
 msgid "Got it"
 msgstr "Түсіндім"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Сенде түн ортасына дейін ойнауға уақыт бар! Таймерді кідірту саған көбірек уақыт бермейді."
+msgid "You already have until midnight to play!"
+msgstr "Сенде түн ортасына дейін ойнауға уақыт бар!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Қалаған кезіңде демал. түн ортасына дейін қайта келіп, ойнай аласың. Үзіліс ойын уақытын ұзартпайды."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Қалаған кезіңде демал. Түн ортасына дейін кез келген уақытта қайта келе аласың. Көбірек уақыт сұрау немесе таймерді кідірту бүгін саған қосымша уақыт бермейді."
 
 #, python-format
 msgid "You can play until %(time)s"

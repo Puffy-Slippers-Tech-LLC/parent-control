@@ -168,7 +168,7 @@ APPROVED_TIME = gettext('Approved time')
 REQUEST_USE_NOW = gettext('Request & use now')
 MORE_REQUEST_OPTIONS = gettext('More request options')
 REQUEST_USE_LATER = gettext('Request & Use Later')
-REST_OF_DAY_CANNOT_BE_SAVED = gettext("Rest of the day can't be saved.")
+REST_OF_DAY_CANNOT_BE_SAVED = gettext("Rest of the day can't be saved as it won't give you any extra time today.")
 TIMER_PAUSED = gettext('Timer paused')
 CHILD_CAN_START_SAVED_TIME_LATER = gettext('The child can start this time later.')
 CLEARS_SAVED_TIME = gettext('This also clears saved time.')
@@ -177,6 +177,9 @@ USE_ALLOWANCE = gettext('USE ALLOWANCE')
 KIOSK_START_TIMER_HINT = gettext('Click the big green button to start your timer. Then you can sign in again!')
 TIMER_RUNNING = gettext('Timer running')
 PAUSE_TIMER = gettext('Pause timer')
+PAUSE_TIMER_FIRST = gettext('Pause your timer first')
+PAUSE_TIMER_FIRST_BODY = gettext(
+    'Your timer is still running. If you want to ask for more time and use it later, please pause your timer first.')
 SAVE_REMAINING_TIME_FOR_LATER = gettext('Save the remaining time for later.')
 KIOSK_PAUSE_TIMER_HINT = gettext('Click the big green button to pause your timer. You can use the rest of your time later!')
 # Translators: duration is a localized amount of remaining screen time.
@@ -184,7 +187,6 @@ TODAYS_DAILY_TIME = gettext("Today's daily time: %(duration)s")
 # Translators: Static hint in the Approved time footer, read by children. Keep it short and friendly.
 APPROVED_TIME_FOOTER_HINT = gettext('Check, pause or resume your time.')
 PAUSE_AND_LOCK_QUESTION = gettext('Pause and lock the screen?')
-REQUEST_USE_LATER_LOCK_QUESTION = gettext('Lock the screen for Request & Use Later?')
 # Translators: duration is the estimated total saved screen time after this action.
 LOCK_CONFIRMATION_BODY = gettext('About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station.')
 PAUSE_AND_LOCK = gettext('PAUSE & LOCK')
@@ -195,8 +197,11 @@ PAUSE_ALLOWANCE_CONFIRMATION = gettext(
 NO_APPROVED_TIME = gettext('No approved time available')
 # Translators: time is a local clock time, for example 21:30.
 APPROVED_UNTIL = gettext('Approved until %(time)s')
-PLAY_UNTIL_MIDNIGHT = gettext('You already have until midnight to play! Pausing the timer won’t give you more time.')
-DEADLINE_PAUSE_MIDNIGHT = gettext('Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer.')
+APPROVED_UNTIL_MIDNIGHT = gettext('Approved until midnight')
+PLAY_UNTIL_MIDNIGHT = gettext('You already have until midnight to play!')
+DEADLINE_PAUSE_MIDNIGHT = gettext(
+    "Take a break whenever you like. You can come back at any time until midnight. "
+    "Asking for more time or pausing your timer won't give you any extra time today.")
 # Translators: time is the local clock time when playtime ends, for example 21:30.
 PLAY_UNTIL_TIME = gettext('You can play until %(time)s')
 DEADLINE_PAUSE_TIME = gettext('Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer.')
@@ -389,7 +394,7 @@ POLKIT_GRANT_SOFT_APPS = gettext('Grant access to %(target)s\nfor %(duration)s\n
 # Translators: PolicyKit prompt paragraph for immediate use of approved time.
 POLKIT_APPROVE_NOW = gettext('Start the approved time now.')
 # Translators: PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-POLKIT_APPROVE_LATER = gettext('Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used.')
+POLKIT_APPROVE_LATER = gettext('Save the approved time for later. The app choice applies when the saved time is used.')
 # Translators: duration is the current amount of saved time that approval will replace.
 POLKIT_REPLACES_SAVED = gettext('This replaces %(duration)s of saved time with access until midnight.')
 # Translators: time is the local clock time when the existing approval ends.

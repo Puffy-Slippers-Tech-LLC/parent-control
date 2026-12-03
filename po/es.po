@@ -67,8 +67,8 @@ msgid "Start the approved time now."
 msgstr "Iniciar ahora el tiempo aprobado."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Guardar el tiempo aprobado para más adelante. Esto pone en pausa cualquier permiso de duración fija que esté en curso. La opción elegida para las aplicaciones se aplica cuando se usa el tiempo guardado."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Guardar el tiempo aprobado para más adelante. La opción elegida para las aplicaciones se aplica cuando se usa el tiempo guardado."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1787,8 +1787,8 @@ msgstr "Más opciones de solicitud"
 msgid "Request & Use Later"
 msgstr "Pedir y usar después"
 
-msgid "Rest of the day can't be saved."
-msgstr "No se puede guardar «Resto del día»."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "No se puede guardar «Resto del día» porque no te dará más tiempo hoy."
 
 msgid "Timer paused"
 msgstr "Temporizador en pausa"
@@ -1814,6 +1814,12 @@ msgstr "Temporizador en marcha"
 msgid "Pause timer"
 msgstr "Pausar el temporizador"
 
+msgid "Pause your timer first"
+msgstr "Pausa primero el temporizador"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Tu temporizador sigue en marcha. Si quieres pedir más tiempo para usarlo más adelante, pausa primero el temporizador."
+
 msgid "Save the remaining time for later."
 msgstr "Guarda el tiempo restante para más adelante."
 
@@ -1830,9 +1836,6 @@ msgstr "Consulta, pausa o reanuda tu tiempo."
 msgid "Pause and lock the screen?"
 msgstr "¿Pausar el temporizador y bloquear la pantalla?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "¿Bloquear la pantalla para continuar con «Pedir y usar después»?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Se guardarán aproximadamente %(duration)s. La pantalla se bloqueará ahora y necesitarás tu contraseña para volver. Antes de volver, empieza a usar el tiempo guardado desde la estación de solicitudes."
@@ -1846,6 +1849,9 @@ msgstr "No hay tiempo aprobado disponible"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprobado hasta las %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Aprobado hasta medianoche"
 
 msgid "Add saved time to the timer"
 msgstr "Añadir el tiempo guardado al temporizador"
@@ -1890,11 +1896,11 @@ msgstr "Ya guardado: %(duration)s"
 msgid "Got it"
 msgstr "Entendido"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "¡Ya tienes hasta medianoche para jugar! Pausar el temporizador no te dará más tiempo."
+msgid "You already have until midnight to play!"
+msgstr "¡Ya tienes hasta medianoche para jugar!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Tómate un descanso cuando quieras. Puedes volver a jugar antes de medianoche. Hacer una pausa no alargará el tiempo de juego."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Tómate un descanso cuando quieras. Puedes volver en cualquier momento hasta medianoche. Pedir más tiempo o pausar el temporizador no te dará tiempo extra hoy."
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "അംഗീകരിച്ച സമയം ഇപ്പോൾ തന്നെ ഉപയോഗിക്കാൻ തുടങ്ങുക."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "അംഗീകരിച്ച സമയം പിന്നീട് ഉപയോഗിക്കാനായി സംരക്ഷിക്കുക. ഇത് നിശ്ചിത കാലയളവിലേക്ക് നൽകിയിട്ടുള്ള, നിലവിൽ സജീവമായ ഏതൊരു അനുമതിയും താൽക്കാലികമായി നിർത്തും. സംരക്ഷിച്ച സമയം ഉപയോഗിക്കുമ്പോൾ ആപ്പുകൾക്കായി തിരഞ്ഞെടുത്ത ക്രമീകരണം പ്രാബല്യത്തിൽ വരും."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "അംഗീകരിച്ച സമയം പിന്നീട് ഉപയോഗിക്കാനായി സംരക്ഷിക്കുക. സംരക്ഷിച്ച സമയം ഉപയോഗിക്കുമ്പോൾ ആപ്പുകൾക്കായി തിരഞ്ഞെടുത്ത ക്രമീകരണം പ്രാബല്യത്തിൽ വരും."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "കൂടുതൽ അഭ്യർത്ഥനാ ഓപ്ഷനുക�
 msgid "Request & Use Later"
 msgstr "ആവശ്യപ്പെട്ട് പിന്നീട് ഉപയോഗിക്കുക"
 
-msgid "Rest of the day can't be saved."
-msgstr "ദിവസത്തിന്റെ ബാക്കി സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കാനാവില്ല."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "ദിവസത്തിന്റെ ബാക്കി സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കാനാവില്ല, കാരണം അത് ഇന്ന് നിനക്ക് കൂടുതൽ സമയം നൽകില്ല."
 
 msgid "Timer paused"
 msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തിയിരിക്കുന്നു"
@@ -1816,6 +1816,12 @@ msgstr "ടൈമർ പ്രവർത്തിക്കുന്നു"
 msgid "Pause timer"
 msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തുക"
 
+msgid "Pause your timer first"
+msgstr "ആദ്യം ടൈമർ താൽക്കാലികമായി നിർത്തൂ"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "നിന്റെ ടൈമർ ഇപ്പോഴും പ്രവർത്തിക്കുകയാണ്. കൂടുതൽ സമയം ചോദിച്ച് അത് പിന്നീട് ഉപയോഗിക്കണമെങ്കിൽ, ആദ്യം ടൈമർ താൽക്കാലികമായി നിർത്തൂ."
+
 msgid "Save the remaining time for later."
 msgstr "ബാക്കിയുള്ള സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കുക."
 
@@ -1832,9 +1838,6 @@ msgstr "സമയം കാണുക, നിർത്തുക അല്ലെ�
 msgid "Pause and lock the screen?"
 msgstr "ടൈമർ നിർത്തി സ്ക്രീൻ പൂട്ടണോ?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "“ആവശ്യപ്പെട്ട് പിന്നീട് ഉപയോഗിക്കുക” തുടരാൻ സ്ക്രീൻ പൂട്ടണോ?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "ഏകദേശം %(duration)s പിന്നീടത്തേക്ക് സൂക്ഷിക്കും. സ്ക്രീൻ ഇപ്പോൾ പൂട്ടും. തിരിച്ചെത്താൻ നിങ്ങളുടെ പാസ്‌വേഡ് വേണം. തിരിച്ചെത്തുന്നതിന് മുമ്പ് അഭ്യർത്ഥനാ കേന്ദ്രത്തിൽ നിന്ന് സൂക്ഷിച്ച സമയം ഉപയോഗിക്കാൻ തുടങ്ങുക."
@@ -1848,6 +1851,9 @@ msgstr "അനുവദിച്ച സമയം ലഭ്യമല്ല"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s വരെ അനുവദിച്ചു"
+
+msgid "Approved until midnight"
+msgstr "അർധരാത്രി വരെ അനുവദിച്ചു"
 
 msgid "Add saved time to the timer"
 msgstr "സൂക്ഷിച്ച സമയം ടൈമറിലേക്ക് ചേർക്കുക"
@@ -1892,11 +1898,11 @@ msgstr "ഇതിനകം സൂക്ഷിച്ചത്: %(duration)s"
 msgid "Got it"
 msgstr "മനസ്സിലായി"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "നിനക്ക് ഇതിനകം തന്നെ അർധരാത്രി വരെ കളിക്കാൻ സമയമുണ്ട്! ടൈമർ താൽക്കാലികമായി നിർത്തിയാൽ കൂടുതൽ സമയം കിട്ടില്ല."
+msgid "You already have until midnight to play!"
+msgstr "നിനക്ക് ഇതിനകം തന്നെ അർധരാത്രി വരെ കളിക്കാൻ സമയമുണ്ട്!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "ഇഷ്ടമുള്ളപ്പോൾ ഇടവേള എടുക്കാം. അർധരാത്രിക്ക് മുമ്പ് തിരിച്ചുവന്ന് കളിക്കാം. ഇടവേള എടുത്താൽ കളിക്കാനുള്ള സമയം കൂടില്ല."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "ഇഷ്ടമുള്ളപ്പോൾ ഇടവേള എടുക്കാം. അർധരാത്രി വരെ എപ്പോൾ വേണമെങ്കിലും നിനക്ക് തിരിച്ചുവരാം. കൂടുതൽ സമയം ചോദിച്ചാലും ടൈമർ താൽക്കാലികമായി നിർത്തിയാലും ഇന്ന് നിനക്ക് കൂടുതൽ സമയം കിട്ടില്ല."
 
 #, python-format
 msgid "You can play until %(time)s"

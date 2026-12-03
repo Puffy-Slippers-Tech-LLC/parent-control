@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Aloita hyväksytyn ajan käyttö nyt."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Tallenna hyväksytty aika myöhempää käyttöä varten. Tämä keskeyttää kaikki parhaillaan käytössä olevat kiinteän pituiset käyttöoikeudet. Sovelluksia koskeva valinta tulee voimaan, kun tallennettua aikaa käytetään."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Tallenna hyväksytty aika myöhempää käyttöä varten. Sovelluksia koskeva valinta tulee voimaan, kun tallennettua aikaa käytetään."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Lisää pyyntövaihtoehtoja"
 msgid "Request & Use Later"
 msgstr "Pyydä ja käytä myöhemmin"
 
-msgid "Rest of the day can't be saved."
-msgstr "”Loppupäivä”-valintaa ei voi tallentaa."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "”Loppupäivä”-valintaa ei voi tallentaa, koska se ei anna sinulle tänään lisäaikaa."
 
 msgid "Timer paused"
 msgstr "Ajastin on tauolla"
@@ -1816,6 +1816,12 @@ msgstr "Ajastin käy"
 msgid "Pause timer"
 msgstr "Keskeytä ajastin"
 
+msgid "Pause your timer first"
+msgstr "Keskeytä ajastin ensin"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Ajastimesi käy yhä. Jos haluat pyytää lisää aikaa ja käyttää sen myöhemmin, keskeytä ajastin ensin."
+
 msgid "Save the remaining time for later."
 msgstr "Tallenna jäljellä oleva aika myöhempää käyttöä varten."
 
@@ -1832,9 +1838,6 @@ msgstr "Tarkista, keskeytä tai jatka aikaasi."
 msgid "Pause and lock the screen?"
 msgstr "Keskeytetäänkö ajastin ja lukitaanko näyttö?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Lukitaanko näyttö, jotta voit jatkaa toiminnolla ”Pyydä ja käytä myöhemmin”?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Noin %(duration)s tallennetaan. Näyttö lukitaan nyt, ja tarvitset salasanasi palataksesi. Aloita tallennetun ajan käyttö pyyntöasemalla ennen kuin palaat."
@@ -1848,6 +1851,9 @@ msgstr "Hyväksyttyä aikaa ei ole käytettävissä"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Hyväksytty kello %(time)s asti"
+
+msgid "Approved until midnight"
+msgstr "Hyväksytty keskiyöhön asti"
 
 msgid "Add saved time to the timer"
 msgstr "Lisää tallennettu aika ajastimeen"
@@ -1892,11 +1898,11 @@ msgstr "Jo tallennettu: %(duration)s"
 msgid "Got it"
 msgstr "Selvä"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Sinulla on jo aikaa pelata keskiyöhön asti! Ajastimen keskeyttäminen ei anna sinulle lisää aikaa."
+msgid "You already have until midnight to play!"
+msgstr "Sinulla on jo aikaa pelata keskiyöhön asti!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Pidä tauko milloin haluat. Voit palata pelaamaan ennen keskiyötä. Tauko ei pidennä peliaikaa."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Pidä tauko milloin haluat. Voit palata milloin tahansa keskiyöhön asti. Lisäajan pyytäminen tai ajastimen keskeyttäminen ei anna sinulle tänään lisäaikaa."
 
 #, python-format
 msgid "You can play until %(time)s"

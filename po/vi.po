@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Bắt đầu dùng thời gian đã được phê duyệt ngay bây giờ."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Lưu thời gian đã được phê duyệt để dùng sau. Thao tác này tạm dừng mọi quyền truy cập có thời lượng cố định đang có hiệu lực. Lựa chọn về ứng dụng sẽ được áp dụng khi dùng thời gian đã lưu."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Lưu thời gian đã được phê duyệt để dùng sau. Lựa chọn về ứng dụng sẽ được áp dụng khi dùng thời gian đã lưu."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "Các tùy chọn yêu cầu khác"
 msgid "Request & Use Later"
 msgstr "Xin và dùng sau"
 
-msgid "Rest of the day can't be saved."
-msgstr "Không thể để dành phần còn lại của ngày."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Không thể để dành phần còn lại của ngày vì việc đó không giúp em có thêm thời gian hôm nay."
 
 msgid "Timer paused"
 msgstr "Bộ đếm giờ đang tạm dừng"
@@ -1810,6 +1810,12 @@ msgstr "Đang đếm giờ"
 msgid "Pause timer"
 msgstr "Tạm dừng đếm giờ"
 
+msgid "Pause your timer first"
+msgstr "Hãy tạm dừng bộ đếm giờ trước"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Bộ đếm giờ của em vẫn đang chạy. Nếu muốn xin thêm thời gian để dùng sau, em hãy tạm dừng bộ đếm giờ trước."
+
 msgid "Save the remaining time for later."
 msgstr "Để dành thời gian còn lại để dùng sau."
 
@@ -1826,9 +1832,6 @@ msgstr "Xem, tạm dừng hoặc tiếp tục thời gian của bạn."
 msgid "Pause and lock the screen?"
 msgstr "Tạm dừng đếm giờ và khóa màn hình?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Khóa màn hình để tiếp tục với “Xin và dùng sau”?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Khoảng %(duration)s sẽ được để dành. Màn hình sẽ khóa ngay và bạn cần mật khẩu để quay lại. Trước khi quay lại, hãy bắt đầu dùng thời gian đã để dành tại trạm xin thêm thời gian."
@@ -1842,6 +1845,9 @@ msgstr "Không có thời gian được duyệt để dùng"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Được duyệt đến %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Được duyệt đến nửa đêm"
 
 msgid "Add saved time to the timer"
 msgstr "Cộng thời gian đã để dành vào bộ đếm giờ"
@@ -1886,11 +1892,11 @@ msgstr "Đã để dành: %(duration)s"
 msgid "Got it"
 msgstr "Đã hiểu"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Em đã có thời gian chơi đến nửa đêm rồi! Tạm dừng bộ đếm giờ sẽ không cho em thêm thời gian."
+msgid "You already have until midnight to play!"
+msgstr "Em đã có thời gian chơi đến nửa đêm rồi!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Em có thể nghỉ bất cứ khi nào muốn. Em có thể quay lại chơi trước nửa đêm. Nghỉ giải lao không làm thời gian chơi dài hơn."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Em có thể nghỉ bất cứ khi nào muốn. Em có thể quay lại bất cứ lúc nào cho đến nửa đêm. Xin thêm thời gian hoặc tạm dừng bộ đếm giờ sẽ không giúp em có thêm thời gian hôm nay."
 
 #, python-format
 msgid "You can play until %(time)s"

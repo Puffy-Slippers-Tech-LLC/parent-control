@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Ekuzu la aprobitan tempon nun."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Konservu la aprobitan tempon por poste. Tio paŭzigas ĉiun aktivan permeson kun fiksa daŭro. La elektita agordo por aplikaĵoj validas kiam oni uzas la konservitan tempon."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Konservu la aprobitan tempon por poste. La elektita agordo por aplikaĵoj validas kiam oni uzas la konservitan tempon."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Pliaj petopcioj"
 msgid "Request & Use Later"
 msgstr "Peti kaj uzi poste"
 
-msgid "Rest of the day can't be saved."
-msgstr "La opcio «Resto de la tago» ne estas konservebla."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "La opcio «Resto de la tago» ne estas konservebla, ĉar ĝi ne donos al vi plian tempon hodiaŭ."
 
 msgid "Timer paused"
 msgstr "Tempigilo paŭzita"
@@ -1816,6 +1816,12 @@ msgstr "La tempigilo funkcias"
 msgid "Pause timer"
 msgstr "Paŭzigi la tempigilon"
 
+msgid "Pause your timer first"
+msgstr "Unue paŭzigu vian tempigilon"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Via tempigilo ankoraŭ funkcias. Se vi volas peti pli da tempo por uzi ĝin poste, unue paŭzigu vian tempigilon."
+
 msgid "Save the remaining time for later."
 msgstr "Konservu la restantan tempon por poste."
 
@@ -1832,9 +1838,6 @@ msgstr "Kontrolu, paŭzigu aŭ daŭrigu vian tempon."
 msgid "Pause and lock the screen?"
 msgstr "Ĉu paŭzigi la tempigilon kaj ŝlosi la ekranon?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Ĉu ŝlosi la ekranon por daŭrigi per «Peti kaj uzi poste»?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Proksimume %(duration)s estos konservitaj. Via ekrano nun ŝlosiĝos, kaj vi bezonos vian pasvorton por reveni. Antaŭ ol reveni, ekuzu la konservitan tempon ĉe la petostacio."
@@ -1848,6 +1851,9 @@ msgstr "Neniu aprobita tempo disponeblas"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Aprobita ĝis %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Aprobita ĝis noktomezo"
 
 msgid "Add saved time to the timer"
 msgstr "Aldoni konservitan tempon al la tempigilo"
@@ -1892,11 +1898,11 @@ msgstr "Jam konservita: %(duration)s"
 msgid "Got it"
 msgstr "Komprenite"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Vi jam havas tempon por ludi ĝis noktomezo! Paŭzigi la tempomezurilon ne donos al vi pli da tempo."
+msgid "You already have until midnight to play!"
+msgstr "Vi jam havas tempon por ludi ĝis noktomezo!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Paŭzu kiam ajn vi volas. Vi povas reveni kaj ludi antaŭ noktomezo. Paŭzo ne plilongigos la ludotempon."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Paŭzu kiam ajn vi volas. Vi povas reveni iam ajn ĝis noktomezo. Peti pli da tempo aŭ paŭzigi vian tempigilon ne donos al vi plian tempon hodiaŭ."
 
 #, python-format
 msgid "You can play until %(time)s"

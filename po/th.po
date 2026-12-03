@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "เริ่มใช้เวลาที่ได้รับอนุมัติทันที"
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "บันทึกเวลาที่ได้รับอนุมัติไว้ใช้ภายหลัง การทำเช่นนี้จะพักสิทธิ์การเข้าถึงแบบกำหนดระยะเวลาที่กำลังใช้งานอยู่ ตัวเลือกสำหรับแอปจะมีผลเมื่อใช้เวลาที่บันทึกไว้"
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "บันทึกเวลาที่ได้รับอนุมัติไว้ใช้ภายหลัง ตัวเลือกสำหรับแอปจะมีผลเมื่อใช้เวลาที่บันทึกไว้"
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1783,8 +1783,8 @@ msgstr "ตัวเลือกเพิ่มเติมสำหรับค
 msgid "Request & Use Later"
 msgstr "ขอและใช้ภายหลัง"
 
-msgid "Rest of the day can't be saved."
-msgstr "ไม่สามารถเก็บเวลาที่เหลือของวันไว้ใช้ภายหลังได้"
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "เก็บเวลาที่เหลือของวันไว้ใช้ภายหลังไม่ได้ เพราะจะไม่ทำให้เธอมีเวลาเพิ่มในวันนี้"
 
 msgid "Timer paused"
 msgstr "ตัวจับเวลาหยุดชั่วคราว"
@@ -1810,6 +1810,12 @@ msgstr "ตัวจับเวลากำลังทำงาน"
 msgid "Pause timer"
 msgstr "พักตัวจับเวลา"
 
+msgid "Pause your timer first"
+msgstr "พักตัวจับเวลาก่อน"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "ตัวจับเวลายังเดินอยู่ ถ้าอยากขอเวลาเพิ่มไว้ใช้ทีหลัง ให้พักตัวจับเวลาก่อน"
+
 msgid "Save the remaining time for later."
 msgstr "เก็บเวลาที่เหลือไว้ใช้ภายหลัง"
 
@@ -1826,9 +1832,6 @@ msgstr "ดู พัก หรือใช้เวลาของคุณต�
 msgid "Pause and lock the screen?"
 msgstr "พักตัวจับเวลาและล็อกหน้าจอหรือไม่"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "ล็อกหน้าจอเพื่อดำเนินการ “ขอและใช้ภายหลัง” ต่อหรือไม่"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "ระบบจะเก็บเวลาไว้ประมาณ %(duration)s หน้าจอจะล็อกทันที และคุณต้องใช้รหัสผ่านเพื่อกลับมา ก่อนกลับมา ให้เริ่มใช้เวลาที่เก็บไว้ที่จุดขอเวลา"
@@ -1842,6 +1845,9 @@ msgstr "ไม่มีเวลาที่อนุมัติให้ใช
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "อนุมัติถึง %(time)s"
+
+msgid "Approved until midnight"
+msgstr "อนุมัติถึงเที่ยงคืน"
 
 msgid "Add saved time to the timer"
 msgstr "เพิ่มเวลาที่เก็บไว้ในตัวจับเวลา"
@@ -1886,11 +1892,11 @@ msgstr "เวลาที่เก็บไว้แล้ว: %(duration)s"
 msgid "Got it"
 msgstr "เข้าใจแล้ว"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "เธอมีเวลาเล่นจนถึงเที่ยงคืนอยู่แล้ว! การหยุดตัวจับเวลาไม่ได้ทำให้เธอได้เวลาเพิ่ม"
+msgid "You already have until midnight to play!"
+msgstr "เธอมีเวลาเล่นจนถึงเที่ยงคืนอยู่แล้ว!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "พักเมื่อไหร่ก็ได้ แล้วกลับมาเล่นก่อน เที่ยงคืน ได้ การพักไม่ได้ทำให้เวลาเล่นนานขึ้น"
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "พักเมื่อไหร่ก็ได้ กลับมาได้ทุกเมื่อจนถึงเที่ยงคืน การขอเวลาเพิ่มหรือพักตัวจับเวลาจะไม่ทำให้เธอมีเวลาเพิ่มในวันนี้"
 
 #, python-format
 msgid "You can play until %(time)s"

@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "Ξεκινήστε τώρα τη χρήση του εγκεκριμένου χρόνου."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "Αποθηκεύστε τον εγκεκριμένο χρόνο για αργότερα. Αυτό θέτει σε παύση κάθε ενεργή άδεια πρόσβασης καθορισμένης διάρκειας. Η επιλογή για τις εφαρμογές ισχύει όταν χρησιμοποιηθεί ο αποθηκευμένος χρόνος."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "Αποθηκεύστε τον εγκεκριμένο χρόνο για αργότερα. Η επιλογή για τις εφαρμογές ισχύει όταν χρησιμοποιηθεί ο αποθηκευμένος χρόνος."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "Περισσότερες επιλογές αιτήματος"
 msgid "Request & Use Later"
 msgstr "Ζητήστε και χρησιμοποιήστε αργότερα"
 
-msgid "Rest of the day can't be saved."
-msgstr "Η επιλογή «Υπόλοιπο ημέρας» δεν μπορεί να αποθηκευτεί."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "Η επιλογή «Υπόλοιπο ημέρας» δεν μπορεί να αποθηκευτεί, γιατί δεν θα σου δώσει επιπλέον χρόνο σήμερα."
 
 msgid "Timer paused"
 msgstr "Το χρονόμετρο είναι σε παύση"
@@ -1816,6 +1816,12 @@ msgstr "Ο χρονομετρητής λειτουργεί"
 msgid "Pause timer"
 msgstr "Παύση χρονομετρητή"
 
+msgid "Pause your timer first"
+msgstr "Βάλε πρώτα σε παύση το χρονόμετρό σου"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "Το χρονόμετρό σου συνεχίζει να μετράει. Αν θέλεις να ζητήσεις περισσότερο χρόνο για να τον χρησιμοποιήσεις αργότερα, βάλε πρώτα σε παύση το χρονόμετρό σου."
+
 msgid "Save the remaining time for later."
 msgstr "Αποθηκεύστε τον υπόλοιπο χρόνο για αργότερα."
 
@@ -1832,9 +1838,6 @@ msgstr "Δείτε, κάντε παύση ή συνεχίστε τον χρόν�
 msgid "Pause and lock the screen?"
 msgstr "Να τεθεί ο χρονομετρητής σε παύση και να κλειδωθεί η οθόνη;"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "Να κλειδωθεί η οθόνη για την επιλογή «Ζητήστε και χρησιμοποιήστε αργότερα»;"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "Θα αποθηκευτούν περίπου %(duration)s. Η οθόνη σας θα κλειδωθεί τώρα και θα χρειαστείτε τον κωδικό πρόσβασής σας για να επιστρέψετε. Πριν επιστρέψετε, ξεκινήστε να χρησιμοποιείτε τον αποθηκευμένο χρόνο από τον σταθμό αιτημάτων."
@@ -1848,6 +1851,9 @@ msgstr "Δεν υπάρχει διαθέσιμος εγκεκριμένος χρ
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "Εγκεκριμένος έως τις %(time)s"
+
+msgid "Approved until midnight"
+msgstr "Εγκεκριμένος έως τα μεσάνυχτα"
 
 msgid "Add saved time to the timer"
 msgstr "Προσθέστε τον αποθηκευμένο χρόνο στον χρονομετρητή"
@@ -1892,11 +1898,11 @@ msgstr "Ήδη αποθηκευμένος χρόνος: %(duration)s"
 msgid "Got it"
 msgstr "Κατάλαβα"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "Έχεις ήδη χρόνο για παιχνίδι μέχρι τα μεσάνυχτα! Η παύση του χρονομέτρου δεν θα σου δώσει περισσότερο χρόνο."
+msgid "You already have until midnight to play!"
+msgstr "Έχεις ήδη χρόνο για παιχνίδι μέχρι τα μεσάνυχτα!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "Κάνε διάλειμμα όποτε θέλεις. Μπορείς να επιστρέψεις και να παίξεις πριν από τα μεσάνυχτα. Το διάλειμμα δεν παρατείνει τον χρόνο παιχνιδιού."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "Κάνε διάλειμμα όποτε θέλεις. Μπορείς να επιστρέψεις οποιαδήποτε στιγμή έως τα μεσάνυχτα. Αν ζητήσεις περισσότερο χρόνο ή βάλεις σε παύση το χρονόμετρό σου, δεν θα κερδίσεις επιπλέον χρόνο σήμερα."
 
 #, python-format
 msgid "You can play until %(time)s"

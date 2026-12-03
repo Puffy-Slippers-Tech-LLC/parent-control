@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "ఆమోదించిన సమయాన్ని ఇప్పుడే ఉపయోగించడం ప్రారంభించండి."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "ఆమోదించిన సమయాన్ని తర్వాత ఉపయోగించడానికి భద్రపరచండి. ఇది నిర్ణీత వ్యవధికి ఇచ్చిన, ప్రస్తుతం అమలులో ఉన్న ఏ అనుమతినైనా తాత్కాలికంగా నిలిపివేస్తుంది. భద్రపరచిన సమయాన్ని ఉపయోగించినప్పుడు యాప్‌ల కోసం ఎంచుకున్న సెట్టింగ్ వర్తిస్తుంది."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "ఆమోదించిన సమయాన్ని తర్వాత ఉపయోగించడానికి భద్రపరచండి. భద్రపరచిన సమయాన్ని ఉపయోగించినప్పుడు యాప్‌ల కోసం ఎంచుకున్న సెట్టింగ్ వర్తిస్తుంది."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "అభ్యర్థనకు మరిన్ని ఎంపికల�
 msgid "Request & Use Later"
 msgstr "అడిగి తర్వాత వాడండి"
 
-msgid "Rest of the day can't be saved."
-msgstr "రోజులో మిగిలిన భాగాన్ని తర్వాత కోసం దాచలేరు."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "రోజులో మిగిలిన భాగాన్ని తర్వాత కోసం దాచలేరు, ఎందుకంటే దాంతో ఈ రోజు నీకు అదనపు సమయం రాదు."
 
 msgid "Timer paused"
 msgstr "టైమర్ తాత్కాలికంగా ఆగింది"
@@ -1816,6 +1816,12 @@ msgstr "టైమర్ నడుస్తోంది"
 msgid "Pause timer"
 msgstr "టైమర్‌ను తాత్కాలికంగా ఆపండి"
 
+msgid "Pause your timer first"
+msgstr "ముందుగా నీ టైమర్‌ను తాత్కాలికంగా ఆపు"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "నీ టైమర్ ఇంకా నడుస్తోంది. మరింత సమయం అడిగి దాన్ని తర్వాత ఉపయోగించాలనుకుంటే, ముందుగా నీ టైమర్‌ను తాత్కాలికంగా ఆపు."
+
 msgid "Save the remaining time for later."
 msgstr "మిగిలిన సమయాన్ని తర్వాత కోసం దాచండి."
 
@@ -1832,9 +1838,6 @@ msgstr "సమయాన్ని చూడండి, ఆపండి లేద�
 msgid "Pause and lock the screen?"
 msgstr "టైమర్‌ను ఆపి తెరకు తాళం వేయాలా?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "“అడిగి తర్వాత వాడండి” ఎంపికతో కొనసాగడానికి తెరకు తాళం వేయాలా?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "దాదాపు %(duration)s దాచబడుతుంది. ఇప్పుడు మీ తెరకు తాళం పడుతుంది. తిరిగి రావడానికి మీ సంకేతపదం అవసరం. తిరిగి రావడానికి ముందు, అభ్యర్థన కేంద్రం నుంచి దాచిన సమయాన్ని వాడటం మొదలుపెట్టండి."
@@ -1848,6 +1851,9 @@ msgstr "ఆమోదించిన సమయం అందుబాటులో 
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s వరకు ఆమోదించారు"
+
+msgid "Approved until midnight"
+msgstr "అర్ధరాత్రి వరకు ఆమోదించారు"
 
 msgid "Add saved time to the timer"
 msgstr "దాచిన సమయాన్ని టైమర్‌కు జోడించండి"
@@ -1892,11 +1898,11 @@ msgstr "ఇప్పటికే దాచిన సమయం: %(duration)s"
 msgid "Got it"
 msgstr "అర్థమైంది"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "అర్ధరాత్రి వరకు ఆడుకోవడానికి నీకు ఇప్పటికే సమయం ఉంది! టైమర్‌ను పాజ్ చేస్తే నీకు ఎక్కువ సమయం రాదు."
+msgid "You already have until midnight to play!"
+msgstr "అర్ధరాత్రి వరకు ఆడుకోవడానికి నీకు ఇప్పటికే సమయం ఉంది!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "ఎప్పుడు కావాలంటే అప్పుడు విశ్రాంతి తీసుకో. అర్ధరాత్రికి ముందు తిరిగి వచ్చి ఆడుకోవచ్చు. విరామం తీసుకున్నా ఆడుకునే సమయం పెరగదు."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "ఎప్పుడు కావాలంటే అప్పుడు విశ్రాంతి తీసుకో. అర్ధరాత్రి వరకు ఎప్పుడైనా తిరిగి రావచ్చు. మరింత సమయం అడిగినా లేదా టైమర్‌ను తాత్కాలికంగా ఆపినా ఈ రోజు నీకు అదనపు సమయం రాదు."
 
 #, python-format
 msgid "You can play until %(time)s"

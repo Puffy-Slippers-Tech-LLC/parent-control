@@ -197,8 +197,8 @@ msgid "Start the approved time now."
 msgstr "मंजूर वेळ वापरण्यास आत्ताच सुरुवात करा."
 
 #. PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
-msgid "Save the approved time for later. This pauses any running fixed-duration grant. The app choice applies when the saved time is used."
-msgstr "मंजूर वेळ नंतर वापरण्यासाठी जतन करा. यामुळे ठरावीक कालावधीची सध्या सक्रिय असलेली कोणतीही परवानगी तात्पुरती थांबते. जतन केलेली वेळ वापरताना ॲपसाठी निवडलेला पर्याय लागू होईल."
+msgid "Save the approved time for later. The app choice applies when the saved time is used."
+msgstr "मंजूर वेळ नंतर वापरण्यासाठी जतन करा. जतन केलेली वेळ वापरताना ॲपसाठी निवडलेला पर्याय लागू होईल."
 
 #. Separator between nonzero duration units.
 msgctxt "duration list separator"
@@ -1789,8 +1789,8 @@ msgstr "विनंतीचे आणखी पर्याय"
 msgid "Request & Use Later"
 msgstr "विनंती करा आणि नंतर वापरा"
 
-msgid "Rest of the day can't be saved."
-msgstr "दिवसाचा उरलेला भाग नंतरसाठी जतन करता येत नाही."
+msgid "Rest of the day can't be saved as it won't give you any extra time today."
+msgstr "दिवसाचा उरलेला भाग नंतरसाठी जतन करता येत नाही, कारण त्यामुळे तुला आज जास्त वेळ मिळणार नाही."
 
 msgid "Timer paused"
 msgstr "टायमर थांबवला आहे"
@@ -1816,6 +1816,12 @@ msgstr "टायमर चालू आहे"
 msgid "Pause timer"
 msgstr "टायमर तात्पुरता थांबवा"
 
+msgid "Pause your timer first"
+msgstr "आधी टायमर तात्पुरता थांबव"
+
+msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
+msgstr "तुझा टायमर अजून चालू आहे. तुला जास्त वेळ मागून तो नंतर वापरायचा असेल, तर आधी टायमर तात्पुरता थांबव."
+
 msgid "Save the remaining time for later."
 msgstr "उरलेला वेळ नंतरसाठी जतन करा."
 
@@ -1832,9 +1838,6 @@ msgstr "तुमचा वेळ पाहा, थांबवा किंव�
 msgid "Pause and lock the screen?"
 msgstr "टायमर थांबवून पडदा लॉक करायचा का?"
 
-msgid "Lock the screen for Request & Use Later?"
-msgstr "‘विनंती करा आणि नंतर वापरा’ या पर्यायासह पुढे जाण्यासाठी पडदा लॉक करायचा का?"
-
 #, python-format
 msgid "About %(duration)s will be saved. Your screen will lock now and you’ll need your password to return. Before you return, start your saved time at the request station."
 msgstr "सुमारे %(duration)s जतन केला जाईल. तुमचा पडदा आता लॉक होईल आणि परत येण्यासाठी तुमचा पासवर्ड लागेल. परत येण्यापूर्वी विनंती केंद्रातून जतन केलेला वेळ वापरायला सुरुवात करा."
@@ -1848,6 +1851,9 @@ msgstr "मंजूर वेळ उपलब्ध नाही"
 #, python-format
 msgid "Approved until %(time)s"
 msgstr "%(time)s पर्यंत मंजूर"
+
+msgid "Approved until midnight"
+msgstr "मध्यरात्रीपर्यंत मंजूर"
 
 msgid "Add saved time to the timer"
 msgstr "जतन केलेला वेळ टायमरमध्ये जोडा"
@@ -1892,11 +1898,11 @@ msgstr "आधीच जतन केलेला वेळ: %(duration)s"
 msgid "Got it"
 msgstr "समजले"
 
-msgid "You already have until midnight to play! Pausing the timer won’t give you more time."
-msgstr "तुझ्याकडे आधीच मध्यरात्रीपर्यंत खेळायला वेळ आहे! टायमर थांबवल्याने तुला जास्त वेळ मिळणार नाही."
+msgid "You already have until midnight to play!"
+msgstr "तुझ्याकडे आधीच मध्यरात्रीपर्यंत खेळायला वेळ आहे!"
 
-msgid "Take a break whenever you like. You can come back and play before midnight. Pausing won’t make playtime last longer."
-msgstr "हवे तेव्हा थोडी विश्रांती घे. तू मध्यरात्रीच्या आधी परत येऊन खेळू शकतोस. विश्रांती घेतल्याने खेळण्याचा वेळ वाढणार नाही."
+msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
+msgstr "हवे तेव्हा थोडी विश्रांती घे. तू मध्यरात्रीपर्यंत कधीही परत येऊ शकतोस. जास्त वेळ मागितल्याने किंवा टायमर तात्पुरता थांबवल्याने तुला आज जास्त वेळ मिळणार नाही."
 
 #, python-format
 msgid "You can play until %(time)s"

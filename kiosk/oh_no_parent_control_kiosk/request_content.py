@@ -96,6 +96,16 @@ def approved_card(status, *, overlay):
     return ApprovedCard(None, "request-more")
 
 
+def _deadline_end(view):
+    if view is not None and view.running_mode == "deadline":
+        return GLib.DateTime.new_from_unix_local(view.running_end_epoch_seconds)
+    return None
+
+
+def _is_midnight(end):
+    return end is not None and end.format("%H:%M:%S") == "00:00:00"
+
+
 GRANT_STATUS_TEXT = {
     "loading": m.LOADING_TIME_STATUS,
     "unavailable": m.TIME_STATUS_UNAVAILABLE,
@@ -677,7 +687,7 @@ class RequestContent(MetalBoard):
         )
         self._request.add_css_class("oh-no-parent-control-request-button")
         self._request.set_sensitive(False)
-        self._request.connect("clicked", on_request)
+        self._request.connect("clicked", self._request_use_now_clicked, on_request)
         self._request_actions = Gtk.Stack(hexpand=True)
         actions_frame = ArmoredBox(hexpand=True, armor_kind="cancel")
         self._request_actions.add_named(self._build_request_split(actions_frame), "request")
@@ -1041,6 +1051,9 @@ class RequestContent(MetalBoard):
     def tick_approved_time(self):
         """Advance the visible card; return whether GNOME's counting can change it."""
         if self._pages.get_visible_child_name() != "approved":
+            if (self._grant_view is not None and self._grant_view.running_mode == "deadline"
+                    and self._grant_view.running_end_epoch_seconds <= time.time()):
+                self._update_status()
             return False
         self._render_approved()
         return bool(self._approved_daily_seconds)
@@ -1083,10 +1096,9 @@ class RequestContent(MetalBoard):
         self._timer_status.set_visible(bool(timer))
         for name, icon in self._timer_icons.items():
             icon.set_visible(name == timer)
-        deadline = card is not None and card.pause == "explain"
-        self._deadline_hint.set_visible(deadline)
-        if deadline:
-            end = GLib.DateTime.new_from_unix_local(view.running_end_epoch_seconds)
+        end = _deadline_end(view)
+        self._deadline_hint.set_visible(end is not None)
+        if end is not None:
             set_text(self._deadline_hint, "label", m.APPROVED_UNTIL % {"time": end.format("%H:%M")})
         self._render_approved_actions(state, card)
 
@@ -1118,40 +1130,53 @@ class RequestContent(MetalBoard):
         if action is not None:
             action()
 
+    def _request_use_now_clicked(self, button, on_request):
+        self.dismiss_request_menu()
+        if not self._show_deadline_explanation(self._displayed_grant(), request_now=True):
+            on_request(button)
+
     def _request_use_later_clicked(self, _button):
         self.dismiss_request_menu()
-        try:
-            _uid, _child, _approver, seconds, _soft = self.selected()
-        except ValueError as error:
-            self.show_validation_error(error.args[0])
-            return
         view = self._displayed_grant()
-        if not seconds or view is None:
+        if view is None or self._show_deadline_explanation(view):
             return
-        if (self._lock_child_selector and view.running_mode != "none"
-                and not view.daily_remaining_seconds):
-            self._confirm_lock("request_use_later", seconds + view.running_beyond_daily_seconds,
-                               view.revision)
+        if self._ui_duration_value() == "0":
+            self._show_request_explanation(m.REST_OF_DAY_CANNOT_BE_SAVED)
+        elif self._approved_card(view).timer == "running":
+            self._show_request_explanation(m.PAUSE_TIMER_FIRST, m.PAUSE_TIMER_FIRST_BODY)
         else:
             self._run_grant_action("request_use_later")
+
+    def _show_request_explanation(self, title, body=None):
+        self._show_grant_dialog("kiosk-request-explanation", "kiosk-request-explanation-window",
+                                title, body, m.GOT_IT)
+
+    def _show_deadline_explanation(self, view, *, request_now=False):
+        end = _deadline_end(view)
+        if end is None:
+            return False
+        if _is_midnight(end):
+            if (request_now and self._ui_duration_value() == "0"
+                    and self._allow_soft.get_active() != view.deadline_allow_soft_blocked_apps):
+                return False
+            title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
+        elif request_now:
+            return False
+        else:
+            operands = {"time": end.format("%H:%M")}
+            title = m.PLAY_UNTIL_TIME % operands
+            body = m.DEADLINE_PAUSE_TIME % operands
+        self._show_grant_dialog("kiosk-deadline", "kiosk-deadline-explanation",
+                                title, body, m.GOT_IT)
+        return True
 
     def _pause_requested(self, _button):
         self.dismiss_request_menu()
         view = self._displayed_grant()
-        if view is None:
+        if view is None or self._show_deadline_explanation(view):
             return
         pause = self._approved_card(view).pause
-        if pause == "explain":
-            end = GLib.DateTime.new_from_unix_local(view.running_end_epoch_seconds)
-            if end.format("%H:%M:%S") == "00:00:00":
-                title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
-            else:
-                operands = {"time": end.format("%H:%M")}
-                title = m.PLAY_UNTIL_TIME % operands
-                body = m.DEADLINE_PAUSE_TIME % operands
-            self._show_grant_dialog("kiosk-deadline", "kiosk-deadline-explanation",
-                                    title, body, m.GOT_IT)
-        elif pause == "sign-out":
+        if pause == "sign-out":
             confirm = self._confirmed("pause_allowance", self._pause, lambda current: (
                 self._approved_card(current).pause == "sign-out"))
             self._show_grant_dialog(
@@ -1160,7 +1185,7 @@ class RequestContent(MetalBoard):
                 confirm=(m.LOG_OUT_AND_PAUSE, confirm),
             )
         elif pause == "lock":
-            self._confirm_lock("pause", view.running_beyond_daily_seconds, view.revision)
+            self._confirm_lock(view.running_beyond_daily_seconds, view.revision)
         elif pause == "save":
             self._run_grant_action("pause")
 
@@ -1180,16 +1205,13 @@ class RequestContent(MetalBoard):
 
         return confirm
 
-    def _confirm_lock(self, action, seconds, revision):
-        saving = action == "request_use_later"
-        title = m.REQUEST_USE_LATER_LOCK_QUESTION if saving else m.PAUSE_AND_LOCK_QUESTION
-        confirm = self._confirmed(action, self._request_use_later if saving else self._pause, lambda view: (
-            view.revision == revision and (saving or self._approved_card(view).pause == "lock")))
+    def _confirm_lock(self, seconds, revision):
+        confirm = self._confirmed("pause", self._pause, lambda view: (
+            view.revision == revision and self._approved_card(view).pause == "lock"))
         self._show_grant_dialog(
-            "kiosk-lock", "kiosk-lock-confirmation", title,
+            "kiosk-lock", "kiosk-lock-confirmation", m.PAUSE_AND_LOCK_QUESTION,
             m.LOCK_CONFIRMATION_BODY % {"duration": format_duration(seconds)},
-            m.CANCEL if saving else m.CANCEL_2,
-            confirm=(m.CONTINUE if saving else m.PAUSE_AND_LOCK, confirm),
+            m.CANCEL_2, confirm=(m.PAUSE_AND_LOCK, confirm),
         )
 
     def _show_grant_dialog(self, prefix, identity, title, body, dismiss_text, *, confirm=None):
@@ -1207,6 +1229,7 @@ class RequestContent(MetalBoard):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                           margin_start=18, margin_end=18, margin_top=18, margin_bottom=18)
         heading = self._approved_label(f"{prefix}-title", title)
+        heading.set_max_width_chars(38)
         heading.add_css_class("oh-no-parent-control-page-title")
         content.append(heading)
         if body:
@@ -1440,6 +1463,8 @@ class RequestContent(MetalBoard):
             message = self._validation_error
         elif self._grant_feedback:
             message = self._grant_feedback
+        elif _is_midnight(_deadline_end(self._displayed_grant())):
+            message = m.APPROVED_UNTIL_MIDNIGHT
         else:
             try:
                 self.selected()
@@ -1749,9 +1774,8 @@ class RequestContent(MetalBoard):
         view = self._grant_view
         available = (
             self._request.get_sensitive() and self._grant_state == "ready"
-            and self._ui_duration_value() != "0" and self._grant_actions.get("request_use_later")
-            and (choice is None or fixed_credit_fits(
-                view.saved_seconds + view.running_beyond_daily_seconds, choice[1]))
+            and self._grant_actions.get("request_use_later")
+            and (choice is None or fixed_credit_fits(view.saved_seconds, choice[1]))
         )
         self._request_use_later.set_sensitive(bool(available))
 

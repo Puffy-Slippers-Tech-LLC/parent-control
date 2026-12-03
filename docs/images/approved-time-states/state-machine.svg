@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1415 838" width="1415" height="838" role="img" aria-label="State machine of the Approved time card as a grid. Columns: daily allowance left but not ticking, daily allowance ticking, daily allowance used up. Rows: no one-time grant, one-time grant saved, one-time grant running. Pause timer moves a ticking state to one where nothing ticks, with any one-time grant saved. GNOME starting or stopping counting moves between the left and middle columns. Daily allowance running out moves to the right column. Entering the desktop with a one-time grant saved starts it. Rest of the day sits outside the grid.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1415 838" width="1415" height="838" role="img" aria-label="State machine of the Approved time card as a grid. Columns: daily allowance left but not ticking, daily allowance ticking, daily allowance used up. Rows: no one-time grant, one-time grant saved, one-time grant running. Pause timer moves a ticking state to one where nothing ticks, with any one-time grant saved. GNOME starting or stopping counting moves between the left and middle columns. Daily allowance running out moves to the right column. Entering the desktop with a one-time grant saved starts it. An approved Request and Use Later moves the left and right columns from no one-time grant to one-time grant saved. Rest of the day sits outside the grid, and Pause timer and both request buttons only explain there.">
 <title>Approved time state machine</title>
 <style>
 text { font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
@@ -141,6 +141,22 @@ text { font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Ne
 <g transform="translate(1310 416) rotate(0)">
 <text class="t-go" x="-152.5" y="4" text-anchor="start" textLength="152.5" lengthAdjust="spacingAndGlyphs">lock, save one-time grant</text>
 </g>
+<line class="e-go" x1="100" y1="198" x2="100" y2="268" marker-end="url(#ah-go)"/>
+<g transform="translate(110 226) rotate(0)">
+<rect class="d-btn" x="0.0" y="-8.0" width="122.4" height="16" rx="1.5"/>
+<text class="t-btn s" x="61.2" y="3.5" text-anchor="middle" textLength="110.4" lengthAdjust="spacingAndGlyphs">Request &amp; Use Later</text>
+</g>
+<g transform="translate(110 244) rotate(0)">
+<text class="t-go" x="0" y="4" text-anchor="start" textLength="95" lengthAdjust="spacingAndGlyphs">parent approves</text>
+</g>
+<line class="e-go" x1="1140" y1="198" x2="1140" y2="268" marker-end="url(#ah-go)"/>
+<g transform="translate(1150 226) rotate(0)">
+<rect class="d-btn" x="0.0" y="-8.0" width="122.4" height="16" rx="1.5"/>
+<text class="t-btn s" x="61.2" y="3.5" text-anchor="middle" textLength="110.4" lengthAdjust="spacingAndGlyphs">Request &amp; Use Later</text>
+</g>
+<g transform="translate(1150 244) rotate(0)">
+<text class="t-go" x="0" y="4" text-anchor="start" textLength="95" lengthAdjust="spacingAndGlyphs">parent approves</text>
+</g>
 <polyline class="e-ev" points="68,558 40,558 40,144 66,144" marker-end="url(#ah-ev)"/>
 <g transform="translate(53 351.0) rotate(-90)">
 <text class="t-ev" x="-133.95" y="4" text-anchor="start" textLength="267.9" lengthAdjust="spacingAndGlyphs">one-time grant runs out while the child is away</text>
@@ -222,10 +238,16 @@ text { font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Ne
 <text class="t-btn" x="773.6" y="736" text-anchor="middle" textLength="72.6" lengthAdjust="spacingAndGlyphs">Pause timer</text>
 <path class="e-go" d="M685.0,762 C685.0,802 745.0,802 745.0,766" marker-end="url(#ah-go)"/>
 <g transform="translate(715.0 818) rotate(0)">
-<rect class="d-btn" x="-90.2" y="-8.0" width="76.9" height="16" rx="1.5"/>
-<text class="t-btn s" x="-51.8" y="3.5" text-anchor="middle" textLength="64.9" lengthAdjust="spacingAndGlyphs">Pause timer</text>
-<text class="t-go" x="-7.349999999999994" y="4" text-anchor="start" textLength="97.6" lengthAdjust="spacingAndGlyphs">explanation only</text>
+<rect class="d-btn" x="-225.4" y="-8.0" width="76.9" height="16" rx="1.5"/>
+<text class="t-btn s" x="-187.0" y="3.5" text-anchor="middle" textLength="64.9" lengthAdjust="spacingAndGlyphs">Pause timer</text>
+<rect class="d-btn" x="-142.5" y="-8.0" width="122.4" height="16" rx="1.5"/>
+<text class="t-btn s" x="-81.3" y="3.5" text-anchor="middle" textLength="110.4" lengthAdjust="spacingAndGlyphs">Request &amp; use now</text>
+<rect class="d-btn" x="-14.1" y="-8.0" width="122.4" height="16" rx="1.5"/>
+<text class="t-btn s" x="47.1" y="3.5" text-anchor="middle" textLength="110.4" lengthAdjust="spacingAndGlyphs">Request &amp; Use Later</text>
+<text class="t-go" x="115.3" y="4" text-anchor="start" textLength="97.6" lengthAdjust="spacingAndGlyphs">explanation only</text>
 </g>
+<text class="t-sub" x="856" y="698" text-anchor="start">Only Rest of the day with a different app choice</text>
+<text class="t-sub" x="856" y="714" text-anchor="start">still goes to the parent. The end stays midnight.</text>
 <text class="t-lane" x="70" y="664" text-anchor="start">LEGEND</text>
 <line class="e-go" x1="70" y1="686" x2="114" y2="686" marker-end="url(#ah-go)"/>
 <text class="t-leg" x="126" y="690" text-anchor="start">Button click</text>

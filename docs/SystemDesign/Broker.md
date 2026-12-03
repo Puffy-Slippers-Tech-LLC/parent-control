@@ -326,12 +326,16 @@ invoking a dedicated interactive Polkit action. Immediate and deferred
 approvals and timer actions share the
 [grant transition rules](Screen-Time.md#saved-time-transfers). Approval to run
 and **Use saved time** use native activation and verified app-policy effects.
-Approval to save and **Pause timer** share the native stop for a running grant.
-Without a running timer, **Request & Use Later** needs one durable store write.
+`RequestDeferredAccess` needs a stopped timer. Before the parent prompt it
+refuses while daily allowance is ticking, a fixed grant still adds time or a
+deadline is running. From the overlay it also refuses while any daily allowance
+is left, the rule `PauseGrant` has. Approval to save is then one durable store write. Only a
+fixed grant that adds nothing but still has a future end time needs the native
+stop of **Pause timer**, without a lock. This rule is
+[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
 Pausing retains the grant's app choice and follows the ordinary expiry policy
 at session entry. Deferred approval stores the new choice for later use.
-The deferred reply reports successful lock disposition. A failed pause fails
-the entire approval, and the legacy `pause_error` reply field stays empty.
+The legacy `pause_error` reply field stays empty.
 
 The broker supplies the selected administrator username as an action detail.
 It also supplies the complete product-owned approval message through PolicyKit's

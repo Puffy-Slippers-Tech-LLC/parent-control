@@ -1813,6 +1813,9 @@ msgstr "Izmantot saglabāto laiku"
 msgid "USE ALLOWANCE"
 msgstr "IZMANTOT DIENAS LAIKU"
 
+msgid "LOG IN NOW"
+msgstr "PIETEIKTIES TAGAD"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri. Pēc tam varēsi atkal pierakstīties!"
 

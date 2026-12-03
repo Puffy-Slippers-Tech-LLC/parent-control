@@ -60,6 +60,10 @@ msgstr ""
 msgid "USE ALLOWANCE"
 msgstr ""
 
+#. Shared message: LOG_IN_NOW
+msgid "LOG IN NOW"
+msgstr ""
+
 #. Shared message: KIOSK_START_TIMER_HINT
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr ""

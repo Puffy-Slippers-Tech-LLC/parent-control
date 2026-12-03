@@ -1807,6 +1807,9 @@ msgstr "Χρησιμοποιήστε τον αποθηκευμένο χρόνο"
 msgid "USE ALLOWANCE"
 msgstr "ΧΡΗΣΗ ΗΜΕΡΗΣΙΟΥ ΧΡΟΝΟΥ"
 
+msgid "LOG IN NOW"
+msgstr "ΣΥΝΔΕΣΟΥ ΤΩΡΑ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο. Μετά μπορείς να συνδεθείς ξανά!"
 

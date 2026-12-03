@@ -1807,6 +1807,9 @@ msgstr "बचत गरिएको समय प्रयोग गर्न�
 msgid "USE ALLOWANCE"
 msgstr "दैनिक समय प्रयोग गर्नुहोस्"
 
+msgid "LOG IN NOW"
+msgstr "अहिले लग इन गर्नुहोस्"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "टाइमर सुरु गर्न ठूलो हरियो बटनमा क्लिक गर। त्यसपछि फेरि साइन इन गर्न सक्छौ!"
 

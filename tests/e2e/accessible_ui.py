@@ -13080,8 +13080,9 @@ class AccessibleUI:
                 and before['actions'][action], 'ui:saved-time-use-unavailable')
         identity = SAVED_TIME_ACTIONS[action]
         target = self.saved_time_targets((identity,), overlay=False)[identity]
-        if allowance:
-            require(target.get_name() == 'USE ALLOWANCE', 'ui:use-allowance-caption')
+        daily_left = before['remaining_seconds'] > before['grant_seconds']
+        require(target.get_name() == ('LOG IN NOW' if daily_left else 'Use saved time'),
+                'ui:approved-time-action-caption')
         self._invoke_target(target)
         if allowance:
             # The caller independently observes the greeter. The brief countdown

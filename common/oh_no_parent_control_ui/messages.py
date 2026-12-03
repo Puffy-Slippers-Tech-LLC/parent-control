@@ -174,6 +174,7 @@ CHILD_CAN_START_SAVED_TIME_LATER = gettext('The child can start this time later.
 CLEARS_SAVED_TIME = gettext('This also clears saved time.')
 USE_SAVED_TIME = gettext('Use saved time')
 USE_ALLOWANCE = gettext('USE ALLOWANCE')
+LOG_IN_NOW = gettext('LOG IN NOW')
 KIOSK_START_TIMER_HINT = gettext('Click the big green button to start your timer. Then you can sign in again!')
 KIOSK_DAILY_ALLOWANCE_HINT = gettext(
     'You still have daily allowance left. Just sign in, and your timer will start automatically.')

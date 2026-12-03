@@ -1807,6 +1807,9 @@ msgstr "Dopre il timp salvât"
 msgid "USE ALLOWANCE"
 msgstr "DOPRE IL TIMP DIARI"
 
+msgid "LOG IN NOW"
+msgstr "JENTRE CUMÒ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr. Dopo tu puedis tornâ a jentrâ!"
 

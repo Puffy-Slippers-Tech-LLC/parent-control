@@ -377,7 +377,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
     assert not ui.showing("kiosk-approved-pause-hint")
-    assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
+    assert ui.getText("kiosk-approved-use-saved") == "LOG IN NOW"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
     assert ui.absent("kiosk-approved-menu", within="kiosk-request-window")
     assert not ui.showing("kiosk-approved-pause")
@@ -525,7 +525,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getValue("kiosk-approved-remaining") == 1800
-    assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
+    assert ui.getText("kiosk-approved-use-saved") == "LOG IN NOW"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
@@ -564,7 +564,7 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
         wait(lambda: total.getValue() < first, "daily allowance counts down during desktop use")
     else:
         assert ui.getText("kiosk-approved-running-status") == "Timer paused"
-        assert ui.getText("kiosk-approved-use-allowance") == "USE ALLOWANCE"
+        assert ui.getText("kiosk-approved-use-allowance") == "LOG IN NOW"
         assert ui.getValue("kiosk-approved-remaining") == 720
         assert ui.getText("kiosk-approved-daily") == "12m"
     assert ui.getText("kiosk-approved-grant") == "0m"
@@ -697,7 +697,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         wait(lambda: timer_status("Timer paused"), "signed-out allowance is paused")
         assert ui.getValue("kiosk-approved-remaining") == 720
         assert ui.getValue("kiosk-approved-daily") == 720
-        assert ui.getText("kiosk-approved-use-allowance") == "USE ALLOWANCE"
+        assert ui.getText("kiosk-approved-use-allowance") == "LOG IN NOW"
         assert ui.getText("kiosk-approved-saved-hint") == (
             "You still have daily allowance left. Just sign in, and your timer will start automatically."
         )
@@ -831,7 +831,7 @@ def test_saved_approval_without_pause_stays_open_until_saved_time_is_used(
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getValue("kiosk-approved-remaining") == 2280
     assert ui.getValue("kiosk-approved-grant") == 2280
-    assert ui.showing("kiosk-approved-use-saved")
+    assert ui.getText("kiosk-approved-use-saved") == "Use saved time"
     assert [item["values"] for item in calls(path, "RequestDeferredAccess")] == [[1001, 1000, 1800, False, 5]]
     assert not calls(path, "PauseGrant") and not calls(path, "PauseAllowance")
     assert not events(path, "close_overlay") and not events(path, "logout")

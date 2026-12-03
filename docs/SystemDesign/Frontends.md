@@ -101,8 +101,10 @@ of these reads keeps the card. Both forms offer **Pause timer** whenever daily
 allowance is ticking. The shared warning explains sign-out
 and unsaved work, defaults to Cancel, and binds confirmation to the selected child. The broker performs
 logout through [PauseAllowance](Broker.md#allowance-pause).
-For paused allowance, **USE ALLOWANCE** closes the overlay back to the child's
+For paused allowance, **LOG IN NOW** closes the overlay back to the child's
 desktop or returns the station to sign-in with the usual three-second countdown.
+If a saved grant exists, the button starts it first. **Use saved time** is the
+caption when only a saved grant remains.
 
 Deferred approval and every pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer…** and **Starting timer…** while

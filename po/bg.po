@@ -1807,6 +1807,9 @@ msgstr "Използвайте запазеното време"
 msgid "USE ALLOWANCE"
 msgstr "ИЗПОЛЗВАЙ ДНЕВНОТО ВРЕМЕ"
 
+msgid "LOG IN NOW"
+msgstr "ВЛЕЗ СЕГА"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Натисни големия зелен бутон, за да стартираш таймера. После можеш да влезеш отново!"
 

@@ -878,7 +878,7 @@ class RequestContent(MetalBoard):
         self._use_saved = self._footer_button(
             m.USE_SAVED_TIME, "use-saved", lambda *_: self._run_grant_action("use_saved"))
         self._use_allowance = self._footer_button(
-            m.USE_ALLOWANCE, "use-allowance", lambda *_: self._run_grant_action("use_allowance"))
+            m.LOG_IN_NOW, "use-allowance", lambda *_: self._run_grant_action("use_allowance"))
         self._retry = self._footer_button(
             m.TRY_AGAIN, "retry", lambda *_: self._run_grant_action("retry"))
 
@@ -1114,6 +1114,9 @@ class RequestContent(MetalBoard):
             set_text(self._retry.get_child(), "label", m.LOADING if loading else m.TRY_AGAIN)
 
         offered = card.action if card is not None else None
+        if offered == "use-saved":
+            caption = m.LOG_IN_NOW if self._approved_daily_seconds else m.USE_SAVED_TIME
+            set_text(self._use_saved.get_child(), "label", caption)
         pause_action = "pause_allowance" if card is not None and card.pause == "sign-out" else "pause"
         for name, button, action in (("use-saved", self._use_saved, "use_saved"),
                                      ("use-allowance", self._use_allowance, "use_allowance"),

@@ -1801,6 +1801,9 @@ msgstr "저장된 시간 사용하기"
 msgid "USE ALLOWANCE"
 msgstr "일일 허용 시간 사용"
 
+msgid "LOG IN NOW"
+msgstr "지금 로그인"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "큰 초록색 버튼을 눌러 타이머를 시작해. 그러면 다시 로그인할 수 있어!"
 

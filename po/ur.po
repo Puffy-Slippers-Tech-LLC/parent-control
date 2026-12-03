@@ -1807,6 +1807,9 @@ msgstr "محفوظ وقت استعمال کریں"
 msgid "USE ALLOWANCE"
 msgstr "روزانہ کا وقت استعمال کریں"
 
+msgid "LOG IN NOW"
+msgstr "ابھی لاگ ان کریں"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "اپنا ٹائمر شروع کرنے کے لیے بڑے سبز بٹن پر کلک کرو۔ پھر تم دوبارہ سائن اِن کر سکتے ہو!"
 

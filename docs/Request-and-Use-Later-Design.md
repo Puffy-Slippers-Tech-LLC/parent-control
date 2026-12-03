@@ -133,7 +133,7 @@ to the selected child.
 
 When **Pause timer** signs the child out, the
 [broker](SystemDesign/Broker.md#allowance-pause) performs the sign-out.
-**LOG IN NOW** starts any saved grant, then returns to the overlay's desktop
+**SIGN IN NOW** starts any saved grant, then returns to the overlay's desktop
 or returns the station to sign-in after the three-second countdown. GNOME
 controls when daily usage is charged.
 
@@ -382,7 +382,7 @@ Retry an uncertain start with its original deadline, so recovery cannot
 restart spent time. While the result is uncertain the broker withholds grant
 actions. Revoke, a screen-time toggle or account invalidation withdraws the
 grant and prevents recovery from bringing it back. Upgrade, removal and purge
-follow the [package lifecycle contracts](SystemDesign/Lifecycle.md#startup-login-and-update-lifecycle).
+follow the [package lifecycle contracts](SystemDesign/Lifecycle.md#startup-sign-in-and-update-lifecycle).
 
 ### Existing records and native writes
 

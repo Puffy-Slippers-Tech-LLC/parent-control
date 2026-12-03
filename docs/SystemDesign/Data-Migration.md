@@ -36,7 +36,7 @@ D-Bus activation can cancel the stop job even after the broker exits; its comman
 status alone does not decide success. Active or transitional states and failed
 state queries retain the exclusion marker and refuse further work.
 
-After unpacking, `debian/postinst` runs the newly installed `/usr/libexec/oh-no-parent-control-migrate-state`. It retains the marker through provisioning, trust-database readiness and activation preparation, releasing it immediately before broker activation. A successful configuration that defers a changed trust backend until reboot releases the migration marker and retains the separate [boot-scoped trust guard](Lifecycle.md#startup-login-and-update-lifecycle). Configuration also establishes the marker and stops/verifies an existing broker when entered without `preinst`, so reconfiguration has the same exclusion. Failures before activation retain the marker and prevent D-Bus clients from starting the broker early.
+After unpacking, `debian/postinst` runs the newly installed `/usr/libexec/oh-no-parent-control-migrate-state`. It retains the marker through provisioning, trust-database readiness and activation preparation, releasing it immediately before broker activation. A successful configuration that defers a changed trust backend until reboot releases the migration marker and retains the separate [boot-scoped trust guard](Lifecycle.md#startup-sign-in-and-update-lifecycle). Configuration also establishes the marker and stops/verifies an existing broker when entered without `preinst`, so reconfiguration has the same exclusion. Failures before activation retain the marker and prevent D-Bus clients from starting the broker early.
 
 The maintainer script deliberately fails if migration fails. The marker then keeps the broker unavailable and APT leaves the package unconfigured. Fixing the underlying record or migration and running `dpkg --configure -a` retries the operation. A successfully migrated record is skipped on retry, so an interruption between records is safe.
 
@@ -119,5 +119,5 @@ Migrations are forward-only. Installing an older package after a schema change i
 ## Related design
 
 - For current schemas, defaults, and data ownership, read [State](State.md#persistent-and-derived-state).
-- For broker readiness and installation, read [Lifecycle](Lifecycle.md#startup-login-and-update-lifecycle).
+- For broker readiness and installation, read [Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle).
 - For activation after successful migration, follow [Package update](../Publishing.md#package-update-activation).

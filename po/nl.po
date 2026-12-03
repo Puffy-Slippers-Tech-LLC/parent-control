@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Geschatte resterende tijd: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Bekijk een foutrapport voordat u sluit of teruggaat naar het aanmeldscherm."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Open voorkeuren, hulp en productinformatie voor dit verzoekscherm."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Terug naar aanmelden"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Verzoek niet beschikbaar"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Het verzoek kon niet worden voltooid. Ga terug naar het aanmeldscherm en probeer het later opnieuw."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,8 +1807,8 @@ msgstr "Bewaarde tijd gebruiken"
 msgid "USE ALLOWANCE"
 msgstr "DAGELIJKSE TIJD GEBRUIKEN"
 
-msgid "LOG IN NOW"
-msgstr "NU INLOGGEN"
+msgid "SIGN IN NOW"
+msgstr "NU AANMELDEN"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
@@ -1929,8 +1929,8 @@ msgstr "Hiermee wordt de huidige toestemming vervangen, die om %(time)s eindigt.
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "De appkeuze geldt voor de volledige resulterende goedgekeurde tijd."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "AFMELDEN EN PAUZEREN"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Je wordt afgemeld en je timer wordt gepauzeerd. Alles wat je niet hebt opgeslagen, gaat verloren. Wil je je werk bewaren? Kies dan Annuleren, ga terug naar je bureaublad en sla je werk op voordat je je afmeldt."

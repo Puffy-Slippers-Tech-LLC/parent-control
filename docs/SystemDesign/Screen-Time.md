@@ -3,7 +3,7 @@
 [System design overview](../System-Design.md)
 
 Read this for daily limits, grant calculations, timer queries, child countdown,
-GNOME locking, and PAM login/unlock checks.
+GNOME locking, and PAM sign-in/unlock checks.
 
 Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension_manager.py](../../broker/oh_no_parent_control/extension_manager.py), [extension_monitor.py](../../broker/oh_no_parent_control/extension_monitor.py), [child_bus.py](../../broker/oh_no_parent_control/child_bus.py), [remainingTimeIndicator.js](../../child/remainingTimeIndicator.js), [timerQuery.js](../../child/timerQuery.js), [session-limit helper](../../tools/session_limit_check.py), [PAM module](../../tools/pam_oh_no_parent_control.c).
 
@@ -77,7 +77,7 @@ desktop. Reminder thresholds, custom text and fullscreen preference do not
 change eligibility. GNOME 50's private 60-second warning threshold and the
 five-second margin are named constants in [window/lease logic](../../child/wellbeingLogic.mjs);
 Shell exposes the deadline but no public warning-threshold setting.
-Signals and a separate one-second timer reevaluate eligibility. Login/resume
+Signals and a separate one-second timer reevaluate eligibility. Sign-in/resume
 inside the window uses its remainder; a missed window below 55 seconds is not
 replayed. No private notification objects or enforcement state are modified.
 
@@ -105,7 +105,7 @@ untouched. Invalid recovery records refuse new suppression. Failed restoration
 retains the record and retries. A user systemd unit starts independently of the
 extension at user-manager startup, restarts on failure and recovers before new
 leases. Session D-Bus activation also starts it on demand. Ordinary termination
-restores; an uncatchable crash is recovered by restart or next login. Disabled
+restores; an uncatchable crash is recovered by restart or next sign-in. Disabled
 services, unavailable settings backends or locked keys can delay recovery.
 Both activation routes use the same fixed native launcher. It retains ordinary
 users' environment, including `DCONF_PROFILE`, `XDG_CONFIG_HOME` and
@@ -156,7 +156,7 @@ extension transitions also verify GNOME's configured and active state. Failures
 restore the prior state. Live activation is accepted only when
 GNOME Shell reports the extension both enabled and active; deactivation is
 accepted only when it reports neither. Offline activation is verified against
-the durable settings that Shell will consume at next login.
+the durable settings that Shell will consume at next sign-in.
 After a verified live transition, the broker allows up to four seconds for
 Shell's asynchronous settings write to become visible. It only rereads settings
 during that wait, then rechecks runtime state before accepting the transition.
@@ -192,7 +192,7 @@ original Shell owner. That verification remains available across proxy restarts.
 
 GNOME may turn on `disable-user-extensions` after a session startup failure.
 Startup reassertion for a saved enabled child, kiosk approval for that child,
-an accepted GDM time check at login/unlock, Parent's initial child selection or
+an accepted GDM time check at sign-in/unlock, Parent's initial child selection or
 later child changes, and a parent's first enablement
 restore that global switch to false and verify the write before proceeding.
 First enablement retains an undo action through the account and preference
@@ -262,7 +262,7 @@ existing recovery actions. Successful explicit recovery rearms monitoring even
 if its brief healthy transition is missed, while preserving any pending report.
 It does not clear a newer confirmed failure.
 Observing the extension healthy also clears the hold.
-Ordinary logout/relogin with extensions globally enabled does not trigger an
+Signing out and back in with extensions globally enabled does not trigger an
 error report or this hold. If the previous session disappears during explicit
 recovery, the broker retries activation once under the same transaction lock
 after rechecking administrator authority, child eligibility and saved controls.
@@ -279,7 +279,7 @@ verification observes both GNOME's configured/active state and durable settings,
 independently of command success. Except for the named operation's intended
 effects, recovery preserves the selected child's policy, grants and recorded
 usage, other extensions' individual choices, other users and retained work.
-Login/unlock recovery requires positive native time; existing zero-time admission
+Sign-in/unlock recovery requires positive native time; existing zero-time admission
 denial remains authoritative.
 
 The maintained standalone system checks own the engineering fault histories:
@@ -287,12 +287,12 @@ The maintained standalone system checks own the engineering fault histories:
 | Boundary | Existing test owner |
 | --- | --- |
 | Prompt repeated individual/global recovery, interference and bounded failure backoff | System 295 in [monitor checks](../../tests/system/test_extension_monitor.py) |
-| Session-bus/Shell replacement, logout, contention and owned shutdown | System 296 in monitor checks |
+| Session-bus/Shell replacement, sign-out, contention and owned shutdown | System 296 in monitor checks |
 | Confirmed extension errors, standard reporting without automatic submission and crash protection | System 297 in monitor checks |
 | Broker startup, offline persistence, cold boot and startup failure isolation | System 298 in [startup checks](../../tests/system/test_extension_startup.py) |
 | Parent initial selection, later child changes, first enablement and saved-off isolation | System 299 in monitor checks |
 | Authenticated kiosk approval, activation, single-grant accounting and retained session | System 300 in monitor checks |
-| Fresh GDM login and authenticated retained-session unlock | System 301 in monitor checks |
+| Fresh GDM sign-in and authenticated retained-session unlock | System 301 in monitor checks |
 
 These checks complement system 281/282's expiry, zero-time denial and adapter
 rollback coverage. Host unit/private-bus checks cover policy, role and lock
@@ -590,7 +590,7 @@ renewal, disablement, source invalidation and disposal retire retry authority;
 an already dispatched native call cannot be retracted. Exhausted failures open
 the existing error reporter once, while cancelled decisions cannot report late.
 Later current confirmed exhaustion can establish its own decision. This adds no
-separate scheduler, fallback lock, logout or termination policy. The installed
+separate scheduler, fallback lock, sign-out or termination policy. The installed
 transient-failure and renewal delta is `session::test_transient_lock_recovery`
 (system 312). This delta and the affected secure-lock-completion regression
 (system 311) passed on session-selected `onpc-Ubuntu26.04-1`, including original
@@ -708,7 +708,7 @@ the signal sender against its current bus owner, and records each `Unlock`
 request separately from its result one second later. Native state transitions
 between those observations are retained. Grant changes and these observations
 never request an unlock, replay authentication or alter enforcement. See the
-[diagnostic contract](Logging-and-Feedback.md#native-login-and-unlock-observations).
+[diagnostic contract](Logging-and-Feedback.md#native-sign-in-and-unlock-observations).
 
 GNOME Shell 50.6 has a separate retained-session admission limitation after
 exhaustion. Its [_updateState implementation](https://github.com/GNOME/gnome-shell/blob/50.6/js/misc/timeLimitsManager.js#L973-L993)
@@ -808,7 +808,7 @@ It reevaluates enforcement when the retained desktop is unlocked without new
 time. Grant expiry alone does not lock a desktop with daily time remaining.
 An initial failed estimate read is reported; the extension does not treat the
 uninitialized zero as confirmed exhaustion. `pam_malcontent` independently
-denies a fresh login at zero. GDM runs the `auth` and `account` steps at an
+denies a fresh sign-in at zero. GDM runs the `auth` and `account` steps at an
 unlock too, but ignores a refusal from the `account` step there. The product PAM
 profile therefore splits its check, for every `gdm-*` service except
 `gdm-launch-environment`:
@@ -835,8 +835,8 @@ daily arithmetic accounts for use; passing zero used seconds to
 Malcontent alone would admit an already exhausted allowance. A zero broker
 total denies access, while an unavailable or inconsistent read remains a check
 error. Unrestricted accounts and active grants keep their native admission path.
-Because Malcontent's login-time `RuntimeMaxSec`
-snapshot would terminate a live session after a later grant, the native product
+Because the `RuntimeMaxSec` value Malcontent sets at sign-in would terminate a
+live session after a later grant, the native product
 PAM account module follows `pam_malcontent` and replaces its documented
 `systemd.runtime_max_sec` PAM data with `infinity` before a GDM session opens.
 It leaves the timer intact for terminal, SSH, and other PAM services where the
@@ -847,7 +847,7 @@ unrestricted accounts skip both modules, and other resource limits are preserved
 Broker startup also attempts to clear caps on existing managed graphical GDM
 sessions, requiring
 logind's user class, Wayland/X11 type, and GDM service. Expiry therefore locks the
-child instead of logging out that child or
+child instead of signing that child out or
 ending another user's foreground session. Expiry does not itself terminate
 applications. On each new child session and each transition from locked to
 unlocked, the child component invokes the broker-owned `PrepareOwnSession`
@@ -876,8 +876,8 @@ executable field may be the native transport's preserved basename
 `systemd-stdio-bridge` or `/usr/bin/systemd-stdio-bridge`; other relative and
 absolute paths are rejected. An unverifiable identity, changed command or failed
 query retains enforcement.
-Other PAM modules and kiosk admission still run; ordinary terminal/SSH logins
-and GDM login/unlock retain their time checks. This avoids Fedora's native
+Other PAM modules and kiosk admission still run; ordinary terminal/SSH sign-ins
+and GDM sign-in/unlock retain their time checks. This avoids Fedora's native
 package triggers failing to reach an exhausted child's manager with
 `Failed to start jobs: Transport endpoint is not connected`. The helper loads
 the change on its next invocation (`none`), on both Ubuntu and Fedora, without
@@ -889,8 +889,9 @@ AccountsService so the usual unrestricted-account and Malcontent checks can
 read the live limits. The existing AccountsService authorization, SSH
 authentication, PAM denial at zero time, and session cap still apply.
 
-The [package classifier](../../packaging/package_activation.py) gives the selected
-PAM profiles and login helper next-invocation activation (`none`). A replacement
+The [package classifier](../../packaging/package_activation.py) assigns activation
+on the next invocation (`none`) to the selected PAM profiles and sign-in helper.
+A replacement
 `pam_oh_no_parent_control.so` requires `session-renewal`; the external
 session-limit helper also loads on each invocation (`none`). Boot-order changes
 and removed legacy manifest members retain their applicable reboot impacts under

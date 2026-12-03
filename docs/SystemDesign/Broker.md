@@ -57,7 +57,7 @@ The broker is divided into these layers:
 ## Accounts and roles
 
 Candidate accounts are enumerated from current NSS identities so a newly
-created local user can appear before first login. Accounts with a noninteractive
+created local user can appear before first sign-in. Accounts with a noninteractive
 shell are excluded from the discovered lists. AccountsService is then the
 authority for UID, local/system status, account type, lock state, display name,
 and icon. The current AccountsService shell also determines interactive approver
@@ -250,7 +250,7 @@ persistent state to the broker; the extension pushes its timing observations.
 
 ### Allowance pause
 
-`PauseAllowance(u) -> (b)` owns the confirmed desktop logout that pauses a
+`PauseAllowance(u) -> (b)` owns the confirmed desktop sign-out that pauses a
 ticking daily allowance. The
 [Approved time states](Approved-Time-States.md#pause-timer) design owns when the
 forms offer it and what happens to a one-time grant first.
@@ -277,9 +277,9 @@ session through the cutoff. At the deadline it ends the surviving revalidated
 original identities through logind even if usage is unverified.
 No elapsed credit is manufactured. The whole open interval can be lost.
 
-The overlay sends logind Terminate, and GDM returns to the login screen. The
+The overlay sends logind Terminate, and GDM returns to the sign-in screen. The
 station sends logind Kill with SIGKILL for the whole session scope. GDM's session
-worker [switches to the login screen](https://gitlab.gnome.org/GNOME/gdm/-/blob/50.1/daemon/gdm-session-worker.c)
+worker [switches to the sign-in screen](https://gitlab.gnome.org/GNOME/gdm/-/blob/50.1/daemon/gdm-session-worker.c)
 on every clean exit, even when another session is in front. A killed worker
 cannot switch, so the station stays in front. gnome-session
 [stops the desktop services](https://gitlab.gnome.org/GNOME/gnome-session/-/blob/50.0/gnome-session/leader-systemd.c)
@@ -387,7 +387,7 @@ daily-allowance entry without kiosk approval. For root this also recovers the
 child's grant record, because GDM ignores a later `account` refusal at unlock.
 Recovery runs in a D-Bus worker and waits up to 30 seconds
 for the shared transaction lock, so background monitoring cannot immediately
-reject a valid login. After acquiring it, the broker rechecks the caller's
+reject a valid sign-in. After acquiring it, the broker rechecks the caller's
 administrator role, reloads and validates the target child, and reasserts
 activation only for a saved enabled control. Recovery failure refuses that
 authentication attempt. It creates no
@@ -588,6 +588,6 @@ mechanism participates in the current request path.
 ## Related design
 
 - For grant arithmetic, read [calculations and usage identities](Screen-Time.md#grant-arithmetic-and-usage-identities); for screen-time activation, read [enablement](Screen-Time.md#screen-time-model).
-- For termination matching, read [running application identity](Applications.md#running-application-identity); for expired grants at login/unlock, read [session reconciliation](Applications.md#session-entry-reconciliation).
+- For termination matching, read [running application identity](Applications.md#running-application-identity); for expired grants at sign-in/unlock, read [session reconciliation](Applications.md#session-entry-reconciliation).
 - For preference fields being written, read [State](State.md).
 - For file-log handling, read [Logging and feedback](Logging-and-Feedback.md#logging).

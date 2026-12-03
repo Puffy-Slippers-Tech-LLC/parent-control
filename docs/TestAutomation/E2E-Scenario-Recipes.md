@@ -60,7 +60,7 @@ the real GNOME, GDM and Malcontent.
 | Station Pause timer with daily allowance used up; Request more time; Rest of the day and its explanation | 269 |
 | Overlay Pause timer with daily allowance used up: confirm, lock, refused unlock | 270 |
 | Daily allowance running alone and with a one-time grant waiting; Request & Use Later during play explained; sign-out from both; entering starts the saved grant; requests during Rest of the day, and its other app choice | 271 |
-| Daily allowance paused alone, with a one-time grant saved and with one running; LOG IN NOW and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
+| Daily allowance paused alone, with a one-time grant saved and with one running; SIGN IN NOW and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
 | Daily allowance runs out alone and with a one-time grant waiting; a grant saved from Nothing left, refused sign-in and Use saved time; a parent changes the daily limit | 273 |
 | Daily allowance runs out with a one-time grant saved, which needs a key press on the lock screen | Host test |
 | Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274, 275 and 276 |
@@ -226,9 +226,9 @@ apps. Riley signs in. Approved time shows the running daily allowance and
 offers Pause timer. In the overlay, choose 15 custom minutes with soft apps and
 press Request & Use Later. Dismiss the pause-first explanation with Got it and
 require that no parent prompt appears. Approved time has only counted down. Click
-Pause timer and confirm logout. At the station, require Timer paused, **LOG IN NOW**
+Pause timer and confirm sign-out. At the station, require Timer paused, **SIGN IN NOW**
 and the same total. Jamie saves the 15 minutes there, soft apps
-included. Require **LOG IN NOW** and exactly 900 saved seconds beside
+included. Require **SIGN IN NOW** and exactly 900 saved seconds beside
 unchanged daily time.
 
 Jamie unlocks the retained Parent window and hardens H, leaving S Soft. Riley
@@ -238,7 +238,7 @@ could have elapsed. S opens and H stays blocked through the normal command route
 
 With that grant waiting behind daily allowance, Approved time shows Timer running
 and Pause timer. Choose ten custom minutes and repeat the pause-first explanation
-and the confirmed logout. At the station, require Timer paused, **LOG IN NOW**
+and the confirmed sign-out. At the station, require Timer paused, **SIGN IN NOW**
 and the same grant: it was saved before the sign-out. Jamie saves the ten minutes
 there, and exactly 600 seconds are added. Riley signs in with a fresh session
 identity. Compare the countdown with the station's total.
@@ -267,9 +267,9 @@ and the one-time grant part; daily allowance is the difference. The card always
 offers exactly one action.
 
 Jamie enables 30 minutes of daily time for Riley, who is signed out. At the
-station, Approved time shows 30 minutes, Timer paused and **LOG IN NOW**,
+station, Approved time shows 30 minutes, Timer paused and **SIGN IN NOW**,
 which returns to sign-in. Reopen the station and have Jamie save 20 minutes
-through Request & Use Later, soft apps excluded. Require Timer paused, **LOG IN NOW**
+through Request & Use Later, soft apps excluded. Require Timer paused, **SIGN IN NOW**
 and exactly 1,800 + 1,200 seconds. Submit one wrong password for
 Riley at sign-in, leave the renewed prompt and reopen the station. The same
 saved amount and caption prove that nothing started.
@@ -282,7 +282,7 @@ stood still.
 
 Click Pause timer. The grant part is saved, accounting for the interval and the
 [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
-Press **LOG IN NOW**, then stay at sign-in so that the child is away for at least four
+Press **SIGN IN NOW**, then stay at sign-in so that the child is away for at least four
 minutes, and unlock the same session through GDM. The countdown equals the saved
 total less the elapsed time. Set the child's GNOME idle delay to four minutes
 (the prepared baseline turns it off), switch away, and read the station. The time
@@ -293,13 +293,13 @@ with one key press and go back to sign-in without unlocking. The station shows
 Timer running and Pause timer, because GNOME counts daily allowance. The saved
 amount is unchanged. That reading alone cannot tell a saved grant from a started
 one, because daily allowance is used first. Wait five minutes, past the idle
-delay. Timer paused and **LOG IN NOW** with the same saved amount prove
+delay. Timer paused and **SIGN IN NOW** with the same saved amount prove
 that the key press did not start it. Unlock at the lock screen with the correct
 password and compare the countdown. Switch away and require Timer running and
 Pause timer: unlocking started the grant.
 
 Keep the station open until that grant adds nothing. Require Timer paused, the
-unchanged daily allowance, a grant part of zero and **LOG IN NOW**. The same
+unchanged daily allowance, a grant part of zero and **SIGN IN NOW**. The same
 session is retained throughout. Use the
 [time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
 The 3,600-second budget includes preparation and cleanup. Restore the owned
@@ -414,7 +414,7 @@ installation history or acknowledgements. Parent-only notes are not an oracle.
 Close normally and compare the entire captured request, including account,
 duration, soft choice and usable Request action. Cancel to GDM, enter Jamie's
 retained desktop through the qualified sign-in operation, and independently
-require identical saved policy and zero daily/granted/total time. Log out to
+require identical saved policy and zero daily/granted/total time. Sign out to
 usable GDM. No approval, external navigation or additional About visit occurs.
 The finite 1800-second functional budget covers the complete public journey
 and worker shutdown; there is no short measured interval. Independent wrong-owner
@@ -436,7 +436,7 @@ Read the restored shipped list and offered choices, then restore Custom `1.25`
 Minutes/75 seconds with soft apps included. Cancel normally to GDM and reenter
 without editing; compare the entire saved request with its pre-Cancel observation
 and independently reread shipped presets. Cancel again, enter Parent, compare
-the original saved policy and zero daily/grant/total, and log out to usable GDM.
+the original saved policy and zero daily/grant/total, and sign out to usable GDM.
 
 Use the qualified saved-preset, request-choice, Hours and Minutes shared API
 operations. No request submission, approval, private product probe, time grant
@@ -688,11 +688,11 @@ does not permit hidden setup or automatic repair after a failed step.
 
 | Name | Exact composition and arguments |
 | --- | --- |
-| P / P0 | FLOW01(parent, child, source, entry, window) → PARENT04(required page). P0 is first fresh parent entry; P uses the case's observed retained desktop/window. After logout/reboot use fresh/new explicitly. |
+| P / P0 | FLOW01(parent, child, source, entry, window) → PARENT04(required page). P0 is first fresh parent entry; P uses the case's observed retained desktop/window. After sign-out/reboot use fresh/new explicitly. |
 | C / V(user) | FLOW15(user, source, entry, result). First entry is fresh; a previously retained desktop uses retained. Expected result is success unless denial is stated. |
 | G | From desktop DESK03; from lock/rejected sign-in DESK11; from a closed station GDM01. Choose from the already observed source, never by trying routes. |
 | request-entry | Overlay: C → REQUEST02. Station: G → REQUEST01. Limits must already be enabled, and overlay needs positive time. Reading persistence never runs FLOW04 choices first. |
-| access-check | After success, TIME01 → FLOW08(A usable) → FLOW08(H denied). With limits off TIME01 requires absence. For a denied sign-in, GDM06 verifies that the child's login was rejected for lack of time and no desktop access was granted. |
+| access-check | After success, TIME01 → FLOW08(A usable) → FLOW08(H denied). With limits off TIME01 requires absence. For a denied sign-in, GDM06 verifies that the child's sign-in was rejected for lack of time and no desktop access was granted. |
 | leave-child | New-session variant: DESK04 after a successful visit. Retained variant: DESK03. After denial: DESK11. |
 | repeat / watch | Iterate the finite table with new observations each time. watch(observer){input} = UI25 start and readiness → the named input once → UI26 finish; UI22 is this declared composite. |
 | AppSet | FLOW19: P → FLOW03 for each explicitly named app/rule → G. Default assets are A (Always Allowed), H (Hard Blocked), S (Soft Blocked), N (nonmatching allowed). |
@@ -1001,7 +1001,7 @@ Bindings: time = daily-only / grant-only / combined; session = new / retained.
 
 In step 2 of case 7, Jordan first selects the Oh No! Parent Control session
 with 30 minutes available. One valid sign-in must return automatically to the
-account list with Jordan's attempted session closed. His existing fresh login
+account list with Jordan's attempted session closed. His existing fresh sign-in
 then selects the ordinary desktop and continues to the countdown and app checks.
 
 Case 8 starts Jordan with limits off, captures an Allowed app's usable work and
@@ -1011,13 +1011,13 @@ and uses the original app, then closes it normally before sampling new Allowed
 and Hard launches with limits on and off. The 40-minute allowance-only save
 reads saved settings/balances without another desktop visit. Zero and re-enabled
 zero require the specific retained sign-in time denial; limits off permits the
-same desktop with no countdown. No child logout or replacement desktop occurs.
+same desktop with no countdown. No child sign-out or replacement desktop occurs.
 
 Case 9 obtains one real 20-minute Jamie approval for Jordan after the initial
 zero-time denial. Fresh Jordan entries succeed at grant-only, 30-minute and
 zero-daily boundaries. The fixed contribution carries through the 0→30→0
 edits with elapsed time accounted for, and the running total governs each
-countdown. Each visit ends with normal logout and a return to the same Parent
+countdown. Each visit ends with normal sign-out and a return to the same Parent
 window/settings. Grant comparisons use the shared public
 `time-explanation-refresh-read` operation and controller read brackets.
 Allowed/Hard launches are sampled with the grant and with limits off. Off clears
@@ -1031,7 +1031,7 @@ before sampling Allowed/Hard launches. Subsequent 30-minute and zero-daily
 returns compare the original desktop and fixed contribution through the same
 public refresh/read brackets as case 9. Every child departure uses Switch User.
 Disabling clears the grant and countdown while preserving app blocks; re-enabled
-zero denies retained access again. No child logout or replacement desktop occurs.
+zero denies retained access again. No child sign-out or replacement desktop occurs.
 
 Case 11 starts with 30 daily minutes and no grant, checks fresh Jordan access
 and Allowed/Hard launches, then obtains one real 20-minute Jamie approval.
@@ -1041,7 +1041,7 @@ time and carries forward the fixed contribution within the elapsed and
 usage-refresh bounds. The cut to zero leaves a positive contribution equal to
 the total. Fresh child visits after approval and at daily zero show countdowns
 consistent with the applicable total.
-Every successful child visit ends with normal logout and return to the same Parent
+Every successful child visit ends with normal sign-out and return to the same Parent
 window. Disabling clears the grant and countdown while app blocks remain; enabling
 the saved zero allowance again denies fresh entry. Controller read brackets and
 public refreshes bound grant comparisons independently of the guest clock.
@@ -1138,19 +1138,19 @@ Implementation status: Case 22 is registered through `natural_access.PLAN` /
 collection and owned cleanup passed on the selected Ubuntu 26.04 target; other target families have no acceptance credit from
 that run.
 
-**Natural daily exhaustion, retained unlock and fresh login denial.** Case 22.
+**Natural daily exhaustion, retained unlock and fresh sign-in denial.** Case 22.
 
 Bindings: entry = fresh-login. The separate unlock case 21 is removed; its
 results remain intermediate checks in case 22, and its ID must not be reused.
 
 1. FLOW13(short daily-only) → C(fresh) → PANEL02(on) → PANEL01(on) → TIME01 → FLOW08(allowed). The preference must preserve the prepared allowance and app access, allowing actual elapsed use.
 2. TIME04(natural daily exhaustion with animation enabled, lock owns normal input). This existing wait owns the animation-enforcement check; no additional wait or effect-rendering assertion is required.
-3. DESK08(native pre-authentication time restriction, no desktop access) → DESK11 → FLOW06(temporary time) → C(retained,successful and usable) → DESK04(normal logout, sign-in observed) → P → PARENT17 → PARENT18(confirm) → PARENT09(D=G=0) → G → C(fresh,correct-password time denial and no desktop access).
+3. DESK08(native pre-authentication time restriction, no desktop access) → DESK11 → FLOW06(temporary time) → C(retained,successful and usable) → DESK04(normal sign-out, sign-in observed) → P → PARENT17 → PARENT18(confirm) → PARENT09(D=G=0) → G → C(fresh,correct-password time denial and no desktop access).
 
 Keep every result along this route in one attempt; final sign-in denial alone
 does not establish natural locking, refused unlock or successful approved recovery.
 The finite recovery uses the existing ten-minute, soft-included station approval
-so retained child recovery, normal logout and fresh Parent reads finish while
+so retained child recovery, normal sign-out and fresh Parent reads finish while
 the grant is still positive. The 75-second request expired during those transitions.
 Public Parent policy reads bracket the journey and revocation; the child countdown
 reads bracket animation enablement with elapsed-time bounds. The original native
@@ -1269,7 +1269,7 @@ Case 29 uses `countdown_grant.COMBINED_PLAN` / `CountdownCombinedJourney`: four 
 minutes and a real four-minute addition through the same combined FLOW13 binding.
 Retain the actual pre-approval daily balance and require Parent G>D>0 and
 total=max(D,G) before fresh child entry. Read the retained Parent window through
-the public API after the station's automatic GDM return, without another login.
+the public API after the station's automatic GDM return, without another sign-in.
 Require at least three displayed minutes initially and two after legitimate
 same-child unlock; compare the original native window/draft before resuming work.
 Reuse case 27's minute progression with at most seven edges for the combined
@@ -1837,7 +1837,7 @@ Session case 137 uses
 [`update_process_case.SESSION_PLAN`](../../tests/e2e/update_process_case.py) and
 `onpc_customer_reboot::run_session_case`, sharing the process case's saved-rule,
 original-grant-deadline, native app and request-readiness checks. Only Jordan
-has enabled limits and a running affected child session; normal logout/fresh
+has enabled limits and a running affected child session; normal sign-out/fresh
 entry renews it while the original Parent window remains open.
 
 **Customer package update and activation.** Cases 136, 137, 138.
@@ -1853,7 +1853,7 @@ complete-case acceptance.
 
 For session case 137, the developer chose no added update instructions. Reuse the
 [qualified Fedora session profile](E2E-Building-Blocks.md#session-update), its
-exact completion without a restart notice and normal logout/fresh login for
+exact completion without a restart notice and normal sign-out/fresh sign-in for
 each named affected child. Retain the complete case's saved values, original
 grant deadline, usable request forms and enforcement results below.
 
@@ -2105,7 +2105,7 @@ outside acceptance.
 ### E2E-038
 
 The [shared expiry composition](../../tests/e2e/daily_soft_expiry.py) implements
-the no-action, unlock, fresh-login, allowance-edit, toggle, app-save and revoke branches. The inventory owns registration status.
+the no-action, unlock, fresh sign-in, allowance-edit, toggle, app-save and revoke branches. The inventory owns registration status.
 FLOW18 reads back all saved app rules, then prepares the daily allowance in the
 same Parent window before switching to sign-in for approval.
 
@@ -2179,7 +2179,7 @@ not be reused. Completed [case 3](E2E-Building-Blocks.md#parent-discovery-block-
 retains adding a child while Parent stays open, selecting it and checking its
 settings. Shared account preparation remains for the branches below.
 
-1. V(parent,fresh) → ACCOUNT01 → ACCOUNT02 only for declared initial spare account preparation. Use FLOW16(on,declared allowance) for every child whose request form will be inspected (30 minutes unless the finite branch below specifies otherwise), then P or request-entry → PARENT03/REQUEST03(capture). For removal cases all removed children are logged out first; no personal account is borrowed from another test.
+1. V(parent,fresh) → ACCOUNT01 → ACCOUNT02 only for declared initial spare account preparation. Use FLOW16(on,declared allowance) for every child whose request form will be inspected (30 minutes unless the finite branch below specifies otherwise), then P or request-entry → PARENT03/REQUEST03(capture). For removal cases all removed children are signed out first; no personal account is borrowed from another test.
 2. ACCOUNT01 → ACCOUNT02(variant change). Parent stays open; request windows exit with REQUEST12 before the change.
 3. UI13/PARENT19 → PARENT03 → UI12 on the still-open Parent surface, or request-entry → REQUEST03 → UI13(eligible fallback). Account commands need no window switch. Case 180 requires both results in order: automatic Parent fallback in the same window, then independent fallback on reopening the station, with each screen showing Riley's own values before editing.
 
@@ -2210,7 +2210,7 @@ and `onpc_fresh_thirty_allowance::special_paths_case`. With Jordan's thirty-minu
 daily allowance and no grant, FILE05 copies both Allowed special-path sources.
 Parent saves Hard for H and C, then Jordan enters fresh and requires attributed
 command denial for both originals and both identical copies, plus N's independent
-Submit/readback and normal closure. Jordan logs out, Parent returns to the retained
+Submit/readback and normal closure. Jordan signs out, Parent returns to the retained
 window and saves Soft for H and C; the same child results must hold without an
 exception. Parent finally restores Allowed before the child-owned copies' guarded
 content/identity cleanup. No copy is attempted while its source is blocked.
@@ -2242,7 +2242,7 @@ and `onpc_fresh_thirty_allowance::pattern_files_case`: save S's wildcard and Har
 choice, add both version-file profiles through their guarded administrative
 placement/readback binding, and enter Jordan to check both matching denials and
 the existing nonmatch's usable result. Guarded TIME03 waits 60 real seconds before
-the new nonmatch's single launch/Submit/readback/close. After child logout, the
+the new nonmatch's single launch/Submit/readback/close. After child sign-out, the
 same Parent window rejects S's different-directory pattern, exposes its report
 and preserves the earlier wildcard/Hard rule before identity-owned copy cleanup.
 The native profile belongs to Jordan; bind selection, App Limits entry and
@@ -2346,7 +2346,7 @@ journey; case ID 195 must not be reused.
 
 1. P → LIFE06(disconnect) → FLOW16 → FLOW03(hard/soft/allowed).
 2. request-entry(child-overlay) → FLOW04(entry=open, including estimate read) → FLOW05(soft included) → TIME01 → FLOW08(soft usable, hard denied).
-3. DESK04(normal child logout) → P(retained) → PARENT09(current daily and grant) → G → request-entry(kiosk) → FLOW04(entry=open, including estimate read) → FLOW05(soft included) → C(fresh) → FLOW08(allowed/soft usable,hard denied) → TIME02.
+3. DESK04(normal child sign-out) → P(retained) → PARENT09(current daily and grant) → G → request-entry(kiosk) → FLOW04(entry=open, including estimate read) → FLOW05(soft included) → C(fresh) → FLOW08(allowed/soft usable,hard denied) → TIME02.
 4. P → PARENT09(verify station grant) → PARENT17 → PARENT18(confirm) → PARENT09(no grant) → C → FLOW08(allowed usable,soft/hard denied) → LIFE06(reconnect).
 
 Use one child, one parent and one ordinary native app per rule. Save a
@@ -2497,7 +2497,7 @@ replacement exclusion.
 These bindings use the shared `onpc_request_flow::flatpak_temporary_access` worker's native
 binding, with the request surface explicit; the command binding selects
 `route=command` in that same worker. Station approvals return to the
-retained child through the enclosing journey's declared login challenges and
+retained child through the enclosing journey's declared sign-in challenges and
 compare its original Allowed activity before the next app checks.
 Each binding's three 30-second requests bind Jordan and each selected approver through the
 same guarded approval operations. Native grid/command H/S launchers use the secondary fixture
@@ -2623,10 +2623,10 @@ qualification history.
 
 | Cycle row | Exact composition / finite input | Required result before the next row |
 | --- | --- | --- |
-| 1 Homework on daily time | FLOW16(on, allowance=60×cycle) → PARENT09 → C → FILE08(W file if not open) → FILE09(replace with `homework cycle N`, Save) → APP04 → FLOW08(S/H denied). | D≥300 seconds, G=0; usable work and blocked game. These are total daily allowances, including earlier cycle use. Reopen the saved file after a fresh login; only retained entry compares an old window. |
+| 1 Homework on daily time | FLOW16(on, allowance=60×cycle) → PARENT09 → C → FILE08(W file if not open) → FILE09(replace with `homework cycle N`, Save) → APP04 → FLOW08(S/H denied). | D≥300 seconds, G=0; usable work and blocked game. These are total daily allowances, including earlier cycle use. Reopen the saved file after a fresh sign-in; only retained entry compares an old window. |
 | 2 Earn game time | request-entry(first) → FLOW20(1 minute,include) → FLOW08(S usable) → APP05(windowed,level 1 in cycle 1; fullscreen,level 1 in cycle 2) → APP03 → APP04. | The approval adds 60 seconds to usable time, accounting for elapsed time. W survives any retained return and the game is playable. |
-| 3 More game time | request-entry(second) → FLOW20(0.5,include); retained S: APP04 → APP03; S ended by declared logout: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | The second approval adds 30 seconds to the still-usable balance and keeps an existing game open. Fresh departure ends old windows normally and requires a new playable game. |
-| 4 Return to homework | request-entry(first) → FLOW20(0.5,exclude) → APP02(S closed) → FLOW08(S denied); FILE08(W) if this case's logout ended that window; FILE09(W,`work again cycle N`,Save). | Same-session/retained S closes; after fresh departure verify denied new launch, not closure by approval. Work remains usable. |
+| 3 More game time | request-entry(second) → FLOW20(0.5,include); retained S: APP04 → APP03; S ended by declared sign-out: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | The second approval adds 30 seconds to the still-usable balance and keeps an existing game open. Fresh departure ends old windows normally and requires a new playable game. |
+| 4 Return to homework | request-entry(first) → FLOW20(0.5,exclude) → APP02(S closed) → FLOW08(S denied); FILE08(W) if this case's sign-out ended that window; FILE09(W,`work again cycle N`,Save). | Same-session/retained S closes; after fresh departure verify denied new launch, not closure by approval. Work remains usable. |
 | 5 Grant-only game break | request-entry(second) → FLOW20(8 minutes,include) → FLOW08(S usable) → APP04; P → PARENT09 → PARENT06(60×cycle+1) → PARENT08/PARENT09 → PARENT09(fresh pre-edit read) → PARENT06(0) → PARENT08/PARENT09 → C. | Compare the fixed contribution across each enabled allowance edit using fresh before-and-after read brackets while Jordan is away. Require a positive contribution after each edit. At daily zero it equals the total. Existing retained S stays open and new S/H launches are denied. Check this before another approval. |
 | 6 Turn limits off, then on | P → UI17(off) → PARENT08 → C → TIME01(absent) → FLOW08(H/S denied); P → UI17(on) → PARENT08/PARENT09 → C(time denial). | Off removes time restriction but preserves app blocks. On with saved zero clears all old grant time; correct credentials alone cannot enter. No hidden-app claim behind the lock. |
 | 7 Short approved visit to natural exhaustion | With W file, game route/mode and TIME04 observer ready, G → FLOW20(kiosk,8 minutes,include in cycle 1; exclude in cycle 2) → FILE08/APP04(W) → FLOW08(S expected) → APP03 → TIME04 → DESK08(time denial). | Require at least 300 seconds on child entry for the work/game checks. Actual activity ends in a natural lock at this original deadline. A retained work window is still not inspected behind that lock. |
@@ -2634,10 +2634,10 @@ qualification history.
 
 At **each departure from Jordan to another account/station**, retained uses
 DESK03 and fresh uses DESK04 while access is positive. The latter case therefore
-tests saved work and new windows after departure, not survival through logout.
+tests saved work and new windows after departure, not survival through sign-out.
 After natural lock both variants have a retained locked desktop: replacement
 approval uses retained unlock, then the next departure again follows the
-variant. Overlay requests alone never log out. Declare each window's lifetime
+variant. Overlay requests alone never sign out. Declare each window's lifetime
 in the ledger and branch APP04 versus FILE08 from that recorded action, not
 from whichever app happens to appear. Use a supported new-instance launch for
 S when an old S window is being preserved. Fullscreen panel entry uses DESK12's
@@ -2749,7 +2749,7 @@ command-only game operations.
 
 Use Jamie/Jordan fixture roles after ordinary installed-snapshot restore.
 Ubuntu retains the original Lunar AppImage, AppImageLauncher integration,
-same-directory version pattern and supplied login autostart. Fedora uses the
+same-directory version pattern and supplied sign-in autostart. Fedora uses the
 installed system Flatpaks `com.lunarclient.LunarClient` and
 `com.mojang.Minecraft`; both have precise policy identities. Fedora setup creates
 only its finite attempt-owned standard Lunar autostart entry, refusing unsafe
@@ -2757,7 +2757,7 @@ or mismatching files; outer snapshot restoration removes it. Neither route
 installs games or forces upgrades. Ubuntu resolves the stable
 desktop alias within `Applications/Lunar Client-*.AppImage`, accepting newer supplied
 versions. Its idempotent CLI integration and missing first-run configuration
-handling prevent optional AppImageLauncher dialogs before login. Normal vendor
+handling prevent optional AppImageLauncher dialogs before sign-in. Normal vendor
 auto-updates remain enabled; the wildcard accepts replacement Lunar versions.
 Verify the supplied
 [profiles and command ownership](E2E-Building-Blocks.md#lunar-client-preparation-and-observation-gate).
@@ -2774,11 +2774,11 @@ native fixture with its existing normal input/result.
 
 | Step | Composition and required result |
 | --- | --- |
-| 1 — allowed control | P0 → enable limits and select 120 daily minutes → PARENT09 reads positive daily time and zero grant; both launchers Allowed. Switch to G → C(fresh). Independently observe Lunar's login-started owned instance within 180 seconds, stop it and require absence. Launch each normal command once, independently require the expected running identity, stop each and require absence. |
+| 1 — allowed control | P0 → enable limits and select 120 daily minutes → PARENT09 reads positive daily time and zero grant; both launchers Allowed. Switch to G → C(fresh). Independently observe the owned Lunar instance started at sign-in within 180 seconds, stop it and require absence. Launch each normal command once, independently require the expected running identity, stop each and require absence. |
 | 2 — soft, no grant | G → P(retained) → FLOW03(Lunar,version pattern on Ubuntu or precise Flatpak identity on Fedora,Soft) and FLOW03(Minecraft,Soft). One saved-policy and balance read confirms both Soft and zero grant. G → C(retained). Invoke each same command once; require specific public policy denial and independent absence. FLOW08(N,usable); daily time keeps the desktop usable. |
 | 3 — active time-only reboot | FLOW20(overlay,Jordan,Jamie,15,exclude,same child). Visit Parent read-only to establish the positive grant, return to Jordan and reboot through LIFE02. Jordan signs in first, without opening Parent or changing policy. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward visit Parent read-only to confirm the original grant remains positive, then return to Jordan. |
 | 4 — explicit soft permission | FLOW20(overlay,Jordan,Jamie,15,include,same child). Invoke both same normal commands; independently require their expected running identities. Stop them by command and require absence. No app-policy or allowance edit. |
-| 5 — replacement exclusion | FLOW20(overlay,Jordan,Jamie,15,exclude,same child). Repeat step 3's read-only balance visits, reboot, child-first normal login, Lunar absence, both specific denials and usable N before revisiting Parent. The original grant remains positive. |
+| 5 — replacement exclusion | FLOW20(overlay,Jordan,Jamie,15,exclude,same child). Repeat step 3's read-only balance visits, reboot, child-first normal sign-in, Lunar absence, both specific denials and usable N before revisiting Parent. The original grant remains positive. |
 
 Ubuntu denial is EACCES/EPERM for the exact original AppImage through
 AppImageLauncher. Flatpak denial is its explicit administrator-policy message,
@@ -2807,9 +2807,9 @@ saved rows and, when stated, using the app as the child.
 | Case | Exact block/data expansion |
 | --- | --- |
 | 184 search-filters | PARENT10 exact-name query → PARENT11 precise plus Allowed → UI13/UI12 exact expected intersection of the real declared catalogue; clear query/restore filters and compare PARENT12 initial policies. Compose `onpc_app_rows::search` / `filter` / `read_rows` with caller-owned stages and `journey_blocks.filter_screens`; use `native_fixtures.catalogue_rows` for the exact expected set. The native profile is Jordan-bound (`existing` text/filter child bindings and `existing-parent-app-rows`); unprefixed rows target Riley. A fresh case plan owns its lifecycle, rather than inheriting `CatalogueJourney`. UI's `test_preview_smoke.py::test_catalogue_query_and_representative_filter_results` checks each query source, individual categories, empty sets and representative query/filter intersections, without multiplying independent choices. |
-| 185 match-editor | FLOW16 gives Jordan 30 daily minutes. Read A's precise rule; PARENT13 → UI16 → PARENT15 saves `Applications/Exact*.AppImage`, then PARENT16 sets Hard Blocked. Save `/opt/onpc-test-fixtures/Rejected/*.AppImage` and observe the real broker's failed-save report; close it with `parent_reports.report_close` before comparing the exact confirmed wildcard and Hard Blocked access. Log out Parent, enter Jordan's fresh desktop, then FLOW08 proves A's command launch denied with no window and N's unrelated command launch usable through Submit and normal closure. UI qualification owns the precise target/basename, empty/unrelated input, Cancel and Reset matrix, including exact explanations and unchanged values. |
-| 186 match-reopen | FLOW16 gives Jordan 30 daily minutes. Save A's `Applications/Exact*.AppImage` and select Allowed; LIFE01 → PARENT02(Jordan) → PARENT12 verifies the exact remembered wildcard and Allowed access. Save S's precise `Applications/Versioned/Lunar Client-3.7.17.AppImage`; select Riley then Jordan and read S's suggested `Applications/Versioned/Lunar Client-*.AppImage`. Reselect precise, reopen Parent through LIFE01 and select Jordan, then read that suggested pattern again. Reselect precise before A's rejected `/opt/onpc-test-fixtures/Rejected/*.AppImage` Save. Close the report with `parent_reports.report_close`, compare A's original custom wildcard/Allowed and S's restored suggested pattern. Reselect S's precise rule before setting Soft Blocked; independently compare precise/Soft. Log out Parent and enter Jordan fresh: FLOW08 proves S command denial with no window and A command launch, Submit/readback and normal closure. Redisplay records the current limitation, not desired new behavior. |
-| 187 shared-launchers | Jordan's A and Alias share `Exact Fixture.AppImage`. FLOW16(30 daily minutes) → App Limits → read both initial Allowed rows. Save A Hard then Alias Allowed → read both choices → C → Alias grid launch denied. Return to the same Parent window → block Alias then allow A → read both choices → C → A grid launch denied. Return → allow Alias → read both choices and precise match rules → C → both usable and closed. Log out Jordan between visits and preserve Parent's original session, window, selected child and settings. |
+| 185 match-editor | FLOW16 gives Jordan 30 daily minutes. Read A's precise rule; PARENT13 → UI16 → PARENT15 saves `Applications/Exact*.AppImage`, then PARENT16 sets Hard Blocked. Save `/opt/onpc-test-fixtures/Rejected/*.AppImage` and observe the real broker's failed-save report; close it with `parent_reports.report_close` before comparing the exact confirmed wildcard and Hard Blocked access. Sign Parent out, enter Jordan's fresh desktop, then FLOW08 proves A's command launch denied with no window and N's unrelated command launch usable through Submit and normal closure. UI qualification owns the precise target/basename, empty/unrelated input, Cancel and Reset matrix, including exact explanations and unchanged values. |
+| 186 match-reopen | FLOW16 gives Jordan 30 daily minutes. Save A's `Applications/Exact*.AppImage` and select Allowed; LIFE01 → PARENT02(Jordan) → PARENT12 verifies the exact remembered wildcard and Allowed access. Save S's precise `Applications/Versioned/Lunar Client-3.7.17.AppImage`; select Riley then Jordan and read S's suggested `Applications/Versioned/Lunar Client-*.AppImage`. Reselect precise, reopen Parent through LIFE01 and select Jordan, then read that suggested pattern again. Reselect precise before A's rejected `/opt/onpc-test-fixtures/Rejected/*.AppImage` Save. Close the report with `parent_reports.report_close`, compare A's original custom wildcard/Allowed and S's restored suggested pattern. Reselect S's precise rule before setting Soft Blocked; independently compare precise/Soft. Sign Parent out and enter Jordan fresh: FLOW08 proves S command denial with no window and A command launch, Submit/readback and normal closure. Redisplay records the current limitation, not desired new behavior. |
+| 187 shared-launchers | Jordan's A and Alias share `Exact Fixture.AppImage`. FLOW16(30 daily minutes) → App Limits → read both initial Allowed rows. Save A Hard then Alias Allowed → read both choices → C → Alias grid launch denied. Return to the same Parent window → block Alias then allow A → read both choices → C → A grid launch denied. Return → allow Alias → read both choices and precise match rules → C → both usable and closed. Sign Jordan out between visits and preserve Parent's original session, window, selected child and settings. |
 | 188 special-paths | FILE05 copies Jordan's H `Applications/Whitespace/Path With Spaces.AppImage` to adjacent `Copied Path With Spaces.AppImage` and C `Applications/Comma/Path,With,Commas.AppImage` to adjacent `Copied,Path,With,Commas.AppImage` while Allowed, using the qualified `native-space` and `native-comma` profiles. PARENT16(Hard for both) → C → FLOW08(originals and identical copies, denied), with distinct N usable. Repeat under Soft with no exception, then restore Allowed for guarded FILE05 cleanup. These supported path cases do not assert universal copied-program control. |
 | 189 pattern-files | Save `Applications/Versioned/Lunar Client-*.AppImage` for S's current `3.7.17` executable. The existing same-directory nonmatch is `PrismLauncher.AppImage`. FILE05's separate `native-version-next` / `native-version-nonmatch` additions copy the verified root-level `LunarClient-3.8.0.AppImage` source and existing nonmatch to `Versioned/Lunar Client-3.8.0.AppImage` and `Versioned/NewPrismLauncher.AppImage`; FLOW08 matching denied and existing nonmatch usable. Allow the declared 60-second refresh interval through guarded TIME03 before the new nonmatch's single launch. APP02 observes that launch's actual result; an absent window before launch is not refresh readiness. A failed uncertain launch is not retried as if it never happened. A pattern unable to preserve existing nonmatches must report failure and retain the previous rule. |
 
@@ -2854,7 +2854,7 @@ pre-expiry state or reset the original deadline.
 | --- | --- | --- |
 | 164 none | APP03(S) → FLOW08(S,new launch) | Existing soft activity and new soft launch usable; no lock while D>0. |
 | 165 unlock | DESK05 → DESK08(success) → APP02 → FLOW08 | Existing matching soft activity closes; new hard/soft launches denied; A remains usable. |
-| 166 fresh-login | DESK04 → C(fresh) → FLOW08 | New hard/soft launches denied. Logout ends prior activities; no retention claim. |
+| 166 `fresh-login` | DESK04 → C(fresh) → FLOW08 | New hard/soft launches denied. Sign-out ends prior activities; no retention claim. |
 | 167 allowance-edit | P → PARENT06(10→15 minutes,still on) → PARENT08 → C(retained) | The allowance edit preserves the expired grant; returning unlocks the child desktop, closes the original S and denies new hard/soft launches. Original Allowed work remains usable. |
 | 168 toggle | P → UI17(off) → PARENT08 → UI17(on) → PARENT08 → C(retained) | Old S remains open and usable; grant is cleared and full launch blocks apply. After proving original Soft work, close it normally before the independent new Soft launch-denial check. |
 | 169 app-save | P → PARENT13(unchanged S rule) → PARENT15(Save) → C(retained) | Save restores launch blocks without closing S or replacing the expired grant. The child's subsequent unlock closes S because no new grant was issued; new hard/soft launches are denied and original Allowed work remains usable. |
@@ -2879,10 +2879,10 @@ requires a real supported way to close the requesting app while the
 system prompt remains open. Escape on the system prompt merely cancels
 authentication and does not qualify app-close or session-leave.
 
-Use shared lock/switch/logout commands even when an approval modal is open;
+Use shared lock/switch/sign-out commands even when an approval modal is open;
 accessibility of Shell menus is not a gate. If the supported system route itself
 is unavailable, retain the case pending with that blocker. Do not replace app
-Close/Cancel, natural expiry or normal logout with a signal, forced termination
+Close/Cancel, natural expiry or normal sign-out with a signal, forced termination
 or private callback. On return, inspect the original balance and
 restriction before new approval, and require a new system prompt.
 
@@ -2909,7 +2909,7 @@ An engineering empty-list mutation cannot replace either customer setup.
 Case 182 independently prepares and reads the registered spare Sam
 administrator before its role change, without a separate fixture qualification;
 retain Jamie and the last-administrator/station protections.
-Remove only logged-out spare children, retaining an administrator to finish the
+Remove only signed-out spare children, retaining an administrator to finish the
 journey. For 180, Jordan and Riley are the only eligible children. Save Jordan's
 daily allowance as 30 minutes and Riley's as 15 minutes through Parent. Save
 distinct request choices through the public form: Jordan Custom 1.25 minutes,
@@ -2929,7 +2929,7 @@ before any edit or manual selection, following the
 Require the complete offered set to match the independent OS eligibility read;
 Jamie remains eligible but need not be first (Casey precedes Jamie in this fixture).
 Case 181 independently prepares only spare Jordan, observes that
-exact eligible set and initial settings in Parent, and removes the logged-out
+exact eligible set and initial settings in Parent, and removes the signed-out
 spare once while retaining the administrator and the same Parent window.
 Without reopening, refreshing or activating the picker, require automatic
 empty choices/selection, the disabled picker's `(None)` label and the
@@ -3023,7 +3023,7 @@ installed customer journey.
 | 156 ordinary success | Leave the optional reply address empty and explicitly confirm Send Anonymously. FEED09(success and owned confirmation without reply follow-up) → FEED14(manual dismissal) → FEED01 → FEED03(cleared). |
 | 157 retry/background | Fake retryable response → actual retry → close ordinary feedback while Parent stays alive → release fake success for the same frozen submission. Require no unsolicited window, reopen and verify cleared draft; if still sending, await result, dismiss thanks and reopen. No second Send or elapsed-time inference. |
 | 216 app-exit | Fake retryable response → actual retry → close feedback → exit Parent. Relaunch the preview normally and require reset draft with no resumed outbox or retry from the exited process. No live-service delivery claim. |
-| 218 overlay-stop / 219 kiosk-stop | Fake retryable response → actual retry and explicit Stop action → activate Stop once → require dialog closure, stopped pending retries and the recorded close-overlay/logout callback. No warning/stay dialog, installed request-error trigger, Internet isolation or installed destination credit. |
+| 218 overlay-stop / 219 kiosk-stop | Fake retryable response → actual retry and explicit Stop action → activate Stop once → require dialog closure, stopped pending retries and the recorded close-overlay/sign-out callback. No warning/stay dialog, installed request-error trigger, Internet isolation or installed destination credit. |
 | 220 overlay-success / 221 kiosk-success | Fake success → actual owned thanks while original report-exit callback remains pending → manual dismissal → report closed and callback recorded once. Case 220 uses the synthetic reply address and observes the follow-up note. No real desktop/GDM or service-acceptance credit. |
 
 The [documented Stop action](../SystemDesign/Logging-and-Feedback.md#feedback-and-diagnostic-export)
@@ -3123,7 +3123,7 @@ After the untouched chooser/form observations, cancel the station normally,
 enable Jordan with zero daily time through Parent, and return before saving
 Chinese. After each real approval, independently read positive granted time
 bounded by that request's public estimate and unchanged saved allowance/app rows
-in Parent; logout normally before the next kiosk entry. Checked Chinese is read
+in Parent; sign out normally before the next kiosk entry. Checked Chinese is read
 through public Preferences on both entries. No extra reboot is performed.
 
 ### Chinese kiosk language lifecycle
@@ -3424,8 +3424,8 @@ and `onpc_customer_reboot::run_child_notice`.
 | Phase | Finite actions and independent results |
 | --- | --- |
 | Actual installation | Start product-free on the selected supported distribution, authenticate Jamie graphically, install the verified current-source package once through the shared native package helper and read completion/final reboot notice. On Fedora, require the notice as the final nonempty product-scriptlet line; DNF's own framing may follow. Preserve the installation boot. |
-| Child App before reboot | Log out Jamie and authenticate Riley into the ordinary desktop through the installed GDM route. Keep controls disabled; launch `oh-no-parent-control-child` directly without requiring a panel. Read one owned modal before language setup or a usable request: `Restart the computer for Oh No! Parent Control to work properly.`, `Close`, `Reboot now`. Close once, independently require blocked request, exit normally and observe the same child desktop/boot. Reopen directly and read the same modal again. |
-| Reboot and usability | Activate the Child App modal's Reboot now once. Independently require a changed boot and usable GDM. Authenticate Jamie afresh, open Parent and finish English language setup; verify Riley's untouched disabled zero allowance, then save enabled 30 minutes through ordinary public controls. Log out Jamie, authenticate Riley afresh and launch Child App. Finish ordinary English language setup if needed; require enabled Request for the fixed correct child and no restart modal. |
+| Child App before reboot | Sign Jamie out and authenticate Riley into the ordinary desktop through the installed GDM route. Keep controls disabled; launch `oh-no-parent-control-child` directly without requiring a panel. Read one owned modal before language setup or a usable request: `Restart the computer for Oh No! Parent Control to work properly.`, `Close`, `Reboot now`. Close once, independently require blocked request, exit normally and observe the same child desktop/boot. Reopen directly and read the same modal again. |
+| Reboot and usability | Activate the Child App modal's Reboot now once. Independently require a changed boot and usable GDM. Authenticate Jamie afresh, open Parent and finish English language setup; verify Riley's untouched disabled zero allowance, then save enabled 30 minutes through ordinary public controls. Sign Jamie out, authenticate Riley afresh and launch Child App. Finish ordinary English language setup if needed; require enabled Request for the fixed correct child and no restart modal. |
 
 Use the common 45-second public-result waits, shared 330-second boot-change
 deadline and 1800-second case budget. Require all eight assertions, worker-title
@@ -3448,8 +3448,8 @@ and `onpc_customer_reboot::run_kiosk_notice`.
 | Phase | Finite actions and independent results |
 | --- | --- |
 | Actual installation | Start product-free on the selected supported distribution, authenticate Jamie graphically, install the verified current-source package once through the shared native package helper and read completion/final reboot notice. On Fedora, require the notice as the final nonempty product-scriptlet line; DNF's own framing may follow. Preserve the installation boot. |
-| Kiosk before reboot | Log out Jamie normally and enter the newly created station before child policy setup. Read one owned modal in Jordan's initial English language before a chooser or usable request: `Restart the computer for Oh No! Parent Control to work properly.`, `Close`, `Reboot now`. Close once, require the blocked result, exit normally and observe usable GDM on the same boot. Reenter the station and independently read the same modal again. |
-| Reboot and usability | Activate kiosk Reboot now once through normal system authorization. Independently require a changed boot and usable GDM. Authenticate Jamie afresh, open Parent and finish ordinary English language setup; verify Jordan's untouched disabled zero allowance, then save enabled 30 minutes through public controls. Log out normally and enter a fresh kiosk. Complete ordinary English language setup if needed and select Jamie through the shared public account operation; independently require usable child/approver selectors, Jordan/Jamie selected, enabled Request and no restart modal. |
+| Kiosk before reboot | Sign Jamie out normally and enter the newly created station before child policy setup. Read one owned modal in Jordan's initial English language before a chooser or usable request: `Restart the computer for Oh No! Parent Control to work properly.`, `Close`, `Reboot now`. Close once, require the blocked result, exit normally and observe usable GDM on the same boot. Reenter the station and independently read the same modal again. |
+| Reboot and usability | Activate kiosk Reboot now once through normal system authorization. Independently require a changed boot and usable GDM. Authenticate Jamie afresh, open Parent and finish ordinary English language setup; verify Jordan's untouched disabled zero allowance, then save enabled 30 minutes through public controls. Sign out normally and enter a fresh kiosk. Complete ordinary English language setup if needed and select Jamie through the shared public account operation; independently require usable child/approver selectors, Jordan/Jamie selected, enabled Request and no restart modal. |
 
 Use the common 45-second public-result waits, shared 330-second boot-change
 deadline and 1800-second case budget. Require all seven assertions, worker-title

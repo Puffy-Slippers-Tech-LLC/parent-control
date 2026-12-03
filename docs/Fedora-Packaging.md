@@ -268,13 +268,13 @@ to the verified package identity and retains independent exit/version checks.
 Systemd's native user-unit triggers reach running managers through a PAM-backed
 user-bus bridge. The shared [screen-time PAM contract](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement)
 permits only the verified administrative bridge even when a child's time is
-exhausted; normal login restrictions remain enforced. A denied bridge otherwise
+exhausted; normal sign-in restrictions remain enforced. A denied bridge otherwise
 appears in DNF as `Failed to start jobs: Transport endpoint is not connected`,
 even after successful product configuration.
 
 Fedora's package trust filter permits `.js` but excludes `.mjs` under `/usr/share`,
 while fapolicyd classifies the child ES modules as JavaScript and its language
-policy requires trust. The shared [package lifecycle](SystemDesign/Lifecycle.md#startup-login-and-update-lifecycle)
+policy requires trust. The shared [package lifecycle](SystemDesign/Lifecycle.md#startup-sign-in-and-update-lifecycle)
 installs narrowly scoped supplemental trust from the shipped module hashes and
 refreshes the daemon before activation. This is distribution-independent package
 integration, also applied to Ubuntu; it neither widens Fedora's trust filter nor
@@ -342,7 +342,7 @@ not replace the Ubuntu acceptance baseline or establish Fedora release qualifica
 Qualify fresh install; kiosk ownership and confinement; administrator discovery
 and authentication; time/app enforcement; both request surfaces; boot readiness;
 upgrade migration/activation; failed-configuration retry; removal and reinstall.
-Include edited-PAM/integration refusal and logged-in-kiosk removal refusal.
+Include edited-PAM/integration refusal and refusal to remove while the request station is signed in.
 Keep SELinux enforcing and preserve denial evidence. Source checks and a passing
 package build do not establish these installed behaviors.
 

@@ -684,8 +684,8 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "अंदाजे उरलेला वेळ: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
-msgstr "बंद करण्यापूर्वी किंवा लॉगिनवर परतण्यापूर्वी त्रुटीचा अहवाल तपासा."
+msgid "Review an error report before closing or returning to the sign-in screen."
+msgstr "बंद करण्यापूर्वी किंवा साइन इनच्या पडद्यावर परतण्यापूर्वी त्रुटीचा अहवाल तपासा."
 
 #. Shared message: PREFERENCES_2
 msgid "PREFERENCES"
@@ -720,8 +720,8 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "या विनंतीच्या पडद्यासाठी प्राधान्ये, मदत आणि उत्पादनाची माहिती उघडा."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
-msgstr "लॉगिनवर परत जा"
+msgid "Return to Sign-In"
+msgstr "साइन इनच्या पडद्यावर परत जा"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
 msgid "Close the result screen or return to the sign-in screen."
@@ -884,8 +884,8 @@ msgid "Request unavailable"
 msgstr "विनंती उपलब्ध नाही"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
-msgstr "विनंती पूर्ण करता आली नाही. लॉगिनवर परत जा आणि नंतर पुन्हा प्रयत्न करा."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
+msgstr "विनंती पूर्ण करता आली नाही. साइन इनच्या पडद्यावर परत जा आणि नंतर पुन्हा प्रयत्न करा."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
 msgid "The request could not be completed. Please try again later."
@@ -1807,8 +1807,8 @@ msgstr "जतन केलेला वेळ वापरा"
 msgid "USE ALLOWANCE"
 msgstr "दैनिक वेळ वापरा"
 
-msgid "LOG IN NOW"
-msgstr "आता लॉग इन करा"
+msgid "SIGN IN NOW"
+msgstr "आता साइन इन करा"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "टायमर सुरू करण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर. मग तुला पुन्हा साइन इन करता येईल!"
@@ -1929,8 +1929,8 @@ msgstr "यामुळे सध्याची परवानगी बदल
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "अ‍ॅपची निवड या कृतीनंतर मंजूर झालेल्या संपूर्ण वेळेसाठी लागू होईल."
 
-msgid "LOG OUT & PAUSE"
-msgstr "लॉग आउट करा आणि टाइमर थांबवा"
+msgid "SIGN OUT & PAUSE"
+msgstr "साइन आउट करा आणि टाइमर थांबवा"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
-msgstr "तुम्ही लॉग आउट व्हाल आणि तुमचा टाइमर थांबेल. तुम्ही जतन न केलेले सर्व काही हरवेल. काम जतन करायचे असल्यास ‘रद्द करा’ निवडा, डेस्कटॉपवर परत जा आणि लॉग आउट करण्यापूर्वी काम जतन करा."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+msgstr "तुम्ही साइन आउट व्हाल आणि तुमचा टाइमर थांबेल. तुम्ही जतन न केलेले सर्व काही हरवेल. काम जतन करायचे असल्यास ‘रद्द करा’ निवडा, डेस्कटॉपवर परत जा आणि साइन आउट करण्यापूर्वी काम जतन करा."

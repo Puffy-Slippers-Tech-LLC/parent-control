@@ -685,7 +685,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Taxminiy qolgan vaqt: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Yopish yoki kirish ekraniga qaytishdan oldin xato hisobotini koʻrib chiqing."
 
 #. Shared message: PREFERENCES_2
@@ -721,7 +721,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Bu soʻrov ekrani uchun sozlamalar, yordam va mahsulot maʼlumotlarini oching."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Kirish ekraniga qaytish"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -885,7 +885,7 @@ msgid "Request unavailable"
 msgstr "Soʻrov mavjud emas"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Soʻrovni yakunlab boʻlmadi. Kirish ekraniga qayting va keyinroq qayta urinib koʻring."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1802,7 +1802,7 @@ msgstr "Saqlangan vaqtni ishlatish"
 msgid "USE ALLOWANCE"
 msgstr "KUNLIK VAQTDAN FOYDALANISH"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "HOZIR KIRISH"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1924,8 +1924,8 @@ msgstr "Bu %(time)s da tugaydigan joriy ruxsatning o‘rnini bosadi."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Ilovalar tanlovi ushbu amal natijasida tasdiqlangan vaqtning barchasiga tatbiq etiladi."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "CHIQISH VA TAYMERNI TO‘XTATISH"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Hisobingizdan chiqasiz va taymeringiz vaqtincha to‘xtaydi. Saqlanmagan hamma narsa yo‘qoladi. Ishingizni saqlab qolish uchun «Bekor qilish»ni tanlang, ish stoliga qayting va chiqishdan oldin ishingizni saqlang."

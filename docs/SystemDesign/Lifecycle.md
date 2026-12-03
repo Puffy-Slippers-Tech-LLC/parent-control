@@ -2,7 +2,7 @@
 
 [System design overview](../System-Design.md)
 
-The package lifecycle owns broker readiness, boot/login ordering, kiosk
+The package lifecycle owns broker readiness, boot/sign-in ordering, kiosk
 provisioning and update activation. Removal is defined in
 [Package removal](Package-Removal.md). Implementation:
 [service.py](../../broker/oh_no_parent_control/service.py),
@@ -11,7 +11,7 @@ provisioning and update activation. Removal is defined in
 [provision.py](../../tools/provision.py) and
 [package_activation.py](../../packaging/package_activation.py).
 
-## Startup, login, and update lifecycle
+## Startup, sign-in, and update lifecycle
 
 Checkout installation uses `make install`. Its APT invocation allows five
 transient-download retries and uses `APT::Update::Error-Mode=any` so an exhausted
@@ -26,7 +26,7 @@ verified user, then allows five more seconds for lease release and executor exit
 Each logind command has its own five-second timeout. An
 unreleased lease or failed native operation preserves quarantine and recovery
 state and fails with a retryable diagnostic. Parent and child desktop sessions
-are preserved. When closing a background station makes GDM open its login screen
+are preserved. When closing a background station makes GDM open its sign-in screen
 on seat0, the lifecycle helper uses logind to return to the same previously
 active desktop if it is still unlocked and the new greeter remains in front.
 Restoration is bounded to ten seconds from the initial termination request.
@@ -99,7 +99,7 @@ failure does not gate readiness. GDM has no broker-readiness dependency.
 
 Ubuntu keeps fapolicyd activating until a root-owned canary is denied and exact
 packaged child-module trust is live. The display manager requires that readiness,
-preventing login while trust rebuilds. Fedora runs the same canary through
+preventing sign-in while trust rebuilds. Fedora runs the same canary through
 `oh-no-parent-control-execution-policy-ready.service`, a 90-second oneshot requiring/
 following fapolicyd with `PartOf`. Configuration compiles/reloads before this gate,
 including Fedora's early root-canary denial. Separating the Fedora gate preserves
@@ -191,7 +191,7 @@ Before resolving the kiosk object, provisioning uses public `ListCachedUsers`
 to finish pending account reloads caused by account creation or credential changes.
 Optional icon failures cannot veto routing.
 
-The bounded isolated-Python login helper verifies the reserved account identity;
+The bounded isolated-Python sign-in helper verifies the reserved account identity;
 saved session preferences and routing discovery do not vote on admission. The
 native module bounds/reaps the child and rejects the qualified `su-l` route.
 Other service names still undergo the account and lease checks.
@@ -221,7 +221,7 @@ The dedicated [session](../../data/gnome-session/sessions/oh-no-parent-control.s
 and [target](../../data/systemd/user/gnome-session@oh-no-parent-control.target.d/session.conf)
 use distribution GNOME Session/Kiosk, require the form, want notifications/vendor
 MATE agent and exclude the named crash notifier. Form exit uses
-[public GNOME logout](../../kiosk/oh_no_parent_control_kiosk/session_logout.py)
+[public GNOME sign-out](../../kiosk/oh_no_parent_control_kiosk/session_logout.py)
 with a 750-ms handoff and app-unit shutdown fallback.
 Routing preference/nologin alone do not constrain GDM's actual executable;
 [confinement](Kiosk-Confinement.md#admission-and-account-integrity) retains route limits.
@@ -248,7 +248,7 @@ refusal.
 Machine operations own their finite deadlines/retries: trust, routing, locale
 preparation and cancellation cleanup have separate limits. There is no shared
 entry/configuration/visit clock. Reading, language selection, request decisions
-and parent password entry never consume machine-startup time or cause idle logout.
+and parent password entry never consume machine-startup time or cause idle sign-out.
 An agent restart or pending Polkit call does not prove a visible prompt.
 [Localization](Localization.md#native-authentication-fallback) owns locale fallback limits.
 
@@ -349,7 +349,7 @@ developer documentation do not. Exports render readable logs from structured
 events rather than importing legacy text logs.
 
 The optional Wellbeing service starts independently of extension activation to
-recover unfinished overrides, restarts on failure and can survive graphical logout
+recover unfinished overrides, restarts on failure and can survive graphical sign-out
 in a lingering manager. Its resident code/schema/unit/activation requires reboot;
 the Shell client needs session renewal. It has no enforcement/readiness dependency.
 See [suppression lifecycle](Screen-Time.md#native-wellbeing-banner-suppression).

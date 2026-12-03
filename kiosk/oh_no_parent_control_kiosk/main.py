@@ -1315,7 +1315,7 @@ class RequestWindow(Adw.ApplicationWindow):
         set_automation_id(self._result_child, "kiosk-result-child-none")
         self._result_view.append(self._result_child)
         self._result_view.append(self._result_detail)
-        result_action_label = m.CLOSE if self._child_overlay else m.RETURN_TO_LOGIN
+        result_action_label = m.CLOSE if self._child_overlay else m.RETURN_TO_SIGN_IN
         self._result_action = localized(ArmoredButton, 
             label=result_action_label, hexpand=True, armor_kind="request",
         )
@@ -1342,7 +1342,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._report_error = Gtk.Switch(active=True, valign=Gtk.Align.CENTER)
         self._report_error.set_can_target(False)
         report_label.set_mnemonic_widget(self._report_error)
-        description = m.REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
+        description = m.REVIEW_ERROR_REPORT_BEFORE_EXIT
         describe_control(
             self._report_row, m.REPORT_THIS_ERROR, description,
             automation_id="kiosk-report-row",
@@ -1807,7 +1807,7 @@ class RequestWindow(Adw.ApplicationWindow):
 
     def _schedule_success_logout(self, action=None):
         self._cancel_success_dismiss()
-        self._success_action_label = action or (CHILD_SUCCESS_COPY if self._child_overlay else m.RETURN_TO_LOGIN)
+        self._success_action_label = action or (CHILD_SUCCESS_COPY if self._child_overlay else m.RETURN_TO_SIGN_IN)
         self._success_countdown_remaining = SUCCESS_COUNTDOWN_SECONDS
         set_text(self._result_action, 'label', self._success_countdown_label(SUCCESS_COUNTDOWN_SECONDS),
         )
@@ -2502,9 +2502,9 @@ class RequestWindow(Adw.ApplicationWindow):
         else:
             self._request_content.set_grant_status("loading")
             self._refresh_child_countdown()
-            set_text(self._result_action, 'label', m.CLOSE if self._child_overlay else m.RETURN_TO_LOGIN)
+            set_text(self._result_action, 'label', m.CLOSE if self._child_overlay else m.RETURN_TO_SIGN_IN)
             self._show_result(m.TIMER_RUNNING, "")
-            self._schedule_success_logout(m.CLOSE if self._child_overlay else m.RETURN_TO_LOGIN)
+            self._schedule_success_logout(m.CLOSE if self._child_overlay else m.RETURN_TO_SIGN_IN)
         self._grant_retry_step = 0
         self._queue_time_estimate(settled=True)
 

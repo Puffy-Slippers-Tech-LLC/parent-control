@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Temps restant estimé : %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Vérifier un rapport d’erreur avant de fermer ou de revenir à la connexion."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Ouvrir les préférences, l’aide et les informations du produit pour cet écran de demande."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Revenir à la connexion"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "Demande indisponible"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "Impossible de terminer la demande. Revenez à la connexion et réessayez plus tard."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1805,7 +1805,7 @@ msgstr "Utiliser le temps enregistré"
 msgid "USE ALLOWANCE"
 msgstr "UTILISER LE TEMPS QUOTIDIEN"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "SE CONNECTER MAINTENANT"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1927,8 +1927,8 @@ msgstr "Cela remplace l’autorisation actuelle, qui se termine à %(time)s."
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Le choix des applications s’applique à toute la durée autorisée qui en résulte."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "SE DÉCONNECTER ET METTRE EN PAUSE"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Ta session sera fermée et ton minuteur sera mis en pause. Tout ce que tu n’as pas enregistré sera perdu. Pour garder ton travail, choisis « Annuler », retourne sur ton bureau et enregistre-le avant de te déconnecter."

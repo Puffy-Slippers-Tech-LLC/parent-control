@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "ബാക്കിയുള്ള ഏകദേശ സമയം: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "അടയ്ക്കുന്നതിനോ പ്രവേശനത്തിലേക്ക് മടങ്ങുന്നതിനോ മുമ്പ് പിശക് റിപ്പോർട്ട് പരിശോധിക്കുക."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "ഈ അഭ്യർത്ഥന സ്ക്രീനിന്റെ മുൻഗണനകൾ, സഹായം, ഉൽപ്പന്ന വിവരങ്ങൾ എന്നിവ തുറക്കുക."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "പ്രവേശനത്തിലേക്ക് മടങ്ങുക"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "അഭ്യർത്ഥന ലഭ്യമല്ല"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "അഭ്യർത്ഥന പൂർത്തിയാക്കാനായില്ല. പ്രവേശനത്തിലേക്ക് മടങ്ങി പിന്നീട് വീണ്ടും ശ്രമിക്കുക."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1807,8 +1807,8 @@ msgstr "സൂക്ഷിച്ച സമയം ഉപയോഗിക്കു�
 msgid "USE ALLOWANCE"
 msgstr "ദിവസേന അനുവദിച്ച സമയം ഉപയോഗിക്കുക"
 
-msgid "LOG IN NOW"
-msgstr "ഇപ്പോൾ ലോഗിൻ ചെയ്യുക"
+msgid "SIGN IN NOW"
+msgstr "ഇപ്പോൾ സൈൻ ഇൻ ചെയ്യുക"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. എന്നിട്ട് വീണ്ടും സൈൻ ഇൻ ചെയ്യാം!"
@@ -1929,8 +1929,8 @@ msgstr "ഇത് %(time)s-ന് അവസാനിക്കുന്ന നി
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "ഈ നടപടിയിലൂടെ അനുവദിക്കുന്ന മുഴുവൻ സമയത്തിനും തിരഞ്ഞെടുത്ത ആപ്പുകൾ ബാധകമാണ്."
 
-msgid "LOG OUT & PAUSE"
-msgstr "ലോഗ് ഔട്ട് ചെയ്ത് താൽക്കാലികമായി നിർത്തുക"
+msgid "SIGN OUT & PAUSE"
+msgstr "സൈൻ ഔട്ട് ചെയ്ത് താൽക്കാലികമായി നിർത്തുക"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
-msgstr "നിങ്ങൾ ലോഗ് ഔട്ട് ചെയ്യപ്പെടും, ടൈമർ താൽക്കാലികമായി നിൽക്കും. സേവ് ചെയ്യാത്തതെല്ലാം നഷ്ടമാകും. പ്രവൃത്തി സൂക്ഷിക്കാൻ ‘റദ്ദാക്കുക’ തിരഞ്ഞെടുത്ത് ഡെസ്‌ക്‌ടോപ്പിലേക്ക് മടങ്ങി ലോഗ് ഔട്ട് ചെയ്യുന്നതിനു മുമ്പ് പ്രവൃത്തി സേവ് ചെയ്യുക."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+msgstr "നിങ്ങൾ സൈൻ ഔട്ട് ചെയ്യപ്പെടും, ടൈമർ താൽക്കാലികമായി നിൽക്കും. സേവ് ചെയ്യാത്തതെല്ലാം നഷ്ടമാകും. പ്രവൃത്തി സൂക്ഷിക്കാൻ ‘റദ്ദാക്കുക’ തിരഞ്ഞെടുത്ത് ഡെസ്‌ക്‌ടോപ്പിലേക്ക് മടങ്ങി സൈൻ ഔട്ട് ചെയ്യുന്നതിനു മുമ്പ് പ്രവൃത്തി സേവ് ചെയ്യുക."

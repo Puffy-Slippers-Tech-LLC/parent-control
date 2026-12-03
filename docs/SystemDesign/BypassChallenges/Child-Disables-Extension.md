@@ -37,7 +37,7 @@ still does not immediately revoke apps.
 
 The required order is successful configured authentication with every factor,
 time check, privileged reconciliation, final time/identity check, PAM success,
-then GDM login/unlock. GDM 50 performs an account check during reauthentication
+then GDM sign-in/unlock. GDM 50 performs an account check during reauthentication
 but overrides failure for an existing session; an account/session-only gate
 cannot protect unlock. See the [upstream worker](https://github.com/GNOME/gdm/blob/50.0/daemon/gdm-session-worker.c).
 
@@ -53,7 +53,7 @@ generated-stack and real-libpam qualification.
 Password, fingerprint, smartcard, passwordless, automatic/timed and remote
 graphical routes, including unlock, must be protected or explicitly disallowed
 through maintained integration. An enabled bypass remains a blocker; record
-switch/resume paths that do not authenticate. Fresh login needs no existing Shell.
+switch/resume paths that do not authenticate. Fresh sign-in needs no existing Shell.
 
 Native exhaustion locking with the extension disabled must be demonstrated.
 [GNOME's native path](https://github.com/GNOME/gnome-shell/blob/50.0/js/misc/timeLimitsManager.js)
@@ -152,7 +152,7 @@ next day's allowance. Blocked retained apps must close, new blocked launches fai
 allowed apps work and the other user's app continues. Re-enabling the extension
 or restoring an intermediate state invalidates this variant.
 
-Fresh login separately verifies blocked launches after normal sign-out and grant
+Fresh sign-in separately verifies blocked launches after normal sign-out and grant
 expiry; it cannot establish retained-app closure. Native, Snap and Flatpak routes
 need their own scope. Customer observations prove results; engineering checks
 prove pre-success ordering and injected failures. This acceptance closes the

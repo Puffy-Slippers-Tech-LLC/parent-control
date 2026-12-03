@@ -28,5 +28,5 @@ def public_error(_error: Exception, *, child_overlay=False) -> tuple[str, str]:
         )
     return (
         m.REQUEST_UNAVAILABLE,
-        m.THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR,
+        m.REQUEST_FAILED_RETURN_TO_SIGN_IN,
     )

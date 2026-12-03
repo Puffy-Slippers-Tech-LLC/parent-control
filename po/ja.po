@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "残り時間の目安：%(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "閉じる前、またはログイン画面に戻る前にエラー報告を確認します。"
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "リクエスト画面の設定、ヘルプ、製品情報を開きます。"
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "ログイン画面に戻る"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "リクエストできません"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "リクエストを完了できませんでした。ログイン画面に戻り、しばらくしてからもう一度お試しください。"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1799,7 +1799,7 @@ msgstr "保存した時間を使う"
 msgid "USE ALLOWANCE"
 msgstr "毎日の利用時間を使う"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "今すぐログイン"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1921,8 +1921,8 @@ msgstr "現在の許可（%(time)s に終了）は、今回の許可に置き換
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "選んだアプリの設定は、この操作で承認される時間全体に適用されます。"
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "ログアウトして一時停止"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "ログアウトし、タイマーが一時停止します。保存していない作業は失われます。作業を残すには「キャンセル」を選んでデスクトップに戻り、保存してからログアウトしてください。"

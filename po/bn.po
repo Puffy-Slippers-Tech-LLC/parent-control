@@ -684,8 +684,8 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "আনুমানিক অবশিষ্ট সময়: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
-msgstr "বন্ধ করার বা লগইনে ফেরার আগে ত্রুটির প্রতিবেদন পর্যালোচনা করুন।"
+msgid "Review an error report before closing or returning to the sign-in screen."
+msgstr "বন্ধ করার বা সাইন ইনের পর্দায় ফেরার আগে ত্রুটির প্রতিবেদন পর্যালোচনা করুন।"
 
 #. Shared message: PREFERENCES_2
 msgid "PREFERENCES"
@@ -720,8 +720,8 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "এই অনুরোধের পর্দার পছন্দসমূহ, সহায়তা এবং পণ্যের তথ্য খুলুন।"
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
-msgstr "লগইনে ফিরুন"
+msgid "Return to Sign-In"
+msgstr "সাইন ইনের পর্দায় ফিরুন"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
 msgid "Close the result screen or return to the sign-in screen."
@@ -884,8 +884,8 @@ msgid "Request unavailable"
 msgstr "অনুরোধ উপলব্ধ নয়"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
-msgstr "অনুরোধ সম্পূর্ণ করা যায়নি। লগইনে ফিরে পরে আবার চেষ্টা করুন।"
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
+msgstr "অনুরোধ সম্পূর্ণ করা যায়নি। সাইন ইনের পর্দায় ফিরে পরে আবার চেষ্টা করুন।"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
 msgid "The request could not be completed. Please try again later."
@@ -1807,8 +1807,8 @@ msgstr "সংরক্ষিত সময় ব্যবহার করুন
 msgid "USE ALLOWANCE"
 msgstr "দৈনিক বরাদ্দ ব্যবহার করুন"
 
-msgid "LOG IN NOW"
-msgstr "এখনই লগ ইন করুন"
+msgid "SIGN IN NOW"
+msgstr "এখনই সাইন ইন করুন"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "টাইমার চালু করতে বড় সবুজ বোতামে ক্লিক করো। তারপর আবার সাইন ইন করতে পারবে!"
@@ -1929,8 +1929,8 @@ msgstr "এটি বর্তমান অনুমতির জায়গা
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "অ্যাপের পছন্দ এই পদক্ষেপের ফলে অনুমোদিত পুরো সময়ের জন্য প্রযোজ্য হবে।"
 
-msgid "LOG OUT & PAUSE"
-msgstr "লগ আউট করে বিরতি দাও"
+msgid "SIGN OUT & PAUSE"
+msgstr "সাইন আউট করে বিরতি দাও"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
-msgstr "তুমি লগ আউট হয়ে যাবে এবং তোমার টাইমার থামবে। যা সেভ করোনি, তা হারিয়ে যাবে। কাজ রাখতে চাইলে ‘বাতিল’ বেছে নাও, ডেস্কটপে ফিরে যাও এবং লগ আউট করার আগে কাজ সেভ করো।"
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+msgstr "তুমি সাইন আউট হয়ে যাবে এবং তোমার টাইমার থামবে। যা সেভ করোনি, তা হারিয়ে যাবে। কাজ রাখতে চাইলে ‘বাতিল’ বেছে নাও, ডেস্কটপে ফিরে যাও এবং সাইন আউট করার আগে কাজ সেভ করো।"

@@ -878,7 +878,7 @@ class RequestContent(MetalBoard):
         self._use_saved = self._footer_button(
             m.USE_SAVED_TIME, "use-saved", lambda *_: self._run_grant_action("use_saved"))
         self._use_allowance = self._footer_button(
-            m.LOG_IN_NOW, "use-allowance", lambda *_: self._run_grant_action("use_allowance"))
+            m.SIGN_IN_NOW, "use-allowance", lambda *_: self._run_grant_action("use_allowance"))
         self._retry = self._footer_button(
             m.TRY_AGAIN, "retry", lambda *_: self._run_grant_action("retry"))
 
@@ -1115,7 +1115,7 @@ class RequestContent(MetalBoard):
 
         offered = card.action if card is not None else None
         if offered == "use-saved":
-            caption = m.LOG_IN_NOW if self._approved_daily_seconds else m.USE_SAVED_TIME
+            caption = m.SIGN_IN_NOW if self._approved_daily_seconds else m.USE_SAVED_TIME
             set_text(self._use_saved.get_child(), "label", caption)
         pause_action = "pause_allowance" if card is not None and card.pause == "sign-out" else "pause"
         for name, button, action in (("use-saved", self._use_saved, "use_saved"),
@@ -1189,7 +1189,7 @@ class RequestContent(MetalBoard):
             self._show_grant_dialog(
                 "kiosk-allowance-logout", "kiosk-allowance-logout-confirmation",
                 m.PAUSE_TIMER, m.PAUSE_ALLOWANCE_CONFIRMATION, m.CANCEL_2,
-                confirm=(m.LOG_OUT_AND_PAUSE, confirm),
+                confirm=(m.SIGN_OUT_AND_PAUSE, confirm),
             )
         elif pause == "lock":
             self._confirm_lock(view.running_beyond_daily_seconds, view.revision)

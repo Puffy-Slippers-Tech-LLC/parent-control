@@ -45,7 +45,7 @@ distinguish deferred transient reads/replays from permanent/exhausted failures;
 healthy idle reads do not erase repeated active-stage failure evidence.
 Identity-scoped usage-helper errors retain only reviewed categories.
 
-### Native login and unlock observations
+### Native sign-in and unlock observations
 
 The child observer records changes in native limit decisions, logind activity/
 idle/locked hints and Shell lock/greeter state, without causing those changes.
@@ -152,10 +152,10 @@ Operating-system error codes may change the category assigned to those records.
 
 ### Kiosk admission diagnostics
 
-Native PAM and fixed login-helper journal/syslog markers diagnose authentication,
+Native PAM and fixed journal/syslog markers from the sign-in helper diagnose authentication,
 routing, repair, preparation and removal before the station starts. Stage success
 does not prove usable entry; routing repair never converts that failed attempt
-into an allowed login.
+into an allowed sign-in.
 
 The [closed parser](../../broker/oh_no_parent_control/dependency_diagnostics.py)
 requires exact reviewed formats and producer provenance. It runs independently
@@ -361,7 +361,7 @@ failure marker, not the original exception in subprocess arguments.
 
 Child operation labels distinguish countdown, language, reminders, Wellbeing,
 resume refresh, session preparation and owned process exits. Agent preparation,
-logout handoff and selector storage retain closed stages/outcomes rather than
+sign-out handoff and selector storage retain closed stages/outcomes rather than
 locale/job/path/UID values. Ordinary missing selector files remain first-run
 state. Observer failure never changes native behavior.
 
@@ -402,7 +402,7 @@ Verified no-op app writes remain observations; unchanged background reads suppre
 A transaction revision rejects overlapping background observations.
 
 External midnight-expiry increases describe observed rest-of-day grants, never
-a particular login-screen click, authentication or actor. Remaining-duration
+a particular click on the sign-in screen, authentication or actor. Remaining-duration
 operands and local observation time do not expose identity/raw grant timestamps.
 Same-value/intermediate writes and missing history are unknowable. Old
 `unattributed` events remain readable and are not upgraded to external.

@@ -922,7 +922,7 @@ while fapolicyd is running. Configuration succeeds, requests a reboot, and defer
 the broker under a volatile guard; reboot loads the backend and verifies the
 exact shipped trust records before graphical login. The package handles
 same-boot retries and earlier failed configurations through an owned activation
-receipt. See [trust activation](SystemDesign/Lifecycle.md#startup-login-and-update-lifecycle).
+receipt. See [trust activation](SystemDesign/Lifecycle.md#startup-sign-in-and-update-lifecycle).
 The additional fapolicyd startup check ships in its existing drop-in and is
 classified `reboot`; it introduces no preference-schema migration.
 

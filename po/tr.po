@@ -684,7 +684,7 @@ msgid "Estimated remaining time: %(format_duration_seconds)s"
 msgstr "Tahmini kalan süre: %(format_duration_seconds)s"
 
 #. Shared message: REVIEW_AN_ERROR_REPORT_BEFORE_CLOSING_OR_RETURNING_TO_LOGIN
-msgid "Review an error report before closing or returning to login."
+msgid "Review an error report before closing or returning to the sign-in screen."
 msgstr "Kapatmadan veya oturum açmaya dönmeden önce hata raporunu inceleyin."
 
 #. Shared message: PREFERENCES_2
@@ -720,7 +720,7 @@ msgid "Open preferences, help and product information for this request screen."
 msgstr "Bu istek ekranı için tercihleri, yardımı ve ürün bilgilerini açın."
 
 #. Shared message: RETURN_TO_LOGIN
-msgid "Return to Login"
+msgid "Return to Sign-In"
 msgstr "Oturum Açmaya Dön"
 
 #. Shared message: CLOSE_THE_RESULT_SCREEN_OR_RETURN_TO_THE_SIGN_IN_SCREEN
@@ -884,7 +884,7 @@ msgid "Request unavailable"
 msgstr "İstek kullanılamıyor"
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_RETURN_TO_LOGIN_AND_TR
-msgid "The request could not be completed. Please return to login and try again later."
+msgid "The request could not be completed. Please return to the sign-in screen and try again later."
 msgstr "İstek tamamlanamadı. Lütfen oturum açmaya dönün ve daha sonra yeniden deneyin."
 
 #. Shared message: THE_REQUEST_COULD_NOT_BE_COMPLETED_PLEASE_TRY_AGAIN_LATER
@@ -1801,7 +1801,7 @@ msgstr "Saklanan süreyi kullan"
 msgid "USE ALLOWANCE"
 msgstr "GÜNLÜK SÜREYİ KULLAN"
 
-msgid "LOG IN NOW"
+msgid "SIGN IN NOW"
 msgstr "ŞİMDİ GİRİŞ YAP"
 
 msgid "Click the big green button to start your timer. Then you can sign in again!"
@@ -1923,8 +1923,8 @@ msgstr "Bu işlem saat %(time)s itibarıyla sona erecek mevcut onayın yerine ge
 msgid "The app choice applies to all of the resulting approved time."
 msgstr "Uygulama seçimi, bu işlem sonucunda onaylanan sürenin tamamı için geçerlidir."
 
-msgid "LOG OUT & PAUSE"
+msgid "SIGN OUT & PAUSE"
 msgstr "OTURUMU KAPAT VE DURAKLAT"
 
-msgid "You'll be logged out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before logging out."
+msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Oturumun kapatılacak ve zamanlayıcın duraklatılacak. Kaydetmediğin her şey kaybolacak. Çalışmanı saklamak için İptal’i seç, masaüstüne dön ve oturumu kapatmadan önce çalışmanı kaydet."

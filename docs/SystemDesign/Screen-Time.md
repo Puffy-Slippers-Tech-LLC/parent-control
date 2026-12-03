@@ -412,7 +412,9 @@ state that changes during the read still use the broker's recovery path.
 
 The [Approved time states](Approved-Time-States.md) design owns when each
 action below is offered and what starts a saved grant, including the child
-entering the desktop.
+entering the desktop. The stopped-timer rule for **Request & Use Later** and the
+panel without saved time are
+[agreed and not implemented yet](../Request-and-Use-Later-Design.md#agreed-rules-not-implemented-yet).
 
 Let `D` be remaining daily time, `A` the live timer's remaining time, `S` the
 saved balance and `N` the new fixed seconds. In one settled sample Parent
@@ -435,14 +437,15 @@ increasing `B`.
   smaller of its prior ceiling and its remaining seconds, then add `N`.
   Bound the result by the credit limit and destination duration. This
   preserves credit that a later usage capture may confirm.
-- **Request & Use Later** stores `B + N` and ends any running grant in the same
-  recoverable transfer. A running fixed grant covered by the daily allowance
-  can contribute zero credit while the new seconds are still saved. A later
-  fixed approval replaces a running deadline with the newly approved fixed time
-  in the selected state.
+- **Request & Use Later** needs a stopped timer and stores `B + N`. A fixed grant
+  covered by the daily allowance contributes zero credit. It is cleared in the
+  same recoverable transfer, and the new seconds are still saved.
 - **Pause timer** saves positive `B` at cutover. A deadline's pause action
   opens an explanation in the form. **Use saved time** consumes the paused grant
   and starts at `D + B`.
+- **Request & use now** replaces a running deadline with the newly approved fixed
+  time. The form does not offer this during **Rest of the day**, so it applies to
+  deadlines from outside the product.
 
 The per-request limit is unchanged. Running and paused fixed credit share a
 24-hour accumulated limit, allowing the full balance to start even with the
@@ -471,8 +474,8 @@ completed record within a five-second budget per session. It refuses a transfer
 when capture fails, even if a lock already took effect. Overlay redemption
 uses the current native deadline cap without locking.
 
-Pause and deferred replacement of a running grant use the verified native
-cutover. The broker publishes one saved grant after the live timer has ended.
+Pause, and a deferred approval that clears a grant adding nothing, use the
+verified native cutover. The broker publishes one saved grant after the live timer has ended.
 A timer that expires naturally before cutover contributes zero. The transfer
 uses the daily allowance for the local date at cutover. If the source
 survives a failed transfer, it remains the sole grant. The new approval adds
@@ -486,12 +489,9 @@ ordinary exhausted-time shield if daily time is depleted. Once redemption
 provides usable time, the retained session returns to the normal password
 unlock path. The child's lock and reminders use current usable time, as does
 PAM. Session entry starts a saved grant first, so PAM then sees the usable
-time it provides. While time is saved, the dock adds the saved seconds from `GetGrantStatus`
-to the daily balance. It uses the live native countdown to cap that balance
-while GNOME is counting usage, as Approved time does. It refreshes the recorded
-balance after timing changes, session
-preparation, and every 30 seconds while the child desktop is open.
-When the saved balance cannot be verified, the dock shows usable time.
+time it provides. The dock shows usable time only. A child in the desktop has no
+saved grant, except after a [failure](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved),
+and GNOME enforces usable time in that case too.
 
 ### Native usage after Switch User
 
@@ -564,9 +564,6 @@ signal, session-mode transitions, overlay completion and broker-owner changes
 refresh the calculation. The running overlay can also request a refresh with an
 empty session-bus signal. The extension checks that the bus sender is the live
 overlay process it started and uses its usual broker calculation for usable time.
-An independently opened overlay can refresh the displayed broker total through
-the same signal. A display refresh reads `GetGrantStatus` without invalidating
-the usable-time deadline.
 GNOME's existing deadline notifications cover
 session-limit/grant changes, inactivity/resume and clock adjustments; no new
 event framework or expiry scheduler is added. Pending reads coalesce, and a

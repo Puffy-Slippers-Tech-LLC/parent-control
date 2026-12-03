@@ -10,6 +10,20 @@ own the installed customer journeys. The
 [Approved time states](SystemDesign/Approved-Time-States.md) design owns what
 the Approved time card shows and does in every state.
 
+## Agreed rules not implemented yet
+
+The design documents already describe the rules below. The product, its
+translations and its tests still follow the right-hand column. Tasks 013 to
+018 of the [execution plan](Approved-Time-States-Plan.md) implement them. Remove
+this section and the links to it when the rules are implemented.
+
+| Agreed rule | Product today |
+| --- | --- |
+| **Request & Use Later** needs a stopped timer. While the timer is running, the click explains how to pause first. | Allowed in every state. It merges or ends a running grant and can lock the child out, after a lock confirmation in the overlay. |
+| While **Rest of the day** is running, both request actions and **Pause timer** show one explanation. Only **Rest of the day** with a different soft-app choice can be requested. | Only **Pause timer** explains. A request replaces the deadline. |
+| Choosing **Rest of the day** leaves **Request & Use Later** enabled. The click explains why it cannot be saved. | The button is disabled. |
+| The child panel counts down usable time only. | The panel adds saved time and reads it from the broker every 30 seconds. |
+
 ## Customer contract
 
 A child has at most one approved-time grant. It is **running**, **paused**, or
@@ -19,17 +33,39 @@ approved time is paused.
 On **Request time**, the chosen action determines whether the new grant runs
 or is saved. The table applies to fixed-duration requests.
 
-| Action | No grant | Fixed timer running | Paused grant | Deadline running |
+| Action | No grant | Fixed timer running | Paused grant | Rest of the day running |
 | --- | --- | --- | --- | --- |
-| **Request & use now** | Start the new minutes | Add the new minutes and keep running | Start the saved plus new minutes | Replace the deadline with the new fixed timer |
-| **Request & Use Later** | Save the new minutes | Pause and save the remainder plus the new minutes | Add the new minutes to the saved grant | Replace the deadline with the new minutes saved |
-| **Pause timer** | — | Save the remaining approved time | — | Explain when playtime ends |
+| **Request & use now** | Start the new minutes | Add the new minutes and keep running | Start the saved plus new minutes | Explain. Nothing changes. |
+| **Request & Use Later** | Save the new minutes | Explain to pause first. Nothing changes. | Add the new minutes to the saved grant | Explain. Nothing changes. |
+| **Pause timer** | — | Save the remaining approved time | — | Explain. Nothing changes. |
 | **Use saved time** | — | — | Start the whole saved amount | — |
 
 The first two actions require the selected parent's approval. Pause and Use
 saved time act on already-approved time. Merging minutes and changing state
-commit together. If a deferred request fails before ending the timer, the
-timer keeps running and the new minutes are uncredited.
+commit together.
+
+### Request & Use Later needs a stopped timer
+
+**Request & Use Later** is for a moment when nothing is ticking. While the card
+says **Timer running**, from daily allowance or from a fixed grant, the click
+opens the [pause-first explanation](#explanations) and sends no request. This
+holds on both surfaces.
+
+A deferred approval therefore only adds minutes to the saved grant. It never
+locks the child out, ends a running grant or changes running time. If it fails,
+the saved grant stays as it was.
+
+- A child at the desktop always has a timer running. In the overlay the click
+  therefore explains in practice, and the request is made at the station after
+  **Pause timer**. The card can lag a few seconds behind GNOME and still say
+  **Timer paused** there. The broker then refuses the request, as it refuses a
+  pause, and the form reads the status again.
+- A locked child can still be using daily allowance, because one key press on
+  the lock screen makes GNOME count. The station then explains too. The child
+  waits for the idle delay, or uses **Pause timer**, which signs them out.
+  **Use saved time** follows the same rule.
+- A fixed grant that no longer adds time counts as stopped. The approval saves
+  the new minutes and clears what is left of that grant in the same step.
 
 ### Deadline grants
 
@@ -41,12 +77,25 @@ verified failure before replacement preserves the prior grant.
 
 This approval covers the remainder of today. Near midnight, the resulting
 interval can be shorter than the grant it replaces. It ends at midnight
-regardless of how much the child uses. **Pause timer** opens an explanation
-and leaves the end time in place. **Request & Use Later** is unavailable for
-**Rest of the day**. A later fixed approval replaces an active deadline with
-the requested fixed minutes in the chosen state. The parent sees that the
-deadline will end. Only fixed-duration credit carries forward into further
-fixed approvals.
+regardless of how much the child uses.
+
+While it is running, no request or pause can give the child more time today.
+**Request & use now**, **Request & Use Later** and **Pause timer** stay enabled
+and all open the same [explanation](#explanations), whatever duration is
+chosen. The grant ends at midnight, or earlier if a parent revokes it or turns
+screen-time control on or off.
+
+The one exception changes the app choice. If the child chooses **Rest of the
+day** again and **Allow soft blocked apps** differs from what the parent
+approved, **Request & use now** asks the parent. Approval keeps the midnight end
+and applies the new choice. This works in both directions. A deadline without a
+recorded choice counts as approved without soft-blocked apps.
+
+A deadline that does not end at midnight can only come from outside the
+product. **Pause timer** and **Request & Use Later** explain its actual end time.
+**Request & use now** replaces it with the new grant, because more time can help
+there, and the parent sees that the deadline will end. Only fixed-duration
+credit carries forward into further fixed approvals.
 
 ## GUI specification and supplied drafts
 
@@ -67,15 +116,19 @@ including the request plus 58m 15s saved shows **Estimated remaining time:
 2h 16m 15s**. Opening the flyout keeps that estimate in the footer. The
 flyout contains only the **Request & Use Later** button.
 
-**Rest of the day** shows the local midnight deadline in the footer and
-disables **Request & Use Later**. The parent prompt identifies any deadline or
-saved balance being replaced, the selected action, and its app-policy
-effect. Loading, validation and request status use the same footer line.
+**Rest of the day** shows the local midnight deadline in the footer. While
+**Rest of the day** is already running, the footer shows **Approved until**
+midnight for every chosen duration, because no estimate could come true.
+**Request & Use Later** stays enabled for **Rest of the day**, and its click
+explains. It is disabled while the time status is loading or unavailable, and
+when the request would exceed the accumulated-credit limit. The parent prompt
+identifies any deadline or saved balance being replaced, the selected action,
+and its app-policy effect. Loading, validation and request status use the same
+footer line.
 
 An immediate approval closes the overlay or returns the kiosk to sign-in after
 the usual confirmation. The timer is already running. A successful deferred
-approval shows the updated total and saved state on Approved time. If it ends a running grant
-from the overlay, the overlay locks and closes as it does for Pause.
+approval shows the updated total and saved state on Approved time.
 
 ### Approved time
 
@@ -106,30 +159,54 @@ the established accessible [control IDs](TestAutomation/Application-UI-API.md#sh
 for retained actions, duration formatting and the
 [localization workflow](SystemDesign/Localization.md).
 
-### Pause explanation for Rest of the day
+### Explanations
 
-On both surfaces, **Pause timer** stays enabled. It opens an informational
-dialog. For **Rest of the day**, use this wording:
+Three informational dialogs replace a request or pause that cannot help. They
+are the same on both surfaces. The first matching row applies:
 
-> **You already have until midnight to play! Pausing the timer won’t give you
-> more time.**
+| Situation | Request & use now | Request & Use Later | Pause timer |
+| --- | --- | --- | --- |
+| **Rest of the day** is running | Until midnight, except for a [different app choice](#deadline-grants) | Until midnight | Until midnight |
+| **Rest of the day** is the chosen duration | Parent prompt | Cannot be saved | Usual action |
+| The card says **Timer running** | Parent prompt | Pause first | Usual action |
+| **Timer paused**, or nothing left | Parent prompt | Parent prompt | Not offered |
+
+Until midnight:
+
+> **You already have until midnight to play!**
 >
-> Take a break whenever you like. You can come back and play before midnight.
-> Pausing won’t make playtime last longer.
+> Take a break whenever you like. You can come back at any time until midnight.
+> Asking for more time or pausing your timer won't give you any extra time
+> today.
 
-**Got it** and Escape return to Approved time. Opening the dialog only
-changes the form. It leaves the grant and the child's session as they were.
-Reuse the same dialog for other deadline grants with their actual end time.
+Cannot be saved, a title without further text:
+
+> **Rest of the day can't be saved as it won't give you any extra time today.**
+
+Pause first:
+
+> **Pause your timer first**
+>
+> Your timer is still running. If you want to ask for more time and use it
+> later, please pause your timer first.
+
+**Got it** and Escape return to the form. Opening a dialog only changes the
+form. It leaves the grant and the child's session as they were. **Timer
+running** is the card's own status, so a dialog and the capsule always agree.
+An explanation comes before the check of a custom duration. If the status is not
+known yet, **Request & use now** continues to the parent prompt, which names
+what the approval replaces.
+
+Other deadline grants reuse the until-midnight dialog with their actual end
+time for **Pause timer** and **Request & Use Later**.
 
 ### Overlay lock confirmation
 
 With daily allowance used up, **Pause timer** on a running fixed grant asks
-the child to confirm the lock. **Request & Use Later** asks before the parent
-prompt when it would end a running grant with daily allowance used up, because
-that locks the child out. The broker locks after the required confirmations
-and approval. Cancelling leaves the grant as it was, subject to elapsed time.
-If a failure occurs after the screen locks, the refreshed form shows the
-error when the child can return.
+the child to confirm the lock. The broker locks after the confirmation.
+Cancelling leaves the grant as it was, subject to elapsed time. If a failure
+occurs after the screen locks, the refreshed form shows the error when the child
+can return. **Request & Use Later** never locks and asks for no confirmation.
 
 While daily allowance is ticking, **Pause timer** shows the sign-out warning
 instead: it saves any running grant and signs the child out. See
@@ -157,17 +234,20 @@ Reopening Approved time shows **Timer running** with the current remainder and
 Riley has **1h 58m saved** and requests **Rest of the day**. The parent
 prompt explains that approval replaces those saved minutes with access until
 midnight. If Jamie approves at 11:55 p.m., Approved time shows one grant
-ending at midnight. Clicking **Pause timer** explains that Riley can take a
-break and come back before midnight. At midnight the grant expires and
-nothing carries over. If Jamie cancels instead, Riley still has **1h 58m
-saved**.
+ending at midnight. **Pause timer**, **Request & use now** and **Request & Use
+Later** all explain that Riley can take a break and come back at any time until
+midnight. If Jamie approved without soft-blocked apps, Riley can still ask for
+**Rest of the day** again with them. At midnight the grant expires and nothing
+carries over. If Jamie cancels the first request instead, Riley still has **1h
+58m saved**.
 
 ### Scenario 1: approve in the kiosk, save the combined grant, use it later
 
-With zero daily time and 18m left on a fixed timer at the cutover, Jamie
-approves another 20m with **Request & Use Later**. The kiosk shows **Timer
-paused** with 38m. Waiting and rebooting leave that amount intact. **Use saved
-time** starts the 38m and returns to sign-in.
+Riley has zero daily time and a fixed timer running. At the kiosk, **Request &
+Use Later** explains to pause first. Riley uses **Pause timer** with 18m left,
+and the 18m is saved. Jamie then approves another 20m with **Request & Use
+Later**. The kiosk shows **Timer paused** with 38m. Waiting and rebooting leave
+that amount intact. **Use saved time** starts the 38m and returns to sign-in.
 
 ### Scenario 2: pause existing granted time in the kiosk, then use it later
 
@@ -179,10 +259,13 @@ Starting it and pausing it again saves only the unspent remainder.
 
 With daily time exhausted, Riley pauses a timer from the overlay. On
 confirmation the screen locks and the remaining approved time is saved. Riley
-starts the grant at the kiosk. If 30m of daily time remains and there is no
-grant, Jamie can save 15m from the overlay without a lock. It stays saved while
-Riley keeps playing. The next time Riley enters the desktop it starts and adds
-15m beyond the daily time left.
+starts the grant at the kiosk.
+
+On another day Riley is playing with 30m of daily time and no grant. **Request &
+Use Later** in the overlay explains to pause first. Riley uses **Pause timer**,
+which signs Riley out. At the kiosk, Jamie approves 15m with **Request & Use
+Later**. The next time Riley enters the desktop the 15m starts and adds to the
+daily time left.
 
 ## State and time arithmetic
 
@@ -197,15 +280,15 @@ running fixed grant, `B` is `max(0, A - D)`, limited to the approved fixed
 credit. For a paused grant, `B` is the saved amount. Otherwise `B` is zero.
 
 - The fixed-request footer estimates `D + B + N` in either request mode.
-  It includes approved time that will be saved if the child chooses later.
-- A deferred fixed approval saves `B + N`. A new fixed timer runs for
+- A deferred fixed approval saves `B + N`. It needs a stopped timer, so `B` is
+  the saved amount, or zero without a saved grant. A new fixed timer runs for
   `D + B + N`. Extending a running fixed grant retains usable time with
   `max(D, A) + N` and carries forward prior fixed credit that a later usage
   capture may confirm, subject to the
   [credit ceiling](SystemDesign/Screen-Time.md#saved-time-transfers).
 - An actual pause saves `B` at the cutover and requires a positive `B`.
-  A deferred approval may save `N` even when daily time covers the running
-  grant, once that grant has ended.
+  A fixed grant that daily time covers has a `B` of zero. A deferred approval
+  then saves `N` once that grant has been cleared.
 - **Use saved time** starts a timer of `D + B`.
 
 Usable time stays `max(D, A)`. Paused time contributes only after it starts.
@@ -230,20 +313,34 @@ destination from the action table. Use the same transition rules for
 estimates and commits. Keep authorization and native effects at their
 existing boundaries. Approval to run, **Use saved time** and the start of a
 saved grant when the child enters the desktop share native activation and
-app-policy effects. Approval to save and **Pause timer** share
-the native stop when a grant is running. With no running grant, saving is one
-durable record write. Remove the intermediate save and follow-up pause path.
+app-policy effects. Approval to save is one durable record write. Only when a
+fixed grant that adds nothing still has a future end time does it use the native
+stop of **Pause timer**, without a lock, to clear that grant.
+
+Before the parent prompt, the broker refuses a deferred request while daily
+allowance is ticking, a fixed grant still adds time or a deadline is running.
+From the overlay it also refuses while any daily allowance is left, ticking or
+not. `PauseGrant` already follows this rule for daily allowance, and both
+share it. A child at the desktop therefore never receives a saved grant. The
+form then refreshes the status. After approval, the existing binding to the
+observed grant is enough. A child who starts using daily allowance during the
+prompt at the station does not change what is saved. The form alone keeps **Request & use now**
+from asking during **Rest of the day**, because the parent still decides and the
+broker must be able to replace other deadlines.
 
 ### Wire contract
 
 Keep the existing [D-Bus methods and signatures](../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml).
 Every mutation, including the legacy immediate entry points, uses the same
 one-grant rules. Project one settled state into the existing status fields
-with at most one positive running or saved amount. `GetTimeStatus` continues
-to report usable time when no approval is being estimated. Retain a successful
-result that tells the overlay whether it locked. A failed pause is a failed
-deferred approval. Keep the old reply field for compatibility and leave it
-empty. Use the existing [package activation rules](SystemDesign/Lifecycle.md#package-activation-and-session-renewal)
+with at most one positive running or saved amount. `GetGrantStatus` is not in a
+release yet, so its reply can also carry the soft-app choice approved for a
+running deadline. It is false when none was recorded. The form needs it for the
+[app-choice exception](#deadline-grants). `GetTimeStatus` continues
+to report usable time when no approval is being estimated. A deferred approval
+has one successful result, because it never locks. **Pause timer** keeps the
+result that tells the overlay whether it locked. Keep the old reply field for
+compatibility and leave it empty. Use the existing [package activation rules](SystemDesign/Lifecycle.md#package-activation-and-session-renewal)
 to bring the broker and forms onto the same behavior.
 
 ### Caller and session binding
@@ -262,9 +359,9 @@ where lowering daily time would inflate the amount.
 Reuse the broker transaction lock and stale-revision checks. Bind approval to
 the observed grant and its replacement terms, and check the live native tuple
 as well as the broker record before effects. Recalculate for ordinary elapsed
-time. Renew consent if the source was replaced, an unconfirmed lock is needed,
-or the local midnight shown in the prompt has passed. The broker's own
-confirmed lock after effect admission lets that operation finish.
+time. Renew consent if the source was replaced or the local midnight shown in
+the prompt has passed. The broker's own confirmed lock for **Pause timer** lets
+that operation finish.
 
 Status reads report unavailable while recovery prevents a verified result.
 After a lost reply, refresh status before retrying.
@@ -343,22 +440,33 @@ remain in force. Revoke clears the grant and follows the
 - Approve 1h now with 58m saved, at the kiosk with zero daily time and in the
   overlay with positive daily time. Verify one running grant with 1h 58m of
   approved time at approval, plus any daily time. Verify that Pause saves the
-  unspent approved time. Exercise the inverse by approving more time for later
-  while the timer runs.
+  unspent approved time.
+- While daily allowance or a fixed grant is ticking, verify on both surfaces
+  that **Request & Use Later** opens the pause-first explanation, sends no
+  request and changes nothing. After **Pause timer**, verify at the kiosk that
+  the same request adds its minutes to the saved grant.
 - With 1h 58m saved, verify that cancelling Rest of the day preserves the
   saved grant. Approval replaces it with a single deadline at local midnight,
   even when the interval to midnight is shorter. On both surfaces, verify
-  that the enabled **Pause timer** opens the explanation, keeps the same
-  end time, and leaves the session's lock state unchanged. **Use saved time**
-  is absent. Expiry or recovery cannot restore the replaced balance.
+  that **Pause timer**, **Request & use now** and **Request & Use Later** stay
+  enabled and open the same explanation, keep the same end time, and leave the
+  session's lock state unchanged. **Use saved time** is absent. Expiry or
+  recovery cannot restore the replaced balance.
+- With **Rest of the day** running, verify that choosing it again with a
+  different soft-app choice reaches the parent prompt, in both directions.
+  Approval keeps the midnight end and applies the new choice. The same choice,
+  or a fixed duration with a different choice, opens the explanation.
+- With **Rest of the day** chosen and not running, verify that **Request & Use
+  Later** is enabled, explains and sends no request.
 - Extend the existing scenarios to check denial, failed pause, lost reply,
   reboot and repeat use. Each settled result shows at most one grant, and a
-  failed deferred merge cannot leave a second balance. With no daily time,
+  failed deferred approval cannot leave a second balance. With no daily time,
   show that a fresh sign-in starts a paused grant and opens the desktop, and
   that a locked-out retained desktop stays locked until the grant is started at
   the kiosk.
-- At the owning layers, check that fixed approvals replace deadlines without
-  saving any of the deadline's time, that an allowance decrease cannot
+- At the owning layers, check that the broker refuses a deferred request in
+  every running state, that an immediate fixed approval replaces a deadline
+  without saving any of the deadline's time, that an allowance decrease cannot
   create credit, and that 24h saved can start with daily time remaining.
   Cover overflow, app-policy enforcement, and legacy or conflicting native
   state through the [existing coverage routes](TestAutomation/README.md#saved-time-coverage).

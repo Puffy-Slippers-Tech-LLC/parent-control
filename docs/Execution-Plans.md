@@ -762,8 +762,11 @@ Non-skill commit checkpoints are unsupported and require explicit Git
 reconciliation, preserving the checkpoint and saved work before resuming.
 The skill keeps a durable per-close-out Git journal under the retained run,
 recording its source commit before pushing and the exact pushed HEAD before
-destination writes. A fresh run carries that journal and its result forward
-with the same pinned commit.
+destination writes. The controller specifies the journal keys it reads, and the
+schema-enforced result also returns the pushed HEAD, which fills in a journal
+that lacks it. A retained complete result that identifies no pushed HEAD resumes
+the skill session to repair the journal. A fresh run carries that journal and its
+result forward with the same pinned commit.
 The controller independently fetches every configured remote branch and checks
 that it contains the pinned commit before accepting completion. Propagation and
 verification pin each fetch to a temporary worktree ref, leaving another

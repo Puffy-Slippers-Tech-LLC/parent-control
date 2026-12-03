@@ -601,10 +601,19 @@ def commit_push_propagate(root, run, state, paths, message, *, git=None, selecti
         raise
 
 
-def _read_journal(root, receipt, *, git):
-    """Read the agent-written journal: null pushed_head is unset, a short one is expanded."""
+def _read_journal(root, session, *, git):
+    """Read the agent-written journal, completing pushed_head from the structured result.
+
+    The journal layout is only requested; the result schema is enforced. A null
+    pushed_head is unset and a short one is expanded. Callers verify it in Git.
+    """
+    receipt, result = session / 'progress.json', session / 'agent-result.json'
     progress = json.loads(receipt.read_text()) if receipt.exists() else {}
     commit = progress.get('pushed_head')
+    if commit is None and result.exists():
+        saved = json.loads(result.read_text())
+        if saved.get('status') == 'complete':
+            commit = progress['pushed_head'] = saved.get('pushed_head')
     if commit is None:
         progress.pop('pushed_head', None)
     elif isinstance(commit, str) and re.fullmatch('[0-9a-f]{7,39}', commit):
@@ -687,13 +696,14 @@ def _commit_with_skill(root, run, state, paths, message, *, git, retry_deadline=
         raise ValueError('commit skill scope or branch destinations changed; retain the checkpoint')
     session = _skill_session(run, intent)
     receipt = session / 'progress.json'
-    previous = _read_journal(root, receipt, git=git)
+    previous = _read_journal(root, session, git=git)
     if not publishing and intent.get('pushed_head') and previous.get('pushed_head') != intent['pushed_head']:
         raise ValueError('the retained commit skill journal does not match the pinned pushed HEAD')
     result_path = session / 'agent-result.json'
     if previous and result_path.exists():
         result = json.loads(result_path.read_text())
-        if (result.get('status') == 'complete'
+        # A completed session that never identified its commit resumes below to do so.
+        if (result.get('status') == 'complete' and previous.get('pushed_head')
                 or (not publishing and result.get('status') == 'blocked'
                     and _skill_pushes_recorded(root, intent, targets, previous, git=git))):
             return _verify_skill_completion(root, run, state, intent, targets, previous,
@@ -723,8 +733,9 @@ Keep the original pushed_head and leave the source working files and index intac
 """
     schema = dict(type='object', additionalProperties=False,
         properties=dict(status=dict(type='string', enum=['complete', 'blocked']),
-                        summary=dict(type='string')),
-        required=['status', 'summary'])
+                        summary=dict(type='string'),
+                        pushed_head=dict(type=['string', 'null'])),
+        required=['status', 'summary', 'pushed_head'])
     (session / 'response.schema.json').write_text(json.dumps(schema))
     publishing_instructions = (
         f'Publication has already pushed {published_main} to origin/main. Verify that origin/main '
@@ -803,6 +814,12 @@ Durable recovery journal: {receipt}
 Previous journal: {json.dumps(previous)}
 Maintain this JSON journal with full 40-character commit IDs, branch/upstream identities,
 per-destination progress and any stash identities before and after Git writes.
+The controller reads these exact top-level keys; never nest or rename them:
+{{"source_commit": ID or null, "pushed_head": ID or null, "stashes": [],
+"destinations": {{BRANCH: {{"checkout": PATH, "status": "pushed"}}}}}}
+List only assigned destinations, excluding the source branch. Use another status
+until a push is verified, and keep stashes empty unless saved work is unrestored.
+Other keys are free. If the previous journal has another layout, correct it first.
 Record the source commit as source_commit immediately after committing, before
 pushing. Record the exact successfully pushed source HEAD as pushed_head before
 any destination write. Once pushed_head is recorded, it is immutable: resume
@@ -815,7 +832,8 @@ For dirty destination snapshots, follow docs/Approval-Tools.md section
 Use its existing direct readers; do not construct ad hoc host interpreter probes.
 Return complete only after every assigned destination is pushed and the source
 checkout is back on its original branch. Otherwise return blocked with the
-exact blocker and completed destinations. Do not modify the controller checkpoint.
+exact blocker and completed destinations. Return the journal's pushed_head in the
+result, or null if nothing was pushed. Do not modify the controller checkpoint.
 """)
     result_path.unlink(missing_ok=True)
     if placement_instructions:
@@ -851,7 +869,7 @@ exact blocker and completed destinations. Do not modify the controller checkpoin
         if status:
             raise ValueError('commit skill session failed; resume the retained Git journal')
     result = json.loads(result_path.read_text())
-    progress = _read_journal(root, receipt, git=git)
+    progress = _read_journal(root, session, git=git)
     if result.get('status') != 'complete' and (
             publishing or result.get('status') != 'blocked'
             or not _skill_pushes_recorded(root, intent, targets, progress, git=git)):

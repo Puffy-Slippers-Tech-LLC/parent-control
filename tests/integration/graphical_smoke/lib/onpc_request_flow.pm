@@ -983,6 +983,21 @@ sub saved_time_overlay_pause {
     $journey->finish();
 }
 
+# Riley's Approved time, one Request & Use Later approval and the saved amount,
+# then the caller's later stages of the same visit.
+sub save_at_station {
+    my ($journey, $name, $seconds, $soft, @after) = @_;
+    onpc_gdm::enter_station($journey->scope($name), '');
+    my $section = $journey->scope($name);
+    $section->{kiosk_request} = ['child', 'parent', $seconds, $soft];
+    $section->seen($_) for qw(child tab read request-tab);
+    prepare($section, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', $seconds, $soft, 'kiosk');
+    $section->consume_observation('approval-open', $section->seen('approval-open'));
+    onpc_password::enter_kiosk_mate_password($section, 'bound-request');
+    $section->consume_observation('approval-success', $section->seen('approval-success'));
+    $section->seen($_) for 'saved-read', @after;
+}
+
 sub saved_time_overlay_daily {
     onpc_progress::operation('Checking the overlay explanations and starting saved time by entering the desktop');
     my ($exchange, $declared, $challenges, $request) = @_;
@@ -1005,18 +1020,6 @@ sub saved_time_overlay_daily {
         overlay_entry($journey, $prefix, 'command');
         $journey->seen("$prefix-$_") for qw(tab read choices pause-first approved-tab reread pause confirm returned);
     };
-    my $save = sub {
-        my ($name, $seconds) = @_;
-        onpc_gdm::enter_station($journey->scope($name), '');
-        my $section = $journey->scope($name);
-        $section->{kiosk_request} = ['child', 'parent', $seconds, 1];
-        $section->seen($_) for qw(child tab read request-tab);
-        prepare($section, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', $seconds, 1, 'kiosk');
-        $section->consume_observation('approval-open', $section->seen('approval-open'));
-        onpc_password::enter_kiosk_mate_password($section, 'bound-request');
-        $section->consume_observation('approval-success', $section->seen('approval-success'));
-        $section->seen($_) for qw(saved-read cancel returned);
-    };
     my $sign_in = sub {
         my ($prefix) = @_;
         onpc_gdm::sign_in_challenge($journey, $prefix, "$prefix-installed-greeter",
@@ -1034,7 +1037,7 @@ sub saved_time_overlay_daily {
     onpc_app_rows::named_app_set($journey, 'desktop', 'same-user', 'retained', 'child', $apps, 'rules');
     $sign_in->('fresh');
     $pause_first->('initial');
-    $save->('save', 900);
+    save_at_station($journey, 'save', 900, 1, qw(cancel returned));
 
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'edit');
     $journey->consume_observation('edit-parent-retained',
@@ -1048,7 +1051,7 @@ sub saved_time_overlay_daily {
     onpc_app_rows::native_blocked_app($journey->scope('hard'), 'H');
 
     $pause_first->('waiting');
-    $save->('more', 600);
+    save_at_station($journey, 'more', 600, 1, qw(cancel returned));
     $sign_in->('again');
     $journey->seen('again-countdown');
 
@@ -1122,7 +1125,7 @@ sub saved_time_away_daily {
 }
 
 sub saved_time_runs_out {
-    onpc_progress::operation('Letting daily time run out alone, beside saved time and before a waiting grant');
+    onpc_progress::operation('Letting daily time run out, saving time at the station and using it');
     my ($exchange, $declared, $challenges, $request) = @_;
     die 'saved-time-runs-out:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
         && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
@@ -1160,14 +1163,9 @@ sub saved_time_runs_out {
         onpc_parent::open_for_child($journey, 'desktop', 'same-user', 'retained', 'child', 'raise', 0));
     $journey->seen('raise-configured');
     onpc_desktop_session::enter_desktop($journey, 'desktop', 'child', 'retained', 'success', 'raised', 'parent');
-    $journey->seen('raised-countdown');
-    overlay_entry($journey, 'save-reopen', 'command');
-    my $save = $journey->scope('save');
-    $save->{overlay_request} = $request;
-    prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 0, 'overlay');
-    shell_approve($save, 'automatic');
-    $journey->seen($_) for qw(saved-read saved-cancel saved-closed saved-expiry
-                              saved-return-greeter saved-greeter saved-locked);
+    # The lock screen stays untouched, so nothing counts at the station.
+    $journey->seen($_) for qw(raised-countdown raised-expiry raised-return-greeter raised-greeter raised-locked);
+    save_at_station($journey, 'save', 900, 0, qw(cancel returned));
 
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'time-denied', 'refused');
     onpc_gdm::return_from_time_denial($journey, 'refused-denied-return-ready',
@@ -1204,12 +1202,11 @@ sub saved_time_midnight {
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
     $journey->seen('fresh-session');
     onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child');
-    $journey->seen('fresh-countdown') if $history eq 'saved';
-    overlay_entry($journey, 'reopen', 'command');
-    my $section = $journey->scope('request');
-    $section->{overlay_request} = $request;
-    prepare($section, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', @$request[2, 3], 'overlay');
     if ($history ne 'saved') {
+        overlay_entry($journey, 'reopen', 'command');
+        my $section = $journey->scope('request');
+        $section->{overlay_request} = $request;
+        prepare($section, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', @$request[2, 3], 'overlay');
         overlay_approve($section, 'automatic');
         $journey->seen('approved-countdown');
         for my $prefix ('before', 'after') {
@@ -1224,20 +1221,14 @@ sub saved_time_midnight {
         return;
     }
 
-    shell_approve($section, 'automatic');
-    $journey->seen($_) for qw(saved-read saved-cancel saved-closed saved-expiry
-                              saved-return-greeter saved-greeter saved-locked);
-    my $visit = sub {
-        my ($prefix, @stages) = @_;
-        onpc_gdm::enter_station($journey->scope($prefix), '');
-        $journey->seen("$prefix-$_") for qw(child tab read), @stages, qw(cancel returned);
-    };
-    $visit->('used-up', 'renewed-read');
+    $journey->seen("fresh-$_") for qw(countdown expiry return-greeter greeter locked);
+    save_at_station($journey, 'save', 900, 0, qw(renewed-read cancel returned));
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'entered');
     $journey->seen('entered-countdown');
     $journey->consume_observation('leave-switch-ready', $journey->seen('leave-switch-ready'));
     $journey->seen("leave-$_") for qw(switch greeter retained-locked);
-    $visit->('started');
+    onpc_gdm::enter_station($journey->scope('started'), '');
+    $journey->seen("started-$_") for qw(child tab read cancel returned);
     $journey->finish();
 }
 

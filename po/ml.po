@@ -1807,6 +1807,9 @@ msgstr "സൂക്ഷിച്ച സമയം ഉപയോഗിക്കു�
 msgid "USE ALLOWANCE"
 msgstr "ദിവസേന അനുവദിച്ച സമയം ഉപയോഗിക്കുക"
 
+msgid "LOG IN NOW"
+msgstr "ഇപ്പോൾ ലോഗിൻ ചെയ്യുക"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. എന്നിട്ട് വീണ്ടും സൈൻ ഇൻ ചെയ്യാം!"
 

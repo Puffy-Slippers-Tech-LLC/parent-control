@@ -1807,6 +1807,9 @@ msgstr "استفاده از زمان ذخیره‌شده"
 msgid "USE ALLOWANCE"
 msgstr "استفاده از سهمیهٔ روزانه"
 
+msgid "LOG IN NOW"
+msgstr "اکنون وارد شوید"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "برای شروع زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن. بعد می‌توانی دوباره وارد شوی!"
 

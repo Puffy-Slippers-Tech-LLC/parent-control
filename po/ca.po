@@ -1807,6 +1807,9 @@ msgstr "Fes servir el temps desat"
 msgid "USE ALLOWANCE"
 msgstr "FES SERVIR EL TEMPS DIARI"
 
+msgid "LOG IN NOW"
+msgstr "INICIA LA SESSIÓ ARA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fes clic al botó verd gran per engegar el temporitzador. Després podràs tornar a iniciar sessió!"
 

@@ -1801,6 +1801,9 @@ msgstr "Gunakan waktu yang disimpan"
 msgid "USE ALLOWANCE"
 msgstr "GUNAKAN JATAH HARIAN"
 
+msgid "LOG IN NOW"
+msgstr "MASUK SEKARANG"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik tombol hijau besar untuk memulai pengatur waktumu. Setelah itu, kamu bisa masuk lagi!"
 

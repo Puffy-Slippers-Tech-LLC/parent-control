@@ -1801,6 +1801,9 @@ msgstr "ใช้เวลาที่เก็บไว้"
 msgid "USE ALLOWANCE"
 msgstr "ใช้เวลาที่อนุญาตรายวัน"
 
+msgid "LOG IN NOW"
+msgstr "เข้าสู่ระบบตอนนี้"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อเริ่มตัวจับเวลา แล้วก็ลงชื่อเข้าใช้อีกครั้งได้เลย!"
 

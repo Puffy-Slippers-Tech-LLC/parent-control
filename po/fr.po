@@ -1805,6 +1805,9 @@ msgstr "Utiliser le temps enregistré"
 msgid "USE ALLOWANCE"
 msgstr "UTILISER LE TEMPS QUOTIDIEN"
 
+msgid "LOG IN NOW"
+msgstr "SE CONNECTER MAINTENANT"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clique sur le gros bouton vert pour démarrer ton minuteur. Ensuite, tu pourras te reconnecter !"
 

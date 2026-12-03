@@ -1807,6 +1807,9 @@ msgstr "Använd sparad tid"
 msgid "USE ALLOWANCE"
 msgstr "ANVÄND DAGLIG TID"
 
+msgid "LOG IN NOW"
+msgstr "LOGGA IN NU"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klicka på den stora gröna knappen för att starta timern. Sedan kan du logga in igen!"
 

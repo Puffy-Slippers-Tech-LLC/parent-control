@@ -1805,6 +1805,9 @@ msgstr "Usar o tempo guardado"
 msgid "USE ALLOWANCE"
 msgstr "USAR O TEMPO DIÁRIO"
 
+msgid "LOG IN NOW"
+msgstr "ENTRAR AGORA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clique no botão verde grande para iniciar seu temporizador. Depois você pode entrar de novo!"
 

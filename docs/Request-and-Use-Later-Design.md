@@ -133,9 +133,9 @@ to the selected child.
 
 When **Pause timer** signs the child out, the
 [broker](SystemDesign/Broker.md#allowance-pause) performs the sign-out.
-**USE ALLOWANCE** returns to the overlay's desktop or returns the station to
-sign-in after the three-second countdown. GNOME controls when daily usage is
-charged.
+**LOG IN NOW** starts any saved grant, then returns to the overlay's desktop
+or returns the station to sign-in after the three-second countdown. GNOME
+controls when daily usage is charged.
 
 ![Running layout reference](images/request-and-use-later/approved-time-running.png)
 

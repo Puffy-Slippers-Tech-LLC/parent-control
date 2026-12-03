@@ -1807,6 +1807,9 @@ msgstr "Kasuta salvestatud aega"
 msgid "USE ALLOWANCE"
 msgstr "KASUTA PÄEVAST AEGA"
 
+msgid "LOG IN NOW"
+msgstr "LOGI KOHE SISSE"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu. Siis saad uuesti sisse logida!"
 

@@ -60,7 +60,7 @@ the real GNOME, GDM and Malcontent.
 | Station Pause timer with daily allowance used up; Request more time; Rest of the day and its explanation | 269 |
 | Overlay Pause timer with daily allowance used up: confirm, lock, refused unlock | 270 |
 | Daily allowance running alone and with a one-time grant waiting; Request & Use Later during play explained; sign-out from both; entering starts the saved grant; requests during Rest of the day, and its other app choice | 271 |
-| Daily allowance paused alone, with a one-time grant saved and with one running; USE ALLOWANCE; Use saved time and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
+| Daily allowance paused alone, with a one-time grant saved and with one running; LOG IN NOW and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
 | Daily allowance runs out alone and with a one-time grant waiting; a grant saved from Nothing left, refused sign-in and Use saved time; a parent changes the daily limit | 273 |
 | Daily allowance runs out with a one-time grant saved, which needs a key press on the lock screen | Host test |
 | Midnight with a one-time grant saved, with one running and with Rest of the day, each with a daily allowance | 274, 275 and 276 |
@@ -226,9 +226,9 @@ apps. Riley signs in. Approved time shows the running daily allowance and
 offers Pause timer. In the overlay, choose 15 custom minutes with soft apps and
 press Request & Use Later. Dismiss the pause-first explanation with Got it and
 require that no parent prompt appears. Approved time has only counted down. Click
-Pause timer and confirm logout. At the station, require Timer paused, **USE
-ALLOWANCE** and the same total. Jamie saves the 15 minutes there, soft apps
-included. Require **Use saved time** and exactly 900 saved seconds beside
+Pause timer and confirm logout. At the station, require Timer paused, **LOG IN NOW**
+and the same total. Jamie saves the 15 minutes there, soft apps
+included. Require **LOG IN NOW** and exactly 900 saved seconds beside
 unchanged daily time.
 
 Jamie unlocks the retained Parent window and hardens H, leaving S Soft. Riley
@@ -238,7 +238,7 @@ could have elapsed. S opens and H stays blocked through the normal command route
 
 With that grant waiting behind daily allowance, Approved time shows Timer running
 and Pause timer. Choose ten custom minutes and repeat the pause-first explanation
-and the confirmed logout. At the station, require Timer paused, **Use saved time**
+and the confirmed logout. At the station, require Timer paused, **LOG IN NOW**
 and the same grant: it was saved before the sign-out. Jamie saves the ten minutes
 there, and exactly 600 seconds are added. Riley signs in with a fresh session
 identity. Compare the countdown with the station's total.
@@ -267,10 +267,10 @@ and the one-time grant part; daily allowance is the difference. The card always
 offers exactly one action.
 
 Jamie enables 30 minutes of daily time for Riley, who is signed out. At the
-station, Approved time shows 30 minutes, Timer paused and **USE ALLOWANCE**,
+station, Approved time shows 30 minutes, Timer paused and **LOG IN NOW**,
 which returns to sign-in. Reopen the station and have Jamie save 20 minutes
-through Request & Use Later, soft apps excluded. Require Timer paused, **Use
-saved time** and exactly 1,800 + 1,200 seconds. Submit one wrong password for
+through Request & Use Later, soft apps excluded. Require Timer paused, **LOG IN NOW**
+and exactly 1,800 + 1,200 seconds. Submit one wrong password for
 Riley at sign-in, leave the renewed prompt and reopen the station. The same
 saved amount and caption prove that nothing started.
 
@@ -282,7 +282,7 @@ stood still.
 
 Click Pause timer. The grant part is saved, accounting for the interval and the
 [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
-Use saved time, stay at sign-in so that the child is away for at least four
+Press **LOG IN NOW**, then stay at sign-in so that the child is away for at least four
 minutes, and unlock the same session through GDM. The countdown equals the saved
 total less the elapsed time. Set the child's GNOME idle delay to four minutes
 (the prepared baseline turns it off), switch away, and read the station. The time
@@ -293,13 +293,13 @@ with one key press and go back to sign-in without unlocking. The station shows
 Timer running and Pause timer, because GNOME counts daily allowance. The saved
 amount is unchanged. That reading alone cannot tell a saved grant from a started
 one, because daily allowance is used first. Wait five minutes, past the idle
-delay. Timer paused and **Use saved time** with the same saved amount prove
+delay. Timer paused and **LOG IN NOW** with the same saved amount prove
 that the key press did not start it. Unlock at the lock screen with the correct
 password and compare the countdown. Switch away and require Timer running and
 Pause timer: unlocking started the grant.
 
 Keep the station open until that grant adds nothing. Require Timer paused, the
-unchanged daily allowance, a grant part of zero and **USE ALLOWANCE**. The same
+unchanged daily allowance, a grant part of zero and **LOG IN NOW**. The same
 session is retained throughout. Use the
 [time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
 The 3,600-second budget includes preparation and cleanup. Restore the owned

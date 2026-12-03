@@ -1807,6 +1807,9 @@ msgstr "Brug gemt tid"
 msgid "USE ALLOWANCE"
 msgstr "BRUG DAGLIG TID"
 
+msgid "LOG IN NOW"
+msgstr "LOG IND NU"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik på den store grønne knap for at starte timeren. Så kan du logge ind igen!"
 

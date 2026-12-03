@@ -1813,6 +1813,9 @@ msgstr "Iskoristi spremljeno vrijeme"
 msgid "USE ALLOWANCE"
 msgstr "ISKORISTI DNEVNO VRIJEME"
 
+msgid "LOG IN NOW"
+msgstr "PRIJAVI SE SADA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni veliki zeleni gumb da pokreneš mjerač vremena. Zatim se možeš ponovno prijaviti!"
 

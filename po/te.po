@@ -1807,6 +1807,9 @@ msgstr "దాచిన సమయాన్ని వాడండి"
 msgid "USE ALLOWANCE"
 msgstr "రోజువారీ సమయాన్ని ఉపయోగించండి"
 
+msgid "LOG IN NOW"
+msgstr "ఇప్పుడే లాగిన్ చేయండి"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "టైమర్‌ను ప్రారంభించడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి. తర్వాత మళ్లీ సైన్ ఇన్ చేయవచ్చు!"
 

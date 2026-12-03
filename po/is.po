@@ -1807,6 +1807,9 @@ msgstr "Nota vistaðan tíma"
 msgid "USE ALLOWANCE"
 msgstr "NOTA DAGLEGAN TÍMA"
 
+msgid "LOG IN NOW"
+msgstr "SKRÁÐU ÞIG INN NÚNA"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn. Þá geturðu skráð þig inn aftur!"
 

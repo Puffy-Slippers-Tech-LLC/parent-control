@@ -1807,6 +1807,9 @@ msgstr "Bewaarde tijd gebruiken"
 msgid "USE ALLOWANCE"
 msgstr "DAGELIJKSE TIJD GEBRUIKEN"
 
+msgid "LOG IN NOW"
+msgstr "NU INLOGGEN"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
 

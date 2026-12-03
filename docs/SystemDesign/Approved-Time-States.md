@@ -330,11 +330,11 @@ and Rest of the day replaces both, so the list is complete.
 | State | When | Card shows | Button | Click does |
 | --- | --- | --- | --- | --- |
 | **No one-time grant** | | | | |
-| Daily allowance paused | Daily allowance left, GNOME not counting | Timer paused | **USE ALLOWANCE** | Station: back to sign-in. Overlay: closes back to the desktop. |
+| Daily allowance paused | Daily allowance left, GNOME not counting | Timer paused | **LOG IN NOW** | Station: back to sign-in. Overlay: closes back to the desktop. |
 | Daily allowance running | Daily allowance left, GNOME counting | Timer running | **Pause timer** | Warning, then sign out. |
 | Nothing left | Daily allowance used up | No approved time available | **Request more time** | Opens Request time. |
 | **One-time grant saved** | | | | |
-| Daily allowance paused, one-time grant saved | The child is away from the desktop with daily allowance left | Timer paused | **Use saved time** | Starts the whole one-time grant saved, on top of daily allowance left. Entering the desktop does the same. |
+| Daily allowance paused, one-time grant saved | The child is away from the desktop with daily allowance left | Timer paused | **LOG IN NOW** | Starts the whole one-time grant saved, on top of daily allowance left. Entering the desktop does the same. |
 | Daily allowance running, one-time grant saved | Daily allowance is ticking and the one-time grant saved has not been started: after a key press on the lock screen, or after a [failure](#entering-the-desktop-starts-a-one-time-grant-saved) | Timer running | **Pause timer** | Warning, then sign out. The one-time grant stays saved. |
 | Daily allowance used up, one-time grant saved | Daily allowance used up. The child is signed out, or locked out of an open desktop | Timer paused | **Use saved time** | At the station. Starts the one-time grant saved. The child can then sign in or unlock. |
 | **One-time grant running** | | | | |
@@ -345,8 +345,9 @@ and Rest of the day replaces both, so the list is complete.
 | Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You already have until midnight to play!" Nothing changes. Both request buttons open it too. |
 | Status unknown | GNOME's state cannot be read | Time status unavailable | **Try again** | Reads the status again. |
 
-**Use saved time** is offered only while daily allowance is not ticking. While
-it ticks, Pause timer is the only button on the card.
+The action for saved time reads **LOG IN NOW** while paused daily allowance
+remains and **Use saved time** when daily allowance is used up. While daily
+allowance ticks, Pause timer is the only button on the card.
 
 On the Request time tab, **Request & Use Later** reaches the parent from four
 states: Daily allowance paused and Nothing left, and the same two columns with a
@@ -356,7 +357,7 @@ one-time grant saved.
 is in front (G4), and a locked-out child who touched the keyboard is counting
 too (G3). So the station can show any state of the middle column, and it shows
 the truth: **Daily allowance running**, with Pause timer signing the child out
-while the station stays in front. **Use saved time** appears, and **Request &
+while the station stays in front. **LOG IN NOW** appears, and **Request &
 Use Later** reaches the parent, once GNOME stops counting.
 
 ## Every transition
@@ -371,8 +372,8 @@ Use Later** reaches the parent, once GNOME stops counting.
 | Daily allowance used up, one-time grant running | Pause timer | Daily allowance used up, one-time grant saved | Lock, then save and clear the one-time grant. GNOME then refuses to unlock. |
 | Rest of the day | Pause timer | Rest of the day | Explanation only. |
 | **Other buttons** | | | |
-| Daily allowance paused | USE ALLOWANCE | Daily allowance running | As soon as the child is back at the desktop or its lock screen. |
-| Daily allowance paused, one-time grant saved | Use saved time | Daily allowance paused, one-time grant running | At the station. The one-time grant clock starts at the click. Entering the desktop then moves the card to Daily allowance running, one-time grant waiting. |
+| Daily allowance paused | LOG IN NOW | Daily allowance running | As soon as the child is back at the desktop or its lock screen. |
+| Daily allowance paused, one-time grant saved | LOG IN NOW | Daily allowance paused, one-time grant running | At the station. The one-time grant clock starts at the click. Entering the desktop then moves the card to Daily allowance running, one-time grant waiting. |
 | Daily allowance used up, one-time grant saved | Use saved time | Daily allowance used up, one-time grant running | At the station. Takes effect at once, also for a locked-out child. |
 | Nothing left | Request more time | Nothing left | Switches to the Request time tab. |
 | **The child enters the desktop** | | | |

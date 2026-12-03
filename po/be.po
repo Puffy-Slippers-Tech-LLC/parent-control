@@ -1813,6 +1813,9 @@ msgstr "Выкарыстаць захаваны час"
 msgid "USE ALLOWANCE"
 msgstr "ВЫКАРЫСТАЦЬ ШТОДЗЁННЫ ЧАС"
 
+msgid "LOG IN NOW"
+msgstr "УВАЙСЦІ ЗАРАЗ"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Націсні на вялікую зялёную кнопку, каб запусціць таймер. Пасля гэтага можна зноў увайсці ў сістэму!"
 

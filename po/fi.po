@@ -1807,6 +1807,9 @@ msgstr "Käytä tallennettua aikaa"
 msgid "USE ALLOWANCE"
 msgstr "KÄYTÄ PÄIVITTÄISTÄ AIKAA"
 
+msgid "LOG IN NOW"
+msgstr "KIRJAUDU NYT"
+
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta. Sitten voit kirjautua takaisin sisään!"
 

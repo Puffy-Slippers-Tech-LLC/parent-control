@@ -1904,8 +1904,8 @@ msgstr "पहिले नै बचत गरिएको समय: %(duratio
 msgid "Got it"
 msgstr "बुझेँ"
 
-msgid "You already have until midnight to play!"
-msgstr "तिमीसँग पहिल्यै मध्यरातसम्म खेल्ने समय छ!"
+msgid "You can already use the computer until midnight."
+msgstr "तिमीले मध्यरातसम्म कम्प्युटर चलाउन पाउने अनुमति पहिल्यै पाइसकेका छौ।"
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "मन लाग्दा विश्राम गर। तिमी मध्यरातसम्म जुनसुकै बेला फर्कन सक्छौ। थप समय माग्दा वा टाइमर रोक्दा तिमीले आज थप समय पाउने छैनौ।"

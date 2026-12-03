@@ -1904,8 +1904,8 @@ msgstr "ஏற்கெனவே சேமித்த நேரம்: %(durati
 msgid "Got it"
 msgstr "புரிந்தது"
 
-msgid "You already have until midnight to play!"
-msgstr "நள்ளிரவு வரை விளையாட உனக்கு ஏற்கனவே நேரம் உள்ளது!"
+msgid "You can already use the computer until midnight."
+msgstr "நள்ளிரவு வரை கணினியைப் பயன்படுத்த உனக்கு ஏற்கனவே அனுமதி உள்ளது."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "விரும்பும்போது ஓய்வு எடுத்துக்கொள். நள்ளிரவு வரை எப்போது வேண்டுமானாலும் திரும்பி வரலாம். கூடுதல் நேரம் கேட்டாலும் நேரக்கணிப்பானை இடைநிறுத்தினாலும் இன்று உனக்குக் கூடுதல் நேரம் கிடைக்காது."

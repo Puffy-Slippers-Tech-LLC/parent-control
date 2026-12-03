@@ -1898,8 +1898,8 @@ msgstr "Đã để dành: %(duration)s"
 msgid "Got it"
 msgstr "Đã hiểu"
 
-msgid "You already have until midnight to play!"
-msgstr "Em đã có thời gian chơi đến nửa đêm rồi!"
+msgid "You can already use the computer until midnight."
+msgstr "Em đã có thể dùng máy tính đến nửa đêm."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Em có thể nghỉ bất cứ khi nào muốn. Em có thể quay lại bất cứ lúc nào cho đến nửa đêm. Xin thêm thời gian hoặc tạm dừng bộ đếm giờ sẽ không giúp em có thêm thời gian hôm nay."

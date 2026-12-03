@@ -1910,8 +1910,8 @@ msgstr "Už odložené: %(duration)s"
 msgid "Got it"
 msgstr "Rozumiem"
 
-msgid "You already have until midnight to play!"
-msgstr "Už teraz máš na hranie čas do polnoci!"
+msgid "You can already use the computer until midnight."
+msgstr "Už teraz môžeš používať počítač až do polnoci."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Urob si prestávku, kedykoľvek chceš. Môžeš sa kedykoľvek vrátiť až do polnoci. Ak požiadaš o viac času alebo pozastavíš časovač, dnes tým nezískaš žiadny čas navyše."

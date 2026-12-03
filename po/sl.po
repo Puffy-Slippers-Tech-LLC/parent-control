@@ -1916,8 +1916,8 @@ msgstr "Že shranjeno: %(duration)s"
 msgid "Got it"
 msgstr "Razumem"
 
-msgid "You already have until midnight to play!"
-msgstr "Za igranje imaš že čas do polnoči!"
+msgid "You can already use the computer until midnight."
+msgstr "Računalnik lahko že uporabljaš do polnoči."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Vzemi si odmor, kadar želiš. Vrneš se lahko kadar koli do polnoči. Če zaprosiš za več časa ali začasno ustaviš časovnik, danes ne boš dobil nič več časa."

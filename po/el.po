@@ -1904,8 +1904,8 @@ msgstr "Ήδη αποθηκευμένος χρόνος: %(duration)s"
 msgid "Got it"
 msgstr "Κατάλαβα"
 
-msgid "You already have until midnight to play!"
-msgstr "Έχεις ήδη χρόνο για παιχνίδι μέχρι τα μεσάνυχτα!"
+msgid "You can already use the computer until midnight."
+msgstr "Μπορείς ήδη να χρησιμοποιείς τον υπολογιστή μέχρι τα μεσάνυχτα."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Κάνε διάλειμμα όποτε θέλεις. Μπορείς να επιστρέψεις οποιαδήποτε στιγμή έως τα μεσάνυχτα. Αν ζητήσεις περισσότερο χρόνο ή βάλεις σε παύση το χρονόμετρό σου, δεν θα κερδίσεις επιπλέον χρόνο σήμερα."

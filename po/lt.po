@@ -1910,8 +1910,8 @@ msgstr "Jau išsaugota: %(duration)s"
 msgid "Got it"
 msgstr "Supratau"
 
-msgid "You already have until midnight to play!"
-msgstr "Jau turi laiko žaisti iki vidurnakčio!"
+msgid "You can already use the computer until midnight."
+msgstr "Jau gali naudotis kompiuteriu iki vidurnakčio."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Padaryk pertrauką, kai tik panorėsi. Gali grįžti bet kada iki vidurnakčio. Paprašęs daugiau laiko arba pristabdęs laikmatį, šiandien papildomo laiko negausi."

@@ -1898,8 +1898,8 @@ msgstr "이미 저장된 시간: %(duration)s"
 msgid "Got it"
 msgstr "알겠어요"
 
-msgid "You already have until midnight to play!"
-msgstr "자정까지 놀 수 있는 시간이 이미 있어요!"
+msgid "You can already use the computer until midnight."
+msgstr "이미 자정까지 컴퓨터를 사용할 수 있어요."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "쉬고 싶을 때 언제든 쉬어도 돼요. 자정까지 언제든 돌아올 수 있어요. 시간을 더 요청하거나 타이머를 일시 정지해도 오늘 쓸 수 있는 시간은 늘어나지 않아요."

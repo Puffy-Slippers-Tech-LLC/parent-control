@@ -342,7 +342,7 @@ and Rest of the day replaces both, so the list is complete.
 | Daily allowance running, one-time grant waiting | The child is in the desktop with daily allowance left. The card counts daily allowance down first | Timer running | **Pause timer** | Warning, then save the one-time grant and sign out. |
 | Daily allowance used up, one-time grant running | Daily allowance used up. The child is playing on the one-time grant, or is away while it runs | Timer running | **Pause timer** | Overlay: confirm, then lock and save the one-time grant. Station: save the one-time grant. |
 | **Outside the grid** | | | | |
-| Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You already have until midnight to play!" Nothing changes. Both request buttons open it too. |
+| Rest of the day | Rest of the day approved | Timer running, **Approved until** midnight | **Pause timer** | Opens the explanation "You can already use the computer until midnight." Nothing changes. Both request buttons open it too. |
 | Status unknown | GNOME's state cannot be read | Time status unavailable | **Try again** | Reads the status again. |
 
 The action for saved time reads **SIGN IN NOW** while paused daily allowance

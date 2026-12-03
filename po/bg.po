@@ -1904,8 +1904,8 @@ msgstr "Вече запазено: %(duration)s"
 msgid "Got it"
 msgstr "Разбрах"
 
-msgid "You already have until midnight to play!"
-msgstr "Вече имаш време за игра до полунощ!"
+msgid "You can already use the computer until midnight."
+msgstr "Вече можеш да използваш компютъра до полунощ."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Почини си, когато поискаш. Можеш да се върнеш по всяко време до полунощ. Ако поискаш още време или поставиш таймера на пауза, няма да получиш допълнително време днес."

@@ -1904,8 +1904,8 @@ msgstr "Redan sparad: %(duration)s"
 msgid "Got it"
 msgstr "Jag förstår"
 
-msgid "You already have until midnight to play!"
-msgstr "Du har redan tid att spela fram till midnatt!"
+msgid "You can already use the computer until midnight."
+msgstr "Du kan redan använda datorn fram till midnatt."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "Ta en paus när du vill. Du kan komma tillbaka när som helst fram till midnatt. Att be om mer tid eller pausa timern ger dig ingen extra tid i dag."

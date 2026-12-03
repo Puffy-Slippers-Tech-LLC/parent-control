@@ -586,7 +586,7 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")
     assert not ui.showing("kiosk-approved-pause-hint")
-    title = "You already have until midnight to play!"
+    title = "You can already use the computer until midnight."
     body = ("Take a break whenever you like. You can come back at any time until midnight. "
             "Asking for more time or pausing your timer won't give you any extra time today.")
     check_explanation(ui, wait, path, "kiosk-approved-pause", title, body, deadline=True)

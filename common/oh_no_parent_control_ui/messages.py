@@ -201,7 +201,7 @@ NO_APPROVED_TIME = gettext('No approved time available')
 # Translators: time is a local clock time, for example 21:30.
 APPROVED_UNTIL = gettext('Approved until %(time)s')
 APPROVED_UNTIL_MIDNIGHT = gettext('Approved until midnight')
-PLAY_UNTIL_MIDNIGHT = gettext('You already have until midnight to play!')
+PLAY_UNTIL_MIDNIGHT = gettext('You can already use the computer until midnight.')
 DEADLINE_PAUSE_MIDNIGHT = gettext(
     "Take a break whenever you like. You can come back at any time until midnight. "
     "Asking for more time or pausing your timer won't give you any extra time today.")

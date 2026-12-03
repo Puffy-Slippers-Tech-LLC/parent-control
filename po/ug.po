@@ -1898,8 +1898,8 @@ msgstr "ئاللىقاچان ساقلانغان ۋاقىت: %(duration)s"
 msgid "Got it"
 msgstr "چۈشەندىم"
 
-msgid "You already have until midnight to play!"
-msgstr "سەندە يېرىم كېچىگىچە ئوينايدىغان ۋاقىت ئاللىبۇرۇن بار!"
+msgid "You can already use the computer until midnight."
+msgstr "سەن ئاللىبۇرۇن يېرىم كېچىگىچە كومپيۇتېر ئىشلىتەلەيسەن."
 
 msgid "Take a break whenever you like. You can come back at any time until midnight. Asking for more time or pausing your timer won't give you any extra time today."
 msgstr "خالىغان چاغدا ئارام ئال. يېرىم كېچىگىچە خالىغان ۋاقىتتا قايتىپ كېلەلەيسەن. تېخىمۇ كۆپ ۋاقىت تەلەپ قىلىش ياكى ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىش بۈگۈن ساڭا قوشۇمچە ۋاقىت بەرمەيدۇ."

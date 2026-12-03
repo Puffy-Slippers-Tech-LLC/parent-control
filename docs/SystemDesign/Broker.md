@@ -137,7 +137,6 @@ the broker resolves and revalidates it.
 | `ListApplications` | - | - | selected child |
 | `GetTimeStatus` | own | selected child | selected child |
 | `GetGrantStatus` | own | selected child | selected child |
-| `GetAllowanceStatus` | own | selected child | selected child |
 | `PauseAllowance` | own | selected child | - |
 | `HasRunningSoftBlockedApps` | - | - | selected child |
 | `ListRunningSoftBlockedApps` | - | - | selected child |
@@ -146,6 +145,7 @@ the broker resolves and revalidates it.
 | `CalculateOwnDeadline` | own | - | - |
 | `PrepareOwnSession` | own | - | - |
 | `RecoverChildExtension` | - | - | selected child (including root PAM helper) |
+| `EnterDesktop` | - | - | - (root PAM helper only) |
 | `UpdateRequestPreferences` | own | selected child | selected child |
 | `UpdateRequestPreferencesWithUnit` | own | selected child | selected child |
 | `SetRequestMuted` | own | selected child | selected child |
@@ -164,30 +164,22 @@ the broker resolves and revalidates it.
 `LogEvent` is intentionally role-scoped: a front end cannot choose another
 component's log, and no D-Bus caller may write the broker component log.
 
-`GetGrantStatus(uu) -> (ttuuuuustu)` returns the settled revision and evaluation
+`GetGrantStatus(uu) -> (ttuuuuustubb)` returns the settled revision and evaluation
 time, daily balance, grant contribution and total, pausable fixed credit and
 saved seconds, timer mode and endpoint, and one fixed-request estimate shared
-by both actions. The [time calculation](Screen-Time.md#saved-time-transfers)
-defines the display amounts and the separate pausable credit. The shared
-balance uses completed usage for every caller. When estimating a new request
-for the signed-in child, the native deadline can lower the daily operand of
-the estimate. If that deadline is unavailable, the reply still includes the
-settled balance. A zero estimate means its duration could not be calculated
-or the request would exceed the credit ceiling. For a naturally expired timer,
-the status read retires private grant tracking under the transaction lock and
-returns the new settled revision. An unresolved transfer, allowance edit or
-native state conflict returns recovery pending and can queue reconciliation.
-With no request to estimate, `GetTimeStatus`
-continues to measure usable desktop time.
-`GetAllowanceStatus(u) -> (st)` reads the selected child's native allowance
-deadline through the existing same-user GNOME helper. Parent and the request
-forms use that deadline to display a live allowance countdown. A confirmed
-absent graphical login or a suspended native deadline reports `paused`. A live
-native deadline reports `running` for allowance alone or `effective` for the
-combined session while a one-time grant runs. Both carry monotonic microseconds.
-Parent uses only `running` for the daily row. A grant or policy change during
-the observation invalidates it. Failed observations remain distinct from
-confirmed inactivity.
+by both actions. `counting` says whether GNOME is counting the child's use now,
+so the front ends know whether the daily balance is running down. The last
+value says whether a running deadline allows soft-blocked apps. It is false for
+a deadline without a recorded choice and for every other timer mode.
+The [time calculation](Screen-Time.md#saved-time-transfers) defines the display
+amounts and the separate pausable credit. Every caller gets the same
+[daily arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities),
+including the open stretch of use. A zero estimate means no duration was
+requested or the request would exceed the credit ceiling. For a naturally
+expired timer, the status read retires private grant tracking under the
+transaction lock and returns the new settled revision. An unresolved transfer,
+allowance edit or native state conflict returns recovery pending and can queue
+reconciliation. `GetTimeStatus` continues to measure usable desktop time.
 `RequestDeferredAccess`, `PauseGrant` and `UseSavedTime` require a current
 record revision, enabled screen-time control and a bound local session. The
 [D-Bus introspection](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)
@@ -276,7 +268,7 @@ independently of the form connection. The existing transaction lock
 serializes the cutoff and termination dispatch with grant and policy changes.
 GDM can register the session with logind before exporting the selected desktop
 name. The broker accepts a GDM session with an empty desktop name only as
-the child's sole live graphical session and with a live native allowance.
+the child's sole live graphical session.
 
 The broker requests normal locks and gives GNOME one five-second accounting
 window across the original sessions. It can terminate sooner when a sole
@@ -389,16 +381,30 @@ reaches its five-second cleanup deadline.
 Account writes are not reached by a cancelled authorization. The implementation
 loads on broker process restart.
 
-The root PAM helper calls `RecoverChildExtension` after its GDM time check
-accepts a restricted child login or unlock, including daily-allowance entry
-without kiosk approval. Recovery runs in a D-Bus worker and waits up to 30 seconds
+The root PAM helper calls `RecoverChildExtension` in its `auth` step when
+Malcontent restricts the child signing in or unlocking, including
+daily-allowance entry without kiosk approval. For root this also recovers the
+child's grant record, because GDM ignores a later `account` refusal at unlock.
+Recovery runs in a D-Bus worker and waits up to 30 seconds
 for the shared transaction lock, so background monitoring cannot immediately
 reject a valid login. After acquiring it, the broker rechecks the caller's
 administrator role, reloads and validates the target child, and reasserts
 activation only for a saved enabled control. Recovery failure refuses that
-authentication attempt; it creates no
-grant and changes no account policy or saved preference. PAM rechecks current
+authentication attempt. It creates no
+grant and changes no saved preference. PAM checks current
 remaining time after recovery before accepting admission.
+
+`EnterDesktop(u) -> (b)` runs in the helper's `account` step and starts a saved
+grant when the child gets into the desktop. Only root may call it. The broker
+waits up to 30 seconds for the transaction lock, recovers the grant record and
+refuses entry with an error if the record cannot be read. With daily allowance
+left and a one-time grant saved, it starts the whole grant with the saved app
+choice and the same activation as **Use saved time**, and returns true.
+Otherwise it changes nothing and returns whether daily or running grant time
+is left. An account that is not an eligible child, or has its saved control
+off, is allowed. Entry and **Use saved time** re-read the same record under the
+same lock, so the grant starts only once. See
+[sign-in and unlock enforcement](Screen-Time.md#countdown-and-expiry-enforcement).
 
 The Parent App uses the same recovery method while loading the selected child's
 settings. Initial child-selector loading enters the same selection-change
@@ -429,12 +435,7 @@ read settled a timer that expired during the prompt.
 
 After authentication, the broker confirms that the requesting bus name still exists
 and revalidates the child, approver, and preferences after authentication,
-after the identity-scoped usage query, and immediately before writes. Child
-fixed approvals also read the requesting child's fresh native deadline under
-that child's identity; the [native balance cap](Screen-Time.md#grant-arithmetic-and-usage-identities)
-can only reduce the recorded-use operand and never replaces the root-owned
-grant or the authenticated additional interval. The final identity, preference
-and lifecycle checks cover this read too. The
+after the identity-scoped usage query, and immediately before writes. The
 broker transaction lock permits only one app-policy save, approval, revocation,
 session-entry reconciliation or saved-time transaction at a time. Once the
 transaction and its cleanup finish, a new request may begin on either request

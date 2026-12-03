@@ -84,25 +84,20 @@ states. The card shows the remaining total above the daily allowance and
 one-time grant contributions, using the same labels and duration formatting as
 Parent. The capsule's caption carries the state for assistive technology. The
 running hourglass turns on the backdrop's redraw loop, and the paused hourglass
-stays still. The breakdown follows the displayed total, including during a live
-daily allowance countdown, and always shows both contributions.
-The form advances the total and breakdown together on the observed clock's
-second boundaries. The broker calculates balances and
+stays still. The breakdown always shows both contributions.
+Between reads the form advances the total and breakdown together on the
+clock's second boundaries. Daily allowance counts down first while the last
+`GetGrantStatus` reply says `counting`. A running grant keeps its end time and
+adds only what reaches beyond the daily allowance. Saved time stays still. The
+broker calculates balances and
 confirms pausable credit at cutover. A deadline shows its end time under the
 capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
-When daily allowance remains, the visible tab samples the selected child's
-native status every five seconds and counts down locally from a live deadline.
-A saved grant stays in the total as the allowance counts down. While a grant
-runs, GNOME supplies a combined session deadline. The form caps the recorded
-allowance by that deadline and keeps the live grant as a floor for the total.
-The combined deadline cannot identify daily usage separately when the grant
-sets it. The display cap supplies no fixed credit for grant actions.
-The form reloads the native status when the child returns to the tab. When
-GNOME first reports idle, the form waits for a fresh recorded balance before
-showing the paused amount. The recorded balance also supplies the amount when
-native status is unavailable. Both forms offer **Pause timer** whenever daily
+While the Approved time tab shows daily allowance left, the form reads
+`GetGrantStatus` again every five seconds, because GNOME can start or stop
+counting at any time. Otherwise it reads every 30 seconds. A busy reply to one
+of these reads keeps the card. Both forms offer **Pause timer** whenever daily
 allowance is ticking. The shared warning explains sign-out
 and unsaved work, defaults to Cancel, and binds confirmation to the selected child. The broker performs
 logout through [PauseAllowance](Broker.md#allowance-pause).
@@ -484,28 +479,23 @@ Logs contain fixed state/error codes, excluding device names/debug text.
 ## Remaining-time explanations
 
 The shared duration formatter preserves partial minutes with seconds and uses
-compact hours/minutes. Parent reads `GetAllowanceStatus` before the recorded
-balances from `GetGrantStatus`, so a pause can contribute its completed usage
-to the balance. Parent uses the native deadline and shows **Timer running** on
-the daily line when the native remainder fits within a positive recorded daily
-balance and no one-time grant is running. It uses the recorded daily balance
-when native timing is paused, unavailable or inconsistent with these balances.
-The explanation displays daily allowance plus one-time grant equals total time,
+compact hours/minutes. Parent reads the balances from `GetGrantStatus`. It shows
+**Timer running** on the daily line when GNOME is counting, daily allowance is
+left and no one-time grant is running. The explanation displays daily allowance plus one-time grant equals total time,
 including zero amounts. Each timer status appears beneath its corresponding row
 label. The one-time grant shows **Timer paused** for a saved balance,
 **Timer running** for a running fixed timer, or approval until the local end time.
 The status follows the timer even when its balance contribution is zero.
 An empty grant has no state label.
-Between status reads, Parent updates the daily balance, grant contribution
-and total each second using the observed deadlines. Saved time comes from the
-recorded sample. Timer expiry refreshes the status, including the usual running
+Between status reads, every 30 seconds, Parent updates the daily balance, grant
+contribution and total each second with the same countdown as the request form.
+Timer expiry refreshes the status, including the usual running
 soft-blocked app check at zero total.
 An `UnknownMethod` reply falls back to `GetTimeStatus` with zero additional
 seconds. The legacy daily and calculated values supply the daily balance and
 total, and their difference supplies the grant contribution without a state.
 Parent starts the legacy countdown from the received timer balance.
-An unavailable native observation uses recorded usage. A changed target,
-busy read or other status error retries after 1, 2, 4 and 8 seconds. The time row
+A changed target, busy read or other status error retries after 1, 2, 4 and 8 seconds. The time row
 shows **Loading…** while retrying and offers **Try again** if recovery is
 exhausted. Its subtitle shows the failure, **The child can start
 this time later.** for a saved grant, or **Time left for today**. Pending
@@ -521,12 +511,9 @@ immediately. Reads are asynchronous/serialized, discard superseded replies and
 refresh every 30 idle seconds. Rest-of-day says until midnight. Higher-priority
 validation/loading/approval messages win. Estimate failure never blocks submission;
 approval recalculates the real grant. Disposal removes timers and invalidates reads.
-Unavailable estimates stay in the footer. `GetGrantStatus` still supplies
-the balance if the native deadline is suspended or unavailable. The form uses
+Unavailable estimates stay in the footer. The form uses
 the broker's fixed-credit limit to enable an eligible deferred request while its
-estimate is unavailable and to identify an over-limit request. The legacy
-`GetTimeStatus` estimate returns `Busy` if the deadline is suspended. If suspension occurs during a
-fixed approval, the broker cancels the request before any policy change. Other
+estimate is unavailable and to identify an over-limit request. Other
 estimate, preference-save and approval failures retain their ordinary reporting.
 
 ## Request-selector state

@@ -67,13 +67,17 @@ broker. Parent startup tests the shared `ListManagedUsers` permission, which
 allows administrators and the configured kiosk UID; policy management methods
 apply their separate administrator check. The restricted kiosk session provides
 no Parent launch route. The Parent App reads the remaining daily balance, grant
-contribution and their sum through `GetGrantStatus`. Older brokers provide the
+contribution and their sum through `GetGrantStatus`, which also says whether
+GNOME is counting the child's use. Older brokers provide the
 legacy daily and usable balances through `GetTimeStatus`. The
 broker reads the AccountsService grant and runs a fixed usage helper as the selected child for status, or
-as the authenticated approver during a fixed-duration approval. The child
-extension supplies native and public timer endpoints; the broker selects the
-timing source, combines it with the live grant and returns a monotonic deadline
-for the panel to display locally.
+as the authenticated approver during a fixed-duration approval. It adds the
+stretch of use that Malcontent has not recorded yet from logind's idle state.
+The child extension supplies native and public timer endpoints; the broker
+selects the timing source, combines it with the live grant and returns a
+monotonic deadline for the panel to display locally. The panel shows usable time
+without saved time. At sign-in and unlock the root PAM helper calls
+`EnterDesktop`, which starts a saved grant when daily allowance is left.
 
 The GTK feedback worker sends an explicitly submitted report directly over
 HTTPS. The broker only supplies validated diagnostics; it does not upload
@@ -157,7 +161,7 @@ does not imply retaining its soft-app exception:
 | Save app policy | Unchanged | Complete newly saved blocks | Terminate newly blocked targets/patterns and soft-to-hard transitions |
 | Approve with soft apps excluded | Replace using the request calculation | Complete saved blocks | Terminate all matching blocked apps before writing the grant |
 | Approve with soft apps included | Replace using the request calculation | Hard blocks only | No termination, including already-open hard-blocked apps |
-| Approve for later or pause | Saved balance grows. A successful pause shortens the running fixed grant | A paused grant follows the session-entry restoration rule | No immediate termination |
+| Approve for later (needs a stopped timer) or pause | Saved balance grows. A successful pause shortens the running fixed grant | A paused grant follows the session-entry restoration rule | No immediate termination |
 | Use saved time, or enter the desktop with saved time | Consume the saved balance and add its seconds to current usable time | Apply the saved choice to the current parent policy | Same termination rules as immediate approval |
 | Revoke | Cleared, including an already empty grant | Complete saved blocks | Terminate all matching blocked apps; daily time is unchanged |
 | Grant expires naturally | Expired record remains | No immediate product filter write | No termination; lock only when total usable time is exhausted |
@@ -187,11 +191,11 @@ later app-policy save. See the
 [frontend limitation](SystemDesign/Frontends.md#parent-controls-and-shared-information).
 
 The broker's shared transaction lock covers screen-time controls,
-app-policy saves, approvals, revocations, session preparation and saved-time
-writes including recovery. Request-choice persistence keeps its own write
-path. Policy requests acquire the transaction lock without waiting;
-an authenticated approval and explicit extension recovery wait within a finite
-bound before revalidating the target and saved control, including when
+app-policy saves, approvals, revocations, session entry and preparation, and
+saved-time writes including recovery. Request-choice persistence keeps its own
+write path. Policy requests acquire the transaction lock without waiting;
+an authenticated approval, session entry and explicit extension recovery wait
+within a finite bound before revalidating the target and saved control, including when
 background monitoring holds the lock.
 Approval revalidates its preference snapshot
 around authentication and
@@ -209,7 +213,7 @@ Request-form readiness also differs from duration validity: an invalid custom
 value leaves Request enabled when the form is otherwise ready. The form shows
 validation feedback and refuses that submission before saving or authenticating.
 
-Fixed requests add time to the greater of daily remaining and grant remaining.
+Fixed requests follow the [transfer rules](SystemDesign/Screen-Time.md#saved-time-transfers).
 Rest-of-day instead replaces the grant with the interval to local midnight.
 Grant issuance is timestamped before commit/termination finishes; it is not
 paused until the child next uses the desktop. On startup and unlock, the child

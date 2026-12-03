@@ -174,8 +174,8 @@ the user's time at the request station, not a private session protocol.
 
 ### Product information
 
-- [ONPC-CORE-ABOUT-001] A parent can open About, read the product name, installed version, copyright and GPL license information, open the installed license text, and return to the same selected child.
-- [ONPC-CORE-ABOUT-002] About is also available from both request forms. It identifies the website, privacy notice, support address and legal notices. Parent and child-overlay links can open the browser, mail client or installed legal files. The dedicated request station displays this information without external launch links.
+- [ONPC-CORE-ABOUT-001] A parent can open About, read the product name, installed version, source commit, copyright and GPL license information, open the commit page and installed license text, and return to the same selected child.
+- [ONPC-CORE-ABOUT-002] About is also available from both request forms. It identifies the installed version, source commit, website, privacy notice, support address and legal notices. Parent and child-overlay links can open the source commit and other web pages, the mail client or installed legal files. The dedicated request station presents these details as information without external launch links.
 - [ONPC-CORE-ABOUT-003] Help in the Parent App and child overlay opens the product help website. The dedicated request station has no external Help action. Required information and actions remain reachable using normal focus, scrolling and window navigation. The installed commands `oh-no-parent-control-parent --help` and `oh-no-parent-control --help` show their usage without opening a product window; both also have installed command manuals.
 
 - [ONPC-CORE-WHATSNEW-001] Parent release notes use the matching version's Markdown

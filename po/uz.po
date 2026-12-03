@@ -898,6 +898,11 @@ msgstr "Soʻrovni yakunlab boʻlmadi. Keyinroq qayta urinib koʻring."
 msgid "Version %(app_version)s"
 msgstr "%(app_version)s versiyasi"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "%(app_version)s versiyasi (kommit %(commit_id)s)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "Veb-sayt"

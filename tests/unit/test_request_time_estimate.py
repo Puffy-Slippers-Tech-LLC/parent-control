@@ -1452,12 +1452,12 @@ def release_reply(presenter, *, auto=True, version='1.4', audience='Child', erro
 
 
 def test_branding_uses_installed_assets_when_checkout_data_is_absent(tmp_path, monkeypatch):
-    from common.oh_no_parent_control_ui import about
+    from common.oh_no_parent_control_ui import about, build_info
 
     installed = tmp_path / 'installed'
     installed.mkdir()
-    monkeypatch.setattr(about, '_INSTALLED_DATA_DIR', installed)
-    monkeypatch.setattr(about, '_SOURCE_DATA_DIR', tmp_path / 'absent')
+    monkeypatch.setattr(build_info, 'INSTALLED_DATA_DIR', installed)
+    monkeypatch.setattr(build_info, 'SOURCE_DATA_DIR', tmp_path / 'absent')
     assert about.branding_asset_path('app.json') == installed / 'app.json'
 
 

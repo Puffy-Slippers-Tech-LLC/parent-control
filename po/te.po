@@ -897,6 +897,11 @@ msgstr "అభ్యర్థనను పూర్తి చేయలేకప�
 msgid "Version %(app_version)s"
 msgstr "సంస్కరణ %(app_version)s"
 
+#. Translators: commit_id identifies the source code revision used to build this version.
+#, python-format
+msgid "Version %(app_version)s (commit %(commit_id)s)"
+msgstr "సంస్కరణ %(app_version)s (కమిట్ %(commit_id)s)"
+
 #. Shared message: WEBSITE
 msgid "Website"
 msgstr "వెబ్‌సైట్"

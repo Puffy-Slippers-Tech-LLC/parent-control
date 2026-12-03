@@ -19,6 +19,9 @@ The broker alone writes structured events to
 Directories are `0750`, files `0640`, owned by `root:sudo`.
 Frontends submit role-scoped `LogEvent` envelopes; broker events are internal.
 Human-readable runtime-helper prefixes use `onpc.<domain>`.
+The broker, Parent, child overlay and kiosk log the product version and full
+source commit at startup. The version-only event remains readable for builds
+that lack a source stamp and for existing stored events.
 
 Each component retains three available UTC dates with three 256 KiB segments
 per date. Identical events from one source within 60 seconds are
@@ -223,7 +226,7 @@ fail closed; unknown enum inputs project to fixed `other`. Foreign Python logs
 produce a suppressed marker without formatting arguments/exceptions.
 
 Permitted fields include operation outcomes, counts, duration operands, product
-versions, elapsed timings and fixed dependency states. Random per-request
+versions, the public source commit, elapsed timings and fixed dependency states. Random per-request
 references never derive from people/accounts/devices. Export renumbers local
 diagnostic segments. Grant observations may include local observation time and
 UTC offset; raw grant issuance and boot/session timestamps are excluded.

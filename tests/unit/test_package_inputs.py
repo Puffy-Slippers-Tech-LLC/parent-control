@@ -17,6 +17,7 @@ def test_real_source_and_binary_archives_exclude_internal_files(tmp_path):
     checkout = tmp_path / 'checkout'
     checkout.mkdir()
     selected = package_inputs.copy(ROOT, checkout)
+    source_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT)
     marker = b'ONPC-INTERNAL-PACKAGING-CANARY'
     # Include a service that matches the old installation wildcard, as well as
     # development files alongside runtime modules and at the repository root.
@@ -50,6 +51,8 @@ def test_real_source_and_binary_archives_exclude_internal_files(tmp_path):
         assert {Path(*Path(entry.name).parts[1:]) for entry in files} == set(selected)
         for entry in files:
             assert marker not in contents.extractfile(entry).read(), entry.name
+        stamp, = [entry for entry in files if entry.name.endswith('/data/source-commit')]
+        assert contents.extractfile(stamp).read() == source_commit
 
     # A direct local build also has to stay clean when development files exist.
     command('dpkg-buildpackage', '--build=binary', '--no-sign',
@@ -67,6 +70,7 @@ def test_real_source_and_binary_archives_exclude_internal_files(tmp_path):
                 assert marker not in contents.extractfile(entry).read(), entry.name
         notice = contents.extractfile('./usr/share/oh-no-parent-control/NOTICE').read()
         assert b'Thunderbird' not in notice
+        assert contents.extractfile('./usr/share/oh-no-parent-control/source-commit').read() == source_commit
         for required in (
             './usr/share/doc/oh-no-parent-control/copyright',
             './usr/share/man/man1/oh-no-parent-control.1.gz',

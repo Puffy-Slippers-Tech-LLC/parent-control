@@ -94,6 +94,7 @@ COMMON_SOURCES += approval_prompt.py
 COMMON_SOURCES += application_ui.py application_ui_client.py
 COMMON_SOURCES += whats_new.py release_markdown.py
 COMMON_SOURCES += grant_client.py
+COMMON_SOURCES += build_info.py
 KIOSK_SOURCES := __init__.py agent_locale.py chrome.py duration_controls.py floating_islands.py preference_dialog.py preset_dialog.py lava.py lava_artwork.py lightning.py main.py model.py request_content.py selection_store.py session_logout.py snowflakes.py thunder.py
 KIOSK_SOURCES += notifications.py display_config.py
 KIOSK_SOURCES += whats_new.py whats_new_dialog.py
@@ -114,6 +115,7 @@ EXTENSION_SCHEMA := schemas/com.puffyslippers.oh-no-parent-control.child.gschema
 # app_logo_gnome_launcher.png is the full-resolution GNOME launcher asset.
 BRANDING_ASSETS := data/brand.json data/app.json data/app_logo.png data/company_icon_32.png
 BRANDING_ASSETS += data/whats-new-child.toml docs/VersionHistory.md
+BRANDING_ASSETS += data/source-commit
 REMINDER_ASSETS := data/reminder-frame.svg data/reminder-preferences.svg data/reminder-dismiss.svg
 BRANDING_ASSETS += $(REMINDER_ASSETS)
 PARENT_TITLEBAR_ASSET := data/app_logo_titlebar.png

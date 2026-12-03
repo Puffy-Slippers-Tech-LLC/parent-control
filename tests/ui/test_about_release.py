@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from common.oh_no_parent_control_ui.build_info import source_commit
 from tests.support.paths import ROOT
 
 
@@ -51,8 +52,10 @@ def test_about_displays_release_notices(
     wait_for_accessible_state(lambda: ui.find("about-dialog") is not None,
                               "About dialog publishes its ID")
     version = json.loads((ROOT / "data/app.json").read_text())["version"]
+    commit = source_commit()
+    assert commit is not None
     expected = {
-        "about-version": f"Version {version}",
+        "about-version": f"Version {version} (commit {commit[:7]})",
         "about-license-label": "License",
         "about-license-value": "GNU General Public License v3.0",
         "about-legal-notices-label": "Legal notices",

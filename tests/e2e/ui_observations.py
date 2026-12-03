@@ -153,6 +153,7 @@ OPERATION_LABELS = {
     'overlay-saved-tab-request': 'Opening the child form’s Request time tab',
     'overlay-saved-tab-approved': 'Opening the child form’s Approved time tab',
     'overlay-saved-read': 'Reading the child form’s approved and saved time',
+    'overlay-saved-retry': 'Trying again after the child form’s time status was unavailable',
     'overlay-allowance-pause': 'Opening the logout confirmation from the daily allowance',
     'overlay-allowance-logout-confirm': 'Logging out the child desktop from Approved time',
     'overlay-saved-shell-open': 'Opening the Shell approval for Request & Use Later',
@@ -1021,9 +1022,10 @@ def saved_time_result(operation, value):
                 and value['confirmation'] == ('pause-and-logout' if allowance else 'pause-and-lock')
                 and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-pause')
-    elif action == 'lock-cancel':
-        require(type(value) is dict and set(value) == {'cancelled', 'time'}
-                and value['cancelled'] is True, 'ui:saved-time-lock-cancel')
+    elif action in ('lock-cancel', 'retry'):
+        result = 'cancelled' if action == 'lock-cancel' else 'retried'
+        require(type(value) is dict and set(value) == {result, 'time'}
+                and value[result] is True, 'ui:saved-time-' + action)
         saved_time_state(value['time'], surface)
     elif action == 'logout-confirm':
         require(value == {'confirmed': True}, 'ui:allowance-logout-confirm')

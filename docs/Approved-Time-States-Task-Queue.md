@@ -14,5 +14,5 @@
 | [x] | 009 | [Check saved time while the child is away with daily allowance left](Approved-Time-States-Tasks/009.md) | 008 | New case 272 | Passed on Ubuntu and Fedora |
 | [x] | 010 | [Check what happens when the daily allowance runs out](Approved-Time-States-Tasks/010.md) | 009 | New case 273 | Passed on Ubuntu and Fedora |
 | [x] | 011 | [Check saved time across midnight](Approved-Time-States-Tasks/011.md) | 010 | New case 274 | Passed on Ubuntu and Fedora |
-| [ ] | 012 | [Check the parts the customer cannot trigger](Approved-Time-States-Tasks/012.md) | 006 | Installed engineering checks | 90 min |
+| [x] | 012 | [Check the parts the customer cannot trigger](Approved-Time-States-Tasks/012.md) | 006 | Installed engineering checks | Passed on Ubuntu and Fedora |
 | [ ] | 007 | [Finish the documentation](Approved-Time-States-Tasks/007.md) | 008, 009, 010, 011, 012 | Design docs, coverage | 60 min |

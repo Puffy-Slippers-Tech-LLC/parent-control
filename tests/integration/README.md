@@ -1612,12 +1612,29 @@ candidate-upgrade or customer GUI acceptance.
 ### Saved-time engineering checks
 
 `saved-time-lock::test_saved_time_lock_before_capture` (system **321**)
-verifies the installed lock and completed-usage capture used by a kiosk pause.
-It compares ordinary switching with a raw VT switch, observes the relevant
-logind and usage calls, and checks the saved balance against the recorded
-usage. The case reboots between the two switch paths to start each with a
-fresh desktop. A guarded capture failure keeps the fixed source without saving any
-time. A native deadline while the grant is paused holds status in recovery
+verifies the parts of the
+[approved time states](../../docs/SystemDesign/Approved-Time-States.md) that a
+customer cannot trigger. It observes the relevant logind and usage calls and
+checks the saved balance against the recorded usage. The case reboots between
+its two switch paths to start each with a fresh desktop.
+
+- After a raw VT switch GNOME keeps counting. `PauseGrant` is refused, and
+  `PauseAllowance` saves the grant before it signs the child out.
+  `SessionCaller(gdm=True)` supplies the station session that this call
+  requires, through GDM's own PAM service and without a desktop.
+- After an ordinary switch the desktop is locked and idle. `PauseGrant` reads
+  the usage twice, first to admit the pause and then to capture the balance,
+  and locks nothing.
+- With Malcontent's timer unavailable the child overlay shows an unknown status
+  with **Try again**, and a pause changes nothing. **Try again** works once the
+  timer is back.
+- The installed `gdm-password` checks run against the locked desktop with a
+  grant saved. A wrong password starts nothing, entry starts the grant once, and
+  authentication waits for a pause in progress. With the daily allowance used
+  up both steps refuse and the grant stays saved. Fingerprint and smart card
+  have no test device and stay host-tested.
+
+A native deadline while the grant is paused holds status in recovery
 until the broker removes the conflict and restores the same saved balance.
 An injected native tuple exercises that reconciliation. Live qualification of
 the native **Ignore** action requires the real desktop action and resulting
@@ -1657,7 +1674,8 @@ chooses its history:
   unfinished pause. Migration preserves the pending work before broker
   activation. The broker abandons that pause once, holds status in recovery
   while the desktop stays unlocked, then merges the preserved credit at a
-  normal lock. The merged saved grant uses the stricter app choice.
+  normal lock. The merged saved grant uses the stricter app choice. After the
+  reboot, this child's automatic sign-in starts the whole merged grant once.
 - Use `--upgrade-inputs --upgrade-from=v2.0` for the newest earlier release
   preceding the store. A real Polkit-approved kiosk request starts a fixed
   grant before the store exists. After the update and reboot, the grant keeps

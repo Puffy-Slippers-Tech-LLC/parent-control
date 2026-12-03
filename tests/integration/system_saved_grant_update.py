@@ -148,13 +148,13 @@ def status_reply(accounts, child):
     return call(accounts['parent'], 'GetGrantStatus', '(uu)', (child, 0))
 
 
-def settled_status(accounts, child):
+def settled_status(accounts, child, *, previous=False):
     def read():
         reply = status_reply(accounts, child)
         if reply.get('error') in (BUSY, RECOVERY_PENDING):
             return None
         result = accepted(reply, category='saved-grant-update:grant-status-unavailable')
-        guest.require(len(result) == 11, 'saved-grant-update:grant-status-shape')
+        guest.require(previous or len(result) == 11, 'saved-grant-update:grant-status-shape')
         return result
 
     return wait_for(read, 'saved-grant-update:grant-status-did-not-settle')
@@ -162,13 +162,16 @@ def settled_status(accounts, child):
 
 def verify_saved(accounts, saved, *, previous_digest=None):
     child = accounts['child']
-    status = settled_status(accounts, child)
-    expected = saved if previous_digest is not None else dict(
+    previous = previous_digest is not None
+    status = settled_status(accounts, child, previous=previous)
+    expected = saved if previous else dict(
         saved, version=2, legacy_saved=False, revision=saved['revision'] + 1)
     observed, digest = grant_record(child)
-    guest.require(status[0] == expected['revision'] and status[3] == status[6] == SAVED_SECONDS
-                  and status[5] == 0 and status[7:9] == ['none', 0] and observed == expected and
-                  (previous_digest is None or digest == previous_digest),
+    # The previous package replies with an earlier, unreleased field order.
+    reported = (SAVED_SECONDS in status and 'none' in status if previous else
+                status[3] == status[6] == SAVED_SECONDS and status[5] == 0 and status[7:9] == ['none', 0])
+    guest.require(status[0] == expected['revision'] and reported and observed == expected and
+                  (not previous or digest == previous_digest),
                   'saved-grant-update:saved-seconds-or-app-choice-changed')
 
 
@@ -190,8 +193,8 @@ def migrated_pending(pending):
                 fixed=dict(pending['fixed'], credit_seconds=None))
 
 
-def verify_fallback(state, session, record):
-    accounts = state['accounts']
+def verify_fallback(state, record):
+    accounts, session = state['accounts'], state['desktop']
     child = accounts['other']
 
     def recovering():
@@ -247,6 +250,29 @@ def verify_merged(state):
                   'saved-grant-update:only-one-strict-saved-grant-not-observed')
 
 
+def verify_entered(state):
+    """The automatic sign-in starts the whole merged grant, whichever boot merged it."""
+    child = state['accounts']['other']
+    wait_for(lambda: active_unlocked_session(child), 'saved-grant-update:rebooted-child-not-ready')
+    status = settled_status(state['accounts'], child)
+    observed, _ = grant_record(child)
+    source = state['running']
+    live = account_property(child, LIMITS, 'ActiveExtension')
+    # The merge keeps the old timer's time left at its stop, before this entry.
+    guest.require(live[0] > source[0] and
+                  SAVED_SECONDS + sum(source) - live[0] <= live[1] < SAVED_SECONDS + source[1],
+                  'saved-grant-update:entry-did-not-start-the-whole-merged-grant')
+    credit = observed['fixed']['credit_seconds']
+    expected = dict(migrated_pending(state['pending']), legacy_saved=False, intent=None, saved=None,
+                    revision=observed['revision'],
+                    fixed={'issued_at': live[0], 'duration': live[1], 'credit_seconds': credit,
+                           'ended_by_pause': False, 'allow_soft_blocked_apps': False})
+    guest.require(observed == expected and 0 < live[1] - credit <= DAILY_MINUTES * 60 and
+                  status[0] == observed['revision'] and status[4] > 0 and 0 < status[5] <= credit and
+                  status[6] == 0 and status[7:9] == ['fixed', sum(live)],
+                  'saved-grant-update:only-one-strict-running-grant-not-observed')
+
+
 def verify_deadline(state):
     """Keep the old tuple and its deadline until a genuine fixed approval."""
     accounts = state['accounts']
@@ -295,7 +321,7 @@ def verify_updated(record):
         guest.activate_broker(restart=False)
         if state['feature']:
             verify_saved(state['accounts'], state['saved'])
-            verify_fallback(state, state['desktop'], record)
+            verify_fallback(state, record)
         else:
             verify_deadline(state)
     record('onpc.saved-grant-update.updated',
@@ -332,17 +358,10 @@ def verify_reboot(record):
     guest.installed()
     if state['feature']:
         verify_saved(state['accounts'], state['saved'])
-        activation = json.loads((guest.PAYLOAD / 'results/update-activation.json').read_text())
-        if activation['update_requested_reboot']:
-            child = state['accounts']['other']
-            session = wait_for(lambda: active_unlocked_session(child),
-                               'saved-grant-update:rebooted-child-not-ready')
-            verify_fallback(state, session, record)
-        else:
-            verify_merged(state)
+        verify_entered(state)
     else:
         verify_deadline(state)
         replace_deadline(state, record)
     record('onpc.saved-grant-update.rebooted',
-           'saved-only-grant-and-sole-merged-grant-verified' if state['feature'] else
+           'saved-only-grant-kept; automatic-sign-in-started-the-merged-grant-once' if state['feature'] else
            'deadline-kept-through-reboot-then-replaced-by-new-fixed-approval')

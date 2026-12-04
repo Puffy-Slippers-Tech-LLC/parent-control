@@ -67,7 +67,7 @@ def test_translated_request_preserves_choices_and_custom_draft(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_refused_action_message_does_not_resize_request_time(hermetic_ui_session, overlay):
+def test_request_time_layout_ignores_approved_time_height(hermetic_ui_session, overlay):
     """Isolated check of the form's size request; no product surface is launched.
 
     The component tests read the message itself through the Application UI API.
@@ -101,20 +101,20 @@ form.set_preferences({'parent_control_enabled': True})
 form.set_grant_actions(request_use_later=nothing, pause=nothing, use_saved=nothing, retry=nothing)
 now = int(time.time())
 form.set_grant_status('ready', GrantStatus(
-    5, now, 0, 1070, 1070, 1070, 0, 'fixed', now + 1070, 0, False))
+    5, now, 0, 1070, 1070, 1070, 0, 'fixed', now + 1070, 0, False, soft_app_open=True))
 form.select_tab('request')
 
-def height():
-    return form._pages.measure(Gtk.Orientation.VERTICAL, 360).natural
+def height(widget):
+    return widget.measure(Gtk.Orientation.VERTICAL, 360).natural
 
-before = height()
+request_height = height(form._screen_limit_overlay)
+assert height(form._pages) == request_height, (height(form._pages), request_height)
 form.set_grant_feedback(m.TIME_STATUS_CHANGED)
-assert height() == before, (before, height())
-# The message needs room on its own page, so this layout can expose the gap.
+assert height(form._pages) == request_height
 form.select_tab('approved')
-assert form._approved_feedback.get_visible() and height() > before, (before, height())
+assert form._approved_feedback.get_visible() and height(form._pages) > request_height
 form.select_tab('request')
-assert height() == before, (before, height())
+assert height(form._pages) == request_height
 window.destroy()
 '''
     result = subprocess.run([sys.executable, '-c', script, str(overlay)], cwd=ROOT,

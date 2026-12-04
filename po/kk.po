@@ -1841,12 +1841,12 @@ msgstr "Қалған уақыт"
 msgid "Timer running"
 msgstr "Таймер жұмыс істеп тұр"
 
-msgid "Soft blocks on"
-msgstr "Шартты бұғаттау қосулы"
+msgid "Soft blocked apps not allowed"
+msgstr "Уақытша рұқсат етуге болатын бұғатталған қолданбаларға рұқсат етілмеген"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Шартты бұғаттау %(time)s бойы өшірулі"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Уақытша рұқсат етуге болатын бұғатталған қолданбаларға %(time)s мерзіміне рұқсат етілген"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Ойының әлі ашық тұр. Ойнай беру үшін ойынға көбірек уақыт сұра. Қазір кірсең, ол жабылады."

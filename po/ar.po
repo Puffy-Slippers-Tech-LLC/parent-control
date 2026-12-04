@@ -1871,12 +1871,12 @@ msgstr "الوقت المتبقي"
 msgid "Timer running"
 msgstr "المؤقت يعمل"
 
-msgid "Soft blocks on"
-msgstr "الحظر القابل للسماح مفعّل"
+msgid "Soft blocked apps not allowed"
+msgstr "التطبيقات المحظورة مع إمكانية السماح المؤقت غير مسموح بها"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "الحظر القابل للسماح متوقف لمدة %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "التطبيقات المحظورة مع إمكانية السماح المؤقت مسموح بها لمدة %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "لعبتك لا تزال مفتوحة. اطلب مزيدًا من الوقت للألعاب لتواصل اللعب. إذا سجّلت الدخول الآن، فستُغلق."

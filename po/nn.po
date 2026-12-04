@@ -1847,12 +1847,12 @@ msgstr "Tid att"
 msgid "Timer running"
 msgstr "Nedteljinga går"
 
-msgid "Soft blocks on"
-msgstr "Opphevbare blokkeringar på"
+msgid "Soft blocked apps not allowed"
+msgstr "Appar med mellombels opphevbar blokkering er ikkje tillatne"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Opphevbare blokkeringar av i %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Appar med mellombels opphevbar blokkering er tillatne i %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Spelet ditt er framleis ope. Be om meir speletid for å spele vidare. Viss du loggar inn no, blir det lukka."

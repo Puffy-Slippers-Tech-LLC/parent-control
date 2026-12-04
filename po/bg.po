@@ -1847,12 +1847,12 @@ msgstr "Оставащо време"
 msgid "Timer running"
 msgstr "Таймерът работи"
 
-msgid "Soft blocks on"
-msgstr "Условните блокировки са включени"
+msgid "Soft blocked apps not allowed"
+msgstr "Условно блокираните приложения не са разрешени"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Условните блокировки са изключени за %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Условно блокираните приложения са разрешени за %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Играта ти още е отворена. Поискай още време за игри, за да продължиш да играеш. Ако влезеш сега, тя ще се затвори."

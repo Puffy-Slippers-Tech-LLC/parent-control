@@ -1853,12 +1853,12 @@ msgstr "Atlikušais laiks"
 msgid "Timer running"
 msgstr "Taimeris darbojas"
 
-msgid "Soft blocks on"
-msgstr "Nosacītie bloķējumi ieslēgti"
+msgid "Soft blocked apps not allowed"
+msgstr "Bloķētas lietotnes, kuras var īslaicīgi atļaut, nav atļautas"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Nosacītie bloķējumi izslēgti uz %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Bloķētas lietotnes, kuras var īslaicīgi atļaut, ir atļautas uz %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Tava spēle joprojām ir atvērta. Lai turpinātu spēlēt, palūdz vairāk spēļu laika. Ja tagad pierakstīsies, spēle tiks aizvērta."

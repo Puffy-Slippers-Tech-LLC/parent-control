@@ -1847,12 +1847,12 @@ msgstr "باقی وقت"
 msgid "Timer running"
 msgstr "ٹائمر چل رہا ہے"
 
-msgid "Soft blocks on"
-msgstr "قابلِ اجازت پابندیاں فعال"
+msgid "Soft blocked apps not allowed"
+msgstr "عارضی اجازت کی اہل مسدود ایپس کی اجازت نہیں ہے"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "قابلِ اجازت پابندیاں %(time)s کے لیے غیر فعال"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "عارضی اجازت کی اہل مسدود ایپس کی %(time)s کے لیے اجازت ہے"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "تمہارا گیم اب بھی کھلا ہے۔ کھیلتے رہنے کے لیے گیم کے لیے مزید وقت مانگو۔ اگر تم ابھی سائن ان کرو گے، تو یہ بند ہو جائے گا۔"

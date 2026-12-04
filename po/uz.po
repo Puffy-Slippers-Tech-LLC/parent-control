@@ -1842,12 +1842,12 @@ msgstr "Qolgan vaqt"
 msgid "Timer running"
 msgstr "Taymer ishlayapti"
 
-msgid "Soft blocks on"
-msgstr "Shartli bloklar yoqilgan"
+msgid "Soft blocked apps not allowed"
+msgstr "Vaqtincha ruxsat berish mumkin boʻlgan bloklangan ilovalarga ruxsat berilmagan"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Shartli bloklar %(time)s davomida oʻchirilgan"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Vaqtincha ruxsat berish mumkin boʻlgan bloklangan ilovalarga %(time)s muddatga ruxsat berilgan"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Oʻyining hali ochiq. Oʻynashda davom etish uchun koʻproq oʻyin vaqti soʻra. Hozir kirsang, u yopiladi."

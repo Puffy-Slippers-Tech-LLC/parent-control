@@ -1853,12 +1853,12 @@ msgstr "Timp rămas"
 msgid "Timer running"
 msgstr "Temporizatorul este pornit"
 
-msgid "Soft blocks on"
-msgstr "Blocări condiționate active"
+msgid "Soft blocked apps not allowed"
+msgstr "Aplicațiile blocate condiționat nu sunt permise"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Blocări condiționate inactive pentru %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aplicațiile blocate condiționat sunt permise pentru %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Jocul tău este încă deschis. Cere mai mult timp de joc ca să joci în continuare. Dacă te conectezi acum, jocul se va închide."

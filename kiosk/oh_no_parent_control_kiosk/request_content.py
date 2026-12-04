@@ -100,12 +100,19 @@ def approved_card(status, *, overlay):
 
 
 def soft_blocks_caption(soft_app_seconds):
-    """Soft blocks are off for the one-time grant's soft-app time left, running or saved."""
+    """Soft blocked apps are allowed for the one-time grant's soft-app time left, running or saved."""
     if soft_app_seconds:
         # Markup: the countdown shares the big balance's green.
-        return m.SOFT_BLOCKS_OFF_FOR % {
+        return m.SOFT_BLOCKED_APPS_ALLOWED_FOR % {
             "time": f'<span foreground="#a8f78f">{format_duration(soft_app_seconds)}</span>'}
-    return m.SOFT_BLOCKS_ON
+    return m.SOFT_BLOCKED_APPS_NOT_ALLOWED
+
+
+def _show_capsule_state(capsule, icons, state):
+    """Show the state's icon and tint; a state names both its icon and its CSS class."""
+    for name, icon in icons.items():
+        icon.set_visible(name == state)
+        (capsule.add_css_class if name == state else capsule.remove_css_class)(name)
 
 
 def _deadline_end(view):
@@ -964,9 +971,9 @@ class RequestContent(MetalBoard):
         body.append(self._remaining_row)
 
         self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        soft_block_capsule, self._soft_block_icons, self._soft_block_status = self._approved_capsule(
+        self._soft_block_capsule, self._soft_block_icons, self._soft_block_status = self._approved_capsule(
             self._timer_row, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
-        soft_block_capsule.set_halign(Gtk.Align.CENTER)
+        self._soft_block_capsule.set_halign(Gtk.Align.CENTER)
         bind_ui(self._soft_block_status, get_value=lambda: self._approved_soft_app_seconds)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
@@ -1131,16 +1138,11 @@ class RequestContent(MetalBoard):
         set_text(self._timer_status, "label",
                  {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
         self._timer_capsule.set_visible(bool(timer))
-        for name, icon in self._timer_icons.items():
-            icon.set_visible(name == timer)
-        for name in ("running", "paused"):
-            (self._timer_capsule.add_css_class if name == timer
-             else self._timer_capsule.remove_css_class)(name)
+        _show_capsule_state(self._timer_capsule, self._timer_icons, timer)
         self._approved_soft_app_seconds = None if view is None else view.soft_app_seconds
         soft_blocks = "soft-blocks-off" if self._approved_soft_app_seconds else "soft-blocks-on"
         set_text(self._soft_block_status, "label", soft_blocks_caption(self._approved_soft_app_seconds))
-        for name, icon in self._soft_block_icons.items():
-            icon.set_visible(name == soft_blocks)
+        _show_capsule_state(self._soft_block_capsule, self._soft_block_icons, soft_blocks)
         end = _deadline_end(view)
         self._deadline_hint.set_visible(end is not None)
         if end is not None:

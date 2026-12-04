@@ -1853,12 +1853,12 @@ msgstr "Likęs laikas"
 msgid "Timer running"
 msgstr "Laikmatis veikia"
 
-msgid "Soft blocks on"
-msgstr "Sąlyginiai blokavimai įjungti"
+msgid "Soft blocked apps not allowed"
+msgstr "Programos, kurias galima laikinai atblokuoti, neleidžiamos"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Sąlyginiai blokavimai išjungti dar %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Programos, kurias galima laikinai atblokuoti, leidžiamos %(time)s laikotarpiui"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Tavo žaidimas vis dar atidarytas. Jei nori žaisti toliau, paprašyk daugiau žaidimų laiko. Jei prisijungsi dabar, jis bus uždarytas."

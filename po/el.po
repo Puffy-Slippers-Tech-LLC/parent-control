@@ -1847,12 +1847,12 @@ msgstr "Υπολειπόμενος χρόνος"
 msgid "Timer running"
 msgstr "Ο χρονομετρητής λειτουργεί"
 
-msgid "Soft blocks on"
-msgstr "Αποκλεισμοί υπό όρους ενεργοί"
+msgid "Soft blocked apps not allowed"
+msgstr "Δεν επιτρέπονται οι υπό όρους αποκλεισμένες εφαρμογές"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Αποκλεισμοί υπό όρους ανενεργοί για %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Επιτρέπονται οι υπό όρους αποκλεισμένες εφαρμογές για %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Το παιχνίδι σου είναι ακόμα ανοιχτό. Ζήτα περισσότερο χρόνο για παιχνίδια για να συνεχίσεις να παίζεις. Αν συνδεθείς τώρα, θα κλείσει."

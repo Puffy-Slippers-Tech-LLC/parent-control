@@ -1847,12 +1847,12 @@ msgstr "उरलेला वेळ"
 msgid "Timer running"
 msgstr "टायमर चालू आहे"
 
-msgid "Soft blocks on"
-msgstr "परवानगीयोग्य अवरोध सुरू"
+msgid "Soft blocked apps not allowed"
+msgstr "तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपना परवानगी नाही"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "परवानगीयोग्य अवरोध %(time)s साठी बंद"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपना %(time)s साठी परवानगी आहे"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "तुझा गेम अजून उघडा आहे. खेळत राहण्यासाठी गेमसाठी आणखी वेळ माग. आता साइन इन केलास तर गेम बंद होईल."

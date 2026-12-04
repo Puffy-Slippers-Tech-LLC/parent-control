@@ -1847,12 +1847,12 @@ msgstr "Återstående tid"
 msgid "Timer running"
 msgstr "Timern är igång"
 
-msgid "Soft blocks on"
-msgstr "Mjuka blockeringar på"
+msgid "Soft blocked apps not allowed"
+msgstr "Mjukt blockerade appar inte tillåtna"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Mjuka blockeringar av i %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Mjukt blockerade appar tillåtna i %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Ditt spel är fortfarande öppet. Be om mer speltid för att fortsätta spela. Om du loggar in nu stängs det."

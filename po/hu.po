@@ -1847,12 +1847,12 @@ msgstr "Hátralévő idő"
 msgid "Timer running"
 msgstr "Az időzítő fut"
 
-msgid "Soft blocks on"
-msgstr "Feltételes tiltások bekapcsolva"
+msgid "Soft blocked apps not allowed"
+msgstr "Feltételesen tiltott alkalmazások nincsenek engedélyezve"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Feltételes tiltások kikapcsolva még %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Feltételesen tiltott alkalmazások engedélyezve %(time)s időtartamra"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "A játékod még mindig nyitva van. Ha tovább szeretnél játszani, kérj több játékidőt. Ha most bejelentkezel, a játék bezárul."

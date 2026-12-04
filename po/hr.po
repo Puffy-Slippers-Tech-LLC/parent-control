@@ -1853,12 +1853,12 @@ msgstr "Preostalo vrijeme"
 msgid "Timer running"
 msgstr "Mjerač vremena radi"
 
-msgid "Soft blocks on"
-msgstr "Uvjetne blokade uključene"
+msgid "Soft blocked apps not allowed"
+msgstr "Uvjetno blokirane aplikacije nisu dopuštene"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Uvjetne blokade isključene na %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Uvjetno blokirane aplikacije su dopuštene na %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Tvoja igra je još otvorena. Ako želiš nastaviti igrati, zatraži više vremena za igre. Ako se sada prijaviš, igra će se zatvoriti."

@@ -1847,12 +1847,12 @@ msgstr "הזמן שנותר"
 msgid "Timer running"
 msgstr "הטיימר פועל"
 
-msgid "Soft blocks on"
-msgstr "חסימות עם היתר זמני פעילות"
+msgid "Soft blocked apps not allowed"
+msgstr "יישומים החסומים עם אפשרות להיתר זמני אינם מותרים"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "חסימות עם היתר זמני כבויות למשך %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "יישומים החסומים עם אפשרות להיתר זמני מותרים למשך %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "המשחק שלך עדיין פתוח. כדי להמשיך לשחק, צריך לבקש עוד זמן למשחקים. כניסה עכשיו תסגור אותו."

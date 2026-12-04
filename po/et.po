@@ -1847,12 +1847,12 @@ msgstr "Järelejäänud aeg"
 msgid "Timer running"
 msgstr "Taimer töötab"
 
-msgid "Soft blocks on"
-msgstr "Tingimuslikud blokeeringud sees"
+msgid "Soft blocked apps not allowed"
+msgstr "Ajutiselt lubatavad blokeeritud rakendused ei ole lubatud"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Tingimuslikud blokeeringud väljas veel %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Ajutiselt lubatavad blokeeritud rakendused on lubatud kestusega %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Sinu mäng on ikka veel avatud. Mängimise jätkamiseks palu lisa mänguaega. Kui logid nüüd sisse, mäng suletakse."

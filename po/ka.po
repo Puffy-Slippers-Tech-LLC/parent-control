@@ -1841,12 +1841,12 @@ msgstr "დარჩენილი დრო"
 msgid "Timer running"
 msgstr "ტაიმერი მუშაობს"
 
-msgid "Soft blocks on"
-msgstr "მოსახსნელი ბლოკირება ჩართულია"
+msgid "Soft blocked apps not allowed"
+msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპები არ არის დაშვებული"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "მოსახსნელი ბლოკირება გამორთულია %(time)s ვადით"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპები დაშვებულია %(time)s ვადით"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "შენი თამაში ჯერ კიდევ ღიაა. თამაშის გასაგრძელებლად თამაშისთვის მეტი დრო ითხოვე. თუ ახლა შეხვალ, ის დაიხურება."

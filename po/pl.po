@@ -1851,12 +1851,12 @@ msgstr "Pozostały czas"
 msgid "Timer running"
 msgstr "Licznik działa"
 
-msgid "Soft blocks on"
-msgstr "Blokady tymczasowe włączone"
+msgid "Soft blocked apps not allowed"
+msgstr "Aplikacje z blokadą tymczasową niedozwolone"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Blokady tymczasowe wyłączone na %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aplikacje z blokadą tymczasową dozwolone na %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Twoja gra jest nadal otwarta. Poproś o więcej czasu na gry, aby grać dalej. Jeśli zalogujesz się teraz, gra zostanie zamknięta."

@@ -1841,12 +1841,12 @@ msgstr "قالغان ۋاقىت"
 msgid "Timer running"
 msgstr "ۋاقىت ھېسابلىغۇچ ئىشلەۋاتىدۇ"
 
-msgid "Soft blocks on"
-msgstr "ۋاقىتلىق چەكلەش ئوچۇق"
+msgid "Soft blocked apps not allowed"
+msgstr "ۋاقىتلىق رۇخسەت قىلغىلى بولىدىغان چەكلەنگەن ئەپلەرگە رۇخسەت قىلىنمىغان"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "ۋاقىتلىق چەكلەش %(time)s مۇددەت تاقاق"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "ۋاقىتلىق رۇخسەت قىلغىلى بولىدىغان چەكلەنگەن ئەپلەرگە %(time)s مۇددەت رۇخسەت قىلىنغان"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "ئويۇنۇڭ تېخى ئوچۇق. داۋاملىق ئويناش ئۈچۈن ئويۇنغا قوشۇمچە ۋاقىت تەلەپ قىل. ھازىر كىرسەڭ، ئۇ تاقىلىدۇ."

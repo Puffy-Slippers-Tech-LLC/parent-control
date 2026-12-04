@@ -1839,12 +1839,12 @@ msgstr "剩余时间"
 msgid "Timer running"
 msgstr "计时器正在运行"
 
-msgid "Soft blocks on"
-msgstr "软屏蔽已开启"
+msgid "Soft blocked apps not allowed"
+msgstr "不允许使用需授权的应用"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "软屏蔽已关闭（还剩 %(time)s）"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "允许使用需授权的应用，时长 %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "你的游戏还开着。想继续玩的话，请申请更多游戏时间。如果现在登录，游戏会被关闭。"

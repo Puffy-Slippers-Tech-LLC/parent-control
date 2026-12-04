@@ -1847,12 +1847,12 @@ msgstr "ബാക്കിയുള്ള സമയം"
 msgid "Timer running"
 msgstr "ടൈമർ പ്രവർത്തിക്കുന്നു"
 
-msgid "Soft blocks on"
-msgstr "അനുമതി നൽകാവുന്ന തടയൽ ഓൺ"
+msgid "Soft blocked apps not allowed"
+msgstr "താൽക്കാലിക അനുമതി നൽകാവുന്ന തടഞ്ഞ ആപ്പുകൾ അനുവദനീയമല്ല"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "അനുമതി നൽകാവുന്ന തടയൽ %(time)s നേരത്തേക്ക് ഓഫ്"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "താൽക്കാലിക അനുമതി നൽകാവുന്ന തടഞ്ഞ ആപ്പുകൾ %(time)s നേരത്തേക്ക് അനുവദനീയമാണ്"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "നിന്റെ ഗെയിം ഇപ്പോഴും തുറന്നിരിക്കുന്നു. കളി തുടരാൻ ഗെയിമുകൾക്ക് കൂടുതൽ സമയം ചോദിക്കൂ. ഇപ്പോൾ സൈൻ ഇൻ ചെയ്താൽ ഗെയിം അടയും."

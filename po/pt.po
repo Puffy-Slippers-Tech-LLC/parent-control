@@ -1848,12 +1848,12 @@ msgstr "Tempo restante"
 msgid "Timer running"
 msgstr "Temporizador em curso"
 
-msgid "Soft blocks on"
-msgstr "Bloqueios removíveis ativados"
+msgid "Soft blocked apps not allowed"
+msgstr "Aplicações com bloqueio temporariamente removível não permitidas"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Bloqueios removíveis desativados durante %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aplicações com bloqueio temporariamente removível permitidas durante %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "O teu jogo ainda está aberto. Pede mais tempo de jogo para continuares a jogar. Se iniciares sessão agora, o jogo será fechado."

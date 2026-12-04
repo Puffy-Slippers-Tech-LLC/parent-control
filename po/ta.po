@@ -1510,6 +1510,11 @@ msgstr "மீதமுள்ள நேரத்தைப் படிக்க�
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• மீதமுள்ள நேரம்: %(time)s\n• இந்த அமர்வுக்குக் கூடுதல் நேரத்தைக் கோரச் சொடுக்கவும்.\n• கூடுதல் விருப்பங்களுக்கு வலது சொடுக்கவும்."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• விளையாட்டுக்கான மீதமுள்ள நேரம்: %(time)s\n• இந்த அமர்வுக்குக் கூடுதல் நேரத்தைக் கோரச் சொடுக்கவும்.\n• கூடுதல் விருப்பங்களுக்கு வலது சொடுக்கவும்."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1662,6 +1667,11 @@ msgstr "மீதமுள்ள நேரம்: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "மீதமுள்ள நேரம்: %(time)s, உங்கள் விளையாட்டுகளைச் சேமியுங்கள்!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "விளையாட்டுகளுக்கான மீதமுள்ள நேரம்: %(time)s"
 
 msgid "Reminders"
 msgstr "நினைவூட்டல்கள்"

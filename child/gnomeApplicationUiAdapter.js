@@ -159,7 +159,8 @@ export class GnomeApplicationUiAdapter {
     _remainingSeconds() {
         if (!this._indicator._preview && !this._indicator._statusLoaded)
             throw new Error('Remaining time is unavailable');
-        const remaining = this._indicator._remainingSeconds();
+        // The displayed time until lock, which the reminders also count.
+        const remaining = this._indicator._timeUntilLock().seconds;
         if (!Number.isSafeInteger(remaining))
             throw new Error('Remaining time is unavailable');
         // A past deadline represents zero remaining time, including hidden reads.

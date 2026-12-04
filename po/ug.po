@@ -1510,6 +1510,11 @@ msgstr "قالغان ۋاقىتنى ئوقۇڭ ياكى تېخىمۇ كۆپ ۋا
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• قالغان ۋاقىت: %(time)s\n• بۇ ئەڭگىمە ئۈچۈن قوشۇمچە ۋاقىت تەلەپ قىلىشقا چېكىڭ.\n• تېخىمۇ كۆپ تاللاش ئۈچۈن ئوڭ چېكىڭ."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• ئويۇنغا قالغان ۋاقىت: %(time)s\n• بۇ ئەڭگىمە ئۈچۈن قوشۇمچە ۋاقىت تەلەپ قىلىشقا چېكىڭ.\n• تېخىمۇ كۆپ تاللاش ئۈچۈن ئوڭ چېكىڭ."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1656,6 +1661,11 @@ msgstr "قالغان ۋاقىت: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "قالغان ۋاقىت: %(time)s, ئويۇنلىرىڭىزنى ساقلاڭ!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "ئويۇنلارغا قالغان ۋاقىت: %(time)s"
 
 msgid "Reminders"
 msgstr "ئەسكەرتىشلەر"

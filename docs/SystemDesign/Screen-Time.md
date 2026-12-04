@@ -12,17 +12,20 @@ Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension
 ### Remaining-time notifications
 
 The child extension's [notification controller](../../child/remainingTimeNotifications.js)
-uses the same verified total usable balance as the panel and expiry enforcement.
-It loads the child's persistent [reminder settings](State.md#persistent-and-derived-state)
+counts the same [time until lock](#time-until-lock) as the panel: soft-app time
+while the broker reports a running game with soft-app time left, otherwise the
+verified total usable balance. Expiry enforcement stays on the total. It loads the child's persistent [reminder settings](State.md#persistent-and-derived-state)
 on enable, after language refresh on session resume, and when the request overlay
 exits. Preference failures retain the last successful configuration and use the
 ordinary error report; notification failure never stops countdown or locking.
 
-Reminders fire once when remaining time crosses a configured threshold. The
+Reminders fire once when the time until lock crosses a configured threshold. The
 timer schedules custom thresholds between normal panel updates, including
 second-based values above a minute. A renewed balance above a threshold rearms
 it; a two-second tolerance prevents repeated notifications from estimate wobble.
-Renewed usable time clears the previous warning immediately.
+Renewed usable time, or closing the game so that total time returns, clears the
+previous warning immediately and rearms the passed thresholds. Starting a game
+with less soft-app time left than a threshold crosses it at once.
 Changing a reminder's threshold rearms that ID for its new time; text-only edits
 and equivalent minute/second values retain delivery to avoid replaying a warning.
 Startup does not replay past thresholds. A delayed tick crossing multiple
@@ -47,26 +50,43 @@ Notifications use the product logo, user privacy scope, plain text and transient
 lifetime. A later reminder replaces the previous product notification so an
 undismissed critical banner cannot obstruct later reminders. Default content
 combines shared localized minute/second plurals with `%(time)s left` in all
-supported languages. For default text delivered below 60 seconds, the
-controller queries `GetOwnSessionAllowsSoftApps()` before delivery and uses
-`%(time)s left, save your games!` when soft apps are currently allowed.
-The broker answers whether soft-app time is left on the running grant, the
-test that decides [soft-app access](Soft-App-Time.md#broker-design); a saved
-grant or an unsettled transfer answers no.
-Policy-read failure reports the error and retains the plain time warning. The
-broker's exact `Error.Busy` refusal, expected while another transaction writes,
-retains the plain warning without an error report.
-Locking, renewed time, preference changes and shutdown invalidate pending
-deliveries. Custom text bypasses translation and markup parsing.
-While a default reminder remains open, its body follows the verified live balance
-without replacing or reissuing the notification. Minute reminders round up to
+supported languages. While the time until lock is soft-app time, default text
+uses `%(time)s left for games`, and `%(time)s left, save your games!` below
+60 seconds. The wording follows the panel's current kind of time, so delivery
+needs no broker read. Custom text bypasses translation and markup parsing.
+While a default reminder remains open, its body follows the live time until
+lock without replacing or reissuing the notification. Minute reminders round up to
 whole minutes, then switch to seconds below one minute; second reminders update
-each second. The soft-app policy is also queried when an open minute reminder
-crosses below one minute. Delayed policy replies use the latest balance, and
-language refresh retains that balance. Editor previews retain their draft duration.
+each second. Language refresh retains the current time and its kind. Editor
+previews retain their draft duration.
 The [Application UI API](../TestAutomation/Application-UI-API.md#child-panel)
 exposes current notification content and urgency; it does not claim native
 banner visibility or installed acceptance.
+
+### Time until lock
+
+The panel and the reminders count one number, the time until the desktop
+locks ([design](Soft-App-Time.md#what-the-child-and-parent-see)). The extension
+asks the broker's `GetOwnSoftAppLockSeconds()` on each regular refresh and two
+seconds after GNOME Shell's `app-state-changed`, so a starting or exiting
+process has settled. The broker answers the soft-app time left while a matching
+soft-blocked app runs, otherwise zero, using the running-app check that
+decides the [soft-app lock](Applications.md#soft-app-end). The extension counts
+the answer down on the monotonic clock. While it is positive, the panel shows
+it, its tooltip says it is game time, and default reminder text names game
+time. Soft-app time ends no later than the total and often with it, so the
+count never passes the total, and rounding between the two estimates never
+switches the kind of time. Otherwise both show total time.
+
+The question is separate from the deadline calculation. It never changes the
+total deadline, its refresh serial or a pending lock decision, and locking
+stays on total time; the broker's own pass locks at the soft-app end. One
+question is in flight at a time, and requests during it ask once more after
+the reply. A failed answer keeps the last one, which still counts down. The
+broker's `Error.Busy` refusal, expected while another transaction writes,
+retries after 100, 250, 500, 1000 and 2000 ms without a report. Other failures
+open the error reporter once until an answer succeeds. The preview counts
+total time only.
 
 ### Native Wellbeing banner suppression
 
@@ -539,7 +559,8 @@ temporary read failure. At expiry, deduplicated diagnostics record whether the
 estimate and daily limit are loaded, whether Shell is already in lock/greeter
 mode, and whether a lock request is pending. These contain no account/session
 identifiers; a separate fixed message records each actual Lock request.
-The tooltip displays usable time as `HH:MM:SS` and counts down every second. The
+The panel and its tooltip display the [time until lock](#time-until-lock); the
+tooltip shows it as `HH:MM:SS` and counts down every second. The
 [right-click preference](Frontends.md#child-panel-preference) controls only
 countdown effects, not the estimate, request action or enforcement.
 

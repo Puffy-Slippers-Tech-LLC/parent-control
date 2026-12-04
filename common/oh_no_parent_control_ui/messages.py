@@ -461,6 +461,9 @@ COUNTDOWN_ANIMATION = gettext('One minute count down animation')
 COUNTDOWN_ANIMATION_DESCRIPTION = gettext('Enable or disable the visual countdown animation during the final minute.')
 PANEL_DESCRIPTION = gettext('Read the remaining time or open the request-more-time form. Open the context menu for countdown animation settings.')
 PANEL_TOOLTIP = gettext('• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options.')
+# Translators: Shown instead of the line above while a game is open and game time is left.
+# The desktop locks when the game time runs out.
+PANEL_GAME_TOOLTIP = gettext('• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options.')
 PANEL_REQUEST_TIME = gettext('Request time, %(time)s')
 MORE_ACCOUNT_CHOICES = gettext('Show more account choices')
 MORE_ACCOUNT_CHOICES_DESCRIPTION = gettext('Reveal the previous or next account choices.')
@@ -520,6 +523,9 @@ SETTINGS_WAIT_FOR_REVOKE = gettext(
 TIME_REMAINING_NOTIFICATION = gettext('%(time)s left')
 DISMISS = gettext('Dismiss')
 TIME_REMAINING_SAVE_GAMES_NOTIFICATION = gettext('%(time)s left, save your games!')
+# Translators: A reminder while a game is open and game time is left. time is a
+# duration such as "5 minutes", giving "5 minutes left for games".
+TIME_REMAINING_GAMES_NOTIFICATION = gettext('%(time)s left for games')
 REMINDERS = gettext('Reminders')
 ADD = gettext('Add')
 PRESET_TIMES = gettext('Preset Times')

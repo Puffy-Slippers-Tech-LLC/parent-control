@@ -1510,6 +1510,11 @@ msgstr "Llegeix el temps restant o obre el formulari per demanar més temps. Obr
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• Temps restant: %(time)s\n• Feu clic per demanar més temps per a aquesta sessió.\n• Feu clic amb el botó dret per veure més opcions."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• Temps de joc restant: %(time)s\n• Feu clic per demanar més temps per a aquesta sessió.\n• Feu clic amb el botó dret per veure més opcions."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1662,6 +1667,11 @@ msgstr "Temps restant: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "Temps restant: %(time)s, desa les teves partides!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "Temps de joc restant: %(time)s"
 
 msgid "Reminders"
 msgstr "Recordatoris"

@@ -342,8 +342,8 @@ DOM selectors, supply HTML or bypass attachment/submission validation. It uses
 | --- | --- |
 | `child-screen-time-indicator` | Panel surface metadata |
 | `child-request-button` | Open the ordinary child request overlay; translated action text |
-| `child-remaining-time` | Canonical seconds and localized text for the displayed usable time, without saved time |
-| `child-request-tooltip` | Localized tooltip text |
+| `child-remaining-time` | Canonical seconds and localized text for the displayed [time until lock](../SystemDesign/Screen-Time.md#time-until-lock): soft-app time while a game runs, never more than usable time, otherwise usable time, without saved time |
+| `child-request-tooltip` | Localized tooltip text, which names game time while the countdown is soft-app time |
 | `child-countdown-menu` | Open the ordinary context menu |
 | `child-countdown-animation-toggle` | Boolean get/set or toggle; same preference handler updates the actual menu control even without opening its popup |
 
@@ -359,7 +359,7 @@ configuration changes:
 | ID | Values and operations |
 | --- | --- |
 | `child-time-notification` | `getText`: actual notification title; `getValue`: opaque current-delivery UUID, stable while that owned notification lives; retired delivery reads refuse |
-| `child-time-notification-message` | `getText`: actual plain notification body; `getValue`: current verified remaining seconds, refreshed with the countdown |
+| `child-time-notification-message` | `getText`: actual plain notification body; `getValue`: current verified seconds until lock, refreshed with the countdown |
 | `child-time-notification-urgency` | `getValue`: `critical` or `high` |
 | `child-time-notification-close` | `activate`: dismiss the current banner |
 | `child-time-notification-preferences` | `activate`: dismiss the banner and open the shared overlay preferences on Reminders |
@@ -374,15 +374,16 @@ surface at the `child-panel` endpoint, independently of panel visibility. Both
 live reminders and previews refuse input during lock and greeter transitions.
 
 The `getReminderState` operation on `child-screen-time-indicator` returns the
-panel's usable countdown seconds, a guest monotonic timestamp in microseconds, the
+panel's displayed seconds until lock, a guest monotonic timestamp in microseconds, the
 notification controller generation, the current delivery and the most recent
 delivery in one read. The current delivery
 is null after closure. The most recent delivery retains its presentation
 timestamp and increasing sequence for the life of the endpoint so an observer
 can verify a brief warning after it closes. Both identify the delivery by UUID
-and report its visibility, monitor fullscreen state and seconds. Body, urgency and countdown are null
-for hidden banners. A visible body may await the soft-app policy read when a
-running warning crosses below one minute. The endpoint keeps one record in memory.
+and report its visibility, monitor fullscreen state, seconds and `soft_app`,
+true while the counted time is soft-app time and the default text names game
+time. Body, urgency and countdown are null for hidden banners. The endpoint
+keeps one record in memory.
 
 Natural delivery, content, live balance, urgency, current-delivery identity and
 lock-removal observation are qualified on Ubuntu 26.04 through

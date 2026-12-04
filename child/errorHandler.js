@@ -12,7 +12,7 @@ const OPERATIONS = new Map([
     ['countdown-preference', 'operation'], ['resume-refresh', 'dependency'],
     ['countdown-refresh', 'backend'], ['session-prepare', 'backend'],
     ['session-lock', 'operation'], ['reminder-settings', 'backend'],
-    ['reminder-render', 'presentation'], ['reminder-policy', 'backend'],
+    ['reminder-render', 'presentation'], ['soft-app-lock', 'backend'],
     ['report-start', 'presentation'], ['report-communication', 'presentation'],
     ['report-cleanup', 'presentation'], ['session-monitor-attach', 'dependency'],
     ['session-monitor-signal', 'operation'], ['session-monitor-observe', 'operation'],

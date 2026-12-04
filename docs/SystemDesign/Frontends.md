@@ -404,8 +404,9 @@ click, and retains its existing boolean API.
 
 ## Child panel preference
 
-The primary panel action opens one overlay. Its tooltip explains remaining time
-and primary/context actions. The child-owned
+The primary panel action opens one overlay. Its tooltip explains the
+[time until lock](Screen-Time.md#time-until-lock), naming game time while the
+countdown is soft-app time, and the primary/context actions. The child-owned
 `one-minute-countdown-animation` GSettings boolean defaults false, applies
 immediately and survives sign-in/reboot. It controls final-minute flashing and
 final-ten-second rotation, with no policy or request-media authority. There is

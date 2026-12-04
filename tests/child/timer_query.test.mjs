@@ -188,3 +188,29 @@ for (const remote of [
         assert(!JSON.stringify(h.logs).includes(remote));
     });
 }
+
+test('the game time question asks the current broker owner and passes failures on', async () => {
+    const calls = [];
+    let reply;
+    const context = vm.createContext({
+        GLib: {VariantType: class { constructor(type) { this.type = type; } }},
+        Gio: {DBusCallFlags: {NONE: 0}, DBus: {system: {call(...args) {
+            calls.push(args.slice(0, -1));
+            queueMicrotask(() => args.at(-1)({call_finish: () => reply()}, {}));
+        }}}},
+    });
+    const source = readFileSync(new URL('../../child/timeCalculationClient.js', import.meta.url), 'utf8')
+        .replace(/^import[\s\S]*?;\n/gm, '')
+        .replace(/^export /gm, '');
+    vm.runInContext(source, context);
+    reply = () => ({deepUnpack: () => [240]});
+    assert.equal(await context.queryOwnSoftAppLock(':1.7'), 240);
+    const [owner, path, iface, method, parameters, replyType, , timeout] = calls[0];
+    assert.deepEqual([owner, path, iface, method, parameters, replyType.type, timeout],
+        [':1.7', '/com/puffyslippers/OhNoParentControl1', 'com.puffyslippers.OhNoParentControl1',
+            'GetOwnSoftAppLockSeconds', null, '(u)', 5000]);
+    const failure = new Error('Busy');
+    reply = () => { throw failure; };
+    await assert.rejects(context.queryOwnSoftAppLock(), error => error === failure);
+    assert.equal(calls[1][0], 'com.puffyslippers.OhNoParentControl1');
+});

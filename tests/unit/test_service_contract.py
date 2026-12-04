@@ -4,13 +4,14 @@ import json
 import pytest
 from unittest import mock
 import xml.etree.ElementTree as ElementTree
+from datetime import datetime, timezone
 from io import BytesIO
 from zipfile import ZipFile
 
 from common.oh_no_parent_control_ui.diagnostic_bundle import validate_bundle
 from common.oh_no_parent_control_ui.diagnostic_events import encode, event
 from oh_no_parent_control.logs import DailyLogWriter
-from oh_no_parent_control.core import AccessDenied
+from oh_no_parent_control.core import AccessDenied, BackendFailure
 
 from oh_no_parent_control.service import INTROSPECTION_XML, Service
 from oh_no_parent_control.extension_monitor import ExtensionMonitor, _Watch, MAX_BACKOFF_LEVEL
@@ -546,7 +547,7 @@ def test_notification_dispatch_uses_bus_uid_and_rejects_duplicate_or_oversized_j
 
 
 def test_notification_dbus_contract_has_no_target_uid():
-    assert signatures(INTROSPECTION_XML)["GetOwnSessionAllowsSoftApps"] == (("allow_soft_blocked_apps", "b", "out"),)
+    assert signatures(INTROSPECTION_XML)["GetOwnSoftAppLockSeconds"] == (("soft_app_lock_seconds", "u", "out"),)
     assert signatures(INTROSPECTION_XML)["GetOwnNotifications"] == (("notifications_json", "s", "out"),)
     assert signatures(INTROSPECTION_XML)["SetOwnNotifications"] == (
         ("notifications_json", "s", "in"), ("saved_notifications_json", "s", "out"))
@@ -578,18 +579,50 @@ def test_kiosk_notification_dispatch_preserves_caller_target_and_json_guards():
     service.broker.set_child_notifications.assert_not_called()
 
 
-def test_session_soft_apps_dispatch_uses_authenticated_caller():
+@pytest.mark.parametrize(("before", "after", "remaining"), [
+    (760, 760, 240),
+    (999.9, 1000.2, 0),
+    (760, 1001, 0),
+    (760, None, None),
+])
+def test_time_until_lock_dispatch_uses_authenticated_caller_and_bounds_scan_work(before, after, remaining):
     from oh_no_parent_control.service import GLib
     service = Service.__new__(Service)
     service.credentials = mock.Mock()
     service.credentials.uid.return_value = 1001
     service.broker = mock.Mock()
-    service.broker.get_own_session_allows_soft_apps.return_value = True
+    service.broker.get_own_soft_app_lock_end.return_value = 1000
+    service._now = mock.Mock(return_value=datetime.fromtimestamp(before, timezone.utc))
+    service._soft_app_lock_slot = threading.Lock()
     invocation = mock.Mock()
-    service._method_call(None, ":1.42", None, None, "GetOwnSessionAllowsSoftApps",
-                         GLib.Variant("()", ()), invocation)
-    service.broker.get_own_session_allows_soft_apps.assert_called_once_with(1001)
-    assert invocation.return_value.call_args.args[0].unpack() == (True,)
+    overlapping = mock.Mock()
+    # Realtime can advance while monotonic time stands still during suspend.
+    with (mock.patch("oh_no_parent_control.service.time.monotonic", return_value=100),
+          mock.patch("oh_no_parent_control.service.threading.Thread") as thread,
+          mock.patch.object(GLib, "idle_add") as idle):
+        service._method_call(None, ":1.42", None, None, "GetOwnSoftAppLockSeconds",
+                             GLib.Variant("()", ()), invocation)
+        worker = thread.call_args.kwargs
+        worker["target"](*worker["args"])
+        service._method_call(None, ":1.42", None, None, "GetOwnSoftAppLockSeconds",
+                             GLib.Variant("()", ()), overlapping)
+        thread.assert_called_once()
+        callback, *args = idle.call_args.args
+        if after is None:
+            service._now.side_effect = BackendFailure("local timezone is unavailable")
+        else:
+            service._now.return_value = datetime.fromtimestamp(after, timezone.utc)
+        callback(*args)
+    service.broker.get_own_soft_app_lock_end.assert_called_once_with(1001)
+    assert overlapping.return_dbus_error.call_args.args[0].endswith(".Busy")
+    if remaining is None:
+        invocation.return_value.assert_not_called()
+        invocation.return_dbus_error.assert_called_once()
+        assert invocation.return_dbus_error.call_args.args[0].endswith(".BackendFailure")
+    else:
+        invocation.return_dbus_error.assert_not_called()
+        assert invocation.return_value.call_args.args[0].unpack() == (remaining,)
+    assert not service._soft_app_lock_slot.locked()
 
 
 @pytest.mark.parametrize('permissive', [False, True])

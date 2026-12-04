@@ -9404,7 +9404,7 @@ class AccessibleUI:
                 and type(state['monotonic_us']) is int and type(state['generation']) is str
                 and state['generation'], 'ui:natural-reminder-state')
         fields = {'delivery_id', 'visible', 'fullscreen', 'seconds', 'body', 'urgency', 'countdown',
-                  'soft_app_text_pending'}
+                  'soft_app'}
         for key, extra in (('current', set()), ('last_delivery', {'sequence', 'monotonic_us'})):
             delivery = state[key]
             if delivery is None:
@@ -9414,14 +9414,13 @@ class AccessibleUI:
                         r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', delivery['delivery_id'])
                     and type(delivery['visible']) is bool and type(delivery['fullscreen']) is bool
                     and type(delivery['seconds']) is int
-                    and type(delivery['soft_app_text_pending']) is bool
+                    and type(delivery['soft_app']) is bool
                     and (delivery['countdown'] is None
                          or type(delivery['countdown']) is int and delivery['countdown'] >= 0)
                     and (type(delivery['body']) is str and delivery['urgency'] in ('high', 'critical')
                          if delivery['visible'] else all(delivery[name] is None
                              for name in ('body', 'urgency', 'countdown')))
-                    and (not extra or not delivery['soft_app_text_pending']
-                         and type(delivery['sequence']) is int and delivery['sequence'] > 0
+                    and (not extra or type(delivery['sequence']) is int and delivery['sequence'] > 0
                          and type(delivery['monotonic_us']) is int
                          and delivery['monotonic_us'] <= state['monotonic_us']),
                     'ui:natural-reminder-delivery')
@@ -9444,7 +9443,10 @@ class AccessibleUI:
                 unit = ('minute' if count == 1 else 'minutes') if live >= 60 else (
                     'second' if count == 1 else 'seconds')
             expected_body = (f'Noch {count} {unit}' if language == 'de' else f'{count} {unit} left')
-            if live < 60 and not delivery['soft_app_text_pending']:
+            # Default text names soft-app time while it decides the lock.
+            if delivery['soft_app'] and live >= 60:
+                expected_body += ' für Spiele' if language == 'de' else ' for games'
+            elif delivery['soft_app']:
                 expected_body += ', speichere deine Spiele!' if language == 'de' else ', save your games!'
         require(delivery['body'] == expected_body, 'ui:natural-reminder-content')
         require(delivery['urgency'] == 'critical', 'ui:natural-reminder-urgency')

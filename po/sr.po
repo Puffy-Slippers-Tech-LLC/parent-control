@@ -1510,6 +1510,11 @@ msgstr "Прочитајте преостало време или отворит
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• Преостало време: %(time)s\n• Кликните за захтев за више времена у овој сесији.\n• Десним кликом отворите додатне могућности."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• Преостало време за игре: %(time)s\n• Кликните за захтев за више времена у овој сесији.\n• Десним кликом отворите додатне могућности."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1674,6 +1679,11 @@ msgstr "Преостало време: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "Преостало време: %(time)s, сачувај своје игре!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "Преостало време за игре: %(time)s"
 
 msgid "Reminders"
 msgstr "Подсетници"

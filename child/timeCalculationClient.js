@@ -26,6 +26,23 @@ export function calculateOwnRemainingTime(dailyAllowanceRemainingSeconds) {
     });
 }
 
+// Soft-app time left while a soft-blocked app runs, otherwise zero. The broker
+// answers with the running-app check that decides the soft-app lock.
+export function queryOwnSoftAppLock(owner = BUS_NAME, cancellable = null) {
+    return new Promise((resolve, reject) => {
+        Gio.DBus.system.call(
+            owner, OBJECT_PATH, INTERFACE, 'GetOwnSoftAppLockSeconds', null,
+            new GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 5000, cancellable,
+            (connection, result) => {
+                try {
+                    resolve(connection.call_finish(result).deepUnpack()[0]);
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
 // Native and timer observations are both absolute realtime seconds. Convert
 // units only; source selection and live-grant arithmetic belong to the broker.
 export function calculateOwnDeadline(nativeEnd, timerEnd, owner = BUS_NAME) {

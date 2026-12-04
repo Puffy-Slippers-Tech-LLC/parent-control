@@ -87,10 +87,12 @@ states. The card shows the remaining total above the daily allowance and
 one-time grant contributions, using the same labels and duration formatting as
 Parent. The timer capsule sits beside the **Remaining time** heading, the
 breakdown sits in a rounded, lightly bordered box, and the soft-app capsule is
-centered below it. The capsule's caption carries
-the state for assistive technology. The
-running hourglass turns on the backdrop's redraw loop, and the paused hourglass
-stays still. The breakdown always shows both contributions.
+centered below it. The timer capsule uses static icons and its caption carries
+the state for assistive technology. The hourglass beside the remaining time
+turns on the backdrop's redraw loop while the timer runs. The paused
+hourglass stays still and has a pause badge. Both the hourglass and the total
+use green for running and red for paused. The breakdown always shows both
+contributions.
 Between reads the form advances the total and breakdown together on the
 clock's second boundaries. Daily allowance counts down first while the last
 `GetGrantStatus` reply says `counting`. A running grant keeps its end time and
@@ -432,9 +434,9 @@ Duration choices reflow into one/two columns, account labels stack as needed,
 and wrapped text/vertical scrolling retain corner controls and stationary frames.
 Expanded account lists open over the controls below their triggers, keeping the
 account icons, labels and form at their collapsed positions.
-The request form measures both tabs. Below the shared action row, one footer
-plate shows the Request time status or a short static Approved time hint.
-Switching tabs keeps the frame, action row and footer in place. The Approved time panel fills the space above the row.
+The active tab sets the form's height. The shared action row sits directly
+below the active page, followed by one footer plate that shows the Request time
+status or a short static Approved time hint.
 An error from the last action appears in the footer on Request time and in the panel
 on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.

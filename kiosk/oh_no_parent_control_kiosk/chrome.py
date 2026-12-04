@@ -358,35 +358,80 @@ class PixelIcon(Gtk.Widget):
         )
 
 
-# One hourglass: the running artwork holds sand, and the paused artwork leaves
-# out the two sides that its slash crosses.
-_TIMER_ARTWORK = {
-    "running": ("#a8f78f", '<path d="M5 3h14M5 21h14M7 3c0 5 5 6 5 9s-5 4-5 9'
-                           'M17 3c0 5-5 6-5 9s5 4 5 9"/>'
-                           '<path d="M10 19.5l2-3 2 3Z"/>'),
-    "paused": ("#ef7f7f", '<path d="M8 3h11M5 21h11M17 3c0 5-5 6-5 9s-5 4-5 9M3 2l18 20"/>'),
+_STATUS_ARTWORK = {
+    "running": ("#a8f78f", '<path d="M3 10a9 9 0 0 1 15-5l2 2M21 14a9 9 0 0 1-15 5l-2-2'
+                          'M20 3v4h-4M4 21v-4h4"/>'),
+    "paused": ("#ffa39c", '<path d="M8 7v10m8-10v10" stroke-width="3.5"/>'),
     # Soft blocked apps not allowed: a closed shackle and a keyhole. Allowed: the
     # shackle swings wide open on its right leg, leaving the body's left side bare.
-    "soft-blocks-on": ("#ef7f7f", '<rect x="5" y="11" width="14" height="10" rx="2"/>'
+    "soft-blocks-on": ("#ffa39c", '<rect x="5" y="11" width="14" height="10" rx="2"/>'
                                   '<path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/>'),
     "soft-blocks-off": ("#a8f78f", '<rect x="2" y="11" width="14" height="10" rx="2"/>'
                                    '<path d="M13 11V7a4 4 0 0 1 8 0v1M9 15v2"/>'),
 }
 
 
-class TimerIcon(Gtk.Box):
-    """Decorative status artwork; the window's artwork clock rotates the hourglass."""
+def _decorative_timer_image(artwork, *, view_size, pixel_size):
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{view_size}" height="{view_size}" '
+           f'viewBox="0 0 {view_size} {view_size}">{artwork}</svg>')
+    icon = Gio.BytesIcon.new(GLib.Bytes.new(svg.encode("utf-8")))
+    return Gtk.Image(gicon=icon, pixel_size=pixel_size, valign=Gtk.Align.CENTER,
+                     accessible_role=Gtk.AccessibleRole.PRESENTATION)
+
+
+def timer_status_icon(state):
+    color, paths = _STATUS_ARTWORK[state]
+    artwork = (f'<g fill="none" stroke="{color}" stroke-width="1.8" '
+               f'stroke-linecap="round" stroke-linejoin="round">{paths}</g>')
+    return _decorative_timer_image(artwork, view_size=24, pixel_size=18)
+
+
+_RUNNING_HOURGLASS_RING = """
+<circle cx="32" cy="32" r="24" fill="none" stroke="#a8f78f" stroke-opacity=".2" stroke-width="3"/>
+<path d="M7 29A25 25 0 0 1 25 8m14 48a25 25 0 0 0 18-21" fill="none"
+      stroke="#9fe67f" stroke-width="3.5"/>
+<path d="M13 27a20 20 0 0 1 11-13m16 36a20 20 0 0 0 11-13" fill="none"
+      stroke="#73c95d" stroke-width="2"/>
+"""
+_PAUSED_HOURGLASS_BADGE = """
+<circle cx="44" cy="44" r="13.5" fill="#9d2928" stroke="#ff827b" stroke-width="2.5"/>
+<path d="M41 40v8m6-8v8" stroke="#fff2ee" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M45 13l2-6m4 11 5-4m-2 10 6-1" fill="none"
+      stroke="#f6ce76" stroke-width="2.5" stroke-linecap="round"/>
+"""
+
+
+class TimerHourglass(Gtk.Box):
+    """Decorative hourglass beside the main remaining time."""
 
     def __init__(self, state):
-        super().__init__(valign=Gtk.Align.CENTER,
-                         accessible_role=Gtk.AccessibleRole.PRESENTATION,
-                         css_classes=["oh-no-parent-control-timer-icon"])
-        color, paths = _TIMER_ARTWORK[state]
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
-               f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.8" '
-               f'stroke-linecap="round" stroke-linejoin="round">{paths}</svg>')
-        self.append(Gtk.Image(gicon=Gio.BytesIcon.new(GLib.Bytes.new(svg.encode("utf-8"))),
-                              pixel_size=36, accessible_role=Gtk.AccessibleRole.PRESENTATION))
+        super().__init__(valign=Gtk.Align.CENTER, accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        running = state == "running"
+        glow = "#72d950" if running else "#e34741"
+        sand = "#68e548" if running else "#f3afa8"
+        offset = 0 if running else -4
+        artwork = f"""
+        <defs>
+          <radialGradient id="glow">
+            <stop stop-color="{glow}" stop-opacity=".5"/>
+            <stop offset="1" stop-color="{glow}" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle cx="32" cy="32" r="32" fill="url(#glow)"/>
+        {_RUNNING_HOURGLASS_RING if running else
+          '<circle cx="30" cy="32" r="24" fill="#8d2322" fill-opacity=".42"/>'}
+        <g transform="translate({offset} 0)">
+          <path d="M21 17h22v8l-9 7 9 8v9H21v-9l9-8-9-7Z"
+                fill="#fff5ef" stroke="#161715" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M24 22h16v2l-7 7v8l7 5v2H24v-2l7-5v-8l-7-7Z" fill="{sand}"/>
+          <path d="M19 12h26l2 2v4l-2 2H19l-2-2v-4Zm0 32h26l2 2v4l-2 2H19l-2-2v-4Z"
+                fill="#737973" stroke="#171917" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M20 14.5h24m-24 32h24" stroke="#c6c8be" stroke-width="1.5"/>
+        </g>
+        {'' if running else _PAUSED_HOURGLASS_BADGE}
+        """
+        # At 26 px the icon's solid artwork is about 22 px tall, 70% of the 31 px digits.
+        self.append(_decorative_timer_image(artwork, view_size=64, pixel_size=40))
         self._angle = 0.0
 
     def advance(self, time_us):

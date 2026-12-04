@@ -25,7 +25,8 @@ from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
-    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, TimerIcon, apply_request_font,
+    MetalBoard, MetalPanel, PixelIcon, PlateTab, RequestFlyout, TimerHourglass,
+    apply_request_font, timer_status_icon,
 )
 from broker.oh_no_parent_control.grant_store import fixed_credit_fits
 from broker.oh_no_parent_control.preferences import (
@@ -108,11 +109,11 @@ def soft_blocks_caption(soft_app_seconds):
     return m.SOFT_BLOCKED_APPS_NOT_ALLOWED
 
 
-def _show_capsule_state(capsule, icons, state):
+def _show_status_artwork(box, icons, state):
     """Show the state's icon and tint; a state names both its icon and its CSS class."""
     for name, icon in icons.items():
         icon.set_visible(name == state)
-        (capsule.add_css_class if name == state else capsule.remove_css_class)(name)
+        (box.add_css_class if name == state else box.remove_css_class)(name)
 
 
 def _deadline_end(view):
@@ -548,8 +549,7 @@ class RequestContent(MetalBoard):
         self._accounts.set_hexpand(True)
         child_selector = self._account_row(m.CHILD, self._accounts, identity="child")
         self._body.append(child_selector)
-        # Measure both pages so switching tabs keeps the footer in place.
-        self._pages = Gtk.Stack()
+        self._pages = Gtk.Stack(vhomogeneous=False)
         self._body.append(self._pages)
 
         self._request_form = Gtk.Box(
@@ -963,10 +963,17 @@ class RequestContent(MetalBoard):
             heading, "kiosk-approved-running-status", ("running", "paused"))
         heading.append(self._approved_heading_rule())
         self._remaining_row.append(heading)
+
+        self._balance_row = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER,
+                                    css_classes=["oh-no-parent-control-approved-total"])
+        self._hourglasses = {state: TimerHourglass(state) for state in ("running", "paused")}
+        for hourglass in self._hourglasses.values():
+            self._balance_row.append(hourglass)
         self._remaining_balance = self._approved_label("kiosk-approved-remaining")
         self._remaining_balance.add_css_class("oh-no-parent-control-approved-balance")
         bind_ui(self._remaining_balance, get_value=lambda: self._approved_remaining_seconds)
-        self._remaining_row.append(self._remaining_balance)
+        self._balance_row.append(self._remaining_balance)
+        self._remaining_row.append(self._balance_row)
         self._remaining_row.append(self._build_approved_breakdown())
         body.append(self._remaining_row)
 
@@ -987,7 +994,7 @@ class RequestContent(MetalBoard):
     def _approved_capsule(self, row, identity, states):
         capsule = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER,
                           css_classes=["oh-no-parent-control-approved-state"])
-        icons = {state: TimerIcon(state) for state in states}
+        icons = {state: timer_status_icon(state) for state in states}
         for icon in icons.values():
             capsule.append(icon)
         label = self._approved_label(identity)
@@ -1000,7 +1007,7 @@ class RequestContent(MetalBoard):
 
     def animate(self, time_us):
         """Advance the decorative animations driven by the window's redraw loop."""
-        self._timer_icons["running"].advance(time_us)
+        self._hourglasses["running"].advance(time_us)
         lit = False
         if self._pause_flash_start_us is not None:
             step = (time_us - self._pause_flash_start_us) // PAUSE_FLASH_STEP_US
@@ -1119,10 +1126,7 @@ class RequestContent(MetalBoard):
             message = GRANT_STATUS_TEXT.get(state, "")
         set_text(self._approved_status, "label", message)
         self._approved_status.set_visible(bool(message))
-        # The stack also measures this page while hidden, so a message here would
-        # open a gap on Request time, where the footer already shows it.
         self._approved_feedback.set_visible(bool(self._grant_feedback)
-                                            and self._pages.get_visible_child_name() == "approved"
                                             and state not in {"loading", "recovery"})
         self._approved_remaining_seconds, self._approved_daily_seconds, self._approved_grant_seconds = (
             (None,) * 3 if view is None else
@@ -1138,11 +1142,12 @@ class RequestContent(MetalBoard):
         set_text(self._timer_status, "label",
                  {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
         self._timer_capsule.set_visible(bool(timer))
-        _show_capsule_state(self._timer_capsule, self._timer_icons, timer)
+        _show_status_artwork(self._timer_capsule, self._timer_icons, timer)
+        _show_status_artwork(self._balance_row, self._hourglasses, timer)
         self._approved_soft_app_seconds = None if view is None else view.soft_app_seconds
         soft_blocks = "soft-blocks-off" if self._approved_soft_app_seconds else "soft-blocks-on"
         set_text(self._soft_block_status, "label", soft_blocks_caption(self._approved_soft_app_seconds))
-        _show_capsule_state(self._soft_block_capsule, self._soft_block_icons, soft_blocks)
+        _show_status_artwork(self._soft_block_capsule, self._soft_block_icons, soft_blocks)
         end = _deadline_end(view)
         self._deadline_hint.set_visible(end is not None)
         if end is not None:

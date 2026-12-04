@@ -2947,12 +2947,18 @@ class UiObservations:
             else:
                 opening = operation in accessible_ui.SHELL_OPEN_OPERATIONS
                 require(type(value) is dict and set(value) == (
-                    {'challenge_id', 'provider', 'rejected_proofs'} if opening else {'challenge_id'}),
+                    {'challenge_id', 'provider', 'rejected_proofs', 'soft_app_seconds'}
+                    if opening else {'challenge_id'}),
                     'ui:shell-response')
                 identity = value['challenge_id']
                 require(type(identity) is str and re.fullmatch(r'[0-9a-f]{64}', identity), 'ui:shell-identity')
                 if opening:
                     accessible_ui.validate_shell_metadata(value['provider'])
+                    seconds, soft = self.overlay_request[2:] if self.overlay_request else (75, True)
+                    total = value['soft_app_seconds']
+                    require(type(total) is int and (
+                        total >= seconds and (total - seconds) % 60 == 0
+                        if seconds and soft else total == 0), 'ui:shell-soft-app-duration')
                     if operation == accessible_ui.SHELL_HEBREW_APPROVAL_ORDER[0]:
                         require(value['provider']['locale'] in (
                             'en_US.UTF-8', 'en_US.utf8', 'C', 'C.UTF-8', 'C.utf8'),

@@ -153,3 +153,21 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
     assert calls(path, method)[0]["values"] == (
         [1010, 300, False] if overlay else [1001, 1010, 300, False]
     )
+
+
+@pytest.mark.parametrize("overlay,dpi_scale", (
+    (False, 1), (True, 1.25),
+), ids=("kiosk", "child-fractional"))
+def test_game_still_open_message_keeps_the_timer_action_reachable(
+        launch_ui, automation, request_display_scale, wait_for_accessible_state,
+        tmp_path, overlay, dpi_scale):
+    """The longest Approved time message wraps without pushing out the timer action."""
+    launch_request(launch_ui, tmp_path, overlay=overlay, scenario="approved-game-open",
+                   wait_for_application=False)
+    ui = automation
+    wait_for_accessible_state(lambda: ui.showing("kiosk-approved-saved-hint"),
+                              "scaled form shows the open-game message")
+    assert ui.getText("kiosk-approved-saved-hint").startswith("Your game is still open.")
+    assert ui.showing("kiosk-approved-pause")
+    assert ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
+    assert ui.showing("kiosk-request-cancel")

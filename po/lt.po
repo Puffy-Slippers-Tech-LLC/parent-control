@@ -1853,8 +1853,12 @@ msgstr "Laikmatis veikia"
 msgid "Soft blocks on"
 msgstr "Sąlyginiai blokavimai įjungti"
 
-msgid "Soft blocks off"
-msgstr "Sąlyginiai blokavimai išjungti"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Sąlyginiai blokavimai išjungti dar %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Tavo žaidimas vis dar atidarytas. Jei nori žaisti toliau, paprašyk daugiau žaidimų laiko. Jei prisijungsi dabar, jis bus uždarytas."
 
 msgid "Pause timer"
 msgstr "Pristabdyti laikmatį"
@@ -1963,8 +1967,16 @@ msgstr "Vietoj išsaugoto laiko (%(duration)s) bus suteikta prieiga iki vidurnak
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Tai pakeis dabartinį leidimą, kuris baigiasi %(time)s val."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Programėlių pasirinkimas taikomas visam po šio veiksmo patvirtintam laikui."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Suteikti prieigą paskyrai %(target)s\n%(duration)s laikotarpiui\n\n✓ Programos, kurias galima laikinai atblokuoti, leidžiamos %(duration)s laikotarpiui"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Suteikti prieigą paskyrai %(target)s\n%(duration)s laikotarpiui\n\n✓ Programos, kurias galima laikinai atblokuoti, leidžiamos dar %(duration)s, iš viso %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Programų, kurias galima laikinai atblokuoti, likęs laikas baigiasi."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ATSIJUNGTI IR PRISTABDYTI"

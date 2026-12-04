@@ -1847,8 +1847,12 @@ msgstr "Tenporizadorea martxan"
 msgid "Soft blocks on"
 msgstr "Blokeo kengarriak aktibatuta"
 
-msgid "Soft blocks off"
-msgstr "Blokeo kengarriak desaktibatuta"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Blokeo kengarriak desaktibatuta %(time)s(e)z"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Zure jokoa irekita dago oraindik. Eskatu jokoetarako denbora gehiago jolasten jarraitzeko. Orain saioa hasten baduzu, itxi egingo da."
 
 msgid "Pause timer"
 msgstr "Pausatu tenporizadorea"
@@ -1957,8 +1961,16 @@ msgstr "Honek gordetako denbora (%(duration)s) gauerdira arteko sarbidearekin or
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Honek oraingo baimena ordezkatzen du, zeina %(time)s(e)tan amaitzen den."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Aplikazioen hautua ekintza honen ondorioz onartutako denbora osoari aplikatuko zaio."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s kontuari sarbidea eman\n%(duration)s iraun dezan\n\n✓ Aldi baterako desblokea daitezkeen aplikazioak baimenduta %(duration)s(e)z"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s kontuari sarbidea eman\n%(duration)s iraun dezan\n\n✓ Aldi baterako desblokea daitezkeen aplikazioak baimenduta beste %(duration)s(e)z, guztira %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Aldi baterako desblokea daitezkeen aplikazioetarako geratzen den denbora amaitu egiten da."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "AMAITU SAIOA ETA ETEN TENPORIZADOREA"

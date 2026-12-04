@@ -195,6 +195,7 @@ class GrantStatus:
     estimate_seconds: int
     counting: bool
     soft_app_seconds: int
+    soft_app_open: bool
 
 
 @dataclass(frozen=True)
@@ -835,21 +836,11 @@ class Broker:
         its applications remain untouched. Return whether apps were closed.
         """
         record = self._recover_grant_record_locked(target)
-        grant = self._read_live_grant(target.uid)
-        grant_time, grant_duration = grant
-
-        now_seconds = int(self._now().timestamp())
-        retired = record is not None and record.fixed is not None and record.fixed.ended_by_pause
-        if grant_duration == 0 and not retired:
-            LOG.info("core.002")
+        state = self._soft_app_entry_state(record, self._read_live_grant(target.uid),
+                                           int(self._now().timestamp()))
+        if state != "ended":
+            LOG.info("core.002" if state == "none" else "core.003")
             return False
-        paused = retired and record.fixed.grant == grant
-        if grant_time + grant_duration > now_seconds and not paused:
-            soft_app_end = 0 if record is None else self._soft_app_end(
-                record, grant, running_mode(record, grant, remaining_seconds(grant, now_seconds)))
-            if not 0 < soft_app_end <= now_seconds:
-                LOG.info("core.003")
-                return False
 
         preferences = self._load_request_preferences(target.uid)
         desired_filter = (False, blocked_targets(preferences, False))
@@ -1029,6 +1020,21 @@ class Broker:
             record_exception(error)
             return True
 
+    def _soft_apps_behind_lock(self, uid: int, preferences: dict) -> bool:
+        """Return whether a matching soft-blocked app waits in the child's locked desktop.
+
+        Without a locked desktop there is no open app to report, so the
+        running-app check is skipped. An unknown result counts as locked.
+        """
+        try:
+            locked = any(session.locked for session in
+                         self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                         if session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing")
+        except Exception as error:
+            record_exception(error)
+            locked = True
+        return locked and self._soft_apps_running(uid, preferences)
+
     @staticmethod
     def _soft_app_policy(preferences: dict) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Return the launch targets and patterns of the saved soft-blocked apps."""
@@ -1155,6 +1161,13 @@ class Broker:
             total = daily + grant_remaining
             if total > UINT32_MAX or running_end > UINT64_MAX:
                 raise ValueError("grant status is outside the supported range")
+            # A game left open behind the lock closes when the child enters with
+            # time left: soft-app time has ended, or a saved grant without any
+            # starts. Only then are the lock and running apps read.
+            soft_app_open = (total > 0 and not soft_app_seconds and preferences["parent_control_enabled"]
+                             and (record.saved is not None
+                                  or self._soft_app_entry_state(record, live, evaluated_at) == "ended")
+                             and self._soft_apps_behind_lock(target.uid, preferences))
         except (KeyError, TypeError, ValueError, OverflowError, OSError) as error:
             raise BackendFailure("remaining-time status is invalid") from error
 
@@ -1178,7 +1191,7 @@ class Broker:
         return GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate, use.open_since is not None,
-            soft_app_seconds,
+            soft_app_seconds, soft_app_open,
         )
 
     @staticmethod
@@ -1193,6 +1206,27 @@ class Broker:
         if mode == "deadline" and record.deadline == live:
             return record.deadline_soft_app_end
         return 0
+
+    @classmethod
+    def _soft_app_entry_state(cls, record: GrantRecord | None, grant: GrantTuple, now: int) -> str:
+        """Return what entering the desktop does with soft-blocked apps.
+
+        "ended": restore the saved blocks and close matching apps, because the
+        running grant's soft-app end time has passed or the grant is paused or
+        expired. "current": keep them for a running grant with soft-app time
+        left or one that never had any. "none": there is no grant.
+        """
+        grant_time, grant_duration = grant
+        retired = record is not None and record.fixed is not None and record.fixed.ended_by_pause
+        if grant_duration == 0 and not retired:
+            return "none"
+        paused = retired and record.fixed.grant == grant
+        if grant_time + grant_duration > now and not paused:
+            soft_app_end = 0 if record is None else cls._soft_app_end(
+                record, grant, running_mode(record, grant, remaining_seconds(grant, now)))
+            if not 0 < soft_app_end <= now:
+                return "current"
+        return "ended"
 
     @classmethod
     def _soft_app_seconds(cls, record: GrantRecord, live: GrantTuple, mode: str, now: int) -> int:
@@ -3887,10 +3921,14 @@ class Broker:
                 deadline = None
                 if mode == "deadline":
                     deadline = datetime.fromtimestamp(sum(source), prompt_at.tzinfo).strftime("%H:%M")
+                # Approved minutes add to the soft-app time left: running, or
+                # saved for a saved grant and a deferred approval.
+                soft_app_left = 0 if record is None else self._soft_app_seconds(
+                    record, source, "none" if deferred else mode, int(prompt_at.timestamp()))
                 message = self._approval_message(
                     kind, caller_uid, target, seconds, allow_soft, deferred=deferred,
                     replaced_saved_seconds=saved if midnight is not None else 0,
-                    replaced_deadline=deadline,
+                    replaced_deadline=deadline, soft_app_seconds_left=soft_app_left,
                 )
                 LOG.info("core.026", request=correlation_id, duration_seconds=seconds,
                          allow_soft=allow_soft, kind=kind)

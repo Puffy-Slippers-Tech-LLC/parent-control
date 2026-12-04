@@ -1847,8 +1847,12 @@ msgstr "टाइमर चल रहा है"
 msgid "Soft blocks on"
 msgstr "अनुमति योग्य अवरोध चालू"
 
-msgid "Soft blocks off"
-msgstr "अनुमति योग्य अवरोध बंद"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "अनुमति योग्य अवरोध %(time)s के लिए बंद"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "तुम्हारा गेम अभी भी खुला है। खेलते रहने के लिए गेम का और समय माँगो। अगर तुम अभी साइन इन करोगे, तो गेम बंद हो जाएगा।"
 
 msgid "Pause timer"
 msgstr "टाइमर रोकें"
@@ -1957,8 +1961,16 @@ msgstr "इससे %(duration)s का सहेजा गया समय, �
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "इससे मौजूदा अनुमति बदल जाएगी, जो %(time)s बजे खत्म होती है।"
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "ऐप का चुनाव इस कार्रवाई से मंज़ूर हुए पूरे समय पर लागू होगा।"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s को पहुँच दें\n%(duration)s के लिए\n\n✓ अस्थायी अनुमति योग्य अवरुद्ध ऐप की %(duration)s के लिए अनुमति है"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s को पहुँच दें\n%(duration)s के लिए\n\n✓ अस्थायी अनुमति योग्य अवरुद्ध ऐप की और %(duration)s के लिए अनुमति है, कुल %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "अस्थायी अनुमति योग्य अवरुद्ध ऐप के लिए बचा हुआ समय समाप्त हो जाएगा।"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "साइन आउट करें और टाइमर रोकें"

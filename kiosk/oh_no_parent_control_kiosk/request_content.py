@@ -99,6 +99,13 @@ def approved_card(status, *, overlay):
     return ApprovedCard(None, "request-more")
 
 
+def soft_blocks_caption(soft_app_seconds):
+    """Soft blocks are off for the one-time grant's soft-app time left, running or saved."""
+    if soft_app_seconds:
+        return m.SOFT_BLOCKS_OFF_FOR % {"time": format_duration(soft_app_seconds)}
+    return m.SOFT_BLOCKS_ON
+
+
 def _deadline_end(view):
     if view is not None and view.running_mode == "deadline":
         return GLib.DateTime.new_from_unix_local(view.running_end_epoch_seconds)
@@ -499,6 +506,7 @@ class RequestContent(MetalBoard):
         self._approved_remaining_seconds = None
         self._approved_daily_seconds = None
         self._approved_grant_seconds = None
+        self._approved_soft_app_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
         self._opening_tab_pending = False
@@ -957,6 +965,7 @@ class RequestContent(MetalBoard):
             capsules, "kiosk-approved-running-status", ("running", "paused"))
         self._soft_block_icons, self._soft_block_status = self._approved_capsule(
             capsules, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
+        bind_ui(self._soft_block_status, get_value=lambda: self._approved_soft_app_seconds)
         self._timer_row.append(capsules)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
@@ -1119,19 +1128,18 @@ class RequestContent(MetalBoard):
         self._timer_status.set_visible(bool(timer))
         for name, icon in self._timer_icons.items():
             icon.set_visible(name == timer)
-        # Soft blocks are off while the one-time grant has soft-app time left, running or saved.
-        soft_blocks = "soft-blocks-off" if view is not None and view.soft_app_seconds else "soft-blocks-on"
-        set_text(self._soft_block_status, "label",
-                 m.SOFT_BLOCKS_OFF if soft_blocks == "soft-blocks-off" else m.SOFT_BLOCKS_ON)
+        self._approved_soft_app_seconds = None if view is None else view.soft_app_seconds
+        soft_blocks = "soft-blocks-off" if self._approved_soft_app_seconds else "soft-blocks-on"
+        set_text(self._soft_block_status, "label", soft_blocks_caption(self._approved_soft_app_seconds))
         for name, icon in self._soft_block_icons.items():
             icon.set_visible(name == soft_blocks)
         end = _deadline_end(view)
         self._deadline_hint.set_visible(end is not None)
         if end is not None:
             set_text(self._deadline_hint, "label", m.APPROVED_UNTIL % {"time": end.format("%H:%M")})
-        self._render_approved_actions(state, card)
+        self._render_approved_actions(state, card, game_open=view is not None and view.soft_app_open)
 
-    def _render_approved_actions(self, state, card):
+    def _render_approved_actions(self, state, card, *, game_open=False):
         retry = state in {"busy", "unavailable"}
         loading = state in {"loading", "recovery"}
         can_retry = bool(retry and self._grant_actions.get("retry") and self._account_uids)
@@ -1150,10 +1158,13 @@ class RequestContent(MetalBoard):
                                      ("use-allowance", self._use_allowance, "use_allowance"),
                                      ("pause", self._pause, pause_action)):
             button.set_sensitive(bool(offered == name and self._grant_actions.get(action)))
-        self._pause_hint.set_visible(self._pause.get_sensitive() and card.pause != "explain")
-        self._start_hint.set_visible(card is not None and card.timer == "paused")
+        # A game still open behind the lock takes the place of the other hints,
+        # because signing in would close it.
+        self._pause_hint.set_visible(self._pause.get_sensitive() and card.pause != "explain" and not game_open)
+        self._start_hint.set_visible(card is not None and (card.timer == "paused" or game_open))
         set_text(self._start_hint, "label",
-                 m.KIOSK_DAILY_ALLOWANCE_HINT if self._approved_daily_seconds
+                 m.GAME_STILL_OPEN_HINT if game_open
+                 else m.KIOSK_DAILY_ALLOWANCE_HINT if self._approved_daily_seconds
                  else m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
                  else m.KIOSK_START_TIMER_HINT)
         if state != "pending":

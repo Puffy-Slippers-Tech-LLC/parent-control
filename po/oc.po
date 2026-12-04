@@ -1847,8 +1847,12 @@ msgstr "Lo temporizador es en cors"
 msgid "Soft blocks on"
 msgstr "Blocatges suaus activats"
 
-msgid "Soft blocks off"
-msgstr "Blocatges suaus desactivats"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Blocatges suaus desactivats pendent %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Ton jòc es encara dobèrt. Demanda mai de temps de jòc per contunhar de jogar. Se te connèctas ara, se tamparà."
 
 msgid "Pause timer"
 msgstr "Metre lo temporizador en pausa"
@@ -1957,8 +1961,16 @@ msgstr "Aquò remplaça lo temps gardat (%(duration)s) per un accès fins a miè
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Aquò remplaça l’autorizacion actuala, que s’acaba a %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "La causida de las aplicacions s’aplica a tot lo temps aprovat amb aquesta accion."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✓ Aplicacions que se pòdon desblocar temporàriament autorizadas pendent %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✓ Aplicacions que se pòdon desblocar temporàriament autorizadas pendent %(duration)s de mai, %(total)s en tot"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Lo temps restant per las aplicacions que se pòdon desblocar temporàriament s’acaba."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "TAMPAR LA SESSION E METRE EN PAUSA"

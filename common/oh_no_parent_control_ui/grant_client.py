@@ -10,7 +10,7 @@ from gi.repository import Gio, GLib
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
 OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
-GRANT_STATUS_SIGNATURE = "(ttuuuuustubu)"
+GRANT_STATUS_SIGNATURE = "(ttuuuuustubub)"
 STATUS_TIMEOUT_MS = 30_000
 TRANSFER_TIMEOUT_MS = 120_000
 # G_MAXINT disables Gio's timeout while the approver decides.
@@ -30,6 +30,8 @@ class GrantStatus(NamedTuple):
     estimate_seconds: int
     counting: bool
     soft_app_seconds: int = 0
+    # A game is still open behind the lock after soft-app time ended.
+    soft_app_open: bool = False
 
     @property
     def allowance_ticking(self) -> bool:

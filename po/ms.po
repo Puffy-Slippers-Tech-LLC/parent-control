@@ -1841,8 +1841,12 @@ msgstr "Pemasa sedang berjalan"
 msgid "Soft blocks on"
 msgstr "Sekatan lembut aktif"
 
-msgid "Soft blocks off"
-msgstr "Sekatan lembut dimatikan"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Sekatan lembut dimatikan selama %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Permainan kamu masih terbuka. Minta lebih banyak masa permainan untuk terus bermain. Jika kamu log masuk sekarang, permainan akan ditutup."
 
 msgid "Pause timer"
 msgstr "Jeda pemasa"
@@ -1951,8 +1955,16 @@ msgstr "Tindakan ini menggantikan masa yang disimpan (%(duration)s) dengan akses
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Tindakan ini menggantikan kelulusan semasa, yang tamat pada pukul %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Pilihan aplikasi terpakai sepanjang tempoh yang diluluskan melalui tindakan ini."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✓ Aplikasi dengan sekatan yang boleh dilonggarkan dibenarkan selama %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✓ Aplikasi dengan sekatan yang boleh dilonggarkan dibenarkan selama %(duration)s lagi, %(total)s kesemuanya"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Baki masa untuk aplikasi dengan sekatan yang boleh dilonggarkan akan tamat."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOG KELUAR DAN JEDA"

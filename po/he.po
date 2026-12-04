@@ -1847,8 +1847,12 @@ msgstr "הטיימר פועל"
 msgid "Soft blocks on"
 msgstr "חסימות עם היתר זמני פעילות"
 
-msgid "Soft blocks off"
-msgstr "חסימות עם היתר זמני כבויות"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "חסימות עם היתר זמני כבויות למשך %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "המשחק שלך עדיין פתוח. כדי להמשיך לשחק, צריך לבקש עוד זמן למשחקים. כניסה עכשיו תסגור אותו."
 
 msgid "Pause timer"
 msgstr "להשהות את הטיימר"
@@ -1957,8 +1961,16 @@ msgstr "הגישה עד חצות תחליף את הזמן שנשמר (%(duration
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "אישור זה מחליף את האישור הנוכחי, שמסתיים בשעה %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "בחירת היישומים תחול על כל הזמן שיאושר בעקבות פעולה זו."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "להעניק גישה ל־%(target)s\nלמשך %(duration)s\n\n✓ יישומים החסומים עם אפשרות להיתר זמני מותרים למשך %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "להעניק גישה ל־%(target)s\nלמשך %(duration)s\n\n✓ יישומים החסומים עם אפשרות להיתר זמני מותרים לעוד %(duration)s, סך הכול %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "כל הזמן שנותר ליישומים החסומים עם אפשרות להיתר זמני מסתיים."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "יציאה והשהיה"

@@ -1847,8 +1847,12 @@ msgstr "টাইমার চলছে"
 msgid "Soft blocks on"
 msgstr "অনুমতিযোগ্য অবরোধ চালু"
 
-msgid "Soft blocks off"
-msgstr "অনুমতিযোগ্য অবরোধ বন্ধ"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "অনুমতিযোগ্য অবরোধ %(time)s-এর জন্য বন্ধ"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "তোমার গেম এখনও খোলা আছে। খেলা চালিয়ে যেতে গেমের জন্য আরও সময় চাও। এখন সাইন ইন করলে গেমটি বন্ধ হয়ে যাবে।"
 
 msgid "Pause timer"
 msgstr "টাইমার সাময়িকভাবে থামান"
@@ -1957,8 +1961,16 @@ msgstr "এতে জমিয়ে রাখা %(duration)s সময়ে�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "এটি বর্তমান অনুমতির জায়গা নেবে, যা %(time)s-এ শেষ হয়।"
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "অ্যাপের পছন্দ এই পদক্ষেপের ফলে অনুমোদিত পুরো সময়ের জন্য প্রযোজ্য হবে।"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(duration)s সময়ের জন্য\n\n✓ সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ %(duration)s সময়ের জন্য অনুমোদিত"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(duration)s সময়ের জন্য\n\n✓ সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ আরও %(duration)s সময়ের জন্য অনুমোদিত, মোট %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপের জন্য বাকি সময় শেষ হয়ে যাবে।"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "সাইন আউট করে বিরতি দাও"

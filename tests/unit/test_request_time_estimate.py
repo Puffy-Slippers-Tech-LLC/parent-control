@@ -13,7 +13,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import decode
 from common.oh_no_parent_control_ui.grant_client import GRANT_STATUS_SIGNATURE, GrantStatus, RequestGrantClient
 from oh_no_parent_control_kiosk.main import RequestWindow, _time_action_outcome, _time_estimate_label
 from oh_no_parent_control_kiosk.model import RequestState
-from oh_no_parent_control_kiosk.request_content import RequestContent, approved_card
+from oh_no_parent_control_kiosk.request_content import RequestContent, approved_card, soft_blocks_caption
 from tests.support.objects import bind_methods
 from oh_no_parent_control_kiosk.agent_locale import KioskAgentLocale, agent_environment, UNIT
 from oh_no_parent_control_kiosk.session_logout import KioskLogout
@@ -682,7 +682,7 @@ def test_request_snapshot_and_each_async_stage_are_single_use(overlay):
 def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     connection = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True, 120),
+        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True, 120, True),
     )
     done = Mock()
 
@@ -697,8 +697,8 @@ def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     assert error is None
     assert (status.revision, status.running_mode, status.saved_seconds,
             status.total_seconds, status.estimate_seconds, status.counting,
-            status.soft_app_seconds) == (
-        2**40, "none", 600, 630, 930, True, 120,
+            status.soft_app_seconds, status.soft_app_open) == (
+        2**40, "none", 600, 630, 930, True, 120, True,
     )
 
 
@@ -1274,6 +1274,17 @@ def test_running_soft_app_time_counts_down_on_the_clock():
 def test_saved_grant_keeps_its_soft_app_time():
     status = balance(0, saved=600)._replace(soft_app_seconds=300)
     assert status.at(1000 + 3600).soft_app_seconds == 300
+
+
+@pytest.mark.parametrize(("status", "later", "caption"), (
+    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 5, "Soft blocks off for 24m"),
+    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 24 * 60 + 5, "Soft blocks on"),
+    (balance(0, saved=3600)._replace(soft_app_seconds=65 * 60), 600, "Soft blocks off for 1h 5m"),
+    # Soft blocks are on while the one-time grant still runs without soft-app time.
+    (balance(60, running=1800), 0, "Soft blocks on"),
+))
+def test_soft_blocks_capsule_shows_the_soft_app_time_left(status, later, caption):
+    assert str(soft_blocks_caption(status.at(1000 + later).soft_app_seconds)) == caption
 
 
 def test_periodic_read_keeps_the_card_while_another_operation_is_busy():

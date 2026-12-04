@@ -80,8 +80,17 @@ msgstr ""
 msgid "Soft blocks on"
 msgstr ""
 
-#. Shared message: SOFT_BLOCKS_OFF
-msgid "Soft blocks off"
+#. Shared message: SOFT_BLOCKS_OFF_FOR
+#. Translators: Approved time capsule while game time is left. time is a compact
+#. duration such as "24m" or "1h 5m 30s" that counts down.
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr ""
+
+#. Shared message: GAME_STILL_OPEN_HINT
+#. Translators: Approved time hint, read by children, while a game is still open
+#. behind the lock after its game time ended. Keep it short and friendly.
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr ""
 
 #. Shared message: PAUSE_TIMER
@@ -1997,7 +2006,20 @@ msgstr ""
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr ""
 
-msgid "The app choice applies to all of the resulting approved time."
+#. Translators: As the prompt above, when no soft-app time is left: soft-blocked
+#. apps are allowed for the same duration.
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr ""
+
+#. Translators: As the prompt above, adding duration to the soft-app time that is
+#. left. total is the resulting localized duration for soft-blocked apps.
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr ""
+
+#. Translators: PolicyKit prompt paragraph when the approval blocks soft-blocked apps.
+msgid "Any time left for soft-blocked apps ends."
 msgstr ""
 
 msgid "SIGN OUT & PAUSE"

@@ -1871,8 +1871,12 @@ msgstr "المؤقت يعمل"
 msgid "Soft blocks on"
 msgstr "الحظر القابل للسماح مفعّل"
 
-msgid "Soft blocks off"
-msgstr "الحظر القابل للسماح متوقف"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "الحظر القابل للسماح متوقف لمدة %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "لعبتك لا تزال مفتوحة. اطلب مزيدًا من الوقت للألعاب لتواصل اللعب. إذا سجّلت الدخول الآن، فستُغلق."
 
 msgid "Pause timer"
 msgstr "أوقف المؤقت مؤقتًا"
@@ -1981,8 +1985,16 @@ msgstr "سيحل الوصول حتى منتصف الليل محل الوقت ا�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "سيحل هذا محل الموافقة الحالية التي تنتهي عند الساعة %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "ينطبق اختيار التطبيقات على كامل الوقت المسموح به بعد هذا الإجراء."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✓ التطبيقات المحظورة القابلة للسماح المؤقت مسموح بها لمدة %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✓ التطبيقات المحظورة القابلة للسماح المؤقت مسموح بها لمدة إضافية قدرها %(duration)s، بإجمالي %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "ينتهي أي وقت متبقٍ للتطبيقات المحظورة القابلة للسماح المؤقت."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "تسجيل الخروج والإيقاف المؤقت"

@@ -1847,8 +1847,12 @@ msgstr "Temporizadôr in vore"
 msgid "Soft blocks on"
 msgstr "Blocs gjavabii ativâts"
 
-msgid "Soft blocks off"
-msgstr "Blocs gjavabii disativâts"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Blocs gjavabii disativâts par %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Il to zûc al è ancjemò viert. Domande plui timp di zûc par continuâ a zuiâ. Se tu jentris cumò, al vignarà sierât."
 
 msgid "Pause timer"
 msgstr "Met in pause il temporizadôr"
@@ -1957,8 +1961,16 @@ msgstr "Chest al sostituìs il timp conservât (%(duration)s) cun acès fin a mi
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Chest al sostituìs la autorizazion atuâl, che e finìs aes %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "La sielte des aplicazions e vâl par dut il timp aprovât cun cheste azion."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✓ Aplicazions che si puedin sblocâ par un timp permetudis par %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✓ Aplicazions che si puedin sblocâ par un timp permetudis par %(duration)s di plui, %(total)s in dut"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Il timp che al reste pes aplicazions che si puedin sblocâ par un timp al finìs."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "JES DE SESSION E MET IN PAUSE"

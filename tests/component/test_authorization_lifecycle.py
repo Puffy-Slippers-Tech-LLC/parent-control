@@ -444,8 +444,7 @@ def test_authentication_outcomes_and_selected_identity_are_preserved(lifecycle, 
     assert flags == 1
     assert details == {"target-account": "Child", "approver-user": "admin",
                        "polkit.message": "Grant access to $(target-account)\nfor 5 minutes\n\n"
-                       "✓ Soft-blocked apps allowed\n\nStart the approved time now.\n\n"
-                       "The app choice applies to all of the resulting approved time."}
+                       "✓ Soft-blocked apps allowed for 5 minutes\n\nStart the approved time now."}
     lifecycle.authorities.reply(authorized=outcome == "approved",
                                 details={"polkit.dismissed": "true"} if outcome == "cancelled" else {},
                                 error=outcome == "agent-lost")
@@ -511,9 +510,8 @@ def test_deferred_approval_names_the_mode_and_only_saves_time(lifecycle, surface
     assert flags == 1
     assert details == {"target-account": "Child", "approver-user": "selected_parent",
                        "polkit.message": "Grant access to $(target-account)\nfor 20 minutes\n\n"
-                       "✓ Soft-blocked apps allowed\n\nSave the approved time for later. "
-                       "The app choice applies when the saved time is used.\n\n"
-                       "The app choice applies to all of the resulting approved time."}
+                       "✓ Soft-blocked apps allowed for 20 minutes\n\nSave the approved time for later. "
+                       "The app choice applies when the saved time is used."}
     assert lifecycle.store.load(1001, "child").revision == 0
     authority.reply(authorized=True)
     spin_until(lambda: pending["done"])

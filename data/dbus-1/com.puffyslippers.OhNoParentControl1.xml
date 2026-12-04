@@ -246,6 +246,7 @@
       <arg name="estimate_seconds" type="u" direction="out"/>
       <arg name="counting" type="b" direction="out"/>
       <arg name="soft_app_seconds" type="u" direction="out"/>
+      <arg name="soft_app_open" type="b" direction="out"/>
     </method>
   </interface>
 </node>

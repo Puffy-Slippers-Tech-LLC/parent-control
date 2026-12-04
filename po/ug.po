@@ -1841,8 +1841,12 @@ msgstr "ۋاقىت ھېسابلىغۇچ ئىشلەۋاتىدۇ"
 msgid "Soft blocks on"
 msgstr "ۋاقىتلىق چەكلەش ئوچۇق"
 
-msgid "Soft blocks off"
-msgstr "ۋاقىتلىق چەكلەش تاقاق"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "ۋاقىتلىق چەكلەش %(time)s مۇددەت تاقاق"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "ئويۇنۇڭ تېخى ئوچۇق. داۋاملىق ئويناش ئۈچۈن ئويۇنغا قوشۇمچە ۋاقىت تەلەپ قىل. ھازىر كىرسەڭ، ئۇ تاقىلىدۇ."
 
 msgid "Pause timer"
 msgstr "ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىڭ"
@@ -1951,8 +1955,16 @@ msgstr "بۇ ساقلانغان ۋاقىتنى (%(duration)s) يېرىم كېچ�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "بۇ %(time)s دە توشىدىغان ھازىرقى ئىجازەتنىڭ ئورنىنى ئالىدۇ."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "ئەپ تاللىشى بۇ مەشغۇلات نەتىجىسىدە تەستىقلانغان پۈتۈن ۋاقىتقا قوللىنىلىدۇ."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s غا زىيارەت ھوقۇقى بېرىش\n%(duration)s مۇددەت\n\n✓ ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە %(duration)s مۇددەت رۇخسەت قىلىنغان"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s غا زىيارەت ھوقۇقى بېرىش\n%(duration)s مۇددەت\n\n✓ ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە يەنە %(duration)s مۇددەت رۇخسەت قىلىنغان، جەمئىي %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە قالغان ۋاقىت ئاخىرلىشىدۇ."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "تىزىمدىن چىقىپ ۋاقىتنى توختىتىش"

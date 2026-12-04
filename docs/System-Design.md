@@ -69,7 +69,8 @@ allows administrators and the configured kiosk UID; policy management methods
 apply their separate administrator check. The restricted kiosk session provides
 no Parent launch route. The Parent App reads the remaining daily balance, grant
 contribution and their sum through `GetGrantStatus`, which also says whether
-GNOME is counting the child's use and how much soft-app time is left. Older brokers provide the
+GNOME is counting the child's use, how much soft-app time is left and whether a
+game is still open behind the child's lock. Older brokers provide the
 legacy daily and usable balances through `GetTimeStatus`. The
 broker reads the AccountsService grant and runs a fixed usage helper as the selected child for status, or
 as the authenticated approver during a fixed-duration approval. It adds the

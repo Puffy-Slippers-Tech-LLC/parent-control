@@ -1853,8 +1853,12 @@ msgstr "Taimeris darbojas"
 msgid "Soft blocks on"
 msgstr "Nosacītie bloķējumi ieslēgti"
 
-msgid "Soft blocks off"
-msgstr "Nosacītie bloķējumi izslēgti"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Nosacītie bloķējumi izslēgti uz %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Tava spēle joprojām ir atvērta. Lai turpinātu spēlēt, palūdz vairāk spēļu laika. Ja tagad pierakstīsies, spēle tiks aizvērta."
 
 msgid "Pause timer"
 msgstr "Apturēt taimeri"
@@ -1963,8 +1967,16 @@ msgstr "Tādējādi %(duration)s saglabātā laika tiks aizstātas ar piekļuvi 
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Tas aizstāj pašreizējo atļauju, kas beidzas plkst. %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Lietotņu izvēle attiecas uz visu apstiprināto laiku, kas rodas šīs darbības rezultātā."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Piešķirt piekļuvi kontam %(target)s\nuz %(duration)s\n\n✓ Īslaicīgi atbloķējamas lietotnes ir atļautas uz %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Piešķirt piekļuvi kontam %(target)s\nuz %(duration)s\n\n✓ Īslaicīgi atbloķējamas lietotnes ir atļautas vēl %(duration)s, kopā %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Īslaicīgi atbloķējamo lietotņu atlikušais laiks beidzas."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "IZRAKSTĪTIES UN APTURĒT TAIMERI"

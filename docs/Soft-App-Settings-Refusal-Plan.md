@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **012 — [Show game time on the Approved time card and in the parent's prompt](Soft-App-Settings-Refusal-Tasks/012.md)**.
+Next task: **013 — [Update the installed checks for the new approval prompt and the game time rule](Soft-App-Settings-Refusal-Tasks/013.md)**.
 
 ## Baseline
 

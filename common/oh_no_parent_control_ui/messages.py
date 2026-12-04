@@ -180,7 +180,13 @@ KIOSK_DAILY_ALLOWANCE_HINT = gettext(
     'You still have daily allowance left. Just sign in, and your timer will start automatically.')
 TIMER_RUNNING = gettext('Timer running')
 SOFT_BLOCKS_ON = gettext('Soft blocks on')
-SOFT_BLOCKS_OFF = gettext('Soft blocks off')
+# Translators: Approved time capsule while game time is left. time is a compact
+# duration such as "24m" or "1h 5m 30s" that counts down.
+SOFT_BLOCKS_OFF_FOR = gettext('Soft blocks off for %(time)s')
+# Translators: Approved time hint, read by children, while a game is still open
+# behind the lock after its game time ended. Keep it short and friendly.
+GAME_STILL_OPEN_HINT = gettext(
+    'Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close.')
 PAUSE_TIMER = gettext('Pause timer')
 PAUSE_TIMER_FIRST = gettext('Pause your timer first')
 PAUSE_TIMER_FIRST_BODY = gettext(
@@ -398,6 +404,17 @@ REST_OF_DAY = gettext('Rest of the day')
 # Keep the blank line before the soft-app status; ✓/✗ show the selected state.
 POLKIT_GRANT = gettext('Grant access to %(target)s\nfor %(duration)s\n\n✗ Soft-blocked not allowed')
 POLKIT_GRANT_SOFT_APPS = gettext('Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed')
+# Translators: As the prompt above, when no soft-app time is left: soft-blocked
+# apps are allowed for the same duration.
+POLKIT_GRANT_SOFT_APPS_FOR = gettext(
+    'Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s')
+# Translators: As the prompt above, adding duration to the soft-app time that is
+# left. total is the resulting localized duration for soft-blocked apps.
+POLKIT_GRANT_SOFT_APPS_MORE = gettext(
+    'Grant access to %(target)s\nfor %(duration)s\n\n'
+    '✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total')
+# Translators: PolicyKit prompt paragraph when the approval blocks soft-blocked apps.
+POLKIT_SOFT_APP_TIME_ENDS = gettext('Any time left for soft-blocked apps ends.')
 # Translators: PolicyKit prompt paragraph for immediate use of approved time.
 POLKIT_APPROVE_NOW = gettext('Start the approved time now.')
 # Translators: PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.
@@ -406,7 +423,6 @@ POLKIT_APPROVE_LATER = gettext('Save the approved time for later. The app choice
 POLKIT_REPLACES_SAVED = gettext('This replaces %(duration)s of saved time with access until midnight.')
 # Translators: time is the local clock time when the existing approval ends.
 POLKIT_REPLACES_DEADLINE = gettext('This replaces the current approval, which ends at %(time)s.')
-POLKIT_GRANT_SOFT_SCOPE = gettext('The app choice applies to all of the resulting approved time.')
 # Translators: Separator between nonzero hour, minute and second duration units.
 DURATION_LIST_SEPARATOR = pgettext('duration list separator', ', ')
 SELECT_ACCOUNT = gettext('Select an account to manage')

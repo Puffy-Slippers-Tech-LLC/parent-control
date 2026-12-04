@@ -226,9 +226,11 @@ class Broker:
                     if requested and fixed_credit_fits(beyond + saved, requested) else 0)
         # Rest of the day with soft apps keeps soft-app time until midnight.
         soft_app_seconds = running if mode == "deadline" and self.scenario == "approved-deadline-soft-apps" else 0
+        # Soft-app time ended while a game stayed open behind the lock.
+        soft_app_open = self.scenario == "approved-game-open"
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
                       mode, now + running if running else 0, estimate, self.counting(uid),
-                      soft_app_seconds))
+                      soft_app_seconds, soft_app_open))
 
     def counting(self, uid):
         """GNOME counts the overlay's child, and a child left signed in at the station."""
@@ -261,7 +263,7 @@ class Broker:
             if time.localtime(self.grant_evaluated_at + remaining).tm_hour == 0:
                 remaining += 3600
             return 5, 0, remaining, 0, "deadline"
-        if self.scenario == "approved-running":
+        if self.scenario in {"approved-running", "approved-game-open"}:
             return 5, 720, 1800, 0, "fixed"
         if self.scenario in {"approved-used-up", "pause-stale", "pause-after-lock"}:
             return 5, 0, 1080, 0, "fixed"

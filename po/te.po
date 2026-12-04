@@ -1847,8 +1847,12 @@ msgstr "టైమర్ నడుస్తోంది"
 msgid "Soft blocks on"
 msgstr "తొలగించగల నిరోధాలు ఆన్"
 
-msgid "Soft blocks off"
-msgstr "తొలగించగల నిరోధాలు ఆఫ్"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "తొలగించగల నిరోధాలు %(time)s పాటు ఆఫ్"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "నీ ఆట ఇంకా తెరిచే ఉంది. ఆడటం కొనసాగించడానికి మరింత ఆట సమయం అడుగు. ఇప్పుడు సైన్ ఇన్ చేస్తే, ఆట మూసివేయబడుతుంది."
 
 msgid "Pause timer"
 msgstr "టైమర్‌ను తాత్కాలికంగా ఆపండి"
@@ -1957,8 +1961,16 @@ msgstr "దాచిన సమయం (%(duration)s) స్థానంలో అ
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "ఇది %(time)sకు ముగిసే ప్రస్తుత అనుమతి స్థానంలో వస్తుంది."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "ఈ చర్య ద్వారా ఆమోదించిన మొత్తం సమయానికి యాప్‌ల ఎంపిక వర్తిస్తుంది."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s కు ప్రాప్యతను అనుమతించండి\n%(duration)s పాటు\n\n✓ తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లు %(duration)s పాటు అనుమతించబడ్డాయి"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s కు ప్రాప్యతను అనుమతించండి\n%(duration)s పాటు\n\n✓ తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లు మరో %(duration)s పాటు అనుమతించబడ్డాయి, మొత్తం %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లకు మిగిలిన సమయం ముగుస్తుంది."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "సైన్ అవుట్ చేసి టైమర్‌ను ఆపు"

@@ -1842,8 +1842,12 @@ msgstr "計時器正在運作"
 msgid "Soft blocks on"
 msgstr "軟封鎖已開啟"
 
-msgid "Soft blocks off"
-msgstr "軟封鎖已關閉"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "軟封鎖已關閉（還剩 %(time)s）"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "你的遊戲還開著。想繼續玩的話，請申請更多遊戲時間。如果現在登入，遊戲會被關閉。"
 
 msgid "Pause timer"
 msgstr "暫停計時器"
@@ -1952,8 +1956,16 @@ msgstr "這會將已儲存的時間（%(duration)s）替換為可使用到午夜
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "這會取代目前將在 %(time)s 結束的授權。"
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "應用程式選擇適用於此次操作後獲准使用的全部時間。"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "允許 %(target)s 存取\n時長為 %(duration)s\n\n✓ 允許使用可暫時解除封鎖的應用程式，時長 %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "允許 %(target)s 存取\n時長為 %(duration)s\n\n✓ 允許使用可暫時解除封鎖的應用程式，增加 %(duration)s，共計 %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "可暫時解除封鎖的應用程式的剩餘時間將結束。"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "登出並暫停"

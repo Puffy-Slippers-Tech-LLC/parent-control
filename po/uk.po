@@ -1859,8 +1859,12 @@ msgstr "Таймер працює"
 msgid "Soft blocks on"
 msgstr "Умовні блокування увімкнено"
 
-msgid "Soft blocks off"
-msgstr "Умовні блокування вимкнено"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Умовні блокування вимкнено на %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Твоя гра ще відкрита. Попроси більше часу для ігор, щоб грати далі. Якщо увійдеш зараз, її буде закрито."
 
 msgid "Pause timer"
 msgstr "Призупинити таймер"
@@ -1969,8 +1973,16 @@ msgstr "Збережений час (%(duration)s) буде замінено д�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Це замінить поточний дозвіл, який діє до %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Вибір програм діятиме протягом усього часу, схваленого внаслідок цієї дії."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Надати доступ %(target)s\nна %(duration)s\n\n✓ Умовно заблоковані програми дозволено на %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Надати доступ %(target)s\nна %(duration)s\n\n✓ Умовно заблоковані програми дозволено ще на %(duration)s, загалом %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Залишок часу для умовно заблокованих програм буде скасовано."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ВИЙТИ ТА ПРИЗУПИНИТИ"

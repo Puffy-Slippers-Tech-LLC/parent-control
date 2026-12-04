@@ -1847,8 +1847,12 @@ msgstr "La tempigilo funkcias"
 msgid "Soft blocks on"
 msgstr "Malblokeblaj blokoj ŝaltitaj"
 
-msgid "Soft blocks off"
-msgstr "Malblokeblaj blokoj malŝaltitaj"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Malblokeblaj blokoj malŝaltitaj dum %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Via ludo ankoraŭ estas malfermita. Petu pli da tempo por ludoj por daŭre ludi. Se vi ensalutos nun, ĝi fermiĝos."
 
 msgid "Pause timer"
 msgstr "Paŭzigi la tempigilon"
@@ -1957,8 +1961,16 @@ msgstr "Tio anstataŭigas %(duration)s da konservita tempo per aliro ĝis noktom
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Tio anstataŭigas la aktualan permeson, kiu finiĝas je %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "La elekto de aplikaĵoj validas dum la tuta tempo aprobita per ĉi tiu ago."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✓ Provizore malblokeblaj aplikaĵoj estas permesitaj dum %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✓ Provizore malblokeblaj aplikaĵoj estas permesitaj dum %(duration)s pli, entute %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "La restanta tempo por provizore malblokeblaj aplikaĵoj finiĝas."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ELSALUTI KAJ PAŬZI"

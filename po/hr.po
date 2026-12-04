@@ -1853,8 +1853,12 @@ msgstr "Mjerač vremena radi"
 msgid "Soft blocks on"
 msgstr "Uvjetne blokade uključene"
 
-msgid "Soft blocks off"
-msgstr "Uvjetne blokade isključene"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Uvjetne blokade isključene na %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Tvoja igra je još otvorena. Ako želiš nastaviti igrati, zatraži više vremena za igre. Ako se sada prijaviš, igra će se zatvoriti."
 
 msgid "Pause timer"
 msgstr "Pauziraj mjerač vremena"
@@ -1963,8 +1967,16 @@ msgstr "Time se spremljeno vrijeme (%(duration)s) zamjenjuje pristupom do ponoć
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Time se zamjenjuje trenutačno odobrenje koje završava u %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Odabir aplikacija vrijedi za sve odobreno vrijeme nakon ove promjene."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Odobriti pristup računu %(target)s\nna %(duration)s\n\n✓ Uvjetno blokirane aplikacije su dopuštene na %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Odobriti pristup računu %(target)s\nna %(duration)s\n\n✓ Uvjetno blokirane aplikacije su dopuštene još %(duration)s, ukupno %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Preostalo vrijeme za uvjetno blokirane aplikacije završava."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ODJAVI SE I PAUZIRAJ"

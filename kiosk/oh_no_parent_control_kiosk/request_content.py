@@ -102,9 +102,9 @@ def approved_card(status, *, overlay):
 def soft_blocks_caption(soft_app_seconds):
     """Soft blocked apps are allowed for the one-time grant's soft-app time left, running or saved."""
     if soft_app_seconds:
-        # Markup: the countdown shares the big balance's green.
+        # Markup: the countdown shares the big balance's bold green.
         return m.SOFT_BLOCKED_APPS_ALLOWED_FOR % {
-            "time": f'<span foreground="#a8f78f">{format_duration(soft_app_seconds)}</span>'}
+            "time": f'<span foreground="#a8f78f" weight="bold">{format_duration(soft_app_seconds)}</span>'}
     return m.SOFT_BLOCKED_APPS_NOT_ALLOWED
 
 

@@ -102,7 +102,9 @@ def approved_card(status, *, overlay):
 def soft_blocks_caption(soft_app_seconds):
     """Soft blocks are off for the one-time grant's soft-app time left, running or saved."""
     if soft_app_seconds:
-        return m.SOFT_BLOCKS_OFF_FOR % {"time": format_duration(soft_app_seconds)}
+        # Markup: the countdown shares the big balance's green.
+        return m.SOFT_BLOCKS_OFF_FOR % {
+            "time": f'<span foreground="#a8f78f">{format_duration(soft_app_seconds)}</span>'}
     return m.SOFT_BLOCKS_ON
 
 
@@ -982,6 +984,9 @@ class RequestContent(MetalBoard):
         for icon in icons.values():
             capsule.append(icon)
         label = self._approved_label(identity)
+        # Stay on one line while the row has room; wrap only when it must.
+        label.set_natural_wrap_mode(Gtk.NaturalWrapMode.NONE)
+        label.set_use_markup(True)
         capsule.append(label)
         row.append(capsule)
         return icons, label

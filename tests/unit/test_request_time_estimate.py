@@ -1277,9 +1277,9 @@ def test_saved_grant_keeps_its_soft_app_time():
 
 
 @pytest.mark.parametrize(("status", "later", "caption"), (
-    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 5, "Soft blocks off for 24m"),
+    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 5, 'Soft blocks off for <span foreground="#a8f78f">24m</span>'),
     (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 24 * 60 + 5, "Soft blocks on"),
-    (balance(0, saved=3600)._replace(soft_app_seconds=65 * 60), 600, "Soft blocks off for 1h 5m"),
+    (balance(0, saved=3600)._replace(soft_app_seconds=65 * 60), 600, 'Soft blocks off for <span foreground="#a8f78f">1h 5m</span>'),
     # Soft blocks are on while the one-time grant still runs without soft-app time.
     (balance(60, running=1800), 0, "Soft blocks on"),
 ))

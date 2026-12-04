@@ -112,6 +112,11 @@ CONTENT_MAX_WIDTH = 1046
 # around the clamped column.
 DEFAULT_WINDOW_WIDTH = CONTENT_MAX_WIDTH + 2 * 24
 TIME_STATUS_RETRY_DELAYS_SECONDS = (1, 2, 4, 8)
+# The broker keeps a running grant's soft-app access; settings wait for pause or revoke.
+SOFT_APPS_GRANT_REFUSALS = {
+    f"{BUS_NAME}.Error.SoftAppsGrantRunning": m.SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE,
+    f"{BUS_NAME}.Error.SoftAppsDeadlineRunning": m.SETTINGS_WAIT_FOR_REVOKE,
+}
 ACCOUNT_REFRESH_SECONDS = 5
 CUSTOM_DAILY_LIMIT_SAVE_DELAY_MS = 350
 # Building every app row on the GTK thread in one burst freezes the window.
@@ -402,6 +407,7 @@ class ParentWindow(Adw.ApplicationWindow):
         self._active_save = None
         self._pending_saves = []
         self._restore_preferences_uid = None
+        self._save_refused_dialog = None
         self._custom_daily_limit_save_id = 0
         self._time_status_generation = 0
         self._time_status_loading = False
@@ -3226,17 +3232,47 @@ class ParentWindow(Adw.ApplicationWindow):
         self._save_in_progress = False
         self._active_save = None
         LOG.warning("parent.018", setting=setting, error_type=error_code(error))
-        message = {
-            'one-time grant': m.SAVE_GRANT_FAILED,
-            'screen-time settings': m.SAVE_SCREEN_TIME_FAILED,
-            'app access': m.SAVE_APP_ACCESS_FAILED,
-        }.get(setting, m.SOMETHING_WENT_WRONG)
-        self._show_error(error, message)
+        name = Gio.DBusError.get_remote_error(error) if isinstance(error, GLib.Error) else None
+        refusal = SOFT_APPS_GRANT_REFUSALS.get(name)
+        if refusal is not None:
+            child_name = next((label for user_uid, label, _icon in self._users if user_uid == uid), "")
+            self._show_save_refused(refusal % {'child_name': child_name})
+        else:
+            message = {
+                'one-time grant': m.SAVE_GRANT_FAILED,
+                'screen-time settings': m.SAVE_SCREEN_TIME_FAILED,
+                'app access': m.SAVE_APP_ACCESS_FAILED,
+            }.get(setting, m.SOMETHING_WENT_WRONG)
+            self._show_error(error, message)
         if uid == self._selected_uid():
             self._restore_preferences_uid = uid
         self._start_next_save()
         if not self._save_in_progress and hasattr(self, "_set_apps_sensitive"):
             self._set_apps_sensitive(True)
+
+    def _show_save_refused(self, message):
+        """Explain an expected refusal; it is not a failure to report."""
+        if self._save_refused_dialog is not None:
+            return  # Later queued saves meet the same refusal.
+        dialog = localized(Gtk.Dialog, transient_for=self, modal=True, resizable=False)
+        self._save_refused_dialog = dialog
+        set_automation_id(dialog, "parent-save-refused-dialog")
+        header = Gtk.HeaderBar()
+        add_identified_window_controls(header, "parent-save-refused-window-controls")
+        dialog.set_titlebar(header)
+        label = localized(Gtk.Label, label=message, wrap=True, max_width_chars=60, xalign=0,
+                          margin_top=18, margin_bottom=18, margin_start=18, margin_end=18)
+        label.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
+        set_automation_id(label, "parent-save-refused-message")
+        dialog.get_content_area().append(label)
+        add_dialog_button(dialog, m.GOT_IT, Gtk.ResponseType.CLOSE, "parent-save-refused-dismiss")
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        dialog.connect("response", self._save_refused_closed)
+        dialog.present()
+
+    def _save_refused_closed(self, dialog, _response):
+        self._save_refused_dialog = None
+        dialog.destroy()
 
     def _start_next_save(self):
         if self._pending_saves:

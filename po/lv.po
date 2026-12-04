@@ -1616,6 +1616,16 @@ msgstr "Ekrāna laika iestatījumus neizdevās saglabāt. Lūdzu, mēģiniet vē
 msgid "Could not save app access. Please try again later."
 msgstr "Lietotnes piekļuvi neizdevās saglabāt. Lūdzu, mēģiniet vēlāk."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Izmaiņas nevar veikt, kamēr darbojas lietotāja %(child_name)s vienreizējā atļauja ar atļautām bloķētām lietotnēm, kuras var īslaicīgi atļaut. Apturiet lietotāja %(child_name)s taimeri pieprasījumu stacijā vai pārklājumā bērna ekrānā vai atsauciet vienreizējo atļauju."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Izmaiņas nevar veikt, kamēr darbojas lietotāja %(child_name)s vienreizējā atļauja ar atļautām bloķētām lietotnēm, kuras var īslaicīgi atļaut. Atsauciet vienreizējo atļauju."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Rediģēt saiti"

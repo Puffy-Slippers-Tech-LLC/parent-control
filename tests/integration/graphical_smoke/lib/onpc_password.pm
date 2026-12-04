@@ -221,9 +221,12 @@ sub enter_kiosk_mate_password {
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
                     ($1 eq 'included' ? 'other-child,other-parent,30,1' : 'other-child,parent,30,0');
-            my $grant_access = ($journey->{prefix} // '') =~ /\A(?:grant-access|revocation)-case-request\z/
+            # Grant access edits the allowance during its grant, so soft apps stay blocked.
+            my ($grant_case) = ($journey->{prefix} // '') =~ /\A(grant-access|revocation)-case-request\z/;
+            my $grant_access = defined($grant_case)
                 && ($journey->{stage_prefix} // '') eq 'request-'
-                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,1200,1';
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq
+                    'other-child,parent,1200,' . ($grant_case eq 'grant-access' ? '0' : '1');
             my $app_restart = ($journey->{prefix} // '') =~ /\A(?:app-restart-active|sign-out-in-active|reboot-active|suspend-wake-active)-request\z/
                 && ($journey->{stage_prefix} // '') eq 'request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,1200,1';

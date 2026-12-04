@@ -1616,6 +1616,16 @@ msgstr "Nastavení času u obrazovky se nepodařilo uložit. Zkuste to prosím p
 msgid "Could not save app access. Please try again later."
 msgstr "Přístup k aplikaci se nepodařilo uložit. Zkuste to prosím později."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Změny nelze provést, dokud běží jednorázové povolení pro %(child_name)s s povolenými aplikacemi blokovanými s možností dočasného povolení. Pozastavte časovač pro %(child_name)s na stanici pro žádosti nebo v překryvném panelu na obrazovce dítěte, nebo jednorázové povolení odvolejte."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Změny nelze provést, dokud běží jednorázové povolení pro %(child_name)s s povolenými aplikacemi blokovanými s možností dočasného povolení. Odvolejte jednorázové povolení."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Upravit odkaz"

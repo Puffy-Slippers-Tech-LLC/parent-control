@@ -1604,6 +1604,16 @@ msgstr "ไม่สามารถบันทึกการตั้งค่
 msgid "Could not save app access. Please try again later."
 msgstr "ไม่สามารถบันทึกสิทธิ์เข้าถึงแอปได้ โปรดลองอีกครั้งภายหลัง"
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "ไม่สามารถเปลี่ยนแปลงได้ขณะที่สิทธิ์ครั้งเดียวของ %(child_name)s ซึ่งอนุญาตแอปที่บล็อกแต่อนุญาตชั่วคราวได้ยังทำงานอยู่ โปรดพักตัวจับเวลาของ %(child_name)s ที่จุดขอเวลาหรือในแผงบนหน้าจอของเด็ก หรือเพิกถอนสิทธิ์ครั้งเดียว"
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "ไม่สามารถเปลี่ยนแปลงได้ขณะที่สิทธิ์ครั้งเดียวของ %(child_name)s ซึ่งอนุญาตแอปที่บล็อกแต่อนุญาตชั่วคราวได้ยังทำงานอยู่ โปรดเพิกถอนสิทธิ์ครั้งเดียว"
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "แก้ไขลิงก์"

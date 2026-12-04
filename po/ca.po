@@ -1610,6 +1610,16 @@ msgstr "No s'han pogut desar els paràmetres de temps de pantalla. Torneu-ho a p
 msgid "Could not save app access. Please try again later."
 msgstr "No s'ha pogut desar l'accés a aplicacions. Torneu-ho a provar més tard."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "No es poden fer canvis mentre el permís puntual de %(child_name)s amb aplicacions bloquejades que es poden permetre temporalment estigui en curs. Poseu en pausa el temporitzador de %(child_name)s a l'estació de sol·licituds o a la superposició de la pantalla de l'infant, o revoqueu el permís puntual."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "No es poden fer canvis mentre el permís puntual de %(child_name)s amb aplicacions bloquejades que es poden permetre temporalment estigui en curs. Revoqueu el permís puntual."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Edita l'enllaç"

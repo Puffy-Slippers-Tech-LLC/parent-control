@@ -19,8 +19,9 @@ from request_flow import prepared_request
 from ui_observations import SettingsObservation
 
 
+# Soft apps stay blocked so the allowance edits below may run during the grant.
 CHOICES = dict(child='existing-fixture-child', approver='fixture-parent',
-               duration_seconds=1200, allow_soft=True)
+               duration_seconds=1200, allow_soft=False)
 EDITS = (('A', 'match-precise', 'allowed', 'allowed'),
          ('H', 'match-hard-precise', 'permanent', 'hard'))
 
@@ -188,7 +189,7 @@ def make_plan(*, retained=False, combined=False):
                     for key, (role, prefix, _expected) in logins.items()},
         activity_entries={original_visit + '-entry-entry-guard': 'original-capture'} if retained else {},
         activity_checks={original_visit + '-original-opened': ('original-capture', 'same')} if retained else {},
-        kiosk_request=('other-child', 'parent', 1200, True),
+        kiosk_request=('other-child', 'parent', CHOICES['duration_seconds'], CHOICES['allow_soft']),
     )
     return plan, saved
 

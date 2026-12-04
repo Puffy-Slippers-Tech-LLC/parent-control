@@ -1610,6 +1610,16 @@ msgstr "తెర సమయ అమరికలను సేవ్ చేయల�
 msgid "Could not save app access. Please try again later."
 msgstr "యాప్ ప్రవేశాన్ని సేవ్ చేయలేకపోయాము. తర్వాత మళ్లీ ప్రయత్నించండి."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లను అనుమతించే %(child_name)s ఒక్కసారి అనుమతి నడుస్తున్నప్పుడు మార్పులు చేయలేరు. అభ్యర్థన కేంద్రంలో లేదా పిల్లల తెరపై ఉన్న ఓవర్‌లేలో %(child_name)s టైమర్‌ను తాత్కాలికంగా ఆపండి, లేదా ఒక్కసారి అనుమతిని ఉపసంహరించండి."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లను అనుమతించే %(child_name)s ఒక్కసారి అనుమతి నడుస్తున్నప్పుడు మార్పులు చేయలేరు. ఒక్కసారి అనుమతిని ఉపసంహరించండి."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "లింక్ సవరించండి"

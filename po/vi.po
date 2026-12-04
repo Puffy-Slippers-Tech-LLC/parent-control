@@ -1604,6 +1604,16 @@ msgstr "Không thể lưu cài đặt thời gian dùng màn hình. Vui lòng th
 msgid "Could not save app access. Please try again later."
 msgstr "Không thể lưu quyền truy cập ứng dụng. Vui lòng thử lại sau."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Không thể thay đổi khi quyền cấp một lần của %(child_name)s cho phép ứng dụng bị chặn nhưng có thể cho phép tạm thời đang chạy. Hãy tạm dừng đếm giờ của %(child_name)s tại trạm xin thêm thời gian hoặc trong lớp phủ trên màn hình của trẻ, hoặc thu hồi quyền cấp một lần."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Không thể thay đổi khi quyền cấp một lần của %(child_name)s cho phép ứng dụng bị chặn nhưng có thể cho phép tạm thời đang chạy. Hãy thu hồi quyền cấp một lần."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Sửa liên kết"

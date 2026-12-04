@@ -1604,6 +1604,16 @@ msgstr "화면 사용 시간 설정을 저장하지 못했습니다. 나중에 �
 msgid "Could not save app access. Please try again later."
 msgstr "앱 접근 권한을 저장하지 못했습니다. 나중에 다시 시도하세요."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "임시 허용이 가능한 차단 앱을 허용한 %(child_name)s님의 일회성 허용이 진행 중인 동안에는 변경할 수 없습니다. 요청 스테이션이나 자녀 화면의 오버레이에서 %(child_name)s님의 타이머를 일시 정지하거나 일회성 허용을 취소하세요."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "임시 허용이 가능한 차단 앱을 허용한 %(child_name)s님의 일회성 허용이 진행 중인 동안에는 변경할 수 없습니다. 일회성 허용을 취소하세요."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "링크 편집"

@@ -1605,6 +1605,16 @@ msgstr "Ekran vaqti sozlamalarini saqlab boʻlmadi. Keyinroq qayta urinib koʻri
 msgid "Could not save app access. Please try again later."
 msgstr "Ilovaga kirishni saqlab boʻlmadi. Keyinroq qayta urinib koʻring."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "%(child_name)s uchun vaqtincha ruxsat berish mumkin boʻlgan bloklangan ilovalarga ruxsat beruvchi bir martalik ruxsat ishlayotgan paytda oʻzgartirish kiritib boʻlmaydi. %(child_name)s taymerini soʻrov punktida yoki bola ekranidagi panelda vaqtincha toʻxtating yoki bir martalik ruxsatni bekor qiling."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "%(child_name)s uchun vaqtincha ruxsat berish mumkin boʻlgan bloklangan ilovalarga ruxsat beruvchi bir martalik ruxsat ishlayotgan paytda oʻzgartirish kiritib boʻlmaydi. Bir martalik ruxsatni bekor qiling."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Havolani tahrirlash"

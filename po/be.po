@@ -1616,6 +1616,16 @@ msgstr "Не ўдалося захаваць налады часу перад э
 msgid "Could not save app access. Please try again later."
 msgstr "Не ўдалося захаваць доступ да праграм. Паспрабуйце пазней."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Змены нельга ўнесці, пакуль дзейнічае аднаразовы дазвол для %(child_name)s з дазволенымі праграмамі з магчымасцю часовага дазволу. Прыпыніце таймер для %(child_name)s на станцыі запытаў або ў накладцы на экране дзіцяці ці адклічце аднаразовы дазвол."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Змены нельга ўнесці, пакуль дзейнічае аднаразовы дазвол для %(child_name)s з дазволенымі праграмамі з магчымасцю часовага дазволу. Адклічце аднаразовы дазвол."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Змяніць спасылку"

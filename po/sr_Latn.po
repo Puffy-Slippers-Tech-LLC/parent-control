@@ -1622,6 +1622,16 @@ msgstr "Podešavanja vremena pred ekranom nije bilo moguće sačuvati. Pokušajt
 msgid "Could not save app access. Please try again later."
 msgstr "Pristup aplikacijama nije bilo moguće sačuvati. Pokušajte ponovo kasnije."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Izmene nisu moguće dok traje jednokratno odobrenje za %(child_name)s sa dozvoljenim uslovno blokiranim aplikacijama. Pauzirajte tajmer za %(child_name)s na stanici za slanje zahteva ili u sloju na ekranu deteta, ili opozovite jednokratno odobrenje."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Izmene nisu moguće dok traje jednokratno odobrenje za %(child_name)s sa dozvoljenim uslovno blokiranim aplikacijama. Opozovite jednokratno odobrenje."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Uredi vezu"

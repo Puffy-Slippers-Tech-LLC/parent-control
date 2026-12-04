@@ -1604,6 +1604,16 @@ msgstr "Tidak dapat menyimpan pengaturan waktu layar. Coba lagi nanti."
 msgid "Could not save app access. Please try again later."
 msgstr "Tidak dapat menyimpan akses aplikasi. Coba lagi nanti."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Perubahan tidak dapat dilakukan selama izin satu kali %(child_name)s dengan aplikasi terblokir yang dapat diizinkan sementara masih berjalan. Jeda pewaktu %(child_name)s di stasiun permintaan atau di lapisan pada layar anak, atau cabut izin satu kali."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Perubahan tidak dapat dilakukan selama izin satu kali %(child_name)s dengan aplikasi terblokir yang dapat diizinkan sementara masih berjalan. Cabut izin satu kali."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Sunting tautan"

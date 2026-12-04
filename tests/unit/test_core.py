@@ -19,6 +19,7 @@ from oh_no_parent_control import data_migration
 from oh_no_parent_control.app_termination import RunningAppTerminator
 from oh_no_parent_control.core import (
     AccessDenied, AccountMissing, BackendFailure, Broker, Busy, DesktopInUse, GrantAccountChanged,
+    SoftAppsDeadlineRunning, SoftAppsGrantRunning,
     InvalidRequest, RollbackFailure,
     NativeGrantRefused, RecoveryPending, SessionState, Stale, UserAccount,
     TRANSFER_MARGIN_SECONDS, calculate_active_extension_seconds,
@@ -3425,6 +3426,49 @@ def test_daily_use_that_starts_during_the_prompt_does_not_change_what_is_saved(p
     assert state.record().saved == SavedBalance(SAVED.seconds + 300, False)
 
 
+SETTINGS_SAVES = {
+    "app limits": lambda state: state.broker.set_preferences(1003, 1001, state.preferences.load(1001)),
+    "screen time": lambda state: state.broker.set_parent_control(1003, 1001, True, 2),
+}
+
+
+@pytest.mark.parametrize("save", SETTINGS_SAVES)
+@pytest.mark.parametrize("mode, refusal", (("fixed", SoftAppsGrantRunning), ("deadline", SoftAppsDeadlineRunning)))
+def test_settings_wait_while_a_running_grant_allows_soft_apps(pause_transaction, save, mode, refusal):
+    state = pause_transaction
+    state.broker._extensions = Extensions()
+    if mode == "fixed":
+        before = seed_record(state.store, fixed=FixedGrant(state.source, True))
+    else:
+        before = seed_record(state.store, deadline=state.source, deadline_allow_soft_blocked_apps=True)
+    preferences = state.preferences.load(1001)
+    account = (state.accounts.filter, state.accounts.extension)
+
+    with pytest.raises(SoftAppsGrantRunning) as raised:
+        SETTINGS_SAVES[save](state)
+
+    assert type(raised.value) is refusal
+    assert state.record() == before
+    assert state.preferences.load(1001) == preferences
+    assert (state.accounts.filter, state.accounts.extension) == account
+    assert state.broker._extensions.calls == []
+
+
+@pytest.mark.parametrize("save", SETTINGS_SAVES)
+@pytest.mark.parametrize("grant", ("fixed without soft apps", "saved with soft apps"))
+def test_settings_save_when_no_running_grant_allows_soft_apps(pause_transaction, save, grant):
+    state = pause_transaction
+    state.broker._extensions = Extensions()
+    if grant == "fixed without soft apps":
+        seed_record(state.store, fixed=FixedGrant(state.source, False))
+    else:
+        state.accounts.extension = (0, 0)
+        seed_record(state.store, saved=SavedBalance(600, True))
+
+    assert SETTINGS_SAVES[save](state)["parent_control_enabled"] is True
+    assert grant_status(state).allow_soft_blocked_apps is (grant == "saved with soft apps")
+
+
 @pytest.mark.parametrize("mode, choice", (
     ("deadline", None), ("deadline", False), ("deadline", True), ("fixed", False), ("fixed", True),
 ))
@@ -5431,7 +5475,7 @@ def test_daily_allowance_edit_shifts_a_fixed_timer_by_the_sampled_daily_change(
     accounts, store, broker = tracked
     source = (TRACKING_SECONDS - 900, 900 + source_seconds)
     accounts.extension = source
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
     usage = broker._timer_usage.query_usage
     if recorded:
         usage.return_value = ((TRACKING_SECONDS - recorded, TRACKING_SECONDS),)
@@ -5444,7 +5488,7 @@ def test_daily_allowance_edit_shifts_a_fixed_timer_by_the_sampled_daily_change(
     assert writes == ([] if new_duration is None else [destination])
     after = store.load(1001, "child")
     assert after.daily_credit_edit is None
-    assert after.fixed == (FixedGrant(destination, True, credit_seconds=900) if new_duration != 0 else None)
+    assert after.fixed == (FixedGrant(destination, False, credit_seconds=900) if new_duration != 0 else None)
     if new_duration is None:
         assert after == before
     assert (accounts.extension, accounts.daily_limit) == (destination, minutes * 60)
@@ -5461,7 +5505,7 @@ def test_daily_allowance_edit_keeps_a_deadline_or_saved_balance(tracked, mode):
     source = (TRACKING_SECONDS - 10, 2410)
     if mode == "deadline":
         accounts.extension = source
-        before = seed_record(store, deadline=source, deadline_allow_soft_blocked_apps=True)
+        before = seed_record(store, deadline=source, deadline_allow_soft_blocked_apps=False)
     else:
         before = seed_record(store, saved=SAVED)
     old_extension = accounts.extension
@@ -5490,7 +5534,7 @@ def test_interrupted_daily_edit_preserves_previous_ceiling_until_preferences_com
     accounts.extension = source
     accounts.daily_limit = 1800
     preferences, usage = broker._preferences, broker._timer_usage
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
 
     if operation == "legacy cap-only":
         store.write(replace(before, daily_credit_edit=DailyCreditEdit(15, 600, 1800)))
@@ -5551,7 +5595,7 @@ def test_daily_edit_restart_uses_the_saved_allowance_and_exact_native_destinatio
     destination = (TRACKING_SECONDS, 2100)
     replacement = (TRACKING_SECONDS + 1, 3000)
     accounts.daily_limit = 1800
-    seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
     committed = outcome.startswith("committed")
     write_preferences = preferences.save
 
@@ -5596,7 +5640,7 @@ def test_daily_edit_restart_uses_the_saved_allowance_and_exact_native_destinatio
         assert settled.fixed is None and settled.deadline == replacement
     else:
         assert writes == []
-        assert accounts.extension == destination and settled.fixed == FixedGrant(destination, True, credit_seconds=300)
+        assert accounts.extension == destination and settled.fixed == FixedGrant(destination, False, credit_seconds=300)
 
 
 @pytest.mark.parametrize("failure", ("before commit", "after commit", "read unavailable", "undo unavailable"))
@@ -5606,7 +5650,7 @@ def test_daily_edit_resolves_uncertain_saves_and_retains_unverified_rollback(tra
     source = accounts.extension = (TRACKING_SECONDS - 900, 3600)
     destination = (TRACKING_SECONDS, 1500)
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
     write_preferences = preferences.save
     write_extension = accounts.set_extension
     save_attempted = False
@@ -5655,7 +5699,7 @@ def test_daily_edit_resolves_uncertain_saves_and_retains_unverified_rollback(tra
     assert settled.daily_credit_edit is None
     if failure in ("after commit", "read unavailable"):
         assert (accounts.extension, accounts.daily_limit) == (destination, 600)
-        assert settled.fixed == FixedGrant(destination, True, credit_seconds=900)
+        assert settled.fixed == FixedGrant(destination, False, credit_seconds=900)
     else:
         assert (accounts.extension, accounts.daily_limit) == (source, 1800)
         assert settled.fixed == before.fixed
@@ -5668,7 +5712,7 @@ def test_daily_edit_refuses_to_replace_a_source_that_changed_after_the_daily_wri
     replacement = (0, 0) if change == "cleared" else (TRACKING_SECONDS + 1, 3000)
     new_minutes = 10 if change == "cleared" else 60
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
     write_limit = accounts.set_daily_limit
 
     def write(uid, value, **guards):
@@ -5697,7 +5741,7 @@ def test_daily_edit_leaves_a_future_source_at_the_usage_sample_untouched(tracked
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 1, 300)
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
 
     def sample(_uid, *, timeout_seconds=None):
         broker._now = lambda: TRACKING_NOW - timedelta(seconds=2)
@@ -5716,7 +5760,7 @@ def test_daily_edit_does_not_restore_a_foreign_clear_when_publication_never_bega
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 900, 1200)
     accounts.daily_limit = 1800
-    seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
     write_record, write_limit = store.write, accounts.set_daily_limit
 
     def clear_at_mark(record):
@@ -5766,7 +5810,7 @@ def test_daily_edit_ambiguous_clear_stays_pending_until_expiry_or_withdrawal(tra
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 900, 1200)
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
     with mock.patch.object(accounts, "set_extension", side_effect=SystemExit), pytest.raises(SystemExit):
         broker.set_parent_control(0, 1001, True, 10)
     pending = store.load(1001, "child")
@@ -5808,7 +5852,7 @@ def test_daily_edit_restart_undoes_a_verified_clear_at_the_original_endpoint(tra
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 900, 1200)
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
     with mock.patch.object(broker._preferences, "save", side_effect=SystemExit), pytest.raises(SystemExit):
         broker.set_parent_control(0, 1001, True, 10)
 
@@ -5830,7 +5874,7 @@ def test_daily_edit_clear_undo_cannot_replay_after_interruption(tracked, recover
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 900, 1200)
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
     preferences, usage = broker._preferences, broker._timer_usage
     if recovery:
         with mock.patch.object(preferences, "save", side_effect=SystemExit), pytest.raises(SystemExit):
@@ -5900,7 +5944,7 @@ def test_daily_edit_recovery_checks_uncertain_daily_undo_without_replaying_it(tr
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 900, 1200)
     accounts.daily_limit = 1800
-    seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
     preferences = broker._preferences
     write_limit = accounts.set_daily_limit
 
@@ -5945,7 +5989,7 @@ def test_daily_edit_uses_the_observed_revision_when_clear_verification_save_fail
     accounts, store, broker = tracked
     source = accounts.extension = (TRACKING_SECONDS - 900, 1200)
     accounts.daily_limit = 1800
-    before = seed_record(store, fixed=FixedGrant(source, True, credit_seconds=120))
+    before = seed_record(store, fixed=FixedGrant(source, False, credit_seconds=120))
     write_record, confirm_durable = store.write, store.confirm_durable
 
     def write(record):
@@ -5991,7 +6035,7 @@ def test_daily_edit_undoes_native_time_even_when_filter_rollback_fails(tracked, 
     accounts.daily_limit = 1800
     if mode == "fixed":
         accounts.extension = (TRACKING_SECONDS - 900, 3600)
-        before = seed_record(store, fixed=FixedGrant(accounts.extension, True, credit_seconds=900))
+        before = seed_record(store, fixed=FixedGrant(accounts.extension, False, credit_seconds=900))
     else:
         before = seed_record(store, saved=SAVED)
     source = accounts.extension
@@ -6073,7 +6117,7 @@ def test_daily_edit_rollback_stops_if_the_bound_account_changes(tracked):
     accounts, store, broker = tracked
     accounts.daily_limit = 1800
     source = accounts.extension = (TRACKING_SECONDS - 900, 3600)
-    seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
     write_daily = accounts.set_daily_limit
 
     def replace_on_restore(uid, value, *, expected=None):
@@ -6101,7 +6145,7 @@ def test_daily_edit_keeps_the_journal_until_the_visible_preference_is_durable(tr
     source = accounts.extension = (TRACKING_SECONDS - 900, 3600)
     destination = (TRACKING_SECONDS, 1500)
     accounts.daily_limit = 1800
-    seed_record(store, fixed=FixedGrant(source, True, credit_seconds=900))
+    seed_record(store, fixed=FixedGrant(source, False, credit_seconds=900))
     actual_sync = preferences._sync_directory
     failed_sync = OSError("preference directory sync failed after rename")
 
@@ -6133,7 +6177,7 @@ def test_daily_edit_keeps_the_journal_until_the_visible_preference_is_durable(tr
         restarted.recover_grant(1001)
 
     settled = store.load(1001, "child")
-    assert settled.daily_credit_edit is None and settled.fixed == FixedGrant(destination, True, credit_seconds=900)
+    assert settled.daily_credit_edit is None and settled.fixed == FixedGrant(destination, False, credit_seconds=900)
     assert [event for event in accounts.events if event[0] in ("set_daily_limit", "set_extension")] == [
         ("set_daily_limit", 1001, 600), ("set_extension", 1001, destination),
     ]

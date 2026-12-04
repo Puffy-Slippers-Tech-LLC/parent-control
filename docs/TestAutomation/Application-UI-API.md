@@ -65,8 +65,8 @@ No system-bus method, privileged helper or new background service is required.
 
 `ListSurfaces() -> s` returns JSON surface metadata: `id`, `application_id`,
 `type`, `visible`, `enabled`, `modal` and `parent_id`. Dialogs such as
-`language-dialog`, `whats-new-dialog`, `about-dialog`, `feedback-dialog`, `parent-revoke-dialog`
-and `parent-match-rule-dialog` have their own surface scopes. Discover actual
+`language-dialog`, `whats-new-dialog`, `about-dialog`, `feedback-dialog`, `parent-revoke-dialog`,
+`parent-save-refused-dialog` and `parent-match-rule-dialog` have their own surface scopes. Discover actual
 surfaces instead of assuming a dialog already exists. Non-unique error-report
 processes use `UIClient("child-request", owner=unique_owner,
 object_path=exported_path)` with the actual launch-owned bus identity/path;
@@ -160,6 +160,7 @@ this service neither collects passwords nor injects attachments into application
 | `parent-revoke-saved-warning` | Confirmation text explaining that revocation clears saved time |
 | `parent-revoke-apps-heading`, `parent-revoke-apps` | Running soft-app explanation and canonical catalogue-ID list; present only for a nonempty list |
 | `parent-revoke-app-KEY`, `parent-revoke-app-KEY-bullet`, `parent-revoke-app-KEY-icon` | Catalogue name, bullet and canonical icon source; `KEY` uses the app-row desktop-ID hash |
+| `parent-save-refused-dialog`, `parent-save-refused-message`, `parent-save-refused-dismiss` | Modal explanation when the broker refuses an App Limits or screen-time save while the child's running one-time grant allows soft blocked apps. The message names the child and says to pause the timer or revoke the grant; for a grant that runs until a set time it says to revoke. The controls return to the saved settings. |
 | `parent-app-KEY-icon` | App Limits icon, using the same renderer/source as revoke confirmation |
 | `parent-app-search` | Literal search text |
 | `parent-apps-loading-progress` | Read-only percentage text while the catalogue rows are being built; hidden during discovery |

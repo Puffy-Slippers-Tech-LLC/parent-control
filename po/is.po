@@ -1610,6 +1610,16 @@ msgstr "Ekki tókst að vista skjátímastillingarnar. Reyndu aftur síðar."
 msgid "Could not save app access. Please try again later."
 msgstr "Ekki tókst að vista aðgang að forritum. Reyndu aftur síðar."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Ekki er hægt að gera breytingar á meðan einskiptisheimild fyrir %(child_name)s, sem leyfir forrit með tímabundið afléttanlegri lokun, er í gangi. Gerðu hlé á tímamæli fyrir %(child_name)s í beiðnastöðinni eða í yfirlaginu á skjá barnsins, eða afturkallaðu einskiptisheimildina."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Ekki er hægt að gera breytingar á meðan einskiptisheimild fyrir %(child_name)s, sem leyfir forrit með tímabundið afléttanlegri lokun, er í gangi. Afturkallaðu einskiptisheimildina."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Breyta tengli"

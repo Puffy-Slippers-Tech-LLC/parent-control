@@ -737,7 +737,7 @@ def configure_snapshot_memory(root):
 
 
 def configure_suspend(root):
-    """Expose ACPI S3 for normal guest sleep and the owned libvirt wake route."""
+    """Enable ACPI S3 and configure the suspend-safe virtual display."""
     power = root.find('pm')
     if power is None:
         power = ET.SubElement(root, 'pm')
@@ -759,6 +759,11 @@ def configure_suspend(root):
             video.attrib.pop(attribute, None)
         if acceleration is not None:
             video.remove(acceleration)
+    if video is not None and video.get('type') == 'vga':
+        resolution = video.find('resolution')
+        if resolution is None:
+            resolution = ET.SubElement(video, 'resolution')
+        resolution.attrib.update(x='1920', y='1080')
 
 
 def boot_and_wait(capture):
@@ -778,8 +783,14 @@ def boot_and_wait(capture):
     configure_suspend(root)
     source.connection.defineXML(ET.tostring(root, encoding='unicode'))
     capture.revalidate(off=True)
-    require(not ET.fromstring(source.domain.XMLDesc(inactive)).findall('devices/filesystem'),
-            'guest:preparation-filesystems')
+    configured = ET.fromstring(source.domain.XMLDesc(inactive))
+    require(not configured.findall('devices/filesystem'), 'guest:preparation-filesystems')
+    resolution_path = "devices/video/model[@type='vga']/resolution"
+    requested_resolution = root.find(resolution_path)
+    if requested_resolution is not None:
+        actual_resolution = configured.find(resolution_path)
+        require(actual_resolution is not None and actual_resolution.attrib == requested_resolution.attrib,
+                'guest:preparation-video-resolution')
     source.domain.create()
     instance = source.domain.ID()
     require(instance >= 0, 'guest:preparation-start')

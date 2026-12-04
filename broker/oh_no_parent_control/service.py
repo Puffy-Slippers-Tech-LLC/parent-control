@@ -370,6 +370,8 @@ class Service:
         self._grant_recovery_lock = threading.Lock()
         self._grant_recovery_queued: set[int] = set()
         self._grant_recovery_executor = None
+        self._policy_rescan_stop = threading.Event()
+        self._policy_pass_wake = threading.Event()
         if dependencies is None and diagnostics_only:
             # Presentation reads need identity and saved language, but no
             # enforcement adapters or preference writes before reboot.
@@ -387,7 +389,6 @@ class Service:
         self._registration_id = None
         self._app_filter_signal_id = None
         self._grant_signal_id = None
-        self._policy_rescan_stop = threading.Event()
         self._policy_rescan_thread = None
         self._extension_monitor = None
         if diagnostics_only:
@@ -413,6 +414,7 @@ class Service:
             caller_alive=self.credentials.alive,
             grant_store=dependencies.grant_store,
             sessions=dependencies.sessions,
+            on_soft_app_end=self._policy_pass_wake.set,
         )
 
     def _start_policy(self, dependencies):
@@ -470,10 +472,28 @@ class Service:
             )
 
     def _periodic_policy_rescan(self):
-        while not self._policy_rescan_stop.wait(
-                self._policy_rescan_interval_seconds):
-            self._sync_execution_policy_after_signal()
-            self._observe_grants()
+        """Run the 30-second pass. It wakes early for the next soft-app end time.
+
+        Its first step applies soft-app end times that passed while the broker
+        was stopped. A grant change that sets a new end wakes it to wait again.
+        """
+        interval = self._policy_rescan_interval_seconds
+        while not self._policy_rescan_stop.is_set():
+            delay = self._apply_soft_app_ends()
+            self._policy_pass_wake.wait(interval if delay is None else min(interval, delay))
+            self._policy_pass_wake.clear()
+            if not self._policy_rescan_stop.is_set():
+                self._sync_execution_policy_after_signal()
+                self._observe_grants()
+
+    @operation_scope
+    def _apply_soft_app_ends(self):
+        try:
+            return self.broker.apply_soft_app_ends()
+        except Exception as error:
+            LOG.warning("service.soft-app-end-failed", error_type=error_code(error))
+            record_exception(error)
+            return None
 
     def _app_filter_changed(self, *_args):
         # Mirror supported AccountsService changes regardless of which broker
@@ -595,6 +615,7 @@ class Service:
             recovery_executor.shutdown(cancel_futures=True)
             self._grant_recovery_queued.clear()
         self._policy_rescan_stop.set()
+        self._policy_pass_wake.set()
         if self._extension_monitor is not None:
             self._extension_monitor.close()
             self._extension_monitor = None

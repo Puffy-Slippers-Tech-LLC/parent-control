@@ -237,6 +237,9 @@ While Rest of the day is running, **Request & use now**, **Request & Use Later**
 and **Pause timer** all show the same explanation and nothing changes. The only
 request that reaches the parent is **Request & use now** for Rest of the day
 with a different choice for soft-blocked apps. It keeps the midnight end.
+With soft-blocked apps allowed, their time ends at midnight too: one still open
+then locks the desktop, although the new day's allowance has started
+([soft-app end](Applications.md#soft-app-end)).
 
 When Rest of the day is chosen and not running, **Request & Use Later** explains
 that it cannot be saved.

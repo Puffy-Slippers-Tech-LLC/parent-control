@@ -438,7 +438,8 @@ class Broker:
                  whats_new_loader=WhatsNewCatalog.load,
                  grant_store: GrantStore | None = None,
                  sessions: Sessions | None = None, sleep=time.sleep,
-                 monitors_reader: Callable[[int], str] = read_monitors_config):
+                 monitors_reader: Callable[[int], str] = read_monitors_config,
+                 on_soft_app_end: Callable[[], None] = lambda: None):
         self._config_loader = config_loader
         self._authorizer = authorizer
         self._accounts = accounts
@@ -455,6 +456,10 @@ class Broker:
         self._sessions = sessions
         self._sleep = sleep
         self._monitors_reader = monitors_reader
+        # Wakes the periodic pass when a grant record gets a new soft-app end time.
+        self._on_soft_app_end = on_soft_app_end
+        # Each child's last seen soft-app end: its grant, end time and whether it is done.
+        self._soft_app_ends: dict[int, tuple[GrantTuple, int, bool]] = {}
         self._request_lock = threading.Lock()
         self._approval_lock = threading.Lock()
         self._grant_fence_lock = threading.Lock()
@@ -805,101 +810,231 @@ class Broker:
                 math.floor(end * 1_000_000))
 
     def prepare_own_session(self, caller_uid: int) -> bool:
-        """Restore app policy when a child resumes after soft-app time ended.
+        """Repeat session-entry reconciliation after the child extension starts or unlocks.
 
-        That is a passed soft-app end time on the running grant, or a paused or
-        expired grant. A parent may renew access while the child is at the lock
-        screen. Serialize with approval and re-read ActiveExtension under the
-        transaction lock so current soft-app time, or a current grant that never
-        had any, always wins and its applications remain untouched.
+        EnterDesktop runs it first. This second pass retries and reports a
+        failure there, which GDM ignores at an unlock.
         """
         if not self._acquire_request_lock("session-prepare"):
             if (not self._wait_for_active_pause(caller_uid) or
                     not self._acquire_request_lock("session-prepare")):
                 raise Busy("another request is already in progress")
         try:
-            config = self._load_config()
-            target = self._grant_mutation_target(config, caller_uid)
-            record = self._recover_grant_record_locked(target)
-            grant = self._read_live_grant(target.uid)
-            grant_time, grant_duration = grant
-
-            now_seconds = int(self._now().timestamp())
-            retired = record is not None and record.fixed is not None and record.fixed.ended_by_pause
-            if grant_duration == 0 and not retired:
-                LOG.info("core.002")
-                return False
-            paused = retired and record.fixed.grant == grant
-            if grant_time + grant_duration > now_seconds and not paused:
-                soft_app_end = 0 if record is None else self._soft_app_end(
-                    record, grant, running_mode(record, grant, remaining_seconds(grant, now_seconds)))
-                if not 0 < soft_app_end <= now_seconds:
-                    LOG.info("core.003")
-                    return False
-
-            preferences = self._load_request_preferences(target.uid)
-            desired_filter = (False, blocked_targets(preferences, False))
-            termination_patterns = blocked_patterns(preferences, False)
-            terminate_blocked_apps = bool(desired_filter[1] or termination_patterns)
-            if terminate_blocked_apps:
-                if self._running_apps is None:
-                    raise BackendFailure("blocked application termination is unavailable")
-                try:
-                    self._running_apps.preflight(
-                        target.uid, desired_filter[1], termination_patterns,
-                    )
-                except Exception as error:
-                    raise BackendFailure(
-                        "blocked applications could not be stopped"
-                    ) from error
-
-            old_filter = self._accounts.get_filter(target.uid)
-            filter_changed = False
-            termination_started = False
-            try:
-                LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
-                self._accounts.set_filter(target.uid, desired_filter)
-                filter_changed = True
-                if self._accounts.get_filter(target.uid) != desired_filter:
-                    raise BackendFailure("app-filter verification failed")
-                if terminate_blocked_apps:
-                    termination_started = True
-                    terminated = self._running_apps.terminate(
-                        target.uid, desired_filter[1], termination_patterns,
-                    )
-                    if type(terminated) is not int or terminated < 0:
-                        raise BackendFailure("blocked application termination failed")
-                    LOG.info("core.005", count=terminated)
-                LOG.info("core.006")
-                return True
-            except Exception as error:
-                public_error = error if isinstance(error, BrokerError) else BackendFailure(
-                    "session application policy could not be prepared")
-                emit_backend_failure(public_error, original=error)
-                # Once termination starts, processes cannot be restored. Keep
-                # the canonical strict filter active. Before that point,
-                # preserve the exact policy that preceded reconciliation.
-                record_exception(error)
-                if filter_changed and not termination_started:
-                    try:
-                        self._accounts.set_filter(target.uid, old_filter)
-                        if self._accounts.get_filter(target.uid) != old_filter:
-                            raise RuntimeError("app-filter rollback read-back mismatch")
-                    except Exception as rollback_error:
-                        failure = RollbackFailure("session app-filter rollback could not be verified")
-                        emit_backend_failure(failure, original=rollback_error)
-                        LOG.critical("core.007", error_type=error_code(rollback_error))
-                        raise failure from rollback_error
-                LOG.warning(
-                    "core.008",
-                    error_type=error_code(error),
-                    strict_filter=termination_started,
-                )
-                if public_error is error:
-                    raise
-                raise public_error from error
+            return self._reconcile_session_entry_locked(
+                self._grant_mutation_target(self._load_config(), caller_uid))
         finally:
             self._release_request_lock()
+
+    def _reconcile_session_entry_locked(self, target: UserAccount) -> bool:
+        """Restore app policy when a child enters after soft-app time ended.
+
+        That is a passed soft-app end time on the running grant, or a paused or
+        expired grant. A parent may renew access while the child is at the lock
+        screen. Re-read ActiveExtension under the transaction lock so current
+        soft-app time, or a current grant that never had any, always wins and
+        its applications remain untouched. Return whether apps were closed.
+        """
+        record = self._recover_grant_record_locked(target)
+        grant = self._read_live_grant(target.uid)
+        grant_time, grant_duration = grant
+
+        now_seconds = int(self._now().timestamp())
+        retired = record is not None and record.fixed is not None and record.fixed.ended_by_pause
+        if grant_duration == 0 and not retired:
+            LOG.info("core.002")
+            return False
+        paused = retired and record.fixed.grant == grant
+        if grant_time + grant_duration > now_seconds and not paused:
+            soft_app_end = 0 if record is None else self._soft_app_end(
+                record, grant, running_mode(record, grant, remaining_seconds(grant, now_seconds)))
+            if not 0 < soft_app_end <= now_seconds:
+                LOG.info("core.003")
+                return False
+
+        preferences = self._load_request_preferences(target.uid)
+        desired_filter = (False, blocked_targets(preferences, False))
+        termination_patterns = blocked_patterns(preferences, False)
+        terminate_blocked_apps = bool(desired_filter[1] or termination_patterns)
+        if terminate_blocked_apps:
+            if self._running_apps is None:
+                raise BackendFailure("blocked application termination is unavailable")
+            try:
+                self._running_apps.preflight(
+                    target.uid, desired_filter[1], termination_patterns,
+                )
+            except Exception as error:
+                raise BackendFailure(
+                    "blocked applications could not be stopped"
+                ) from error
+
+        old_filter = self._accounts.get_filter(target.uid)
+        filter_changed = False
+        termination_started = False
+        try:
+            LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
+            self._accounts.set_filter(target.uid, desired_filter)
+            filter_changed = True
+            if self._accounts.get_filter(target.uid) != desired_filter:
+                raise BackendFailure("app-filter verification failed")
+            if terminate_blocked_apps:
+                termination_started = True
+                terminated = self._running_apps.terminate(
+                    target.uid, desired_filter[1], termination_patterns,
+                )
+                if type(terminated) is not int or terminated < 0:
+                    raise BackendFailure("blocked application termination failed")
+                LOG.info("core.005", count=terminated)
+            LOG.info("core.006")
+            return True
+        except Exception as error:
+            public_error = error if isinstance(error, BrokerError) else BackendFailure(
+                "session application policy could not be prepared")
+            emit_backend_failure(public_error, original=error)
+            # Once termination starts, processes cannot be restored. Keep
+            # the canonical strict filter active. Before that point,
+            # preserve the exact policy that preceded reconciliation.
+            record_exception(error)
+            if filter_changed and not termination_started:
+                try:
+                    self._accounts.set_filter(target.uid, old_filter)
+                    if self._accounts.get_filter(target.uid) != old_filter:
+                        raise RuntimeError("app-filter rollback read-back mismatch")
+                except Exception as rollback_error:
+                    failure = RollbackFailure("session app-filter rollback could not be verified")
+                    emit_backend_failure(failure, original=rollback_error)
+                    LOG.critical("core.007", error_type=error_code(rollback_error))
+                    raise failure from rollback_error
+            LOG.warning(
+                "core.008",
+                error_type=error_code(error),
+                strict_filter=termination_started,
+            )
+            if public_error is error:
+                raise
+            raise public_error from error
+
+    def apply_soft_app_ends(self) -> float | None:
+        """Apply each passed soft-app end time once; return seconds until the next one.
+
+        The broker's periodic pass calls this at startup, at each end time and
+        every 30 seconds. Each end seen on a record is remembered with its grant,
+        so an end that falls on the grant's own end, as for Rest of the day,
+        still applies after expiry retires the grant's tracking. A failed end is
+        tried again on the next pass.
+        """
+        if self._grant_store is None:
+            return None
+        upcoming = None
+        for uid in self._grant_store.record_uids():
+            try:
+                record = self._grant_store.load_record(uid)
+            except GrantStoreError as error:
+                record_exception(error)
+                continue
+            seen = None if record is None else self._tracked_soft_app_end(record)
+            known = self._soft_app_ends.get(uid)
+            now = self._now().timestamp()
+            if seen is not None and (known is None or known[:2] != seen):
+                known = self._soft_app_ends[uid] = (*seen, False)
+            elif seen is None and known is not None and sum(known[0]) > now:
+                # Only expiry drops an end that is still due. An earlier change replaced it.
+                del self._soft_app_ends[uid]
+                continue
+            if known is None or known[2]:
+                continue
+            wait = known[1] - now
+            if wait > 0:
+                upcoming = wait if upcoming is None else min(upcoming, wait)
+            else:
+                self._apply_soft_app_end(uid, *known[:2])
+        return upcoming
+
+    @staticmethod
+    def _tracked_soft_app_end(record: GrantRecord) -> tuple[GrantTuple, int] | None:
+        """Return the recorded grant and its soft-app end time, without a live read."""
+        if record.fixed is not None and not record.fixed.ended_by_pause and record.fixed.soft_app_end:
+            return record.fixed.grant, record.fixed.soft_app_end
+        if record.deadline is not None and record.deadline_soft_app_end:
+            return record.deadline, record.deadline_soft_app_end
+        return None
+
+    def _apply_soft_app_end(self, uid: int, grant: GrantTuple, end: int) -> None:
+        """End soft-app time unless a new approval, a pause or a revocation replaced its grant."""
+        if not self._acquire_request_lock("soft-app-end", timeout=TRANSACTION_WAIT_SECONDS):
+            return  # The next pass tries again.
+        outcome = "failed"
+        try:
+            try:
+                target = self._target(self._load_config(), uid, on_invalid=lambda: self._invalidate_grant(uid),
+                                      unavailable_is_backend_failure=True)
+            except (AccessDenied, InvalidRequest):
+                outcome = "superseded"  # No longer an eligible child.
+            else:
+                preferences = self._load_request_preferences(uid)
+                current = self._tracked_soft_app_end(self._recover_grant_record_locked(target))
+                # Expiry retires the end with its grant. Before that, a dropped end was replaced.
+                retired =current is None and sum(grant) <= self._now().timestamp()
+                if (not preferences["parent_control_enabled"] or
+                        not (current == (grant, end) or retired) or
+                        self._read_live_grant(uid) != grant):
+                    outcome = "superseded"
+                else:
+                    outcome = self._end_soft_app_time_locked(target, preferences)
+            self._soft_app_ends[uid] = (grant, end, True)
+        except Exception as error:
+            emit_backend_failure(error if isinstance(error, BrokerError) else
+                                 BackendFailure("soft-app time could not be ended"), original=error)
+            record_exception(error)
+        finally:
+            self._release_request_lock()
+            LOG.info("core.soft-app-end", outcome=outcome)
+
+    def _end_soft_app_time_locked(self, target: UserAccount, preferences: dict) -> str:
+        """Restore the saved blocks, then lock the desktops if a soft-blocked app runs.
+
+        The apps stay open behind a confirmed lock. Without one they close at once.
+        """
+        desired_filter = (False, blocked_targets(preferences, False))
+        self._set_verified_filter(target.uid, desired_filter)
+        if not self._soft_apps_running(target.uid, preferences):
+            return "no-app"
+        try:
+            self._lock_child_desktops(SavedTimeContext(0, "", "soft-app-end", target, preferences, None),
+                                      operation="soft-app-end")
+            return "locked"
+        except BrokerError as error:
+            record_exception(error)
+        if self._running_apps is None:
+            raise BackendFailure("blocked application termination is unavailable")
+        try:
+            terminated = self._running_apps.terminate(
+                target.uid, desired_filter[1], blocked_patterns(preferences, False))
+        except Exception as error:
+            raise BackendFailure("blocked applications could not be stopped") from error
+        if type(terminated) is not int or terminated < 0:
+            raise BackendFailure("blocked application termination failed")
+        return "closed"
+
+    def _soft_apps_running(self, uid: int, preferences: dict) -> bool:
+        """Return whether a matching soft-blocked app runs as the child.
+
+        This check decides the soft-app lock. An unknown result counts as running.
+        """
+        targets, patterns = self._soft_app_policy(preferences)
+        if not (targets or patterns):
+            return False
+        try:
+            return bool(self._running_apps.has_running(uid, targets, patterns))
+        except Exception as error:
+            record_exception(error)
+            return True
+
+    @staticmethod
+    def _soft_app_policy(preferences: dict) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Return the launch targets and patterns of the saved soft-blocked apps."""
+        soft = {"apps": {app_id: entry for app_id, entry in preferences["apps"].items()
+                         if entry["state"] == "conditional"}}
+        return blocked_targets(soft, False), blocked_patterns(soft, False)
 
     def _wait_for_active_pause(self, caller_uid: int) -> bool:
         # Keep one session-entry worker for the same child across pause
@@ -1151,13 +1286,7 @@ class Broker:
         if not self._is_admin(caller_uid):
             raise AccessDenied("administrator access is required")
         target = self._target(config, target_uid)
-        preferences = self._load_request_preferences(target.uid)
-        soft_preferences = {"apps": {
-            app_id: entry for app_id, entry in preferences["apps"].items()
-            if entry["state"] == "conditional"
-        }}
-        targets = blocked_targets(soft_preferences, False)
-        patterns = blocked_patterns(soft_preferences, False)
+        targets, patterns = self._soft_app_policy(self._load_request_preferences(target.uid))
         if not (targets or patterns):
             return False
         if self._running_apps is None:
@@ -1681,10 +1810,12 @@ class Broker:
 
     @buffer_saved_time_logs
     def enter_desktop(self, caller_uid: int, target_uid: int) -> bool:
-        """Start a saved grant for PAM as the child enters the desktop.
+        """Let the child in from the PAM account step, after accepted credentials.
 
-        Return whether any time is left. With the daily allowance used up the
-        saved grant waits for Use saved time at the request station.
+        Start a saved grant, then run session-entry reconciliation, so apps
+        close before the desktop appears. Return whether any time is left. With
+        the daily allowance used up the saved grant waits for Use saved time at
+        the request station.
         """
         if caller_uid != 0:
             raise AccessDenied("only the sign-in check can enter a desktop")
@@ -1702,17 +1833,18 @@ class Broker:
             use = self._read_daily_use(target.uid)
             now = self._now()
             daily = self._daily_remaining(preferences, use, now)
-            if not daily or record is None or record.saved is None:
-                return bool(daily or remaining_seconds(self._read_live_grant(target.uid), int(now.timestamp())))
-
-            with (self._accounts.bind_grant_mutations(record.uid, record.username),
-                  self._log_redemption("entry", record)):
-                try:
-                    self._start_saved_grant(target, record, preferences, daily, int(now.timestamp()),
-                                            lambda: self._check_record_account(record),
-                                            activate_child_extension=True)
-                except GrantAccountChanged:
-                    self._reject_invalid_grant(record)
+            if daily and record is not None and record.saved is not None:
+                with (self._accounts.bind_grant_mutations(record.uid, record.username),
+                      self._log_redemption("entry", record)):
+                    try:
+                        self._start_saved_grant(target, record, preferences, daily, int(now.timestamp()),
+                                                lambda: self._check_record_account(record),
+                                                activate_child_extension=True)
+                    except GrantAccountChanged:
+                        self._reject_invalid_grant(record)
+            elif not (daily or remaining_seconds(self._read_live_grant(target.uid), int(now.timestamp()))):
+                return False
+            self._reconcile_session_entry_locked(target)
             return True
         finally:
             self._release_request_lock()
@@ -1858,6 +1990,9 @@ class Broker:
             raise
         if self._note_grant_publication(previous, written.revision):
             self._reject_invalid_grant(written)
+        end = self._tracked_soft_app_end(written)
+        if end is not None and end != self._tracked_soft_app_end(previous):
+            self._on_soft_app_end()
         return written
 
     def _read_grant_record_for_status(
@@ -2047,6 +2182,9 @@ class Broker:
             record = self._grant_store.load_record(target_uid) if at_startup else None
             if at_startup and (record is None or not record.has_state):
                 return
+            if at_startup and (end := self._tracked_soft_app_end(record)) is not None:
+                # Recovery can retire an expired grant with its end. The pass applies it still.
+                self._soft_app_ends[target_uid] = (*end, False)
             config = self._load_config()
             if record is None:
                 target = self._grant_mutation_target(config, target_uid)
@@ -2366,7 +2504,8 @@ class Broker:
             # Either version can safely be read or recovered on the next call.
             raise RecoveryPending("pause result durability is uncertain") from error
 
-    def _lock_child_desktops(self, context: SavedTimeContext) -> tuple[datetime, float] | None:
+    def _lock_child_desktops(self, context: SavedTimeContext, *,
+                             operation: str = "pause") -> tuple[datetime, float] | None:
         """Lock the child's local desktops and return when the caller's own lock was requested."""
         others = self._unlocked_child_desktops(context)
         if context.request_kind == "recovery" and others:
@@ -2389,7 +2528,7 @@ class Broker:
                     self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
                 outcome = "locked"
             finally:
-                log_saved_time("grant.lock", operation="pause", surface=context.request_kind, outcome=outcome)
+                log_saved_time("grant.lock", operation=operation, surface=context.request_kind, outcome=outcome)
             if session is own:
                 # The child can unlock while the transfer is still running.
                 own_locked_at = requested_at

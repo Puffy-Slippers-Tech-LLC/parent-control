@@ -242,7 +242,8 @@ def gdm(monkeypatch):
 def test_gdm_nonzero_daily_allowance_counts_use(gdm, status, expected):
     gdm.time = status
     assert gdm.outcome() == expected
-    # A change or recovery in progress finishes before the time is read.
+    # A change or recovery in progress finishes before the time is read. Only
+    # the entry step after accepted credentials closes apps, so a wrong password closes nothing.
     assert gdm.calls == ["RecoverChildExtension", "GetTimeStatus"]
 
 
@@ -267,6 +268,7 @@ def test_malcontents_own_check_comes_before_any_change(gdm, enter, malcontent, e
     assert gdm.calls == []
 
 
+# ERROR: the broker could not start the saved grant or close ended soft-app time's apps.
 @pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])
 def test_entering_the_desktop_starts_the_saved_grant_once(gdm, entry, expected):
     gdm.entry = entry

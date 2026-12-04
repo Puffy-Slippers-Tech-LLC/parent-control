@@ -328,8 +328,9 @@ reader and atomic, fsynced writer. `version`, `uid`, `username` and `revision`
 identify the record. A settled record tracks one running fixed tuple with its
 credit ceiling and soft-app end time, or one paused fixed balance with its
 saved soft-app seconds, never more than the balance. A soft-app end time is
-epoch seconds, zero for none, and never after its grant's end. A passed one
-stays while its grant runs, so session entry closes the apps
+epoch seconds, zero for none, and never after its grant's end. The broker's
+pass applies it when it passes; the record keeps no mark that it was applied. A
+passed one stays while its grant runs, so session entry closes the apps
 ([soft-app time](Soft-App-Time.md#broker-design)).
 A retired tuple may remain as evidence for session-entry app policy. The
 optional `deadline` tuple identifies a deadline already observed by the broker

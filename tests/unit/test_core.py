@@ -3505,21 +3505,205 @@ def test_session_soft_app_status_answers_from_the_soft_app_time_left(pause_trans
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
 
 
+STRICT = ("/usr/bin/game", "org.example.Game")  # The saved hard and soft blocks.
+
+
+@pytest.mark.parametrize("entry", ("EnterDesktop", "PrepareOwnSession"))
 @pytest.mark.parametrize("soft_app_time", ("ended", "left", "none"))
-def test_session_entry_closes_soft_apps_only_after_soft_app_time_ends(pause_transaction, soft_app_time):
+def test_session_entry_closes_soft_apps_only_after_soft_app_time_ends(pause_transaction, soft_app_time, entry):
     state = pause_transaction
     end = {"ended": state.epoch, "left": state.epoch + 1, "none": 0}[soft_app_time]
     before = seed_record(state.store, fixed=FixedGrant(state.source, end))
     closes = soft_app_time == "ended"
-    strict = ("/usr/bin/game", "org.example.Game")
 
-    assert state.broker.prepare_own_session(1001) is closes
+    if entry == "EnterDesktop":
+        assert state.broker.enter_desktop(0, 1001)
+    else:
+        assert state.broker.prepare_own_session(1001) is closes
 
-    assert state.accounts.filter == (False, strict if closes else ("org.example.Game",))
+    assert state.accounts.filter == (False, STRICT if closes else ("org.example.Game",))
     assert state.running_apps.calls == (
-        [("preflight", 1001, strict, ()), ("terminate", 1001, strict, ())] if closes else [])
+        [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())] if closes else [])
     # The one-time grant keeps running.
     assert state.record() == before and state.accounts.extension == state.source
+
+
+def test_a_failed_close_at_desktop_entry_is_reported_and_tried_again_after_unlock(pause_transaction):
+    state = pause_transaction
+    state.running_apps.error = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+
+    # A fresh sign-in is refused. GDM ignores the refusal at an unlock.
+    with mock.patch(FAILURE_SINK) as reported, pytest.raises(BackendFailure):
+        state.broker.enter_desktop(0, 1001)
+    reported.assert_called_once()
+    # Termination had started, so the saved blocks stay in force.
+    assert state.accounts.filter == (False, STRICT)
+
+    state.running_apps.error = None
+    assert state.broker.prepare_own_session(1001)
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())] * 2
+
+
+@pytest.mark.parametrize("app, locked", (("none open", False), ("open", True), ("unknown", True)))
+def test_soft_app_end_restores_blocks_and_locks_only_for_an_open_soft_app(
+        pause_transaction, saved_time_events, app, locked):
+    state = pause_transaction
+    state.overlay_lock()
+    state.running_apps.running = {"none open": False, "open": True,
+                                  "unknown": OSError(PRIVATE_DIAGNOSTIC_INPUT)}[app]
+    before = seed_record(state.store, fixed=FixedGrant(state.source, state.epoch + 20))
+
+    # The pass wakes for an end time less than 30 seconds away.
+    assert state.broker.apply_soft_app_ends() == 20
+    assert state.accounts.filter == (False, ("org.example.Game",)) and state.running_apps.calls == []
+    state.sleep(20)
+    assert state.broker.apply_soft_app_ends() is None
+
+    assert state.accounts.filter == (False, STRICT)
+    assert state.running_apps.calls == [("has_running", 1001, ("/usr/bin/game",), ())]
+    assert state.sessions.lock.call_count == locked
+    # The apps stay open behind the lock, and the one-time grant keeps running.
+    assert state.record() == before and state.accounts.extension == state.source
+    # Each end time applies once.
+    state.sleep(30)
+    assert state.broker.apply_soft_app_ends() is None
+    assert len(state.running_apps.calls) == 1 and state.sessions.lock.call_count == locked
+    lock = ("grant.lock", {"operation": "soft-app-end", "surface": "other", "outcome": "locked"})
+    saved_time_events(*((lock,) if locked else ()),
+                      ("core.soft-app-end", {"outcome": "locked" if locked else "no-app"}))
+
+
+@pytest.mark.parametrize("failure", ("request-failed", "lock-unconfirmed"))
+def test_soft_app_end_closes_the_apps_when_the_lock_is_not_confirmed(pause_transaction, saved_time_events, failure):
+    state = pause_transaction
+    state.overlay_lock()
+    state.sessions.lock.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT) if failure == "request-failed" else None
+    state.running_apps.running = True
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+
+    assert state.broker.apply_soft_app_ends() is None
+
+    assert state.accounts.filter == (False, STRICT)
+    assert state.running_apps.calls == [
+        ("has_running", 1001, ("/usr/bin/game",), ()), ("terminate", 1001, STRICT, ())]
+    saved_time_events(("grant.lock", {"operation": "soft-app-end", "surface": "other", "outcome": failure}),
+                      ("core.soft-app-end", {"outcome": "closed"}))
+
+
+def test_a_failed_soft_app_end_is_reported_and_tried_again_on_the_next_pass(pause_transaction):
+    state = pause_transaction
+    state.overlay_lock()
+    state.sessions.lock.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+    state.running_apps.running = True
+    state.running_apps.error = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    attempt = [("has_running", 1001, ("/usr/bin/game",), ()), ("terminate", 1001, STRICT, ())]
+
+    with mock.patch(FAILURE_SINK) as reported:
+        assert state.broker.apply_soft_app_ends() is None
+    reported.assert_called_once()
+    assert state.accounts.filter == (False, STRICT) and state.running_apps.calls == attempt
+
+    state.running_apps.error = None
+    assert state.broker.apply_soft_app_ends() is None
+    assert state.broker.apply_soft_app_ends() is None
+    assert state.running_apps.calls == attempt * 2
+
+
+@pytest.mark.parametrize("change", (
+    "new approval", "approval with soft apps blocked", "pause", "revoke", "rest of the day with soft apps blocked"))
+def test_a_change_before_the_pass_gets_the_lock_wins_over_its_soft_app_end(
+        pause_transaction, saved_time_events, change):
+    state = pause_transaction
+    state.overlay_lock()
+    state.running_apps.running = True
+    rest_of_day = change.startswith("rest of the day")
+    seed_record(state.store, **({"deadline": state.source, "deadline_soft_app_end": state.epoch} if rest_of_day
+                                else {"fixed": FixedGrant(state.source, state.epoch)}))
+    renewed = (state.epoch, 1200)
+    acquire = state.broker._acquire_request_lock
+
+    def commit_change_first(*args, **kwargs):
+        if rest_of_day:
+            # The app-choice exception issues a new grant with the same end and blocks soft apps.
+            reissued = state.accounts.extension = (state.epoch, sum(state.source) - state.epoch)
+            seed_record(state.store, deadline=reissued, deadline_soft_app_end=0)
+        elif change == "pause":
+            paused = state.accounts.extension = (state.source[0], 60)  # Cut over now.
+            seed_record(state.store, fixed=FixedGrant(paused, ended_by_pause=True, credit_seconds=0),
+                        saved=SavedBalance(600))
+        elif change == "revoke":
+            state.accounts.extension = (0, 0)
+            seed_record(state.store, fixed=None)
+        else:
+            state.accounts.extension = renewed
+            seed_record(state.store, fixed=FixedGrant(
+                renewed, state.epoch + 600 if change == "new approval" else 0))
+        state.changed = state.record()
+        return acquire(*args, **kwargs)
+
+    with mock.patch.object(state.broker, "_acquire_request_lock", side_effect=commit_change_first):
+        assert state.broker.apply_soft_app_ends() is None
+
+    assert state.record() == state.changed
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+    assert state.running_apps.calls == []
+    state.sessions.lock.assert_not_called()
+    # The next pass waits for the new approval's own end time.
+    assert state.broker.apply_soft_app_ends() == (600 if change == "new approval" else None)
+    saved_time_events(("core.soft-app-end", {"outcome": "superseded"}))
+
+
+@pytest.mark.parametrize("blocked_before_midnight", (False, True))
+def test_soft_app_end_at_midnight_applies_after_expiry_retires_rest_of_the_day(
+        pause_transaction, blocked_before_midnight):
+    state = pause_transaction
+    state.overlay_lock()
+    state.running_apps.running = True
+    # Rest of the day with soft apps allowed ends both at midnight.
+    grant = state.accounts.extension = (state.epoch - 60, 80)
+    seed_record(state.store, deadline=grant, deadline_soft_app_end=sum(grant))
+    assert state.broker.apply_soft_app_ends() == 20
+    if blocked_before_midnight:
+        # The app-choice exception issues a new grant to midnight and blocks soft apps.
+        reissued = state.accounts.extension = (state.epoch, sum(grant) - state.epoch)
+        seed_record(state.store, deadline=reissued, deadline_soft_app_end=0)
+        assert state.broker.apply_soft_app_ends() is None
+    state.sleep(20)
+    # A status read retires the expired grant's tracking before the pass runs.
+    state.broker.get_grant_status(1003, 1001, schedule_recovery=lambda _uid: None)
+    assert state.record().deadline is None
+
+    assert state.broker.apply_soft_app_ends() is None
+    if blocked_before_midnight:
+        assert state.accounts.filter == (False, ("org.example.Game",)) and state.running_apps.calls == []
+        state.sessions.lock.assert_not_called()
+    else:
+        assert state.accounts.filter == (False, STRICT)
+        state.sessions.lock.assert_called_once()
+
+
+@pytest.mark.parametrize("grant", ("running", "ended with it"))
+def test_a_restarted_broker_applies_a_soft_app_end_that_passed_while_it_was_stopped(pause_transaction, grant):
+    state = pause_transaction
+    state.overlay_lock()
+    state.running_apps.running = True
+    if grant == "running":
+        seed_record(state.store, fixed=FixedGrant(state.source, state.epoch - 10))
+    else:
+        # Rest of the day with soft apps allowed, with the broker stopped across midnight.
+        expired = state.accounts.extension = (state.epoch - 60, 50)
+        seed_record(state.store, deadline=expired, deadline_soft_app_end=sum(expired))
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    # Startup recovery retires an expired grant's tracking, and its end with it.
+    tracking = state.record().fixed or state.record().deadline
+    assert (tracking is None) is (grant != "running")
+
+    assert state.broker.apply_soft_app_ends() is None
+    assert state.accounts.filter == (False, STRICT)
+    state.sessions.lock.assert_called_once()
 
 
 @pytest.mark.parametrize("tracking", (
@@ -5040,6 +5224,16 @@ def test_entering_the_desktop_starts_the_saved_grant_exactly_once(redemption, sa
     assert state.record() == result and state.accounts.extension == destination
     saved_time_events(
         ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}))
+
+
+@pytest.mark.parametrize("soft", (0, 120))
+def test_starting_saved_soft_app_time_wakes_the_pass_for_its_end(redemption, soft):
+    state = redemption
+    before = seed_record(state.store, saved=SavedBalance(300, soft))
+    state.broker._on_soft_app_end = wake = mock.Mock()
+    state.use(before.revision)
+    assert wake.call_count == bool(soft)
+    assert state.broker.apply_soft_app_ends() == (soft or None)
 
 
 @pytest.mark.parametrize(("condition", "allowed"), [

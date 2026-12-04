@@ -161,7 +161,8 @@ Commit reconciles again because preflight cannot exclude later external changes.
 
 Every broker filter write synchronously reconciles aggregate rules. AccountsService
 notifications and a 30-second rescan also refresh supported external changes and
-safe nonmatches. Startup reconciles before registering D-Bus.
+safe nonmatches. The same pass applies the [soft-app end](#soft-app-end).
+Startup reconciles before registering D-Bus.
 
 Replacement is atomic. Compilation uses `fagenrules`; notification uses
 `fapolicyd-cli --reload-rules`, avoiding the trust refresh of `fagenrules --load`.
@@ -237,9 +238,15 @@ replacement/PID-reuse resistance or full policy attribution.
 
 ## Session-entry reconciliation
 
-`PrepareOwnSession` derives the child from bus credentials and serializes with
-approval/revocation. Under that lock it re-reads authoritative `ActiveExtension`
-and decides by [soft-app time](Soft-App-Time.md#broker-design):
+`EnterDesktop` runs session-entry reconciliation from the PAM `account` step
+when it lets the child in, after starting any saved grant, so matching apps
+close before the desktop appears and a wrong password closes nothing.
+`PrepareOwnSession`, which derives the child from bus credentials after the
+child extension starts or the desktop unlocks, is the second pass on the same
+code: it retries and reports a failure that GDM ignored at an unlock. Both
+serialize with approval/revocation. Under that lock reconciliation re-reads
+authoritative `ActiveExtension` and decides by
+[soft-app time](Soft-App-Time.md#broker-design):
 
 | Grant state | Effect |
 | --- | --- |
@@ -255,12 +262,21 @@ if its final seconds are still active in AccountsService. Session entry waits
 within a finite deadline if the same child's pause is still resolving. The app
 policy change is part of session entry. See the
 [saved-time transfer window](Screen-Time.md#saved-time-transfers).
-There is no expiry worker that immediately rewrites policy: periodic native
-reconciliation mirrors the live filter. While daily time remains, the end of
-soft-app time or natural grant expiry alone neither locks the desktop nor
-restores omitted soft blocks. The
-[designed soft-app end](Soft-App-Time.md#when-soft-app-time-ends) is not
-implemented yet.
+
+## Soft-app end
+
+The broker's 30-second pass applies each
+[soft-app end time](Soft-App-Time.md#when-soft-app-time-ends) when it passes,
+also one that passed while the broker was stopped. Under the transaction lock it
+re-reads the grant record and `ActiveExtension`; a new approval, pause,
+revocation or control change since the wake-up wins. It then restores and
+verifies the complete saved hard and soft filters. If a matching soft-blocked
+app runs as the child, or the running-app check fails, it locks the child's
+unlocked local desktops through logind and leaves the apps open behind the
+lock. If the lock cannot be confirmed, it terminates the matching apps at once.
+With no such app nothing else changes. A failed end is reported and tried again
+on the next pass. Natural grant expiry rewrites no policy: soft-app time never
+outlasts its grant, and GNOME enforces total time.
 
 ## Policy boundaries
 

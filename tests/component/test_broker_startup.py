@@ -316,3 +316,34 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         spin_until(lambda: store.load(1002, "other").intent is None)
         assert store.load(1002, "other").saved == intent.saved
         worker.assert_called_once_with(1002)
+
+
+@pytest.mark.parametrize("ends_in", (-10, 2), ids=("overdue at startup", "due soon"))
+def test_the_policy_pass_ends_soft_app_time_without_waiting_for_its_interval(
+        dbusmock_system, tmp_path, monkeypatch, ends_in):
+    accounts, preferences = Accounts(), Preferences()
+    preferences.save(1001, {**preferences.load(1001), "parent_control_enabled": True})
+    monkeypatch.setattr(accounts, "sync_execution_policy", lambda: None, raising=False)
+    config = validate(valid_config())
+    started = int(time.time())
+    accounts.extension = grant = (started - 60, 600)
+    accounts.filter = soft_apps_allowed = (False, ("org.example.Game",))
+    store = GrantStore(tmp_path / "grants")
+    store.write(GrantRecord(1001, "child", fixed=FixedGrant(grant, started + ends_in, credit_seconds=600)))
+    with ExitStack() as owned:
+        server = open_bus(dbusmock_system.address)
+        owned.callback(close_connection, server)
+        dependencies = ServiceDependencies(
+            credentials=SimpleNamespace(uid=lambda _sender: 0, alive=lambda _sender: True),
+            accounts=accounts, config_loader=lambda: config, authorizer=Authorizer(),
+            preferences=preferences, extensions=Extensions(), timer_usage=TimerUsage(),
+            application_catalog=None, running_apps=RunningApps(), grant_store=store, sessions=SignedOut(),
+        )
+        service = Service(server, DailyLogWriter(tmp_path / "logs"), dependencies=dependencies)
+        owned.callback(service.close)
+        if ends_in > 0:
+            assert accounts.filter == soft_apps_allowed
+        # The pass's interval is 30 seconds.
+        spin_until(lambda: accounts.filter == (False, ("/usr/bin/game", "org.example.Game")),
+                   timeout=max(ends_in, 0) + 5)
+        assert store.load(1001, "child").fixed.grant == accounts.extension == grant

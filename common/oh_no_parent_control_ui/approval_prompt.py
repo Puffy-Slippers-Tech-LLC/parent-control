@@ -22,17 +22,33 @@ def format_requested_duration(duration_seconds: int, translations=None) -> str:
 
 
 def format_approval_message(duration_seconds, allow_soft_blocked_apps, translations, *, deferred=False,
-                            replaced_saved_seconds=0, replaced_deadline=None):
-    template = (m.POLKIT_GRANT_SOFT_APPS if allow_soft_blocked_apps
-                else m.POLKIT_GRANT)
-    mode = m.POLKIT_APPROVE_LATER if deferred else m.POLKIT_APPROVE_NOW
+                            replaced_saved_seconds=0, replaced_deadline=None, soft_app_seconds_left=0):
+    """Render the parent's prompt with the soft-app time the approval results in.
+
+    ``soft_app_seconds_left`` is the soft-app time left when the prompt opens.
+    Approved minutes add to it, counted to the nearest minute, and the prompt
+    gives one number when nothing is added. Rest of the day allows soft apps
+    until midnight, like the grant itself.
+    """
     # Polkit expands details once, after translation. Account labels stay in
     # their own detail so literal $(...) in user data is never reinterpreted.
-    request = (template % {
+    operands = {
         'target': '$(target-account)',
         'duration': format_requested_duration(duration_seconds, translations),
-    }).render(translations)
-    details = [mode.render(translations)]
+    }
+    total = duration_seconds + (soft_app_seconds_left + 30) // 60 * 60
+    if not allow_soft_blocked_apps:
+        template = m.POLKIT_GRANT
+    elif not duration_seconds:
+        template = m.POLKIT_GRANT_SOFT_APPS
+    elif total == duration_seconds:
+        template = m.POLKIT_GRANT_SOFT_APPS_FOR
+    else:
+        template = m.POLKIT_GRANT_SOFT_APPS_MORE
+        operands['total'] = format_requested_duration(total, translations)
+    request = (template % operands).render(translations)
+    details = [] if allow_soft_blocked_apps else [m.POLKIT_SOFT_APP_TIME_ENDS.render(translations)]
+    details.append((m.POLKIT_APPROVE_LATER if deferred else m.POLKIT_APPROVE_NOW).render(translations))
     if replaced_saved_seconds:
         replacement = m.POLKIT_REPLACES_SAVED % {
             'duration': format_requested_duration(replaced_saved_seconds, translations),
@@ -41,5 +57,4 @@ def format_approval_message(duration_seconds, allow_soft_blocked_apps, translati
     if replaced_deadline is not None:
         replacement = m.POLKIT_REPLACES_DEADLINE % {'time': replaced_deadline}
         details.append(replacement.render(translations))
-    details.append(m.POLKIT_GRANT_SOFT_SCOPE.render(translations))
-    return f"{request}\n\n" + "\n\n".join(details)
+    return "\n\n".join((request, *details))

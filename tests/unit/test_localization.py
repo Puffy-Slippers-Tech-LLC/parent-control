@@ -299,10 +299,9 @@ def test_trusted_approval_prompt_has_distinct_localized_modes(production_catalog
         translations = load_translations(language, localedir=production_catalogues)
         immediate = format_approval_message(300, True, translations)
         deferred = format_approval_message(300, True, translations, deferred=True)
-        request, mode, scope = deferred.rsplit('\n\n', 2)
-        assert immediate.rsplit('\n\n', 2)[0] == request, language
+        request, mode = deferred.rsplit('\n\n', 1)
+        assert immediate.rsplit('\n\n', 1)[0] == request, language
         assert mode == m.POLKIT_APPROVE_LATER.render(translations), language
-        assert scope == m.POLKIT_GRANT_SOFT_SCOPE.render(translations), language
         assert mode != m.POLKIT_APPROVE_NOW.render(translations), language
         assert mode != m.POLKIT_APPROVE_LATER.source or language == 'en'
         assert '$(target-account)' in request, language
@@ -344,14 +343,17 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
             kind, sender, _correlation, target, approver, message = authorizer.calls[-1]
             assert (kind, sender, target, approver) == (surface, ':1.42', 'Child', 'admin')
             duration = format_requested_duration(seconds, translations)
-            template = m.POLKIT_GRANT_SOFT_APPS if allow_soft else m.POLKIT_GRANT
+            # No soft-app time is left, so fixed minutes give one soft-app number.
+            template = (m.POLKIT_GRANT if not allow_soft else m.POLKIT_GRANT_SOFT_APPS if not seconds
+                        else m.POLKIT_GRANT_SOFT_APPS_FOR)
             expected = translations.gettext(template.source) % {
                 'target': '$(target-account)', 'duration': duration,
             }
-            request, mode, scope = message.rsplit('\n\n', 2)
+            paragraphs = message.split('\n\n')
+            request = '\n\n'.join(paragraphs[:2])
             assert request == expected
-            assert mode == translations.gettext(m.POLKIT_APPROVE_NOW.source)
-            assert scope == translations.gettext(m.POLKIT_GRANT_SOFT_SCOPE.source)
+            assert paragraphs[2:] == [translations.gettext(source) for source in (
+                (() if allow_soft else (m.POLKIT_SOFT_APP_TIME_ENDS.source,)) + (m.POLKIT_APPROVE_NOW.source,))]
             lines = request.splitlines()
             assert len(lines) == 4, (language, message)
             assert lines[0].strip() and '$(target-account)' in lines[0], language
@@ -363,8 +365,9 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
                     'Grant access to $(target-account)',
                     f'for {duration}',
                     '',
-                    ('✓ Soft-blocked apps allowed' if allow_soft
-                     else '✗ Soft-blocked not allowed'),
+                    ('✗ Soft-blocked not allowed' if not allow_soft
+                     else '✓ Soft-blocked apps allowed' if not seconds
+                     else f'✓ Soft-blocked apps allowed for {duration}'),
                 ]
             else:
                 assert not message.startswith('Grant '), language
@@ -373,6 +376,25 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
     assert loaded == [language] * 14
     assert os.environ == before_env
     assert locale.setlocale(locale.LC_ALL) == before_locale
+
+
+@pytest.mark.parametrize('seconds,allow_soft,left,soft_line', [
+    (1800, True, 0, '✓ Soft-blocked apps allowed for 30 minutes'),
+    # Soft-app time left counts to the nearest minute when the prompt opens.
+    (1800, True, 14 * 60 + 37, '✓ Soft-blocked apps allowed for 30 minutes more, 45 minutes in total'),
+    (1800, True, 29, '✓ Soft-blocked apps allowed for 30 minutes'),
+    (6, True, 90, '✓ Soft-blocked apps allowed for 6 seconds more, 2 minutes, 6 seconds in total'),
+    # Rest of the day allows soft apps until midnight, like the grant.
+    (0, True, 600, '✓ Soft-blocked apps allowed'),
+    (1800, False, 600, '✗ Soft-blocked not allowed\n\nAny time left for soft-blocked apps ends.'),
+])
+def test_approval_prompt_shows_the_soft_app_time_that_results(
+        production_catalogues, seconds, allow_soft, left, soft_line):
+    from common.oh_no_parent_control_ui.approval_prompt import format_approval_message
+    translations = load_translations('en', localedir=production_catalogues)
+    message = format_approval_message(seconds, allow_soft, translations, soft_app_seconds_left=left)
+    request = message.removesuffix('\n\nStart the approved time now.')
+    assert request.split('\n\n', 1)[1] == soft_line
 
 
 @pytest.mark.parametrize('language,seconds,expected', [

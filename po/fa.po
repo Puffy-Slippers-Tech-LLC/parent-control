@@ -1847,8 +1847,12 @@ msgstr "زمان‌سنج در حال اجراست"
 msgid "Soft blocks on"
 msgstr "مسدودسازی قابل اجازه روشن"
 
-msgid "Soft blocks off"
-msgstr "مسدودسازی قابل اجازه خاموش"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "مسدودسازی قابل اجازه به مدت %(time)s خاموش"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "بازی‌ات هنوز باز است. برای ادامهٔ بازی، زمان بیشتری برای بازی درخواست کن. اگر الان وارد شوی، بسته می‌شود."
 
 msgid "Pause timer"
 msgstr "توقف موقت زمان‌سنج"
@@ -1957,8 +1961,16 @@ msgstr "با این کار، زمان ذخیره‌شده (‏%(duration)s‏) �
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "این کار جایگزین مجوز فعلی می‌شود که در ساعت %(time)s پایان می‌یابد."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "انتخاب برنامه‌ها برای تمام زمانی که با این کار تأیید می‌شود، اعمال خواهد شد."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "اعطای دسترسی به %(target)s\nبه مدت %(duration)s\n\n✓ برنامه‌های مسدودِ قابل اجازهٔ موقت به مدت %(duration)s مجاز هستند"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "اعطای دسترسی به %(target)s\nبه مدت %(duration)s\n\n✓ برنامه‌های مسدودِ قابل اجازهٔ موقت به مدت %(duration)s دیگر مجاز هستند، در مجموع %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "هر زمانی که برای برنامه‌های مسدودِ قابل اجازهٔ موقت باقی مانده باشد، پایان می‌یابد."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "خروج و مکث زمان‌سنج"

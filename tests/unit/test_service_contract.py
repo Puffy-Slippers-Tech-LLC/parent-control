@@ -1081,6 +1081,7 @@ class ServiceContractTests(unittest.TestCase):
             ("estimate_seconds", "u", "out"),
             ("counting", "b", "out"),
             ("soft_app_seconds", "u", "out"),
+            ("soft_app_open", "b", "out"),
         ))
 
     def test_own_request_derives_target_from_caller(self):

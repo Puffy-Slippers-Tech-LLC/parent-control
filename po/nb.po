@@ -1847,8 +1847,12 @@ msgstr "Nedtellingen går"
 msgid "Soft blocks on"
 msgstr "Betingede blokkeringer på"
 
-msgid "Soft blocks off"
-msgstr "Betingede blokkeringer av"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Betingede blokkeringer av i %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Spillet ditt er fortsatt åpent. Be om mer spilletid for å spille videre. Hvis du logger inn nå, blir det lukket."
 
 msgid "Pause timer"
 msgstr "Sett nedtellingen på pause"
@@ -1957,8 +1961,16 @@ msgstr "Dette erstatter %(duration)s lagret tid med tilgang frem til midnatt."
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Dette erstatter den gjeldende godkjenningen, som slutter kl. %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Appvalget gjelder for all godkjent tid som følger av dette."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Gi %(target)s tilgang\ni %(duration)s\n\n✓ Betinget blokkerte apper er tillatt i %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Gi %(target)s tilgang\ni %(duration)s\n\n✓ Betinget blokkerte apper er tillatt i %(duration)s til, %(total)s totalt"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Eventuell gjenværende tid for betinget blokkerte apper avsluttes."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOGG UT OG SETT PÅ PAUSE"

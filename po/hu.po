@@ -1847,8 +1847,12 @@ msgstr "Az időzítő fut"
 msgid "Soft blocks on"
 msgstr "Feltételes tiltások bekapcsolva"
 
-msgid "Soft blocks off"
-msgstr "Feltételes tiltások kikapcsolva"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Feltételes tiltások kikapcsolva még %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "A játékod még mindig nyitva van. Ha tovább szeretnél játszani, kérj több játékidőt. Ha most bejelentkezel, a játék bezárul."
 
 msgid "Pause timer"
 msgstr "Időzítő szüneteltetése"
@@ -1957,8 +1961,16 @@ msgstr "Ez a félretett időt (%(duration)s) éjfélig tartó hozzáférésre cs
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Ez felváltja a jelenlegi jóváhagyást, amely %(time)s-kor jár le."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Az alkalmazásválasztás az így jóváhagyott teljes időtartamra vonatkozik."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Hozzáférés engedélyezése %(target)s számára\n%(duration)s időtartamra\n\n✓ Feltételesen tiltott alkalmazások engedélyezve %(duration)s időtartamra"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Hozzáférés engedélyezése %(target)s számára\n%(duration)s időtartamra\n\n✓ Feltételesen tiltott alkalmazások engedélyezve további %(duration)s időtartamra, összesen %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "A feltételesen tiltott alkalmazások hátralévő ideje megszűnik."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "KIJELENTKEZÉS ÉS SZÜNETELTETÉS"

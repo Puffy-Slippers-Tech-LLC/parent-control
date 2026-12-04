@@ -1847,8 +1847,12 @@ msgstr "टायमर चालू आहे"
 msgid "Soft blocks on"
 msgstr "परवानगीयोग्य अवरोध सुरू"
 
-msgid "Soft blocks off"
-msgstr "परवानगीयोग्य अवरोध बंद"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "परवानगीयोग्य अवरोध %(time)s साठी बंद"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "तुझा गेम अजून उघडा आहे. खेळत राहण्यासाठी गेमसाठी आणखी वेळ माग. आता साइन इन केलास तर गेम बंद होईल."
 
 msgid "Pause timer"
 msgstr "टायमर तात्पुरता थांबवा"
@@ -1957,8 +1961,16 @@ msgstr "यामुळे जतन केलेला वेळ (%(duration)s)
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "यामुळे सध्याची परवानगी बदलेल, जी %(time)s वाजता संपते."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "अ‍ॅपची निवड या कृतीनंतर मंजूर झालेल्या संपूर्ण वेळेसाठी लागू होईल."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s यांना प्रवेश द्या\n%(duration)s साठी\n\n✓ तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपना %(duration)s साठी परवानगी आहे"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s यांना प्रवेश द्या\n%(duration)s साठी\n\n✓ तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपना आणखी %(duration)s साठी परवानगी आहे, एकूण %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपसाठी उरलेला वेळ संपेल."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "साइन आउट करा आणि टाइमर थांबवा"

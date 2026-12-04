@@ -1847,8 +1847,12 @@ msgstr "Temporizador en marcha"
 msgid "Soft blocks on"
 msgstr "Bloqueos revogables activados"
 
-msgid "Soft blocks off"
-msgstr "Bloqueos revogables desactivados"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Bloqueos revogables desactivados durante %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "O teu xogo segue aberto. Pide máis tempo de xogo para seguir xogando. Se inicias sesión agora, pecharase."
 
 msgid "Pause timer"
 msgstr "Pór en pausa o temporizador"
@@ -1957,8 +1961,16 @@ msgstr "Isto substitúe %(duration)s de tempo gardado por acceso ata a medianoit
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Isto substitúe a autorización actual, que remata ás %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "A escolla de aplicacións aplícase a todo o tempo aprobado con esta acción."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Conceder acceso a %(target)s\ndurante %(duration)s\n\n✓ Aplicacións con bloqueo temporalmente revogable permitidas durante %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Conceder acceso a %(target)s\ndurante %(duration)s\n\n✓ Aplicacións con bloqueo temporalmente revogable permitidas durante %(duration)s máis, %(total)s en total"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Remata o tempo restante para as aplicacións con bloqueo temporalmente revogable."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "PECHAR A SESIÓN E POÑER EN PAUSA"

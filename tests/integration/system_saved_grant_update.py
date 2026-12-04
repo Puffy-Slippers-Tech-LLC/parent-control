@@ -154,7 +154,7 @@ def settled_status(accounts, child, *, previous=False):
         if reply.get('error') in (BUSY, RECOVERY_PENDING):
             return None
         result = accepted(reply, category='saved-grant-update:grant-status-unavailable')
-        guest.require(previous or len(result) == 12, 'saved-grant-update:grant-status-shape')
+        guest.require(previous or len(result) == 13, 'saved-grant-update:grant-status-shape')
         return result
 
     return wait_for(read, 'saved-grant-update:grant-status-did-not-settle')

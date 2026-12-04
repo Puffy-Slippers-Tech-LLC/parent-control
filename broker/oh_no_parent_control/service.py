@@ -303,6 +303,7 @@ INTROSPECTION_XML = f"""
       <arg name="estimate_seconds" type="u" direction="out"/>
       <arg name="counting" type="b" direction="out"/>
       <arg name="soft_app_seconds" type="u" direction="out"/>
+      <arg name="soft_app_open" type="b" direction="out"/>
     </method>
   </interface>
 </node>
@@ -870,7 +871,8 @@ class Service:
                 invocation.return_value(None)
             elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime",
                             "GetGrantStatus", "GetOwnSoftAppLockSeconds"):
-                # The frequent process scan cannot occupy the slots for parent actions.
+                # The child's frequent process scan cannot occupy the slots for parent
+                # actions. A status read scans only for a game behind the child's lock.
                 slot = (self._soft_app_lock_slot if method == "GetOwnSoftAppLockSeconds" else self._saved_time_slots)
                 if not slot.acquire(blocking=False):
                     raise Busy("soft-app query is busy" if method == "GetOwnSoftAppLockSeconds"
@@ -1061,7 +1063,7 @@ class Service:
                 status = self.broker.get_grant_status(
                     caller_uid, *args, schedule_recovery=self._schedule_grant_recovery,
                 )
-                value = GLib.Variant("(ttuuuuustubu)", (
+                value = GLib.Variant("(ttuuuuustubub)", (
                     status.revision,
                     status.evaluated_at_epoch_seconds,
                     status.daily_remaining_seconds,
@@ -1074,6 +1076,7 @@ class Service:
                     status.estimate_seconds,
                     status.counting,
                     status.soft_app_seconds,
+                    status.soft_app_open,
                 ))
             elif method == "GetOwnSoftAppLockSeconds":
                 end = self.broker.get_own_soft_app_lock_end(caller_uid)

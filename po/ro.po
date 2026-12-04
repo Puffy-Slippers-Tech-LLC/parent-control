@@ -1853,8 +1853,12 @@ msgstr "Temporizatorul este pornit"
 msgid "Soft blocks on"
 msgstr "Blocări condiționate active"
 
-msgid "Soft blocks off"
-msgstr "Blocări condiționate inactive"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Blocări condiționate inactive pentru %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Jocul tău este încă deschis. Cere mai mult timp de joc ca să joci în continuare. Dacă te conectezi acum, jocul se va închide."
 
 msgid "Pause timer"
 msgstr "Pune temporizatorul pe pauză"
@@ -1963,8 +1967,16 @@ msgstr "Aceasta înlocuiește timpul salvat (%(duration)s) cu acces până la mi
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Aceasta înlocuiește aprobarea curentă, care expiră la %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Alegerea aplicațiilor se aplică întregului timp aprobat în urma acestei acțiuni."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✓ Aplicațiile blocate condiționat sunt permise pentru %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✓ Aplicațiile blocate condiționat sunt permise încă %(duration)s, %(total)s în total"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Timpul rămas pentru aplicațiile blocate condiționat se încheie."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "DECONECTEAZĂ-TE ȘI PUNE PE PAUZĂ"

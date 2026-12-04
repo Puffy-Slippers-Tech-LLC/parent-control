@@ -6,12 +6,12 @@ Read this for how long **Allow soft blocked apps** lasts, what happens when it
 ends, and what the child and the parent see. This document owns soft-app time:
 its amounts, its end, its part in Pause timer and the broker design behind it.
 
-Status: approved, partly implemented. The broker keeps soft-app time on the
+Status: approved and implemented. The broker keeps soft-app time on the
 grant record, in approvals, Pause timer, saved-time starts, `GetGrantStatus`,
 the settings guard and desktop entry, and applies the soft-app end with its
-lock. The child panel and the reminders count the time until lock. The
-Approved time capsule, the message for a game still open and the parent
-prompt are not implemented yet.
+lock. The child panel and the reminders count the time until lock. Approved
+time shows soft-app time and a game still open, and the parent prompt shows
+the soft-app time that results.
 
 Related owners:
 
@@ -88,12 +88,13 @@ During **Rest of the day** the
 is the only request that changes soft-app access.
 
 The parent prompt shows the soft-app minutes asked for and the soft-app time
-that results, for example **Soft-blocked apps allowed for 30 more minutes, 45
+that results, for example **Soft-blocked apps allowed for 30 minutes more, 45
 minutes in total**. With no soft-app time left the two are equal, and it gives
-one number: **Soft-blocked apps allowed for 30 minutes**. With soft apps
-blocked it says so, and that any soft-app time left ends. The result is
-calculated when the prompt opens. Running soft-app time keeps counting while
-the parent decides, and the approval adds the minutes to what is then left.
+one number: **Soft-blocked apps allowed for 30 minutes**. **Rest of the day**
+gives no number. With soft apps blocked it says so, and that any soft-app time
+left ends. The result is calculated when the prompt opens, with the time left
+counted to the nearest minute. Running soft-app time keeps counting while the
+parent decides, and the approval adds the minutes to what is then left.
 
 ## When soft-app time ends
 
@@ -175,9 +176,11 @@ restart keeps the original start and the same soft-app end time.
 - **A game still open.** When soft-app time is over and a soft-blocked app is
   still open behind the lock, Approved time says: **Your game is still open.
   Ask for more game time to keep playing. If you sign in now, it will close.**
-  It replaces the hint to just sign in, which would close the game.
-  `GetGrantStatus` reports the open app. The broker checks for it only in that
-  state, with the test that decides the lock.
+  It takes the place of the hints to sign in or pause, because signing in
+  would close the game. `GetGrantStatus` reports the open app. The broker
+  checks for it only when the child's desktop is locked and entering with
+  time left would close it: soft-app time has ended, or a saved grant without
+  any would start. It uses the test that decides the lock.
 - **Parent settings.** The [settings guard](../Specification.md#application-access)
   refuses a save only while soft-app time runs. Saved or used-up soft-app time
   leaves settings editable while the one-time grant runs. A changed daily limit

@@ -58,7 +58,7 @@ from tests.support.broker import Accounts, Authorizer, Extensions, Preferences, 
 from tests.support.configuration import valid_config
 
 
-GRANT_STATUS_REPLY = "(ttuuuuustubu)"
+GRANT_STATUS_REPLY = "(ttuuuuustubub)"
 CHILD_UID = 1001
 OTHER_CHILD_UID = 1002
 ADMIN_UID = 1003
@@ -479,7 +479,7 @@ def test_saved_time_roles_are_bound_to_bus_senders(saved_time_bus, caller_uid, t
                            GRANT_STATUS_REPLY, read_error.dbus_name)
     else:
         assert grant_status(client, target_uid) == (
-            0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 0, False, 0,
+            0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 0, False, 0, False,
         )
     for method, parameters, reply_signature in saved_time_mutations(target_uid):
         assert_bus_refusal(client, method, parameters, reply_signature, write_error.dbus_name)
@@ -523,7 +523,7 @@ def test_saved_time_cross_client_revision_race_and_legacy_desktop_status(saved_t
     state = saved_time_bus
     child, kiosk = state.client, state.client_for(KIOSK_UID)
     starting = grant_status(child, requested_seconds=300)
-    assert starting == (0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 420, False, 0)
+    assert starting == (0, state.epoch, 120, 0, 120, 0, 0, "none", 0, 420, False, 0, False)
     assert grant_status(kiosk, requested_seconds=300) == starting
 
     correlation_id, result, pause_error = call(
@@ -539,14 +539,14 @@ def test_saved_time_cross_client_revision_race_and_legacy_desktop_status(saved_t
     state.sessions[CHILD_UID] = replace(state.sessions[CHILD_UID], active=False, locked=True)
     saved = grant_status(kiosk)
     assert saved[0] != starting[0]
-    assert saved[1:] == (state.epoch, 120, 300, 420, 0, 300, "none", 0, 0, False, 0)
+    assert saved[1:] == (state.epoch, 120, 300, 420, 0, 300, "none", 0, 0, False, 0, False)
     legacy_arguments = GLib.Variant("(uu)", (CHILD_UID, 60))
     assert call(child, "GetTimeStatus", legacy_arguments, "(uuuu)").unpack() == (120, 0, 60, 480)
 
     assert call(kiosk, "UseSavedTime", GLib.Variant("(ut)", (CHILD_UID, saved[0])), "()").unpack() == ()
     running = grant_status(child)
     assert running[0] != saved[0]
-    assert running[1:] == (state.epoch, 120, 300, 420, 300, 0, "fixed", state.epoch + 420, 0, False, 0)
+    assert running[1:] == (state.epoch, 120, 300, 420, 300, 0, "fixed", state.epoch + 420, 0, False, 0, False)
     assert call(child, "GetTimeStatus", legacy_arguments, "(uuuu)").unpack() == (120, 420, 60, 480)
     assert call(kiosk, "PauseGrant", GLib.Variant("(ut)", (CHILD_UID, running[0])), "()").unpack() == ()
     paused = grant_status(kiosk)
@@ -574,7 +574,7 @@ def test_parent_grant_contribution_includes_only_timer_excess(saved_time_bus, mo
     # The reply carries the soft-app time left on the running grant.
     assert grant_status(parent, requested_seconds=60) == (
         record.revision, state.epoch, 120, contribution, 120 + contribution,
-        0, 0, mode, state.epoch + duration, 180, False, 60,
+        0, 0, mode, state.epoch + duration, 180, False, 60, False,
     )
 
 
@@ -810,7 +810,7 @@ def test_pause_reply_fails_and_leaves_only_the_running_grant_when_desktop_is_in_
                        "()", DesktopInUse.dbus_name)
     status = grant_status(kiosk, requested_seconds=300)
     assert status[0] == before.revision
-    assert status[1:] == (state.epoch, 0, 600, 600, 480, 0, "fixed", state.epoch + 600, 780, False, 0)
+    assert status[1:] == (state.epoch, 0, 600, 600, 480, 0, "fixed", state.epoch + 600, 780, False, 0, False)
     assert call(kiosk, "GetTimeStatus", GLib.Variant("(uu)", (CHILD_UID, 60)), "(uuuu)").unpack() == (0, 600, 60, 540)
 
 
@@ -989,7 +989,7 @@ def test_disabled_control_allows_reading_status_and_refuses_new_mutations(saved_
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)
     assert grant_status(kiosk, OTHER_CHILD_UID) == (
-        0, state.epoch, 0, 0, 0, 0, 0, "none", 0, 0, False, 0)
+        0, state.epoch, 0, 0, 0, 0, 0, "none", 0, 0, False, 0, False)
     for method, parameters, reply_signature in saved_time_mutations(OTHER_CHILD_UID):
         assert_bus_refusal(kiosk, method, parameters, reply_signature, AccessDenied.dbus_name)
     assert state.authorizer.calls == []

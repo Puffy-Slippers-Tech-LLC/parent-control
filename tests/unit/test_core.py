@@ -1477,8 +1477,8 @@ class CoreTests(unittest.TestCase):
         call = authorizer.calls[0]
         self.assertEqual(call[3:5], ("Zoë <&> $(approver-user)", "admin"))
         self.assertEqual(call[5], "Grant access to $(target-account)\nfor Rest of the day\n\n"
-                                  "✗ Soft-blocked not allowed\n\nStart the approved time now.\n\n"
-                                  "The app choice applies to all of the resulting approved time.")
+                                  "✗ Soft-blocked not allowed\n\n"
+                                  "Any time left for soft-blocked apps ends.\n\nStart the approved time now.")
 
     def test_remaining_time_formula_uses_later_backend_expiry_then_adds_grant(self):
         self.assertEqual(calculate_active_extension_seconds(31 * 60, 10 * 60, 5 * 60),
@@ -3352,7 +3352,8 @@ def test_deferred_approval_adds_minutes_to_the_saved_grant_from_each_stopped_sta
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", held + 20 * 60)
     request, = state.broker._authorizer.calls
     assert "The app choice applies when the saved time is used." in request[-1]
-    assert "The app choice applies to all of the resulting approved time." in request[-1]
+    # Soft apps blocked: saved soft-app time ends with the approval.
+    assert "Any time left for soft-blocked apps ends." in request[-1].split("\n\n")
     assert state.record() == replace(before, revision=before.revision + 1,
                                      saved=SavedBalance(held + 20 * 60))
     assert state.accounts.filter == (False, ("org.example.Game",))
@@ -3482,6 +3483,46 @@ def test_grant_status_reports_the_soft_app_time_a_saved_grant_starts_with(pause_
     seed_record(state.store, saved=SavedBalance(600, soft))
     status = grant_status(state)
     assert (status.running_mode, status.saved_seconds, status.soft_app_seconds) == ("none", 600, soft)
+
+
+@pytest.mark.parametrize("grant, app, expected", (
+    ("soft-app time ended", "open", True), ("soft-app time ended", "none open", False),
+    ("soft-app time ended", "unknown", True), ("soft-app time ended", "unknown lock", True),
+    ("soft-app time ended", "at the desktop", False), ("soft-app time ended", "signed out", False),
+    ("expired grant", "open", True), ("expired grant, no time left", "open", False),
+    ("saved without soft-app time", "open", True), ("soft-app time left", "open", False),
+    ("no soft-app time", "open", False), ("saved soft-app time", "open", False), ("no grant", "open", False),
+))
+def test_grant_status_reports_a_game_that_entering_the_desktop_would_close(pause_transaction, grant, app, expected):
+    state = pause_transaction
+    # The check that decides the soft-app lock, where an unknown answer counts as running.
+    state.running_apps.running = OSError(PRIVATE_DIAGNOSTIC_INPUT) if app == "unknown" else app != "none open"
+    locked = replace(state.child, locked=True)
+    sessions = {"at the desktop": (state.child,), "signed out": ()}.get(app, (locked,))
+    # The daily-use read comes first, then the lock read, where an unknown answer counts as locked.
+    state.sessions.for_user.side_effect = (
+        [(locked,), RuntimeError(PRIVATE_DIAGNOSTIC_INPUT)] if app == "unknown lock"
+        else lambda uid, **_kwargs: sessions if uid == 1001 else ())
+    if grant == "expired grant, no time left":
+        state.usage.query_usage.return_value = ((state.epoch - 300, state.epoch - 100),)
+    fields = {
+        "soft-app time ended": {"fixed": FixedGrant(state.source, state.epoch)},
+        "expired grant": {"fixed": FixedGrant((state.epoch - 60, 60), state.epoch)},
+        "expired grant, no time left": {"fixed": FixedGrant((state.epoch - 60, 60), state.epoch)},
+        "saved without soft-app time": {"saved": SavedBalance(600)},
+        "soft-app time left": {"fixed": FixedGrant(state.source, state.epoch + 30)},
+        "no soft-app time": {"fixed": FixedGrant(state.source)},
+        "saved soft-app time": {"saved": SavedBalance(600, 600)},
+        "no grant": {},
+    }[grant]
+    state.accounts.extension = fields["fixed"].grant if "fixed" in fields else (0, 0)
+    seed_record(state.store, **fields)
+    assert grant_status(state).soft_app_open is expected
+    # The broker looks for the app only when entering the locked desktop would close it.
+    checked = (grant in ("soft-app time ended", "expired grant", "saved without soft-app time")
+               and app not in ("at the desktop", "signed out"))
+    assert state.running_apps.calls == ([("has_running", 1001, ("/usr/bin/game",), ())] if checked else [])
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
 
 
 @pytest.mark.parametrize("grant, app, expected", (
@@ -4807,7 +4848,9 @@ def test_immediate_fixed_approval_uses_one_grant_and_the_same_estimate(
     assert submit_request(broker, surface, duration=300, allow_soft=True)[1] == "approved"
 
     request, = broker._authorizer.calls
-    assert "The app choice applies to all of the resulting approved time." in request[-1]
+    # The prompt shows the minutes asked for and the soft-app time they result in.
+    assert ("✓ Soft-blocked apps allowed for 5 minutes" + (" more, 15 minutes in total" if left else "")
+            in request[-1].split("\n\n"))
     grant = (TRACKING_SECONDS, duration)
     assert accounts.extension == grant
     after = store.load(1001, "child")

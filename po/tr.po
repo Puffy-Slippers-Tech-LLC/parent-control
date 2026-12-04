@@ -1841,8 +1841,12 @@ msgstr "Zamanlayıcı çalışıyor"
 msgid "Soft blocks on"
 msgstr "Esnek engeller açık"
 
-msgid "Soft blocks off"
-msgstr "Esnek engeller kapalı"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Esnek engeller %(time)s boyunca kapalı"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Oyunun hâlâ açık. Oynamaya devam etmek için daha fazla oyun süresi iste. Şimdi oturum açarsan oyun kapanacak."
 
 msgid "Pause timer"
 msgstr "Zamanlayıcıyı duraklat"
@@ -1951,8 +1955,16 @@ msgstr "Bu işlem %(duration)s kayıtlı süreyi gece yarısına kadar erişimle
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Bu işlem saat %(time)s itibarıyla sona erecek mevcut onayın yerine geçer."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Uygulama seçimi, bu işlem sonucunda onaylanan sürenin tamamı için geçerlidir."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✓ Geçici izin verilebilen engellenmiş uygulamalara izin veriliyor: %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✓ Geçici izin verilebilen engellenmiş uygulamalara izin veriliyor: %(duration)s daha, toplam %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Geçici izin verilebilen engellenmiş uygulamalar için kalan süre sona erer."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "OTURUMU KAPAT VE DURAKLAT"

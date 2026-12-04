@@ -1847,8 +1847,12 @@ msgstr "Timer loopt"
 msgid "Soft blocks on"
 msgstr "Opheffbare blokkades aan"
 
-msgid "Soft blocks off"
-msgstr "Opheffbare blokkades uit"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Opheffbare blokkades uit voor %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Je spel is nog open. Vraag om meer speltijd om verder te spelen. Als je je nu aanmeldt, wordt het gesloten."
 
 msgid "Pause timer"
 msgstr "Timer pauzeren"
@@ -1957,8 +1961,16 @@ msgstr "Hiermee wordt %(duration)s bewaarde tijd vervangen door toegang tot midd
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Hiermee wordt de huidige toestemming vervangen, die om %(time)s eindigt."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "De appkeuze geldt voor de volledige resulterende goedgekeurde tijd."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s toegang verlenen\nvoor %(duration)s\n\n✓ Geblokkeerde apps met mogelijke tijdelijke toegang toegestaan voor %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s toegang verlenen\nvoor %(duration)s\n\n✓ Geblokkeerde apps met mogelijke tijdelijke toegang toegestaan voor nog %(duration)s, %(total)s in totaal"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Resterende tijd voor geblokkeerde apps met mogelijke tijdelijke toegang vervalt."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "AFMELDEN EN PAUZEREN"

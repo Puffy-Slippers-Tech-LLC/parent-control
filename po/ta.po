@@ -1847,8 +1847,12 @@ msgstr "நேரக்கணிப்பான் இயங்குகிற�
 msgid "Soft blocks on"
 msgstr "நீக்கக்கூடிய தடைகள் இயக்கத்தில்"
 
-msgid "Soft blocks off"
-msgstr "நீக்கக்கூடிய தடைகள் முடக்கத்தில்"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "%(time)s நேரத்திற்கு நீக்கக்கூடிய தடைகள் முடக்கத்தில்"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "உன் விளையாட்டு இன்னும் திறந்திருக்கிறது. தொடர்ந்து விளையாட, விளையாட்டுக்குக் கூடுதல் நேரம் கேள். இப்போது உள்நுழைந்தால், விளையாட்டு மூடப்படும்."
 
 msgid "Pause timer"
 msgstr "நேரக்கணிப்பானை இடைநிறுத்தவும்"
@@ -1957,8 +1961,16 @@ msgstr "சேமித்த நேரத்துக்கு (%(duration)s) �
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "இது %(time)s மணிக்கு முடிவடையும் தற்போதைய அனுமதியை மாற்றுகிறது."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "இந்தச் செயலால் அனுமதிக்கப்படும் நேரம் முழுவதற்கும் செயலித் தேர்வு பொருந்தும்."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s-க்கு அணுகலை அனுமதிக்கவும்\n%(duration)s நேரத்திற்கு\n\n✓ தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் %(duration)s நேரத்திற்கு அனுமதிக்கப்படுகின்றன"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s-க்கு அணுகலை அனுமதிக்கவும்\n%(duration)s நேரத்திற்கு\n\n✓ தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் மேலும் %(duration)s நேரத்திற்கு அனுமதிக்கப்படுகின்றன, மொத்தம் %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகளுக்கான மீதமுள்ள நேரம் முடிவடையும்."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "வெளியேறி நேரக்கணிப்பானை நிறுத்து"

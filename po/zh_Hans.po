@@ -1839,8 +1839,12 @@ msgstr "计时器正在运行"
 msgid "Soft blocks on"
 msgstr "软屏蔽已开启"
 
-msgid "Soft blocks off"
-msgstr "软屏蔽已关闭"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "软屏蔽已关闭（还剩 %(time)s）"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "你的游戏还开着。想继续玩的话，请申请更多游戏时间。如果现在登录，游戏会被关闭。"
 
 msgid "Pause timer"
 msgstr "暂停计时器"
@@ -1949,8 +1953,16 @@ msgstr "这会将已保存的时间（%(duration)s）替换为可以使用到午
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "这会替换当前将在 %(time)s 结束的授权。"
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "应用选择适用于此次操作后获准使用的全部时间。"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "允许 %(target)s 访问\n时长为 %(duration)s\n\n✓ 允许使用可临时解除封锁的应用，时长 %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "允许 %(target)s 访问\n时长为 %(duration)s\n\n✓ 允许使用可临时解除封锁的应用，增加 %(duration)s，共计 %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "可临时解除封锁的应用的剩余时间将结束。"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "注销并暂停"

@@ -1853,8 +1853,12 @@ msgstr "Časovač běží"
 msgid "Soft blocks on"
 msgstr "Podmíněné blokování zapnuto"
 
-msgid "Soft blocks off"
-msgstr "Podmíněné blokování vypnuto"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Podmíněné blokování vypnuto na %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Tvoje hra je pořád otevřená. Pokud chceš hrát dál, požádej o další čas na hry. Když se teď přihlásíš, hra se zavře."
 
 msgid "Pause timer"
 msgstr "Pozastavit časovač"
@@ -1963,8 +1967,16 @@ msgstr "Tím se uložený čas (%(duration)s) nahradí přístupem do půlnoci."
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Tím se nahradí aktuální schválení, které končí v %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Výběr aplikací platí pro celou výslednou schválenou dobu."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Udělit přístup účtu %(target)s\nna %(duration)s\n\n✓ Podmíněně blokované aplikace jsou povoleny na %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Udělit přístup účtu %(target)s\nna %(duration)s\n\n✓ Podmíněně blokované aplikace jsou povoleny na dalších %(duration)s, celkem %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Zbývající čas pro podmíněně blokované aplikace skončí."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ODHLÁSIT SE A POZASTAVIT"

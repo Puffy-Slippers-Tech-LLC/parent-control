@@ -1841,8 +1841,12 @@ msgstr "Таймер жұмыс істеп тұр"
 msgid "Soft blocks on"
 msgstr "Шартты бұғаттау қосулы"
 
-msgid "Soft blocks off"
-msgstr "Шартты бұғаттау өшірулі"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Шартты бұғаттау %(time)s бойы өшірулі"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Ойының әлі ашық тұр. Ойнай беру үшін ойынға көбірек уақыт сұра. Қазір кірсең, ол жабылады."
 
 msgid "Pause timer"
 msgstr "Таймерді уақытша тоқтату"
@@ -1951,8 +1955,16 @@ msgstr "Бұл сақталған уақытты (%(duration)s) түн орта�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Бұл %(time)s уақытында аяқталатын ағымдағы рұқсатты алмастырады."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Қолданбалар таңдауы осы әрекетпен мақұлданған бүкіл уақытқа қолданылады."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s үшін қатынауға рұқсат беру\n%(duration)s мерзіміне\n\n✓ Уақытша рұқсат етуге болатын бұғатталған қолданбаларға %(duration)s мерзіміне рұқсат етілген"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s үшін қатынауға рұқсат беру\n%(duration)s мерзіміне\n\n✓ Уақытша рұқсат етуге болатын бұғатталған қолданбаларға тағы %(duration)s мерзіміне рұқсат етілген, барлығы %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Уақытша рұқсат етуге болатын бұғатталған қолданбалар үшін қалған уақыт жойылады."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ШЫҒУ ЖӘНЕ КІДІРТУ"

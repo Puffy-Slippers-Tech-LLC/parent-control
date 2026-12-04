@@ -1847,8 +1847,12 @@ msgstr "Timern är igång"
 msgid "Soft blocks on"
 msgstr "Mjuka blockeringar på"
 
-msgid "Soft blocks off"
-msgstr "Mjuka blockeringar av"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Mjuka blockeringar av i %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Ditt spel är fortfarande öppet. Be om mer speltid för att fortsätta spela. Om du loggar in nu stängs det."
 
 msgid "Pause timer"
 msgstr "Pausa timern"
@@ -1957,8 +1961,16 @@ msgstr "Detta ersätter %(duration)s sparad tid med åtkomst fram till midnatt."
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Detta ersätter det nuvarande godkännandet, som upphör kl. %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Appvalet gäller för all godkänd tid som beslutet ger."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Ge %(target)s åtkomst\ni %(duration)s\n\n✓ Mjukt blockerade appar tillåtna i %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Ge %(target)s åtkomst\ni %(duration)s\n\n✓ Mjukt blockerade appar tillåtna i %(duration)s till, totalt %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Återstående tid för mjukt blockerade appar upphör."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOGGA UT OCH PAUSA"

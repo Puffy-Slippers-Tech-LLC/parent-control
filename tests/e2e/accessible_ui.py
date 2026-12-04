@@ -7596,7 +7596,6 @@ class AccessibleUI:
                       if node.get_role_name() == 'label' and self.showing(node)]
             require(labels == [expected], 'ui:child-label')
             return CHILD_IDENTITIES[expected]
-        import re
         if hasattr(root, 'ui_element'):
             value = root.getValue()
             if value == 'custom':

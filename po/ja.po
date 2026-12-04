@@ -1839,8 +1839,12 @@ msgstr "タイマー作動中"
 msgid "Soft blocks on"
 msgstr "一時許可ブロック：オン"
 
-msgid "Soft blocks off"
-msgstr "一時許可ブロック：オフ"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "一時許可ブロック：オフ（残り %(time)s）"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "ゲームはまだ開いたままだよ。続けて遊ぶには、ゲームの時間をもっとリクエストしてね。今サインインすると、ゲームは閉じるよ。"
 
 msgid "Pause timer"
 msgstr "タイマーを一時停止"
@@ -1949,8 +1953,16 @@ msgstr "保存した時間（%(duration)s）の代わりに、夜の12時まで�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "現在の許可（%(time)s に終了）は、今回の許可に置き換わります。"
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "選んだアプリの設定は、この操作で承認される時間全体に適用されます。"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s にアクセスを許可\n%(duration)s の間\n\n✓ 一時的にブロックを解除できるアプリを %(duration)s の間許可"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s にアクセスを許可\n%(duration)s の間\n\n✓ 一時的にブロックを解除できるアプリをさらに %(duration)s 許可（合計 %(total)s）"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "一時的にブロックを解除できるアプリの残り時間は終了します。"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ログアウトして一時停止"

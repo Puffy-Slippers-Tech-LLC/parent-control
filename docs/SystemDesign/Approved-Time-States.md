@@ -168,9 +168,16 @@ The status capsule says **Timer running** when either part is ticking, and
 **Timer paused** when time is left and nothing is ticking. Beside it, a second
 capsule shows whether the one-time grant has
 [soft-app time](Soft-App-Time.md#soft-app-time) left, running or saved:
-**Soft blocks off** with a green open lock while some is left, and **Soft blocks
-on** with a red closed lock otherwise, also while the one-time grant still
-runs. Saved soft-app time starts as soon as the grant starts.
+**Soft blocks off for 24m** with a green open lock while some is left, and
+**Soft blocks on** with a red closed lock otherwise, also while the one-time
+grant still runs. The time counts down while it runs and stands still while it
+is saved. Saved soft-app time starts as soon as the grant starts.
+
+When soft-app time is over and a soft-blocked app is still open behind the
+lock, the hint below the capsules says **Your game is still open. Ask for more
+game time to keep playing. If you sign in now, it will close.** It takes the
+place of the hints to sign in or pause in every state with a timer
+([a game still open](Soft-App-Time.md#what-the-child-and-parent-see)).
 
 ### Entering the desktop starts a one-time grant saved
 

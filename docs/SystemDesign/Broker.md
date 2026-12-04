@@ -164,16 +164,22 @@ the broker resolves and revalidates it.
 `LogEvent` is intentionally role-scoped: a front end cannot choose another
 component's log, and no D-Bus caller may write the broker component log.
 
-`GetGrantStatus(uu) -> (ttuuuuustubu)` returns the settled revision and evaluation
+`GetGrantStatus(uu) -> (ttuuuuustubub)` returns the settled revision and evaluation
 time, daily balance, grant contribution and total, pausable fixed credit and
 saved seconds, timer mode and endpoint, and one fixed-request estimate shared
 by both actions. `counting` says whether GNOME is counting the child's use now,
-so the front ends know whether the daily balance is running down. The last
-value, `soft_app_seconds`, is the one-time grant's
+so the front ends know whether the daily balance is running down.
+`soft_app_seconds` is the one-time grant's
 [soft-app time](Soft-App-Time.md#soft-app-time): the time left until the running
 fixed or deadline grant's soft-app end time, otherwise the saved grant's
 soft-app seconds, which start with it. It is zero for a deadline without
-recorded soft-app time and when there is no grant.
+recorded soft-app time and when there is no grant. The last value,
+`soft_app_open`, says that a soft-blocked app is still open behind the child's
+lock although entering the desktop would close it: time is left but no
+soft-app time, and soft-app time has ended or a saved grant without any would
+start. Only then does the read check for a locked graphical session and run
+the [running-app check](Applications.md#soft-app-end). An unknown answer to
+either counts as yes.
 The [time calculation](Screen-Time.md#saved-time-transfers) defines the display
 amounts and the separate pausable credit. Every caller gets the same
 [daily arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities),

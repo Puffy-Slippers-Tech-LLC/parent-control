@@ -1841,8 +1841,12 @@ msgstr "타이머 실행 중"
 msgid "Soft blocks on"
 msgstr "임시 허용 차단 켜짐"
 
-msgid "Soft blocks off"
-msgstr "임시 허용 차단 꺼짐"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "%(time)s 동안 임시 허용 차단 꺼짐"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "게임이 아직 열려 있어. 계속 놀려면 게임 시간을 더 요청해. 지금 로그인하면 게임이 닫혀."
 
 msgid "Pause timer"
 msgstr "타이머 일시 정지"
@@ -1951,8 +1955,16 @@ msgstr "저장한 시간(%(duration)s)이 자정까지 이용할 수 있는 권�
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "%(time)s에 끝나는 현재 승인이 이번 승인으로 바뀝니다."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "앱 선택은 이 작업으로 승인되는 전체 시간에 적용됩니다."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "%(target)s에게 접근 허용\n%(duration)s 동안\n\n✓ 임시 허용이 가능한 차단 앱 %(duration)s 동안 허용"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "%(target)s에게 접근 허용\n%(duration)s 동안\n\n✓ 임시 허용이 가능한 차단 앱 %(duration)s 추가 허용, 총 %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "임시 허용이 가능한 차단 앱에 남은 시간이 종료됩니다."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "로그아웃하고 일시 정지"

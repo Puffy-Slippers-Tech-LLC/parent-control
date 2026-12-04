@@ -143,7 +143,7 @@ def grant_status(accounts):
         guest.require(time.monotonic() < deadline, 'removal:grant-status-still-busy')
         time.sleep(0.25)
     status = accepted(reply, category='removal:grant-status-unavailable')
-    guest.require(len(status) == 12, 'removal:grant-status-shape')
+    guest.require(len(status) == 13, 'removal:grant-status-shape')
     return status
 
 

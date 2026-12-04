@@ -1847,8 +1847,12 @@ msgstr "Taimer töötab"
 msgid "Soft blocks on"
 msgstr "Tingimuslikud blokeeringud sees"
 
-msgid "Soft blocks off"
-msgstr "Tingimuslikud blokeeringud väljas"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Tingimuslikud blokeeringud väljas veel %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Sinu mäng on ikka veel avatud. Mängimise jätkamiseks palu lisa mänguaega. Kui logid nüüd sisse, mäng suletakse."
 
 msgid "Pause timer"
 msgstr "Peata taimer ajutiselt"
@@ -1957,8 +1961,16 @@ msgstr "See asendab %(duration)s salvestatud aega ligipääsuga kuni südaööni
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "See asendab praeguse loa, mis lõpeb kell %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "Rakenduste valik kehtib kogu selle tulemusel kinnitatud aja kohta."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Anna kontole %(target)s juurdepääs\nkestusega %(duration)s\n\n✓ Ajutiselt lubatavad blokeeritud rakendused on lubatud kestusega %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Anna kontole %(target)s juurdepääs\nkestusega %(duration)s\n\n✓ Ajutiselt lubatavad blokeeritud rakendused on lubatud veel %(duration)s, kokku %(total)s"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "Ajutiselt lubatavate blokeeritud rakenduste allesjäänud aeg lõpeb."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOGI VÄLJA JA PEATA TAIMER"

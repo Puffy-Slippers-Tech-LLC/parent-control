@@ -574,6 +574,23 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
+def test_approved_time_warns_that_a_game_still_open_will_close(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
+    ui, wait = request_ui, wait_for_accessible_state
+    open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-game-open",
+                 select_request=False)
+    wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
+    approved_status(ui, wait, "ready")
+    assert ui.getText("kiosk-approved-running-status") == "Timer running"
+    assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocks on"
+    assert ui.getText("kiosk-approved-saved-hint") == (
+        "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+    )
+    assert not ui.showing("kiosk-approved-pause-hint")
+    assert ui.showing("kiosk-approved-pause")
+
+
+@pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
 @pytest.mark.parametrize("approved_soft_apps", (False, True), ids=("excluded", "included"))
 def test_midnight_deadline_explanations_preserve_the_grant_and_session(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay, approved_soft_apps):
@@ -584,8 +601,14 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
-    assert ui.getText("kiosk-approved-soft-blocks-status") == (
-        "Soft blocks off" if approved_soft_apps else "Soft blocks on")
+    soft_blocks = ui.target("kiosk-approved-soft-blocks-status")
+    if approved_soft_apps:
+        # Soft-app time runs to midnight and counts down with the timer.
+        assert soft_blocks.getText().startswith("Soft blocks off for ")
+        first = soft_blocks.getValue()
+        wait(lambda: 0 < soft_blocks.getValue() < first, "soft-app time counts down")
+    else:
+        assert (soft_blocks.getText(), soft_blocks.getValue()) == ("Soft blocks on", 0)
     assert ui.getText("kiosk-approved-deadline") == "Approved until 00:00"
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")

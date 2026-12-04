@@ -321,12 +321,13 @@ Keep the existing [D-Bus methods and signatures](../data/dbus-1/com.puffyslipper
 Every mutation, including the legacy immediate entry points, uses the same
 one-grant rules. Project one settled state into the existing status fields
 with at most one positive running or saved amount. The `GetGrantStatus` reply is
-`(ttuuuuustubu)`. Its last two values say whether GNOME is counting the child's
-use and how much [soft-app time](SystemDesign/Soft-App-Time.md#soft-app-time)
-the one-time grant has: left on the running grant, otherwise saved. It is zero
-with no grant and for a deadline without recorded soft-app time. The form shows
-whether any is left beside the timer capsule and needs it for the
-[app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
+`(ttuuuuustubub)`. Its last three values say whether GNOME is counting the
+child's use, how much [soft-app time](SystemDesign/Soft-App-Time.md#soft-app-time)
+the one-time grant has, left on the running grant or otherwise saved, and
+whether a game is still open that entering the desktop would close. Soft-app
+time is zero with no grant and for a deadline without recorded soft-app time.
+The form shows it beside the timer capsule, warns about the open game, and
+needs soft-app time for the [app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
 start a saved grant as the child enters the desktop, then closes apps whose
 soft-app time has ended. The
 [broker interface](SystemDesign/Broker.md#broker-interface-and-roles) describes

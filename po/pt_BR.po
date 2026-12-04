@@ -1845,8 +1845,12 @@ msgstr "Temporizador em andamento"
 msgid "Soft blocks on"
 msgstr "Bloqueios liberáveis ativados"
 
-msgid "Soft blocks off"
-msgstr "Bloqueios liberáveis desativados"
+#, python-format
+msgid "Soft blocks off for %(time)s"
+msgstr "Bloqueios liberáveis desativados por %(time)s"
+
+msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgstr "Seu jogo ainda está aberto. Peça mais tempo de jogo para continuar jogando. Se você entrar agora, ele será fechado."
 
 msgid "Pause timer"
 msgstr "Pausar o temporizador"
@@ -1955,8 +1959,16 @@ msgstr "Isso substitui %(duration)s de tempo guardado por acesso até meia-noite
 msgid "This replaces the current approval, which ends at %(time)s."
 msgstr "Isso substitui a aprovação atual, que termina às %(time)s."
 
-msgid "The app choice applies to all of the resulting approved time."
-msgstr "A escolha de aplicativos vale para todo o tempo aprovado resultante."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s"
+msgstr "Conceder acesso a %(target)s\npor %(duration)s\n\n✓ Aplicativos com liberação temporária permitidos por %(duration)s"
+
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
+msgstr "Conceder acesso a %(target)s\npor %(duration)s\n\n✓ Aplicativos com liberação temporária permitidos por mais %(duration)s, %(total)s no total"
+
+msgid "Any time left for soft-blocked apps ends."
+msgstr "O tempo restante para aplicativos com liberação temporária termina."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "SAIR E PAUSAR"

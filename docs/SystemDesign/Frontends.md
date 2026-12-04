@@ -85,8 +85,9 @@ The [Approved time states](Approved-Time-States.md) design owns that
 projection: the capsule text, the button for each state and every move between
 states. The card shows the remaining total above the daily allowance and
 one-time grant contributions, using the same labels and duration formatting as
-Parent. The timer capsule sits beside the **Remaining time** heading and the
-soft-app capsule is centered below the breakdown. The capsule's caption carries
+Parent. The timer capsule sits beside the **Remaining time** heading, the
+breakdown sits in a rounded, lightly bordered box, and the soft-app capsule is
+centered below it. The capsule's caption carries
 the state for assistive technology. The
 running hourglass turns on the backdrop's redraw loop, and the paused hourglass
 stays still. The breakdown always shows both contributions.

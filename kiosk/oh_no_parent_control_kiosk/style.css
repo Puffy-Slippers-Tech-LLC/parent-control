@@ -195,6 +195,12 @@ button.about-link > label {
   font-weight: bold;
 }
 
+.oh-no-parent-control-approved-breakdown {
+  padding: 6px 10px;
+  border: 1px solid #5d625f;
+  border-radius: 8px;
+}
+
 .oh-no-parent-control-approved-amount {
   font-size: 18px;
   font-weight: bold;

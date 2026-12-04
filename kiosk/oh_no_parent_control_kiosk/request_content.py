@@ -935,7 +935,7 @@ class RequestContent(MetalBoard):
         page.set_margin_end(10)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                        vexpand=True, valign=Gtk.Align.CENTER,
-                       margin_start=24, margin_end=24, margin_top=16, margin_bottom=16,
+                       margin_start=24, margin_end=24, margin_top=10, margin_bottom=16,
                        css_classes=["oh-no-parent-control-approved-content"])
         page.append(body)
         self._approved_status = self._approved_label("kiosk-approved-status")
@@ -947,7 +947,7 @@ class RequestContent(MetalBoard):
         body.append(self._approved_feedback)
 
         self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        heading = Gtk.Box(spacing=12)
+        heading = Gtk.Box(spacing=12, margin_bottom=8)
         heading.append(self._approved_heading_rule())
         title = self._approved_label("kiosk-approved-remaining-title", m.REMAINING_TIME)
         title.add_css_class("oh-no-parent-control-approved-title")
@@ -1005,7 +1005,7 @@ class RequestContent(MetalBoard):
             (self._pause.add_css_class if lit else self._pause.remove_css_class)("pause-flash")
 
     def _build_approved_breakdown(self):
-        row = Gtk.CenterBox()
+        row = Gtk.CenterBox(css_classes=["oh-no-parent-control-approved-breakdown"])
         daily, self._daily_balance = self._approved_balance_term("daily", m.DAILY_ALLOWANCE_LEFT)
         grant, self._grant_balance = self._approved_balance_term("grant", m.ONE_TIME_GRANT_LEFT)
         bind_ui(self._daily_balance, get_value=lambda: self._approved_daily_seconds)

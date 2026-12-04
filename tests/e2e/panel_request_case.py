@@ -1,6 +1,7 @@
 """Panel approval's two parent/app choices; later requests authenticate anew."""
 from copy import deepcopy
 from dataclasses import replace
+import time
 
 from access_choices import AccessChoiceJourney
 from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
@@ -15,8 +16,11 @@ from request_composition import KioskRequestJourney
 from request_flow import approval_and_return, overlay_authentication, prepared_request
 
 
+PROFILE_GRANT_SECONDS = 20 * 60
+REQUEST_SECONDS = 5 * 60
+MIN_GAME_TIME_SECONDS = 3 * 60
 CHOICES = dict(child='fixture-child', approver='fixture-parent',
-               duration_seconds=30, allow_soft=False)
+               duration_seconds=REQUEST_SECONDS, allow_soft=False)
 RETURN = prefixed_stages('rules-return', desktop_entry('parent', source='gdm', entry='retained'))
 CHILD = prefixed_stages('child-entry', desktop_entry('child', source='gdm', entry='fresh'))
 SCREENS = {
@@ -24,14 +28,16 @@ SCREENS = {
                     apps=APPS, prefix='rules'),
     **RETURN,
     **grant_only_time_profile(source='desktop', entry='same-user', window='retained',
-        initial_enabled=False, revoke_first=False, duration_seconds=1200,
+        initial_enabled=False, revoke_first=False, duration_seconds=PROFILE_GRANT_SECONDS,
         request_initial='default', daily_minutes=30),
     **CHILD,
     **prefixed_stages('soft-use', native_usable_app('command', child='child', role='S')),
     'soft-capture': 'ui:overlay-native-policy-soft-activity',
     'panel-ready': 'ui:overlay-panel-ready', 'panel-launch': 'ui:overlay-panel-launch-fresh',
-    **approval_and_return(prefix='open', entry='open', **CHOICES),
+    **{stage: operation for stage, operation in
+       approval_and_return(prefix='open', entry='open', **CHOICES).items() if stage != 'countdown'},
     'soft-closed': 'ui:overlay-native-policy-soft-closed',
+    'countdown': 'ui:child-countdown-present',
     'hard-denied': 'ui:overlay-native-hard-command-blocked',
     'soft-denied': 'ui:overlay-native-soft-command-blocked',
     'repeat-ready': 'ui:fresh-child-desktop',
@@ -66,8 +72,8 @@ PLAN = JourneyPlan(
                   for role, rule in (('A', MATCH_RULES[0]), ('H', MATCH_RULES[3]), ('S', MATCH_RULES[4]))},
     access_checks={'rules-saved-' + role.lower() + '-access': (MATCH_APPS[role], access)
                    for role, access in (('A', 'allowed'), ('H', 'permanent'), ('S', 'conditional'))},
-    overlay_request=('child', 'parent', 30, False),
-    countdown_checks={'countdown': ('open-estimate', 'estimate', 1, 180)},
+    overlay_request=('child', 'parent', REQUEST_SECONDS, False),
+    countdown_checks={'countdown': ('open-estimate', 'estimate', 1, 300)},
     activity_checks={'soft-closed': ('soft-capture', 'closed')},
     request_checks={'later-preserved': ('later-new-estimate', 'panel-request:cancel-changed-form',
                                         'preserved_choices')},
@@ -96,13 +102,16 @@ for stage, operation in SCREENS.items():
 INCLUDED_PLAN = replace(PLAN, screen_tags=INCLUDED_SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: PLAN.phases.get(stage, 'step-3') for stage in INCLUDED_SCREENS}},
-    overlay_request=('child', 'other-parent', 30, True),
+    overlay_request=('child', 'other-parent', REQUEST_SECONDS, True),
     activity_checks={'soft-retained': ('soft-capture', 'same')})
 
 
 class PanelRequestJourney(GrantOnlyProfileJourney, KioskRequestJourney, AccessChoiceJourney):
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
-        super().__init__(context, progress, plan, daily_minutes=30, actions=actions)
+        super().__init__(context, progress, plan, daily_minutes=30,
+                         grant_seconds=PROFILE_GRANT_SECONDS, actions=actions)
+        self.profile_approved_at = None
+        self.request_ready_at = None
 
     def check_estimate(self, observed):
         # The first approval compares the independent Parent balance and child
@@ -113,11 +122,29 @@ class PanelRequestJourney(GrantOnlyProfileJourney, KioskRequestJourney, AccessCh
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
-        if stage == 'profile-balance':
+        if stage == 'profile-request-approval-success':
+            self.profile_approved_at = time.monotonic_ns()
+        elif stage == 'profile-balance':
             self.balance = deepcopy(observed['ui']['revoke_cancel']['balances'])
+        elif stage in ('panel-ready', 'open-estimate', 'approval-open'):
+            now = time.monotonic_ns()
+            require(self.approval_started is not None and self.profile_approved_at is not None,
+                    'panel-request:missing-profile-approval')
+            minimum_left = PROFILE_GRANT_SECONDS - (now - self.approval_started) / 1e9
+            require(minimum_left >= MIN_GAME_TIME_SECONDS, 'panel-request:game-time-margin')
         if stage == 'open-estimate':
+            self.request_ready_at = now
             require(observed['ui']['valid_choice']['estimate']['seconds'] >= 900,
                     'panel-request:approval-margin')
+        elif stage == 'approval-open' and self.plan.overlay_request[3]:
+            require(self.request_ready_at is not None, 'panel-request:missing-estimate')
+            # The grant began during kiosk authentication. The next prompt
+            # sampled its remainder after the request was ready and before
+            # this opening read. Allow the prompt's nearest-minute rounding.
+            maximum_left = PROFILE_GRANT_SECONDS - (self.request_ready_at - self.profile_approved_at) / 1e9
+            total = observed['ui']['approval']['soft_app_seconds']
+            require(REQUEST_SECONDS + minimum_left - 30 <= total
+                    <= REQUEST_SECONDS + maximum_left + 30, 'panel-request:soft-app-prompt-total')
 
 
 def execute(recorder, context, plan=PLAN):

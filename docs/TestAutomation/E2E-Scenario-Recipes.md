@@ -30,8 +30,8 @@ result.
 
 These cases must not fail on variance. GNOME and Malcontent can make a measured
 time differ by up to about a minute, and slow virtual machines add to that. The
-rule covers cases 267–276 and takes precedence over the shorter allowances in
-other cases.
+rule covers cases 267–276 and every installed case that approves soft-app
+time. It takes precedence over the shorter allowances in other cases.
 
 - Check the outcome first: the caption, the button, and whether the child can
   sign in, unlock or keep playing. A time is only a rough check that the right
@@ -41,8 +41,11 @@ other cases.
   Raise it if a correct product still needs more.
 - Choose amounts so that the wrong outcome differs by at least four minutes.
   Grants and daily allowance are at least five minutes and all different.
-- Start each step with at least three minutes left on whatever could run out,
-  except where running out is the step.
+- Start each step with at least three minutes left on each balance it needs,
+  including soft-app time. Allow enough soft-app time for all the steps that
+  need it, or close the soft-blocked app before its time runs out. If the
+  case exercises the end of soft-app time with a game open, let it run out
+  and observe the desktop lock.
 - Prove running or paused with the caption and the button. A one-time grant saved
   has no clock, so two readings of it must be equal.
 - The product's own limits keep their values, such as the five-second cutover.
@@ -1281,7 +1284,8 @@ is permitted within this complete history.
 
 ### E2E-012
 
-Implementation status: All cases pending.
+Both cases are registered through `panel_request_case.PanelRequestJourney`
+and `onpc_request_flow::panel_request_case`.
 
 **Request more time from the panel with the selected parent.** Cases 30, 33.
 
@@ -1297,9 +1301,22 @@ once from a desktop with no open request and independently observe the new
 fixed-child request. Ordinary later entries use `command`. The [GNOME Classic
 profile](../../tests/e2e/README.md#gnome-classic-coverage) reuses case 30.
 
-1. FLOW13(combined, soft included) → C → FLOW08(soft) → APP04 → REQUEST13 once (explicit panel entry) → REQUEST03(fixed child).
-2. REQUEST04(approver,duration) → REQUEST06(soft choice) → REQUEST08 → REQUEST09 → AUTH01(exact prompt).
-3. AUTH02(correct) → REQUEST11(success) → REQUEST12(automatic) → TIME01 → APP02(soft effect) → FLOW08(hard/soft). Immediately reopen: REQUEST02 → REQUEST09 → AUTH02(cancel) → REQUEST11(cancel) → REQUEST12(cancel). Require a fresh parent prompt.
+1. FLOW13(combined, 30 minutes daily and 20 minutes approved with soft apps
+   allowed) → C → FLOW08(soft) → APP04 → REQUEST13 once → REQUEST03(fixed child).
+   Leave at least three minutes of that game's time for the panel request and
+   authentication. The daily allowance does not add game time.
+2. REQUEST04(approver, five minutes) → REQUEST06(soft choice) → REQUEST08 →
+   REQUEST09 → AUTH01. Case 33 reads the five requested minutes in the game
+   permission and a total consistent with those minutes plus the time still
+   left when the prompt opened. Case 30 reads that soft apps are blocked and
+   that any time left for them ends.
+3. AUTH02(correct) → REQUEST11(success) → REQUEST12(automatic) → APP02(soft
+   effect). Case 30 sees the original app close. Case 33 recognizes the same
+   activity and closes the app through its ordinary control. Then TIME01 reads
+   the total usable time and FLOW08 checks hard and soft launches. In case 33
+   close the soft app again after the launch check. Reopen with REQUEST02,
+   require a fresh matching prompt, cancel authentication and independently
+   observe preserved choices and return to the desktop.
 
 ### E2E-013
 

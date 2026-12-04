@@ -8,7 +8,7 @@
 | [x] | 010 | Lock the desktop when game time ends with a game still open | 009 | Broker soft-app end pass, lock or close, desktop entry | Done: host checks, two reviews and build passed |
 | [x] | 011 | Count the panel and the reminders down to the lock | 010 | Own-session query, child panel and reminders, their text | Done: host checks, two reviews and build passed |
 | [x] | 012 | Show game time on the Approved time card and in the parent's prompt | 010 | Capsule, message for a game still open, parent prompt, their text | Done: host checks, two reviews and build passed |
-| [ ] | 013 | [Update the installed checks for the new approval prompt and the game time rule](Soft-App-Settings-Refusal-Tasks/013.md) | 011, 012 | Shared prompt check, time allowance rule, E2E-012 cases 30 and 33 | 3–5 h |
+| [x] | 013 | Update the installed checks for the new approval prompt and the game time rule | 011, 012 | Shared prompt check, time allowance rule, E2E-012 cases 30 and 33 | Cases 30 and 33 passed on Ubuntu and Fedora |
 | [ ] | 014 | [Check that the desktop locks when game time ends and unlocking closes the game](Soft-App-Settings-Refusal-Tasks/014.md) | 013 | FLOW18, E2E-038 cases 164–170 | 6–10 h |
 | [ ] | 015 | [Check that the panel and the reminders warn before game time ends](Soft-App-Settings-Refusal-Tasks/015.md) | 013 | Case 266 | 3–5 h |
 | [ ] | 016 | [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md) | 013 | Cases 267–276 | 4–8 h |

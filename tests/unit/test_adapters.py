@@ -19,7 +19,7 @@ from tests.support.broker import make_broker
 def test_incomplete_account_properties_preserve_saved_time_until_promotion_is_confirmed(tmp_path):
     uid = 1001
     store = GrantStore(tmp_path / "grants")
-    before = store.write(GrantRecord(uid, "child", saved=SavedBalance(300, False)))
+    before = store.write(GrantRecord(uid, "child", saved=SavedBalance(300)))
     properties = {
         "Uid": GLib.Variant("t", uid),
         "UserName": GLib.Variant("s", "child"),

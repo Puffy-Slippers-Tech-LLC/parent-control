@@ -286,7 +286,7 @@ def test_remove_retains_preferences_until_later_purge(machine):
     (machine.root / 'var').chmod(0o755)
     path = machine.write("var/lib/oh-no-parent-control/preferences/1001.json", "{}")
     grants = path.parent.parent / 'grants'
-    GrantStore(grants).write(GrantRecord(1001, 'child', saved=SavedBalance(300, True)))
+    GrantStore(grants).write(GrantRecord(1001, 'child', saved=SavedBalance(300, 300)))
     grants.chmod(0o1700)
     machine.write('var/lib/oh-no-parent-control/grants/.1001.interrupted-write', '{')
     assert machine.run("postrm", "remove").returncode == 0

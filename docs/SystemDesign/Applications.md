@@ -238,35 +238,42 @@ replacement/PID-reuse resistance or full policy attribution.
 ## Session-entry reconciliation
 
 `PrepareOwnSession` derives the child from bus credentials and serializes with
-approval/revocation. Under that lock it re-reads authoritative `ActiveExtension`:
+approval/revocation. Under that lock it re-reads authoritative `ActiveExtension`
+and decides by [soft-app time](Soft-App-Time.md#broker-design):
 
 | Grant state | Effect |
 | --- | --- |
-| Nonzero and expired, or matches the shortened tuple from a pause | Restore/verify complete saved hard and soft filters and native rules, then terminate matching child-owned apps across retained sessions. |
-| Current, including a replacement approval | Preserve current policy and running apps. |
+| Current with its soft-app end time passed, nonzero and expired, or matches the shortened tuple from a pause | Restore/verify complete saved hard and soft filters and native rules, then terminate matching child-owned apps across retained sessions. |
+| Current with soft-app time left or none ever, including a replacement approval | Preserve current policy and running apps. |
 | Zero duration | No transition. |
 
 The request form's remembered soft-app choice is not authority. An expired
-nonzero record is not cleared, so later calls may repeat reconciliation.
+nonzero record is not cleared, and a passed soft-app end time stays on the
+record while its grant runs, so later calls may repeat reconciliation.
 The shortened tuple from a pause is treated as expired at session entry even
 if its final seconds are still active in AccountsService. Session entry waits
 within a finite deadline if the same child's pause is still resolving. The app
 policy change is part of session entry. See the
 [saved-time transfer window](Screen-Time.md#saved-time-transfers).
 There is no expiry worker that immediately rewrites policy: periodic native
-reconciliation mirrors the live filter. While daily time remains, natural grant
-expiry alone neither locks the desktop nor restores omitted soft blocks.
+reconciliation mirrors the live filter. While daily time remains, the end of
+soft-app time or natural grant expiry alone neither locks the desktop nor
+restores omitted soft blocks. The
+[designed soft-app end](Soft-App-Time.md#when-soft-app-time-ends) is not
+implemented yet.
 
 ## Policy boundaries
 
-Deferred approval and pause leave the live app filter in place. The most recent
-deferred approval sets the saved balance's soft-app choice. A manual pause
-carries the running choice only when the saved balance was empty. Redemption
-applies that choice against the parent's current saved rules with the same
-verified filter and termination rules as immediate approval. A newly hard
-blocked app stays blocked.
+Deferred approval and pause leave the live app filter in place. A deferred
+approval adds its soft-app minutes to the saved soft-app seconds, or ends them
+when it blocks soft apps. A manual pause saves the unused soft-app seconds
+([pause and resume](Soft-App-Time.md#pause-and-resume)). Redemption starts that
+soft-app time against the parent's current saved rules with the same verified
+filter and termination rules as immediate approval. A newly hard blocked app
+stays blocked.
 
-App saves install complete saved policy even during a soft-app exception and
+App saves are refused while soft-app time runs. Otherwise they install complete
+saved policy, also when an ended soft-app time left soft blocks omitted, and
 serialize with approval, revocation and session preparation. Preferences precede
 filter reconciliation so rendering sees new patterns. Before termination,
 failure restores old preferences/filter; after termination begins, stricter

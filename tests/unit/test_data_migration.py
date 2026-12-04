@@ -138,10 +138,10 @@ class DataMigrationTests(unittest.TestCase):
             record = GrantStore(directory).load(1001, "child")
             self.assertEqual(record, GrantRecord(
                 1001, "child", 8,
-                fixed=FixedGrant((100, 1800), True),
-                saved=SavedBalance(1200, False),
+                fixed=FixedGrant((100, 1800), 1900),
+                saved=SavedBalance(1200, 0),
                 intent=RedeemIntent(
-                    (100, 1800), (500, 3600), False, True, termination_started=True,
+                    (100, 1800), (500, 3600), 0, True, termination_started=True,
                     time_state=RedeemTimeState(2, 3600, (0, 0)),
                     publication_started=True,
                 ),

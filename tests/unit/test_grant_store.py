@@ -6,11 +6,11 @@ from unittest import mock
 
 import pytest
 
-from oh_no_parent_control.data_migration import MigrationError, migrate_all_state
+from oh_no_parent_control.data_migration import MigrationError, migrate_all_state, migrate_grant_v1_to_v2
 from oh_no_parent_control.grant_store import (
     FORMAT_VERSION, MAX_CREDIT_SECONDS, UINT64_MAX, DailyCreditEdit, FixedGrant, GrantAccountError,
     GrantRecord, GrantStore, GrantStoreError, PauseIntent, RedeemIntent, SavedBalance,
-    beyond_daily_seconds, merged_saved_seconds, remaining_seconds, running_mode,
+    beyond_daily_seconds, merged_saved_seconds, parse_grant_record, remaining_seconds, running_mode,
 )
 from oh_no_parent_control.config import UINT32_MAX
 from oh_no_parent_control.core import InvalidRequest, calculate_active_extension_seconds
@@ -31,9 +31,9 @@ def paused_record(store):
     record = store.load(UID, USERNAME)
     return replace(
         record,
-        fixed=FixedGrant((1_700_000_000, 1200), True, credit_seconds=500),
-        saved=SavedBalance(600, False),
-        intent=PauseIntent((1_700_000_000, 1200), (1_700_000_000, 900), SavedBalance(900, False)),
+        fixed=FixedGrant((1_700_000_000, 1200), 1_700_000_600, credit_seconds=500),
+        saved=SavedBalance(600, 240),
+        intent=PauseIntent((1_700_000_000, 1200), (1_700_000_000, 900), SavedBalance(900, 300)),
     )
 
 
@@ -57,7 +57,7 @@ def test_absent_record_reads_as_revision_zero_without_creating_storage(directory
 def test_daily_credit_edit_accepts_legacy_and_retimed_records_and_rejects_invalid_destinations(directory):
     store = GrantStore(directory)
     source = (1_700_000_000, 1200)
-    fixed = FixedGrant(source, True, credit_seconds=600)
+    fixed = FixedGrant(source, sum(source), credit_seconds=600)
     record = replace(store.load(UID, USERNAME), fixed=fixed)
     cap_only = store.write(replace(record, daily_credit_edit=DailyCreditEdit(10, 300, 1800)))
     assert "destination" not in cap_only.document()["daily_credit_edit"]
@@ -95,7 +95,7 @@ def test_daily_credit_edit_accepts_legacy_and_retimed_records_and_rejects_invali
         with pytest.raises(GrantStoreError):
             store.write(replace(pending, daily_credit_edit=invalid))
     with pytest.raises(GrantStoreError):
-        store.write(replace(pending, saved=SavedBalance(60, False)))
+        store.write(replace(pending, saved=SavedBalance(60)))
     assert store.load(UID, USERNAME) == pending
 
     cleared = store.write(replace(pending, daily_credit_edit=replace(edit, destination=(0, 0), credit_seconds=0)))
@@ -120,13 +120,16 @@ def test_records_round_trip_atomically_with_private_modes_and_new_revisions(dire
     assert stat.S_IMODE((directory / f"{UID}.json").stat().st_mode) == 0o600
     assert [path.name for path in directory.iterdir()] == [f"{UID}.json"]
 
-    redeem = RedeemIntent((1_700_000_000, 900), (1_700_000_100, 4200), False, True)
+    redeem = RedeemIntent((1_700_000_000, 900), (1_700_000_100, 4200), 1_700_000_340, True)
     committed = store.write(replace(written, intent=redeem))
     assert committed.revision == 2
     assert store.load(UID, USERNAME).intent == redeem
 
-    deadline = store.write(GrantRecord(UID, USERNAME, revision=2, deadline=(1_700_000_200, 3600)))
+    deadline = store.write(GrantRecord(UID, USERNAME, revision=2, deadline=(1_700_000_200, 3600),
+                                       deadline_soft_app_end=1_700_000_500))
     assert deadline.has_state
+    assert deadline.document()["deadline"] == {
+        "issued_at": 1_700_000_200, "duration": 3600, "soft_app_end": 1_700_000_500}
     assert GrantStore(directory).load(UID, USERNAME) == deadline
 
     # A clear is a valid empty record, distinct from an absent one.
@@ -138,8 +141,8 @@ def test_records_round_trip_atomically_with_private_modes_and_new_revisions(dire
 
 def test_approved_replacement_keeps_prior_saved_choice_and_effect_phase(directory):
     pending = GrantRecord(
-        UID, USERNAME, 1, saved=SavedBalance(30, True),
-        intent=RedeemIntent((0, 0), (40, 50), False, True, termination_started=True,
+        UID, USERNAME, 1, saved=SavedBalance(30, 20),
+        intent=RedeemIntent((0, 0), (40, 50), 0, True, termination_started=True,
                             fixed_credit_seconds=50, approved_request=True),
     )
     store = GrantStore(directory)
@@ -154,13 +157,13 @@ def test_stale_revision_is_refused_without_changing_the_record(directory):
     before = path.read_bytes()
 
     with pytest.raises(GrantStoreError, match="changed since"):
-        store.write(replace(first, revision=0, saved=SavedBalance(1, True)))
+        store.write(replace(first, revision=0, saved=SavedBalance(1, 1)))
     assert path.read_bytes() == before
 
     # A clear cannot be undone by a writer holding the revision before it.
     store.clear(UID, USERNAME)
     with pytest.raises(GrantStoreError, match="changed since"):
-        store.write(replace(first, saved=SavedBalance(1, True)))
+        store.write(replace(first, saved=SavedBalance(1, 1)))
     assert store.load(UID, USERNAME) == GrantRecord(UID, USERNAME, revision=2)
 
 
@@ -184,13 +187,13 @@ def test_account_change_is_detected_at_read_and_cleared_with_a_new_revision(dire
 def test_children_have_independent_records_and_revisions(directory):
     store = GrantStore(directory)
     store.write(paused_record(store))
-    store.write(replace(store.load(UID, USERNAME), saved=SavedBalance(5, True)))
-    other = store.write(replace(store.load(1002, "other-child"), saved=SavedBalance(60, False)))
+    store.write(replace(store.load(UID, USERNAME), saved=SavedBalance(5, 5)))
+    other = store.write(replace(store.load(1002, "other-child"), saved=SavedBalance(60)))
 
     assert other.revision == 1
     assert store.load(UID, USERNAME).revision == 2
     store.clear(1002, "other-child")
-    assert store.load(UID, USERNAME).saved == SavedBalance(5, True)
+    assert store.load(UID, USERNAME).saved == SavedBalance(5, 5)
 
 
 @pytest.mark.parametrize("make", ["symlink", "directory", "fifo"])
@@ -238,8 +241,8 @@ def test_unsafe_directory_and_record_modes_and_ownership_are_refused(directory, 
 
 def valid_document():
     return GrantRecord(
-        UID, USERNAME, 7, FixedGrant((10, 20), False, True, credit_seconds=0), SavedBalance(30, True),
-        RedeemIntent((0, 0), (40, 50), True, False)).document()
+        UID, USERNAME, 7, FixedGrant((10, 20), 0, True, credit_seconds=0), SavedBalance(30, 20),
+        RedeemIntent((0, 0), (40, 50), 60, False)).document()
 
 
 def mutate(path, value):
@@ -264,7 +267,9 @@ def mutate(path, value):
     mutate(("username",), "x" * 257),
     mutate(("saved", "seconds"), 0),
     mutate(("saved", "seconds"), UINT32_MAX + 1),
-    mutate(("saved", "allow_soft_blocked_apps"), 1),
+    mutate(("saved", "soft_app_seconds"), 31),
+    mutate(("saved", "soft_app_seconds"), True),
+    mutate(("saved", "soft_app_seconds"), 0),
     mutate(("fixed", "issued_at"), UINT64_MAX + 1),
     mutate(("fixed", "issued_at"), UINT64_MAX),
     mutate(("fixed", "duration"), 0),
@@ -272,13 +277,16 @@ def mutate(path, value):
     mutate(("fixed", "duration"), 1.5),
     mutate(("fixed", "credit_seconds"), 21),
     mutate(("fixed", "credit_seconds"), True),
-    mutate(("deadline",), {"issued_at": UINT64_MAX, "duration": 1}),
-    mutate(("deadline",), {"issued_at": 40, "duration": 0}),
+    mutate(("fixed", "soft_app_end"), 31),
+    mutate(("deadline",), {"issued_at": UINT64_MAX, "duration": 1, "soft_app_end": 0}),
+    mutate(("deadline",), {"issued_at": 40, "duration": 0, "soft_app_end": 0}),
+    mutate(("deadline",), {"issued_at": 40, "duration": 50}),
+    mutate(("deadline",), {"issued_at": 40, "duration": 50, "soft_app_end": 91}),
     mutate(("intent", "kind"), "resume"),
     mutate(("intent", "destination", "duration"), 0),
     mutate(("intent", "destination", "duration"), UINT32_MAX + 1),
-    mutate(("intent", "allow_soft_blocked_apps"), False),
-    mutate(("intent", "termination_started"), True),
+    mutate(("intent", "soft_app_end"), 91),
+    mutate(("intent", "soft_app_end"), 0),
     mutate(("intent", "time_state"), {"limit_type": 2, "daily_limit": 0, "daily_schedule": [0]}),
     mutate(("intent", "record_fixed"), None),
     mutate(("intent", "fixed_credit_seconds"), 1),
@@ -303,7 +311,7 @@ def test_pause_intent_must_shorten_its_own_tuple_or_clear_it(directory):
     document = valid_document()
     document["intent"] = {"kind": "pause", "source": {"issued_at": 10, "duration": 20},
                           "destination": {"issued_at": 11, "duration": 15},
-                          "saved": {"seconds": 5, "allow_soft_blocked_apps": True}}
+                          "saved": {"seconds": 5, "soft_app_seconds": 5}}
     write_raw(directory, document)
     with pytest.raises(GrantStoreError, match="pause destination"):
         GrantStore(directory).load(UID, USERNAME)
@@ -317,7 +325,28 @@ def test_pause_intent_must_shorten_its_own_tuple_or_clear_it(directory):
     record = store.load(UID, USERNAME)
     assert record.fixed is None
     assert record.saved is None
-    assert record.intent == PauseIntent((10, 20), (0, 0), SavedBalance(5, True))
+    assert record.intent == PauseIntent((10, 20), (0, 0), SavedBalance(5, 5))
+
+
+def test_schema_1_soft_app_choice_becomes_soft_app_time_for_the_whole_amount():
+    legacy = {
+        "version": 1, "uid": UID, "username": USERNAME, "revision": 3,
+        "fixed": {"issued_at": UINT64_MAX - 10, "duration": 20, "allow_soft_blocked_apps": True,
+                  "ended_by_pause": False},
+        "saved": {"seconds": 30, "allow_soft_blocked_apps": True},
+        "intent": {"kind": "redeem", "source": {"issued_at": 0, "duration": 0},
+                   "destination": {"issued_at": 40, "duration": 50},
+                   "allow_soft_blocked_apps": True, "record_fixed": True},
+    }
+
+    assert parse_grant_record(migrate_grant_v1_to_v2(legacy)) == GrantRecord(
+        UID, USERNAME, 3,
+        # The end time is capped at the largest epoch value the record can hold.
+        fixed=FixedGrant((UINT64_MAX - 10, 20), UINT64_MAX),
+        saved=SavedBalance(30, 30),
+        intent=RedeemIntent((0, 0), (40, 50), 90, True, publication_started=True),
+        legacy_saved=True,
+    )
 
 
 @pytest.mark.parametrize("text", [
@@ -381,7 +410,7 @@ def test_saved_limit_is_enforced_in_writes_reads_and_migration(directory, in_int
     store = GrantStore(directory)
 
     def with_balance(record, seconds):
-        saved = SavedBalance(seconds, False)
+        saved = SavedBalance(seconds)
         if in_intent:
             return replace(record, intent=replace(record.intent, saved=saved))
         return replace(record, saved=saved)
@@ -406,13 +435,13 @@ def test_saved_limit_is_enforced_in_writes_reads_and_migration(directory, in_int
 
 def test_full_saved_balance_can_start_with_full_daily_allowance(directory):
     store = GrantStore(directory)
-    saved = SavedBalance(MAX_CREDIT_SECONDS, False)
+    saved = SavedBalance(MAX_CREDIT_SECONDS)
     destination = (1_700_000_000, MAX_CREDIT_SECONDS + MAX_DAILY_LIMIT_MINUTES * 60)
-    intent = RedeemIntent((0, 0), destination, False, True, fixed_credit_seconds=saved.seconds)
+    intent = RedeemIntent((0, 0), destination, 0, True, fixed_credit_seconds=saved.seconds)
     pending = store.write(replace(store.load(UID, USERNAME), saved=saved, intent=intent))
     assert store.load(UID, USERNAME) == pending
 
-    fixed = FixedGrant(destination, False, credit_seconds=intent.fixed_credit_seconds)
+    fixed = FixedGrant(destination, credit_seconds=intent.fixed_credit_seconds)
     settled = store.write(replace(pending, fixed=fixed, saved=None, intent=None))
     assert store.load(UID, USERNAME) == settled
     with pytest.raises(GrantStoreError, match="fixed credit"):
@@ -464,9 +493,9 @@ def test_balance_arithmetic_refuses_values_beyond_the_public_and_saved_limits():
 def test_running_mode_is_derived_from_the_recorded_fixed_tuple_only():
     live = (NOW - 60, 1200)
     empty = GrantRecord(UID, USERNAME)
-    fixed = replace(empty, revision=3, fixed=FixedGrant(live, False),
-                    saved=SavedBalance(600, True))
-    paused = replace(fixed, fixed=FixedGrant(live, False, ended_by_pause=True))
+    fixed = replace(empty, revision=3, fixed=FixedGrant(live),
+                    saved=SavedBalance(600, 600))
+    paused = replace(fixed, fixed=FixedGrant(live, ended_by_pause=True))
 
     assert running_mode(fixed, live, 1140) == "fixed"
     # Pre-feature, external and rest-of-day tuples never match the record.

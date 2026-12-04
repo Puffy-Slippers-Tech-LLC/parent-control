@@ -50,8 +50,9 @@ combines shared localized minute/second plurals with `%(time)s left` in all
 supported languages. For default text delivered below 60 seconds, the
 controller queries `GetOwnSessionAllowsSoftApps()` before delivery and uses
 `%(time)s left, save your games!` when soft apps are currently allowed.
-The broker compares the live filter with the saved hard-only and strict filters;
-when these are identical, it uses the remembered choice with an active grant.
+The broker answers whether soft-app time is left on the running grant, the
+test that decides [soft-app access](Soft-App-Time.md#broker-design); a saved
+grant or an unsettled transfer answers no.
 Policy-read failure reports the error and retains the plain time warning. The
 broker's exact `Error.Busy` refusal, expected while another transaction writes,
 retains the plain warning without an error report.
@@ -436,6 +437,13 @@ including an unmatched native timer, contributes zero fixed credit.
   time. The form does not offer this during **Rest of the day**, so it applies to
   deadlines from outside the product.
 
+Soft-app seconds move in the same transfers under the
+[pause and resume](Soft-App-Time.md#pause-and-resume) rules. **Pause timer**
+saves the unused ones at its cutover, **Request & Use Later** adds or ends them
+as the [approvals table](Soft-App-Time.md#approvals) says, and a start sets the
+soft-app end time to the start plus the saved seconds. The transfer intent
+keeps that end time, so a retry or restart keeps it too.
+
 The per-request limit is unchanged. Running and paused fixed credit share a
 24-hour accumulated limit, allowing the full balance to start even with the
 largest permitted daily allowance. Check known bounds before authentication or
@@ -445,7 +453,7 @@ daily balances against one trusted usage sample and evaluate `A` at the same
 instant. If the difference `delta` is nonzero, set a timer of
 `max(0, A + delta)` beginning at that instant, or clear it when the result is
 zero. Time spent writing the policy consumes time on the destination. Keep
-the app choice and limit the prior ceiling to the smaller of source and
+the soft-app end time, never after the destination's end, and limit the prior ceiling to the smaller of source and
 destination duration. This preserves the fixed contribution at the sample,
 including a timer currently covered by the daily allowance. A saved grant
 keeps its balance and a deadline keeps its endpoint. For an allowance change,

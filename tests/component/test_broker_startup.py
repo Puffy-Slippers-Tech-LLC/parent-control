@@ -252,9 +252,9 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
     source = (int(now.timestamp()) - 60, 300)
     destination = (source[0], 60)
     store = GrantStore(tmp_path / "grants")
-    intent = PauseIntent(source, destination, SavedBalance(240, False))
+    intent = PauseIntent(source, destination, SavedBalance(240))
     records = {
-        uid: store.write(GrantRecord(uid, name, fixed=FixedGrant(source, False), intent=intent))
+        uid: store.write(GrantRecord(uid, name, fixed=FixedGrant(source), intent=intent))
         for uid, name in ((1001, "child"), (1002, "other"))
     }
     outage = True
@@ -285,7 +285,7 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         owned.callback(service.close)
         assert store.load(1001, "child") == replace(
             records[1001], revision=records[1001].revision + 1,
-            fixed=FixedGrant(destination, False, ended_by_pause=True, credit_seconds=0),
+            fixed=FixedGrant(destination, ended_by_pause=True, credit_seconds=0),
             saved=intent.saved, intent=None,
         )
         assert store.load(1002, "other") == records[1002]
@@ -305,7 +305,7 @@ def test_startup_recovers_available_children_and_a_status_read_retries_an_outage
         try:
             for _ in range(6):
                 with pytest.raises(GLib.Error) as pending:
-                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuustubb)")
+                    call(client, "GetGrantStatus", GLib.Variant("(uu)", (1002, 0)), "(ttuuuuustubu)")
                 assert Gio.dbus_error_get_remote_error(pending.value) == RecoveryPending.dbus_name
                 assert started.wait(3)
             worker.assert_called_once_with(1002)

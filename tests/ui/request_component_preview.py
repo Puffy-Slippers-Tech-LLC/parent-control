@@ -224,10 +224,11 @@ class Broker:
         grant = excess + saved
         estimate = (daily + beyond + saved + requested
                     if requested and fixed_credit_fits(beyond + saved, requested) else 0)
-        allows_soft_apps = mode == "deadline" and self.scenario == "approved-deadline-soft-apps"
+        # Rest of the day with soft apps keeps soft-app time until midnight.
+        soft_app_seconds = running if mode == "deadline" and self.scenario == "approved-deadline-soft-apps" else 0
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
                       mode, now + running if running else 0, estimate, self.counting(uid),
-                      allows_soft_apps))
+                      soft_app_seconds))
 
     def counting(self, uid):
         """GNOME counts the overlay's child, and a child left signed in at the station."""

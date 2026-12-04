@@ -6,8 +6,11 @@ Read this for how long **Allow soft blocked apps** lasts, what happens when it
 ends, and what the child and the parent see. This document owns soft-app time:
 its amounts, its end, its part in Pause timer and the broker design behind it.
 
-Status: approved, not yet implemented. Until it is, the product allows soft
-apps for the whole one-time grant, and the related owners still describe that.
+Status: approved, partly implemented. The broker keeps soft-app time on the
+grant record, in approvals, Pause timer, saved-time starts, `GetGrantStatus`,
+the settings guard and desktop entry. The soft-app end, the time until lock
+and the new displays are not implemented yet. Until they are, an ended
+soft-app time takes effect when the child next enters the desktop.
 
 Related owners:
 

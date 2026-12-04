@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **009 — [Count game time separately from the rest of the approved time](Soft-App-Settings-Refusal-Tasks/009.md)**.
+Next task: **010 — [Lock the desktop when game time ends with a game still open](Soft-App-Settings-Refusal-Tasks/010.md)**.
 
 ## Baseline
 
@@ -102,7 +102,10 @@ the lock. Task 013 records the rule in the
 - Use one refusal-reading operation for the Parent dialog, based on the IDs in
   the [Application UI API](TestAutomation/Application-UI-API.md). Task 003
   qualifies it live and task 004 reuses it.
-- Keep to eight running VMs or fewer, and never run `tools/test-vm` while
+- Every task runs its VM tests on the VMs hosted on `myserver`: pass
+  `--vmhost myserver` to every VM launcher and tool. Run independent,
+  well-scoped work in parallel up to that host's capacity, which the shared
+  scheduler admits by compute units, and never run `tools/test-vm` while
   `tools/prepare-vm` runs.
 
 ## When the plan is done

@@ -240,7 +240,8 @@ def lifecycle(dbusmock_system, tmp_path):
 
         try:
             yield SimpleNamespace(authorities=authorities, broker=broker, accounts=accounts,
-                                  caller=caller, kiosk=kiosk, start=start, server=server, store=store)
+                                  caller=caller, kiosk=kiosk, start=start, server=server, store=store,
+                                  preferences=preferences)
         finally:
             # Release only our own outstanding fake method invocations/threads.
             for item in authorities.checks:
@@ -409,6 +410,25 @@ def test_immediate_consecutive_approvals_each_open_fresh_authorization(lifecycle
     assert sum(event[0] == "set_extension" for event in lifecycle.accounts.events) == 2
 
 
+def test_broker_restart_keeps_the_running_soft_app_end_time(lifecycle):
+    pending = lifecycle.start()
+    spin_until(lambda: lifecycle.authorities.checks)
+    lifecycle.authorities.reply(authorized=True)
+    spin_until(lambda: pending["done"])
+    assert pending["result"][1] == "approved"
+    record = lifecycle.store.load(1001, "child")
+    assert record.fixed.grant == lifecycle.accounts.extension
+    # Five approved minutes with soft apps and no daily time: soft apps run to the grant's end.
+    assert record.fixed.soft_app_end == sum(record.fixed.grant)
+
+    # A new broker over the same store and native grant, as after a restart.
+    restarted = make_broker(accounts=lifecycle.accounts, preferences=lifecycle.preferences,
+                            grant_store=lifecycle.store)
+    restarted.recover_grants_at_startup()
+    assert lifecycle.store.load(1001, "child") == record
+    assert restarted.get_own_session_allows_soft_apps(1001) is True
+
+
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
 @pytest.mark.parametrize("outcome", ("approved", "denied", "cancelled", "agent-lost"))
 def test_authentication_outcomes_and_selected_identity_are_preserved(lifecycle, surface, outcome):
@@ -499,7 +519,7 @@ def test_deferred_approval_names_the_mode_and_only_saves_time(lifecycle, surface
     spin_until(lambda: pending["done"])
     result = pending["result"]
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", 1200)
-    assert lifecycle.store.load(1001, "child").saved == SavedBalance(1200, True)
+    assert lifecycle.store.load(1001, "child").saved == SavedBalance(1200, 1200)
     assert effects(lifecycle) == []
 
 

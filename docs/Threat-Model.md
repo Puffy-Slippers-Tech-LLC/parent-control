@@ -26,7 +26,7 @@ The [state design](SystemDesign/State.md) defines current ownership. The protect
 | --- | --- | --- |
 | Daily allowance and enablement | Validated product preferences; projected to AccountsService | A child cannot change the configured limit or enablement state. |
 | Runtime grants | AccountsService `ActiveExtension` | Immediate approval or authorized use of a previously approved balance can start a grant. Each operation verifies its writes before reporting success. |
-| Saved time and unfinished transfers | Broker's [private grant records](SystemDesign/State.md#saved-time-grant-records) | A pause or redemption can move only approved seconds. Root-owned records bind the amount, app choice and revision to the observed child account. |
+| Saved time and unfinished transfers | Broker's [private grant records](SystemDesign/State.md#saved-time-grant-records) | A pause or redemption can move only approved seconds. Root-owned records bind the amount, soft-app time and revision to the observed child account. |
 | Permanent app blocks | Validated product preferences | No access request, backend failure, or conditional relaxation may remove them. |
 | Conditional app blocks | Validated product preferences | They relax only when that choice was displayed, authorized, and successfully committed with the grant. |
 | Parent credentials | Parent and trusted Polkit authentication agent | Product processes never receive, store, log, or delegate the secret to a child. |

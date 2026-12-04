@@ -164,14 +164,16 @@ the broker resolves and revalidates it.
 `LogEvent` is intentionally role-scoped: a front end cannot choose another
 component's log, and no D-Bus caller may write the broker component log.
 
-`GetGrantStatus(uu) -> (ttuuuuustubb)` returns the settled revision and evaluation
+`GetGrantStatus(uu) -> (ttuuuuustubu)` returns the settled revision and evaluation
 time, daily balance, grant contribution and total, pausable fixed credit and
 saved seconds, timer mode and endpoint, and one fixed-request estimate shared
 by both actions. `counting` says whether GNOME is counting the child's use now,
 so the front ends know whether the daily balance is running down. The last
-value is the one-time grant's approved soft-app choice: the running fixed or
-deadline grant's, otherwise the saved grant's, which applies when it starts. It
-is false for a deadline without a recorded choice and when there is no grant.
+value, `soft_app_seconds`, is the one-time grant's
+[soft-app time](Soft-App-Time.md#soft-app-time): the time left until the running
+fixed or deadline grant's soft-app end time, otherwise the saved grant's
+soft-app seconds, which start with it. It is zero for a deadline without
+recorded soft-app time and when there is no grant.
 The [time calculation](Screen-Time.md#saved-time-transfers) defines the display
 amounts and the separate pausable credit. Every caller gets the same
 [daily arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities),
@@ -214,8 +216,10 @@ only the installed version, and acknowledgement collects deleted metadata IDs;
 see the [backend contract](State.md#whats-new-backend).
 
 `GetOwnSessionAllowsSoftApps()` is an eligible-child-only, read-only boolean
-query for reminder wording. It reads live application policy under the shared
-transaction lock and never writes policy or request preferences; the
+query for reminder wording. Under the shared transaction lock it reads the
+grant record and live grant and answers whether soft-app time is left on the
+running grant; a saved grant or unsettled transfer answers false. It never
+writes policy or request preferences; the
 [notification controller](Screen-Time.md#remaining-time-notifications) owns delivery.
 
 `ExportDiagnosticLogs` is a separate, read-only permission for all three product
@@ -325,8 +329,10 @@ deadline is running. From the overlay it also refuses while any daily allowance
 is left, the rule `PauseGrant` has. Approval to save is then one durable store write. Only a
 fixed grant that adds nothing but still has a future end time needs the native
 stop of **Pause timer**, without a lock.
-Pausing retains the grant's app choice and follows the ordinary expiry policy
-at session entry. Deferred approval stores the new choice for later use.
+Pausing saves the unused soft-app seconds with the grant and follows the
+ordinary expiry policy at session entry. Deferred approval adds or ends saved
+soft-app time as the [approvals table](Soft-App-Time.md#approvals) says, and
+clearing a fixed grant that adds nothing ends its soft-app time.
 The legacy `pause_error` reply field stays empty.
 
 The broker supplies the selected administrator username as an action detail.
@@ -399,8 +405,8 @@ remaining time after recovery before accepting admission.
 grant when the child gets into the desktop. Only root may call it. The broker
 waits up to 30 seconds for the transaction lock, recovers the grant record and
 refuses entry with an error if the record cannot be read. With daily allowance
-left and a one-time grant saved, it starts the whole grant with the saved app
-choice and the same activation as **Use saved time**, and returns true.
+left and a one-time grant saved, it starts the whole grant and its saved
+soft-app time with the same activation as **Use saved time**, and returns true.
 Otherwise it changes nothing and returns whether daily or running grant time
 is left. An account that is not an eligible child, or has its saved control
 off, is allowed. Entry and **Use saved time** re-read the same record under the
@@ -477,6 +483,9 @@ UID, primary GID, empty supplementary groups, and runtime directory. Every live
 session for that UID is in scope; another user's process is never signalled.
 When soft blocked apps are allowed, the broker installs the hard-only filter and
 does not terminate any open process, including an already-open hard-blocked app.
+The grant record keeps the resulting
+[soft-app time](Soft-App-Time.md#approvals); keeping soft blocks enabled ends
+any that is left.
 
 Parent revocation uses the same process-ownership boundary. It restores and
 verifies the complete filter, terminates matching apps for the selected child,
@@ -492,11 +501,12 @@ grant effects before changing native policy. During recovery, Revoke remains
 available. An interrupted start may leave native time settings that the broker
 repairs after the clear using a record that cannot replay the grant. Native
 rollback leaves the clear in place. `SetPreferences`, and `SetParentControl` while control stays enabled, refuse
-before any write while the running fixed grant or deadline allows soft blocked
-apps: `Error.SoftAppsGrantRunning` for a fixed grant, and its subtype
+before any write while soft-app time runs on the running fixed grant or
+deadline: `Error.SoftAppsGrantRunning` for a fixed grant, and its subtype
 `Error.SoftAppsDeadlineRunning` for a deadline, which cannot be paused. Both
-would otherwise reinstall the complete filter under an approval that still
-reports soft apps as allowed. Changing the allowance through
+would otherwise reinstall the complete filter while soft-app time still allows
+soft apps. Once soft-app time has ended they proceed while the grant still
+runs, and a paused grant never blocks them. Changing the allowance through
 `SetParentControl` while control stays enabled keeps saved time or a deadline
 and shifts a running fixed timer by the sampled change in daily balance.
 The broker stages the [allowance edit](State.md#saved-time-grant-records) before

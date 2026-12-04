@@ -1510,6 +1510,11 @@ msgstr "อ่านเวลาที่เหลือหรือเปิด
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• เวลาที่เหลือ: %(time)s\n• คลิกเพื่อขอเวลาเพิ่มสำหรับเซสชันนี้\n• คลิกขวาเพื่อดูตัวเลือกเพิ่มเติม"
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• เวลาเล่นเกมที่เหลือ: %(time)s\n• คลิกเพื่อขอเวลาเพิ่มสำหรับเซสชันนี้\n• คลิกขวาเพื่อดูตัวเลือกเพิ่มเติม"
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1656,6 +1661,11 @@ msgstr "เหลือเวลา %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "เหลือเวลา %(time)s, บันทึกเกมของคุณด้วย!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "เหลือเวลาเล่นเกม %(time)s"
 
 msgid "Reminders"
 msgstr "การแจ้งเตือน"

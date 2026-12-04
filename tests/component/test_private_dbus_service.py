@@ -671,7 +671,7 @@ def test_status_worker_capacity_includes_replies_waiting_for_the_main_loop(saved
     state = saved_time_bus
     parameters = GLib.Variant("(uu)", (CHILD_UID, 0))
     idle_add = GLib.idle_add
-    send_reply = state.service._send_saved_time_reply
+    send_reply = state.service._send_grant_reply
     waiting = []
     calls = []
 

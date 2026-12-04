@@ -127,7 +127,7 @@ the broker resolves and revalidates it.
 | `SetOwnTimeGrantPresets` | own | - | - |
 | `GetChildTimeGrantPresets` | - | selected child | - |
 | `SetChildTimeGrantPresets` | - | selected child | - |
-| `GetOwnSessionAllowsSoftApps` | own | - | - |
+| `GetOwnSoftAppLockSeconds` | own | - | - |
 | `GetChildLanguage` | - | selected child | - |
 | `GetChildLanguageContext` | - | selected child | - |
 | `GetChildMonitorsConfig` | - | selected child | - |
@@ -215,12 +215,24 @@ Child record; the kiosk uses its selected child's Child record. Queries return
 only the installed version, and acknowledgement collects deleted metadata IDs;
 see the [backend contract](State.md#whats-new-backend).
 
-`GetOwnSessionAllowsSoftApps()` is an eligible-child-only, read-only boolean
-query for reminder wording. Under the shared transaction lock it reads the
-grant record and live grant and answers whether soft-app time is left on the
-running grant; a saved grant or unsettled transfer answers false. It never
-writes policy or request preferences; the
-[notification controller](Screen-Time.md#remaining-time-notifications) owns delivery.
+`GetOwnSoftAppLockSeconds() -> (u)` is an eligible-child-only, read-only query
+for the panel and the reminders. It answers the
+[soft-app time](Soft-App-Time.md#soft-app-time) left on the running grant while
+a matching soft-blocked app runs as the caller, otherwise zero. A saved grant,
+an unsettled transfer, or a record left by a previous account or awaiting
+invalidation answers zero. It checks running apps only while
+soft-app time is left, with the check that decides the
+[soft-app lock](Applications.md#soft-app-end); an unknown result counts as
+running. The scan runs outside the service's main loop in one worker slot,
+independent of the slots for grant actions. The query takes no transaction
+lock. It checks the transaction revision before reading and before returning,
+and answers `Error.Busy` if a transaction overlaps the read or the worker is
+occupied. It uses a read-only grant snapshot and rechecks the live grant,
+eligible account and grant validity after finding a running app. The service
+converts the verified deadline to seconds when it sends the reply, using the
+grant's clock so time spent waiting or asleep still counts. Successful reads
+write no policy or preferences, and the service does not log them. The extension owns the
+[time until lock](Screen-Time.md#time-until-lock).
 
 `ExportDiagnosticLogs` is a separate, read-only permission for all three product
 roles. It takes no arguments and returns the bounded ZIP of all four components

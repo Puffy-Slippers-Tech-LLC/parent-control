@@ -17,6 +17,7 @@ const reminders = [
 const translations = {text: (key, values) => key === 'TIME_REMAINING_NOTIFICATION'
     ? `${values.time} left` : key === 'TIME_REMAINING_SAVE_GAMES_NOTIFICATION'
         ? `${values.time} left, save your games!`
+        : key === 'TIME_REMAINING_GAMES_NOTIFICATION' ? `${values.time} left for games`
         : key === 'COMPACT_SECONDS' ? `${values.count}s`
         : key === 'PREFERENCES' ? 'Preferences' : key === 'DISMISS' ? 'Dismiss'
         : `${values.count} ${key === 'MINUTE_COUNT' ? 'minute' : 'second'}${values.count === 1 ? '' : 's'}`};
@@ -50,24 +51,25 @@ test('custom minute/second thresholds schedule earlier ticks and literal custom 
     assert.equal(reminderSeconds(custom), 75);
     assert.equal(schedule.nextDelay([custom], 90, 30), 15);
     assert.equal(schedule.nextDelay([custom], 75, 15), 15);
-    assert.equal(reminderText(custom, translations, true), '75 seconds left');
+    assert.equal(reminderText(custom, translations), '75 seconds left');
     assert.equal(reminderText({...custom, unit: 'minute', value: 15, text: '\t\n\u2003'}, translations),
         '15 minutes left');
     assert.equal(reminderText({...custom, text: ' <b>Save now</b> '}, {text() { assert.fail(); }}),
         ' <b>Save now</b> ');
 });
 
-test('default wording respects singulars and the strict subminute soft-app boundary', () => {
-    for (const allow of [false, true]) {
-        assert.equal(reminderText(reminders[0], translations, allow), '10 minutes left');
-        assert.equal(reminderText(reminders[2], translations, allow), '1 minute left');
-        assert.equal(reminderText({...reminders[3], value: 60}, translations, allow), '60 seconds left');
+test('default wording respects singulars and names game time with the strict subminute boundary', () => {
+    for (const softApp of [false, true]) {
+        const games = softApp ? ' for games' : '';
+        assert.equal(reminderText(reminders[0], translations, softApp), `10 minutes left${games}`);
+        assert.equal(reminderText(reminders[2], translations, softApp), `1 minute left${games}`);
+        assert.equal(reminderText({...reminders[3], value: 60}, translations, softApp), `60 seconds left${games}`);
         for (const value of [1, 15, 59]) {
             const time = `${value} second${value === 1 ? '' : 's'}`;
-            assert.equal(reminderText({...reminders[3], value}, translations, allow),
-                `${time} left${allow ? ', save your games!' : ''}`);
+            assert.equal(reminderText({...reminders[3], value}, translations, softApp),
+                `${time} left${softApp ? ', save your games!' : ''}`);
         }
-        assert.equal(reminderText({...reminders[3], text: 'Save my work'}, translations, allow), 'Save my work');
+        assert.equal(reminderText({...reminders[3], text: 'Save my work'}, translations, softApp), 'Save my work');
     }
 });
 
@@ -187,13 +189,11 @@ function harness() {
     const notifier = new context.RemainingTimeNotifications('Product', '/logo.png', translations,
         error => errors.push(error), () => {}, () => preferencesOpened++);
     const reply = settings => callbacks.shift()({call_finish: () => ({deep_unpack: () => [JSON.stringify(settings)]})}, {});
-    const policyReply = allowed => callbacks.shift()({call_finish: () => ({deep_unpack: () => [allowed]})}, {});
-    const policyFailure = remote => callbacks.shift()({call_finish: () => { throw new GLibError(remote); }}, {});
     const advance = milliseconds => {
         now += milliseconds * 1000;
         for (const [id, callback] of [...timers]) if (!callback()) timers.delete(id);
     };
-    return {notifier, sources, errors, callbacks, cancelled, banners, chrome, layers, topWindowGroup, reply, policyReply, policyFailure,
+    return {notifier, sources, errors, callbacks, cancelled, banners, chrome, layers, topWindowGroup, reply,
         advance, timers, sessionMode, layoutManager, context, diagnostics, preferencesOpened: () => preferencesOpened,
         unredirectHolds: () => unredirectHolds};
 }
@@ -212,16 +212,16 @@ test('visible reminders hold composition through refreshes and release only thei
     h.advance(5000);
     assert.equal(h.unredirectHolds(), 1);
     h.notifier.schedule.previous = 15;
-    h.notifier.present(reminders[3], false);
+    h.notifier.present(reminders[3]);
     h.advance(6000);
     assert.equal(h.unredirectHolds(), 2);
     const old = h.notifier.current;
-    h.notifier.present(reminders[3], false);
+    h.notifier.present(reminders[3]);
     old.dismiss();
     assert.equal(h.unredirectHolds(), 2);
     h.notifier.current.dismiss();
     assert.equal(h.unredirectHolds(), 1);
-    h.notifier.present(reminders[3], false);
+    h.notifier.present(reminders[3]);
     h.notifier.close();
     assert.equal(h.unredirectHolds(), 1);
     assert.deepEqual(h.errors, []);
@@ -232,7 +232,7 @@ test('suppression, monitor loss, locking and construction errors balance composi
     const monitor = h.layoutManager.primaryMonitor;
     monitor.inFullscreen = true;
     h.notifier.preferences = {show_in_fullscreen: false, reminders};
-    h.notifier.present(reminders[2], false);
+    h.notifier.present(reminders[2]);
     const original = h.notifier.current;
     assert.equal(original.urgency, 'high');
     assert.equal(h.unredirectHolds(), 1);
@@ -317,9 +317,7 @@ test('production notification uses Shell urgency, logo, literal text and owned r
     assert.equal(first.icon.file, '/logo.png');
     assert.equal(first.notification.privacyScope, 0);
     h.notifier.update(16, true);
-    h.policyReply(false);
     h.notifier.update(15, true);
-    h.policyReply(false);
     assert.equal(first.destroyed, true);
     assert.equal(h.sources.length, 2);
     h.notifier.refresh();
@@ -335,29 +333,30 @@ test('production notification uses Shell urgency, logo, literal text and owned r
     assert.deepEqual(h.errors, []);
 });
 
-test('default banners follow live time without replacement and custom text stays literal', () => {
+test('default banners follow the time until lock, name game time and keep custom text literal', () => {
     const h = harness();
     h.notifier.preferences = {show_in_fullscreen: true, reminders: [reminders[0]]};
     h.notifier.update(601, true);
     h.notifier.update(600, true);
+    h.notifier.update(540, true);
+    assert.equal(h.notifier.current.notification.body, '9 minutes left');
+    const totalTimeSource = h.sources[0];
+    h.notifier.update(539, true, true);
+    assert.equal(totalTimeSource.destroyed, true);
     const notification = h.notifier.current.notification;
-    for (const [seconds, expected] of [[599, '10 minutes left'], [540, '9 minutes left'],
-        [60, '1 minute left'], [59, '59 seconds left']]) {
-        h.notifier.update(seconds, true);
+    for (const [seconds, expected] of [[539, '9 minutes left for games'], [60, '1 minute left for games'],
+        [59, '59 seconds left, save your games!'], [58, '58 seconds left, save your games!']]) {
+        h.notifier.update(seconds, true, true);
         assert.equal(notification.body, expected);
-        assert.equal(h.notifier.observeCurrent(true).soft_app_text_pending, seconds < 60);
+        assert.equal(h.notifier.observeCurrent(true).soft_app, true);
         assert.equal(h.notifier.current.notification, notification);
         assert.equal(h.notifier.current.seconds, seconds);
     }
-    h.policyReply(true);
-    assert.equal(h.notifier.observeCurrent(true).soft_app_text_pending, false);
-    h.notifier.update(58, true);
-    assert.equal(notification.body, '58 seconds left, save your games!');
     h.notifier.refresh();
     h.reply({show_in_fullscreen: true, reminders: [reminders[0]]});
     assert.equal(notification.body, '58 seconds left, save your games!');
-    assert.equal(h.sources.length, 1);
-    h.notifier.update(1, true);
+    assert.equal(h.sources.length, 2);
+    h.notifier.update(1, true, true);
     assert.equal(notification.body, '1 second left, save your games!');
     h.notifier.update(0, true);
     assert.equal(h.notifier.current, null);
@@ -365,21 +364,13 @@ test('default banners follow live time without replacement and custom text stays
     const custom = {...reminders[0], text: ' <b>Save now</b> '};
     const literal = harness();
     literal.notifier.preferences = {show_in_fullscreen: true, reminders: [custom]};
-    literal.notifier.update(600, true);
-    literal.notifier.update(59, true);
+    literal.notifier.update(700, true);
+    literal.notifier.update(59, true, true);
     assert.equal(literal.notifier.current.notification.body, custom.text);
-    assert.equal(literal.callbacks.length, 0);
-
-    const delayed = harness();
-    delayed.notifier.preferences = {show_in_fullscreen: true, reminders: [reminders[2]]};
-    delayed.notifier.update(61, true);
-    delayed.notifier.update(59, true);
-    assert.equal(delayed.notifier.current, null);
-    delayed.policyReply(true);
-    assert.equal(delayed.notifier.lastDelivery.body, '59 seconds left, save your games!');
+    assert.equal(literal.notifier.lastDelivery.soft_app, true);
 });
 
-test('second defaults schedule live ticks and delayed policy replies use the latest balance', () => {
+test('second defaults schedule live ticks', () => {
     const h = harness();
     const seconds = {...reminders[3], value: 75};
     h.notifier.preferences = {show_in_fullscreen: true, reminders: [seconds]};
@@ -389,33 +380,45 @@ test('second defaults schedule live ticks and delayed policy replies use the lat
     assert.equal(h.notifier.current.notification.body, '74 seconds left');
     h.notifier.update(59, true);
     h.notifier.update(57, true);
-    h.policyReply(true);
-    assert.equal(h.notifier.current.notification.body, '57 seconds left, save your games!');
+    assert.equal(h.notifier.current.notification.body, '57 seconds left');
     assert.equal(h.sources.length, 1);
     h.notifier.clear();
     assert.equal(h.notifier.nextDelay(57, 30), 30);
-
-    const delayed = harness();
-    delayed.notifier.preferences = {show_in_fullscreen: true, reminders: [reminders[3]]};
-    delayed.notifier.update(15, true);
-    assert.equal(delayed.notifier.nextDelay(15, 10), 1);
-    delayed.notifier.update(12, true);
-    delayed.policyReply(false);
-    assert.equal(delayed.notifier.current.notification.body, '12 seconds left');
 });
 
-test('a policy read refused while the broker is busy keeps the plain warning without an error report', () => {
-    const broker = 'com.puffyslippers.OhNoParentControl1.Error';
-    for (const [remote, reports] of [[`${broker}.Busy`, 0], [`${broker}.BackendFailure`, 1],
-        ['org.freedesktop.MalcontentTimer1.Child.Error.Busy', 1], [null, 1]]) {
-        const h = harness();
-        h.notifier.preferences = {show_in_fullscreen: true, reminders};
-        h.notifier.update(16, true);
-        h.notifier.update(15, true);
-        h.policyFailure(remote);
-        assert.equal(h.notifier.current.notification.body, '15 seconds left');
-        assert.equal(h.errors.length, reports, String(remote));
-    }
+test('starting a game shows the nearest reminder at once and closing it rearms the reminders', () => {
+    const h = harness();
+    h.notifier.preferences = {show_in_fullscreen: true, reminders};
+    h.notifier.update(3600, true);
+    // The game has less time left than two reminder times: only the nearest shows.
+    h.notifier.update(200, true, true);
+    assert.equal(h.sources.length, 1);
+    assert.equal(h.notifier.current.reminder.id, 'five');
+    assert.equal(h.notifier.current.notification.body, '4 minutes left for games');
+    assert.equal(h.notifier.lastDelivery.soft_app, true);
+    h.notifier.update(199, true, true);
+    assert.equal(h.sources.length, 1);
+    // Closing the game returns to total time, retires its warning and rearms.
+    h.notifier.update(3598, true);
+    assert.equal(h.notifier.current, null);
+    assert.equal(h.notifier.schedule.delivered.size, 0);
+    h.notifier.update(600, true);
+    assert.equal(h.notifier.current.notification.body, '10 minutes left');
+    assert.equal(h.notifier.lastDelivery.soft_app, false);
+    h.notifier.update(250, true);
+    assert.equal(h.notifier.current.notification.body, '5 minutes left');
+    // Game time has its own warning even if total time already passed this threshold.
+    h.notifier.update(200, true, true);
+    assert.equal(h.notifier.current.notification.body, '4 minutes left for games');
+    h.notifier.update(248, true);
+    assert.equal(h.notifier.current, null);
+    // A game with only seconds left skips straight to the last reminder.
+    h.notifier.update(14, true, true);
+    assert.equal(h.notifier.current.reminder.id, 'seconds');
+    assert.equal(h.notifier.current.notification.body, '14 seconds left, save your games!');
+    assert.equal(h.sources.length, 5);
+    assert.equal(h.callbacks.length, 0, 'the wording needs no broker read');
+    assert.deepEqual(h.errors, []);
 });
 
 test('minute banners expire after five seconds and subminute countdowns persist until dismissed', () => {
@@ -423,7 +426,7 @@ test('minute banners expire after five seconds and subminute countdowns persist 
         const h = harness();
         h.notifier.preferences = {show_in_fullscreen: true, reminders};
         h.notifier.schedule.previous = seconds;
-        h.notifier.present(reminders[2], false);
+        h.notifier.present(reminders[2]);
         const current = h.notifier.current;
         const delivered = h.notifier.lastDelivery;
         assert.equal(current.countdown(), seconds >= 60 ? 5 : seconds);
@@ -449,7 +452,7 @@ test('shared countdown has one cell per second and drains whole cells against it
         const h = harness();
         h.notifier.preferences = {show_in_fullscreen: true, reminders};
         h.notifier.schedule.previous = seconds;
-        h.notifier.present({...reminders[3], text: 'Save now'}, false);
+        h.notifier.present({...reminders[3], text: 'Save now'});
         const current = h.notifier.current;
         const countdown = current.card.children[1].children[1];
         const [track, label] = countdown.children[0].children;
@@ -485,7 +488,7 @@ test('suppressed subminute countdown follows elapsed usable time before becoming
     h.notifier.preferences = {show_in_fullscreen: false, reminders};
     h.layoutManager.primaryMonitor.inFullscreen = true;
     h.notifier.schedule.previous = 59;
-    h.notifier.present({...reminders[3], text: 'Save now'}, false);
+    h.notifier.present({...reminders[3], text: 'Save now'});
     const current = h.notifier.current;
     assert.equal(current.card.visible, false);
     h.advance(10000);
@@ -500,11 +503,11 @@ test('suppressed subminute countdown follows elapsed usable time before becoming
 test('new banners retire previous timers and Preferences uses the shared overlay action', () => {
     const h = harness();
     h.notifier.preferences = {show_in_fullscreen: true, reminders};
-    h.notifier.present(reminders[2], false);
+    h.notifier.present(reminders[2]);
     const old = h.notifier.current;
     h.advance(3000);
     h.notifier.schedule.previous = 15;
-    h.notifier.present(reminders[3], false);
+    h.notifier.present(reminders[3]);
     const current = h.notifier.current;
     assert.equal(old.source.destroyed, true);
     assert.equal(h.timers.size, 1);
@@ -520,7 +523,7 @@ test('fullscreen preference controls delivery without changing persistence or to
     const h = harness();
     h.notifier.preferences = {show_in_fullscreen: false, reminders};
     h.layoutManager.primaryMonitor.inFullscreen = true;
-    h.notifier.present(reminders[2], false);
+    h.notifier.present(reminders[2]);
     const current = h.notifier.current;
     assert.equal(current.card.visible, false);
     assert.equal(h.timers.size, 0);
@@ -542,7 +545,7 @@ test('external-only fullscreen reminder stays above application layers without c
         const game = {get_monitor: () => 0};
         h.context.global.display.focus_window = game;
         h.notifier.preferences = {show_in_fullscreen: enabled, reminders};
-        h.notifier.present(reminders[2], false);
+        h.notifier.present(reminders[2]);
         const current = h.notifier.current;
         assert.equal(current.card.visible, enabled);
         assert.equal(current.countdown(), enabled ? 5 : null);
@@ -565,7 +568,7 @@ test('reminder follows the focused app monitor and uses its fullscreen state', (
     let gameMonitor = 1;
     h.context.global.display.focus_window = {get_monitor: () => gameMonitor};
     h.notifier.preferences = {show_in_fullscreen: false, reminders};
-    h.notifier.present(reminders[2], false);
+    h.notifier.present(reminders[2]);
     const current = h.notifier.current;
     assert.equal(current.card.visible, false);
     assert.equal(current.countdown(), null);
@@ -611,7 +614,7 @@ test('monitor changes recover from stale app indices, missing displays and absen
     h.context.global.display.focus_window = {get_monitor: () => 1};
     h.notifier.preferences = {show_in_fullscreen: true, reminders};
     h.notifier.schedule.previous = 15;
-    h.notifier.present(reminders[3], false);
+    h.notifier.present(reminders[3]);
     const current = h.notifier.current;
     assert.equal(current.card.visible, true);
     assert.equal(current.card.x, Math.round(external.x + (external.width - current.card.width) / 2));
@@ -635,7 +638,7 @@ test('critical reminders stay above override-redirect games through external-onl
     h.notifier.preferences = {show_in_fullscreen: true, reminders};
     h.layoutManager.primaryMonitor.inFullscreen = true;
     h.notifier.schedule.previous = 15;
-    h.notifier.present(reminders[3], false);
+    h.notifier.present(reminders[3]);
     const current = h.notifier.current;
     const tooltip = h.chrome.find(actor => actor.style_class === 'dash-label screen-time-tooltip');
     assert.equal(current.card.visible, true);
@@ -718,40 +721,6 @@ test('preview source destruction releases its sender watch without recursive des
     preview.current.dismiss();
     assert.equal(tooltip.destroyed, true);
     assert.equal(h.chrome.length, 0);
-});
-
-test('subminute delivery queries current policy and ignores stale replies', () => {
-    for (const allowed of [false, true]) {
-        const h = harness();
-        h.notifier.preferences = {show_in_fullscreen: true, reminders};
-        h.notifier.update(16, true);
-        h.notifier.update(15, true);
-        assert.equal(h.sources.length, 0);
-        h.policyReply(allowed);
-        assert.equal(h.notifier.current.notification.body,
-            `15 seconds left${allowed ? ', save your games!' : ''}`);
-        h.notifier.refresh();
-        h.reply({show_in_fullscreen: true, reminders});
-        assert.equal(h.notifier.current.notification.body,
-            `15 seconds left${allowed ? ', save your games!' : ''}`);
-    }
-    for (const stop of [h => h.notifier.update(0, false),
-        h => h.notifier.update(180, true), h => h.notifier.close()]) {
-        const h = harness();
-        h.notifier.preferences = {show_in_fullscreen: true, reminders};
-        h.notifier.update(16, true);
-        h.notifier.update(15, true);
-        stop(h);
-        h.policyReply(true);
-        assert.equal(h.sources.length, 0);
-    }
-    const h = harness();
-    h.notifier.preferences = {show_in_fullscreen: true, reminders};
-    h.notifier.update(16, true);
-    h.notifier.update(15, true);
-    h.callbacks.shift()({call_finish() { throw new Error('unavailable'); }}, {});
-    assert.equal(h.notifier.current.notification.body, '15 seconds left');
-    assert.equal(h.errors.length, 1);
 });
 
 test('failed reads retain custom preferences, late replies are ignored and emission failures stay bounded', () => {
@@ -838,8 +807,8 @@ test('notification UI adapter exposes actual current text and canonical urgency 
     h.notifier.preferences = {show_in_fullscreen: false, reminders};
     h.notifier.update(16, true);
     h.notifier.update(15, true);
-    h.policyReply(false);
-    const indicator = {_notifications: h.notifier, _statusLoaded: true, _remainingSeconds: () => 15,
+    const indicator = {_notifications: h.notifier, _statusLoaded: true,
+        _timeUntilLock: () => ({seconds: 15, softApp: false}),
         container: {visible: true}, _requestButton: {visible: true, reactive: true,
             get_parent: () => null, get_accessible: () => ({get_description: () => ''})}};
     const preview = {current: h.notifier.current};
@@ -895,7 +864,6 @@ test('notification UI adapter exposes actual current text and canonical urgency 
     assert.throws(() => delivery.getValue(), /no longer current/);
     h.notifier.update(19, true);
     h.notifier.update(15, true);
-    h.policyReply(false);
     assert.notEqual(adapter.elements('child-time-notification')[0].getValue(), deliveryId);
     assert.notEqual(adapter.listSurfaces().at(-1).delivery_id, deliveryId);
     assert.equal(readReminder().last_delivery.sequence, 2);
@@ -928,7 +896,7 @@ test('production indicator schedules custom thresholds and still locks at zero',
     // Avoid diagnostics unrelated to this isolated scheduling contract.
     indicator._expiryDiagnostic = 'loaded=true limitEnabled=true locked=false greeter=false pending=undefined';
     indicator._sync();
-    assert.deepEqual(updates, [[90, true], [0, false], 'lock']);
+    assert.deepEqual(updates, [[90, true, false], [0, false, false], 'lock']);
 });
 
 test('real countdown controller delivers both final reminders while the game hides the panel', () => {
@@ -942,7 +910,8 @@ test('real countdown controller delivers both final reminders while the game hid
         GLib: {get_monotonic_time: () => now * 1_000_000},
         Main: {sessionMode: h.sessionMode,
             timeLimitsManager: {getCurrentTime: () => now, dailyLimitEnabled: true}}});
-    Object.assign(indicator, {_statusLoaded: true,
+    // The broker reported the running game's time, which ends with the total.
+    Object.assign(indicator, {_statusLoaded: true, _softAppLockUsec: 163_000_000,
         _deadlineUsec: 163_000_000, _notifications: h.notifier, _preview: false,
         container: {mapped: false}, _prepareSession() {}, _setShown() {}, _updateLabel() {},
         _schedule: delay => delays.push(delay), _clearTimeout() {}, _stopRequestIconSpin() {},
@@ -955,7 +924,7 @@ test('real countdown controller delivers both final reminders while the game hid
     assert.equal(delays.at(-1), 1);
     now = 103;
     indicator._sync();
-    assert.equal(h.notifier.current.notification.body, '1 minute left');
+    assert.equal(h.notifier.current.notification.body, '1 minute left for games');
     assert.equal(h.notifier.current.card.visible, true);
     assert.equal(h.unredirectHolds(), 2);
     h.advance(5000);
@@ -964,7 +933,6 @@ test('real countdown controller delivers both final reminders while the game hid
     indicator._sync();
     now = 148;
     indicator._sync();
-    h.policyReply(true);
     assert.equal(h.notifier.current.notification.body, '15 seconds left, save your games!');
     assert.equal(h.notifier.current.card.visible, true);
     assert.equal(h.unredirectHolds(), 2);

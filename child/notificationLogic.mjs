@@ -21,14 +21,15 @@ export function reminderSeconds(reminder) {
     return reminder.value * (reminder.unit === 'minute' ? 60 : 1);
 }
 
-export function reminderText(reminder, translations, allowSoftApps = false, remaining = null) {
+// softApp says that the time until lock is soft-app time; default text names it.
+export function reminderText(reminder, translations, softApp = false, remaining = null) {
     if (reminder.text.trim()) return reminder.text;
     const seconds = remaining ?? reminderSeconds(reminder);
     const minutes = reminder.unit === 'minute' && seconds >= 60;
     const count = remaining === null ? reminder.value : minutes ? Math.ceil(seconds / 60) : seconds;
     const time = translations.text(minutes ? 'MINUTE_COUNT' : 'SECOND_COUNT', {count});
-    const key = seconds < 60 && allowSoftApps
-        ? 'TIME_REMAINING_SAVE_GAMES_NOTIFICATION' : 'TIME_REMAINING_NOTIFICATION';
+    const key = !softApp ? 'TIME_REMAINING_NOTIFICATION'
+        : seconds < 60 ? 'TIME_REMAINING_SAVE_GAMES_NOTIFICATION' : 'TIME_REMAINING_GAMES_NOTIFICATION';
     return translations.text(key, {time});
 }
 

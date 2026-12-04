@@ -9,7 +9,9 @@ its amounts, its end, its part in Pause timer and the broker design behind it.
 Status: approved, partly implemented. The broker keeps soft-app time on the
 grant record, in approvals, Pause timer, saved-time starts, `GetGrantStatus`,
 the settings guard and desktop entry, and applies the soft-app end with its
-lock. The time until lock and the new displays are not implemented yet.
+lock. The child panel and the reminders count the time until lock. The
+Approved time capsule, the message for a game still open and the parent
+prompt are not implemented yet.
 
 Related owners:
 

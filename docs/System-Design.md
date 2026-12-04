@@ -76,7 +76,9 @@ as the authenticated approver during a fixed-duration approval. It adds the
 stretch of use that Malcontent has not recorded yet from logind's idle state.
 The child extension supplies native and public timer endpoints; the broker
 selects the timing source, combines it with the live grant and returns a
-monotonic deadline for the panel to display locally. The panel shows usable time
+monotonic deadline for the panel to display locally. The panel and the
+reminders show the [time until lock](SystemDesign/Screen-Time.md#time-until-lock):
+soft-app time while a game runs, otherwise usable time,
 without saved time. At sign-in and unlock the root PAM helper calls
 `EnterDesktop`, which starts a saved grant when daily allowance is left and
 then closes blocked apps whose soft-app time has ended.

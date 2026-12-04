@@ -1510,6 +1510,11 @@ msgstr "Olvassa le a hátralévő időt, vagy nyissa meg a további idő kérés
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• Hátralévő idő: %(time)s\n• Kattintson további idő kéréséhez ebben a munkamenetben.\n• További lehetőségekhez kattintson a jobb gombbal."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• Hátralévő játékidő: %(time)s\n• Kattintson további idő kéréséhez ebben a munkamenetben.\n• További lehetőségekhez kattintson a jobb gombbal."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1662,6 +1667,11 @@ msgstr "Hátralévő idő: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "Hátralévő idő: %(time)s, mentsd el a játékaidat!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "Hátralévő idő a játékokra: %(time)s"
 
 msgid "Reminders"
 msgstr "Emlékeztetők"

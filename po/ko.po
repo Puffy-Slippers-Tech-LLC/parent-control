@@ -1510,6 +1510,11 @@ msgstr "남은 시간을 읽거나 추가 시간 요청 양식을 엽니다. 카
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• 남은 시간: %(time)s\n• 클릭하여 이 세션의 추가 시간을 요청합니다.\n• 마우스 오른쪽 버튼을 클릭하여 추가 옵션을 봅니다."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• 남은 게임 시간: %(time)s\n• 클릭하여 이 세션의 추가 시간을 요청합니다.\n• 마우스 오른쪽 버튼을 클릭하여 추가 옵션을 봅니다."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1656,6 +1661,11 @@ msgstr "남은 시간: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "남은 시간: %(time)s, 게임을 저장하세요!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "남은 게임 시간: %(time)s"
 
 msgid "Reminders"
 msgstr "알림"

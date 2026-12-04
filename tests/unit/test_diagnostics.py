@@ -1046,9 +1046,10 @@ def test_packaged_diagnostic_modules_include_their_local_dependencies():
     import ast
     from tests.support.paths import ROOT
 
-    sources = next(line.split(":=", 1)[1].split()
-                   for line in (ROOT / "Makefile").read_text().splitlines()
-                   if line.startswith("COMMON_SOURCES :="))
+    # The Makefile assigns the list and then appends to it.
+    sources = [name for line in (ROOT / "Makefile").read_text().splitlines()
+               if line.startswith(("COMMON_SOURCES :=", "COMMON_SOURCES +="))
+               for name in line.split("=", 1)[1].split()]
     pending = ["diagnostics.py", "diagnostic_bundle.py"]
     checked = set()
     while pending:

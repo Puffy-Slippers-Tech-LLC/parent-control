@@ -1510,6 +1510,11 @@ msgstr "Lei il timp che al reste o vierç il formulari par domandâ plui timp. V
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• Timp che al reste: %(time)s\n• Fâs clic par domandâ plui timp par cheste session.\n• Fâs clic di drete par altris opzions."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• Timp di zûc che al reste: %(time)s\n• Fâs clic par domandâ plui timp par cheste session.\n• Fâs clic di drete par altris opzions."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1662,6 +1667,11 @@ msgstr "Timp restant: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "Timp restant: %(time)s, salve i tiei zûcs!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "Timp restant pai zûcs: %(time)s"
 
 msgid "Reminders"
 msgstr "Memoris"

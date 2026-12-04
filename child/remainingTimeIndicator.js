@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -11,7 +12,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {describeControl, setAutomationId} from './accessibility.js';
 import {queryEstimatedTimes, timerErrorCategory} from './timerQuery.js';
-import {calculateOwnDeadline} from './timeCalculationClient.js';
+import {calculateOwnDeadline, queryOwnSoftAppLock} from './timeCalculationClient.js';
 import {prepareOwnSession} from './sessionPreparationClient.js';
 import {RemainingTimeNotifications} from './remainingTimeNotifications.js';
 import {ResumeEstimateRefresh} from './resumeEstimateRefresh.js';
@@ -36,6 +37,9 @@ const BROKER_NAME = 'com.puffyslippers.OhNoParentControl1';
 const REFRESH_RETRY_DELAYS_MS = [1000, 3000, 10000];
 const LOCK_WINDOW_USEC = 15_000_000;
 const MIDNIGHT_RENEWAL_SECONDS = 5;
+// Shell reports an app starting before its process runs and stopping before
+// its process ends. Let the process settle before the broker checks it.
+const APP_STATE_SETTLE_MS = 2000;
 
 // Diagnostics retain durations, never native wall-clock deadlines or identities.
 function diagnosticSeconds(value) {
@@ -193,6 +197,14 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._sessionPrepared = false;
         this._sessionPrepareRetryId = 0;
         this._sessionPrepareRetries = 0;
+        // Soft-app time until lock, a monotonic deadline like the total one.
+        this._softAppLockUsec = 0;
+        this._softAppLockPending = false;
+        this._softAppLockAgain = false;
+        this._softAppLockTimerId = 0;
+        this._softAppLockRetries = 0;
+        this._softAppLockReported = false;
+        this._softAppLockCancellable = this._preview ? null : new Gio.Cancellable();
         this._resumeEstimateRefresh = this._preview ? null : new ResumeEstimateRefresh(
             Main.timeLimitsManager, error => this._onError?.(error, 'resume-refresh'));
         this._vertical = null;
@@ -204,6 +216,11 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             Gio.DBus.system, BROKER_NAME, Gio.BusNameWatcherFlags.NONE,
             (_connection, _name, owner) => this._brokerOwnerChanged(owner),
             () => this._brokerOwnerChanged(null));
+        // Shell's report only triggers the question; the broker's own
+        // running-app check answers it.
+        if (!this._preview)
+            this._connect(Shell.AppSystem.get_default(), 'app-state-changed',
+                () => this._scheduleSoftAppLock(APP_STATE_SETTLE_MS));
 
         // Register the indicator while the panel is being initialized.  The
         // time-limits manager obtains its estimate asynchronously at login, so
@@ -512,6 +529,8 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._destroyed = true;
         this._cancelLockDecision();
         this._cancelRefreshRetry();
+        this._cancelSoftAppLockTimer();
+        this._softAppLockCancellable?.cancel();
         this._refreshCancellable?.cancel();
         if (this._sessionPrepareRetryId) {
             GLib.source_remove(this._sessionPrepareRetryId);
@@ -615,6 +634,89 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._cancelRefreshRetry();
         this._refreshRetries = 0;
         this._refreshEstimate();
+        this._scheduleSoftAppLock(0);
+    }
+
+    _scheduleSoftAppLock(delay, retry = false) {
+        if (this._preview || this._destroyed)
+            return;
+        if (!retry)
+            this._softAppLockRetries = 0;
+        if (!delay) {
+            this._askSoftAppLock();
+            return;
+        }
+        // A regular refresh or Busy retry must leave the delayed app check in place.
+        if (retry && this._softAppLockTimerId)
+            return;
+        this._cancelSoftAppLockTimer();
+        this._softAppLockTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+            this._softAppLockTimerId = 0;
+            this._askSoftAppLock();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _cancelSoftAppLockTimer() {
+        if (this._softAppLockTimerId)
+            GLib.source_remove(this._softAppLockTimerId);
+        this._softAppLockTimerId = 0;
+    }
+
+    // The answer only changes what the panel and the reminders count. It never
+    // touches the total deadline, its refresh serial or a pending lock decision.
+    _askSoftAppLock() {
+        if (this._softAppLockPending) {
+            this._softAppLockAgain = true;
+            return;
+        }
+        this._softAppLockPending = true;
+        const owner = this._brokerOwner;
+        queryOwnSoftAppLock(owner ?? BROKER_NAME, this._softAppLockCancellable).then(seconds => {
+            if (this._destroyed || this._brokerOwner !== owner)
+                return;
+            this._softAppLockUsec = seconds > 0 ? GLib.get_monotonic_time() + seconds * 1_000_000 : 0;
+            this._softAppLockRetries = 0;
+            this._softAppLockReported = false;
+        }, error => {
+            if (this._destroyed || this._brokerOwner !== owner)
+                return;
+            // Keep the last answer. Busy means another transaction is writing,
+            // as when a new approval lands, so ask again shortly.
+            const remote = error instanceof GLib.Error
+                ? Gio.DBusError.get_remote_error(error) : null;
+            if (remote === `${BROKER_NAME}.Error.Busy`) {
+                const delay = busyRetryDelay(remote, this._softAppLockRetries);
+                if (delay !== undefined) {
+                    this._softAppLockRetries++;
+                    this._scheduleSoftAppLock(delay, true);
+                }
+            } else if (!this._softAppLockReported) {
+                this._softAppLockReported = true;
+                this._onError?.(error, 'soft-app-lock');
+            }
+        }).finally(() => {
+            this._softAppLockPending = false;
+            if (this._destroyed)
+                return;
+            if (this._softAppLockAgain) {
+                this._softAppLockAgain = false;
+                this._scheduleSoftAppLock(0);
+            }
+            this._sync();
+        });
+    }
+
+    // The time until the desktop locks: soft-app time while the broker reports
+    // a soft-blocked app running with soft-app time left, otherwise total time.
+    // Only the panel and the reminders count it; locking follows total time.
+    // Soft-app time ends no later than the total, often at the same moment, so
+    // estimate rounding only caps the number and never switches the kind.
+    _timeUntilLock(total = this._remainingSeconds()) {
+        const softApp = this._softAppLockUsec
+            ? Math.ceil((this._softAppLockUsec - GLib.get_monotonic_time()) / 1_000_000) : 0;
+        return softApp > 0
+            ? {seconds: Math.min(softApp, total), softApp: true} : {seconds: total, softApp: false};
     }
 
     _brokerOwnerChanged(owner) {
@@ -885,11 +987,12 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             greeter: Main.sessionMode.isGreeter,
         });
         const remainingSecs = state.remaining;
+        const lock = this._timeUntilLock(remainingSecs);
         if (!state.shouldLock || !manager.dailyLimitEnabled ||
             this._deadlineSerial !== this._refreshSerial)
             this._cancelLockDecision();
-        this._notifications?.update(remainingSecs,
-            state.visible && this._statusLoaded && manager.dailyLimitEnabled);
+        this._notifications?.update(lock.seconds,
+            state.visible && this._statusLoaded && manager.dailyLimitEnabled, lock.softApp);
         // Ubuntu uses a primary session mode named "ubuntu", while upstream
         // GNOME commonly uses "user".  Test the session semantics instead of
         // assuming the distribution-specific primary mode name.
@@ -930,8 +1033,8 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         }
 
         this._setShown(true);
-        this._updateLabel(remainingSecs);
-        this._schedule(this._notifications?.nextDelay(remainingSecs, state.nextUpdateSeconds) ??
+        this._updateLabel(lock.seconds, lock.softApp);
+        this._schedule(this._notifications?.nextDelay(lock.seconds, state.nextUpdateSeconds) ??
             state.nextUpdateSeconds);
     }
 
@@ -1041,7 +1144,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         return vertical;
     }
 
-    _updateLabel(remainingSecs) {
+    _updateLabel(remainingSecs, softApp = false) {
         if (remainingSecs >= 60 || !this._countdownAnimationsEnabled)
             this._clearCountdownWarning();
 
@@ -1053,7 +1156,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
                 {count: minutes >= 60 ? Math.floor(minutes / 60) : minutes});
         }
         const time = formatRemainingTime(remainingSecs, false, true);
-        this._tooltip.text = this._text('PANEL_TOOLTIP', {time});
+        this._tooltip.text = this._text(softApp ? 'PANEL_GAME_TOOLTIP' : 'PANEL_TOOLTIP', {time});
         if (this._tooltip.visible)
             this._syncTooltip();
 

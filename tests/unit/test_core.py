@@ -310,7 +310,7 @@ def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allo
     if not has_other_child:
         del state.accounts.users[1002]
     # The child's password prompt leaves other transactions free.
-    state.auth.callback = lambda: state.broker.get_own_session_allows_soft_apps(state.child.uid)
+    state.auth.callback = lambda: state.broker.get_own_soft_app_lock_end(state.child.uid)
     assert state.broker.pause_allowance(state.kiosk.uid, ":1.42", state.child.uid)
     assert len(state.auth.calls) == int(has_other_child)
     if has_other_child:
@@ -1111,22 +1111,27 @@ class CoreTests(unittest.TestCase):
             broker.set_child_notifications(991, 1001, {})
         self.assertEqual(accounts.events, [])
 
-    def test_session_soft_app_status_is_own_only_and_preserves_read_failure(self):
+    def test_time_until_lock_is_own_only_and_preserves_read_failure(self):
         accounts = Accounts()
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        broker = make_broker(accounts=accounts, grant_store=GrantStore(Path(directory.name) / "grants"))
+        store = GrantStore(Path(directory.name) / "grants")
+        broker = make_broker(accounts=accounts, grant_store=store)
         for uid in (991, 1003, 1004, 1005):
             with self.assertRaises(AccessDenied):
-                broker.get_own_session_allows_soft_apps(uid)
+                broker.get_own_soft_app_lock_end(uid)
         self.assertEqual(accounts.events, [])
+        self.assertEqual(broker.get_own_soft_app_lock_end(1001), 0)
+        accounts.extension = (TRACKING_SECONDS, 60)
+        seed_record(store, fixed=FixedGrant(accounts.extension, sum(accounts.extension)))
         with mock.patch.object(accounts, "get_extension", side_effect=OSError("unavailable")):
             with self.assertRaises(BackendFailure):
-                broker.get_own_session_allows_soft_apps(1001)
+                broker.get_own_soft_app_lock_end(1001)
+        # It takes no transaction lock, and a running transaction answers Busy.
         self.assertTrue(broker._request_lock.acquire(blocking=False))
         try:
             with self.assertRaises(Busy):
-                broker.get_own_session_allows_soft_apps(1001)
+                broker.get_own_soft_app_lock_end(1001)
         finally:
             broker._request_lock.release()
 
@@ -2601,7 +2606,7 @@ class CoreTests(unittest.TestCase):
             ):
                 with self.assertRaises(Busy):
                     approve()
-            self.assertFalse(broker.get_own_session_allows_soft_apps(1001))
+            self.assertEqual(broker.get_own_soft_app_lock_end(1001), 0)
             broker.set_preferences(1003, 1001, broker.get_preferences(1003, 1001))
         finally:
             release.set()
@@ -3479,30 +3484,94 @@ def test_grant_status_reports_the_soft_app_time_a_saved_grant_starts_with(pause_
     assert (status.running_mode, status.saved_seconds, status.soft_app_seconds) == ("none", 600, soft)
 
 
-@pytest.mark.parametrize("grant, expected", (
-    ("soft-app time left", True), ("deadline soft-app time left", True), ("soft-app time ended", False),
-    ("no soft-app time", False), ("saved soft-app time", False), ("expired grant", False),
+@pytest.mark.parametrize("grant, app, expected", (
+    ("soft-app time left", "open", 30), ("deadline soft-app time left", "open", 30),
+    ("soft-app time left", "none open", 0), ("soft-app time left", "unknown", 30),
+    ("soft-app time ended", "open", 0), ("no soft-app time", "open", 0),
+    ("saved soft-app time", "open", 0), ("expired grant", "open", 0),
+    ("previous account's grant", "open", 0),
 ))
-def test_session_soft_app_status_answers_from_the_soft_app_time_left(pause_transaction, grant, expected):
+def test_time_until_lock_is_the_soft_app_time_left_while_a_soft_blocked_app_runs(
+        pause_transaction, grant, app, expected):
     state = pause_transaction
     # Neither the next request's app choice nor the installed filter decides.
     state.preferences.update_request(1001, "900", 15, True)
     state.accounts.filter = (False, ())
+    # The check that decides the soft-app lock, where an unknown answer counts as running.
+    state.running_apps.running = {"open": True, "none open": False,
+                                  "unknown": OSError(PRIVATE_DIAGNOSTIC_INPUT)}[app]
     fields = {
-        "soft-app time left": {"fixed": FixedGrant(state.source, state.epoch + 1)},
-        "deadline soft-app time left": {"deadline": state.source, "deadline_soft_app_end": state.epoch + 1},
+        "soft-app time left": {"fixed": FixedGrant(state.source, state.epoch + 30)},
+        "deadline soft-app time left": {"deadline": state.source, "deadline_soft_app_end": state.epoch + 30},
         "soft-app time ended": {"fixed": FixedGrant(state.source, state.epoch)},
         "no soft-app time": {"fixed": FixedGrant(state.source)},
         "saved soft-app time": {"saved": SavedBalance(600, 600)},
         "expired grant": {"fixed": FixedGrant((state.epoch - 60, 60), state.epoch)},
+        # A replaced account's leftover record gives the new child no soft-app time.
+        "previous account's grant": {"fixed": FixedGrant(state.source, state.epoch + 30), "username": "previous"},
     }[grant]
     if "saved" in fields:
         state.accounts.extension = (0, 0)
     elif "fixed" in fields:
         state.accounts.extension = fields["fixed"].grant
     seed_record(state.store, **fields)
-    assert state.broker.get_own_session_allows_soft_apps(1001) is expected
+    assert state.broker.get_own_soft_app_lock_end(1001) == (state.epoch + expected if expected else 0)
+    # The broker looks for running apps only while soft-app time is left.
+    left = grant in ("soft-app time left", "deadline soft-app time left")
+    assert state.running_apps.calls == ([("has_running", 1001, ("/usr/bin/game",), ())] if left else [])
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+@pytest.mark.parametrize("change", ("broker transaction", "native grant", "invalidated grant"))
+def test_time_until_lock_discards_a_scan_when_the_grant_can_have_changed(pause_transaction, change):
+    state = pause_transaction
+    record = seed_record(state.store, fixed=FixedGrant(state.source, state.epoch + 30))
+
+    def running(*_args):
+        if change == "broker transaction":
+            with state.broker._transaction("test"):
+                pass
+        elif change == "native grant":
+            state.accounts.extension = (0, 0)
+        else:
+            uid = 1001
+            promoted = replace(state.accounts.users[uid], is_admin=True)
+            scheduled = []
+            with mock.patch.dict(state.accounts.users, {uid: promoted}), pytest.raises(AccessDenied):
+                state.broker.get_grant_status(uid, uid, schedule_recovery=scheduled.append)
+            assert scheduled == [uid]
+        return True
+
+    with (mock.patch.object(state.running_apps, "has_running", side_effect=running),
+          pytest.raises(Busy)):
+        state.broker.get_own_soft_app_lock_end(1001)
+    assert state.record() == record
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+def test_time_until_lock_leaves_a_replacement_accounts_grant_intact(pause_transaction):
+    state = pause_transaction
+    uid = 1001
+    load_record = state.store.load_record
+    replacement = None
+
+    def replace_account_then_read(target_uid):
+        nonlocal replacement
+        with state.broker._transaction("test"):
+            state.accounts.users[uid] = replace(state.accounts.users[uid], username="replacement")
+            empty = state.store.clear(uid, "replacement")
+            replacement = state.store.write(replace(empty, fixed=FixedGrant(
+                state.source, state.epoch + 30, credit_seconds=300)))
+        return load_record(target_uid)
+
+    with (mock.patch.object(state.store, "load_record", side_effect=replace_account_then_read),
+          pytest.raises(Busy)):
+        state.broker.get_own_soft_app_lock_end(uid)
+
+    assert replacement is not None
+    state.broker.recover_grant(uid)
+    assert load_record(uid) == replacement
+    assert state.accounts.extension == state.source
 
 
 STRICT = ("/usr/bin/game", "org.example.Game")  # The saved hard and soft blocks.
@@ -4781,7 +4850,7 @@ def test_soft_off_approval_ends_the_soft_app_time_left_and_closes_soft_apps(trac
     assert accounts.filter == (False, targets)
     assert [call[:3] for call in broker._running_apps.calls] == [
         ("preflight", 1001, targets), ("terminate", 1001, targets)]
-    assert broker.get_own_session_allows_soft_apps(1001) is False
+    assert broker.get_own_soft_app_lock_end(1001) == 0
 
 
 def test_grant_status_logs_recovery_cause_and_each_new_unclamped_daily_usage(tracked, caplog):

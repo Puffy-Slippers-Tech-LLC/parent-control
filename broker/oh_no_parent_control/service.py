@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from common.oh_no_parent_control_ui.diagnostic_events import (
     get_logger, emit_failure, emit_failure_once, error_code, gio_error_category, operation_scope,
@@ -72,8 +73,8 @@ INTROSPECTION_XML = f"""
       <arg name="product_version" type="s" direction="in"/>
       <arg name="whats_new_json" type="s" direction="out"/>
     </method>
-    <method name="GetOwnSessionAllowsSoftApps">
-      <arg name="allow_soft_blocked_apps" type="b" direction="out"/>
+    <method name="GetOwnSoftAppLockSeconds">
+      <arg name="soft_app_lock_seconds" type="u" direction="out"/>
     </method>
     <method name="GetOwnTimeGrantPresets">
       <arg name="presets_json" type="s" direction="out"/>
@@ -366,6 +367,7 @@ class Service:
         self.diagnostics_only = diagnostics_only
         self._diagnostic_export_lock = threading.Lock()
         self._saved_time_slots = threading.BoundedSemaphore(MAX_SAVED_TIME_WORKERS)
+        self._soft_app_lock_slot = threading.Lock()
         self._grant_observation_lock = threading.Lock()
         self._grant_recovery_lock = threading.Lock()
         self._grant_recovery_queued: set[int] = set()
@@ -400,6 +402,7 @@ class Service:
     def _compose_broker(self, dependencies):
         self.credentials = dependencies.credentials
         self.accounts = dependencies.accounts
+        self._now = dependencies.now
         self.broker = dependencies.broker_factory(
             dependencies.config_loader,
             dependencies.authorizer,
@@ -639,7 +642,9 @@ class Service:
         try:
             caller_uid = self.credentials.uid(sender)
             deferred_reply = False
-            if method not in ("LogEvent", "CalculateOwnRemainingTime", "CalculateOwnDeadline"):
+            log_call = method not in ("LogEvent", "CalculateOwnRemainingTime", "CalculateOwnDeadline",
+                                      "GetOwnSoftAppLockSeconds")
+            if log_call:
                 LOG.info("service.006", method=method)
             if self.diagnostics_only and method not in (
                     "LogEvent", "ExportDiagnosticLogs", "ListKioskUsers",
@@ -666,9 +671,6 @@ class Service:
                 target_uid, version = parameters.unpack()
                 value = self.broker.acknowledge_child_whats_new(caller_uid, target_uid, version)
                 invocation.return_value(GLib.Variant("(s)", (json.dumps(value),)))
-            elif method == "GetOwnSessionAllowsSoftApps":
-                allowed = self.broker.get_own_session_allows_soft_apps(caller_uid)
-                invocation.return_value(GLib.Variant("(b)", (allowed,)))
             elif method == "GetOwnTimeGrantPresets":
                 saved = self.broker.get_own_time_grant_presets(caller_uid)
                 invocation.return_value(GLib.Variant("(s)", (json.dumps(saved),)))
@@ -866,17 +868,21 @@ class Service:
                 target_uid, = parameters.unpack()
                 self.broker.revoke_one_time_grant(caller_uid, target_uid)
                 invocation.return_value(None)
-            elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime", "GetGrantStatus"):
-                if not self._saved_time_slots.acquire(blocking=False):
-                    raise Busy("saved-time service is busy")
+            elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime",
+                            "GetGrantStatus", "GetOwnSoftAppLockSeconds"):
+                # The frequent process scan cannot occupy the slots for parent actions.
+                slot = (self._soft_app_lock_slot if method == "GetOwnSoftAppLockSeconds" else self._saved_time_slots)
+                if not slot.acquire(blocking=False):
+                    raise Busy("soft-app query is busy" if method == "GetOwnSoftAppLockSeconds"
+                               else "saved-time service is busy")
                 try:
                     threading.Thread(
-                        target=self._saved_time_worker,
-                        args=(invocation, caller_uid, sender, method, parameters.unpack()),
+                        target=self._grant_worker,
+                        args=(slot, invocation, caller_uid, sender, method, parameters.unpack()),
                         daemon=True,
                     ).start()
                 except BaseException:
-                    self._saved_time_slots.release()
+                    slot.release()
                     raise
                 deferred_reply = True
             elif method == "ExportDiagnosticLogs":
@@ -909,7 +915,7 @@ class Service:
                 invocation.return_dbus_error(
                     f"{BUS_NAME}.Error.InvalidRequest", "unknown method"
                 )
-            if method not in ("LogEvent", "CalculateOwnRemainingTime", "CalculateOwnDeadline") and not deferred_reply:
+            if log_call and not deferred_reply:
                 LOG.info("service.008", method=method)
         except BrokerError as error:
             emit_backend_failure(error)
@@ -1035,20 +1041,20 @@ class Service:
             )
 
     @operation_scope
-    def _saved_time_worker(self, invocation, caller_uid, sender, method, args):
+    def _grant_worker(self, slot, invocation, caller_uid, sender, method, args):
         try:
-            reply = self._saved_time_reply(invocation, caller_uid, sender, method, args)
-            GLib.idle_add(self._send_saved_time_reply, *reply)
+            reply = self._grant_reply(invocation, caller_uid, sender, method, args)
+            GLib.idle_add(self._send_grant_reply, slot, *reply)
         except BaseException:
-            self._saved_time_slots.release()
+            slot.release()
             raise
 
-    def _send_saved_time_reply(self, callback, *args):
+    def _send_grant_reply(self, slot, callback, *args):
         # Retain the slot while the completed invocation waits for the main loop.
-        self._saved_time_slots.release()
+        slot.release()
         return callback(*args)
 
-    def _saved_time_reply(self, invocation, caller_uid, sender, method, args):
+    def _grant_reply(self, invocation, caller_uid, sender, method, args):
         try:
             value = None
             if method == "GetGrantStatus":
@@ -1069,6 +1075,9 @@ class Service:
                     status.counting,
                     status.soft_app_seconds,
                 ))
+            elif method == "GetOwnSoftAppLockSeconds":
+                end = self.broker.get_own_soft_app_lock_end(caller_uid)
+                return self._return_soft_app_lock_seconds, invocation, end
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)
                 value = GLib.Variant("(sss)", (
@@ -1137,6 +1146,18 @@ class Service:
     @staticmethod
     def _return_value_variant(invocation, result):
         invocation.return_value(result)
+        return GLib.SOURCE_REMOVE
+
+    def _return_soft_app_lock_seconds(self, invocation, end):
+        # Use the grant's wall clock at delivery so queue delays and suspend count.
+        try:
+            remaining = math.ceil(end - self._now().timestamp()) if end else 0
+        except BackendFailure as error:
+            emit_backend_failure(error)
+            LOG.warning("service.009", method="GetOwnSoftAppLockSeconds", error_type=error_code(error))
+            record_exception(error)
+            return self._return_error(invocation, error.dbus_name, str(error))
+        invocation.return_value(GLib.Variant("(u)", (max(0, min(config.UINT32_MAX, remaining)),)))
         return GLib.SOURCE_REMOVE
 
     @staticmethod

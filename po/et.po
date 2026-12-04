@@ -1510,6 +1510,11 @@ msgstr "Loe järelejäänud aega või ava lisaaja taotlemise vorm. Ava konteksti
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• Aega on alles: %(time)s\n• Klõpsa, et taotleda selleks seansiks lisaaega.\n• Paremklõpsuga saad rohkem valikuid."
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• Mänguaega on alles: %(time)s\n• Klõpsa, et taotleda selleks seansiks lisaaega.\n• Paremklõpsuga saad rohkem valikuid."
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1662,6 +1667,11 @@ msgstr "Jäänud aeg: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "Jäänud aeg: %(time)s, salvesta oma mängud!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "Mängudeks jäänud aeg: %(time)s"
 
 msgid "Reminders"
 msgstr "Meeldetuletused"

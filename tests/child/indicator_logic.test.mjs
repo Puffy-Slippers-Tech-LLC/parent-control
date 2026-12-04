@@ -548,7 +548,7 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     const indicator = {
         container: {visible: true},
         _statusLoaded: true,
-        _remainingSeconds: () => 40,
+        _timeUntilLock: () => ({seconds: 40, softApp: false}),
         _settings: {is_writable: () => true},
         _requestButton: {visible: true, reactive: true, checked: false,
             get_parent: () => indicator.container, get_accessible: () => ({get_description: () => ''})},
@@ -649,6 +649,150 @@ test('locking waits for the latest balance through coalesced reads and refresh f
     replies.shift().resolve(160_000_000);
     await new Promise(setImmediate);
     assert.equal(locks, 2, 'a fresh zero balance locks after successful recovery');
+});
+
+test('the panel and reminders count reported game time to the lock and return to total time', async () => {
+    let now = 100;
+    let answer = 90;
+    const asked = [], labels = [], updates = [];
+    const indicator = createIndicator({
+        displayState, remainingSeconds, logInfo() {},
+        GLib: {get_monotonic_time: () => now * 1_000_000},
+        Main: {sessionMode: {isLocked: false, isGreeter: false},
+            timeLimitsManager: {getCurrentTime: () => now, dailyLimitEnabled: true}},
+        queryOwnSoftAppLock: async owner => { asked.push(owner); return answer; },
+    });
+    Object.assign(indicator, {_preview: false, _deadlineUsec: 400_000_000, _statusLoaded: true,
+        _refreshSerial: 0, _deadlineSerial: 0,
+        _refreshEstimate() {}, _recordCountdownState() {}, _prepareSession() {},
+        _clearTimeout() {}, _stopRequestIconSpin() {}, _setShown() {}, _schedule() {},
+        _lockSession() { assert.fail('locking follows total time'); },
+        _updateLabel: (seconds, softApp) => labels.push([seconds, softApp]),
+        _notifications: {update: (...args) => updates.push(args), nextDelay: (_time, fallback) => fallback}});
+    const refresh = async value => {
+        answer = value;
+        indicator.refreshEstimate();
+        await new Promise(setImmediate);
+    };
+    await refresh(90);
+    assert.deepEqual(asked, ['com.puffyslippers.OhNoParentControl1']);
+    assert.deepEqual(labels.at(-1), [90, true]);
+    assert.deepEqual(updates.at(-1), [90, true, true]);
+    now = 150;
+    indicator._sync();
+    assert.deepEqual(labels.at(-1), [40, true], 'the answer counts down between questions');
+    now = 190;
+    indicator._sync();
+    assert.deepEqual(labels.at(-1), [210, false], 'used-up game time shows total time');
+    assert.deepEqual(updates.at(-1), [210, true, false]);
+    await refresh(211);
+    assert.deepEqual(labels.at(-1), [210, true], 'game time ending with the total stays game time');
+    await refresh(500);
+    assert.deepEqual(labels.at(-1), [210, true], 'the countdown never passes the total');
+    await refresh(30);
+    assert.deepEqual(labels.at(-1), [30, true]);
+    await refresh(0);
+    assert.deepEqual(labels.at(-1), [210, false], 'closing the game returns to total time');
+    assert.equal(indicator._deadlineUsec, 400_000_000);
+    assert.equal(asked.length, 5, 'one question per refresh');
+});
+
+test('the tooltip says when the countdown is game time', () => {
+    const indicator = createIndicator({formatRemainingTime});
+    Object.assign(indicator, {
+        _translations: {text: (key, values) => `${key}:${values.time ?? ''}`},
+        _label: {}, _tooltip: {visible: false}, _requestButton: {}, _previewMarker: '',
+        _countdownAnimationsEnabled: false,
+        _clearCountdownWarning() {}, _syncOrientation: () => false, _updateRequestIcon() {},
+    });
+    indicator._updateLabel(90, true);
+    assert.equal(indicator._tooltip.text, 'PANEL_GAME_TOOLTIP:00:01:30');
+    indicator._updateLabel(2700);
+    assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:45:00');
+});
+
+test('asking for game time keeps a pending lock decision, retries Busy and reports other failures once', async () => {
+    const broker = 'com.puffyslippers.OhNoParentControl1.Error';
+    class GLibError extends Error {
+        constructor(remote) { super('private failure'); this.remote = remote; }
+    }
+    const answers = [], timers = new Map(), delays = [], reports = [];
+    let nextId = 0, locks = 0;
+    const indicator = createIndicator({
+        displayState, busyRetryDelay, logInfo() {},
+        GLib: {Error: GLibError, get_monotonic_time: () => 300_000_000,
+            PRIORITY_DEFAULT: 0, SOURCE_REMOVE: false,
+            timeout_add(_priority, delay, callback) {
+                delays.push(delay);
+                timers.set(++nextId, callback);
+                return nextId;
+            }, source_remove: id => timers.delete(id)},
+        Gio: {DBusError: {get_remote_error: error => error.remote}},
+        Main: {sessionMode: {isLocked: false, isGreeter: false},
+            timeLimitsManager: {getCurrentTime: () => 300, dailyLimitEnabled: true}},
+        queryOwnSoftAppLock: () => new Promise((resolve, reject) => answers.push({resolve, reject})),
+    });
+    // Total time has run out and the lock decision is under way.
+    const decision = {until: 315_000_000, next: 0};
+    Object.assign(indicator, {_preview: false, _deadlineUsec: 300_000_000, _statusLoaded: true,
+        _refreshSerial: 4, _deadlineSerial: 4, _lockDecision: decision,
+        _recordCountdownState() {}, _prepareSession() {}, _clearTimeout() {},
+        _stopRequestIconSpin() {}, _setShown() {}, _schedule() {}, _updateLabel() {},
+        _lockSession() { locks++; }, _onError: (_error, operation) => reports.push(operation)});
+    const runTimer = () => {
+        const [[id, callback]] = timers;
+        timers.delete(id);
+        callback();
+    };
+    const settle = () => new Promise(setImmediate);
+    const assertDecisionKept = () => {
+        assert.equal(indicator._lockDecision, decision);
+        assert.equal(indicator._refreshSerial, 4);
+        assert.equal(indicator._deadlineSerial, 4);
+    };
+
+    // A GNOME Shell app start or stop asks once the processes settle.
+    indicator._scheduleSoftAppLock(2000);
+    assert.equal(answers.length, 0);
+    runTimer();
+    answers.shift().reject(new GLibError(`${broker}.Busy`));
+    await settle();
+    runTimer();
+    answers.shift().reject(new GLibError(`${broker}.Busy`));
+    await settle();
+    assert.deepEqual(delays, [2000, 100, 250]);
+    assert.deepEqual(reports, [], 'Busy is retried without a report');
+    assertDecisionKept();
+    assert.ok(locks > 0, 'locking carries on while the answer is late');
+
+    runTimer();
+    answers.shift().reject(new GLibError(`${broker}.BackendFailure`));
+    await settle();
+    indicator._scheduleSoftAppLock(0);
+    answers.shift().reject(new Error('unavailable'));
+    await settle();
+    assert.deepEqual(reports, ['soft-app-lock'], 'one report per failure streak');
+    assert.equal(timers.size, 0);
+    indicator._scheduleSoftAppLock(0);
+    answers.shift().resolve(60);
+    await settle();
+    indicator._scheduleSoftAppLock(0);
+    answers.shift().reject(new Error('unavailable'));
+    await settle();
+    assert.deepEqual(reports, ['soft-app-lock', 'soft-app-lock']);
+
+    // Questions during an open one ask once more after it answers.
+    indicator._scheduleSoftAppLock(0);
+    indicator._scheduleSoftAppLock(0);
+    indicator._scheduleSoftAppLock(0);
+    assert.equal(answers.length, 1);
+    answers.shift().resolve(0);
+    await settle();
+    assert.equal(answers.length, 1);
+    answers.shift().resolve(0);
+    await settle();
+    assert.equal(answers.length, 0);
+    assertDecisionKept();
 });
 
 function refreshHarness({loaded = true} = {}) {

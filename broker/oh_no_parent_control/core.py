@@ -2847,23 +2847,46 @@ class Broker:
         except (PreferencesError, OSError) as error:
             raise BackendFailure("notifications are unavailable") from error
 
-    def get_own_session_allows_soft_apps(self, caller_uid: int) -> bool:
-        """Return whether soft-app time is left on the child's running grant."""
-        target = self._target(self._load_config(), caller_uid)
-        if not self._acquire_request_lock("session-policy-read"):
-            raise Busy("another request is already in progress")
+    def get_own_soft_app_lock_end(self, caller_uid: int) -> int:
+        """Return the soft-app deadline while a matching soft-blocked app runs, otherwise 0.
+
+        The child panel and reminders count it down as the time until lock. The
+        running-app check is the one that decides the soft-app lock, and it runs
+        only while soft-app time is left. The read takes no transaction lock, so
+        it never refuses a parent's save; a transaction during the read answers Busy.
+        """
+        revision = self._transaction_revision
+        self._check_time_status_transaction(revision)
+        config = self._load_config()
+        target = self._target(config, caller_uid)
+        if self._grant_store is None:
+            raise BackendFailure("saved-time store is unavailable")
         try:
-            try:
-                record = self._load_saved_time_record(target)
-                if record.intent is not None or record.bridge_repair is not None or record.saved is not None:
-                    return False
-                live = self._read_live_grant(target.uid)
-                now = int(self._now().timestamp())
-                return self._soft_app_end(record, live, running_mode(record, live, remaining_seconds(live, now))) > now
-            except Exception as error:
-                raise BackendFailure("session application policy is unavailable") from error
-        finally:
-            self._release_request_lock()
+            record = self._grant_store.load_record(target.uid)
+        except GrantStoreError as error:
+            raise BackendFailure("saved-time record is unavailable") from error
+        self._check_time_status_transaction(revision)
+        # A missing, superseded, pending or saved grant has no running soft-app
+        # time to count down.
+        if (record is None or record.username != target.username or self._grant_is_fenced(record)
+                or record.intent or record.bridge_repair or record.daily_credit_edit or record.saved):
+            return 0
+        live = self._read_live_grant(target.uid)
+        now = self._now().timestamp()
+        end = self._soft_app_end(record, live, running_mode(record, live, remaining_seconds(live, int(now))))
+        self._check_time_status_transaction(revision)
+        if end <= now:
+            return 0
+        preferences = self._load_request_preferences(target.uid)
+        self._check_time_status_transaction(revision)
+        running = preferences["parent_control_enabled"] and self._soft_apps_running(target.uid, preferences)
+        if running:
+            current_target = self._target(config, caller_uid)
+            if (current_target.username != target.username or self._read_live_grant(target.uid) != live
+                    or self._grant_is_fenced(record)):
+                raise Busy("the active grant or account changed during the read")
+        self._check_time_status_transaction(revision)
+        return end if running else 0
 
     def set_own_notifications(self, caller_uid: int, notifications: object) -> dict:
         self._target(self._load_config(), caller_uid)

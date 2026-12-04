@@ -1510,6 +1510,11 @@ msgstr "बाँकी समय पढ्नुहोस् वा थप स�
 msgid "• Time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
 msgstr "• बाँकी समय: %(time)s\n• यस सत्रका लागि थप समय अनुरोध गर्न क्लिक गर्नुहोस्।\n• थप विकल्पका लागि दायाँ क्लिक गर्नुहोस्।"
 
+#. Shared message: PANEL_GAME_TOOLTIP
+#, python-format
+msgid "• Game time remaining: %(time)s\n• Click to request more time for this session.\n• Right-click for more options."
+msgstr "• खेलका लागि बाँकी समय: %(time)s\n• यस सत्रका लागि थप समय अनुरोध गर्न क्लिक गर्नुहोस्।\n• थप विकल्पका लागि दायाँ क्लिक गर्नुहोस्।"
+
 #. Shared message: PANEL_REQUEST_TIME
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format
@@ -1662,6 +1667,11 @@ msgstr "बाँकी समय: %(time)s"
 #, python-format
 msgid "%(time)s left, save your games!"
 msgstr "बाँकी समय: %(time)s, आफ्ना खेलहरू सुरक्षित गर!"
+
+#. Shared message: TIME_REMAINING_GAMES_NOTIFICATION
+#, python-format
+msgid "%(time)s left for games"
+msgstr "खेलहरूका लागि बाँकी समय: %(time)s"
 
 msgid "Reminders"
 msgstr "सम्झाउने सूचनाहरू"

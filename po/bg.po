@@ -1838,8 +1838,14 @@ msgstr "ВЛЕЗ СЕГА"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Натисни големия зелен бутон, за да стартираш таймера. После можеш да влезеш отново!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Натисни големия зелен бутон, за да стартираш таймера, после влез. Екранът ти ще се заключи, когато времето за игри свърши."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Все още ти остава дневно време. Просто влез и таймерът ще стартира автоматично."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Просто влез, за да стартираш таймера и времето за игри. Екранът ти ще се заключи, когато времето за игри свърши."
 
 msgid "Remaining time"
 msgstr "Оставащо време"
@@ -1872,6 +1878,12 @@ msgstr "Запазете оставащото време за по-късно."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Натисни големия зелен бутон, за да поставиш таймера на пауза. Можеш да използваш останалото си време по-късно!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Екранът ти ще се заключи, когато времето за игри свърши. Натисни големия зелен бутон, за да запазиш останалото за по-късно!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Екранът ти ще се заключи, когато времето за игри свърши."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Дневно време за днес: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Одобрено до полунощ"
 
 msgid "Add saved time to the timer"
 msgstr "Добавете запазеното време към таймера"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Добави запазеното време към таймера. Екранът ти ще се заключи, когато времето за игри свърши."
 
 msgid "Loading time status…"
 msgstr "Зарежда се състоянието на времето…"

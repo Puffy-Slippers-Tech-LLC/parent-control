@@ -1844,8 +1844,14 @@ msgstr "PŘIHLÁSIT SE NYNÍ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni na velké zelené tlačítko a spusť časovač. Pak se můžeš znovu přihlásit!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Klikni na velké zelené tlačítko, spusť časovač a pak se přihlas. Až skončí čas na hry, obrazovka se zamkne."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Ještě ti zbývá denní příděl. Stačí se přihlásit a časovač se spustí automaticky."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Stačí se přihlásit a spustí se časovač i čas na hry. Až skončí čas na hry, obrazovka se zamkne."
 
 msgid "Remaining time"
 msgstr "Zbývající čas"
@@ -1878,6 +1884,12 @@ msgstr "Uložte zbývající čas na později."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Klikni na velké zelené tlačítko a pozastav časovač. Zbývající čas můžeš využít později!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Až skončí čas na hry, obrazovka se zamkne. Klikni na velké zelené tlačítko a zbytek si nech na později!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Až skončí čas na hry, obrazovka se zamkne."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Dnešní denní čas: %(duration)s"
@@ -1907,6 +1919,9 @@ msgstr "Schváleno do půlnoci"
 
 msgid "Add saved time to the timer"
 msgstr "Přidat uložený čas k časovači"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Přidat uložený čas k časovači. Až skončí čas na hry, obrazovka se zamkne."
 
 msgid "Loading time status…"
 msgstr "Načítá se stav času…"

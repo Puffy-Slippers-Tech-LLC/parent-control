@@ -1844,8 +1844,14 @@ msgstr "PIETEIKTIES TAGAD"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri. Pēc tam varēsi atkal pierakstīties!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri, un tad pieraksties. Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Tev vēl ir atlicis dienas laiks. Vienkārši pieraksties, un taimeris tiks palaists automātiski."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Vienkārši pieraksties, lai palaistu taimeri un spēļu laiku. Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
 
 msgid "Remaining time"
 msgstr "Atlikušais laiks"
@@ -1878,6 +1884,12 @@ msgstr "Saglabājiet atlikušo laiku vēlākam laikam."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Noklikšķini uz lielās zaļās pogas, lai apturētu taimeri. Atlikušo laiku varēsi izmantot vēlāk!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Kad spēļu laiks beigsies, ekrāns tiks bloķēts. Noklikšķini uz lielās zaļās pogas, lai atlikušo laiku saglabātu vēlākam!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Šodien atļautais laiks: %(duration)s"
@@ -1907,6 +1919,9 @@ msgstr "Apstiprināts līdz pusnaktij"
 
 msgid "Add saved time to the timer"
 msgstr "Pievienot saglabāto laiku taimerim"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Pievienot saglabāto laiku taimerim. Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
 
 msgid "Loading time status…"
 msgstr "Ielādē informāciju par pieejamo laiku…"

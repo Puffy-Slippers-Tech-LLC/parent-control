@@ -1862,8 +1862,14 @@ msgstr "سجّل الدخول الآن"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّت. بعدها يمكنك تسجيل الدخول مرة أخرى!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّت، ثم سجّل الدخول. ستُقفل شاشتك عند انتهاء وقت الألعاب."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "ما زال لديك وقت متبقٍ من الحصة اليومية. ما عليك سوى تسجيل الدخول، وسيبدأ المؤقّت تلقائيًا."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "ما عليك سوى تسجيل الدخول لبدء المؤقّت ووقت الألعاب. ستُقفل شاشتك عند انتهاء وقت الألعاب."
 
 msgid "Remaining time"
 msgstr "الوقت المتبقي"
@@ -1896,6 +1902,12 @@ msgstr "احفظ الوقت المتبقي لاستخدامه لاحقًا."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "اضغط على الزر الأخضر الكبير لإيقاف المؤقّت مؤقتًا. يمكنك استخدام بقية وقتك لاحقًا!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "ستُقفل شاشتك عند انتهاء وقت الألعاب. اضغط على الزر الأخضر الكبير لحفظ البقية لوقت لاحق!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "ستُقفل شاشتك عند انتهاء وقت الألعاب."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "الوقت اليومي المتبقي اليوم: %(duration)s"
@@ -1925,6 +1937,9 @@ msgstr "الوقت متاح حتى منتصف الليل"
 
 msgid "Add saved time to the timer"
 msgstr "أضف الوقت المحفوظ إلى المؤقت"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "أضف الوقت المحفوظ إلى المؤقت. ستُقفل شاشتك عند انتهاء وقت الألعاب."
 
 msgid "Loading time status…"
 msgstr "جارٍ تحميل حالة الوقت…"

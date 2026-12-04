@@ -1838,8 +1838,14 @@ msgstr "JENTRE CUMÒ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr. Dopo tu puedis tornâ a jentrâ!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr, dopo jentre. Il to schermi si blocarà cuant che al finìs il timp di zûc."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Ti reste ancjemò timp di ogni dì. Jentre e vonde, e il to temporizadôr al partirà in automatic."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Jentre e vonde par inviâ il to temporizadôr e il timp di zûc. Il to schermi si blocarà cuant che al finìs il timp di zûc."
 
 msgid "Remaining time"
 msgstr "Timp che al reste"
@@ -1872,6 +1878,12 @@ msgstr "Salve il timp che al reste par dopo."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Fâs clic sul boton vert grant par meti in pause il to temporizadôr. Tu puedis doprâ il timp che ti reste plui tart!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Il to schermi si blocarà cuant che al finìs il timp di zûc. Fâs clic sul boton vert grant par tignî il rest par plui tart!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Il to schermi si blocarà cuant che al finìs il timp di zûc."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Timp di vuê: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Aprovât fin a miezegnot"
 
 msgid "Add saved time to the timer"
 msgstr "Zonte il timp salvât al temporizadôr"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Zonte il timp salvât al temporizadôr. Il to schermi si blocarà cuant che al finìs il timp di zûc."
 
 msgid "Loading time status…"
 msgstr "Daûr a cjariâ il stât dal timp…"

@@ -1832,8 +1832,14 @@ msgstr "ŞİMDİ GİRİŞ YAP"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Zamanlayıcını başlatmak için büyük yeşil düğmeye tıkla. Sonra tekrar oturum açabilirsin!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Zamanlayıcını başlatmak için büyük yeşil düğmeye tıkla, sonra oturum aç. Oyun süresi bitince ekranın kilitlenecek."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Hâlâ günlük süre hakkın var. Oturum açman yeterli, zamanlayıcın otomatik olarak başlar."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Zamanlayıcını ve oyun süreni başlatmak için oturum açman yeterli. Oyun süresi bitince ekranın kilitlenecek."
 
 msgid "Remaining time"
 msgstr "Kalan süre"
@@ -1866,6 +1872,12 @@ msgstr "Kalan süreyi sonraya saklayın."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Zamanlayıcını duraklatmak için büyük yeşil düğmeye tıkla. Kalan zamanını daha sonra kullanabilirsin!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Oyun süresi bitince ekranın kilitlenecek. Kalanını sonraya saklamak için büyük yeşil düğmeye tıkla!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Oyun süresi bitince ekranın kilitlenecek."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Bugünkü süre hakkı: %(duration)s"
@@ -1895,6 +1907,9 @@ msgstr "Gece yarısına kadar onaylandı"
 
 msgid "Add saved time to the timer"
 msgstr "Saklanan süreyi zamanlayıcıya ekle"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Saklanan süreyi zamanlayıcıya ekle. Oyun süresi bitince ekranın kilitlenecek."
 
 msgid "Loading time status…"
 msgstr "Süre durumu yükleniyor…"

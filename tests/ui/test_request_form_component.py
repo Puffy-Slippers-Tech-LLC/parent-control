@@ -590,6 +590,40 @@ def test_approved_time_warns_that_a_game_still_open_will_close(
     assert ui.showing("kiosk-approved-pause")
 
 
+LOCK_SENTENCE = "Your screen will lock when game time ends."
+
+
+# Soft-app time left, running or saved, gives each hint its second wording.
+@pytest.mark.parametrize(("scenario", "overlay", "shown", "hint"), (
+    ("approved-running-soft-apps", False, "pause",
+     f"{LOCK_SENTENCE} Click the big green button to save the rest for later!"),
+    ("approved-running-soft-apps", True, "pause",
+     f"{LOCK_SENTENCE} Click the big green button to save the rest for later!"),
+    ("approved-saved-soft-apps", False, "saved",
+     f"Just sign in to start your timer and game time. {LOCK_SENTENCE}"),
+    ("approved-saved-soft-apps", True, "saved",
+     f"Just sign in to start your timer and game time. {LOCK_SENTENCE}"),
+    ("approved-saved-no-daily-soft-apps", False, "saved",
+     f"Click the big green button to start your timer, then sign in. {LOCK_SENTENCE}"),
+    ("approved-saved-no-daily-soft-apps", True, "saved", f"Add saved time to the timer. {LOCK_SENTENCE}"),
+    ("approved-saved-no-daily", True, "saved", "Add saved time to the timer"),
+), ids=("running-kiosk", "running-overlay", "saved-kiosk", "saved-overlay",
+        "saved-only-kiosk", "saved-only-overlay", "saved-only-overlay-without-game-time"))
+def test_approved_time_hint_says_the_screen_locks_while_game_time_is_left(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, scenario, overlay, shown, hint):
+    ui, wait = request_ui, wait_for_accessible_state
+    open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario=scenario, select_request=False)
+    wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
+    approved_status(ui, wait, "ready")
+    soft = ui.getText("kiosk-approved-soft-blocks-status")
+    assert soft.startswith("Soft blocked apps allowed for ") is scenario.endswith("-soft-apps")
+    hidden = "saved" if shown == "pause" else "pause"
+    assert ui.showing(f"kiosk-approved-{shown}-hint")
+    assert ui.getText(f"kiosk-approved-{shown}-hint") == hint
+    assert not ui.showing(f"kiosk-approved-{hidden}-hint")
+    assert ui.showing("kiosk-request-cancel")
+
+
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
 @pytest.mark.parametrize("approved_soft_apps", (False, True), ids=("excluded", "included"))
 def test_midnight_deadline_explanations_preserve_the_grant_and_session(
@@ -612,7 +646,13 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
     assert ui.getText("kiosk-approved-deadline") == "Approved until 00:00"
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")
-    assert not ui.showing("kiosk-approved-pause-hint")
+    assert not ui.showing("kiosk-approved-saved-hint")
+    # Rest of the day shows the lock sentence alone, and only with soft-app time.
+    if approved_soft_apps:
+        assert ui.showing("kiosk-approved-pause-hint")
+        assert ui.getText("kiosk-approved-pause-hint") == LOCK_SENTENCE
+    else:
+        assert not ui.showing("kiosk-approved-pause-hint")
     title = "You can already use the computer until midnight."
     body = ("Take a break whenever you like. You can come back at any time until midnight. "
             "Asking for more time or pausing your timer won't give you any extra time today.")

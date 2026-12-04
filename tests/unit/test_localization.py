@@ -274,8 +274,12 @@ def test_catalogue_choices_have_unique_ids_names_and_packaged_metadata(productio
         assert translations.info()['language'] == language.replace('-', '_')
         assert translations.gettext('Untranslated') == 'Untranslated'
         assert translations.gettext('Search languages') != 'Search languages' or language == 'en'
-        for label in (m.DAILY_ALLOWANCE_LEFT, m.ONE_TIME_GRANT_LEFT, m.TOTAL_TIME_LEFT):
-            assert translations.gettext(label.source) != label.source or language == 'en'
+        # The balance captions, and the hints that say the screen locks when game time ends.
+        for label in (m.DAILY_ALLOWANCE_LEFT, m.ONE_TIME_GRANT_LEFT, m.TOTAL_TIME_LEFT,
+                      m.KIOSK_PAUSE_TIMER_HINT_GAME_TIME, m.KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME,
+                      m.KIOSK_START_TIMER_HINT_GAME_TIME, m.ADD_SAVED_TIME_TO_TIMER_GAME_TIME,
+                      m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS):
+            assert translations.gettext(label.source) != label.source or language == 'en', (language, label.source)
     assert {language for language in ids if language_direction(language) == 'rtl'} == {
         'ar', 'fa', 'he', 'ug', 'ur',
     }

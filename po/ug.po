@@ -1832,8 +1832,14 @@ msgstr "ھازىر كىرىڭ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ۋاقىت ھېسابلىغۇچنى باشلاش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك. ئاندىن قايتا كىرەلەيسەن!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "ۋاقىت ھېسابلىغۇچنى باشلاش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك، ئاندىن كىر. ئويۇن ۋاقتى توشقاندا ئېكرانىڭ قۇلۇپلىنىدۇ."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "كۈندىلىك ۋاقتىڭدىن يەنە قالغىنى بار. كىرسەڭلا بولىدۇ، ۋاقىت ھېسابلىغۇچ ئاپتوماتىك باشلىنىدۇ."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "كىرسەڭلا ۋاقىت ھېسابلىغۇچ ۋە ئويۇن ۋاقتى باشلىنىدۇ. ئويۇن ۋاقتى توشقاندا ئېكرانىڭ قۇلۇپلىنىدۇ."
 
 msgid "Remaining time"
 msgstr "قالغان ۋاقىت"
@@ -1866,6 +1872,12 @@ msgstr "قالغان ۋاقىتنى كېيىنگە ساقلاڭ."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "ۋاقىت ھېسابلىغۇچنى ۋاقىتلىق توختىتىش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك. قالغان ۋاقتىڭنى كېيىن ئىشلىتەلەيسەن!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "ئويۇن ۋاقتى توشقاندا ئېكرانىڭ قۇلۇپلىنىدۇ. قالغان ۋاقتىڭنى كېيىنگە ساقلاش ئۈچۈن چوڭ يېشىل كۇنۇپكىنى چەك!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "ئويۇن ۋاقتى توشقاندا ئېكرانىڭ قۇلۇپلىنىدۇ."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "بۈگۈنكى كۈندىلىك ۋاقىت: %(duration)s"
@@ -1895,6 +1907,9 @@ msgstr "يېرىم كېچىگىچە تەستىقلاندى"
 
 msgid "Add saved time to the timer"
 msgstr "ساقلانغان ۋاقىتنى ھېسابلىغۇچقا قوشۇڭ"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "ساقلانغان ۋاقىتنى ھېسابلىغۇچقا قوش. ئويۇن ۋاقتى توشقاندا ئېكرانىڭ قۇلۇپلىنىدۇ."
 
 msgid "Loading time status…"
 msgstr "ۋاقىت ھالىتى يۈكلىنىۋاتىدۇ…"

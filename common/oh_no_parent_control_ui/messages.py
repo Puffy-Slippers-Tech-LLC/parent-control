@@ -176,8 +176,16 @@ USE_SAVED_TIME = gettext('Use saved time')
 USE_ALLOWANCE = gettext('USE ALLOWANCE')
 SIGN_IN_NOW = gettext('SIGN IN NOW')
 KIOSK_START_TIMER_HINT = gettext('Click the big green button to start your timer. Then you can sign in again!')
+# Translators: Approved time hint, read by children, while game time is saved.
+# The big green button starts the timer. Keep it short and friendly.
+KIOSK_START_TIMER_HINT_GAME_TIME = gettext(
+    'Click the big green button to start your timer, then sign in. Your screen will lock when game time ends.')
 KIOSK_DAILY_ALLOWANCE_HINT = gettext(
     'You still have daily allowance left. Just sign in, and your timer will start automatically.')
+# Translators: Approved time hint, read by children, while game time is saved
+# and daily allowance is left. Keep it short and friendly.
+KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME = gettext(
+    'Just sign in to start your timer and game time. Your screen will lock when game time ends.')
 # Translators: Approved time heading for children, followed by the Timer
 # running or Timer paused capsule.
 REMAINING_TIME = gettext('Remaining time')
@@ -196,6 +204,13 @@ PAUSE_TIMER_FIRST_BODY = gettext(
     'Your timer is still running. If you want to ask for more time and use it later, please pause your timer first.')
 SAVE_REMAINING_TIME_FOR_LATER = gettext('Save the remaining time for later.')
 KIOSK_PAUSE_TIMER_HINT = gettext('Click the big green button to pause your timer. You can use the rest of your time later!')
+# Translators: Approved time hint, read by children, while game time runs. The
+# big green button pauses the timer. Keep it short and friendly.
+KIOSK_PAUSE_TIMER_HINT_GAME_TIME = gettext(
+    'Your screen will lock when game time ends. Click the big green button to save the rest for later!')
+# Translators: Approved time hint, read by children, under "Approved until
+# 23:59" while game time runs. Keep it short and friendly.
+SCREEN_LOCKS_WHEN_GAME_TIME_ENDS = gettext('Your screen will lock when game time ends.')
 # Translators: duration is a localized amount of remaining screen time.
 TODAYS_DAILY_TIME = gettext("Today's daily time: %(duration)s")
 # Translators: Static hint in the Approved time footer, read by children. Keep it short and friendly.
@@ -221,6 +236,10 @@ PLAY_UNTIL_TIME = gettext('You can play until %(time)s')
 DEADLINE_PAUSE_TIME = gettext('Take a break whenever you like. You can come back and play before %(time)s. Pausing won’t make playtime last longer.')
 GOT_IT = gettext('Got it')
 ADD_SAVED_TIME_TO_TIMER = gettext('Add saved time to the timer')
+# Translators: Approved time hint, read by children, while game time is saved.
+# Keep it short and friendly.
+ADD_SAVED_TIME_TO_TIMER_GAME_TIME = gettext(
+    'Add saved time to the timer. Your screen will lock when game time ends.')
 LOADING_TIME_STATUS = gettext('Loading time status…')
 TIME_STATUS_UNAVAILABLE = gettext('Time status unavailable')
 TIME_CONTROLS_BUSY = gettext('Time controls are busy. Try again.')

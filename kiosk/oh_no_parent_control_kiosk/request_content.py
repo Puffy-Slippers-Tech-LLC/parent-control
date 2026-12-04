@@ -100,6 +100,32 @@ def approved_card(status, *, overlay):
     return ApprovedCard(None, "request-more")
 
 
+def approved_hint(card, *, daily, overlay, game_time, game_open):
+    """Return the hint below the capsules, or None.
+
+    A game still open behind the lock takes the place of the other hints,
+    because signing in would close it. While game time is left, running or
+    saved, each hint says that the screen will lock when it ends.
+    """
+    if card is None:
+        return None
+    if game_open:
+        return m.GAME_STILL_OPEN_HINT
+    if card.pause == "explain":  # Approved until a time: only the lock sentence.
+        hints = (None, m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS)
+    elif card.timer == "running":
+        hints = (m.KIOSK_PAUSE_TIMER_HINT, m.KIOSK_PAUSE_TIMER_HINT_GAME_TIME)
+    elif card.timer != "paused":
+        return None
+    elif daily:
+        hints = (m.KIOSK_DAILY_ALLOWANCE_HINT, m.KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME)
+    elif overlay:
+        hints = (m.ADD_SAVED_TIME_TO_TIMER, m.ADD_SAVED_TIME_TO_TIMER_GAME_TIME)
+    else:
+        hints = (m.KIOSK_START_TIMER_HINT, m.KIOSK_START_TIMER_HINT_GAME_TIME)
+    return hints[bool(game_time)]
+
+
 def soft_blocks_caption(soft_app_seconds):
     """Soft blocked apps are allowed for the one-time grant's soft-app time left, running or saved."""
     if soft_app_seconds:
@@ -984,7 +1010,7 @@ class RequestContent(MetalBoard):
         self._soft_block_capsule.set_halign(Gtk.Align.CENTER)
         bind_ui(self._soft_block_status, get_value=lambda: self._approved_soft_app_seconds)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
-        self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
+        self._pause_hint = self._approved_label("kiosk-approved-pause-hint")
         self._start_hint = self._approved_label("kiosk-approved-saved-hint")
         for label in (self._deadline_hint, self._pause_hint, self._start_hint):
             label.add_css_class("oh-no-parent-control-approved-hint")
@@ -1180,15 +1206,14 @@ class RequestContent(MetalBoard):
                                      ("use-allowance", self._use_allowance, "use_allowance"),
                                      ("pause", self._pause, pause_action)):
             button.set_sensitive(bool(offered == name and self._grant_actions.get(action)))
-        # A game still open behind the lock takes the place of the other hints,
-        # because signing in would close it.
-        self._pause_hint.set_visible(self._pause.get_sensitive() and card.pause != "explain" and not game_open)
-        self._start_hint.set_visible(card is not None and (card.timer == "paused" or game_open))
-        set_text(self._start_hint, "label",
-                 m.GAME_STILL_OPEN_HINT if game_open
-                 else m.KIOSK_DAILY_ALLOWANCE_HINT if self._approved_daily_seconds
-                 else m.ADD_SAVED_TIME_TO_TIMER if self._lock_child_selector
-                 else m.KIOSK_START_TIMER_HINT)
+        hint = approved_hint(card, daily=self._approved_daily_seconds, overlay=self._lock_child_selector,
+                             game_time=self._approved_soft_app_seconds, game_open=game_open)
+        # A running timer's hint needs Pause timer offered, except under a deadline.
+        running = card is not None and card.timer == "running" and not game_open
+        self._pause_hint.set_visible(bool(hint) and running
+                                     and (card.pause == "explain" or self._pause.get_sensitive()))
+        self._start_hint.set_visible(bool(hint) and not running)
+        set_text(self._pause_hint if running else self._start_hint, "label", hint or "")
         if state != "pending":
             self._approved_primary.set_visible_child_name(
                 offered or ("retry" if retry or loading else "request-more"))

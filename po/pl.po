@@ -1842,8 +1842,14 @@ msgstr "ZALOGUJ SIĘ TERAZ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Kliknij duży zielony przycisk, aby uruchomić minutnik. Potem możesz się znowu zalogować!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Kliknij duży zielony przycisk, aby uruchomić minutnik, a potem się zaloguj. Ekran zablokuje się, gdy skończy się czas na gry."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Masz jeszcze niewykorzystany limit dzienny. Po prostu się zaloguj, a minutnik uruchomi się automatycznie."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Po prostu się zaloguj, aby uruchomić minutnik i czas na gry. Ekran zablokuje się, gdy skończy się czas na gry."
 
 msgid "Remaining time"
 msgstr "Pozostały czas"
@@ -1876,6 +1882,12 @@ msgstr "Zachowaj pozostały czas na później."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Kliknij duży zielony przycisk, aby wstrzymać minutnik. Pozostały czas możesz wykorzystać później!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Ekran zablokuje się, gdy skończy się czas na gry. Kliknij duży zielony przycisk, aby zachować resztę na później!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Ekran zablokuje się, gdy skończy się czas na gry."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Dzisiejszy limit czasu: %(duration)s"
@@ -1905,6 +1917,9 @@ msgstr "Zatwierdzono do północy"
 
 msgid "Add saved time to the timer"
 msgstr "Dodaj zachowany czas do licznika"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Dodaj zachowany czas do licznika. Ekran zablokuje się, gdy skończy się czas na gry."
 
 msgid "Loading time status…"
 msgstr "Wczytywanie stanu czasu…"

@@ -1838,8 +1838,14 @@ msgstr "היכנס עכשיו"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להפעיל את הטיימר. אחר כך אפשר להתחבר שוב!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להפעיל את הטיימר, ואז להתחבר. המסך שלך יינעל כשהזמן למשחקים ייגמר."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "עדיין נשאר לך זמן מהמכסה היומית. צריך רק להתחבר, והטיימר יופעל אוטומטית."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "צריך רק להתחבר כדי להפעיל את הטיימר ואת הזמן למשחקים. המסך שלך יינעל כשהזמן למשחקים ייגמר."
 
 msgid "Remaining time"
 msgstr "הזמן שנותר"
@@ -1872,6 +1878,12 @@ msgstr "אפשר לשמור את הזמן שנותר למועד מאוחר יו�
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי להשהות את הטיימר. את הזמן שנשאר אפשר לנצל מאוחר יותר!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "המסך שלך יינעל כשהזמן למשחקים ייגמר. אפשר ללחוץ על הכפתור הירוק הגדול כדי לשמור את מה שנשאר להמשך!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "המסך שלך יינעל כשהזמן למשחקים ייגמר."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "הזמן היומי להיום: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "מאושר עד חצות"
 
 msgid "Add saved time to the timer"
 msgstr "להוסיף את הזמן שנשמר לטיימר"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "אפשר להוסיף את הזמן שנשמר לטיימר. המסך שלך יינעל כשהזמן למשחקים ייגמר."
 
 msgid "Loading time status…"
 msgstr "מצב הזמן בטעינה…"

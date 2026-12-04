@@ -1838,8 +1838,14 @@ msgstr "ഇപ്പോൾ സൈൻ ഇൻ ചെയ്യുക"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. എന്നിട്ട് വീണ്ടും സൈൻ ഇൻ ചെയ്യാം!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ, എന്നിട്ട് സൈൻ ഇൻ ചെയ്യൂ. ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "നിന്റെ പ്രതിദിന സമയപരിധിയിൽ ഇനിയും സമയം ശേഷിക്കുന്നുണ്ട്. സൈൻ ഇൻ ചെയ്താൽ മതി, ടൈമർ തനിയെ തുടങ്ങും."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "ടൈമറും ഗെയിം സമയവും തുടങ്ങാൻ സൈൻ ഇൻ ചെയ്താൽ മതി. ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
 
 msgid "Remaining time"
 msgstr "ബാക്കിയുള്ള സമയം"
@@ -1872,6 +1878,12 @@ msgstr "ബാക്കിയുള്ള സമയം പിന്നീടത�
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "ടൈമർ താൽക്കാലികമായി നിർത്താൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. ബാക്കിയുള്ള സമയം പിന്നീട് ഉപയോഗിക്കാം!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും. ബാക്കിയുള്ള സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "ഇന്നത്തെ പ്രതിദിന സമയം: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "അർധരാത്രി വരെ അനുവദിച്ചു"
 
 msgid "Add saved time to the timer"
 msgstr "സൂക്ഷിച്ച സമയം ടൈമറിലേക്ക് ചേർക്കുക"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "സൂക്ഷിച്ച സമയം ടൈമറിലേക്ക് ചേർക്കുക. ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
 
 msgid "Loading time status…"
 msgstr "സമയത്തിന്റെ നില ലഭ്യമാക്കുന്നു…"

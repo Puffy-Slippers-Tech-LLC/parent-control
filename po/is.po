@@ -1838,8 +1838,14 @@ msgstr "SKRÁÐU ÞIG INN NÚNA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn. Þá geturðu skráð þig inn aftur!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn og skráðu þig svo inn. Skjánum verður læst þegar leiktíminn er búinn."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Þú átt enn daglegan tíma eftir. Skráðu þig bara inn og tímamælirinn fer sjálfkrafa í gang."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Skráðu þig bara inn til að ræsa tímamælinn og leiktímann. Skjánum verður læst þegar leiktíminn er búinn."
 
 msgid "Remaining time"
 msgstr "Tími eftir"
@@ -1872,6 +1878,12 @@ msgstr "Vistaðu tímann sem eftir er til seinna."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Smelltu á stóra græna hnappinn til að gera hlé á tímamælinum. Þú getur notað afganginn af tímanum seinna!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Skjánum verður læst þegar leiktíminn er búinn. Smelltu á stóra græna hnappinn til að geyma afganginn til seinna!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Skjánum verður læst þegar leiktíminn er búinn."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Daglegur tími í dag: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Samþykkt til miðnættis"
 
 msgid "Add saved time to the timer"
 msgstr "Bæta vistuðum tíma við tímamælinn"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Bættu vistuðum tíma við tímamælinn. Skjánum verður læst þegar leiktíminn er búinn."
 
 msgid "Loading time status…"
 msgstr "Sæki stöðu tímans…"

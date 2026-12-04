@@ -98,8 +98,10 @@ clock's second boundaries. Daily allowance counts down first while the last
 `GetGrantStatus` reply says `counting`. A running grant keeps its end time and
 adds only what reaches beyond the daily allowance. Saved time stays still. The
 soft-app capsule's time counts down with a running grant and stays still with a
-saved one. When the reply reports a game still open that entering would close,
-its message replaces the sign-in and pause hints. The broker calculates balances and
+saved one. While the reply reports soft-app time left, each hint uses its
+[second wording](Soft-App-Time.md#the-hint-below-the-capsules), which says that
+the screen will lock when game time ends. When the reply reports a game still
+open that entering would close, its message replaces the sign-in and pause hints. The broker calculates balances and
 confirms pausable credit at cutover. A deadline shows its end time under the
 soft-app capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.

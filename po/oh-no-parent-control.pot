@@ -68,8 +68,20 @@ msgstr ""
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr ""
 
+#. Shared message: KIOSK_START_TIMER_HINT_GAME_TIME
+#. Translators: Approved time hint, read by children, while game time is saved.
+#. The big green button starts the timer. Keep it short and friendly.
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr ""
+
 #. Shared message: KIOSK_DAILY_ALLOWANCE_HINT
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
+msgstr ""
+
+#. Shared message: KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME
+#. Translators: Approved time hint, read by children, while game time is saved
+#. and daily allowance is left. Keep it short and friendly.
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
 msgstr ""
 
 #. Shared message: REMAINING_TIME
@@ -119,6 +131,18 @@ msgstr ""
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr ""
 
+#. Shared message: KIOSK_PAUSE_TIMER_HINT_GAME_TIME
+#. Translators: Approved time hint, read by children, while game time runs. The
+#. big green button pauses the timer. Keep it short and friendly.
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr ""
+
+#. Shared message: SCREEN_LOCKS_WHEN_GAME_TIME_ENDS
+#. Translators: Approved time hint, read by children, under "Approved until
+#. 23:59" while game time runs. Keep it short and friendly.
+msgid "Your screen will lock when game time ends."
+msgstr ""
+
 #. Shared message: TODAYS_DAILY_TIME
 #, python-format
 msgid "Today's daily time: %(duration)s"
@@ -156,6 +180,12 @@ msgstr ""
 
 #. Shared message: ADD_SAVED_TIME_TO_TIMER
 msgid "Add saved time to the timer"
+msgstr ""
+
+#. Shared message: ADD_SAVED_TIME_TO_TIMER_GAME_TIME
+#. Translators: Approved time hint, read by children, while game time is saved.
+#. Keep it short and friendly.
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
 msgstr ""
 
 #. Shared message: LOADING_TIME_STATUS

@@ -1838,8 +1838,14 @@ msgstr "SE CONNECTAR ARA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Clica sul gròs boton verd per aviar ton minutador. Puèi te poiràs connectar tornarmai !"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Clica sul gròs boton verd per aviar ton minutador, puèi connècta-te. L'ecran se verrolharà quand lo temps de jòc serà acabat."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Te demòra encara de temps jornalièr. Connècta-te simplament, e ton minutador s'aviarà automaticament."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Connècta-te simplament per aviar ton minutador e ton temps de jòc. L'ecran se verrolharà quand lo temps de jòc serà acabat."
 
 msgid "Remaining time"
 msgstr "Temps restant"
@@ -1872,6 +1878,12 @@ msgstr "Gardatz lo temps restant per mai tard."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Clica sul gròs boton verd per metre ton minutador en pausa. Poiràs utilizar lo temps que te demòra mai tard !"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "L'ecran se verrolharà quand lo temps de jòc serà acabat. Clica sul gròs boton verd per gardar la rèsta per mai tard !"
+
+msgid "Your screen will lock when game time ends."
+msgstr "L'ecran se verrolharà quand lo temps de jòc serà acabat."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Temps jornalièr d’uèi: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Aprovat fins a mièjanuèch"
 
 msgid "Add saved time to the timer"
 msgstr "Apondre lo temps gardat al temporizador"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Apondre lo temps gardat al temporizador. L'ecran se verrolharà quand lo temps de jòc serà acabat."
 
 msgid "Loading time status…"
 msgstr "Cargament de l’estat del temps…"

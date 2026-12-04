@@ -1832,8 +1832,14 @@ msgstr "지금 로그인"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "큰 초록색 버튼을 눌러 타이머를 시작해. 그러면 다시 로그인할 수 있어!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "큰 초록색 버튼을 눌러 타이머를 시작한 다음 로그인해. 게임 시간이 끝나면 화면이 잠겨."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "일일 허용 시간이 아직 남아 있어. 로그인만 하면 타이머가 자동으로 시작돼."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "로그인만 하면 타이머와 게임 시간이 시작돼. 게임 시간이 끝나면 화면이 잠겨."
 
 msgid "Remaining time"
 msgstr "남은 시간"
@@ -1866,6 +1872,12 @@ msgstr "남은 시간을 나중에 쓰도록 저장합니다."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "큰 초록색 버튼을 눌러 타이머를 잠시 멈춰. 남은 시간은 나중에 쓸 수 있어!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "게임 시간이 끝나면 화면이 잠겨. 큰 초록색 버튼을 눌러 남은 시간을 나중을 위해 아껴 둬!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "게임 시간이 끝나면 화면이 잠겨."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "오늘의 일일 허용 시간: %(duration)s"
@@ -1895,6 +1907,9 @@ msgstr "자정까지 승인됨"
 
 msgid "Add saved time to the timer"
 msgstr "저장된 시간을 타이머에 추가하기"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "저장된 시간을 타이머에 추가해. 게임 시간이 끝나면 화면이 잠겨."
 
 msgid "Loading time status…"
 msgstr "시간 상태 불러오는 중…"

@@ -1838,8 +1838,14 @@ msgstr "இப்போது உள்நுழையவும்"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். பிறகு மீண்டும் உள்நுழையலாம்!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய், பிறகு உள்நுழை. விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "உன் தினசரி வரம்பில் இன்னும் நேரம் மீதமுள்ளது. உள்நுழைந்தால் போதும், டைமர் தானாகவே தொடங்கும்."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "உள்நுழைந்தால் போதும், டைமரும் விளையாட்டு நேரமும் தொடங்கும். விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
 
 msgid "Remaining time"
 msgstr "மீதமுள்ள நேரம்"
@@ -1872,6 +1878,12 @@ msgstr "மீதமுள்ள நேரத்தைப் பின்னர�
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "டைமரை இடைநிறுத்தப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். மீதமுள்ள நேரத்தைப் பிறகு பயன்படுத்தலாம்!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும். மீதி நேரத்தைப் பிறகு பயன்படுத்தச் சேமிக்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய்!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "இன்று ஒதுக்கப்பட்ட நேரம்: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "நள்ளிரவு வரை அனுமதிக்கப்ப�
 
 msgid "Add saved time to the timer"
 msgstr "சேமித்த நேரத்தை நேரக்கணிப்பானில் சேர்க்கவும்"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "சேமித்த நேரத்தை நேரக்கணிப்பானில் சேர். விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
 
 msgid "Loading time status…"
 msgstr "நேர நிலை ஏற்றப்படுகிறது…"

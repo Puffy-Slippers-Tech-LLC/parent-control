@@ -52,7 +52,10 @@ class Reply:
 
 class Broker:
     def __init__(self):
-        self.scenario = os.environ.get("ONPC_REQUEST_COMPONENT_SCENARIO", "normal")
+        scenario = os.environ.get("ONPC_REQUEST_COMPONENT_SCENARIO", "normal")
+        # A "-soft-apps" scenario keeps soft-app time on its grant, running or saved.
+        self.soft_apps = scenario.endswith("-soft-apps")
+        self.scenario = scenario.removesuffix("-soft-apps")
         self.overlay = os.environ.get("ONPC_REQUEST_COMPONENT_OVERLAY") == "1"
         self.grants = {}
         self.status_reads = 0
@@ -224,8 +227,8 @@ class Broker:
         grant = excess + saved
         estimate = (daily + beyond + saved + requested
                     if requested and fixed_credit_fits(beyond + saved, requested) else 0)
-        # Rest of the day with soft apps keeps soft-app time until midnight.
-        soft_app_seconds = running if mode == "deadline" and self.scenario == "approved-deadline-soft-apps" else 0
+        # Soft-app time covers the whole one-time grant, so Rest of the day keeps it until midnight.
+        soft_app_seconds = (excess or saved) if self.soft_apps else 0
         # Soft-app time ended while a game stayed open behind the lock.
         soft_app_open = self.scenario == "approved-game-open"
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
@@ -252,7 +255,7 @@ class Broker:
         if self.scenario == "approved-redeemed":
             # A fresh daily sample leaves a minute of timer time above the saved credit ceiling.
             return 5, 720, 1860, 0, "fixed"
-        if self.scenario in {"approved-deadline", "approved-deadline-soft-apps"}:
+        if self.scenario == "approved-deadline":
             now = self.grant_evaluated_at
             local = time.localtime(now + 15 * 60)
             end = int(time.mktime((local.tm_year, local.tm_mon, local.tm_mday + 1,

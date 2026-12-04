@@ -1838,8 +1838,14 @@ msgstr "BEJELENTKEZÉS MOST"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Kattints a nagy zöld gombra az időzítő indításához. Utána újra bejelentkezhetsz!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Kattints a nagy zöld gombra az időzítő indításához, aztán jelentkezz be. A képernyőd zárolódik, amikor lejár a játékidő."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Még maradt a napi időkeretedből. Csak jelentkezz be, és az időzítő automatikusan elindul."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Csak jelentkezz be, és elindul az időzítő és a játékidő. A képernyőd zárolódik, amikor lejár a játékidő."
 
 msgid "Remaining time"
 msgstr "Hátralévő idő"
@@ -1872,6 +1878,12 @@ msgstr "Mentsd el a hátralévő időt későbbre."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Kattints a nagy zöld gombra az időzítő szüneteltetéséhez. A maradék idődet később is felhasználhatod!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "A képernyőd zárolódik, amikor lejár a játékidő. Kattints a nagy zöld gombra, hogy a maradékot félretedd későbbre!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "A képernyőd zárolódik, amikor lejár a játékidő."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Mai napi időkeret: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Éjfélig jóváhagyva"
 
 msgid "Add saved time to the timer"
 msgstr "Mentett idő hozzáadása az időzítőhöz"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Add hozzá a mentett időt az időzítőhöz. A képernyőd zárolódik, amikor lejár a játékidő."
 
 msgid "Loading time status…"
 msgstr "Az idő állapotának betöltése…"

@@ -1833,8 +1833,14 @@ msgstr "立即登入"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "按一下綠色大按鈕開始計時。接著就可以重新登入囉！"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "按一下綠色大按鈕開始計時，然後登入。遊戲時間結束時，畫面會鎖定。"
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "你今天的每日可用時間還有剩餘。只要登入，計時就會自動開始。"
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "只要登入，計時和遊戲時間就會開始。遊戲時間結束時，畫面會鎖定。"
 
 msgid "Remaining time"
 msgstr "剩餘時間"
@@ -1867,6 +1873,12 @@ msgstr "將剩餘時間保留供日後使用。"
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "按一下綠色大按鈕暫停計時。剩下的時間可以留到之後再用！"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "遊戲時間結束時，畫面會鎖定。按一下綠色大按鈕，把剩下的時間留到之後再用！"
+
+msgid "Your screen will lock when game time ends."
+msgstr "遊戲時間結束時，畫面會鎖定。"
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "今天的每日可用時間：%(duration)s"
@@ -1896,6 +1908,9 @@ msgstr "已核准至午夜"
 
 msgid "Add saved time to the timer"
 msgstr "將保留的時間加入計時器"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "把保留的時間加入計時器。遊戲時間結束時，畫面會鎖定。"
 
 msgid "Loading time status…"
 msgstr "正在載入時間狀態…"

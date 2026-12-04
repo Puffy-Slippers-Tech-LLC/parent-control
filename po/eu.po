@@ -1838,8 +1838,14 @@ msgstr "HASI SAIOA ORAIN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko. Gero berriro saioa hasi ahal izango duzu!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko, eta hasi saioa gero. Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Oraindik eguneko kuota geratzen zaizu. Hasi saioa, besterik gabe, eta tenporizadorea automatikoki abiaraziko da."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Hasi saioa, besterik gabe, tenporizadorea eta jokoetarako denbora abiarazteko. Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
 
 msgid "Remaining time"
 msgstr "Geratzen den denbora"
@@ -1872,6 +1878,12 @@ msgstr "Gorde geratzen den denbora gerorako."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Egin klik botoi berde handian tenporizadorea pausatzeko. Geratzen zaizun denbora geroago erabil dezakezu!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Jokoetarako denbora amaitzean, pantaila blokeatu egingo da. Egin klik botoi berde handian geratzen zaizuna gerorako gordetzeko!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Gaurko eguneroko denbora: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Gauerdira arte onartuta"
 
 msgid "Add saved time to the timer"
 msgstr "Gehitu gordetako denbora tenporizadoreari"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Gehitu gordetako denbora tenporizadoreari. Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
 
 msgid "Loading time status…"
 msgstr "Denboraren egoera kargatzen…"

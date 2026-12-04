@@ -1838,8 +1838,14 @@ msgstr "اکنون وارد شوید"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "برای شروع زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن. بعد می‌توانی دوباره وارد شوی!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "برای شروع زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن و بعد وارد شو. وقتی زمان بازی تمام شود، صفحه‌ات قفل می‌شود."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "هنوز از سهمیهٔ روزانه‌ات زمان باقی مانده است. فقط وارد شو و زمان‌سنجت خودکار شروع می‌شود."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "فقط وارد شو تا زمان‌سنج و زمان بازی‌ات شروع شود. وقتی زمان بازی تمام شود، صفحه‌ات قفل می‌شود."
 
 msgid "Remaining time"
 msgstr "زمان باقی‌مانده"
@@ -1872,6 +1878,12 @@ msgstr "زمان باقی‌مانده را برای بعد ذخیره کنید.
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "برای مکث زمان‌سنج، روی دکمهٔ سبز بزرگ کلیک کن. می‌توانی بقیهٔ وقتت را بعداً استفاده کنی!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "وقتی زمان بازی تمام شود، صفحه‌ات قفل می‌شود. برای نگه داشتن بقیهٔ وقتت برای بعد، روی دکمهٔ سبز بزرگ کلیک کن!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "وقتی زمان بازی تمام شود، صفحه‌ات قفل می‌شود."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "زمان روزانهٔ امروز: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "تأییدشده تا نیمه‌شب"
 
 msgid "Add saved time to the timer"
 msgstr "افزودن زمان ذخیره‌شده به زمان‌سنج"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "زمان ذخیره‌شده را به زمان‌سنج اضافه کن. وقتی زمان بازی تمام شود، صفحه‌ات قفل می‌شود."
 
 msgid "Loading time status…"
 msgstr "در حال بارگیری وضعیت زمان…"

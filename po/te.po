@@ -1838,8 +1838,14 @@ msgstr "ఇప్పుడే సైన్ ఇన్ చేయండి"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "టైమర్‌ను ప్రారంభించడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి. తర్వాత మళ్లీ సైన్ ఇన్ చేయవచ్చు!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "టైమర్‌ను ప్రారంభించడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి, తర్వాత సైన్ ఇన్ చేయి. ఆట సమయం ముగియగానే నీ తెరకు తాళం పడుతుంది."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "నీ రోజువారీ పరిమితిలో ఇంకా సమయం మిగిలి ఉంది. సైన్ ఇన్ చేస్తే చాలు, టైమర్ దానంతట అదే ప్రారంభమవుతుంది."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "సైన్ ఇన్ చేస్తే చాలు, టైమర్, ఆట సమయం ప్రారంభమవుతాయి. ఆట సమయం ముగియగానే నీ తెరకు తాళం పడుతుంది."
 
 msgid "Remaining time"
 msgstr "మిగిలిన సమయం"
@@ -1872,6 +1878,12 @@ msgstr "మిగిలిన సమయాన్ని తర్వాత కో
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "టైమర్‌ను తాత్కాలికంగా ఆపడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి. మిగిలిన సమయాన్ని తర్వాత ఉపయోగించవచ్చు!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "ఆట సమయం ముగియగానే నీ తెరకు తాళం పడుతుంది. మిగిలిన సమయాన్ని తర్వాత కోసం దాచడానికి పెద్ద ఆకుపచ్చ బటన్‌ను క్లిక్ చేయి!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "ఆట సమయం ముగియగానే నీ తెరకు తాళం పడుతుంది."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "ఈ రోజు కేటాయించిన సమయం: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "అర్ధరాత్రి వరకు ఆమోదించార�
 
 msgid "Add saved time to the timer"
 msgstr "దాచిన సమయాన్ని టైమర్‌కు జోడించండి"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "దాచిన సమయాన్ని టైమర్‌కు జోడించు. ఆట సమయం ముగియగానే నీ తెరకు తాళం పడుతుంది."
 
 msgid "Loading time status…"
 msgstr "సమయ స్థితి లోడ్ అవుతోంది…"

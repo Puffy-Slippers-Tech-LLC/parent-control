@@ -1838,8 +1838,14 @@ msgstr "LOGG INN NO"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikk på den store grøne knappen for å starte tidtakaren. Då kan du logge inn att!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Klikk på den store grøne knappen for å starte tidtakaren, og logg så inn. Skjermen blir låst når speletida er over."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Du har framleis dagleg tid att. Berre logg inn, så startar tidtakaren automatisk."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Berre logg inn for å starte tidtakaren og speletida. Skjermen blir låst når speletida er over."
 
 msgid "Remaining time"
 msgstr "Tid att"
@@ -1872,6 +1878,12 @@ msgstr "Spar tida som er att, til seinare."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Klikk på den store grøne knappen for å setje tidtakaren på pause. Du kan bruke resten av tida di seinare!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Skjermen blir låst når speletida er over. Klikk på den store grøne knappen for å spare resten til seinare!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Skjermen blir låst når speletida er over."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tidskvoten for i dag: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Godkjend fram til midnatt"
 
 msgid "Add saved time to the timer"
 msgstr "Legg spart tid til nedteljinga"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Legg spart tid til nedteljinga. Skjermen blir låst når speletida er over."
 
 msgid "Loading time status…"
 msgstr "Lastar tidsstatus…"

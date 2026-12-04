@@ -1836,8 +1836,14 @@ msgstr "INICIAR SESIÓN AHORA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Haz clic en el botón verde grande para iniciar tu temporizador. ¡Luego podrás volver a iniciar sesión!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Haz clic en el botón verde grande para iniciar tu temporizador y luego inicia sesión. Tu pantalla se bloqueará cuando termine el tiempo de juego."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Todavía te queda límite diario. Solo tienes que iniciar sesión y tu temporizador se iniciará automáticamente."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Solo tienes que iniciar sesión para poner en marcha tu temporizador y tu tiempo de juego. Tu pantalla se bloqueará cuando termine el tiempo de juego."
 
 msgid "Remaining time"
 msgstr "Tiempo restante"
@@ -1870,6 +1876,12 @@ msgstr "Guarda el tiempo restante para más adelante."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Haz clic en el botón verde grande para pausar tu temporizador. ¡Podrás usar el resto de tu tiempo más tarde!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Tu pantalla se bloqueará cuando termine el tiempo de juego. ¡Haz clic en el botón verde grande para guardar el resto para más tarde!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Tu pantalla se bloqueará cuando termine el tiempo de juego."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tiempo diario de hoy: %(duration)s"
@@ -1899,6 +1911,9 @@ msgstr "Aprobado hasta medianoche"
 
 msgid "Add saved time to the timer"
 msgstr "Añadir el tiempo guardado al temporizador"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Añadir el tiempo guardado al temporizador. Tu pantalla se bloqueará cuando termine el tiempo de juego."
 
 msgid "Loading time status…"
 msgstr "Cargando el estado del tiempo…"

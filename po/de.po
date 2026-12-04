@@ -1836,8 +1836,14 @@ msgstr "JETZT ANMELDEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. Dann kannst du dich wieder anmelden!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten, und melde dich dann an. Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Du hast noch Tageskontingent übrig. Melde dich einfach an, und dein Timer startet automatisch."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Melde dich einfach an, um deinen Timer und deine Spielzeit zu starten. Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
 
 msgid "Remaining time"
 msgstr "Verbleibende Zeit"
@@ -1870,6 +1876,12 @@ msgstr "Speichern Sie die verbleibende Zeit für später."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer anzuhalten. Den Rest deiner Zeit kannst du später nutzen!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Dein Bildschirm wird gesperrt, wenn die Spielzeit endet. Klick auf die große grüne Schaltfläche, um den Rest für später aufzuheben!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Heutiges Tageskontingent: %(duration)s"
@@ -1899,6 +1911,9 @@ msgstr "Genehmigt bis Mitternacht"
 
 msgid "Add saved time to the timer"
 msgstr "Gespeicherte Zeit zum Timer hinzufügen"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Gespeicherte Zeit zum Timer hinzufügen. Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
 
 msgid "Loading time status…"
 msgstr "Zeitstatus wird geladen…"

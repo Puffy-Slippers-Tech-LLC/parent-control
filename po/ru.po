@@ -1842,8 +1842,14 @@ msgstr "ВОЙТИ СЕЙЧАС"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Нажми большую зелёную кнопку, чтобы запустить таймер. Потом можно снова войти в систему!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Нажми большую зелёную кнопку, чтобы запустить таймер, а потом войди в систему. Экран заблокируется, когда закончится время на игры."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "У тебя ещё остался дневной лимит. Просто войди в систему, и таймер запустится автоматически."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Просто войди в систему, чтобы запустить таймер и время на игры. Экран заблокируется, когда закончится время на игры."
 
 msgid "Remaining time"
 msgstr "Оставшееся время"
@@ -1876,6 +1882,12 @@ msgstr "Сохраните оставшееся время на потом."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Нажми большую зелёную кнопку, чтобы поставить таймер на паузу. Оставшееся время можно использовать позже!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Экран заблокируется, когда закончится время на игры. Нажми большую зелёную кнопку, чтобы сохранить остаток на потом!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Экран заблокируется, когда закончится время на игры."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Лимит времени на сегодня: %(duration)s"
@@ -1905,6 +1917,9 @@ msgstr "Одобрено до полуночи"
 
 msgid "Add saved time to the timer"
 msgstr "Добавить сохранённое время к таймеру"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Добавить сохранённое время к таймеру. Экран заблокируется, когда закончится время на игры."
 
 msgid "Loading time status…"
 msgstr "Загрузка сведений о времени…"

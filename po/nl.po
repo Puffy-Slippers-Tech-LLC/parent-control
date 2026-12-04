@@ -1838,8 +1838,14 @@ msgstr "NU AANMELDEN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Klik op de grote groene knop om je timer te starten en meld je dan aan. Je scherm wordt vergrendeld als je speltijd voorbij is."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Je hebt nog dagelijks tijdbudget over. Meld je gewoon aan en je timer start automatisch."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Meld je gewoon aan om je timer en speltijd te starten. Je scherm wordt vergrendeld als je speltijd voorbij is."
 
 msgid "Remaining time"
 msgstr "Resterende tijd"
@@ -1872,6 +1878,12 @@ msgstr "Bewaar de resterende tijd voor later."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Klik op de grote groene knop om je timer te pauzeren. De rest van je tijd kun je later gebruiken!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Je scherm wordt vergrendeld als je speltijd voorbij is. Klik op de grote groene knop om de rest te bewaren voor later!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Je scherm wordt vergrendeld als je speltijd voorbij is."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tijdbudget voor vandaag: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Goedgekeurd tot middernacht"
 
 msgid "Add saved time to the timer"
 msgstr "Bewaarde tijd aan de timer toevoegen"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Bewaarde tijd aan de timer toevoegen. Je scherm wordt vergrendeld als je speltijd voorbij is."
 
 msgid "Loading time status…"
 msgstr "Tijdstatus laden…"

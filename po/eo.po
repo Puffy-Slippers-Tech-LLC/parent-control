@@ -1838,8 +1838,14 @@ msgstr "ENSALUTI NUN"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon. Poste vi povas denove ensaluti!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon, poste ensalutu. Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Vi ankoraŭ havas restantan ĉiutagan tempon. Simple ensalutu, kaj via tempigilo startos aŭtomate."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Simple ensalutu por startigi vian tempigilon kaj tempon por ludoj. Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
 
 msgid "Remaining time"
 msgstr "Restanta tempo"
@@ -1872,6 +1878,12 @@ msgstr "Konservu la restantan tempon por poste."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Alklaku la grandan verdan butonon por paŭzigi vian tempigilon. Vi povas uzi la reston de via tempo poste!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos. Alklaku la grandan verdan butonon por konservi la reston por poste!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Hodiaŭa ĉiutaga tempo: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Aprobita ĝis noktomezo"
 
 msgid "Add saved time to the timer"
 msgstr "Aldoni konservitan tempon al la tempigilo"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Aldoni konservitan tempon al la tempigilo. Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
 
 msgid "Loading time status…"
 msgstr "Ŝargante la staton de la tempo…"

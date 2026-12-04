@@ -1836,8 +1836,14 @@ msgstr "ACCEDI ORA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fai clic sul grande pulsante verde per avviare il timer. Poi potrai accedere di nuovo!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Fai clic sul grande pulsante verde per avviare il timer, poi accedi. Lo schermo si bloccherà quando finisce il tempo di gioco."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Hai ancora tempo giornaliero disponibile. Ti basta accedere e il timer partirà automaticamente."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Ti basta accedere per avviare il timer e il tempo di gioco. Lo schermo si bloccherà quando finisce il tempo di gioco."
 
 msgid "Remaining time"
 msgstr "Tempo rimasto"
@@ -1870,6 +1876,12 @@ msgstr "Salva il tempo rimanente per dopo."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Fai clic sul grande pulsante verde per mettere in pausa il timer. Potrai usare il tempo che ti resta più tardi!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Lo schermo si bloccherà quando finisce il tempo di gioco. Fai clic sul grande pulsante verde per tenere il resto per dopo!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Lo schermo si bloccherà quando finisce il tempo di gioco."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tempo giornaliero di oggi: %(duration)s"
@@ -1899,6 +1911,9 @@ msgstr "Approvato fino a mezzanotte"
 
 msgid "Add saved time to the timer"
 msgstr "Aggiungi il tempo salvato al timer"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Aggiungi il tempo salvato al timer. Lo schermo si bloccherà quando finisce il tempo di gioco."
 
 msgid "Loading time status…"
 msgstr "Caricamento dello stato del tempo…"

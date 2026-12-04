@@ -171,3 +171,26 @@ def test_game_still_open_message_keeps_the_timer_action_reachable(
     assert ui.showing("kiosk-approved-pause")
     assert ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
     assert ui.showing("kiosk-request-cancel")
+
+
+@pytest.mark.parametrize("overlay,dpi_scale,language", (
+    (False, 1, "de"), (True, 1.25, "ta"),
+), ids=("kiosk-de", "child-fractional-ta"))
+def test_translated_game_time_hint_keeps_the_timer_action_reachable(
+        launch_ui, automation, request_display_scale, wait_for_accessible_state,
+        tmp_path, overlay, dpi_scale, language):
+    """The longest hints, saying the screen locks when game time ends, wrap in long translations."""
+    from tests.support.localization_review import review_frame, switch_language
+    ui, wait = automation, wait_for_accessible_state
+    launch_request(launch_ui, tmp_path, overlay=overlay, scenario="approved-saved-no-daily-soft-apps",
+                   wait_for_application=False)
+    wait(lambda: ui.showing("kiosk-approved-saved-hint"), "scaled form shows the saved-time hint")
+    english = ui.getText("kiosk-approved-saved-hint")
+    assert english.endswith("Your screen will lock when game time ends.")
+    switch_language(ui, wait, "kiosk", language)
+    wait(lambda: ui.getText("kiosk-approved-saved-hint") != english, "translated saved-time hint")
+    review_frame(f"approved-game-time-hint-{language}" + ("-overlay" if overlay else "-kiosk"))
+    assert ui.showing("kiosk-approved-saved-hint")
+    assert ui.showing("kiosk-approved-use-saved")
+    assert ui.state("kiosk-approved-use-saved", ui.api.StateType.SENSITIVE)
+    assert ui.showing("kiosk-request-cancel")

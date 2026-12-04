@@ -1838,8 +1838,14 @@ msgstr "ابھی سائن اِن کریں"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "اپنا ٹائمر شروع کرنے کے لیے بڑے سبز بٹن پر کلک کرو۔ پھر تم دوبارہ سائن اِن کر سکتے ہو!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "اپنا ٹائمر شروع کرنے کے لیے بڑے سبز بٹن پر کلک کرو، پھر سائن اِن کرو۔ گیم کا وقت ختم ہونے پر تمہاری اسکرین لاک ہو جائے گی۔"
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "تمہارے روزانہ کے مختص وقت میں ابھی وقت باقی ہے۔ بس سائن اِن کرو، اور تمہارا ٹائمر خود بخود شروع ہو جائے گا۔"
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "بس سائن اِن کرو، تمہارا ٹائمر اور گیم کا وقت شروع ہو جائے گا۔ گیم کا وقت ختم ہونے پر تمہاری اسکرین لاک ہو جائے گی۔"
 
 msgid "Remaining time"
 msgstr "باقی وقت"
@@ -1872,6 +1878,12 @@ msgstr "باقی وقت بعد کے لیے محفوظ کریں۔"
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "اپنا ٹائمر عارضی طور پر روکنے کے لیے بڑے سبز بٹن پر کلک کرو۔ تم اپنا باقی وقت بعد میں استعمال کر سکتے ہو!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "گیم کا وقت ختم ہونے پر تمہاری اسکرین لاک ہو جائے گی۔ باقی وقت بعد کے لیے بچانے کو بڑے سبز بٹن پر کلک کرو!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "گیم کا وقت ختم ہونے پر تمہاری اسکرین لاک ہو جائے گی۔"
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "آج کا مختص وقت: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "آدھی رات تک منظور شدہ"
 
 msgid "Add saved time to the timer"
 msgstr "محفوظ وقت ٹائمر میں شامل کریں"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "محفوظ وقت ٹائمر میں شامل کرو۔ گیم کا وقت ختم ہونے پر تمہاری اسکرین لاک ہو جائے گی۔"
 
 msgid "Loading time status…"
 msgstr "وقت کی صورتِ حال لوڈ ہو رہی ہے…"

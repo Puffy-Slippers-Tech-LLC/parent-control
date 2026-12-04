@@ -1838,8 +1838,14 @@ msgstr "आता साइन इन करा"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "टायमर सुरू करण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर. मग तुला पुन्हा साइन इन करता येईल!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "टायमर सुरू करण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर, मग साइन इन कर. गेमचा वेळ संपल्यावर तुझी स्क्रीन लॉक होईल."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "तुझ्या दैनंदिन मर्यादेतील वेळ अजून उरला आहे. फक्त साइन इन कर आणि तुझा टायमर आपोआप सुरू होईल."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "टायमर आणि गेमचा वेळ सुरू करण्यासाठी फक्त साइन इन कर. गेमचा वेळ संपल्यावर तुझी स्क्रीन लॉक होईल."
 
 msgid "Remaining time"
 msgstr "उरलेला वेळ"
@@ -1872,6 +1878,12 @@ msgstr "उरलेला वेळ नंतरसाठी जतन कर�
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "टायमर तात्पुरता थांबवण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर. उरलेला वेळ तुला नंतर वापरता येईल!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "गेमचा वेळ संपल्यावर तुझी स्क्रीन लॉक होईल. उरलेला वेळ नंतरसाठी जतन करण्यासाठी मोठ्या हिरव्या बटणावर क्लिक कर!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "गेमचा वेळ संपल्यावर तुझी स्क्रीन लॉक होईल."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "आजचा दैनिक वेळ: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "मध्यरात्रीपर्यंत मंजूर"
 
 msgid "Add saved time to the timer"
 msgstr "जतन केलेला वेळ टायमरमध्ये जोडा"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "जतन केलेला वेळ टायमरमध्ये जोडा. गेमचा वेळ संपल्यावर तुझी स्क्रीन लॉक होईल."
 
 msgid "Loading time status…"
 msgstr "वेळेची स्थिती लोड होत आहे…"

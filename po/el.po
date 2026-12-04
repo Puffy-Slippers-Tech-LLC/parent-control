@@ -1838,8 +1838,14 @@ msgstr "ΣΥΝΔΕΣΟΥ ΤΩΡΑ"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο. Μετά μπορείς να συνδεθείς ξανά!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο και μετά συνδέσου. Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Σου απομένει ακόμα ημερήσιος χρόνος. Απλώς συνδέσου και το χρονόμετρο θα ξεκινήσει αυτόματα."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Απλώς συνδέσου για να ξεκινήσουν το χρονόμετρο και ο χρόνος για παιχνίδια. Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
 
 msgid "Remaining time"
 msgstr "Υπολειπόμενος χρόνος"
@@ -1872,6 +1878,12 @@ msgstr "Αποθηκεύστε τον υπόλοιπο χρόνο για αργ�
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να βάλεις το χρονόμετρο σε παύση. Μπορείς να χρησιμοποιήσεις τον υπόλοιπο χρόνο σου αργότερα!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια. Πάτησε το μεγάλο πράσινο κουμπί για να κρατήσεις τον υπόλοιπο χρόνο για αργότερα!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Σημερινός ημερήσιος χρόνος: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Εγκεκριμένος έως τα μεσάνυχτα"
 
 msgid "Add saved time to the timer"
 msgstr "Προσθέστε τον αποθηκευμένο χρόνο στον χρονομετρητή"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Πρόσθεσε τον αποθηκευμένο χρόνο στον χρονομετρητή. Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
 
 msgid "Loading time status…"
 msgstr "Φόρτωση κατάστασης χρόνου…"

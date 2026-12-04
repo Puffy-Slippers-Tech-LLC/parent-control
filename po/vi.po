@@ -1832,8 +1832,14 @@ msgstr "ĐĂNG NHẬP NGAY"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Bấm nút xanh lá lớn để bắt đầu bộ đếm giờ. Sau đó, bạn có thể đăng nhập lại!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Bấm nút xanh lá lớn để bắt đầu bộ đếm giờ, rồi đăng nhập. Màn hình sẽ khóa khi hết thời gian cho trò chơi."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Bạn vẫn còn hạn mức hằng ngày. Chỉ cần đăng nhập, và bộ đếm giờ sẽ tự động bắt đầu."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Chỉ cần đăng nhập để bắt đầu bộ đếm giờ và thời gian cho trò chơi. Màn hình sẽ khóa khi hết thời gian cho trò chơi."
 
 msgid "Remaining time"
 msgstr "Thời gian còn lại"
@@ -1866,6 +1872,12 @@ msgstr "Để dành thời gian còn lại để dùng sau."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Bấm nút xanh lá lớn để tạm dừng bộ đếm giờ. Bạn có thể dùng thời gian còn lại sau!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Màn hình sẽ khóa khi hết thời gian cho trò chơi. Bấm nút xanh lá lớn để giữ thời gian còn lại dùng sau!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Màn hình sẽ khóa khi hết thời gian cho trò chơi."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Hạn mức thời gian hôm nay: %(duration)s"
@@ -1895,6 +1907,9 @@ msgstr "Được duyệt đến nửa đêm"
 
 msgid "Add saved time to the timer"
 msgstr "Cộng thời gian đã để dành vào bộ đếm giờ"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Cộng thời gian đã để dành vào bộ đếm giờ. Màn hình sẽ khóa khi hết thời gian cho trò chơi."
 
 msgid "Loading time status…"
 msgstr "Đang tải trạng thái thời gian…"

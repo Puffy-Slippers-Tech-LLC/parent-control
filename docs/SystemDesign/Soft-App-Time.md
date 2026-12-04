@@ -11,8 +11,8 @@ approvals, Pause timer, saved-time starts, `GetGrantStatus`, the settings guard
 and desktop entry, and locks at every soft-app end. The panel and the reminders
 count soft-app time while any is left and hold at zero until the lock.
 Approved time shows soft-app time and a game still open, and the parent prompt
-shows the soft-app time that results. Not implemented yet: the hints on
-Approved time do not mention the lock.
+shows the soft-app time that results. The hints on Approved time say that
+the screen will lock when game time ends.
 
 Related owners:
 

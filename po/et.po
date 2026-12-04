@@ -1838,8 +1838,14 @@ msgstr "LOGI KOHE SISSE"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu. Siis saad uuesti sisse logida!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu, siis logi sisse. Kui mänguaeg saab otsa, lukustub sinu ekraan."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Sul on päevast aega veel alles. Logi lihtsalt sisse ja taimer käivitub automaatselt."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Taimeri ja mänguaja käivitamiseks logi lihtsalt sisse. Kui mänguaeg saab otsa, lukustub sinu ekraan."
 
 msgid "Remaining time"
 msgstr "Järelejäänud aeg"
@@ -1872,6 +1878,12 @@ msgstr "Salvesta järelejäänud aeg hilisemaks."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Taimeri peatamiseks klõpsa suurt rohelist nuppu. Ülejäänud aega saad kasutada hiljem!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Kui mänguaeg saab otsa, lukustub sinu ekraan. Klõpsa suurt rohelist nuppu, et ülejäänud aeg hilisemaks alles hoida!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Kui mänguaeg saab otsa, lukustub sinu ekraan."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tänane päevane aeg: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Kinnitatud kuni südaööni"
 
 msgid "Add saved time to the timer"
 msgstr "Lisa salvestatud aeg taimerile"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Lisa salvestatud aeg taimerile. Kui mänguaeg saab otsa, lukustub sinu ekraan."
 
 msgid "Loading time status…"
 msgstr "Aja oleku laadimine…"

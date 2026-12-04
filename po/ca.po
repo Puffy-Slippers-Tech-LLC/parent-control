@@ -1838,8 +1838,14 @@ msgstr "INICIA LA SESSIÓ ARA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Fes clic al botó verd gran per engegar el temporitzador. Després podràs tornar a iniciar sessió!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Fes clic al botó verd gran per engegar el temporitzador i després inicia sessió. La pantalla es bloquejarà quan s'acabi el temps de joc."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Encara et queda temps diari. Només has d'iniciar sessió, i el temporitzador s'engegarà automàticament."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Només has d'iniciar sessió per engegar el temporitzador i el temps de joc. La pantalla es bloquejarà quan s'acabi el temps de joc."
 
 msgid "Remaining time"
 msgstr "Temps restant"
@@ -1872,6 +1878,12 @@ msgstr "Desa el temps restant per a més endavant."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Fes clic al botó verd gran per posar el temporitzador en pausa. Podràs fer servir el temps que et queda més tard!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "La pantalla es bloquejarà quan s'acabi el temps de joc. Fes clic al botó verd gran per desar la resta per a més tard!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "La pantalla es bloquejarà quan s'acabi el temps de joc."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Temps diari d’avui: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Aprovat fins a mitjanit"
 
 msgid "Add saved time to the timer"
 msgstr "Afegeix el temps desat al temporitzador"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Afegeix el temps desat al temporitzador. La pantalla es bloquejarà quan s'acabi el temps de joc."
 
 msgid "Loading time status…"
 msgstr "S’està carregant l’estat del temps…"

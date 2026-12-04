@@ -1838,8 +1838,14 @@ msgstr "INICIAR SESIÓN AGORA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Preme o botón verde grande para iniciar o temporizador. Despois poderás iniciar sesión de novo!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Preme o botón verde grande para iniciar o temporizador e despois inicia sesión. A túa pantalla bloquearase cando remate o tempo de xogo."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Aínda che queda cota diaria. Só tes que iniciar sesión e o temporizador iniciarase automaticamente."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Só tes que iniciar sesión para poñer en marcha o temporizador e o tempo de xogo. A túa pantalla bloquearase cando remate o tempo de xogo."
 
 msgid "Remaining time"
 msgstr "Tempo restante"
@@ -1872,6 +1878,12 @@ msgstr "Garda o tempo que queda para máis adiante."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Preme o botón verde grande para poñer o temporizador en pausa. Poderás usar o tempo que che queda máis tarde!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "A túa pantalla bloquearase cando remate o tempo de xogo. Preme o botón verde grande para gardar o resto para máis tarde!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "A túa pantalla bloquearase cando remate o tempo de xogo."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tempo diario de hoxe: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Aprobado ata a medianoite"
 
 msgid "Add saved time to the timer"
 msgstr "Engadir o tempo gardado ao temporizador"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Engade o tempo gardado ao temporizador. A túa pantalla bloquearase cando remate o tempo de xogo."
 
 msgid "Loading time status…"
 msgstr "Cargando o estado do tempo…"

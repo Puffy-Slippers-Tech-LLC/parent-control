@@ -1832,8 +1832,14 @@ msgstr "LOG MASUK SEKARANG"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klik butang hijau yang besar untuk memulakan pemasa. Kemudian kamu boleh log masuk semula!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Klik butang hijau yang besar untuk memulakan pemasa, kemudian log masuk. Skrin kamu akan dikunci apabila masa permainan tamat."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Kamu masih ada baki peruntukan harian. Log masuk sahaja, dan pemasa akan bermula secara automatik."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Log masuk sahaja untuk memulakan pemasa dan masa permainan. Skrin kamu akan dikunci apabila masa permainan tamat."
 
 msgid "Remaining time"
 msgstr "Baki masa"
@@ -1866,6 +1872,12 @@ msgstr "Simpan baki masa untuk digunakan kemudian."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Klik butang hijau yang besar untuk menjeda pemasa. Kamu boleh gunakan baki masa kemudian!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Skrin kamu akan dikunci apabila masa permainan tamat. Klik butang hijau yang besar untuk menyimpan baki masa untuk kemudian!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Skrin kamu akan dikunci apabila masa permainan tamat."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Peruntukan masa hari ini: %(duration)s"
@@ -1895,6 +1907,9 @@ msgstr "Diluluskan hingga tengah malam"
 
 msgid "Add saved time to the timer"
 msgstr "Tambah masa yang disimpan pada pemasa"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Tambah masa yang disimpan pada pemasa. Skrin kamu akan dikunci apabila masa permainan tamat."
 
 msgid "Loading time status…"
 msgstr "Memuatkan status masa…"

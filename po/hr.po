@@ -1844,8 +1844,14 @@ msgstr "PRIJAVI SE SADA"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Klikni veliki zeleni gumb da pokreneš mjerač vremena. Zatim se možeš ponovno prijaviti!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Klikni veliki zeleni gumb da pokreneš mjerač vremena, a zatim se prijavi. Zaslon će se zaključati kad istekne vrijeme za igre."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Još imaš preostalog dnevnog vremena. Samo se prijavi, a mjerač vremena pokrenut će se automatski."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Samo se prijavi da pokreneš mjerač vremena i vrijeme za igre. Zaslon će se zaključati kad istekne vrijeme za igre."
 
 msgid "Remaining time"
 msgstr "Preostalo vrijeme"
@@ -1878,6 +1884,12 @@ msgstr "Spremi preostalo vrijeme za kasnije."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Klikni veliki zeleni gumb da pauziraš mjerač vremena. Ostatak vremena možeš iskoristiti kasnije!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Zaslon će se zaključati kad istekne vrijeme za igre. Klikni veliki zeleni gumb da ostatak spremiš za kasnije!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Zaslon će se zaključati kad istekne vrijeme za igre."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Današnje dnevno vrijeme: %(duration)s"
@@ -1907,6 +1919,9 @@ msgstr "Odobreno do ponoći"
 
 msgid "Add saved time to the timer"
 msgstr "Dodaj spremljeno vrijeme mjeraču vremena"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Dodaj spremljeno vrijeme mjeraču vremena. Zaslon će se zaključati kad istekne vrijeme za igre."
 
 msgid "Loading time status…"
 msgstr "Učitava se stanje vremena…"

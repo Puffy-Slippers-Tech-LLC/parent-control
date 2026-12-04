@@ -1830,8 +1830,14 @@ msgstr "今すぐログイン"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "大きな緑のボタンをクリックしてタイマーをスタートしよう。そのあと、またサインインできるよ！"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "大きな緑のボタンをクリックしてタイマーをスタートしてから、サインインしよう。ゲームの時間が終わると画面がロックされるよ。"
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "1日の利用可能時間がまだ残っているよ。サインインするだけで、タイマーが自動でスタートするよ。"
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "サインインするだけで、タイマーとゲームの時間がスタートするよ。ゲームの時間が終わると画面がロックされるよ。"
 
 msgid "Remaining time"
 msgstr "残り時間"
@@ -1864,6 +1870,12 @@ msgstr "残り時間を後で使えるように保存します。"
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "大きな緑のボタンをクリックしてタイマーを一時停止しよう。残った時間はあとで使えるよ！"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "ゲームの時間が終わると画面がロックされるよ。大きな緑のボタンをクリックすると、残りをあとに取っておけるよ！"
+
+msgid "Your screen will lock when game time ends."
+msgstr "ゲームの時間が終わると画面がロックされるよ。"
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "今日の通常の利用時間：%(duration)s"
@@ -1893,6 +1905,9 @@ msgstr "夜の12時まで利用可能"
 
 msgid "Add saved time to the timer"
 msgstr "保存した時間をタイマーに追加"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "保存した時間をタイマーに追加しよう。ゲームの時間が終わると画面がロックされるよ。"
 
 msgid "Loading time status…"
 msgstr "利用時間の状態を読み込み中…"

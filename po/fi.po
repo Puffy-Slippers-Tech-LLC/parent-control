@@ -1838,8 +1838,14 @@ msgstr "KIRJAUDU NYT"
 msgid "Click the big green button to start your timer. Then you can sign in again!"
 msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta. Sitten voit kirjautua takaisin sisään!"
 
+msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta ja kirjaudu sitten sisään. Näyttösi lukittuu, kun peliaika loppuu."
+
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Sinulla on vielä päivittäistä aikaa jäljellä. Kirjaudu vain sisään, niin ajastin käynnistyy automaattisesti."
+
+msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+msgstr "Kirjaudu vain sisään, niin ajastin ja peliaika käynnistyvät. Näyttösi lukittuu, kun peliaika loppuu."
 
 msgid "Remaining time"
 msgstr "Jäljellä oleva aika"
@@ -1872,6 +1878,12 @@ msgstr "Tallenna jäljellä oleva aika myöhempää käyttöä varten."
 msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
 msgstr "Keskeytä ajastin napsauttamalla isoa vihreää painiketta. Voit käyttää lopun ajan myöhemmin!"
 
+msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+msgstr "Näyttösi lukittuu, kun peliaika loppuu. Säästä loput myöhemmäksi napsauttamalla isoa vihreää painiketta!"
+
+msgid "Your screen will lock when game time ends."
+msgstr "Näyttösi lukittuu, kun peliaika loppuu."
+
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tämän päivän päivittäinen aika: %(duration)s"
@@ -1901,6 +1913,9 @@ msgstr "Hyväksytty keskiyöhön asti"
 
 msgid "Add saved time to the timer"
 msgstr "Lisää tallennettu aika ajastimeen"
+
+msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgstr "Lisää tallennettu aika ajastimeen. Näyttösi lukittuu, kun peliaika loppuu."
 
 msgid "Loading time status…"
 msgstr "Ladataan ajan tilaa…"

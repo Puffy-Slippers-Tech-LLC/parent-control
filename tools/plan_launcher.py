@@ -69,7 +69,7 @@ def coordinator_repair(state):
 
 
 def capacity_session_spec(spec, state):
-    """A capacity fallback never mutates the workflow's configured model/effort."""
+    """A capacity fallback preserves the task session's configured effort."""
     recovery = state.get('capacity_recovery', {})
     if (capacity_retry(state) and recovery.get('failures') == len(CAPACITY_RETRY_DELAYS) + 1
             and state.get('capacity_fallback_model') is not None):
@@ -79,7 +79,18 @@ def capacity_session_spec(spec, state):
 
 def task_record(task):
     return dict(task_id=task.id, title=task.title, brief=str(task.brief),
-                **task.acceptance_metadata())
+                **task.metadata())
+
+
+def coordinator_spec(spec, overrides):
+    return replace(spec, model=overrides.get('model', spec.model),
+                   effort=overrides.get('effort', spec.effort))
+
+
+def resolve_workflow_spec(spec, selection):
+    model, effort = resolve_profile('implementation', model=spec.model, effort=spec.effort,
+                                    selection=selection)
+    return replace(spec, model=model, effort=effort)
 
 
 def validate_result_payload(state, result):
@@ -138,9 +149,7 @@ def validate_result(plan, state, result):
 def session_command(root, spec, run=None, *, selection=None, logical_tier=None):
     selection = selection or resolve_selection(root)
     if spec.model is None or spec.effort is None:
-        model, effort = resolve_profile('implementation', model=spec.model, effort=spec.effort,
-                                        selection=selection)
-        spec = replace(spec, model=model, effort=effort)
+        spec = resolve_workflow_spec(spec, selection)
     worker = resolve_profile('worker', selection=selection)
     shell_environment = []
     if run is not None:
@@ -174,7 +183,7 @@ This is a {state.get('session_kind', 'task')} session. Task implementation has u
 have used {state.get('repair_sessions', 0)}/{repair_limit}. Driver repairs
 use only the separate repair allowance and preserve this same task's acceptance.
 Capacity fallback applies only to this session and preserves reasoning effort;
-the next session uses the workflow's configured model again. There is no
+the next session uses the task's configured model again. There is no
 automatic escalation for task difficulty. By default, use {worker.model} subagents of appropriate effort as needed;
 routine read-only monitoring uses plan_monitor ({monitor.model} {monitor.effort}), routine
 coverage refreshes and bounded implementation use plan_worker ({worker.model} {worker.effort}).
@@ -251,6 +260,7 @@ def validate_task_metadata(plan, state):
         task = Task(task.id, True, task.title, brief, task.requires)
     if task is not None:
         record = task_record(task)
+        state.pop('coordinator', None)  # The current brief may have removed its override.
         state.update(record, task=record)
 
 
@@ -990,7 +1000,8 @@ def worker(root, run, owner, spec, state, *, reloading=False):
                                     queue_before=plan.state(selected=state['selected_tasks']),
                                     queue_structure=plan.structure(selected=task.id))
                 else:
-                    selected = dict(task_record(task), task=task_record(task), phase='implement',
+                    record = task_record(task)
+                    selected = dict(record, task=record, phase='implement',
                              task_sessions=0, total_sessions=state.get('total_sessions', 0),
                              repair_sessions=0,
                              session_limit=spec.max_sessions,
@@ -1056,18 +1067,22 @@ def worker(root, run, owner, spec, state, *, reloading=False):
             if selection is None:
                 raise ValueError('capacity retry has no live agent selection')
             if spec.model is None or spec.effort is None:
-                model, effort = resolve_profile('implementation', model=spec.model, effort=spec.effort,
-                                                selection=selection)
-                spec = replace(spec, model=model, effort=effort)
+                spec = resolve_workflow_spec(spec, selection)
+            if retrying_capacity:
+                overrides = state['capacity_recovery'].get(
+                    'coordinator', state.get('session_coordinator', {}))
+            else:
+                overrides = state['task'].get('coordinator', {})
+            task_spec = coordinator_spec(spec, overrides)
             # Automatic reload retains this session's fallback. An older live
             # checkpoint without a pin resolves it once on its first new-code turn.
             if not retrying_capacity or 'capacity_fallback_model' not in state:
-                state['capacity_fallback_model'] = capacity_fallback(spec.model, selection=selection)
-            active_spec = capacity_session_spec(spec, state)
+                state['capacity_fallback_model'] = capacity_fallback(task_spec.model, selection=selection)
+            active_spec = capacity_session_spec(task_spec, state)
             prepared = session_command(root, active_spec, selection=selection)
             prepared.preflight()
             state['agent_selection'] = selection.record()
-            state['logical_tier'] = f'{spec.model} {spec.effort}'
+            state['logical_tier'] = f'{task_spec.model} {task_spec.effort}'
             if not retrying_capacity:
                 state.pop('capacity_recovery', None)
                 state['task_sessions'] += 1
@@ -1119,14 +1134,15 @@ def worker(root, run, owner, spec, state, *, reloading=False):
                     delays=CAPACITY_RETRY_DELAYS, fallback_model=state['capacity_fallback_model'])
                 state.update(phase='recover', in_flight=False, capacity_recovery={
                     'message': str(error), 'retry_after': time.time() + delay,
-                    'session': state['total_sessions'], 'failures': failures, 'exhausted': exhausted})
+                    'session': state['total_sessions'], 'failures': failures, 'exhausted': exhausted,
+                    'coordinator': dict(model=task_spec.model, effort=task_spec.effort)})
                 launcher.atomic(run / 'checkpoint.json', state)
                 if exhausted:
                     status, reason = 1, f'model capacity recovery exhausted: {error}'
                     break
                 if fallback:
                     print(f"{spec.name}: model still at capacity; using {state['capacity_fallback_model']} "
-                          f'{spec.effort} for this session only.', flush=True)
+                          f'{task_spec.effort} for this session only.', flush=True)
                 else:
                     print(f'{spec.name}: model at capacity; retrying this session after '
                           f'{delay} seconds.', flush=True)
@@ -1283,7 +1299,9 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
             records = [task_record(task) for task in plan.tasks() if not task.complete]
             print(json.dumps({'plan': plan.path, 'queue': plan.queue,
                               'next_task': records[0]['task_id'] if records else None,
-                              'remaining': len(records), 'model': spec.model, 'effort': spec.effort}))
+                              'remaining': len(records), 'model': spec.model, 'effort': spec.effort,
+                              'task_overrides': {record['task_id']: record['coordinator']
+                                                 for record in records if 'coordinator' in record}}))
             return 0
         from vm_selection import execution_selection, execution_binding, check_binding, save_binding, vm_config, VARIABLE, BATCH
         binding = None
@@ -1343,10 +1361,10 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
             if ((records or initial.get('phase') != 'complete')
                     and not any(initial.get(key) for key in
                                 ('pending_completion', 'upstream_pull', 'commit_intent', 'recovery_run'))):
-                model, effort = resolve_profile('implementation', model=spec.model, effort=spec.effort,
-                                                selection=resolve_selection(root))
-                spec = replace(spec, model=model, effort=effort)
-                session_command(root, spec).preflight()  # No task/model session.
+                selection = resolve_selection(root)
+                spec = resolve_workflow_spec(spec, selection)
+                first_spec = coordinator_spec(spec, records[0].get('coordinator', {})) if records else spec
+                session_command(root, first_spec, selection=selection).preflight()  # No task/model session.
             if validation_error is not None:
                 if (not initial.get('in_flight') and not initial.get('pending_completion')
                         and not initial.get('git_reconciliation') and not initial.get('pull_intent')

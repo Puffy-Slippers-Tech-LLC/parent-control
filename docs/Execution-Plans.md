@@ -64,6 +64,17 @@ cleanup. Mark planned selectors as
 unimplemented until registered. Keep indivisible installed histories together;
 split independent large work before execution without reducing acceptance.
 
+Each task brief can set its coordinator model and reasoning effort:
+
+```markdown
+Model: claude-fable-5-2
+Effort: xhigh
+```
+
+Put each optional declaration on its own line. Use a literal model ID for the
+configured provider. The launcher fills omitted fields from the workflow's
+resolved [model profile](#model-profiles), including any wrapper defaults.
+
 ### Accepted evidence lifetime and historical recovery
 
 A task is responsible for its own validation and owned cleanup before marking
@@ -123,8 +134,11 @@ Profiles cover `fix-tests`, `execute-plan`, `sync-whatsnew`, `commit-skill-drive
 not at module import time. Plan admission pins its coordinator profile; translation
 admission pins its coordinator pair, and each new repair session resolves its
 current profile. An active session is not reconfigured by metadata edits.
-Plan `--check` validates the plan without selecting or qualifying an agent;
-its model/effort output remains null unless supplied explicitly by a wrapper.
+Plan `--check` validates the plan without selecting or qualifying an agent.
+Its `task_overrides` object lists explicit overrides by unfinished task ID.
+The top-level `model` and `effort` remain null unless supplied by a wrapper.
+Before starting a task session, the launcher applies the task's overrides to
+the workflow defaults and checks the resulting pair against the provider catalogue.
 Shared Git helpers retain their originating checkout's selection when operating
 in a destination checkout. Native helper TOML assets retain their instructions,
 permissions and delegation limits; the launcher renders their model/effort into
@@ -576,8 +590,9 @@ five retries fail with that same capacity code, a session with a configured
 **exact same reasoning effort**. The model
 override applies only to that session; the next session, including a continuation,
 answered blocker or rejected response, starts with the workflow's configured
-model again. Translation helpers follow their coordinator's temporary model;
-other workflows retain their explicitly configured adviser/worker roles.
+model again, with any overrides from the selected task brief. Translation helpers
+follow their coordinator's temporary model; other workflows retain their
+explicitly configured adviser/worker roles.
 No fallback is inferred for unmapped models. Exhausting
 the retry sequence or the single fallback attempt stops with a retained handoff.
 Capacity attempts share one task-session slot and have their own finite counter;
@@ -586,10 +601,11 @@ reconciles partial work and retained results against current task definitions
 and protected work, and grants no completion.
 Ordinary-plan checkpoints retain failure details for recovery of partial task edits;
 other supervisors retain the provider error and current prompt in their existing run.
-Every manually resumed launcher starts a new session on the configured default model
-and effort, with a fresh capacity retry sequence; it never resumes an old
-fallback model or waits for the previous controller's retry deadline. Automatic
-ordinary-plan controller reload preserves the current logical session and capacity retry sequence.
+Every manually resumed launcher starts a new session with its current model
+and effort, including any task overrides, and a fresh capacity retry sequence.
+It never resumes an old fallback model or waits for the previous retry deadline.
+Automatic ordinary-plan controller reload preserves the current logical
+session's pair and capacity retry sequence.
 Cancellation remains effective during every delay. Ordinary plans additionally
 honor boundary stop and controller-source changes during backoff; other supervisors
 finish the bounded logical session before their worker honors a boundary stop.

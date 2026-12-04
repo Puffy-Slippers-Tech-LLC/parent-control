@@ -104,6 +104,22 @@ class Task:
     def acceptance_metadata(self):
         return acceptance_metadata(self.brief.read_text(), self.id)
 
+    def metadata(self):
+        text = self.brief.read_text()
+        metadata = acceptance_metadata(text, self.id)
+        overrides = {}
+        for label in ('Model', 'Effort'):
+            values = re.findall(rf'^{label}:(.*)$', text, re.M)
+            if not values:
+                continue
+            value = values[0].strip()
+            if len(values) != 1 or not re.fullmatch(r'(?!-)\S+', value) or not value.isprintable():
+                raise ValueError(f'task {self.id}: {label} requires one declaration with a single value')
+            overrides[label.lower()] = value
+        if overrides:
+            metadata['coordinator'] = overrides
+        return metadata
+
 
 @dataclass(frozen=True)
 class Plan:

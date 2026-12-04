@@ -113,6 +113,8 @@ class Task:
             if not values:
                 continue
             value = values[0].strip()
+            if len(values) == 1 and label == 'Effort' and not value:
+                continue
             if len(values) != 1 or not re.fullmatch(r'(?!-)\S+', value) or not value.isprintable():
                 raise ValueError(f'task {self.id}: {label} requires one declaration with a single value')
             overrides[label.lower()] = value

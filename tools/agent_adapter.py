@@ -377,6 +377,30 @@ def resolve_workflow_profile(workflow: str, *, selection: AgentSelection,
                         _token(effort if effort is not None else selected_effort, field + '.effort'))
 
 
+def resolve_task_profile(workflow: ModelProfile, *, selection: AgentSelection,
+                         model: str | None = None, effort: str | None = None) -> ModelProfile:
+    """Resolve task metadata against the selected provider and pinned workflow."""
+    if model is None:
+        return ModelProfile(workflow.model, effort or workflow.effort)
+
+    profiles, field = _profiles(selection)
+    defaults = _defaults(profiles[selection.name], field + '.' + selection.name)
+    if model in defaults:
+        preset = defaults[model]
+        return ModelProfile(preset['model'], effort or preset['effort'])
+    if effort is not None:
+        return ModelProfile(model, effort)
+
+    efforts = {preset['effort'] for preset in defaults.values() if preset['model'] == model}
+    if len(efforts) == 1:
+        return ModelProfile(model, efforts.pop())
+    if model == workflow.model and workflow.effort in efforts:
+        return workflow
+    if efforts:
+        raise ValueError(f'task Model {model} has multiple default efforts; use a named preset or set Effort')
+    raise ValueError(f'task Model {model} has no default effort; set Effort')
+
+
 def resolve_capacity_fallback(model: str, *, selection: AgentSelection) -> str | None:
     """Metadata selects models; the shared runtime still owns finite retry policy.
 

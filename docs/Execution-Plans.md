@@ -71,9 +71,27 @@ Model: claude-fable-5-2
 Effort: xhigh
 ```
 
-Put each optional declaration on its own line. Use a literal model ID for the
-configured provider. The launcher fills omitted fields from the workflow's
-resolved [model profile](#model-profiles), including any wrapper defaults.
+Put each declaration on its own line. `Model` accepts a literal model ID or a
+named preset such as `workhorse` from the selected provider's
+[model defaults](#model-profiles). A named preset supplies its configured
+effort. A literal model that appears in the defaults also supplies its
+configured effort. If it has several default efforts, the launcher uses the
+workflow's resolved pair when that pair matches one of them. For other
+ambiguous matches, use a named preset or specify `Effort`. A literal model outside
+the defaults requires `Effort`. An explicit `Effort` overrides the inferred
+effort. Omitting `Model` uses the workflow's resolved model and, when `Effort`
+is also omitted, its resolved effort, including any wrapper defaults.
+A blank `Effort:` line is equivalent to omitting it.
+
+```markdown
+Model: frontier
+Effort:
+```
+
+```markdown
+Model: bargain
+Effort: xhigh
+```
 
 ### Accepted evidence lifetime and historical recovery
 
@@ -137,8 +155,9 @@ current profile. An active session is not reconfigured by metadata edits.
 Plan `--check` validates the plan without selecting or qualifying an agent.
 Its `task_overrides` object lists explicit overrides by unfinished task ID.
 The top-level `model` and `effort` remain null unless supplied by a wrapper.
-Before starting a task session, the launcher applies the task's overrides to
-the workflow defaults and checks the resulting pair against the provider catalogue.
+Before starting a task session, the launcher resolves the
+[task overrides](#plan-format) and checks the resulting pair against the
+provider catalogue.
 Shared Git helpers retain their originating checkout's selection when operating
 in a destination checkout. Native helper TOML assets retain their instructions,
 permissions and delegation limits; the launcher renders their model/effort into

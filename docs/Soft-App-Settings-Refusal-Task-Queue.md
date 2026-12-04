@@ -1,14 +1,23 @@
-# Settings saves during a soft-app grant: task queue
+# Soft-app time and settings saves during it: task queue
 
 [Execution plan](Soft-App-Settings-Refusal-Plan.md)
 
 | Done | ID | Task | Requires | Scope | Estimate |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | 001 | [Check the grant-access case with soft apps off](Soft-App-Settings-Refusal-Tasks/001.md) | Baseline | E2E-005 cases 9–12 | 60–90 min |
-| [ ] | 002 | [Leave soft apps off where the daily-time profile never uses them](Soft-App-Settings-Refusal-Tasks/002.md) | Baseline | FLOW13, E2E-024 case 128, dominant-profile qualification | 90–120 min |
-| [ ] | 003 | [Show why an app rule change waits during a game grant](Soft-App-Settings-Refusal-Tasks/003.md) | Baseline | Refusal operation, E2E-006 case 13 | 2–3 h |
-| [ ] | 004 | [Show why an allowance change waits during a game break](Soft-App-Settings-Refusal-Tasks/004.md) | 003 | E2E-050 cases 247 and 248 | 2–3 h |
-| [ ] | 005 | [Check that turning control off keeps the game but blocks a second copy](Soft-App-Settings-Refusal-Tasks/005.md) | Baseline | Retained game denial qualification | 90–120 min |
-| [ ] | 006 | [Clear Riley's grant before changing the allowance in the family routine](Soft-App-Settings-Refusal-Tasks/006.md) | Baseline | E2E-051 case 251 | 2 h |
-| [ ] | 007 | [Change the daily allowance after the away grant has run out](Soft-App-Settings-Refusal-Tasks/007.md) | Baseline | E2E-025 cases 133–135 | 2 h |
-| [ ] | 008 | [Finish the documentation](Soft-App-Settings-Refusal-Tasks/008.md) | 001, 002, 003, 004, 005, 006, 007 | Requirement links, coverage, building blocks | 30 min |
+| [ ] | 009 | [Count game time separately from the rest of the approved time](Soft-App-Settings-Refusal-Tasks/009.md) | Baseline | Broker grant record, approvals, pause and resume, settings guard, grant status | 6–10 h |
+| [ ] | 010 | [Lock the desktop when game time ends with a game still open](Soft-App-Settings-Refusal-Tasks/010.md) | 009 | Broker soft-app end pass, lock or close, desktop entry | 6–10 h |
+| [ ] | 011 | [Count the panel and the reminders down to the lock](Soft-App-Settings-Refusal-Tasks/011.md) | 010 | Own-session query, child panel and reminders, their text | 4–8 h |
+| [ ] | 012 | [Show game time on the Approved time card and in the parent's prompt](Soft-App-Settings-Refusal-Tasks/012.md) | 010 | Capsule, message for a game still open, parent prompt, their text | 4–8 h |
+| [ ] | 013 | [Update the installed checks for the new approval prompt and the game time rule](Soft-App-Settings-Refusal-Tasks/013.md) | 011, 012 | Shared prompt check, time allowance rule, E2E-012 cases 30 and 33 | 3–5 h |
+| [ ] | 014 | [Check that the desktop locks when game time ends and unlocking closes the game](Soft-App-Settings-Refusal-Tasks/014.md) | 013 | FLOW18, E2E-038 cases 164–170 | 6–10 h |
+| [ ] | 015 | [Check that the panel and the reminders warn before game time ends](Soft-App-Settings-Refusal-Tasks/015.md) | 013 | Case 266 | 3–5 h |
+| [ ] | 016 | [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md) | 013 | Cases 267–276 | 4–8 h |
+| [ ] | 001 | [Check the grant-access case with soft apps off](Soft-App-Settings-Refusal-Tasks/001.md) | 013 | E2E-005 cases 9–12 | 60–90 min |
+| [ ] | 002 | [Leave soft apps off where the daily-time profile never uses them](Soft-App-Settings-Refusal-Tasks/002.md) | 013 | FLOW13, E2E-024 case 128, dominant-profile qualification | 90–120 min |
+| [ ] | 003 | [Show why an app rule change waits during a game grant](Soft-App-Settings-Refusal-Tasks/003.md) | 013 | Refusal operation, E2E-006 cases 13 and 16 | 2–3 h |
+| [ ] | 004 | [Show why an allowance change waits during a game break](Soft-App-Settings-Refusal-Tasks/004.md) | 003 | E2E-050 cases 247 and 248 | 3–4 h |
+| [ ] | 005 | [Check that turning control off keeps the game but blocks a second copy](Soft-App-Settings-Refusal-Tasks/005.md) | 013 | Retained game denial qualification | 90–120 min |
+| [ ] | 006 | [Clear Riley's grant before changing the allowance in the family routine](Soft-App-Settings-Refusal-Tasks/006.md) | 013 | E2E-051 case 251 | 2–3 h |
+| [ ] | 007 | [Change the daily allowance after the away grant has run out](Soft-App-Settings-Refusal-Tasks/007.md) | 013 | E2E-025 cases 133–135 | 2 h |
+| [ ] | 017 | [Run every other installed case and fix what game time changed](Soft-App-Settings-Refusal-Tasks/017.md) | 001, 002, 003, 004, 005, 006, 007, 014, 015, 016 | Remaining executable E2E cases | 1–2 days |
+| [ ] | 008 | [Finish the documentation](Soft-App-Settings-Refusal-Tasks/008.md) | 017 | Requirement links, coverage, design status, plan removal check | 45 min |

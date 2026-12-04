@@ -1842,12 +1842,12 @@ msgstr "剩餘時間"
 msgid "Timer running"
 msgstr "計時器正在運作"
 
-msgid "Soft blocks on"
-msgstr "軟封鎖已開啟"
+msgid "Soft blocked apps not allowed"
+msgstr "不允許使用可暫時解除封鎖的應用程式"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "軟封鎖已關閉（還剩 %(time)s）"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "允許使用可暫時解除封鎖的應用程式，時長 %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "你的遊戲還開著。想繼續玩的話，請申請更多遊戲時間。如果現在登入，遊戲會被關閉。"

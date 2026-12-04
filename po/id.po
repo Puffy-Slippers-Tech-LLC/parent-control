@@ -1841,12 +1841,12 @@ msgstr "Sisa waktu"
 msgid "Timer running"
 msgstr "Pewaktu berjalan"
 
-msgid "Soft blocks on"
-msgstr "Blokir lunak aktif"
+msgid "Soft blocked apps not allowed"
+msgstr "Aplikasi terblokir yang dapat diizinkan sementara tidak diizinkan"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Blokir lunak nonaktif selama %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aplikasi terblokir yang dapat diizinkan sementara diizinkan selama %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Permainanmu masih terbuka. Minta tambahan waktu permainan untuk terus bermain. Kalau kamu masuk sekarang, permainan akan ditutup."

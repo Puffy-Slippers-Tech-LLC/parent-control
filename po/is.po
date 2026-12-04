@@ -1847,12 +1847,12 @@ msgstr "Tími eftir"
 msgid "Timer running"
 msgstr "Tímamælirinn er í gangi"
 
-msgid "Soft blocks on"
-msgstr "Afléttanlegar lokanir virkar"
+msgid "Soft blocked apps not allowed"
+msgstr "Forrit með tímabundið afléttanlegri lokun eru ekki leyfð"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Afléttanlegar lokanir óvirkar í %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Forrit með tímabundið afléttanlegri lokun eru leyfð í %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Leikurinn þinn er enn opinn. Biddu um meiri leiktíma til að halda áfram að spila. Ef þú skráir þig inn núna verður honum lokað."

@@ -1847,12 +1847,12 @@ msgstr "மீதமுள்ள நேரம்"
 msgid "Timer running"
 msgstr "நேரக்கணிப்பான் இயங்குகிறது"
 
-msgid "Soft blocks on"
-msgstr "நீக்கக்கூடிய தடைகள் இயக்கத்தில்"
+msgid "Soft blocked apps not allowed"
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் அனுமதிக்கப்படவில்லை"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "%(time)s நேரத்திற்கு நீக்கக்கூடிய தடைகள் முடக்கத்தில்"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் %(time)s நேரத்திற்கு அனுமதிக்கப்படுகின்றன"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "உன் விளையாட்டு இன்னும் திறந்திருக்கிறது. தொடர்ந்து விளையாட, விளையாட்டுக்குக் கூடுதல் நேரம் கேள். இப்போது உள்நுழைந்தால், விளையாட்டு மூடப்படும்."

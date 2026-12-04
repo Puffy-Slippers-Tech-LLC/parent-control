@@ -1847,12 +1847,12 @@ msgstr "زمان باقی‌مانده"
 msgid "Timer running"
 msgstr "زمان‌سنج در حال اجراست"
 
-msgid "Soft blocks on"
-msgstr "مسدودسازی قابل اجازه روشن"
+msgid "Soft blocked apps not allowed"
+msgstr "برنامه‌های مسدودِ قابل اجازهٔ موقت مجاز نیستند"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "مسدودسازی قابل اجازه به مدت %(time)s خاموش"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "برنامه‌های مسدودِ قابل اجازهٔ موقت به مدت %(time)s مجاز هستند"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "بازی‌ات هنوز باز است. برای ادامهٔ بازی، زمان بیشتری برای بازی درخواست کن. اگر الان وارد شوی، بسته می‌شود."

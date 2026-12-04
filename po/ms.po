@@ -1841,12 +1841,12 @@ msgstr "Baki masa"
 msgid "Timer running"
 msgstr "Pemasa sedang berjalan"
 
-msgid "Soft blocks on"
-msgstr "Sekatan lembut aktif"
+msgid "Soft blocked apps not allowed"
+msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan tidak dibenarkan"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Sekatan lembut dimatikan selama %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan dibenarkan selama %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Permainan kamu masih terbuka. Minta lebih banyak masa permainan untuk terus bermain. Jika kamu log masuk sekarang, permainan akan ditutup."

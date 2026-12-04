@@ -373,7 +373,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     for component in ("running", "saved"):
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
-    assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocks on"
+    assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocked apps not allowed"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "You still have daily allowance left. Just sign in, and your timer will start automatically."
     )
@@ -582,7 +582,7 @@ def test_approved_time_warns_that_a_game_still_open_will_close(
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
-    assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocks on"
+    assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocked apps not allowed"
     assert ui.getText("kiosk-approved-saved-hint") == (
         "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
     )
@@ -604,11 +604,11 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
     soft_blocks = ui.target("kiosk-approved-soft-blocks-status")
     if approved_soft_apps:
         # Soft-app time runs to midnight and counts down with the timer.
-        assert soft_blocks.getText().startswith("Soft blocks off for ")
+        assert soft_blocks.getText().startswith("Soft blocked apps allowed for ")
         first = soft_blocks.getValue()
         wait(lambda: 0 < soft_blocks.getValue() < first, "soft-app time counts down")
     else:
-        assert (soft_blocks.getText(), soft_blocks.getValue()) == ("Soft blocks on", 0)
+        assert (soft_blocks.getText(), soft_blocks.getValue()) == ("Soft blocked apps not allowed", 0)
     assert ui.getText("kiosk-approved-deadline") == "Approved until 00:00"
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")

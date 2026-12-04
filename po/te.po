@@ -1847,12 +1847,12 @@ msgstr "మిగిలిన సమయం"
 msgid "Timer running"
 msgstr "టైమర్ నడుస్తోంది"
 
-msgid "Soft blocks on"
-msgstr "తొలగించగల నిరోధాలు ఆన్"
+msgid "Soft blocked apps not allowed"
+msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లు అనుమతించబడలేదు"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "తొలగించగల నిరోధాలు %(time)s పాటు ఆఫ్"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లు %(time)s పాటు అనుమతించబడ్డాయి"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "నీ ఆట ఇంకా తెరిచే ఉంది. ఆడటం కొనసాగించడానికి మరింత ఆట సమయం అడుగు. ఇప్పుడు సైన్ ఇన్ చేస్తే, ఆట మూసివేయబడుతుంది."

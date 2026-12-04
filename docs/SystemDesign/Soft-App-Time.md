@@ -168,9 +168,9 @@ restart keeps the original start and the same soft-app end time.
   one minute it is **15s left, save your games!**, as for total time. Custom
   text appears as written.
 - **Approved time.** The formula keeps its two numbers. The app-choice capsule
-  carries soft-app time as the length of that state: **Soft blocks off for
-  24m**, counting down while it runs and standing still while it is saved, and
-  **Soft blocks on** when none is left, also while the one-time grant still
+  carries soft-app time as the length of that state: **Soft blocked apps
+  allowed for 24m**, counting down while it runs and standing still while it is
+  saved, and **Soft blocked apps not allowed** when none is left, also while the one-time grant still
   runs. It is the same number the panel shows during a game. `GetGrantStatus`
   reports it, and the forms advance it between reads like the other numbers.
 - **A game still open.** When soft-app time is over and a soft-blocked app is

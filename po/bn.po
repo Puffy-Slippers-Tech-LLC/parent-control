@@ -1847,12 +1847,12 @@ msgstr "অবশিষ্ট সময়"
 msgid "Timer running"
 msgstr "টাইমার চলছে"
 
-msgid "Soft blocks on"
-msgstr "অনুমতিযোগ্য অবরোধ চালু"
+msgid "Soft blocked apps not allowed"
+msgstr "সাময়িকভাবে অনুমতিযোগ্য অবরুদ্ধ অ্যাপ অনুমোদিত নয়"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "অনুমতিযোগ্য অবরোধ %(time)s-এর জন্য বন্ধ"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "সাময়িকভাবে অনুমতিযোগ্য অবরুদ্ধ অ্যাপ %(time)s সময়ের জন্য অনুমোদিত"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "তোমার গেম এখনও খোলা আছে। খেলা চালিয়ে যেতে গেমের জন্য আরও সময় চাও। এখন সাইন ইন করলে গেমটি বন্ধ হয়ে যাবে।"

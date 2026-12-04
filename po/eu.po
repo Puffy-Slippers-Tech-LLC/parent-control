@@ -1847,12 +1847,12 @@ msgstr "Geratzen den denbora"
 msgid "Timer running"
 msgstr "Tenporizadorea martxan"
 
-msgid "Soft blocks on"
-msgstr "Blokeo kengarriak aktibatuta"
+msgid "Soft blocked apps not allowed"
+msgstr "Aldi baterako ken daitekeen blokeoa duten aplikazioak ez daude baimenduta"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Blokeo kengarriak desaktibatuta %(time)s(e)z"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aldi baterako ken daitekeen blokeoa duten aplikazioak baimenduta %(time)s(e)z"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Zure jokoa irekita dago oraindik. Eskatu jokoetarako denbora gehiago jolasten jarraitzeko. Orain saioa hasten baduzu, itxi egingo da."

@@ -1847,12 +1847,12 @@ msgstr "Gjenværende tid"
 msgid "Timer running"
 msgstr "Nedtellingen går"
 
-msgid "Soft blocks on"
-msgstr "Betingede blokkeringer på"
+msgid "Soft blocked apps not allowed"
+msgstr "Betinget blokkerte apper er ikke tillatt"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Betingede blokkeringer av i %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Betinget blokkerte apper er tillatt i %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Spillet ditt er fortsatt åpent. Be om mer spilletid for å spille videre. Hvis du logger inn nå, blir det lukket."

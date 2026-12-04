@@ -1847,12 +1847,12 @@ msgstr "Jäljellä oleva aika"
 msgid "Timer running"
 msgstr "Ajastin käy"
 
-msgid "Soft blocks on"
-msgstr "Ehdolliset estot päällä"
+msgid "Soft blocked apps not allowed"
+msgstr "Ehdollisesti estetyt sovellukset eivät ole sallittuja"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Ehdolliset estot pois %(time)s ajan"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Ehdollisesti estetyt sovellukset sallittu ajaksi %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Pelisi on yhä auki. Pyydä lisää peliaikaa, jos haluat jatkaa pelaamista. Jos kirjaudut nyt sisään, peli suljetaan."

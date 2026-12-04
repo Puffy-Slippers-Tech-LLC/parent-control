@@ -169,9 +169,9 @@ running**, tinted green, when either part is ticking, and **Timer paused**,
 tinted red, when time is left and nothing is ticking. Centered below the
 breakdown, a second capsule shows whether the one-time grant has
 [soft-app time](Soft-App-Time.md#soft-app-time) left, running or saved:
-**Soft blocks off for 24m** with a green open lock while some is left, and
-**Soft blocks on** with a red closed lock otherwise, also while the one-time
-grant still runs. The time counts down while it runs and stands still while it
+**Soft blocked apps allowed for 24m** with a green open lock while some is
+left, and **Soft blocked apps not allowed** with a red closed lock otherwise, also while the one-time
+grant still runs. It takes the timer capsule's green or red tint to match. The time counts down while it runs and stands still while it
 is saved. Saved soft-app time starts as soon as the grant starts.
 
 When soft-app time is over and a soft-blocked app is still open behind the

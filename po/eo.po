@@ -1847,12 +1847,12 @@ msgstr "Restanta tempo"
 msgid "Timer running"
 msgstr "La tempigilo funkcias"
 
-msgid "Soft blocks on"
-msgstr "Malblokeblaj blokoj ŝaltitaj"
+msgid "Soft blocked apps not allowed"
+msgstr "Provizore malblokeblaj aplikaĵoj ne estas permesitaj"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Malblokeblaj blokoj malŝaltitaj dum %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Provizore malblokeblaj aplikaĵoj estas permesitaj dum %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Via ludo ankoraŭ estas malfermita. Petu pli da tempo por ludoj por daŭre ludi. Se vi ensalutos nun, ĝi fermiĝos."

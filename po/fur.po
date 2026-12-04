@@ -1847,12 +1847,12 @@ msgstr "Timp che al reste"
 msgid "Timer running"
 msgstr "Temporizadôr in vore"
 
-msgid "Soft blocks on"
-msgstr "Blocs gjavabii ativâts"
+msgid "Soft blocked apps not allowed"
+msgstr "Aplicazions blocadis che si puedin sblocâ par un timp no permetudis"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Blocs gjavabii disativâts par %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Aplicazions blocadis che si puedin sblocâ par un timp permetudis par %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Il to zûc al è ancjemò viert. Domande plui timp di zûc par continuâ a zuiâ. Se tu jentris cumò, al vignarà sierât."

@@ -182,10 +182,10 @@ KIOSK_DAILY_ALLOWANCE_HINT = gettext(
 # running or Timer paused capsule.
 REMAINING_TIME = gettext('Remaining time')
 TIMER_RUNNING = gettext('Timer running')
-SOFT_BLOCKS_ON = gettext('Soft blocks on')
+SOFT_BLOCKED_APPS_NOT_ALLOWED = gettext('Soft blocked apps not allowed')
 # Translators: Approved time capsule while game time is left. time is a compact
 # duration such as "24m" or "1h 5m 30s" that counts down.
-SOFT_BLOCKS_OFF_FOR = gettext('Soft blocks off for %(time)s')
+SOFT_BLOCKED_APPS_ALLOWED_FOR = gettext('Soft blocked apps allowed for %(time)s')
 # Translators: Approved time hint, read by children, while a game is still open
 # behind the lock after its game time ended. Keep it short and friendly.
 GAME_STILL_OPEN_HINT = gettext(

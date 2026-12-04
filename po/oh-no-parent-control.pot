@@ -82,15 +82,15 @@ msgstr ""
 msgid "Timer running"
 msgstr ""
 
-#. Shared message: SOFT_BLOCKS_ON
-msgid "Soft blocks on"
+#. Shared message: SOFT_BLOCKED_APPS_NOT_ALLOWED
+msgid "Soft blocked apps not allowed"
 msgstr ""
 
-#. Shared message: SOFT_BLOCKS_OFF_FOR
+#. Shared message: SOFT_BLOCKED_APPS_ALLOWED_FOR
 #. Translators: Approved time capsule while game time is left. time is a compact
 #. duration such as "24m" or "1h 5m 30s" that counts down.
 #, python-format
-msgid "Soft blocks off for %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
 msgstr ""
 
 #. Shared message: GAME_STILL_OPEN_HINT

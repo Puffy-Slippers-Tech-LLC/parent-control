@@ -1841,12 +1841,12 @@ msgstr "남은 시간"
 msgid "Timer running"
 msgstr "타이머 실행 중"
 
-msgid "Soft blocks on"
-msgstr "임시 허용 차단 켜짐"
+msgid "Soft blocked apps not allowed"
+msgstr "임시 허용이 가능한 차단 앱 허용 안 됨"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "%(time)s 동안 임시 허용 차단 꺼짐"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "임시 허용이 가능한 차단 앱 %(time)s 동안 허용"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "게임이 아직 열려 있어. 계속 놀려면 게임 시간을 더 요청해. 지금 로그인하면 게임이 닫혀."

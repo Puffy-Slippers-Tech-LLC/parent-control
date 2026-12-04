@@ -1839,12 +1839,12 @@ msgstr "残り時間"
 msgid "Timer running"
 msgstr "タイマー作動中"
 
-msgid "Soft blocks on"
-msgstr "一時許可ブロック：オン"
+msgid "Soft blocked apps not allowed"
+msgstr "一時的に許可できるアプリは許可されていません"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "一時許可ブロック：オフ（残り %(time)s）"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "一時的に許可できるアプリを %(time)s の間許可"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "ゲームはまだ開いたままだよ。続けて遊ぶには、ゲームの時間をもっとリクエストしてね。今サインインすると、ゲームは閉じるよ。"

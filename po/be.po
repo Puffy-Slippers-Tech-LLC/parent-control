@@ -1853,12 +1853,12 @@ msgstr "Астатак часу"
 msgid "Timer running"
 msgstr "Таймер працуе"
 
-msgid "Soft blocks on"
-msgstr "Умоўнае блакіраванне ўключана"
+msgid "Soft blocked apps not allowed"
+msgstr "Заблакіраваныя праграмы з магчымасцю часовага дазволу не дазволены"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Умоўнае блакіраванне выключана на %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Заблакіраваныя праграмы з магчымасцю часовага дазволу дазволены на %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Твая гульня ўсё яшчэ адкрыта. Папрасі больш часу на гульні, каб гуляць далей. Калі ўвойдзеш зараз, яна закрыецца."

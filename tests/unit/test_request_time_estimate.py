@@ -1277,11 +1277,11 @@ def test_saved_grant_keeps_its_soft_app_time():
 
 
 @pytest.mark.parametrize(("status", "later", "caption"), (
-    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 5, 'Soft blocks off for <span foreground="#a8f78f">24m</span>'),
-    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 24 * 60 + 5, "Soft blocks on"),
-    (balance(0, saved=3600)._replace(soft_app_seconds=65 * 60), 600, 'Soft blocks off for <span foreground="#a8f78f">1h 5m</span>'),
-    # Soft blocks are on while the one-time grant still runs without soft-app time.
-    (balance(60, running=1800), 0, "Soft blocks on"),
+    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 5, 'Soft blocked apps allowed for <span foreground="#a8f78f">24m</span>'),
+    (balance(60, running=1800)._replace(soft_app_seconds=24 * 60 + 5), 24 * 60 + 5, "Soft blocked apps not allowed"),
+    (balance(0, saved=3600)._replace(soft_app_seconds=65 * 60), 600, 'Soft blocked apps allowed for <span foreground="#a8f78f">1h 5m</span>'),
+    # Soft blocked apps are not allowed while the one-time grant still runs without soft-app time.
+    (balance(60, running=1800), 0, "Soft blocked apps not allowed"),
 ))
 def test_soft_blocks_capsule_shows_the_soft_app_time_left(status, later, caption):
     assert str(soft_blocks_caption(status.at(1000 + later).soft_app_seconds)) == caption

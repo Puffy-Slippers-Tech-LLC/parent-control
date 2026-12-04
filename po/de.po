@@ -1845,12 +1845,12 @@ msgstr "Verbleibende Zeit"
 msgid "Timer running"
 msgstr "Timer läuft"
 
-msgid "Soft blocks on"
-msgstr "Freigebbare Sperren an"
+msgid "Soft blocked apps not allowed"
+msgstr "Vorübergehend freigebbare Apps nicht erlaubt"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Freigebbare Sperren für %(time)s aus"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Vorübergehend freigebbare Apps für %(time)s erlaubt"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Dein Spiel ist noch offen. Frag nach mehr Spielzeit, um weiterzuspielen. Wenn du dich jetzt anmeldest, wird es geschlossen."

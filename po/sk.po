@@ -1853,12 +1853,12 @@ msgstr "Zostávajúci čas"
 msgid "Timer running"
 msgstr "Časovač beží"
 
-msgid "Soft blocks on"
-msgstr "Podmienené blokovanie zapnuté"
+msgid "Soft blocked apps not allowed"
+msgstr "Podmienečne blokované aplikácie nie sú povolené"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Podmienené blokovanie vypnuté na %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Podmienečne blokované aplikácie sú povolené na %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Tvoja hra je stále otvorená. Ak chceš hrať ďalej, požiadaj o ďalší čas na hry. Ak sa teraz prihlásiš, hra sa zavrie."

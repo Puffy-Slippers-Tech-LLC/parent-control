@@ -1841,12 +1841,12 @@ msgstr "Thời gian còn lại"
 msgid "Timer running"
 msgstr "Đang đếm giờ"
 
-msgid "Soft blocks on"
-msgstr "Chặn mềm: bật"
+msgid "Soft blocked apps not allowed"
+msgstr "Không cho phép ứng dụng bị chặn nhưng có thể cho phép tạm thời"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Chặn mềm: tắt trong %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Cho phép ứng dụng bị chặn nhưng có thể cho phép tạm thời trong %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Trò chơi của bạn vẫn đang mở. Hãy xin thêm thời gian cho trò chơi để chơi tiếp. Nếu bạn đăng nhập bây giờ, trò chơi sẽ bị đóng."

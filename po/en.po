@@ -291,12 +291,12 @@ msgstr "Remaining time"
 msgid "Timer running"
 msgstr "Timer running"
 
-msgid "Soft blocks on"
-msgstr "Soft blocks on"
+msgid "Soft blocked apps not allowed"
+msgstr "Soft blocked apps not allowed"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Soft blocks off for %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Soft blocked apps allowed for %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."

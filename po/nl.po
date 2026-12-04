@@ -1847,12 +1847,12 @@ msgstr "Resterende tijd"
 msgid "Timer running"
 msgstr "Timer loopt"
 
-msgid "Soft blocks on"
-msgstr "Opheffbare blokkades aan"
+msgid "Soft blocked apps not allowed"
+msgstr "Geblokkeerde apps met mogelijke tijdelijke toegang niet toegestaan"
 
 #, python-format
-msgid "Soft blocks off for %(time)s"
-msgstr "Opheffbare blokkades uit voor %(time)s"
+msgid "Soft blocked apps allowed for %(time)s"
+msgstr "Geblokkeerde apps met mogelijke tijdelijke toegang toegestaan voor %(time)s"
 
 msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
 msgstr "Je spel is nog open. Vraag om meer speltijd om verder te spelen. Als je je nu aanmeldt, wordt het gesloten."

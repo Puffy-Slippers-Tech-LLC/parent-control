@@ -1841,6 +1841,9 @@ msgstr "Fes clic al botó verd gran per engegar el temporitzador. Després podr�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Encara et queda temps diari. Només has d'iniciar sessió, i el temporitzador s'engegarà automàticament."
 
+msgid "Remaining time"
+msgstr "Temps restant"
+
 msgid "Timer running"
 msgstr "Temporitzador en marxa"
 

@@ -949,9 +949,11 @@ class RequestContent(MetalBoard):
         self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         heading = Gtk.Box(spacing=12)
         heading.append(self._approved_heading_rule())
-        title = self._approved_label("kiosk-approved-remaining-title", m.TODAY_S_REMAINING_TIME)
+        title = self._approved_label("kiosk-approved-remaining-title", m.REMAINING_TIME)
         title.add_css_class("oh-no-parent-control-approved-title")
         heading.append(title)
+        self._timer_capsule, self._timer_icons, self._timer_status = self._approved_capsule(
+            heading, "kiosk-approved-running-status", ("running", "paused"))
         heading.append(self._approved_heading_rule())
         self._remaining_row.append(heading)
         self._remaining_balance = self._approved_label("kiosk-approved-remaining")
@@ -962,13 +964,10 @@ class RequestContent(MetalBoard):
         body.append(self._remaining_row)
 
         self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        capsules = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
-        self._timer_icons, self._timer_status = self._approved_capsule(
-            capsules, "kiosk-approved-running-status", ("running", "paused"))
-        self._soft_block_icons, self._soft_block_status = self._approved_capsule(
-            capsules, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
+        soft_block_capsule, self._soft_block_icons, self._soft_block_status = self._approved_capsule(
+            self._timer_row, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
+        soft_block_capsule.set_halign(Gtk.Align.CENTER)
         bind_ui(self._soft_block_status, get_value=lambda: self._approved_soft_app_seconds)
-        self._timer_row.append(capsules)
         self._deadline_hint = self._approved_label("kiosk-approved-deadline")
         self._pause_hint = self._approved_label("kiosk-approved-pause-hint", m.KIOSK_PAUSE_TIMER_HINT)
         self._start_hint = self._approved_label("kiosk-approved-saved-hint")
@@ -979,7 +978,8 @@ class RequestContent(MetalBoard):
         return page
 
     def _approved_capsule(self, row, identity, states):
-        capsule = Gtk.Box(spacing=8, css_classes=["oh-no-parent-control-approved-state"])
+        capsule = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER,
+                          css_classes=["oh-no-parent-control-approved-state"])
         icons = {state: TimerIcon(state) for state in states}
         for icon in icons.values():
             capsule.append(icon)
@@ -989,7 +989,7 @@ class RequestContent(MetalBoard):
         label.set_use_markup(True)
         capsule.append(label)
         row.append(capsule)
-        return icons, label
+        return capsule, icons, label
 
     def animate(self, time_us):
         """Advance the decorative animations driven by the window's redraw loop."""
@@ -1130,9 +1130,12 @@ class RequestContent(MetalBoard):
         self._timer_row.set_visible(bool(timer))
         set_text(self._timer_status, "label",
                  {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
-        self._timer_status.set_visible(bool(timer))
+        self._timer_capsule.set_visible(bool(timer))
         for name, icon in self._timer_icons.items():
             icon.set_visible(name == timer)
+        for name in ("running", "paused"):
+            (self._timer_capsule.add_css_class if name == timer
+             else self._timer_capsule.remove_css_class)(name)
         self._approved_soft_app_seconds = None if view is None else view.soft_app_seconds
         soft_blocks = "soft-blocks-off" if self._approved_soft_app_seconds else "soft-blocks-on"
         set_text(self._soft_block_status, "label", soft_blocks_caption(self._approved_soft_app_seconds))

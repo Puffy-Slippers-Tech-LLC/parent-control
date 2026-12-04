@@ -164,9 +164,10 @@ time, the total drops one second each second in every case. It is clock time,
 not guaranteed play time: time away comes off the one-time grant part unless
 Pause timer saves it.
 
-The status capsule says **Timer running** when either part is ticking, and
-**Timer paused** when time is left and nothing is ticking. Beside it, a second
-capsule shows whether the one-time grant has
+The status capsule beside the **Remaining time** heading says **Timer
+running**, tinted green, when either part is ticking, and **Timer paused**,
+tinted red, when time is left and nothing is ticking. Centered below the
+breakdown, a second capsule shows whether the one-time grant has
 [soft-app time](Soft-App-Time.md#soft-app-time) left, running or saved:
 **Soft blocks off for 24m** with a green open lock while some is left, and
 **Soft blocks on** with a red closed lock otherwise, also while the one-time

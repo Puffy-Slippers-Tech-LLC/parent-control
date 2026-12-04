@@ -1841,6 +1841,9 @@ msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn. Þá getur
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Þú átt enn daglegan tíma eftir. Skráðu þig bara inn og tímamælirinn fer sjálfkrafa í gang."
 
+msgid "Remaining time"
+msgstr "Tími eftir"
+
 msgid "Timer running"
 msgstr "Tímamælirinn er í gangi"
 

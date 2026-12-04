@@ -1841,6 +1841,9 @@ msgstr "Clica sul gròs boton verd per aviar ton minutador. Puèi te poiràs con
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Te demòra encara de temps jornalièr. Connècta-te simplament, e ton minutador s'aviarà automaticament."
 
+msgid "Remaining time"
+msgstr "Temps restant"
+
 msgid "Timer running"
 msgstr "Lo temporizador es en cors"
 

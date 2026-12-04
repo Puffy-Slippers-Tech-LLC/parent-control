@@ -1841,6 +1841,9 @@ msgstr "اپنا ٹائمر شروع کرنے کے لیے بڑے سبز بٹن �
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "تمہارے روزانہ کے مختص وقت میں ابھی وقت باقی ہے۔ بس سائن اِن کرو، اور تمہارا ٹائمر خود بخود شروع ہو جائے گا۔"
 
+msgid "Remaining time"
+msgstr "باقی وقت"
+
 msgid "Timer running"
 msgstr "ٹائمر چل رہا ہے"
 

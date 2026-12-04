@@ -1841,6 +1841,9 @@ msgstr "अपना टाइमर शुरू करने के लिए 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "तुम्हारी दैनिक समय सीमा में अभी समय बाकी है। बस साइन इन करो, और तुम्हारा टाइमर अपने-आप शुरू हो जाएगा।"
 
+msgid "Remaining time"
+msgstr "शेष समय"
+
 msgid "Timer running"
 msgstr "टाइमर चल रहा है"
 

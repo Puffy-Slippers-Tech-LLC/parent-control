@@ -85,7 +85,9 @@ The [Approved time states](Approved-Time-States.md) design owns that
 projection: the capsule text, the button for each state and every move between
 states. The card shows the remaining total above the daily allowance and
 one-time grant contributions, using the same labels and duration formatting as
-Parent. The capsule's caption carries the state for assistive technology. The
+Parent. The timer capsule sits beside the **Remaining time** heading and the
+soft-app capsule is centered below the breakdown. The capsule's caption carries
+the state for assistive technology. The
 running hourglass turns on the backdrop's redraw loop, and the paused hourglass
 stays still. The breakdown always shows both contributions.
 Between reads the form advances the total and breakdown together on the
@@ -96,7 +98,7 @@ soft-app capsule's time counts down with a running grant and stays still with a
 saved one. When the reply reports a game still open that entering would close,
 its message replaces the sign-in and pause hints. The broker calculates balances and
 confirms pausable credit at cutover. A deadline shows its end time under the
-capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
+soft-app capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
 dialog without changing the grant or locking the screen.
 
 While the Approved time tab shows daily allowance left, the form reads

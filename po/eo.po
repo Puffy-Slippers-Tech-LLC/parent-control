@@ -1841,6 +1841,9 @@ msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon. Poste vi
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Vi ankoraŭ havas restantan ĉiutagan tempon. Simple ensalutu, kaj via tempigilo startos aŭtomate."
 
+msgid "Remaining time"
+msgstr "Restanta tempo"
+
 msgid "Timer running"
 msgstr "La tempigilo funkcias"
 

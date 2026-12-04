@@ -1841,6 +1841,9 @@ msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "നിന്റെ പ്രതിദിന സമയപരിധിയിൽ ഇനിയും സമയം ശേഷിക്കുന്നുണ്ട്. സൈൻ ഇൻ ചെയ്താൽ മതി, ടൈമർ തനിയെ തുടങ്ങും."
 
+msgid "Remaining time"
+msgstr "ബാക്കിയുള്ള സമയം"
+
 msgid "Timer running"
 msgstr "ടൈമർ പ്രവർത്തിക്കുന്നു"
 

@@ -1841,6 +1841,9 @@ msgstr "ਟਾਈਮਰ ਚਾਲੂ ਕਰਨ ਲਈ ਵੱਡੇ ਹਰੇ ਬ
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "ਤੁਹਾਡੀ ਰੋਜ਼ਾਨਾ ਹੱਦ ਵਿੱਚੋਂ ਅਜੇ ਸਮਾਂ ਬਾਕੀ ਹੈ। ਬੱਸ ਸਾਈਨ ਇਨ ਕਰੋ, ਅਤੇ ਤੁਹਾਡਾ ਟਾਈਮਰ ਆਪਣੇ-ਆਪ ਚਾਲੂ ਹੋ ਜਾਵੇਗਾ।"
 
+msgid "Remaining time"
+msgstr "ਬਾਕੀ ਸਮਾਂ"
+
 msgid "Timer running"
 msgstr "ਟਾਈਮਰ ਚੱਲ ਰਿਹਾ ਹੈ"
 

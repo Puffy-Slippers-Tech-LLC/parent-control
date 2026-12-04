@@ -285,6 +285,9 @@ msgstr "Click the big green button to start your timer. Then you can sign in aga
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "You still have daily allowance left. Just sign in, and your timer will start automatically."
 
+msgid "Remaining time"
+msgstr "Remaining time"
+
 msgid "Timer running"
 msgstr "Timer running"
 

@@ -1835,6 +1835,9 @@ msgstr "Zamanlayıcını başlatmak için büyük yeşil düğmeye tıkla. Sonra
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Hâlâ günlük süre hakkın var. Oturum açman yeterli, zamanlayıcın otomatik olarak başlar."
 
+msgid "Remaining time"
+msgstr "Kalan süre"
+
 msgid "Timer running"
 msgstr "Zamanlayıcı çalışıyor"
 

@@ -1847,6 +1847,9 @@ msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri. Pēc tam v
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Tev vēl ir atlicis dienas laiks. Vienkārši pieraksties, un taimeris tiks palaists automātiski."
 
+msgid "Remaining time"
+msgstr "Atlikušais laiks"
+
 msgid "Timer running"
 msgstr "Taimeris darbojas"
 

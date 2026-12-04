@@ -72,6 +72,12 @@ msgstr ""
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr ""
 
+#. Shared message: REMAINING_TIME
+#. Translators: Approved time heading for children, followed by the Timer
+#. running or Timer paused capsule.
+msgid "Remaining time"
+msgstr ""
+
 #. Shared message: TIMER_RUNNING
 msgid "Timer running"
 msgstr ""

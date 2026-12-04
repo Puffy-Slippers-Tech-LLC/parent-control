@@ -362,7 +362,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     assert ui.showing("kiosk-child-selector")
     assert ui.getValue("kiosk-child-selector") == "1001"
     assert ui.state("kiosk-child-selector", ui.api.StateType.SENSITIVE) is (not overlay)
-    assert ui.getText("kiosk-approved-remaining-title") == "Today's remaining time"
+    assert ui.getText("kiosk-approved-remaining-title") == "Remaining time"
     assert ui.getValue("kiosk-approved-remaining") == 73 * 60 + 3
     assert ui.getText("kiosk-approved-remaining") == "1h 13m 3s"
     assert ui.getText("kiosk-approved-daily-label") == "Daily allowance left"

@@ -1839,6 +1839,9 @@ msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. D
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Du hast noch Tageskontingent übrig. Melde dich einfach an, und dein Timer startet automatisch."
 
+msgid "Remaining time"
+msgstr "Verbleibende Zeit"
+
 msgid "Timer running"
 msgstr "Timer läuft"
 

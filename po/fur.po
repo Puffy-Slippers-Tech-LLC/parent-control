@@ -1841,6 +1841,9 @@ msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr. Dopo tu p
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Ti reste ancjemò timp di ogni dì. Jentre e vonde, e il to temporizadôr al partirà in automatic."
 
+msgid "Remaining time"
+msgstr "Timp che al reste"
+
 msgid "Timer running"
 msgstr "Temporizadôr in vore"
 

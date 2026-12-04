@@ -1610,6 +1610,16 @@ msgstr "Kunne ikke lagre skjermtidsinnstillingene. Prøv igjen senere."
 msgid "Could not save app access. Please try again later."
 msgstr "Kunne ikke lagre apptilgangen. Prøv igjen senere."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Du kan ikke gjøre endringer mens engangstillatelsen til %(child_name)s med tillatte betinget blokkerte apper pågår. Sett nedtellingen til %(child_name)s på pause på forespørselsstasjonen eller i overlegget på barnets skjerm, eller trekk tilbake engangstillatelsen."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Du kan ikke gjøre endringer mens engangstillatelsen til %(child_name)s med tillatte betinget blokkerte apper pågår. Trekk tilbake engangstillatelsen."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Rediger lenke"

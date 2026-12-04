@@ -90,6 +90,16 @@ class DesktopInUse(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.DesktopInUse"
 
 
+class SoftAppsGrantRunning(BrokerError):
+    """A running fixed grant allows soft blocked apps; pause or revoke it before saving settings."""
+    dbus_name = "com.puffyslippers.OhNoParentControl1.Error.SoftAppsGrantRunning"
+
+
+class SoftAppsDeadlineRunning(SoftAppsGrantRunning):
+    """A running deadline allows soft blocked apps; revoke it before saving settings."""
+    dbus_name = "com.puffyslippers.OhNoParentControl1.Error.SoftAppsDeadlineRunning"
+
+
 class Stale(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.Stale"
 
@@ -1039,6 +1049,21 @@ class Broker:
         if mode == "deadline":
             return bool(record.deadline_allow_soft_blocked_apps)
         return record.saved is not None and record.saved.allow_soft_blocked_apps
+
+    def _refuse_settings_while_soft_apps_run(self, record: GrantRecord | None, uid: int) -> None:
+        """Keep a running grant's approved soft-app access matching the installed filter.
+
+        Saving settings reinstalls the complete filter, so it waits until the
+        grant is paused, revoked or over. A saved grant applies current settings
+        when it starts.
+        """
+        if record is None:
+            return
+        live = self._read_live_grant(uid)
+        mode = running_mode(record, live, remaining_seconds(live, int(self._now().timestamp())))
+        if mode != "none" and self._approved_soft_apps(record, mode):
+            error = SoftAppsDeadlineRunning if mode == "deadline" else SoftAppsGrantRunning
+            raise error("a running one-time grant allows soft blocked apps")
 
     def _retire_expired_grant_for_status(
             self, record: GrantRecord, live: GrantTuple, transaction_revision: int,
@@ -2878,6 +2903,7 @@ class Broker:
         except PreferencesError as error:
             raise InvalidRequest(str(error)) from error
         record = self._recover_grant_record_locked(target)
+        self._refuse_settings_while_soft_apps_run(record, target.uid)
         # The dedicated toggle operation owns installation state.
         requested["parent_control_enabled"] = current["parent_control_enabled"]
         # Personal choices belong to the child, not the policy editor.
@@ -3075,6 +3101,8 @@ class Broker:
                 self._withdraw_saved_time(config, target)
             else:
                 record = self._recover_grant_record_locked(target)
+                if enabled:
+                    self._refuse_settings_while_soft_apps_run(record, target.uid)
             desired_filter = (False, blocked_targets(current, False))
             # Known rendering failures must not toggle the extension or change
             # native limits before an inevitable failed save.
@@ -3282,6 +3310,8 @@ class Broker:
             if pending is not None:
                 self._settle_daily_credit_edit(pending, committed=True)
             return saved
+        except SoftAppsGrantRunning:
+            raise  # An expected refusal before any write, not a failed stage.
         except ExecutionPolicyError as error:
             failure = BackendFailure(
                 "Could not prepare application blocking rules. Review App Limits: "

@@ -1610,6 +1610,16 @@ msgstr "Ezin izan dira pantaila-denboraren ezarpenak gorde. Saiatu berriro geroa
 msgid "Could not save app access. Please try again later."
 msgstr "Ezin izan da aplikazioen sarbidea gorde. Saiatu berriro geroago."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Ezin da aldaketarik egin %(child_name)s(r)en behin bakarreko baimena martxan dagoen bitartean, aldi baterako ken daitekeen blokeoa duten aplikazioak baimenduta baititu. Pausatu %(child_name)s(r)en tenporizadorea eskaera-gunean edo haurraren pantailako gainjarrian, edo kendu behin bakarreko baimena."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Ezin da aldaketarik egin %(child_name)s(r)en behin bakarreko baimena martxan dagoen bitartean, aldi baterako ken daitekeen blokeoa duten aplikazioak baimenduta baititu. Kendu behin bakarreko baimena."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Editatu esteka"

@@ -1610,6 +1610,16 @@ msgstr "സ്ക്രീൻ സമയ ക്രമീകരണങ്ങൾ സ
 msgid "Could not save app access. Please try again later."
 msgstr "ആപ്പ് പ്രവേശനാനുമതി സൂക്ഷിക്കാനായില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കുക."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "താൽക്കാലിക അനുമതി നൽകാവുന്ന തടഞ്ഞ ആപ്പുകൾ അനുവദിച്ച %(child_name)s-ന്റെ ഒറ്റത്തവണ അനുമതി പ്രവർത്തിക്കുമ്പോൾ മാറ്റങ്ങൾ വരുത്താനാവില്ല. അഭ്യർത്ഥനാ കേന്ദ്രത്തിലോ കുട്ടിയുടെ സ്ക്രീനിലെ ഓവർലേയിലോ %(child_name)s-ന്റെ ടൈമർ താൽക്കാലികമായി നിർത്തുക, അല്ലെങ്കിൽ ഒറ്റത്തവണ അനുമതി പിൻവലിക്കുക."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "താൽക്കാലിക അനുമതി നൽകാവുന്ന തടഞ്ഞ ആപ്പുകൾ അനുവദിച്ച %(child_name)s-ന്റെ ഒറ്റത്തവണ അനുമതി പ്രവർത്തിക്കുമ്പോൾ മാറ്റങ്ങൾ വരുത്താനാവില്ല. ഒറ്റത്തവണ അനുമതി പിൻവലിക്കുക."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "ലിങ്ക് തിരുത്തുക"

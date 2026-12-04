@@ -1641,6 +1641,16 @@ msgstr "Не удалось сохранить настройки экранно
 msgid "Could not save app access. Please try again later."
 msgstr "Не удалось сохранить доступ к приложениям. Повторите попытку позже."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Нельзя вносить изменения, пока действует разовое разрешение для %(child_name)s с разрешёнными приложениями с временным доступом. Приостановите таймер для %(child_name)s на станции запросов или в панели на экране ребёнка либо отзовите разовое разрешение."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Нельзя вносить изменения, пока действует разовое разрешение для %(child_name)s с разрешёнными приложениями с временным доступом. Отзовите разовое разрешение."
+
 #. Shared message: LANGUAGE_FOR_NAME
 #. The name operand is the child's display name, with escaped styling markup.
 #, python-format

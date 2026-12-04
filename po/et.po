@@ -1610,6 +1610,16 @@ msgstr "Ekraaniaja sätteid ei õnnestunud salvestada. Proovi hiljem uuesti."
 msgid "Could not save app access. Please try again later."
 msgstr "Rakenduse juurdepääsu ei õnnestunud salvestada. Proovi hiljem uuesti."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Muudatusi ei saa teha, kuni kestab kasutaja %(child_name)s ühekordne luba, mis lubab ajutiselt lubatavaid blokeeritud rakendusi. Peata kasutaja %(child_name)s taimer ajutiselt taotlusjaamas või lapse ekraanil olevas ülekattes või tühista ühekordne luba."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Muudatusi ei saa teha, kuni kestab kasutaja %(child_name)s ühekordne luba, mis lubab ajutiselt lubatavaid blokeeritud rakendusi. Tühista ühekordne luba."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Muuda linki"

@@ -1610,6 +1610,16 @@ msgstr "स्क्रीन वेळेच्या सेटिंग्ज 
 msgid "Could not save app access. Please try again later."
 msgstr "ॲप प्रवेश जतन करता आला नाही. नंतर पुन्हा प्रयत्न करा."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपना परवानगी देणारी %(child_name)s ची एकदाची परवानगी सुरू असताना बदल करता येणार नाहीत. विनंती केंद्रातून किंवा मुलाच्या पडद्यावरील ओव्हरलेमधून %(child_name)s चा टायमर तात्पुरता थांबवा, किंवा एकदाची परवानगी मागे घ्या."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "तात्पुरती परवानगी शक्य असलेल्या अवरोधित ॲपना परवानगी देणारी %(child_name)s ची एकदाची परवानगी सुरू असताना बदल करता येणार नाहीत. एकदाची परवानगी मागे घ्या."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "दुवा संपादित करा"

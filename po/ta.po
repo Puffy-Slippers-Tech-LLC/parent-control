@@ -1610,6 +1610,16 @@ msgstr "திரை நேர அமைப்புகளைச் சேமி
 msgid "Could not save app access. Please try again later."
 msgstr "செயலி அணுகலைச் சேமிக்க முடியவில்லை. பின்னர் மீண்டும் முயற்சி செய்யவும்."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகளை அனுமதிக்கும் %(child_name)s-இன் ஒருமுறை அனுமதி இயங்கும்போது மாற்றங்களைச் செய்ய முடியாது. கோரிக்கை நிலையத்திலோ குழந்தையின் திரையில் உள்ள மேலடுக்கிலோ %(child_name)s-இன் நேரக்கணிப்பானை இடைநிறுத்தவும், அல்லது ஒருமுறை அனுமதியைத் திரும்பப் பெறவும்."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகளை அனுமதிக்கும் %(child_name)s-இன் ஒருமுறை அனுமதி இயங்கும்போது மாற்றங்களைச் செய்ய முடியாது. ஒருமுறை அனுமதியைத் திரும்பப் பெறவும்."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "சுட்டியைத் திருத்தவும்"

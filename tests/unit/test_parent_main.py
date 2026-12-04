@@ -482,6 +482,20 @@ class ParentWindowTests(unittest.TestCase):
         self.assertFalse(window._save_in_progress)
         self.assertIsNone(window._active_save)
 
+    def test_soft_grant_refusal_explains_how_to_continue_instead_of_reporting(self):
+        from parent.oh_no_parent_control_parent.client import BUS_NAME
+        for name, message in (("SoftAppsGrantRunning", m.SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE),
+                              ("SoftAppsDeadlineRunning", m.SETTINGS_WAIT_FOR_REVOKE)):
+            window = self.custom_save_window()
+            window._users = [(1001, "Riley", None)]
+            window._show_save_refused = mock.Mock()
+            error = Gio.DBusError.new_for_dbus_error(f"{BUS_NAME}.Error.{name}", "refused")
+            window._save_failed(1001, "app access", error)
+            window._show_save_refused.assert_called_once_with(message % {"child_name": "Riley"})
+            window._show_error.assert_not_called()
+            self.assertEqual(window._restore_preferences_uid, None)
+            window._preferences_loaded.assert_called_once()
+
     def test_other_save_and_loading_states_keep_custom_editor_disabled(self):
         for kind in ("app-policy", "parent-control"):
             window = self.custom_save_window()

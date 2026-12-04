@@ -1610,6 +1610,16 @@ msgstr "Schermtijdinstellingen konden niet worden opgeslagen. Probeer het later 
 msgid "Could not save app access. Please try again later."
 msgstr "App-toegang kon niet worden opgeslagen. Probeer het later opnieuw."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Wijzigingen zijn niet mogelijk zolang de eenmalige toekenning van %(child_name)s met toegestane geblokkeerde apps met mogelijke tijdelijke toegang loopt. Pauzeer de timer van %(child_name)s bij het aanvraagstation of in de overlay op het scherm van het kind, of trek de eenmalige toekenning in."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Wijzigingen zijn niet mogelijk zolang de eenmalige toekenning van %(child_name)s met toegestane geblokkeerde apps met mogelijke tijdelijke toegang loopt. Trek de eenmalige toekenning in."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Koppeling bewerken"

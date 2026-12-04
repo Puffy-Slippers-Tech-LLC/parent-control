@@ -491,7 +491,12 @@ Revocation and a control toggle durably withdraw the grant record and pending
 grant effects before changing native policy. During recovery, Revoke remains
 available. An interrupted start may leave native time settings that the broker
 repairs after the clear using a record that cannot replay the grant. Native
-rollback leaves the clear in place. Changing the allowance through
+rollback leaves the clear in place. `SetPreferences`, and `SetParentControl` while control stays enabled, refuse
+before any write while the running fixed grant or deadline allows soft blocked
+apps: `Error.SoftAppsGrantRunning` for a fixed grant, and its subtype
+`Error.SoftAppsDeadlineRunning` for a deadline, which cannot be paused. Both
+would otherwise reinstall the complete filter under an approval that still
+reports soft apps as allowed. Changing the allowance through
 `SetParentControl` while control stays enabled keeps saved time or a deadline
 and shifts a running fixed timer by the sampled change in daily balance.
 The broker stages the [allowance edit](State.md#saved-time-grant-records) before

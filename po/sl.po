@@ -1622,6 +1622,16 @@ msgstr "Nastavitev časa uporabe zaslona ni bilo mogoče shraniti. Poskusite zno
 msgid "Could not save app access. Please try again later."
 msgstr "Dostopa do aplikacij ni bilo mogoče shraniti. Poskusite znova pozneje."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Sprememb ni mogoče narediti, dokler poteka enkratno dovoljenje za %(child_name)s z dovoljenimi aplikacijami, ki jih je mogoče začasno odblokirati. Začasno ustavite časovnik za %(child_name)s na postaji za oddajo prošenj ali v prekrivni plošči na zaslonu otroka ali prekličite enkratno dovoljenje."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Sprememb ni mogoče narediti, dokler poteka enkratno dovoljenje za %(child_name)s z dovoljenimi aplikacijami, ki jih je mogoče začasno odblokirati. Prekličite enkratno dovoljenje."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Uredi povezavo"

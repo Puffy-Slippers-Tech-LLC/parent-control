@@ -1610,6 +1610,16 @@ msgstr "Ruutuaika-asetuksia ei voitu tallentaa. Yritä myöhemmin uudelleen."
 msgid "Could not save app access. Please try again later."
 msgstr "Sovelluksen käyttöoikeutta ei voitu tallentaa. Yritä myöhemmin uudelleen."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Muutoksia ei voi tehdä, kun käyttäjän %(child_name)s kertaluonteinen lupa, joka sallii ehdollisesti estetyt sovellukset, on käynnissä. Keskeytä käyttäjän %(child_name)s ajastin pyyntöasemalla tai lapsen näytön peittonäkymässä, tai peru kertaluonteinen lupa."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Muutoksia ei voi tehdä, kun käyttäjän %(child_name)s kertaluonteinen lupa, joka sallii ehdollisesti estetyt sovellukset, on käynnissä. Peru kertaluonteinen lupa."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Muokkaa linkkiä"

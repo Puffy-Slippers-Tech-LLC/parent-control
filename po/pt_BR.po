@@ -1635,6 +1635,16 @@ msgstr "Não foi possível salvar as configurações de tempo de tela. Tente nov
 msgid "Could not save app access. Please try again later."
 msgstr "Não foi possível salvar o acesso a aplicativos. Tente novamente mais tarde."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Não é possível fazer alterações enquanto a permissão única de %(child_name)s com aplicativos com liberação temporária permitidos estiver em andamento. Pause o temporizador de %(child_name)s na estação de solicitações ou na sobreposição na tela da criança, ou revogue a permissão única."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Não é possível fazer alterações enquanto a permissão única de %(child_name)s com aplicativos com liberação temporária permitidos estiver em andamento. Revogue a permissão única."
+
 #. Shared message: LANGUAGE_FOR_NAME
 #. The name operand is the child's display name, with escaped styling markup.
 #, python-format

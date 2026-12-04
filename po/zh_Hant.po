@@ -1605,6 +1605,16 @@ msgstr "無法儲存螢幕時間設定，請稍後重試。"
 msgid "Could not save app access. Please try again later."
 msgstr "無法儲存應用程式存取設定，請稍後重試。"
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "%(child_name)s 的臨時授權（允許使用可暫時解除封鎖的應用程式）進行中時，無法變更設定。請在時間申請站或孩子畫面上的浮層中暫停 %(child_name)s 的計時器，或撤銷臨時授權。"
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "%(child_name)s 的臨時授權（允許使用可暫時解除封鎖的應用程式）進行中時，無法變更設定。請撤銷臨時授權。"
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "編輯連結"

@@ -1629,6 +1629,16 @@ msgstr "无法保存屏幕时间设置，请稍后重试。"
 msgid "Could not save app access. Please try again later."
 msgstr "无法保存应用访问设置，请稍后重试。"
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "%(child_name)s 的临时授权（允许使用需授权的应用）正在进行时，无法更改设置。请在时间请求站或孩子屏幕上的浮层中暂停 %(child_name)s 的计时器，或撤销临时授权。"
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "%(child_name)s 的临时授权（允许使用需授权的应用）正在进行时，无法更改设置。请撤销临时授权。"
+
 #. Shared message: LANGUAGE_FOR_NAME
 #. The name operand is the child's display name, with escaped styling markup.
 #, python-format

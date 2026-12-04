@@ -1604,6 +1604,16 @@ msgstr "ئېكران ۋاقىت تەڭشەكلىرىنى ساقلىغىلى بو
 msgid "Could not save app access. Please try again later."
 msgstr "ئەپ زىيارىتىنى ساقلىغىلى بولمىدى. كېيىن قايتا سىناڭ."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "%(child_name)s نىڭ ۋاقىتلىق رۇخسەت قىلغىلى بولىدىغان چەكلەنگەن ئەپلەرگە رۇخسەت قىلىنغان بىر قېتىملىق رۇخسىتى ئىجرا بولۇۋاتقاندا ئۆزگەرتىش كىرگۈزگىلى بولمايدۇ. ئىلتىماس پونكىتىدا ياكى بالىنىڭ ئېكرانىدىكى قاپلاما تاختىدا %(child_name)s نىڭ ۋاقىت ھېسابلىغۇچىنى ۋاقىتلىق توختىتىڭ ياكى بىر قېتىملىق رۇخسەتنى بىكار قىلىڭ."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "%(child_name)s نىڭ ۋاقىتلىق رۇخسەت قىلغىلى بولىدىغان چەكلەنگەن ئەپلەرگە رۇخسەت قىلىنغان بىر قېتىملىق رۇخسىتى ئىجرا بولۇۋاتقاندا ئۆزگەرتىش كىرگۈزگىلى بولمايدۇ. بىر قېتىملىق رۇخسەتنى بىكار قىلىڭ."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "ئۇلانمىنى تەھرىرلەش"

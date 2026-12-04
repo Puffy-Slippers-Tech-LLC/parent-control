@@ -581,7 +581,7 @@ def test_parent_allowance_edit_preserves_fixed_grant_contribution_over_dbus(save
     state = saved_time_bus
     parent, kiosk = state.client_for(ADMIN_UID), state.client_for(KIOSK_UID)
     call(parent, "SetParentControl", GLib.Variant("(ubu)", (CHILD_UID, True, 30)), "(s)")
-    approval = call(kiosk, "RequestAccess", GLib.Variant("(uuub)", (CHILD_UID, ADMIN_UID, 900, True)), "(ss)")
+    approval = call(kiosk, "RequestAccess", GLib.Variant("(uuub)", (CHILD_UID, ADMIN_UID, 900, False)), "(ss)")
     assert approval.unpack()[1] == "approved"
     before = grant_status(parent)
     assert before[2:8] == (1800, 900, 2700, 900, 0, "fixed")

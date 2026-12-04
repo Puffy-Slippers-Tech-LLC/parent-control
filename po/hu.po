@@ -1610,6 +1610,16 @@ msgstr "A képernyőidő-beállításokat nem sikerült menteni. Próbálja újr
 msgid "Could not save app access. Please try again later."
 msgstr "Az alkalmazás-hozzáférést nem sikerült menteni. Próbálja újra később."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Nem lehet módosítani, amíg %(child_name)s egyszeri engedélye fut, amely engedélyezi a feltételesen tiltott alkalmazásokat. Szüneteltesse %(child_name)s időzítőjét az időkérő állomáson vagy a gyermek képernyőjén megjelenő panelen, vagy vonja vissza az egyszeri engedélyt."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Nem lehet módosítani, amíg %(child_name)s egyszeri engedélye fut, amely engedélyezi a feltételesen tiltott alkalmazásokat. Vonja vissza az egyszeri engedélyt."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Hivatkozás szerkesztése"

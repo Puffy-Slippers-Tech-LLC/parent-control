@@ -44,7 +44,7 @@ sub grant_only {
         && defined($retained) && $retained =~ /\A[01]\z/
         && $combined =~ /\A[01]\z/
         && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH'
-        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,1200,1';
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,1200,0';
     require onpc_request_flow;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'grant-access-case', review => 0);
     $journey->declare_invocations($declared);
@@ -88,7 +88,7 @@ sub grant_only {
             my $approval = $journey->scope('request');
             $approval->{kiosk_request} = [@$request];
             onpc_request_flow::obtain_time($approval, 'observed',
-                'existing-fixture-child', 'fixture-parent', 1200, 1, 'automatic');
+                'existing-fixture-child', 'fixture-parent', 1200, 0, 'automatic');
             onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'approval-return');
         } elsif ($name eq 'positive') {
             onpc_allowance_boundaries::custom_value($journey, 'positive', $combined ? 40 : 30);

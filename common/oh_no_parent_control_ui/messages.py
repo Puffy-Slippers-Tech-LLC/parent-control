@@ -507,6 +507,16 @@ def retry_seconds(count):
 SAVE_GRANT_FAILED = gettext('Could not save the one-time grant. Please try again later.')
 SAVE_SCREEN_TIME_FAILED = gettext('Could not save screen-time settings. Please try again later.')
 SAVE_APP_ACCESS_FAILED = gettext('Could not save app access. Please try again later.')
+# Translators: child_name is the child's display name. Shown when the parent saves App Limits or
+# screen-time settings while a one-time grant that allows soft blocked apps is running.
+SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE = gettext(
+    "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. "
+    "Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant.")
+# Translators: child_name is the child's display name. Same as above for a grant that
+# lasts until a set time, such as rest of the day, which cannot be paused.
+SETTINGS_WAIT_FOR_REVOKE = gettext(
+    "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. "
+    "Please revoke the one-time grant.")
 TIME_REMAINING_NOTIFICATION = gettext('%(time)s left')
 DISMISS = gettext('Dismiss')
 TIME_REMAINING_SAVE_GAMES_NOTIFICATION = gettext('%(time)s left, save your games!')

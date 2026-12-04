@@ -1604,6 +1604,16 @@ msgstr "Экран уақытының баптауларын сақтау мүм
 msgid "Could not save app access. Please try again later."
 msgstr "Қолданбаға қатынауды сақтау мүмкін болмады. Кейінірек қайталап көріңіз."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "%(child_name)s үшін уақытша рұқсат етуге болатын бұғатталған қолданбаларға рұқсат беретін бір реттік рұқсат жұмыс істеп тұрғанда өзгерту енгізу мүмкін емес. %(child_name)s таймерін сұрау бекетінде немесе бала экранындағы панельде уақытша тоқтатыңыз не бір реттік рұқсатты қайтарып алыңыз."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "%(child_name)s үшін уақытша рұқсат етуге болатын бұғатталған қолданбаларға рұқсат беретін бір реттік рұқсат жұмыс істеп тұрғанда өзгерту енгізу мүмкін емес. Бір реттік рұқсатты қайтарып алыңыз."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Сілтемені өңдеу"

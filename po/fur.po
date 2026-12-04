@@ -1610,6 +1610,16 @@ msgstr "Impussibil salvâ lis impostazions dal timp di schermi. Torne prove plui
 msgid "Could not save app access. Please try again later."
 msgstr "Impussibil salvâ l'acès aes aplicazions. Torne prove plui indenant."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "No si pues fâ cambiaments intant che al è in vore il permès une volte sole di %(child_name)s cun lis aplicazions blocadis che si puedin sblocâ par un timp permetudis. Met in pause il temporizadôr di %(child_name)s ae postazion des domandis o tal panel sul schermi dal frut, o revoche il permès une volte sole."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "No si pues fâ cambiaments intant che al è in vore il permès une volte sole di %(child_name)s cun lis aplicazions blocadis che si puedin sblocâ par un timp permetudis. Revoche il permès une volte sole."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Modifiche il colegament"

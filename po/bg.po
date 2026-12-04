@@ -1610,6 +1610,16 @@ msgstr "Настройките за времето пред екрана не м
 msgid "Could not save app access. Please try again later."
 msgstr "Достъпът до приложения не можа да се запази. Опитайте отново по-късно."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Не могат да се правят промени, докато тече еднократното разрешение за %(child_name)s с разрешени условно блокирани приложения. Поставете таймера на %(child_name)s на пауза от станцията за заявки или от панела на екрана на детето, или отменете еднократното разрешение."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Не могат да се правят промени, докато тече еднократното разрешение за %(child_name)s с разрешени условно блокирани приложения. Отменете еднократното разрешение."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Редактиране на връзката"

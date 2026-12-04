@@ -1635,6 +1635,16 @@ msgstr "Die Bildschirmzeiteinstellungen konnten nicht gespeichert werden. Bitte 
 msgid "Could not save app access. Please try again later."
 msgstr "Der App-Zugriff konnte nicht gespeichert werden. Bitte später erneut versuchen."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Änderungen sind nicht möglich, solange die einmalige Freigabe von %(child_name)s mit erlaubten freigebbaren Apps läuft. Bitte pausieren Sie den Timer von %(child_name)s an der Anfragestation oder im Overlay auf dem Bildschirm des Kindes, oder widerrufen Sie die einmalige Freigabe."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Änderungen sind nicht möglich, solange die einmalige Freigabe von %(child_name)s mit erlaubten freigebbaren Apps läuft. Bitte widerrufen Sie die einmalige Freigabe."
+
 #. Shared message: LANGUAGE_FOR_NAME
 #. The name operand is the child's display name, with escaped styling markup.
 #, python-format

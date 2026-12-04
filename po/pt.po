@@ -1611,6 +1611,16 @@ msgstr "Não foi possível guardar as definições de tempo de ecrã. Tente nova
 msgid "Could not save app access. Please try again later."
 msgstr "Não foi possível guardar o acesso a aplicações. Tente novamente mais tarde."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Não é possível fazer alterações enquanto a autorização única de %(child_name)s com aplicações com bloqueio temporariamente removível permitidas estiver em curso. Pause o temporizador de %(child_name)s na estação de pedidos ou na sobreposição no ecrã da criança, ou revogue a autorização única."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Não é possível fazer alterações enquanto a autorização única de %(child_name)s com aplicações com bloqueio temporariamente removível permitidas estiver em curso. Revogue a autorização única."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Editar ligação"

@@ -1610,6 +1610,16 @@ msgstr "Ne eblis konservi la ekrantempajn agordojn. Bonvolu reprovi poste."
 msgid "Could not save app access. Please try again later."
 msgstr "Ne eblis konservi la aplikaĵan aliron. Bonvolu reprovi poste."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Ne eblas fari ŝanĝojn dum funkcias la unufoja tempopermeso de %(child_name)s kun permesitaj provizore malblokeblaj aplikaĵoj. Bonvolu paŭzigi la tempigilon de %(child_name)s ĉe la petostacio aŭ en la surmetaĵo sur la ekrano de la infano, aŭ nuligi la unufojan tempopermeson."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Ne eblas fari ŝanĝojn dum funkcias la unufoja tempopermeso de %(child_name)s kun permesitaj provizore malblokeblaj aplikaĵoj. Bonvolu nuligi la unufojan tempopermeson."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Redakti ligilon"

@@ -1610,6 +1610,16 @@ msgstr "Los paramètres del temps d'ecran se son pas poguts enregistrar. Tornatz
 msgid "Could not save app access. Please try again later."
 msgstr "L'accès a las aplicacions s'es pas pogut enregistrar. Tornatz ensajar mai tard."
 
+#. Shared message: SETTINGS_WAIT_FOR_PAUSE_OR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please pause %(child_name)s's timer at the station or in the child overlay, or revoke the one-time grant."
+msgstr "Se pòt pas far de modificacions tant que l'autorizacion ponctuala de %(child_name)s amb las aplicacions blocadas que se pòdon autorizar temporàriament es en cors. Metètz lo temporizador de %(child_name)s en pausa a l'estacion de demandes o dins lo panèl afichat sus l'ecran de l'enfant, o revocatz l'autorizacion ponctuala."
+
+#. Shared message: SETTINGS_WAIT_FOR_REVOKE
+#, python-format
+msgid "Changes can't be made while %(child_name)s's one-time grant with soft blocked apps allowed is running. Please revoke the one-time grant."
+msgstr "Se pòt pas far de modificacions tant que l'autorizacion ponctuala de %(child_name)s amb las aplicacions blocadas que se pòdon autorizar temporàriament es en cors. Revocatz l'autorizacion ponctuala."
+
 #. Shared message: EDIT_LINK
 msgid "Edit link"
 msgstr "Modificar lo ligam"

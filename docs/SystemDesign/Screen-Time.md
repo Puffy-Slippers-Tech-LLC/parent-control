@@ -814,6 +814,8 @@ Once an estimate has been successfully loaded, at zero usable time with a daily
 limit enabled the extension invokes the public GNOME ScreenSaver `Lock` method.
 It reevaluates enforcement when the retained desktop is unlocked without new
 time. Grant expiry alone does not lock a desktop with daily time remaining.
+The broker locks it through logind at a
+[soft-app end](Applications.md#soft-app-end) while a soft-blocked app is open.
 An initial failed estimate read is reported; the extension does not treat the
 uninitialized zero as confirmed exhaustion. `pam_malcontent` independently
 denies a fresh sign-in at zero. GDM runs the `auth` and `account` steps at an
@@ -827,9 +829,10 @@ profile therefore splits its check, for every `gdm-*` service except
   checks the time again. It can refuse a sign-in and an unlock alike.
 - The `account` step runs after the sign-in is accepted. It repeats Malcontent's
   check and calls `EnterDesktop`, which
-  [starts a saved grant](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved).
+  [starts a saved grant](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
+  and then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation).
   With no time left it refuses, and the saved grant waits for **Use saved time**
-  at the station.
+  at the station. A failure refuses a fresh sign-in; GDM ignores it at an unlock.
 
 A confirmed zero-time
 result uses PAM's public `PAM_ACCT_EXPIRED` status, which GDM renders as its
@@ -858,8 +861,9 @@ logind's user class, Wayland/X11 type, and GDM service. Expiry therefore locks t
 child instead of signing that child out or
 ending another user's foreground session. Expiry does not itself terminate
 applications. On each new child session and each transition from locked to
-unlocked, the child component invokes the broker-owned `PrepareOwnSession`
-reconciliation in [Application policy](Applications.md#session-entry-reconciliation);
+unlocked, the child component invokes the broker-owned `PrepareOwnSession`, the
+second pass of the reconciliation in
+[Application policy](Applications.md#session-entry-reconciliation);
 the unprivileged component neither decides whether a grant is current nor
 signals processes itself.
 Session preparation is asynchronous: it is not a compositor admission barrier.

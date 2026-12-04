@@ -327,7 +327,8 @@ the one-time grant has: left on the running grant, otherwise saved. It is zero
 with no grant and for a deadline without recorded soft-app time. The form shows
 whether any is left beside the timer capsule and needs it for the
 [app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
-start a saved grant as the child enters the desktop. The
+start a saved grant as the child enters the desktop, then closes apps whose
+soft-app time has ended. The
 [broker interface](SystemDesign/Broker.md#broker-interface-and-roles) describes
 both methods. `GetTimeStatus` continues
 to report usable time when no approval is being estimated. A deferred approval
@@ -416,9 +417,11 @@ Ignore path, before release.
 
 The grant carries [soft-app time](SystemDesign/Soft-App-Time.md): an end time
 while it runs and seconds while it is saved. Each approval changes it as the
-[approvals table](SystemDesign/Soft-App-Time.md#approvals) says. Pause saves the
-unused seconds and follows the existing natural-expiry policy on session
-entry. **Request & Use Later** stores its soft-app seconds without applying
+[approvals table](SystemDesign/Soft-App-Time.md#approvals) says. When the end
+time passes, the broker restores launch blocks and locks the desktop while a
+soft-blocked app is open ([soft-app end](SystemDesign/Applications.md#soft-app-end)).
+Pause saves the unused seconds and follows the existing natural-expiry policy
+on session entry. **Request & Use Later** stores its soft-app seconds without applying
 them. Starting saved time starts its soft-app time against the parent's current
 rules. Current hard blocks remain in force. Revoke clears the grant and follows the
 [existing strict-policy and termination rules](SystemDesign/Broker.md#authorization-and-grant-transactions).

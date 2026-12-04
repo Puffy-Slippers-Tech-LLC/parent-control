@@ -43,7 +43,7 @@ changing approval or commit behavior. A preference schema change needs
 | Application enforcement | [Application policy](SystemDesign/Applications.md) | [Catalog](SystemDesign/Applications.md#application-policy-and-enforcement), [process matching](SystemDesign/Applications.md#running-application-identity), [execution rules](SystemDesign/Applications.md#live-filter-and-execution-rules), [session reconciliation](SystemDesign/Applications.md#session-entry-reconciliation) |
 | Parent, child overlay, kiosk UI | [Front ends](SystemDesign/Frontends.md) | [Shared form and flows](SystemDesign/Frontends.md#main-flows), [remembered selectors](SystemDesign/Frontends.md#request-selector-state) |
 | Approved time card on the station and overlay | [Approved time states](SystemDesign/Approved-Time-States.md) | [State machine](SystemDesign/Approved-Time-States.md#the-state-machine), [rules](SystemDesign/Approved-Time-States.md#rules), [every state](SystemDesign/Approved-Time-States.md#every-state), [every transition](SystemDesign/Approved-Time-States.md#every-transition) |
-| How long **Allow soft blocked apps** lasts and what ends it | [Soft-app time](SystemDesign/Soft-App-Time.md) | Approved, not implemented: [amounts](SystemDesign/Soft-App-Time.md#approvals), [end and lock](SystemDesign/Soft-App-Time.md#when-soft-app-time-ends), [pause and resume](SystemDesign/Soft-App-Time.md#pause-and-resume), [panel, reminders and card](SystemDesign/Soft-App-Time.md#what-the-child-and-parent-see), [broker design](SystemDesign/Soft-App-Time.md#broker-design) |
+| How long **Allow soft blocked apps** lasts and what ends it | [Soft-app time](SystemDesign/Soft-App-Time.md) | Approved, partly implemented: [amounts](SystemDesign/Soft-App-Time.md#approvals), [end and lock](SystemDesign/Soft-App-Time.md#when-soft-app-time-ends), [pause and resume](SystemDesign/Soft-App-Time.md#pause-and-resume), [panel, reminders and card](SystemDesign/Soft-App-Time.md#what-the-child-and-parent-see), [broker design](SystemDesign/Soft-App-Time.md#broker-design) |
 | Restricted request-station account and escape defenses | [Kiosk confinement](SystemDesign/Kiosk-Confinement.md) | [Trust boundary](SystemDesign/Kiosk-Confinement.md#security-boundary-and-assumptions), [selected session/PAM baseline](SystemDesign/Kiosk-Confinement.md#c02-activated-session-baseline), [verification limits](SystemDesign/Kiosk-Confinement.md#verification-scope-and-evidence-limits) |
 | Application UI operations and inventory | [Application UI API](TestAutomation/Application-UI-API.md) | Stable IDs, canonical values, runtime inventory and desktop adapters |
 | Startup, installation, upgrades | [Lifecycle](SystemDesign/Lifecycle.md) | [Readiness and activation](SystemDesign/Lifecycle.md#startup-sign-in-and-update-lifecycle), [installed layout](SystemDesign/Lifecycle.md#installed-layout) |
@@ -78,7 +78,8 @@ The child extension supplies native and public timer endpoints; the broker
 selects the timing source, combines it with the live grant and returns a
 monotonic deadline for the panel to display locally. The panel shows usable time
 without saved time. At sign-in and unlock the root PAM helper calls
-`EnterDesktop`, which starts a saved grant when daily allowance is left.
+`EnterDesktop`, which starts a saved grant when daily allowance is left and
+then closes blocked apps whose soft-app time has ended.
 
 The GTK feedback worker sends an explicitly submitted report directly over
 HTTPS. The broker only supplies validated diagnostics; it does not upload
@@ -140,9 +141,10 @@ stable. See [State](SystemDesign/State.md) for the storage and API contract.
   [soft-app time](SystemDesign/Soft-App-Time.md#soft-app-time) while
   preserving hard blocks.
 - Exhausting total usable time locks the child session. An expired grant alone
-  does not require locking while daily time remains. Expiry does not itself
-  terminate applications; app-policy transactions and session reconciliation own
-  that behavior.
+  does not require locking while daily time remains. The end of soft-app time
+  locks it while a soft-blocked app is open. Expiry does not itself terminate
+  applications; app-policy transactions, the soft-app end and session
+  reconciliation own that behavior.
 - Running-app enforcement targets only the selected child's verified processes.
 - Reversible writes are read back and rolled back on failure. Termination is
   irreversible: once apps may have closed, failures retain stricter policy;
@@ -168,8 +170,9 @@ does not imply retaining its soft-app exception:
 | Use saved time, or enter the desktop with saved time | Consume the saved balance and add its seconds to current usable time. Saved soft-app time starts with it | Hard blocks only while saved soft-app time starts, otherwise complete saved blocks, against the current parent policy | Same termination rules as immediate approval |
 | Revoke | Cleared, including an already empty grant | Complete saved blocks | Terminate all matching blocked apps; daily time is unchanged |
 | Grant expires naturally | Expired record remains | No immediate product filter write | No termination; lock only when total usable time is exhausted |
-| Prepare session after the soft-app end time, or with an expired or pause-ended grant | Existing record remains | Complete saved blocks | Terminate all matching blocked apps |
-| Prepare session with an active grant that has soft-app time left or never had any, or a zero-duration record | Unchanged | Unchanged | No termination |
+| [Soft-app end](SystemDesign/Applications.md#soft-app-end) time passes | Unchanged | Complete saved blocks | No termination; lock the child's desktops while a matching soft-blocked app runs, or close those apps if the lock cannot be confirmed |
+| Enter the desktop or prepare session after the soft-app end time, or with an expired or pause-ended grant | Existing record remains | Complete saved blocks | Terminate all matching blocked apps |
+| Enter the desktop or prepare session with an active grant that has soft-app time left or never had any, or a zero-duration record | Unchanged | Unchanged | No termination |
 
 The broker's revocation method does not require an active grant. The Parent
 button is available while idle when its last displayed total is positive, grant

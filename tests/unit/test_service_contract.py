@@ -1,3 +1,4 @@
+import threading
 import unittest
 import json
 import pytest
@@ -864,6 +865,31 @@ def test_login_recovery_dispatch_uses_bus_identity_and_worker_errors():
                              GLib.Variant("(u)", (1001,)), invocation)
         assert invocation.return_dbus_error.call_args.args[0].endswith("AccessDenied")
         service._extension_monitor.recovered.assert_not_called()
+
+
+def test_the_policy_pass_applies_soft_app_ends_first_and_wakes_for_the_next_one():
+    service = Service.__new__(Service)
+    service._policy_rescan_interval_seconds = 30
+    service._policy_rescan_stop = threading.Event()
+    waits = []
+
+    def wait(timeout):
+        waits.append(timeout)
+        if len(waits) == 4:
+            service._policy_rescan_stop.set()  # The service closes during the fourth wait.
+
+    service._policy_pass_wake = mock.Mock(wait=mock.Mock(side_effect=wait))
+    service.accounts = mock.Mock()
+    service.broker = mock.Mock()
+    # Startup applies any overdue end before the first wait. A failed pass waits the usual 30 seconds.
+    service.broker.apply_soft_app_ends.side_effect = [12.5, None, RuntimeError("private"), 45.0]
+
+    service._periodic_policy_rescan()
+
+    assert waits == [12.5, 30, 30, 30]
+    assert service._policy_pass_wake.clear.call_count == 4
+    assert service.broker.apply_soft_app_ends.call_count == 4
+    assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3
 
 
 def signatures(xml):

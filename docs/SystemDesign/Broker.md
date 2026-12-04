@@ -406,10 +406,12 @@ grant when the child gets into the desktop. Only root may call it. The broker
 waits up to 30 seconds for the transaction lock, recovers the grant record and
 refuses entry with an error if the record cannot be read. With daily allowance
 left and a one-time grant saved, it starts the whole grant and its saved
-soft-app time with the same activation as **Use saved time**, and returns true.
-Otherwise it changes nothing and returns whether daily or running grant time
-is left. An account that is not an eligible child, or has its saved control
-off, is allowed. Entry and **Use saved time** re-read the same record under the
+soft-app time with the same activation as **Use saved time**. With time left it
+then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation)
+before returning true, so apps whose soft-app time has ended close before the
+desktop appears; a failure there is an error. With no time left it changes
+nothing and returns false. An account that is not an eligible child, or has its
+saved control off, is allowed. Entry and **Use saved time** re-read the same record under the
 same lock, so the grant starts only once. If the station starts it first, entry
 uses the running grant without starting it again. If entry starts it first, the
 station's original revision is stale and the form refreshes its status. See
@@ -446,7 +448,9 @@ After authentication, the broker confirms that the requesting bus name still exi
 and revalidates the child, approver, and preferences after authentication,
 after the identity-scoped usage query, and immediately before writes. The
 broker transaction lock permits only one app-policy save, approval, revocation,
-session-entry reconciliation or saved-time transaction at a time. Once the
+session-entry reconciliation, [soft-app end](Applications.md#soft-app-end) or
+saved-time transaction at a time. The 30-second pass waits up to 30 seconds for
+it at a soft-app end and otherwise tries again on its next run. Once the
 transaction and its cleanup finish, a new request may begin on either request
 surface, including for another child at the kiosk. There is no repeat-request
 timer or successful-request history. Every new request requires fresh parent
@@ -606,6 +610,6 @@ mechanism participates in the current request path.
 ## Related design
 
 - For grant arithmetic, read [calculations and usage identities](Screen-Time.md#grant-arithmetic-and-usage-identities); for screen-time activation, read [enablement](Screen-Time.md#screen-time-model).
-- For termination matching, read [running application identity](Applications.md#running-application-identity); for expired grants at sign-in/unlock, read [session reconciliation](Applications.md#session-entry-reconciliation).
+- For termination matching, read [running application identity](Applications.md#running-application-identity); for expired grants at sign-in/unlock, read [session reconciliation](Applications.md#session-entry-reconciliation); for the lock when soft-app time ends, read [soft-app end](Applications.md#soft-app-end).
 - For preference fields being written, read [State](State.md).
 - For file-log handling, read [Logging and feedback](Logging-and-Feedback.md#logging).

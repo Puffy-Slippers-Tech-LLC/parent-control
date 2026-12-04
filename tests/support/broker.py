@@ -270,11 +270,18 @@ class SignedOut:
 
 
 class RunningApps:
-    def __init__(self, events=None, *, terminated=0, error=None):
+    def __init__(self, events=None, *, terminated=0, error=None, running=False):
         self.calls = []
         self.events = events
         self.terminated = terminated
         self.error = error
+        self.running = running  # True, False, or an exception for an unknown answer.
+
+    def has_running(self, uid, targets, patterns):
+        self.calls.append(("has_running", uid, targets, patterns))
+        if isinstance(self.running, Exception):
+            raise self.running
+        return self.running
 
     def preflight(self, uid, targets, patterns):
         self.calls.append(("preflight", uid, targets, patterns))

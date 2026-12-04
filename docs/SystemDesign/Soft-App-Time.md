@@ -8,9 +8,8 @@ its amounts, its end, its part in Pause timer and the broker design behind it.
 
 Status: approved, partly implemented. The broker keeps soft-app time on the
 grant record, in approvals, Pause timer, saved-time starts, `GetGrantStatus`,
-the settings guard and desktop entry. The soft-app end, the time until lock
-and the new displays are not implemented yet. Until they are, an ended
-soft-app time takes effect when the child next enters the desktop.
+the settings guard and desktop entry, and applies the soft-app end with its
+lock. The time until lock and the new displays are not implemented yet.
 
 Related owners:
 
@@ -196,8 +195,7 @@ with soft-app time, so there is no earlier record to convert and no migration
 step.
 
 **Soft-app end.** The broker's
-[30-second pass](Applications.md#notification-recovery-and-acknowledgement-limit)
-applies soft-app end times. It wakes early for the next one, and whenever a
+[30-second pass](Applications.md#soft-app-end) applies soft-app end times. It wakes early for the next one, and whenever a
 grant change sets a new one, so there is no second timer and no suspend hook.
 Broker startup and desktop entry also apply an overdue end time. The pass
 takes the grant transaction lock and reads the record again, so a new approval

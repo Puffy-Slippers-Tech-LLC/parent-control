@@ -1841,6 +1841,9 @@ msgstr "Натисни големия зелен бутон, за да стар�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Все още ти остава дневно време. Просто влез и таймерът ще стартира автоматично."
 
+msgid "Remaining time"
+msgstr "Оставащо време"
+
 msgid "Timer running"
 msgstr "Таймерът работи"
 

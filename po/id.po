@@ -1835,6 +1835,9 @@ msgstr "Klik tombol hijau besar untuk memulai pengatur waktumu. Setelah itu, kam
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Kamu masih punya sisa jatah harian. Cukup masuk, dan pengatur waktumu akan dimulai otomatis."
 
+msgid "Remaining time"
+msgstr "Sisa waktu"
+
 msgid "Timer running"
 msgstr "Pewaktu berjalan"
 

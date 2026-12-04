@@ -1839,6 +1839,9 @@ msgstr "Clique sur le gros bouton vert pour démarrer ton minuteur. Ensuite, tu 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Il te reste encore du quota quotidien. Connecte-toi simplement, et ton minuteur démarrera automatiquement."
 
+msgid "Remaining time"
+msgstr "Temps restant"
+
 msgid "Timer running"
 msgstr "Minuteur en cours"
 

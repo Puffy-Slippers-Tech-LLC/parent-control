@@ -1841,6 +1841,9 @@ msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je we
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Je hebt nog dagelijks tijdbudget over. Meld je gewoon aan en je timer start automatisch."
 
+msgid "Remaining time"
+msgstr "Resterende tijd"
+
 msgid "Timer running"
 msgstr "Timer loopt"
 

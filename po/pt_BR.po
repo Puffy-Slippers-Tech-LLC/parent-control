@@ -1839,6 +1839,9 @@ msgstr "Clique no botão verde grande para iniciar seu temporizador. Depois voc�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Você ainda tem limite diário restante. É só entrar, e seu temporizador começará automaticamente."
 
+msgid "Remaining time"
+msgstr "Tempo restante"
+
 msgid "Timer running"
 msgstr "Temporizador em andamento"
 

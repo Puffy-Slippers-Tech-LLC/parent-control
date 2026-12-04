@@ -1853,6 +1853,9 @@ msgstr "Klikni veliki zeleni gumb, da zaženeš časovnik. Potem se lahko znova 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Na voljo imaš še nekaj dnevno dovoljenega časa. Samo prijavi se in časovnik se bo zagnal samodejno."
 
+msgid "Remaining time"
+msgstr "Preostali čas"
+
 msgid "Timer running"
 msgstr "Časovnik teče"
 

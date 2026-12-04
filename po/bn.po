@@ -1841,6 +1841,9 @@ msgstr "টাইমার চালু করতে বড় সবুজ ব�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "তোমার দৈনিক বরাদ্দের সময় এখনও বাকি আছে। শুধু সাইন ইন করো, আর তোমার টাইমার নিজে থেকেই চালু হবে।"
 
+msgid "Remaining time"
+msgstr "অবশিষ্ট সময়"
+
 msgid "Timer running"
 msgstr "টাইমার চলছে"
 

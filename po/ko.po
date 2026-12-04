@@ -1835,6 +1835,9 @@ msgstr "큰 초록색 버튼을 눌러 타이머를 시작해. 그러면 다시 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "일일 허용 시간이 아직 남아 있어. 로그인만 하면 타이머가 자동으로 시작돼."
 
+msgid "Remaining time"
+msgstr "남은 시간"
+
 msgid "Timer running"
 msgstr "타이머 실행 중"
 

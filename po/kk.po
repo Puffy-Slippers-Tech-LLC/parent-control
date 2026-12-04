@@ -1835,6 +1835,9 @@ msgstr "Таймерді қосу үшін үлкен жасыл түймені 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Күнделікті бөлінген уақытың әлі бар. Жай ғана кір, таймерің автоматты түрде қосылады."
 
+msgid "Remaining time"
+msgstr "Қалған уақыт"
+
 msgid "Timer running"
 msgstr "Таймер жұмыс істеп тұр"
 

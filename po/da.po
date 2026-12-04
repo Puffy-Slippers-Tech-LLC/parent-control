@@ -1841,6 +1841,9 @@ msgstr "Klik på den store grønne knap for at starte timeren. Så kan du logge 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Du har stadig daglig tid tilbage. Bare log ind, så starter din timer automatisk."
 
+msgid "Remaining time"
+msgstr "Resterende tid"
+
 msgid "Timer running"
 msgstr "Timeren kører"
 

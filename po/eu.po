@@ -1841,6 +1841,9 @@ msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko. Gero berriro s
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Oraindik eguneko kuota geratzen zaizu. Hasi saioa, besterik gabe, eta tenporizadorea automatikoki abiaraziko da."
 
+msgid "Remaining time"
+msgstr "Geratzen den denbora"
+
 msgid "Timer running"
 msgstr "Tenporizadorea martxan"
 

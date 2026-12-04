@@ -1841,6 +1841,9 @@ msgstr "برای شروع زمان‌سنج، روی دکمهٔ سبز بزرگ 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "هنوز از سهمیهٔ روزانه‌ات زمان باقی مانده است. فقط وارد شو و زمان‌سنجت خودکار شروع می‌شود."
 
+msgid "Remaining time"
+msgstr "زمان باقی‌مانده"
+
 msgid "Timer running"
 msgstr "زمان‌سنج در حال اجراست"
 

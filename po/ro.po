@@ -1847,6 +1847,9 @@ msgstr "Apasă pe butonul verde mare ca să pornești cronometrul. Apoi te poți
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Mai ai timp zilnic rămas. Doar conectează-te, iar cronometrul va porni automat."
 
+msgid "Remaining time"
+msgstr "Timp rămas"
+
 msgid "Timer running"
 msgstr "Temporizatorul este pornit"
 

@@ -1841,6 +1841,9 @@ msgstr "टायमर सुरू करण्यासाठी मोठ्
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "तुझ्या दैनंदिन मर्यादेतील वेळ अजून उरला आहे. फक्त साइन इन कर आणि तुझा टायमर आपोआप सुरू होईल."
 
+msgid "Remaining time"
+msgstr "उरलेला वेळ"
+
 msgid "Timer running"
 msgstr "टायमर चालू आहे"
 

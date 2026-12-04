@@ -1835,6 +1835,9 @@ msgstr "დააჭირე დიდ მწვანე ღილაკს �
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "დღიური ლიმიტიდან დრო ჯერ კიდევ დაგრჩა. უბრალოდ შედი და ტაიმერი ავტომატურად ჩაირთვება."
 
+msgid "Remaining time"
+msgstr "დარჩენილი დრო"
+
 msgid "Timer running"
 msgstr "ტაიმერი მუშაობს"
 

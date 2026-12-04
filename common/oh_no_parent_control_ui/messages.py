@@ -178,6 +178,9 @@ SIGN_IN_NOW = gettext('SIGN IN NOW')
 KIOSK_START_TIMER_HINT = gettext('Click the big green button to start your timer. Then you can sign in again!')
 KIOSK_DAILY_ALLOWANCE_HINT = gettext(
     'You still have daily allowance left. Just sign in, and your timer will start automatically.')
+# Translators: Approved time heading for children, followed by the Timer
+# running or Timer paused capsule.
+REMAINING_TIME = gettext('Remaining time')
 TIMER_RUNNING = gettext('Timer running')
 SOFT_BLOCKS_ON = gettext('Soft blocks on')
 # Translators: Approved time capsule while game time is left. time is a compact

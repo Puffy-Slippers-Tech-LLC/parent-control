@@ -1835,6 +1835,9 @@ msgstr "Bấm nút xanh lá lớn để bắt đầu bộ đếm giờ. Sau đó
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Bạn vẫn còn hạn mức hằng ngày. Chỉ cần đăng nhập, và bộ đếm giờ sẽ tự động bắt đầu."
 
+msgid "Remaining time"
+msgstr "Thời gian còn lại"
+
 msgid "Timer running"
 msgstr "Đang đếm giờ"
 

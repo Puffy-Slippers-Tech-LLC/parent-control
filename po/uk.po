@@ -1853,6 +1853,9 @@ msgstr "Натисни велику зелену кнопку, щоб запус
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "У тебе ще залишився щоденний ліміт. Просто ввійди, і таймер запуститься автоматично."
 
+msgid "Remaining time"
+msgstr "Залишок часу"
+
 msgid "Timer running"
 msgstr "Таймер працює"
 

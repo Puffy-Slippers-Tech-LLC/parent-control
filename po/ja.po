@@ -1833,6 +1833,9 @@ msgstr "大きな緑のボタンをクリックしてタイマーをスタート
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "1日の利用可能時間がまだ残っているよ。サインインするだけで、タイマーが自動でスタートするよ。"
 
+msgid "Remaining time"
+msgstr "残り時間"
+
 msgid "Timer running"
 msgstr "タイマー作動中"
 

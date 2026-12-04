@@ -1835,6 +1835,9 @@ msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เ
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "เธอยังมีเวลาในโควตารายวันเหลืออยู่ แค่ลงชื่อเข้าใช้ แล้วตัวจับเวลาจะเริ่มโดยอัตโนมัติ"
 
+msgid "Remaining time"
+msgstr "เวลาที่เหลือ"
+
 msgid "Timer running"
 msgstr "ตัวจับเวลากำลังทำงาน"
 

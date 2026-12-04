@@ -1847,6 +1847,9 @@ msgstr "Klikni na velké zelené tlačítko a spusť časovač. Pak se můžeš 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Ještě ti zbývá denní příděl. Stačí se přihlásit a časovač se spustí automaticky."
 
+msgid "Remaining time"
+msgstr "Zbývající čas"
+
 msgid "Timer running"
 msgstr "Časovač běží"
 

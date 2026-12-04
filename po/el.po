@@ -1841,6 +1841,9 @@ msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να �
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Σου απομένει ακόμα ημερήσιος χρόνος. Απλώς συνδέσου και το χρονόμετρο θα ξεκινήσει αυτόματα."
 
+msgid "Remaining time"
+msgstr "Υπολειπόμενος χρόνος"
+
 msgid "Timer running"
 msgstr "Ο χρονομετρητής λειτουργεί"
 

@@ -1865,6 +1865,9 @@ msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّ
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "ما زال لديك وقت متبقٍ من الحصة اليومية. ما عليك سوى تسجيل الدخول، وسيبدأ المؤقّت تلقائيًا."
 
+msgid "Remaining time"
+msgstr "الوقت المتبقي"
+
 msgid "Timer running"
 msgstr "المؤقت يعمل"
 

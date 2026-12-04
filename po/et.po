@@ -1841,6 +1841,9 @@ msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu. Siis saad uuesti si
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Sul on päevast aega veel alles. Logi lihtsalt sisse ja taimer käivitub automaatselt."
 
+msgid "Remaining time"
+msgstr "Järelejäänud aeg"
+
 msgid "Timer running"
 msgstr "Taimer töötab"
 

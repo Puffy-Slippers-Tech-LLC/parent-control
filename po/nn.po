@@ -1841,6 +1841,9 @@ msgstr "Klikk på den store grøne knappen for å starte tidtakaren. Då kan du 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Du har framleis dagleg tid att. Berre logg inn, så startar tidtakaren automatisk."
 
+msgid "Remaining time"
+msgstr "Tid att"
+
 msgid "Timer running"
 msgstr "Nedteljinga går"
 

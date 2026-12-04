@@ -219,6 +219,19 @@ button.about-link > label {
   font-weight: 600;
 }
 
+/* The timer capsule sits in the heading, tinted by its state. */
+.oh-no-parent-control-approved-state.running {
+  border-color: #5f8052;
+  color: #a5d98e;
+  background-color: rgba(130, 200, 100, 0.13);
+}
+
+.oh-no-parent-control-approved-state.paused {
+  border-color: #7a524c;
+  color: #e4a49f;
+  background-color: rgba(230, 95, 90, 0.14);
+}
+
 /* Drawn at twice its 18px size and scaled down, so every angle stays crisp. */
 .oh-no-parent-control-timer-icon {
   margin: -9px;

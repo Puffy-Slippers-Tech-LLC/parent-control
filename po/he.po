@@ -1841,6 +1841,9 @@ msgstr "אפשר ללחוץ על הכפתור הירוק הגדול כדי לה�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "עדיין נשאר לך זמן מהמכסה היומית. צריך רק להתחבר, והטיימר יופעל אוטומטית."
 
+msgid "Remaining time"
+msgstr "הזמן שנותר"
+
 msgid "Timer running"
 msgstr "הטיימר פועל"
 

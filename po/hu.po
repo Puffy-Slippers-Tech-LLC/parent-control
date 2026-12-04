@@ -1841,6 +1841,9 @@ msgstr "Kattints a nagy zöld gombra az időzítő indításához. Utána újra 
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "Még maradt a napi időkeretedből. Csak jelentkezz be, és az időzítő automatikusan elindul."
 
+msgid "Remaining time"
+msgstr "Hátralévő idő"
+
 msgid "Timer running"
 msgstr "Az időzítő fut"
 

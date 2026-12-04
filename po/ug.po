@@ -1835,6 +1835,9 @@ msgstr "ۋاقىت ھېسابلىغۇچنى باشلاش ئۈچۈن چوڭ يې�
 msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
 msgstr "كۈندىلىك ۋاقتىڭدىن يەنە قالغىنى بار. كىرسەڭلا بولىدۇ، ۋاقىت ھېسابلىغۇچ ئاپتوماتىك باشلىنىدۇ."
 
+msgid "Remaining time"
+msgstr "قالغان ۋاقىت"
+
 msgid "Timer running"
 msgstr "ۋاقىت ھېسابلىغۇچ ئىشلەۋاتىدۇ"
 

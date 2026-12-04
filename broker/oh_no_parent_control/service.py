@@ -871,7 +871,7 @@ class Service:
                 invocation.return_value(None)
             elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime",
                             "GetGrantStatus", "GetOwnSoftAppLockSeconds"):
-                # The child's frequent process scan cannot occupy the slots for parent
+                # The child's frequent soft-app query cannot occupy the slots for parent
                 # actions. A status read scans only for a game behind the child's lock.
                 slot = (self._soft_app_lock_slot if method == "GetOwnSoftAppLockSeconds" else self._saved_time_slots)
                 if not slot.acquire(blocking=False):

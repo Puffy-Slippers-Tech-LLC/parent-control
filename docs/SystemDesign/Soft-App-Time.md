@@ -8,12 +8,11 @@ its amounts, its end, its part in Pause timer and the broker design behind it.
 
 Status: approved. The broker keeps soft-app time on the grant record, in
 approvals, Pause timer, saved-time starts, `GetGrantStatus`, the settings guard
-and desktop entry, and applies the soft-app end. Approved time shows soft-app
-time and a game still open, and the parent prompt shows the soft-app time that
-results. Not implemented yet: the product still locks at the soft-app end, and
-counts soft-app time in the panel and the reminders, only while a soft-blocked
-app is open. The panel does not hold at zero, and the hints on Approved time
-do not mention the lock.
+and desktop entry, and locks at every soft-app end. The panel and the reminders
+count soft-app time while any is left and hold at zero until the lock.
+Approved time shows soft-app time and a game still open, and the parent prompt
+shows the soft-app time that results. Not implemented yet: the hints on
+Approved time do not mention the lock.
 
 Related owners:
 
@@ -237,7 +236,10 @@ grant change sets a new one, so there is no second timer and no suspend hook.
 Broker startup and desktop entry also apply an overdue end time. The pass
 takes the grant transaction lock and reads the record again, so a new approval
 or a pause wins over a stale wake-up. It applies each end time once, and tries
-a failed one again on the next pass. It always asks for the lock and makes no
+a failed one again on the next pass. Desktop entry after the end applies it
+too, so a pass that runs late, as after a suspend, does not lock the desktop
+the child has just entered. A grant reissued with the same end, as after a
+changed daily limit, keeps it applied. It always asks for the lock and makes no
 running-app check first. It reuses the verified filter write, the logind lock
 with its confirmation, and app termination. GNOME does nothing
 when an end time passes during use (G13), so this is the one deadline the
@@ -284,6 +286,9 @@ behind the lock, and the Parent's **Revoke** while soft-blocked apps run.
   is no approval for soft-app time alone.
 - The lock at the soft-app end also comes when no soft-blocked app is open. A
   child doing other work unlocks and carries on with normal app limits.
+- The broker remembers an applied end only while it runs. A broker restart
+  while the grant still runs applies a passed end again, so the desktop can
+  lock once more after soft-app time has ended.
 - The lock screen is GNOME's and does not say why it locked. The hints on
   Approved time do. The reminders before it name game time only.
 - GDM ignores a refusal from the `account` step at an unlock. If the step

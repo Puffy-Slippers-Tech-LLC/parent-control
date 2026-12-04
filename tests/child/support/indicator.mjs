@@ -14,7 +14,7 @@ export function createIndicator({Gio = {}, ...dependencies} = {}) {
         PanelMenu: {Button: class {}},
         GLib: {Error: class extends Error {}, get_monotonic_time: () => 0},
         Gio: {Cancellable: class { cancel() {} }, ...Gio},
-        // No game is running unless a test supplies the broker's answer.
+        // No game time is left unless a test supplies the broker's answer.
         queryOwnSoftAppLock: async () => 0,
         ...dependencies,
     });

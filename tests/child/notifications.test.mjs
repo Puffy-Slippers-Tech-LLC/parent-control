@@ -386,11 +386,11 @@ test('second defaults schedule live ticks', () => {
     assert.equal(h.notifier.nextDelay(57, 30), 30);
 });
 
-test('starting a game shows the nearest reminder at once and closing it rearms the reminders', () => {
+test('game time that starts shows the nearest reminder at once, and total time returns rearmed', () => {
     const h = harness();
     h.notifier.preferences = {show_in_fullscreen: true, reminders};
     h.notifier.update(3600, true);
-    // The game has less time left than two reminder times: only the nearest shows.
+    // Game time starts with less left than two reminder times: only the nearest shows.
     h.notifier.update(200, true, true);
     assert.equal(h.sources.length, 1);
     assert.equal(h.notifier.current.reminder.id, 'five');
@@ -398,7 +398,8 @@ test('starting a game shows the nearest reminder at once and closing it rearms t
     assert.equal(h.notifier.lastDelivery.soft_app, true);
     h.notifier.update(199, true, true);
     assert.equal(h.sources.length, 1);
-    // Closing the game returns to total time, retires its warning and rearms.
+    // A pause, a revocation or an approval with soft apps blocked returns to
+    // total time, retires the warning and rearms.
     h.notifier.update(3598, true);
     assert.equal(h.notifier.current, null);
     assert.equal(h.notifier.schedule.delivered.size, 0);
@@ -412,11 +413,20 @@ test('starting a game shows the nearest reminder at once and closing it rearms t
     assert.equal(h.notifier.current.notification.body, '4 minutes left for games');
     h.notifier.update(248, true);
     assert.equal(h.notifier.current, null);
-    // A game with only seconds left skips straight to the last reminder.
+    // Game time with only seconds left skips straight to the last reminder.
     h.notifier.update(14, true, true);
     assert.equal(h.notifier.current.reminder.id, 'seconds');
     assert.equal(h.notifier.current.notification.body, '14 seconds left, save your games!');
-    assert.equal(h.sources.length, 5);
+    // The panel holds game time at zero until the lock, with no reminder.
+    h.notifier.update(0, true, true);
+    assert.equal(h.notifier.current, null);
+    // Total time returns after the lock and rearms the reminders.
+    h.notifier.update(0, false);
+    h.notifier.update(900, true);
+    assert.equal(h.notifier.current, null);
+    h.notifier.update(600, true);
+    assert.equal(h.notifier.current.notification.body, '10 minutes left');
+    assert.equal(h.sources.length, 6);
     assert.equal(h.callbacks.length, 0, 'the wording needs no broker read');
     assert.deepEqual(h.errors, []);
 });
@@ -899,7 +909,7 @@ test('production indicator schedules custom thresholds and still locks at zero',
     assert.deepEqual(updates, [[90, true, false], [0, false, false], 'lock']);
 });
 
-test('real countdown controller delivers both final reminders while the game hides the panel', () => {
+test('real countdown controller delivers both final reminders while a fullscreen game hides the panel', () => {
     const h = harness();
     let now = 0;
     let locked = false;
@@ -910,7 +920,7 @@ test('real countdown controller delivers both final reminders while the game hid
         GLib: {get_monotonic_time: () => now * 1_000_000},
         Main: {sessionMode: h.sessionMode,
             timeLimitsManager: {getCurrentTime: () => now, dailyLimitEnabled: true}}});
-    // The broker reported the running game's time, which ends with the total.
+    // The broker reported game time, which ends with the total.
     Object.assign(indicator, {_statusLoaded: true, _softAppLockUsec: 163_000_000,
         _deadlineUsec: 163_000_000, _notifications: h.notifier, _preview: false,
         container: {mapped: false}, _prepareSession() {}, _setShown() {}, _updateLabel() {},

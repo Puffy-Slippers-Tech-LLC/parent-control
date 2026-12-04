@@ -3,7 +3,6 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -37,9 +36,6 @@ const BROKER_NAME = 'com.puffyslippers.OhNoParentControl1';
 const REFRESH_RETRY_DELAYS_MS = [1000, 3000, 10000];
 const LOCK_WINDOW_USEC = 15_000_000;
 const MIDNIGHT_RENEWAL_SECONDS = 5;
-// Shell reports an app starting before its process runs and stopping before
-// its process ends. Let the process settle before the broker checks it.
-const APP_STATE_SETTLE_MS = 2000;
 
 // Diagnostics retain durations, never native wall-clock deadlines or identities.
 function diagnosticSeconds(value) {
@@ -204,6 +200,8 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._softAppLockTimerId = 0;
         this._softAppLockRetries = 0;
         this._softAppLockReported = false;
+        // Whether the desktop was locked since the last unlocked refresh.
+        this._sessionLockSeen = false;
         this._softAppLockCancellable = this._preview ? null : new Gio.Cancellable();
         this._resumeEstimateRefresh = this._preview ? null : new ResumeEstimateRefresh(
             Main.timeLimitsManager, error => this._onError?.(error, 'resume-refresh'));
@@ -216,11 +214,6 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             Gio.DBus.system, BROKER_NAME, Gio.BusNameWatcherFlags.NONE,
             (_connection, _name, owner) => this._brokerOwnerChanged(owner),
             () => this._brokerOwnerChanged(null));
-        // Shell's report only triggers the question; the broker's own
-        // running-app check answers it.
-        if (!this._preview)
-            this._connect(Shell.AppSystem.get_default(), 'app-state-changed',
-                () => this._scheduleSoftAppLock(APP_STATE_SETTLE_MS));
 
         // Register the indicator while the panel is being initialized.  The
         // time-limits manager obtains its estimate asynchronously at login, so
@@ -634,27 +627,8 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._cancelRefreshRetry();
         this._refreshRetries = 0;
         this._refreshEstimate();
-        this._scheduleSoftAppLock(0);
-    }
-
-    _scheduleSoftAppLock(delay, retry = false) {
-        if (this._preview || this._destroyed)
-            return;
-        if (!retry)
-            this._softAppLockRetries = 0;
-        if (!delay) {
-            this._askSoftAppLock();
-            return;
-        }
-        // A regular refresh or Busy retry must leave the delayed app check in place.
-        if (retry && this._softAppLockTimerId)
-            return;
-        this._cancelSoftAppLockTimer();
-        this._softAppLockTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
-            this._softAppLockTimerId = 0;
-            this._askSoftAppLock();
-            return GLib.SOURCE_REMOVE;
-        });
+        this._softAppLockRetries = 0;
+        this._askSoftAppLock();
     }
 
     _cancelSoftAppLockTimer() {
@@ -670,12 +644,21 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             this._softAppLockAgain = true;
             return;
         }
+        this._cancelSoftAppLockTimer();
         this._softAppLockPending = true;
         const owner = this._brokerOwner;
         queryOwnSoftAppLock(owner ?? BROKER_NAME, this._softAppLockCancellable).then(seconds => {
             if (this._destroyed || this._brokerOwner !== owner)
                 return;
-            this._softAppLockUsec = seconds > 0 ? GLib.get_monotonic_time() + seconds * 1_000_000 : 0;
+            const now = GLib.get_monotonic_time();
+            // Zero while counted soft-app time is left, as after a pause, a
+            // revocation or an approval with soft apps blocked, returns to total
+            // time at once. Zero at the end keeps the hold until the lock. The
+            // broker rounds up to whole seconds, so its end can come a second early.
+            if (seconds > 0)
+                this._softAppLockUsec = now + seconds * 1_000_000;
+            else if (this._softAppLockUsec > now + 1_000_000)
+                this._softAppLockUsec = 0;
             this._softAppLockRetries = 0;
             this._softAppLockReported = false;
         }, error => {
@@ -689,7 +672,11 @@ class RemainingTimeIndicator extends PanelMenu.Button {
                 const delay = busyRetryDelay(remote, this._softAppLockRetries);
                 if (delay !== undefined) {
                     this._softAppLockRetries++;
-                    this._scheduleSoftAppLock(delay, true);
+                    this._softAppLockTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+                        this._softAppLockTimerId = 0;
+                        this._askSoftAppLock();
+                        return GLib.SOURCE_REMOVE;
+                    });
                 }
             } else if (!this._softAppLockReported) {
                 this._softAppLockReported = true;
@@ -701,22 +688,24 @@ class RemainingTimeIndicator extends PanelMenu.Button {
                 return;
             if (this._softAppLockAgain) {
                 this._softAppLockAgain = false;
-                this._scheduleSoftAppLock(0);
+                this._askSoftAppLock();
             }
             this._sync();
         });
     }
 
     // The time until the desktop locks: soft-app time while the broker reports
-    // a soft-blocked app running with soft-app time left, otherwise total time.
+    // soft-app time left on the running grant, otherwise total time. When the
+    // counted soft-app time reaches zero, it holds there until the desktop locks,
+    // or moves on to total time if no lock follows within the lock window.
     // Only the panel and the reminders count it; locking follows total time.
     // Soft-app time ends no later than the total, often at the same moment, so
     // estimate rounding only caps the number and never switches the kind.
     _timeUntilLock(total = this._remainingSeconds()) {
-        const softApp = this._softAppLockUsec
-            ? Math.ceil((this._softAppLockUsec - GLib.get_monotonic_time()) / 1_000_000) : 0;
-        return softApp > 0
-            ? {seconds: Math.min(softApp, total), softApp: true} : {seconds: total, softApp: false};
+        const left = this._softAppLockUsec - GLib.get_monotonic_time();
+        return this._softAppLockUsec && left > -LOCK_WINDOW_USEC
+            ? {seconds: Math.max(0, Math.min(Math.ceil(left / 1_000_000), total)), softApp: true}
+            : {seconds: total, softApp: false};
     }
 
     _brokerOwnerChanged(owner) {
@@ -976,10 +965,17 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         const currentTime = manager.getCurrentTime();
         if (!this._preview)
             this._recordCountdownState(manager, currentTime);
-        if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
+        if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter) {
             this._sessionPrepared = false;
-        else
+            this._sessionLockSeen = true;
+        } else {
+            // A lock at or after the end of soft-app time ends the hold at zero.
+            // The broker's lock can land in the second before the rounded count ends.
+            if (this._sessionLockSeen && this._softAppLockUsec <= GLib.get_monotonic_time() + 1_000_000)
+                this._softAppLockUsec = 0;
+            this._sessionLockSeen = false;
             this._prepareSession();
+        }
         const state = displayState({
             calculatedEnd: this._deadlineUsec / 1_000_000,
             currentTime: GLib.get_monotonic_time() / 1_000_000,

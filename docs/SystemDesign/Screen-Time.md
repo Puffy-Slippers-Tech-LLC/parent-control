@@ -13,7 +13,7 @@ Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension
 
 The child extension's [notification controller](../../child/remainingTimeNotifications.js)
 counts the same [time until lock](#time-until-lock) as the panel: soft-app time
-while the broker reports a running game with soft-app time left, otherwise the
+while the broker reports soft-app time left on the running grant, otherwise the
 verified total usable balance. Expiry enforcement stays on the total. It loads the child's persistent [reminder settings](State.md#persistent-and-derived-state)
 on enable, after language refresh on session resume, and when the request overlay
 exits. Preference failures retain the last successful configuration and use the
@@ -23,9 +23,12 @@ Reminders fire once when the time until lock crosses a configured threshold. The
 timer schedules custom thresholds between normal panel updates, including
 second-based values above a minute. A renewed balance above a threshold rearms
 it; a two-second tolerance prevents repeated notifications from estimate wobble.
-Renewed usable time, or closing the game so that total time returns, clears the
-previous warning immediately and rearms the passed thresholds. Starting a game
-with less soft-app time left than a threshold crosses it at once.
+Renewed usable time, or total time returning while soft-app time was left, as
+after a pause, a revocation or an approval with soft apps blocked, clears the
+previous warning immediately and rearms the passed thresholds. Soft-app time
+that starts with less left than a threshold crosses it at once. The panel's
+hold at zero shows no reminder, and total time returning after the lock rearms
+the passed thresholds.
 Changing a reminder's threshold rearms that ID for its new time; text-only edits
 and equivalent minute/second values retain delivery to avoid replaying a warning.
 Startup does not replay past thresholds. A delayed tick crossing multiple
@@ -67,16 +70,25 @@ banner visibility or installed acceptance.
 
 The panel and the reminders count one number, the time until the desktop
 locks ([design](Soft-App-Time.md#what-the-child-and-parent-see)). The extension
-asks the broker's `GetOwnSoftAppLockSeconds()` on each regular refresh and two
-seconds after GNOME Shell's `app-state-changed`, so a starting or exiting
-process has settled. The broker answers the soft-app time left while a matching
-soft-blocked app runs, otherwise zero, using the running-app check that
-decides the [soft-app lock](Applications.md#soft-app-end). The extension counts
-the answer down on the monotonic clock. While it is positive, the panel shows
-it, its tooltip says it is game time, and default reminder text names game
-time. Soft-app time ends no later than the total and often with it, so the
-count never passes the total, and rounding between the two estimates never
-switches the kind of time. Otherwise both show total time.
+asks the broker's `GetOwnSoftAppLockSeconds()` on each regular refresh. The
+broker answers the soft-app time left on the running grant, otherwise zero,
+without a running-app check, so opening or closing an app changes nothing. The
+extension counts the answer down on the monotonic clock. While it is positive,
+the panel shows it, its tooltip says it is game time, and default reminder text
+names game time. Soft-app time ends no later than the total and often with it,
+so the count never passes the total, and rounding between the two estimates
+never switches the kind of time. Otherwise both show total time.
+
+When the counted soft-app time reaches zero, the panel holds at zero as game
+time until the desktop locks, so total time does not show before the
+[soft-app lock](Applications.md#soft-app-end). Without a lock within the
+15-second lock window, the panel moves on to total time. The broker rounds its
+answer up to whole seconds, so its end, its zero answer and its lock can come
+up to a second before the panel's count ends. A zero answer after that point
+keeps the hold. An earlier zero answer, as after a pause, a revocation or an
+approval with soft apps blocked, returns to total time at once. After a lock,
+the first unlocked refresh ends a count that has reached that point, so the
+child sees total time after unlocking.
 
 The question is separate from the deadline calculation. It never changes the
 total deadline, its refresh serial or a pending lock decision, and locking
@@ -836,7 +848,8 @@ limit enabled the extension invokes the public GNOME ScreenSaver `Lock` method.
 It reevaluates enforcement when the retained desktop is unlocked without new
 time. Grant expiry alone does not lock a desktop with daily time remaining.
 The broker locks it through logind at a
-[soft-app end](Applications.md#soft-app-end) while a soft-blocked app is open.
+[soft-app end](Applications.md#soft-app-end), with or without a soft-blocked
+app open.
 An initial failed estimate read is reported; the extension does not treat the
 uninitialized zero as confirmed exhaustion. `pam_malcontent` independently
 denies a fresh sign-in at zero. GDM runs the `auth` and `account` steps at an

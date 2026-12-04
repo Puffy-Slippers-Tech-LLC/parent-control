@@ -836,10 +836,14 @@ class Broker:
         its applications remain untouched. Return whether apps were closed.
         """
         record = self._recover_grant_record_locked(target)
-        state = self._soft_app_entry_state(record, self._read_live_grant(target.uid),
-                                           int(self._now().timestamp()))
-        if state != "ended":
-            LOG.info("core.002" if state == "none" else "core.003")
+        live = self._read_live_grant(target.uid)
+        now = int(self._now().timestamp())
+        state = self._soft_app_entry_state(record, live, now)
+        if state == "none":
+            LOG.info("core.002")
+            return False
+        if state == "current":
+            LOG.info("core.003")
             return False
 
         preferences = self._load_request_preferences(target.uid)
@@ -875,6 +879,11 @@ class Broker:
                 if type(terminated) is not int or terminated < 0:
                     raise BackendFailure("blocked application termination failed")
                 LOG.info("core.005", count=terminated)
+            # Entering after the soft-app end applied it, as when the pass runs
+            # late after a suspend, so the pass does not lock this desktop again.
+            known = self._soft_app_ends.get(target.uid)
+            if known is not None and known[1] <= now:
+                self._soft_app_ends[target.uid] = (*known[:2], True)
             LOG.info("core.006")
             return True
         except Exception as error:
@@ -926,7 +935,10 @@ class Broker:
             known = self._soft_app_ends.get(uid)
             now = self._now().timestamp()
             if seen is not None and (known is None or known[:2] != seen):
-                known = self._soft_app_ends[uid] = (*seen, False)
+                # A grant reissued with the same end, as after a daily-limit
+                # edit, keeps whether that end was applied.
+                applied = known is not None and known[1] == seen[1] and known[2]
+                known = self._soft_app_ends[uid] = (*seen, applied)
             elif seen is None and known is not None and sum(known[0]) > now:
                 # Only expiry drops an end that is still due. An earlier change replaced it.
                 del self._soft_app_ends[uid]
@@ -950,7 +962,10 @@ class Broker:
         return None
 
     def _apply_soft_app_end(self, uid: int, grant: GrantTuple, end: int) -> None:
-        """End soft-app time unless a new approval, a pause or a revocation replaced its grant."""
+        """End soft-app time unless a new approval, a pause or a revocation replaced its grant.
+
+        Desktop entry after the end may also have applied it while the pass waited.
+        """
         if not self._acquire_request_lock("soft-app-end", timeout=TRANSACTION_WAIT_SECONDS):
             return  # The next pass tries again.
         outcome = "failed"
@@ -963,11 +978,14 @@ class Broker:
             else:
                 preferences = self._load_request_preferences(uid)
                 current = self._tracked_soft_app_end(self._recover_grant_record_locked(target))
+                if current is not None and current != (grant, end):
+                    outcome = "superseded"
+                    return  # Not applied: the next pass takes the record's own end.
                 # Expiry retires the end with its grant. Before that, a dropped end was replaced.
-                retired =current is None and sum(grant) <= self._now().timestamp()
-                if (not preferences["parent_control_enabled"] or
-                        not (current == (grant, end) or retired) or
-                        self._read_live_grant(uid) != grant):
+                replaced = current is None and sum(grant) > self._now().timestamp()
+                if (not preferences["parent_control_enabled"] or replaced or
+                        self._read_live_grant(uid) != grant or
+                        self._soft_app_ends.get(uid) == (grant, end, True)):
                     outcome = "superseded"
                 else:
                     outcome = self._end_soft_app_time_locked(target, preferences)
@@ -981,14 +999,12 @@ class Broker:
             LOG.info("core.soft-app-end", outcome=outcome)
 
     def _end_soft_app_time_locked(self, target: UserAccount, preferences: dict) -> str:
-        """Restore the saved blocks, then lock the desktops if a soft-blocked app runs.
+        """Restore the saved blocks, then lock the child's unlocked desktops.
 
-        The apps stay open behind a confirmed lock. Without one they close at once.
+        Open soft-blocked apps stay open behind a confirmed lock. Without one they close at once.
         """
         desired_filter = (False, blocked_targets(preferences, False))
         self._set_verified_filter(target.uid, desired_filter)
-        if not self._soft_apps_running(target.uid, preferences):
-            return "no-app"
         try:
             self._lock_child_desktops(SavedTimeContext(0, "", "soft-app-end", target, preferences, None),
                                       operation="soft-app-end")
@@ -1009,7 +1025,7 @@ class Broker:
     def _soft_apps_running(self, uid: int, preferences: dict) -> bool:
         """Return whether a matching soft-blocked app runs as the child.
 
-        This check decides the soft-app lock. An unknown result counts as running.
+        An unknown result counts as running.
         """
         targets, patterns = self._soft_app_policy(preferences)
         if not (targets or patterns):
@@ -2882,17 +2898,16 @@ class Broker:
             raise BackendFailure("notifications are unavailable") from error
 
     def get_own_soft_app_lock_end(self, caller_uid: int) -> int:
-        """Return the soft-app deadline while a matching soft-blocked app runs, otherwise 0.
+        """Return the running grant's soft-app end time while it is later than now, otherwise 0.
 
-        The child panel and reminders count it down as the time until lock. The
-        running-app check is the one that decides the soft-app lock, and it runs
-        only while soft-app time is left. The read takes no transaction lock, so
-        it never refuses a parent's save; a transaction during the read answers Busy.
+        The child panel and reminders count it down as the time until lock. It is
+        the end time behind the running grant's soft_app_seconds in GetGrantStatus.
+        The read takes no transaction lock, so it never refuses a parent's save; a
+        transaction during the read answers Busy.
         """
         revision = self._transaction_revision
         self._check_time_status_transaction(revision)
-        config = self._load_config()
-        target = self._target(config, caller_uid)
+        target = self._target(self._load_config(), caller_uid)
         if self._grant_store is None:
             raise BackendFailure("saved-time store is unavailable")
         try:
@@ -2900,27 +2915,15 @@ class Broker:
         except GrantStoreError as error:
             raise BackendFailure("saved-time record is unavailable") from error
         self._check_time_status_transaction(revision)
-        # A missing, superseded, pending or saved grant has no running soft-app
-        # time to count down.
+        # A missing, superseded or pending record has no running soft-app time to count down.
         if (record is None or record.username != target.username or self._grant_is_fenced(record)
-                or record.intent or record.bridge_repair or record.daily_credit_edit or record.saved):
+                or record.intent or record.bridge_repair or record.daily_credit_edit):
             return 0
         live = self._read_live_grant(target.uid)
         now = self._now().timestamp()
         end = self._soft_app_end(record, live, running_mode(record, live, remaining_seconds(live, int(now))))
         self._check_time_status_transaction(revision)
-        if end <= now:
-            return 0
-        preferences = self._load_request_preferences(target.uid)
-        self._check_time_status_transaction(revision)
-        running = preferences["parent_control_enabled"] and self._soft_apps_running(target.uid, preferences)
-        if running:
-            current_target = self._target(config, caller_uid)
-            if (current_target.username != target.username or self._read_live_grant(target.uid) != live
-                    or self._grant_is_fenced(record)):
-                raise Busy("the active grant or account changed during the read")
-        self._check_time_status_transaction(revision)
-        return end if running else 0
+        return end if end > now else 0
 
     def set_own_notifications(self, caller_uid: int, notifications: object) -> dict:
         self._target(self._load_config(), caller_uid)

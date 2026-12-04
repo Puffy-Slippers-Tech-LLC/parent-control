@@ -26,8 +26,7 @@ export function calculateOwnRemainingTime(dailyAllowanceRemainingSeconds) {
     });
 }
 
-// Soft-app time left while a soft-blocked app runs, otherwise zero. The broker
-// answers with the running-app check that decides the soft-app lock.
+// Soft-app time left on the running grant, otherwise zero.
 export function queryOwnSoftAppLock(owner = BUS_NAME, cancellable = null) {
     return new Promise((resolve, reject) => {
         Gio.DBus.system.call(

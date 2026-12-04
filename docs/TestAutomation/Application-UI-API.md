@@ -342,7 +342,7 @@ DOM selectors, supply HTML or bypass attachment/submission validation. It uses
 | --- | --- |
 | `child-screen-time-indicator` | Panel surface metadata |
 | `child-request-button` | Open the ordinary child request overlay; translated action text |
-| `child-remaining-time` | Canonical seconds and localized text for the displayed [time until lock](../SystemDesign/Screen-Time.md#time-until-lock): soft-app time while a game runs, never more than usable time, otherwise usable time, without saved time |
+| `child-remaining-time` | Canonical seconds and localized text for the displayed [time until lock](../SystemDesign/Screen-Time.md#time-until-lock): soft-app time while any is left on the running grant, with or without a game open, never more than usable time; zero while that time holds at its end until the lock; otherwise usable time, without saved time |
 | `child-request-tooltip` | Localized tooltip text, which names game time while the countdown is soft-app time |
 | `child-countdown-menu` | Open the ordinary context menu |
 | `child-countdown-animation-toggle` | Boolean get/set or toggle; same preference handler updates the actual menu control even without opening its popup |

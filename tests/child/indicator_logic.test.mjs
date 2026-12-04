@@ -651,15 +651,15 @@ test('locking waits for the latest balance through coalesced reads and refresh f
     assert.equal(locks, 2, 'a fresh zero balance locks after successful recovery');
 });
 
-test('the panel and reminders count reported game time to the lock and return to total time', async () => {
+test('the panel and reminders count game time, hold at zero until the lock and return to total time', async () => {
     let now = 100;
     let answer = 90;
     const asked = [], labels = [], updates = [];
+    const sessionMode = {isLocked: false, isGreeter: false};
     const indicator = createIndicator({
         displayState, remainingSeconds, logInfo() {},
         GLib: {get_monotonic_time: () => now * 1_000_000},
-        Main: {sessionMode: {isLocked: false, isGreeter: false},
-            timeLimitsManager: {getCurrentTime: () => now, dailyLimitEnabled: true}},
+        Main: {sessionMode, timeLimitsManager: {getCurrentTime: () => now, dailyLimitEnabled: true}},
         queryOwnSoftAppLock: async owner => { asked.push(owner); return answer; },
     });
     Object.assign(indicator, {_preview: false, _deadlineUsec: 400_000_000, _statusLoaded: true,
@@ -683,18 +683,38 @@ test('the panel and reminders count reported game time to the lock and return to
     assert.deepEqual(labels.at(-1), [40, true], 'the answer counts down between questions');
     now = 190;
     indicator._sync();
-    assert.deepEqual(labels.at(-1), [210, false], 'used-up game time shows total time');
-    assert.deepEqual(updates.at(-1), [210, true, false]);
+    assert.deepEqual(labels.at(-1), [0, true], 'used-up game time holds at zero');
+    assert.deepEqual(updates.at(-1), [0, true, true]);
+    await refresh(0);
+    assert.deepEqual(labels.at(-1), [0, true], 'a zero answer after the end keeps the hold');
+    now = 205;
+    indicator._sync();
+    assert.deepEqual(labels.at(-1), [195, false], 'without a lock in the lock window, total time returns');
+
+    await refresh(30);
+    now = 234.5;
+    indicator._sync();
+    assert.deepEqual(labels.at(-1), [1, true]);
+    await refresh(0);
+    assert.deepEqual(labels.at(-1), [1, true], 'the broker can reach the end a rounded second early');
+    // Its lock can land in that second too, and the unlock afterwards shows total time.
+    now = 234.8;
+    sessionMode.isLocked = true;
+    indicator._sync();
+    now = 240;
+    await refresh(0);
+    sessionMode.isLocked = false;
+    indicator._sync();
+    assert.deepEqual(labels.at(-1), [160, false], 'the lock ends the hold');
+
     await refresh(211);
-    assert.deepEqual(labels.at(-1), [210, true], 'game time ending with the total stays game time');
-    await refresh(500);
-    assert.deepEqual(labels.at(-1), [210, true], 'the countdown never passes the total');
+    assert.deepEqual(labels.at(-1), [160, true], 'game time ending with the total stays game time');
     await refresh(30);
     assert.deepEqual(labels.at(-1), [30, true]);
     await refresh(0);
-    assert.deepEqual(labels.at(-1), [210, false], 'closing the game returns to total time');
+    assert.deepEqual(labels.at(-1), [160, false], 'a zero answer while game time is left returns to total time');
     assert.equal(indicator._deadlineUsec, 400_000_000);
-    assert.equal(asked.length, 5, 'one question per refresh');
+    assert.equal(asked.length, 8, 'one question per refresh');
 });
 
 test('the tooltip says when the countdown is game time', () => {
@@ -735,7 +755,7 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     // Total time has run out and the lock decision is under way.
     const decision = {until: 315_000_000, next: 0};
     Object.assign(indicator, {_preview: false, _deadlineUsec: 300_000_000, _statusLoaded: true,
-        _refreshSerial: 4, _deadlineSerial: 4, _lockDecision: decision,
+        _refreshSerial: 4, _deadlineSerial: 4, _lockDecision: decision, _softAppLockRetries: 0,
         _recordCountdownState() {}, _prepareSession() {}, _clearTimeout() {},
         _stopRequestIconSpin() {}, _setShown() {}, _schedule() {}, _updateLabel() {},
         _lockSession() { locks++; }, _onError: (_error, operation) => reports.push(operation)});
@@ -751,16 +771,13 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
         assert.equal(indicator._deadlineSerial, 4);
     };
 
-    // A GNOME Shell app start or stop asks once the processes settle.
-    indicator._scheduleSoftAppLock(2000);
-    assert.equal(answers.length, 0);
-    runTimer();
+    indicator._askSoftAppLock();
     answers.shift().reject(new GLibError(`${broker}.Busy`));
     await settle();
     runTimer();
     answers.shift().reject(new GLibError(`${broker}.Busy`));
     await settle();
-    assert.deepEqual(delays, [2000, 100, 250]);
+    assert.deepEqual(delays, [100, 250]);
     assert.deepEqual(reports, [], 'Busy is retried without a report');
     assertDecisionKept();
     assert.ok(locks > 0, 'locking carries on while the answer is late');
@@ -768,23 +785,23 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     runTimer();
     answers.shift().reject(new GLibError(`${broker}.BackendFailure`));
     await settle();
-    indicator._scheduleSoftAppLock(0);
+    indicator._askSoftAppLock();
     answers.shift().reject(new Error('unavailable'));
     await settle();
     assert.deepEqual(reports, ['soft-app-lock'], 'one report per failure streak');
     assert.equal(timers.size, 0);
-    indicator._scheduleSoftAppLock(0);
+    indicator._askSoftAppLock();
     answers.shift().resolve(60);
     await settle();
-    indicator._scheduleSoftAppLock(0);
+    indicator._askSoftAppLock();
     answers.shift().reject(new Error('unavailable'));
     await settle();
     assert.deepEqual(reports, ['soft-app-lock', 'soft-app-lock']);
 
     // Questions during an open one ask once more after it answers.
-    indicator._scheduleSoftAppLock(0);
-    indicator._scheduleSoftAppLock(0);
-    indicator._scheduleSoftAppLock(0);
+    indicator._askSoftAppLock();
+    indicator._askSoftAppLock();
+    indicator._askSoftAppLock();
     assert.equal(answers.length, 1);
     answers.shift().resolve(0);
     await settle();

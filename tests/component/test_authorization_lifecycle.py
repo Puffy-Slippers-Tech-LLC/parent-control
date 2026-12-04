@@ -27,7 +27,7 @@ from oh_no_parent_control.authorization import (
 )
 from oh_no_parent_control.core import AccessDenied, Busy, RecoveryPending
 from oh_no_parent_control.grant_store import GrantStore, SavedBalance
-from tests.support.broker import Accounts, Preferences, RunningApps, make_broker
+from tests.support.broker import Accounts, Preferences, make_broker
 from tests.support.dbus import open_bus, close_connection, spin_until
 
 SESSION = "/org/freedesktop/login1/session/child"
@@ -423,7 +423,7 @@ def test_broker_restart_keeps_the_running_soft_app_end_time(lifecycle):
 
     # A new broker over the same store and native grant, as after a restart.
     restarted = make_broker(accounts=lifecycle.accounts, preferences=lifecycle.preferences,
-                            grant_store=lifecycle.store, running_apps=RunningApps(running=True))
+                            grant_store=lifecycle.store)
     restarted.recover_grants_at_startup()
     assert lifecycle.store.load(1001, "child") == record
     assert restarted.get_own_soft_app_lock_end(1001) == record.fixed.soft_app_end

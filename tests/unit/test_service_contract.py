@@ -585,7 +585,7 @@ def test_kiosk_notification_dispatch_preserves_caller_target_and_json_guards():
     (760, 1001, 0),
     (760, None, None),
 ])
-def test_time_until_lock_dispatch_uses_authenticated_caller_and_bounds_scan_work(before, after, remaining):
+def test_time_until_lock_dispatch_uses_authenticated_caller_and_one_worker(before, after, remaining):
     from oh_no_parent_control.service import GLib
     service = Service.__new__(Service)
     service.credentials = mock.Mock()

@@ -57,7 +57,12 @@
     <graphics type="dbus" p2p="yes"><gl enable="no"/></graphics>
     <sound model="ich9"/>
     <audio id="1" type="spice"/>
-    <video><model type="virtio" heads="1" primary="yes"><acceleration accel3d="no"/></model></video>
+    <video>
+      <model type="virtio" heads="1" primary="yes">
+        <acceleration accel3d="no"/>
+        <resolution x="1920" y="1080"/>
+      </model>
+    </video>
     <watchdog model="itco" action="reset"/>
     <memballoon model="virtio" freePageReporting="on"/>
     <rng model="virtio"><backend model="random">/dev/urandom</backend></rng>

@@ -84,10 +84,10 @@ guest NUMA cells or memory hotplug settings are refused before provisioning
 because those settings can override or conflict with the profile's RAM size.
 `metadata/newvm:disk/@size-gib` supplies the sparse QCOW2 capacity (currently
 80 GiB). Both supplied templates use Q35 BIOS,
-unrestricted host CPU placement, virtio graphics without 3D,
-sound and a guest-agent channel. The local template uses 6 vCPUs (3 cores,
-2 threads per core); the myserver template uses 4 vCPUs (4 cores, 1 thread per
-core). The templates start with no host filesystem exports. During baseline
+unrestricted host CPU placement, virtio graphics without 3D, a preferred
+display mode of 1920×1080, sound and a guest-agent channel. The local template
+uses 6 vCPUs (3 cores, 2 threads per core); the myserver template uses 4 vCPUs
+(4 cores, 1 thread per core). The templates start with no host filesystem exports. During baseline
 preparation, `tools/prepare-vm` removes the legacy `/Data` export and its known
 fstab entry. After preparation boots, it exports only the `repo_root` of the
 branch named by the VM host's `guestvm_mounted_branch` in
@@ -467,6 +467,8 @@ For normal ACPI S3 suspend/wake, preparation enables suspend-to-memory and
 replaces software Virtio video with QEMU's standard VGA device. This avoids the
 post-resume Virtio graphics queue wait that blocked the child Shell during
 unlock; the shared copied display, VNC input and desktop assertions are unchanged.
+Preparation sets 1920×1080 as the preferred mode on standard VGA and verifies
+the setting before boot, including on VMs already using standard VGA.
 The virtio balloon also enables
 [`freePageReporting`](https://www.libvirt.org/formatdomain.html#memory-balloon-device),
 allowing unused guest pages to return to the host instead of preserving stale

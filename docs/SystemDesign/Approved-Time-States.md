@@ -166,10 +166,11 @@ Pause timer saves it.
 
 The status capsule says **Timer running** when either part is ticking, and
 **Timer paused** when time is left and nothing is ticking. Beside it, a second
-capsule shows the one-time grant's approved app choice, running or saved:
-**Soft blocks off** with a green open lock when it allows soft-blocked apps, and
-**Soft blocks on** with a red closed lock otherwise. A saved grant's choice
-applies as soon as the grant starts.
+capsule shows whether the one-time grant has
+[soft-app time](Soft-App-Time.md#soft-app-time) left, running or saved:
+**Soft blocks off** with a green open lock while some is left, and **Soft blocks
+on** with a red closed lock otherwise, also while the one-time grant still
+runs. Saved soft-app time starts as soon as the grant starts.
 
 ### Entering the desktop starts a one-time grant saved
 

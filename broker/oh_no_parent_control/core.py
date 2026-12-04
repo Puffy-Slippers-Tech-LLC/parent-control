@@ -91,12 +91,12 @@ class DesktopInUse(BrokerError):
 
 
 class SoftAppsGrantRunning(BrokerError):
-    """A running fixed grant allows soft blocked apps; pause or revoke it before saving settings."""
+    """Soft-app time runs on a fixed grant; pause or revoke it before saving settings."""
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.SoftAppsGrantRunning"
 
 
 class SoftAppsDeadlineRunning(SoftAppsGrantRunning):
-    """A running deadline allows soft blocked apps; revoke it before saving settings."""
+    """Soft-app time runs on a deadline; revoke it before saving settings."""
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.SoftAppsDeadlineRunning"
 
 
@@ -194,7 +194,7 @@ class GrantStatus:
     running_end_epoch_seconds: int
     estimate_seconds: int
     counting: bool
-    allow_soft_blocked_apps: bool
+    soft_app_seconds: int
 
 
 @dataclass(frozen=True)
@@ -805,12 +805,13 @@ class Broker:
                 math.floor(end * 1_000_000))
 
     def prepare_own_session(self, caller_uid: int) -> bool:
-        """Restore expired-grant app policy when a child resumes its session.
+        """Restore app policy when a child resumes after soft-app time ended.
 
-        A parent may renew an expired grant while the child is at the lock
+        That is a passed soft-app end time on the running grant, or a paused or
+        expired grant. A parent may renew access while the child is at the lock
         screen. Serialize with approval and re-read ActiveExtension under the
-        transaction lock so a current grant always wins and its applications
-        remain untouched.
+        transaction lock so current soft-app time, or a current grant that never
+        had any, always wins and its applications remain untouched.
         """
         if not self._acquire_request_lock("session-prepare"):
             if (not self._wait_for_active_pause(caller_uid) or
@@ -830,8 +831,11 @@ class Broker:
                 return False
             paused = retired and record.fixed.grant == grant
             if grant_time + grant_duration > now_seconds and not paused:
-                LOG.info("core.003")
-                return False
+                soft_app_end = 0 if record is None else self._soft_app_end(
+                    record, grant, running_mode(record, grant, remaining_seconds(grant, now_seconds)))
+                if not 0 < soft_app_end <= now_seconds:
+                    LOG.info("core.003")
+                    return False
 
             preferences = self._load_request_preferences(target.uid)
             desired_filter = (False, blocked_targets(preferences, False))
@@ -1011,6 +1015,7 @@ class Broker:
             running_end = sum(live) if running else 0
             beyond_daily = self._running_credit(record, mode, daily, running)
             saved = record.saved.seconds if record.saved else 0
+            soft_app_seconds = self._soft_app_seconds(record, live, mode, evaluated_at)
             grant_remaining = saved + beyond_daily_seconds(daily, running)
             total = daily + grant_remaining
             if total > UINT32_MAX or running_end > UINT64_MAX:
@@ -1038,32 +1043,44 @@ class Broker:
         return GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
             beyond_daily, saved, mode, running_end, estimate, use.open_since is not None,
-            self._approved_soft_apps(record, mode),
+            soft_app_seconds,
         )
 
     @staticmethod
-    def _approved_soft_apps(record: GrantRecord, mode: str) -> bool:
-        """Return the one-time grant's approved soft-app choice: the running grant's, else the saved grant's."""
+    def _soft_app_end(record: GrantRecord, live: GrantTuple, mode: str) -> int:
+        """Return the running grant's soft-app end time, or 0 when it has none.
+
+        Soft apps are allowed only while it is later than now: the one test for
+        the launch filter, the settings guard and session entry.
+        """
         if mode == "fixed":
-            return record.fixed.allow_soft_blocked_apps
-        if mode == "deadline":
-            return bool(record.deadline_allow_soft_blocked_apps)
-        return record.saved is not None and record.saved.allow_soft_blocked_apps
+            return record.fixed.soft_app_end
+        if mode == "deadline" and record.deadline == live:
+            return record.deadline_soft_app_end
+        return 0
+
+    @classmethod
+    def _soft_app_seconds(cls, record: GrantRecord, live: GrantTuple, mode: str, now: int) -> int:
+        """Return soft-app time left on the running grant, otherwise saved with the paused one."""
+        if mode != "none":
+            return max(0, cls._soft_app_end(record, live, mode) - now)
+        return record.saved.soft_app_seconds if record.saved else 0
 
     def _refuse_settings_while_soft_apps_run(self, record: GrantRecord | None, uid: int) -> None:
-        """Keep a running grant's approved soft-app access matching the installed filter.
+        """Keep running soft-app time matching the installed filter.
 
-        Saving settings reinstalls the complete filter, so it waits until the
-        grant is paused, revoked or over. A saved grant applies current settings
-        when it starts.
+        Saving settings reinstalls the complete filter, so it waits until
+        soft-app time ends or the grant is paused or revoked. A saved grant
+        applies current settings when it starts.
         """
         if record is None:
             return
         live = self._read_live_grant(uid)
-        mode = running_mode(record, live, remaining_seconds(live, int(self._now().timestamp())))
-        if mode != "none" and self._approved_soft_apps(record, mode):
+        now = int(self._now().timestamp())
+        mode = running_mode(record, live, remaining_seconds(live, now))
+        if self._soft_app_end(record, live, mode) > now:
             error = SoftAppsDeadlineRunning if mode == "deadline" else SoftAppsGrantRunning
-            raise error("a running one-time grant allows soft blocked apps")
+            raise error("soft-app time is running")
 
     def _retire_expired_grant_for_status(
             self, record: GrantRecord, live: GrantTuple, transaction_revision: int,
@@ -1714,7 +1731,7 @@ class Broker:
 
     def _start_saved_grant(self, target, record, preferences, daily, issued_at, recheck, *,
                            activate_child_extension):
-        """Start the whole saved grant beyond ``daily``, with its saved app choice."""
+        """Start the whole saved grant beyond ``daily``, and its soft-app time with it."""
         def admit():
             recheck()
             if self._load_saved_time_record(target) != record:
@@ -1723,13 +1740,15 @@ class Broker:
 
         if not 0 < issued_at <= UINT64_MAX:
             raise BackendFailure("redemption issuance is outside the supported range")
-        allow_soft = record.saved.allow_soft_blocked_apps
-        desired_filter, patterns = self._approval_app_policy(record.uid, preferences, allow_soft)
+        soft = record.saved.soft_app_seconds
+        desired_filter, patterns = self._approval_app_policy(record.uid, preferences, bool(soft))
         source = self._read_live_grant(record.uid)
         if remaining_seconds(source, issued_at):
             raise RecoveryPending("a native grant conflicts with saved time")
+        # The intent keeps this end time, so a retry or restart starts nothing new.
         intent = RedeemIntent(source, self._activation_tuple(source, issued_at, daily + record.saved.seconds),
-                              allow_soft, True, activate_child_extension=activate_child_extension,
+                              issued_at + soft if soft else 0, True,
+                              activate_child_extension=activate_child_extension,
                               fixed_credit_seconds=record.saved.seconds)
         self._start_grant(record, intent, preferences, desired_filter, patterns, str(uuid.uuid4()), admit)
 
@@ -1981,9 +2000,9 @@ class Broker:
                             raise RecoveryPending("a previous deadline is still running")
                         preferences = self._load_request_preferences(record.uid)
                         context = SavedTimeContext(record.uid, "", "recovery", target, preferences, None)
-                        allow_soft = record.saved.allow_soft_blocked_apps and record.fixed.allow_soft_blocked_apps
+                        # Merging old grants keeps no soft-app time.
                         return self._transfer_pause_locked(context, record, lock=True, source=live,
-                                                           added=record.saved.seconds, allow_soft=allow_soft)
+                                                           added=record.saved.seconds, added_soft=0)
                     # A new native timer cannot run alongside a paused product grant.
                     if self._read_live_grant(record.uid) != live:
                         raise RecoveryPending("the native grant changed during recovery")
@@ -1995,7 +2014,7 @@ class Broker:
                     if self._read_live_grant(record.uid) != live:
                         raise RecoveryPending("the native grant changed during recovery")
                     return self._write_grant_record(record, replace(record, fixed=None, deadline=live,
-                                                                   deadline_allow_soft_blocked_apps=None))
+                                                                   deadline_soft_app_end=0))
                 preferences = self._load_request_preferences(record.uid)
                 use = self._read_daily_use(record.uid)
                 now = self._now()
@@ -2015,8 +2034,7 @@ class Broker:
     @staticmethod
     def _without_expired_timer(record: GrantRecord) -> GrantRecord:
         fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
-        return replace(record, fixed=fixed, deadline=None,
-                       deadline_allow_soft_blocked_apps=None, legacy_saved=False)
+        return replace(record, fixed=fixed, deadline=None, deadline_soft_app_end=0, legacy_saved=False)
 
     def _retire_grant_tracking(self, record: GrantRecord) -> GrantRecord:
         return self._write_grant_record(record, self._without_expired_timer(record))
@@ -2157,27 +2175,37 @@ class Broker:
                            outcome=outcome, transferred_seconds=seconds)
 
     def _save_approved_grant(self, context, record, source, added, allow_soft):
-        """Add approved seconds to the saved grant. The timer is stopped, so nothing running merges."""
+        """Add approved seconds to the saved grant. The timer is stopped, so nothing running merges.
+
+        With soft apps allowed, they also add to saved soft-app time; with soft
+        apps blocked, any saved soft-app time ends.
+        """
         remaining = remaining_seconds(source, int(self._now().timestamp()))
         if running_mode(record, source, remaining) != "none":
-            # A fixed grant that adds nothing still has a future end time to clear.
+            # A fixed grant that adds nothing still has a future end time to
+            # clear. Clearing it ends its soft-app time.
             return self._transfer_pause_locked(context, record, lock=False, source=source, added=added,
-                                               allow_soft=allow_soft)
-        seconds = merged_saved_seconds(record.saved.seconds if record.saved else 0, added)
-        return self._store_saved_grant(record, SavedBalance(seconds, allow_soft))
+                                               added_soft=added if allow_soft else 0)
+        saved = record.saved or SavedBalance(0)
+        return self._store_saved_grant(record, SavedBalance(
+            merged_saved_seconds(saved.seconds, added),
+            saved.soft_app_seconds + added if allow_soft else 0))
 
     def _store_saved_grant(self, record, balance):
         try:
             return self._write_grant_record(record, replace(record, saved=balance, deadline=None,
-                                                           deadline_allow_soft_blocked_apps=None,
-                                                           legacy_saved=False))
+                                                           deadline_soft_app_end=0, legacy_saved=False))
         except GrantStoreError as error:
             raise RecoveryPending("saved grant durability is uncertain") from error
 
     def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord, *, lock: bool,
                                source: GrantTuple | None = None, added: int = 0,
-                               allow_soft: bool | None = None) -> GrantRecord:
-        """Move fixed credit and any added seconds at one verified cutover."""
+                               added_soft: int | None = None) -> GrantRecord:
+        """Move fixed credit and any added seconds at one verified cutover.
+
+        A pause saves the soft-app time left at the cutover. Otherwise the
+        running soft-app time ends and the saved grant keeps ``added_soft``.
+        """
         uid = context.target.uid
         if source is None:
             source = self._read_live_grant(uid)
@@ -2185,8 +2213,6 @@ class Broker:
         mode = running_mode(record, source, remaining)
         if mode != "fixed":
             raise _NoPausableTime("there is no running grant to pause")
-        if allow_soft is None:
-            allow_soft = record.fixed.allow_soft_blocked_apps
 
         self._active_pause = _ActivePause(uid)
         self._recheck_saved_time_context(context, record)
@@ -2211,10 +2237,14 @@ class Broker:
                                      remaining_seconds(source, boundary))
         if not (prior or added):
             raise _NoPausableTime("no approved time beyond the daily allowance remains to save")
+        if added_soft is None:
+            added_soft = max(0, record.fixed.soft_app_end - boundary)
         try:
-            balance = SavedBalance(merged_saved_seconds(prior, added), allow_soft)
+            seconds = merged_saved_seconds(prior, added)
         except ValueError as error:
             raise InvalidRequest("pause would exceed the approved-time limit") from error
+        # Saved soft-app time never exceeds the saved grant.
+        balance = SavedBalance(seconds, min(seconds, added_soft))
         if sum(source) <= boundary:
             self._wait_for_pause_boundary(sum(source), None)
             self._recheck_saved_time_context(context, record)
@@ -2324,9 +2354,8 @@ class Broker:
             if self._now().timestamp() < sum(live):
                 raise RecoveryPending("pause boundary has not passed")
             result = replace(result, saved=intent.saved, legacy_saved=False, deadline=None,
-                             deadline_allow_soft_blocked_apps=None,
-                             fixed=FixedGrant(live, intent.saved.allow_soft_blocked_apps,
-                                              ended_by_pause=True, credit_seconds=0) if live[1] else None)
+                             deadline_soft_app_end=0,
+                             fixed=FixedGrant(live, ended_by_pause=True, credit_seconds=0) if live[1] else None)
         try:
             self._check_record_account(record)
             return self._write_grant_record(record, result)
@@ -2680,35 +2709,18 @@ class Broker:
             raise BackendFailure("notifications are unavailable") from error
 
     def get_own_session_allows_soft_apps(self, caller_uid: int) -> bool:
-        """Read current policy, independently of the next request's checkbox."""
+        """Return whether soft-app time is left on the child's running grant."""
         target = self._target(self._load_config(), caller_uid)
         if not self._acquire_request_lock("session-policy-read"):
             raise Busy("another request is already in progress")
         try:
-            preferences = self._load_request_preferences(target.uid)
             try:
-                live = self._accounts.get_filter(target.uid)
-                hard = (False, blocked_targets(preferences, True))
-                strict = (False, blocked_targets(preferences, False))
-                if live != hard:
+                record = self._load_saved_time_record(target)
+                if record.intent is not None or record.bridge_repair is not None or record.saved is not None:
                     return False
-                if hard != strict:
-                    return True
-                # With no distinct soft targets the filters are identical.
-                # The active grant and its remembered choice supply the intent.
-                grant = self._read_live_grant(target.uid)
-                remaining = remaining_seconds(grant, int(self._now().timestamp()))
-                if not remaining:
-                    return False
-                if self._grant_store is not None:
-                    record = self._load_saved_time_record(target)
-                    if record.intent is not None or record.bridge_repair is not None or record.saved is not None:
-                        return False
-                    if record.fixed is not None and record.fixed.grant == grant:
-                        return not record.fixed.ended_by_pause and record.fixed.allow_soft_blocked_apps
-                    if record.deadline == grant and record.deadline_allow_soft_blocked_apps is not None:
-                        return record.deadline_allow_soft_blocked_apps
-                return preferences["request"]["allow_soft_blocked_apps"]
+                live = self._read_live_grant(target.uid)
+                now = int(self._now().timestamp())
+                return self._soft_app_end(record, live, running_mode(record, live, remaining_seconds(live, now))) > now
             except Exception as error:
                 raise BackendFailure("session application policy is unavailable") from error
         finally:
@@ -3506,8 +3518,11 @@ class Broker:
                     if edit.destination == (0, 0):
                         fixed = None
                     else:
-                        fixed = replace(fixed, grant=edit.destination or fixed.grant,
-                                        credit_seconds=edit.credit_seconds)
+                        # The settings guard let this edit through after soft-app
+                        # time ended, so its passed end time stays.
+                        grant = edit.destination or fixed.grant
+                        fixed = replace(fixed, grant=grant, credit_seconds=edit.credit_seconds,
+                                        soft_app_end=min(fixed.soft_app_end, sum(grant)))
                 return self._write_grant_record(record, replace(record, fixed=fixed, daily_credit_edit=None))
         except GrantAccountChanged:
             self._reject_invalid_grant(record)
@@ -3847,7 +3862,13 @@ class Broker:
             applied = self._apply(target.uid, preferences, desired_filter, destination, correlation_id,
                                   patterns, admit=admit, activate_child_extension=activate)
         else:
-            intent = RedeemIntent(source, destination, allow_soft, credit is not None,
+            # Approved minutes add to the soft-app time left; Rest of the day
+            # runs to midnight. A soft-off approval ends what is left.
+            soft_app_end = 0
+            if allow_soft:
+                soft_app_end = sum(destination) if midnight is not None else min(
+                    sum(destination), issued_at + self._soft_app_seconds(record, source, mode, issued_at) + seconds)
+            intent = RedeemIntent(source, destination, soft_app_end, credit is not None,
                                   activate_child_extension=activate, fixed_credit_seconds=credit,
                                   approved_request=True)
             try:
@@ -4105,7 +4126,7 @@ class Broker:
         fixed = None
         deadline = None
         if committed and intent.record_fixed:
-            fixed = FixedGrant(intent.destination, intent.allow_soft_blocked_apps,
+            fixed = FixedGrant(intent.destination, intent.soft_app_end,
                                credit_seconds=intent.fixed_credit_seconds)
         elif committed:
             deadline = intent.destination
@@ -4119,13 +4140,14 @@ class Broker:
         try:
             saved = record.saved
             if source_retained and intent.rollback_cutover is not None:
-                seconds = max(0, saved.seconds - (intent.rollback_cutover - intent.destination[0]))
-                saved = replace(saved, seconds=seconds) if seconds else None
+                # Both clocks ran from the start until the rollback stopped them.
+                used = intent.rollback_cutover - intent.destination[0]
+                seconds = max(0, saved.seconds - used)
+                saved = SavedBalance(seconds, max(0, saved.soft_app_seconds - used)) if seconds else None
             result = (replace(record, intent=None, saved=saved, legacy_saved=record.legacy_saved and saved is not None)
                       if source_retained else
                       replace(record, fixed=fixed, saved=None, intent=None, deadline=deadline,
-                              deadline_allow_soft_blocked_apps=(intent.allow_soft_blocked_apps
-                                                               if deadline is not None else None),
+                              deadline_soft_app_end=intent.soft_app_end if deadline is not None else 0,
                               legacy_saved=False))
             return self._write_grant_record(record, result)
         except GrantStoreError as error:
@@ -4157,7 +4179,7 @@ class Broker:
                            ) -> tuple[tuple[bool, tuple[str, ...]], tuple[str, ...] | None]:
         if self._redeem_current(attempt.intent):
             return self._approval_app_policy(
-                attempt.record.uid, preferences, attempt.intent.allow_soft_blocked_apps,
+                attempt.record.uid, preferences, self._now().timestamp() < attempt.intent.soft_app_end,
             )
         return (False, blocked_targets(preferences, False)), None
 

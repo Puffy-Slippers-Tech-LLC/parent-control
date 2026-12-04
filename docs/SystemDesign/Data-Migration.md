@@ -43,8 +43,9 @@ The maintainer script deliberately fails if migration fails. The marker then kee
 Configuration finishes any [committed grant-store retirement](Package-Removal.md#payload-and-reversible-enforcement-cleanup)
 before migration. The migration command creates the private `grants/` directory
 when absent. The grant schema's `1 -> 2` step preserves the account binding,
-revision, stored balance and app choice, unfinished transfer and native repair
-information. It marks legacy saved time that may coexist with a live timer.
+revision, stored balance, unfinished transfer and native repair information.
+A soft-app yes becomes [soft-app time](Soft-App-Time.md#broker-design) for the
+whole grant or balance. It marks legacy saved time that may coexist with a live timer.
 The step transforms stored data only. The broker resolves transfers and
 reconciles live state under the [grant record contract](State.md#saved-time-grant-records)
 after activation. Valid current-schema records are left intact.

@@ -1119,8 +1119,8 @@ class RequestContent(MetalBoard):
         self._timer_status.set_visible(bool(timer))
         for name, icon in self._timer_icons.items():
             icon.set_visible(name == timer)
-        # The one-time grant's approved app choice, running or saved; a saved choice applies when it starts.
-        soft_blocks = "soft-blocks-off" if view is not None and view.allow_soft_blocked_apps else "soft-blocks-on"
+        # Soft blocks are off while the one-time grant has soft-app time left, running or saved.
+        soft_blocks = "soft-blocks-off" if view is not None and view.soft_app_seconds else "soft-blocks-on"
         set_text(self._soft_block_status, "label",
                  m.SOFT_BLOCKS_OFF if soft_blocks == "soft-blocks-off" else m.SOFT_BLOCKS_ON)
         for name, icon in self._soft_block_icons.items():
@@ -1200,7 +1200,7 @@ class RequestContent(MetalBoard):
             return False
         if _is_midnight(end):
             if (request_now and self._ui_duration_value() == "0"
-                    and self._allow_soft.get_active() != view.allow_soft_blocked_apps):
+                    and self._allow_soft.get_active() != bool(view.soft_app_seconds)):
                 return False
             title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
         elif request_now:

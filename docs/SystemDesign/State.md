@@ -326,12 +326,18 @@ schema-2 record per child at `/var/lib/oh-no-parent-control/grants/N.json`, in a
 root-only directory with mode-`0600` regular records, using the shared validated
 reader and atomic, fsynced writer. `version`, `uid`, `username` and `revision`
 identify the record. A settled record tracks one running fixed tuple with its
-credit ceiling or one paused fixed balance, with one current soft-app choice.
+credit ceiling and soft-app end time, or one paused fixed balance with its
+saved soft-app seconds, never more than the balance. A soft-app end time is
+epoch seconds, zero for none, and never after its grant's end. A passed one
+stays while its grant runs, so session entry closes the apps
+([soft-app time](Soft-App-Time.md#broker-design)).
 A retired tuple may remain as evidence for session-entry app policy. The
 optional `deadline` tuple identifies a deadline already observed by the broker
-and records the app choice for product approvals.
+and records its soft-app end time for product approvals.
 The live timer itself comes from AccountsService. An optional `intent` records
-the source and destination of an unsettled transfer. Activation tracks whether
+the source and destination of an unsettled transfer. A start also records the
+soft-app end time and a pause the saved soft-app seconds, so a retry or restart
+keeps them. Activation tracks whether
 the native write may have started, the original app filter for the source,
 and any required restoration after a definite activation failure. If the source
 was paused, the rollback records its cutover before changing native time and
@@ -362,12 +368,13 @@ toggle or account invalidation withdraws credit and prevents pending work from
 restoring it.
 
 [Package migration](Data-Migration.md#package-lifecycle) converts schema 1 on
-disk. The broker resolves old intents and native time repairs before checking
+disk. A schema-1 yes/no soft-app choice reads as soft-app time for the whole
+grant. The broker resolves old intents and native time repairs before checking
 for legacy coexistence. The first trusted sample supplies the credit ceiling
 for an older tracked fixed timer that has no ceiling. When migration marked
 saved time that may coexist with a running timer, the broker reserves the
 saved amount while it checks live state. A trusted sample and a representable
-fixed total allow one verified pause cutover, with the stricter app choice.
+fixed total allow one verified pause cutover, which saves no soft-app time.
 The upgrade performs no lock on an active desktop. If the timer is a deadline
 or the merge cannot safely finish, the live timer runs to its original expiry
 before the broker publishes the saved grant. During reconciliation the result

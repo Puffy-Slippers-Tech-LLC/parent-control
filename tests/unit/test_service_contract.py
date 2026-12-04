@@ -1021,7 +1021,7 @@ class ServiceContractTests(unittest.TestCase):
             ("running_end_epoch_seconds", "t", "out"),
             ("estimate_seconds", "u", "out"),
             ("counting", "b", "out"),
-            ("allow_soft_blocked_apps", "b", "out"),
+            ("soft_app_seconds", "u", "out"),
         ))
 
     def test_own_request_derives_target_from_caller(self):

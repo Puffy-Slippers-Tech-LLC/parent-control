@@ -69,7 +69,7 @@ allows administrators and the configured kiosk UID; policy management methods
 apply their separate administrator check. The restricted kiosk session provides
 no Parent launch route. The Parent App reads the remaining daily balance, grant
 contribution and their sum through `GetGrantStatus`, which also says whether
-GNOME is counting the child's use. Older brokers provide the
+GNOME is counting the child's use and how much soft-app time is left. Older brokers provide the
 legacy daily and usable balances through `GetTimeStatus`. The
 broker reads the AccountsService grant and runs a fixed usage helper as the selected child for status, or
 as the authenticated approver during a fixed-duration approval. It adds the
@@ -136,7 +136,9 @@ preserve policy and in-progress user work; logs and protocol values remain
 stable. See [State](SystemDesign/State.md) for the storage and API contract.
 
 - Screen-time control and saved app policy are independent. Temporary approval
-  can relax soft blocks while preserving hard blocks.
+  can relax soft blocks for its
+  [soft-app time](SystemDesign/Soft-App-Time.md#soft-app-time) while
+  preserving hard blocks.
 - Exhausting total usable time locks the child session. An expired grant alone
   does not require locking while daily time remains. Expiry does not itself
   terminate applications; app-policy transactions and session reconciliation own
@@ -158,16 +160,16 @@ does not imply retaining its soft-app exception:
 | Operation | One-time grant | Live app policy | Running apps owned by the selected child |
 | --- | --- | --- | --- |
 | Turn screen-time control on or off | Cleared on the toggle transition | Complete saved hard and soft blocks | No termination |
-| Edit the allowance while control stays on | Shift a running fixed timer by the sampled change in daily balance. Keep saved time or a deadline. | Complete saved blocks | No termination |
-| Save app policy | Unchanged | Complete newly saved blocks | Terminate newly blocked targets/patterns and soft-to-hard transitions |
-| Approve with soft apps excluded | Replace using the request calculation | Complete saved blocks | Terminate all matching blocked apps before writing the grant |
-| Approve with soft apps included | Replace using the request calculation | Hard blocks only | No termination, including already-open hard-blocked apps |
-| Approve for later (needs a stopped timer) or pause | Saved balance grows. A successful pause shortens the running fixed grant | A paused grant follows the session-entry restoration rule | No immediate termination |
-| Use saved time, or enter the desktop with saved time | Consume the saved balance and add its seconds to current usable time | Apply the saved choice to the current parent policy | Same termination rules as immediate approval |
+| Edit the allowance while control stays on (refused while soft-app time runs) | Shift a running fixed timer by the sampled change in daily balance. Keep saved time or a deadline. | Complete saved blocks | No termination |
+| Save app policy (refused while soft-app time runs) | Unchanged | Complete newly saved blocks | Terminate newly blocked targets/patterns and soft-to-hard transitions |
+| Approve with soft apps excluded | Replace using the request calculation. Any soft-app time left ends | Complete saved blocks | Terminate all matching blocked apps before writing the grant |
+| Approve with soft apps included | Replace using the request calculation, with soft-app time per the [approvals table](SystemDesign/Soft-App-Time.md#approvals) | Hard blocks only | No termination, including already-open hard-blocked apps |
+| Approve for later (needs a stopped timer) or pause | Saved balance grows, with its soft-app seconds. A successful pause shortens the running fixed grant and saves the unused soft-app seconds | A paused grant follows the session-entry restoration rule | No immediate termination |
+| Use saved time, or enter the desktop with saved time | Consume the saved balance and add its seconds to current usable time. Saved soft-app time starts with it | Hard blocks only while saved soft-app time starts, otherwise complete saved blocks, against the current parent policy | Same termination rules as immediate approval |
 | Revoke | Cleared, including an already empty grant | Complete saved blocks | Terminate all matching blocked apps; daily time is unchanged |
 | Grant expires naturally | Expired record remains | No immediate product filter write | No termination; lock only when total usable time is exhausted |
-| Prepare session with an expired or pause-ended grant | Existing record remains | Complete saved blocks | Terminate all matching blocked apps |
-| Prepare session with an active grant or zero-duration record | Unchanged | Unchanged | No termination |
+| Prepare session after the soft-app end time, or with an expired or pause-ended grant | Existing record remains | Complete saved blocks | Terminate all matching blocked apps |
+| Prepare session with an active grant that has soft-app time left or never had any, or a zero-duration record | Unchanged | Unchanged | No termination |
 
 The broker's revocation method does not require an active grant. The Parent
 button is available while idle when its last displayed total is positive, grant

@@ -682,7 +682,7 @@ def test_request_snapshot_and_each_async_stage_are_single_use(overlay):
 def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     connection = Mock()
     connection.call_finish.return_value = GLib.Variant(
-        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True, False),
+        GRANT_STATUS_SIGNATURE, (2**40, 1234, 30, 600, 630, 0, 600, "none", 0, 930, True, 120),
     )
     done = Mock()
 
@@ -697,8 +697,8 @@ def test_request_grant_status_preserves_saved_time_and_combined_estimate():
     assert error is None
     assert (status.revision, status.running_mode, status.saved_seconds,
             status.total_seconds, status.estimate_seconds, status.counting,
-            status.allow_soft_blocked_apps) == (
-        2**40, "none", 600, 630, 930, True, False,
+            status.soft_app_seconds) == (
+        2**40, "none", 600, 630, 930, True, 120,
     )
 
 
@@ -1266,14 +1266,14 @@ def test_approved_time_counts_down_one_part_at_a_time(status, samples):
         assert approved_card(shown, overlay=False).action == button
 
 
-def test_recorded_app_choice_ends_with_its_deadline():
-    status = balance(60, running=90, mode="deadline")._replace(allow_soft_blocked_apps=True)
-    assert [status.at(1000 + later).allow_soft_blocked_apps for later in (89, 90)] == [True, False]
+def test_running_soft_app_time_counts_down_on_the_clock():
+    status = balance(60, running=90, mode="deadline")._replace(soft_app_seconds=30)
+    assert [status.at(1000 + later).soft_app_seconds for later in (-10, 10, 30, 89)] == [30, 20, 0, 0]
 
 
-def test_saved_grant_keeps_its_app_choice():
-    status = balance(0, saved=600)._replace(allow_soft_blocked_apps=True)
-    assert status.at(1000 + 3600).allow_soft_blocked_apps is True
+def test_saved_grant_keeps_its_soft_app_time():
+    status = balance(0, saved=600)._replace(soft_app_seconds=300)
+    assert status.at(1000 + 3600).soft_app_seconds == 300
 
 
 def test_periodic_read_keeps_the_card_while_another_operation_is_busy():

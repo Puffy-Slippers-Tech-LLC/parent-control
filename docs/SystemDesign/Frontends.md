@@ -28,8 +28,9 @@ Implementation: [Parent](../../parent/oh_no_parent_control_parent/main.py),
   apps will close, lists running soft-blocked apps using catalogue names/icons,
   and stays bound to the reviewed child.
 - **Session entry:** Extension startup and unlock call `PrepareOwnSession`.
-  The broker restores strict app policy for an expired or pause-ended grant;
-  current grants and zero-duration records are no-ops.
+  The broker restores strict app policy after the soft-app end time and for an
+  expired or pause-ended grant; current grants with soft-app time left or none
+  ever, and zero-duration records, are no-ops.
 - **Child request:** The panel opens the fullscreen shared form. `GetOwnAccount`
   fixes the child selector; submission uses `RequestOwnAccess`. Cancel/Escape
   closes the overlay; successful approval confirms for three seconds then closes.

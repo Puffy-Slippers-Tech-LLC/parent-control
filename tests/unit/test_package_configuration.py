@@ -1841,8 +1841,8 @@ def test_configuration_preserves_grants_through_upgrade_then_reinstalls_after_re
     saved_preferences = preferences.read_bytes()
     grants = state / 'grants'
     store = GrantStore(grants)
-    saved = store.write(GrantRecord(1001, 'child', saved=SavedBalance(300, True),
-                                    intent=RedeemIntent((0, 0), (1000, 300), True, True)))
+    saved = store.write(GrantRecord(1001, 'child', saved=SavedBalance(300, 300),
+                                    intent=RedeemIntent((0, 0), (1000, 300), 1300, True)))
     grants.chmod(0o1700)
     record = grants / '1001.json'
     saved_bytes = record.read_bytes()

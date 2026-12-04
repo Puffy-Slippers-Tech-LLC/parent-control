@@ -301,7 +301,7 @@ INTROSPECTION_XML = f"""
       <arg name="running_end_epoch_seconds" type="t" direction="out"/>
       <arg name="estimate_seconds" type="u" direction="out"/>
       <arg name="counting" type="b" direction="out"/>
-      <arg name="allow_soft_blocked_apps" type="b" direction="out"/>
+      <arg name="soft_app_seconds" type="u" direction="out"/>
     </method>
   </interface>
 </node>
@@ -1034,7 +1034,7 @@ class Service:
                 status = self.broker.get_grant_status(
                     caller_uid, *args, schedule_recovery=self._schedule_grant_recovery,
                 )
-                value = GLib.Variant("(ttuuuuustubb)", (
+                value = GLib.Variant("(ttuuuuustubu)", (
                     status.revision,
                     status.evaluated_at_epoch_seconds,
                     status.daily_remaining_seconds,
@@ -1046,7 +1046,7 @@ class Service:
                     status.running_end_epoch_seconds,
                     status.estimate_seconds,
                     status.counting,
-                    status.allow_soft_blocked_apps,
+                    status.soft_app_seconds,
                 ))
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)

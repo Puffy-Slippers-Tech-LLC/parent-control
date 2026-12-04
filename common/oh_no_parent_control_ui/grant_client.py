@@ -10,7 +10,7 @@ from gi.repository import Gio, GLib
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
 OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
-GRANT_STATUS_SIGNATURE = "(ttuuuuustubb)"
+GRANT_STATUS_SIGNATURE = "(ttuuuuustubu)"
 STATUS_TIMEOUT_MS = 30_000
 TRANSFER_TIMEOUT_MS = 120_000
 # G_MAXINT disables Gio's timeout while the approver decides.
@@ -29,7 +29,7 @@ class GrantStatus(NamedTuple):
     running_end_epoch_seconds: int
     estimate_seconds: int
     counting: bool
-    allow_soft_blocked_apps: bool = False
+    soft_app_seconds: int = 0
 
     @property
     def allowance_ticking(self) -> bool:
@@ -39,7 +39,8 @@ class GrantStatus(NamedTuple):
         """Advance this sample to ``now`` for display between reads.
 
         Daily allowance counts down first, while GNOME counts. A running grant
-        ends on the clock and adds what reaches beyond daily allowance.
+        ends on the clock and adds what reaches beyond daily allowance. Its
+        soft-app time also runs on the clock; saved soft-app time stands still.
         """
         elapsed = max(0, now - self.evaluated_at_epoch_seconds)
         daily = max(0, self.daily_remaining_seconds - (elapsed if self.counting else 0))
@@ -51,7 +52,8 @@ class GrantStatus(NamedTuple):
             running_beyond_daily_seconds=min(self.running_beyond_daily_seconds, beyond_daily),
             running_mode=self.running_mode if running else "none",
             running_end_epoch_seconds=self.running_end_epoch_seconds if running else 0,
-            allow_soft_blocked_apps=self.allow_soft_blocked_apps and (running > 0 or self.saved_seconds > 0),
+            soft_app_seconds=(max(0, self.soft_app_seconds - elapsed) if self.running_mode != "none"
+                              else self.soft_app_seconds),
         )
 
 

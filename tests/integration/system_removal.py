@@ -108,14 +108,14 @@ def seed_removal_grant(child, *, mode):
     current = store.load(child, username)
     live = tuple(account_property(child, LIMITS, 'ActiveExtension'))
     guest.require(not current.has_state, 'removal:grant-fixture-not-fresh')
-    paused = module.SavedBalance(FIXED_CREDIT_SECONDS, False)
+    paused = module.SavedBalance(FIXED_CREDIT_SECONDS)
     if mode == 'paused':
         guest.require(live == (0, 0), 'removal:paused-fixture-native-grant')
         fixture = replace(current, saved=paused)
     else:
         guest.require(mode in ('fixed', 'pending-pause') and live[0] > 0 and
                       live[1] == REMOVAL_GRANT_SECONDS, 'removal:fixed-fixture-native-grant')
-        fixed = module.FixedGrant(live, False, credit_seconds=FIXED_CREDIT_SECONDS)
+        fixed = module.FixedGrant(live, credit_seconds=FIXED_CREDIT_SECONDS)
         fixture = replace(current, fixed=fixed)
         if mode == 'pending-pause':
             # The cutover passes with the source still live. Recovery must

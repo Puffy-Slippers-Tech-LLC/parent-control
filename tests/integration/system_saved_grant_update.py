@@ -164,8 +164,7 @@ def verify_saved(accounts, saved, *, previous_digest=None):
     child = accounts['child']
     previous = previous_digest is not None
     status = settled_status(accounts, child, previous=previous)
-    expected = saved if previous else dict(
-        saved, version=2, legacy_saved=False, revision=saved['revision'] + 1)
+    expected = saved if previous else migrated(saved, legacy_saved=False, revision=saved['revision'] + 1)
     observed, digest = grant_record(child)
     # The previous package replies with an earlier, unreleased field order.
     reported = (SAVED_SECONDS in status and 'none' in status if previous else
@@ -188,9 +187,26 @@ def require_active_unlocked(child, session):
                   'saved-grant-update:original-desktop-not-active-and-unlocked')
 
 
+def migrated(record, **changes):
+    """Expect schema 2 for a schema 1 record: a soft-app yes covers the whole amount."""
+    def saved(balance):
+        return balance and {'seconds': balance['seconds'],
+                            'soft_app_seconds': balance['seconds'] if balance['allow_soft_blocked_apps'] else 0}
+
+    result = dict(record, version=2, saved=saved(record['saved']))
+    fixed = record['fixed']
+    if fixed is not None:
+        end = fixed['issued_at'] + fixed['duration']
+        result['fixed'] = {'issued_at': fixed['issued_at'], 'duration': fixed['duration'],
+                           'ended_by_pause': fixed['ended_by_pause'], 'credit_seconds': None,
+                           'soft_app_end': end if fixed['allow_soft_blocked_apps'] else 0}
+    if record['intent'] is not None:  # These fixtures hold only pause intents.
+        result['intent'] = dict(record['intent'], saved=saved(record['intent']['saved']))
+    return dict(result, **changes)
+
+
 def migrated_pending(pending):
-    return dict(pending, version=2, legacy_saved=True,
-                fixed=dict(pending['fixed'], credit_seconds=None))
+    return migrated(pending, legacy_saved=True)
 
 
 def verify_fallback(state, record):
@@ -242,8 +258,8 @@ def verify_merged(state):
     expected = dict(migrated_pending(state['pending']), legacy_saved=False, intent=None,
                     revision=state['pending']['revision'] + 3,
                     fixed={'issued_at': live[0], 'duration': live[1], 'credit_seconds': 0,
-                           'ended_by_pause': True, 'allow_soft_blocked_apps': False},
-                    saved={'seconds': saved['seconds'], 'allow_soft_blocked_apps': False})
+                           'ended_by_pause': True, 'soft_app_end': 0},
+                    saved={'seconds': saved['seconds'], 'soft_app_seconds': 0})
     guest.require(observed == expected and status[0] == expected['revision'] and
                   status[3] == status[6] == saved['seconds'] and
                   status[5] == 0 and status[7:9] == ['none', 0],
@@ -266,7 +282,7 @@ def verify_entered(state):
     expected = dict(migrated_pending(state['pending']), legacy_saved=False, intent=None, saved=None,
                     revision=observed['revision'],
                     fixed={'issued_at': live[0], 'duration': live[1], 'credit_seconds': credit,
-                           'ended_by_pause': False, 'allow_soft_blocked_apps': False})
+                           'ended_by_pause': False, 'soft_app_end': 0})
     guest.require(observed == expected and 0 < live[1] - credit <= DAILY_MINUTES * 60 and
                   status[0] == observed['revision'] and status[4] > 0 and 0 < status[5] <= credit and
                   status[6] == 0 and status[7:9] == ['fixed', sum(live)],
@@ -289,7 +305,7 @@ def verify_before_activation(state):
     accounts = state['accounts']
     if state['feature']:
         require_active_unlocked(accounts['other'], state['desktop'])
-        guest.require(grant_record(accounts['child'])[0] == dict(state['saved'], version=2, legacy_saved=True)
+        guest.require(grant_record(accounts['child'])[0] == migrated(state['saved'], legacy_saved=True)
                       and grant_record(accounts['other'])[0] == migrated_pending(state['pending'])
                       and account_property(accounts['other'], LIMITS, 'ActiveExtension') == state['running'],
                       'saved-grant-update:migration-changed-entitlements-before-activation')
@@ -344,7 +360,7 @@ def replace_deadline(state, record):
                   status[7:9] == ['fixed', sum(running)] and
                   observed['fixed'] == {'issued_at': running[0], 'duration': running[1],
                                         'credit_seconds': REPLACEMENT_SECONDS, 'ended_by_pause': False,
-                                        'allow_soft_blocked_apps': False} and
+                                        'soft_app_end': 0} and
                   observed['saved'] is None and observed['intent'] is None and 'deadline' not in observed,
                   'saved-grant-update:fixed-approval-did-not-replace-old-deadline')
     record('onpc.saved-grant-update.replacement', 'new-fixed-approval-replaced-old-deadline')

@@ -74,8 +74,8 @@ screen-time control on or off.
 The one exception changes the app choice. If the child chooses **Rest of the
 day** again and **Allow soft blocked apps** differs from what the parent
 approved, **Request & use now** asks the parent. Approval keeps the midnight end
-and applies the new choice. This works in both directions. A deadline without a
-recorded choice counts as approved without soft-blocked apps.
+and applies the new choice. This works in both directions. A deadline without
+recorded soft-app time counts as approved without soft-blocked apps.
 
 A deadline that does not end at midnight can only come from outside the
 product. **Pause timer** and **Request & Use Later** explain its actual end time.
@@ -321,11 +321,12 @@ Keep the existing [D-Bus methods and signatures](../data/dbus-1/com.puffyslipper
 Every mutation, including the legacy immediate entry points, uses the same
 one-grant rules. Project one settled state into the existing status fields
 with at most one positive running or saved amount. The `GetGrantStatus` reply is
-`(ttuuuuustubb)`. Its last two values say whether GNOME is counting the child's
-use and the one-time grant's approved soft-app choice: the running grant's,
-otherwise the saved grant's. It is false with no grant and for a deadline
-without a recorded choice. The form shows it beside the timer capsule and needs
-it for the [app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
+`(ttuuuuustubu)`. Its last two values say whether GNOME is counting the child's
+use and how much [soft-app time](SystemDesign/Soft-App-Time.md#soft-app-time)
+the one-time grant has: left on the running grant, otherwise saved. It is zero
+with no grant and for a deadline without recorded soft-app time. The form shows
+whether any is left beside the timer capsule and needs it for the
+[app-choice exception](#deadline-grants). `EnterDesktop` lets the root PAM helper
 start a saved grant as the child enters the desktop. The
 [broker interface](SystemDesign/Broker.md#broker-interface-and-roles) describes
 both methods. `GetTimeStatus` continues
@@ -361,8 +362,8 @@ After a lost reply, refresh status before retrying.
 ## Persistent state and recoverable transactions
 
 Keep the existing broker-private store and account binding. The settled record
-tracks either a running fixed tuple with its credit ceiling or paused seconds,
-with one app choice. A retired tuple may remain as evidence for session-entry
+tracks either a running fixed tuple with its credit ceiling and soft-app end
+time, or paused seconds with their soft-app seconds. A retired tuple may remain as evidence for session-entry
 app policy. AccountsService supplies the live running timer. A transition
 intent records its source and destination for recovery.
 
@@ -396,8 +397,8 @@ sample as the credit ceiling for an older fixed timer without one.
 For an old record with both a live timer and saved minutes, reserve the
 saved minutes during a one-time reconciliation. Merge a fixed timer into
 them through the existing pause cutover when a trusted sample and a
-representable total are available. Use the stricter app choice for that
-automatic merge. The upgrade does not lock an active desktop. If it cannot
+representable total are available. That automatic merge saves no soft-app
+time. The upgrade does not lock an active desktop. If it cannot
 merge safely, or the old timer is a deadline, let the timer run to its
 original expiry and then publish the saved grant. Until resolved, report
 recovery in progress, with the parent's Revoke still available. Use existing
@@ -413,12 +414,13 @@ Ignore path, before release.
 
 ## App policy, revocation, and other lifecycle operations
 
-The grant carries one soft-app choice. The latest approval's choice applies to
-the whole resulting grant. The parent prompt makes that scope explicit. Pause
-keeps the choice and follows the existing natural-expiry policy on session
-entry. **Request & Use Later** stores the choice without applying it. Starting saved
-time applies that choice to the parent's current rules. Current hard blocks
-remain in force. Revoke clears the grant and follows the
+The grant carries [soft-app time](SystemDesign/Soft-App-Time.md): an end time
+while it runs and seconds while it is saved. Each approval changes it as the
+[approvals table](SystemDesign/Soft-App-Time.md#approvals) says. Pause saves the
+unused seconds and follows the existing natural-expiry policy on session
+entry. **Request & Use Later** stores its soft-app seconds without applying
+them. Starting saved time starts its soft-app time against the parent's current
+rules. Current hard blocks remain in force. Revoke clears the grant and follows the
 [existing strict-policy and termination rules](SystemDesign/Broker.md#authorization-and-grant-transactions).
 
 ## Acceptance for the redesign

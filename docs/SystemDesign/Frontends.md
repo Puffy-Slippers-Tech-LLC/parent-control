@@ -118,7 +118,9 @@ caption when only a saved grant remains.
 
 Deferred approval and every pause at the kiosk stay in the form and refresh
 the balance. Both forms show **Pausing timer…** and **Starting timer…** while
-those actions are pending. Deferred approval never locks the child out.
+those actions are pending, centered vertically in the Approved time panel at
+the form's previous height. The refreshed paused balance keeps that space.
+Deferred approval never locks the child out.
 With daily allowance used up, pausing a fixed timer from the overlay asks for
 lock confirmation, defaulting to Cancel. The overlay closes after a successful
 lock and transfer. A failed deferred approval shows the error and refreshes

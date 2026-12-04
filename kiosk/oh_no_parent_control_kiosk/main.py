@@ -2477,9 +2477,9 @@ class RequestWindow(Adw.ApplicationWindow):
         self._request_revision += 1
         revision = self._request_revision
         self._request_stage = 'approval'
+        self._request_content.set_grant_status("pending", pending_message=progress_message)
         self._set_request_controls(False)
         self._request_content.set_grant_feedback(None)
-        self._request_content.set_grant_status("pending", pending_message=progress_message)
         self._log_time_action(action, "started")
         try:
             start(account[0], grant_revision, lambda reply, error: self._grant_mutation_done(

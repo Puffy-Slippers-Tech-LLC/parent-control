@@ -549,7 +549,7 @@ class RequestContent(MetalBoard):
         self._accounts.set_hexpand(True)
         child_selector = self._account_row(m.CHILD, self._accounts, identity="child")
         self._body.append(child_selector)
-        self._pages = Gtk.Stack(vhomogeneous=False)
+        self._pages = Gtk.Stack(vhomogeneous=False, vexpand=True)
         self._body.append(self._pages)
 
         self._request_form = Gtk.Box(
@@ -821,6 +821,7 @@ class RequestContent(MetalBoard):
             return
         self.dismiss_request_menu()
         self.dismiss_account_choices()
+        self._body.set_size_request(-1, -1)
         self._pages.set_visible_child_name(name)
         self._sync_tabs()
         self._render_approved()
@@ -1066,6 +1067,12 @@ class RequestContent(MetalBoard):
                 raise ValueError("ready time status requires a snapshot")
         elif state not in {"loading", "unavailable", "busy", "recovery", "pending"} or status is not None:
             raise ValueError("invalid time status")
+        if self._pages.get_visible_child_name() == "approved":
+            if state == "pending":
+                # Give the centered status the space previously occupied by the balance card.
+                self._body.set_size_request(-1, self._body.get_height())
+            elif state != "recovery" and (status is None or self._approved_card(status).timer != "paused"):
+                self._body.set_size_request(-1, -1)
         self._grant_state = state
         self._grant_view = status
         self._grant_pending_message = pending_message

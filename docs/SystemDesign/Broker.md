@@ -177,9 +177,9 @@ recorded soft-app time and when there is no grant. The last value,
 `soft_app_open`, says that a soft-blocked app is still open behind the child's
 lock although entering the desktop would close it: time is left but no
 soft-app time, and soft-app time has ended or a saved grant without any would
-start. Only then does the read check for a locked graphical session and run
-the [running-app check](Applications.md#soft-app-end). An unknown answer to
-either counts as yes.
+start. Only then does the read check for a locked graphical session and for a
+matching soft-blocked app running as the child. An unknown answer to either
+counts as yes.
 The [time calculation](Screen-Time.md#saved-time-transfers) defines the display
 amounts and the separate pausable credit. Every caller gets the same
 [daily arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities),
@@ -223,20 +223,18 @@ see the [backend contract](State.md#whats-new-backend).
 
 `GetOwnSoftAppLockSeconds() -> (u)` is an eligible-child-only, read-only query
 for the panel and the reminders. It answers the
-[soft-app time](Soft-App-Time.md#soft-app-time) left on the running grant while
-a matching soft-blocked app runs as the caller, otherwise zero. A saved grant,
-an unsettled transfer, or a record left by a previous account or awaiting
-invalidation answers zero. It checks running apps only while
-soft-app time is left, with the check that decides the
-[soft-app lock](Applications.md#soft-app-end); an unknown result counts as
-running. The scan runs outside the service's main loop in one worker slot,
-independent of the slots for grant actions. The query takes no transaction
-lock. It checks the transaction revision before reading and before returning,
-and answers `Error.Busy` if a transaction overlaps the read or the worker is
-occupied. It uses a read-only grant snapshot and rechecks the live grant,
-eligible account and grant validity after finding a running app. The service
-converts the verified deadline to seconds when it sends the reply, using the
-grant's clock so time spent waiting or asleep still counts. Successful reads
+[soft-app time](Soft-App-Time.md#soft-app-time) left on the running grant,
+otherwise zero: the same soft-app end time behind `soft_app_seconds` in
+`GetGrantStatus`, so the panel, the reminders and the capsule count one number.
+It makes no running-app check. A paused grant, an unsettled transfer, or a
+record left by a previous account or awaiting invalidation answers zero. The
+read runs outside the service's main loop in one worker slot, independent of
+the slots for grant actions. The query takes no transaction lock. It checks the
+transaction revision before reading and before returning, and answers
+`Error.Busy` if a transaction overlaps the read or the worker is occupied. It
+uses a read-only grant snapshot. The service converts the verified deadline to
+seconds when it sends the reply, using the grant's clock so time spent waiting
+or asleep still counts. Successful reads
 write no policy or preferences, and the service does not log them. The extension owns the
 [time until lock](Screen-Time.md#time-until-lock).
 

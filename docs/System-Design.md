@@ -79,7 +79,7 @@ The child extension supplies native and public timer endpoints; the broker
 selects the timing source, combines it with the live grant and returns a
 monotonic deadline for the panel to display locally. The panel and the
 reminders show the [time until lock](SystemDesign/Screen-Time.md#time-until-lock):
-soft-app time while a game runs, otherwise usable time,
+soft-app time while any is left on the running grant, otherwise usable time,
 without saved time. At sign-in and unlock the root PAM helper calls
 `EnterDesktop`, which starts a saved grant when daily allowance is left and
 then closes blocked apps whose soft-app time has ended.
@@ -145,7 +145,7 @@ stable. See [State](SystemDesign/State.md) for the storage and API contract.
   preserving hard blocks.
 - Exhausting total usable time locks the child session. An expired grant alone
   does not require locking while daily time remains. The end of soft-app time
-  locks it while a soft-blocked app is open. Expiry does not itself terminate
+  locks it, with or without a soft-blocked app open. Expiry does not itself terminate
   applications; app-policy transactions, the soft-app end and session
   reconciliation own that behavior.
 - Running-app enforcement targets only the selected child's verified processes.
@@ -173,7 +173,7 @@ does not imply retaining its soft-app exception:
 | Use saved time, or enter the desktop with saved time | Consume the saved balance and add its seconds to current usable time. Saved soft-app time starts with it | Hard blocks only while saved soft-app time starts, otherwise complete saved blocks, against the current parent policy | Same termination rules as immediate approval |
 | Revoke | Cleared, including an already empty grant | Complete saved blocks | Terminate all matching blocked apps; daily time is unchanged |
 | Grant expires naturally | Expired record remains | No immediate product filter write | No termination; lock only when total usable time is exhausted |
-| [Soft-app end](SystemDesign/Applications.md#soft-app-end) time passes | Unchanged | Complete saved blocks | No termination; lock the child's desktops while a matching soft-blocked app runs, or close those apps if the lock cannot be confirmed |
+| [Soft-app end](SystemDesign/Applications.md#soft-app-end) time passes | Unchanged | Complete saved blocks | No termination; lock the child's desktops, or close matching apps if the lock cannot be confirmed |
 | Enter the desktop or prepare session after the soft-app end time, or with an expired or pause-ended grant | Existing record remains | Complete saved blocks | Terminate all matching blocked apps |
 | Enter the desktop or prepare session with an active grant that has soft-app time left or never had any, or a zero-duration record | Unchanged | Unchanged | No termination |
 

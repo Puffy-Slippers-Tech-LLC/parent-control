@@ -419,8 +419,8 @@ Ignore path, before release.
 The grant carries [soft-app time](SystemDesign/Soft-App-Time.md): an end time
 while it runs and seconds while it is saved. Each approval changes it as the
 [approvals table](SystemDesign/Soft-App-Time.md#approvals) says. When the end
-time passes, the broker restores launch blocks and locks the desktop while a
-soft-blocked app is open ([soft-app end](SystemDesign/Applications.md#soft-app-end)).
+time passes, the broker restores launch blocks and locks the desktop, with or
+without a soft-blocked app open ([soft-app end](SystemDesign/Applications.md#soft-app-end)).
 Pause saves the unused seconds and follows the existing natural-expiry policy
 on session entry. **Request & Use Later** stores its soft-app seconds without applying
 them. Starting saved time starts its soft-app time against the parent's current

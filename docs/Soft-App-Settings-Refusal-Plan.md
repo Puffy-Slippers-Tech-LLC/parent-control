@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **018 — [Always count down game time and lock the desktop when it ends](Soft-App-Settings-Refusal-Tasks/018.md)**.
+Next task: **019 — [Tell the child on the card that the screen locks when game time ends](Soft-App-Settings-Refusal-Tasks/019.md)**.
 
 ## Baseline
 

@@ -6,12 +6,14 @@ Read this for how long **Allow soft blocked apps** lasts, what happens when it
 ends, and what the child and the parent see. This document owns soft-app time:
 its amounts, its end, its part in Pause timer and the broker design behind it.
 
-Status: approved and implemented. The broker keeps soft-app time on the
-grant record, in approvals, Pause timer, saved-time starts, `GetGrantStatus`,
-the settings guard and desktop entry, and applies the soft-app end with its
-lock. The child panel and the reminders count the time until lock. Approved
-time shows soft-app time and a game still open, and the parent prompt shows
-the soft-app time that results.
+Status: approved. The broker keeps soft-app time on the grant record, in
+approvals, Pause timer, saved-time starts, `GetGrantStatus`, the settings guard
+and desktop entry, and applies the soft-app end. Approved time shows soft-app
+time and a game still open, and the parent prompt shows the soft-app time that
+results. Not implemented yet: the product still locks at the soft-app end, and
+counts soft-app time in the panel and the reminders, only while a soft-blocked
+app is open. The panel does not hold at zero, and the hints on Approved time
+do not mention the lock.
 
 Related owners:
 
@@ -33,12 +35,15 @@ Everything else is product design.
 A parent who approves 30 minutes with **Allow soft blocked apps** gives the
 child 30 minutes of access to those apps. If two hours of daily allowance are
 left, the child can still use the desktop for two and a half hours, with normal
-app limits after the first 30 minutes. If a soft-blocked app is open when the
-30 minutes end, the desktop locks, so the child can ask for more time without
-losing the open game.
+app limits after the first 30 minutes. When the 30 minutes end, the desktop
+locks, whether a soft-blocked app is open or not. The child unlocks and carries
+on with the two hours, or first asks for more time and keeps an open game.
 
 The rule: **soft-app time is the approved minutes, counted on the clock from
-the moment the grant starts. Only Pause timer stops it.**
+the moment the grant starts. Only Pause timer stops it.** While any is left on
+a running grant, the child counts as playing, with or without a soft-blocked
+app open: the panel and the reminders count soft-app time, and the desktop
+locks when it ends.
 
 ## Soft-app time
 
@@ -78,7 +83,7 @@ this. Time at the lock screen and the station is left out.
 | --- | --- |
 | Fixed minutes, soft apps allowed | Adds the approved minutes to the soft-app time that is left, running or saved. One-time grant time from earlier approvals gains none. |
 | Fixed minutes, soft apps blocked | None, and any that is left ends. Matching apps close under the [approval rule](../Specification.md#requesting-and-approving-access). No lock follows before the total runs out. |
-| **Rest of the day**, soft apps allowed | Until midnight. An open soft-blocked app then locks the desktop at midnight, although the new day's allowance has started. |
+| **Rest of the day**, soft apps allowed | Until midnight. The desktop then locks at midnight, although the new day's allowance has started. |
 | **Rest of the day**, soft apps blocked | None. |
 | **Request & Use Later** | The same amounts, kept with the saved grant until it starts. |
 | A native timer from outside the product | None. |
@@ -99,19 +104,17 @@ parent decides, and the approval adds the minutes to what is then left.
 ## When soft-app time ends
 
 At the soft-app end time the broker restores the saved hard and soft launch
-blocks. If a matching soft-blocked app is running as the child, it also locks
-the child's unlocked desktops through logind, as Pause timer does. The apps
-stay open behind the lock. With no such app running there is no lock, and the
-child's work continues. If the broker cannot tell, the app counts as running.
-The same test chooses the [time until lock](#what-the-child-and-parent-see)
-for the panel and the reminders, so the lock comes when the countdown the
-child sees reaches zero. With daily allowance used up, the soft-app end time
-is the lock-out time. GNOME locks then (G15), and the apps stay open behind
-that lock.
+blocks and locks the child's unlocked desktops through logind, as Pause timer
+does. It does not look for a running soft-blocked app: the lock comes with or
+without one, when the [countdown](#what-the-child-and-parent-see) the child
+sees reaches zero. An open app stays open behind the lock. With daily
+allowance used up, the soft-app end time is the lock-out time. GNOME locks
+then (G15), and the apps stay open behind that lock.
 
 If a lock cannot be confirmed, the broker closes the matching apps at once.
-GNOME Shell skips the lock while the lock screen is disabled, and reports no
-lock for an account without a password
+With none open, the child's work continues on total time. GNOME Shell skips
+the lock while the lock screen is disabled, and reports no lock for an account
+without a password
 ([screen shield](https://github.com/GNOME/gnome-shell/blob/50.6/js/ui/screenShield.js),
 *source only*).
 
@@ -131,7 +134,8 @@ Neither runs down while saved.
 
 **Use saved time**, **SIGN IN NOW** and entering the desktop start both
 together. The soft-app end time is the start plus the saved soft-app seconds,
-so signing in also starts the soft-app clock.
+so signing in also starts the soft-app clock, and the desktop locks when it
+ends.
 
 - Pausing 10 minutes into 30 minutes of soft-app time saves about 20 minutes.
 - Pausing after soft-app time has ended saves the one-time grant with no
@@ -153,26 +157,36 @@ restart keeps the original start and the same soft-app end time.
 ## What the child and parent see
 
 - **Time until lock.** The child panel and the reminders use one number: the
-  time until the desktop locks. While a soft-blocked app is running and
-  soft-app time is left, that is soft-app time. Otherwise it is total time.
-  The countdown in the dock shows it, and the tooltip says which time it is.
+  time until the desktop locks. While soft-app time is left on the running
+  grant, that is soft-app time, with or without a soft-blocked app open.
+  Otherwise it is total time. Opening or closing an app never changes it. The
+  countdown in the dock shows it, and the tooltip says which time it is.
+- **No jump before the lock.** When soft-app time reaches zero, the panel
+  stays at zero until the desktop locks, so total time does not show before
+  the lock. If no lock follows within the panel's 15-second lock window, as on
+  an account whose lock cannot be confirmed, the panel moves on to total time.
 - **Reminders.** Each [reminder](Screen-Time.md#remaining-time-notifications)
   in the child's preferences, such as 5 minutes left, compares its time with
-  the time until lock. With a game running, 30m of soft-app time and 2h 30m in
-  total, the desktop locks in 30 minutes, and the 5-minute reminder appears
-  5 minutes before that lock. Reminder times, delivery and rearming are the
-  same for both kinds of time. Closing the game returns to total time and
-  rearms the reminders. Starting a game with less soft-app time left than a
-  reminder time shows the nearest reminder at once. While the lock comes from
-  soft-app time, default text names it, such as **5m left for games**. Below
-  one minute it is **15s left, save your games!**, as for total time. Custom
-  text appears as written.
+  the time until lock. With 30m of soft-app time and 2h 30m in total, the
+  desktop locks in 30 minutes, and the 5-minute reminder appears 5 minutes
+  before that lock. Reminder times, delivery and rearming are the same for
+  both kinds of time. After the lock, total time returns and rearms the
+  reminders. Soft-app time that starts with less left than a reminder time
+  shows the nearest reminder at once. While the lock comes from soft-app time,
+  default text names it, such as **5m left for games**. Below one minute it is
+  **15s left, save your games!**, as for total time. The text does not say
+  that the desktop will lock. [Approved time](#the-hint-below-the-capsules)
+  does. Custom text appears as written.
 - **Approved time.** The formula keeps its two numbers. The app-choice capsule
   carries soft-app time as the length of that state: **Soft blocked apps
   allowed for 24m**, counting down while it runs and standing still while it is
   saved, and **Soft blocked apps not allowed** when none is left, also while the one-time grant still
-  runs. It is the same number the panel shows during a game. `GetGrantStatus`
-  reports it, and the forms advance it between reads like the other numbers.
+  runs. `GetGrantStatus` reports it, and the forms advance it between reads
+  like the other numbers.
+- **One number everywhere.** The panel, the reminders and the capsule all
+  count the time to the soft-app end time on the broker's grant record. When
+  a reminder says **5 minutes left for games**, the capsule reads **Soft
+  blocked apps allowed for 5m**.
 - **A game still open.** When soft-app time is over and a soft-blocked app is
   still open behind the lock, Approved time says: **Your game is still open.
   Ask for more game time to keep playing. If you sign in now, it will close.**
@@ -187,6 +201,24 @@ restart keeps the original start and the same soft-app end time.
   therefore never has to move a soft-app end time.
 - **Both request surfaces** behave the same. After the lock the overlay is out
   of reach, so the child asks at the station.
+
+### The hint below the capsules
+
+While soft-app time is left, running or saved, the hint below the capsules on
+Approved time says that the screen will lock when it ends. Each hint has a
+second wording for that, short enough to fit the same space. Without soft-app
+time the hints stay as they are.
+
+| Card state | Hint | Hint while soft-app time is left |
+| --- | --- | --- |
+| **Timer running**, **Pause timer** offered | Click the big green button to pause your timer. You can use the rest of your time later! | Your screen will lock when game time ends. Click the big green button to save the rest for later! |
+| **Timer paused**, daily allowance left | You still have daily allowance left. Just sign in, and your timer will start automatically. | Just sign in to start your timer and game time. Your screen will lock when game time ends. |
+| **Timer paused**, only a saved grant, at the station | Click the big green button to start your timer. Then you can sign in again! | Click the big green button to start your timer, then sign in. Your screen will lock when game time ends. |
+| **Timer paused**, only a saved grant, in the overlay | Add saved time to the timer | Add saved time to the timer. Your screen will lock when game time ends. |
+| **Rest of the day**, which shows no hint under **Approved until 23:59** | None | Your screen will lock when game time ends. |
+
+The message for [a game still open](#what-the-child-and-parent-see) is
+unchanged. It appears only after soft-app time has ended.
 
 ## Broker design
 
@@ -205,8 +237,9 @@ grant change sets a new one, so there is no second timer and no suspend hook.
 Broker startup and desktop entry also apply an overdue end time. The pass
 takes the grant transaction lock and reads the record again, so a new approval
 or a pause wins over a stale wake-up. It applies each end time once, and tries
-a failed one again on the next pass. It reuses the verified filter write, the
-logind lock with its confirmation, and app termination. GNOME does nothing
+a failed one again on the next pass. It always asks for the lock and makes no
+running-app check first. It reuses the verified filter write, the logind lock
+with its confirmation, and app termination. GNOME does nothing
 when an end time passes during use (G13), so this is the one deadline the
 broker enforces itself. GNOME enforces total time.
 
@@ -231,16 +264,17 @@ The child extension's `PrepareOwnSession` after unlock is the second pass and
 shares the same code. Soft-app time needs no PAM gate of its own.
 
 **Time until lock.** One own-session query serves the panel and the reminders.
-It returns the soft-app time left while a matching soft-blocked app is
-running, otherwise zero. The broker answers with its own check of running
-apps, the one that decides the lock, and only while soft-app time is left. The
-extension asks on its regular refreshes and when GNOME Shell reports an app
-starting or stopping
-([`app-state-changed`](https://github.com/GNOME/gnome-shell/blob/50.6/src/shell-app-system.c),
-*source only*). Shell's report only triggers the question. The panel and the
-reminders count the answer down and use total time once it is zero. The
+It returns the soft-app time left on the running grant, otherwise zero. It
+reads the soft-app end time that `GetGrantStatus` reports to the capsule, and
+makes no running-app check. The extension asks on its regular refreshes. The
+panel and the reminders count the answer down. At zero the panel
+[holds](#what-the-child-and-parent-see) until the lock lands, and afterwards
+both use total time. The hold lives in the panel alone. The
 [deadline calculation](Screen-Time.md#countdown-and-expiry-enforcement) and
 the extension's own lock request stay tied to total time.
+
+The running-app check keeps two users: the message for a game still open
+behind the lock, and the Parent's **Revoke** while soft-blocked apps run.
 
 ## Accepted limits
 
@@ -248,8 +282,10 @@ the extension's own lock request stay tied to total time.
   run on while the desktop is locked (G11).
 - Every approval with soft-app time also adds its minutes to the total. There
   is no approval for soft-app time alone.
-- The lock screen is GNOME's and does not say why it locked. The reminders
-  before it and the message on Approved time do.
+- The lock at the soft-app end also comes when no soft-blocked app is open. A
+  child doing other work unlocks and carries on with normal app limits.
+- The lock screen is GNOME's and does not say why it locked. The hints on
+  Approved time do. The reminders before it name game time only.
 - GDM ignores a refusal from the `account` step at an unlock. If the step
   fails there, the child enters with the app still open. The pass after unlock
   tries again and reports the failure. A fresh sign-in is refused.
@@ -260,9 +296,6 @@ the extension's own lock request stay tied to total time.
   an app that starts helper programs there can fail.
 - The [Snap limitation](../Snap_Limitation.md) applies as it does to every
   launch block.
-- An app that GNOME Shell does not report can leave the panel on total time.
-  The lock then comes without a soft-app reminder. The broker's check at the
-  soft-app end time still decides the lock.
 - The panel and reminders need the child extension. The pass, the lock and the
   entry step do not. The
   [proposed gate for a disabled extension](BypassChallenges/Child-Disables-Extension.md)
@@ -274,11 +307,13 @@ Check outcomes first. Times are rough checks that may differ by about a minute.
 Choose amounts under the
 [time allowance rule](../TestAutomation/E2E-Scenario-Recipes.md#time-allowance-in-the-approved-time-cases).
 
-- With daily allowance left, open a soft-blocked app. The panel changes to
-  soft-app time, and back to total time when the app is closed. Open it again
-  and let soft-app time end. A soft-app reminder appears before the lock, and
-  the desktop locks while total time is left. Unlock without a new approval:
-  the app is closed, a new launch is blocked and other work is still open.
+- With daily allowance left and soft-app time running, the panel shows
+  soft-app time with no soft-blocked app open. Open and close one: the panel
+  does not change. Open it again and let soft-app time end. A soft-app
+  reminder appears before the lock, the capsule on Approved time reads about
+  the same time as the reminder, and the desktop locks while total time is
+  left. Unlock without a new approval: the app is closed, a new launch is
+  blocked, other work is still open and the panel shows total time.
 - Repeat with a new approval at the station before the unlock. Approved time
   first says the game is still open, and the prompt shows one soft-app number.
   Afterwards the same app is still open, soft-app time is about the new minutes
@@ -286,8 +321,11 @@ Choose amounts under the
   before that approval leaves the app open.
 - Approve more soft-app time while some is left. The prompt shows the new
   minutes and the total.
-- Repeat with no soft-blocked app open. There is no lock, and a launch is
-  blocked afterwards. The desktop stays usable until the total runs out.
+- Repeat with no soft-blocked app open. The desktop locks all the same. After
+  the unlock other work is still open, a launch is blocked, and the desktop
+  stays usable until the total runs out.
+- While soft-app time is left, running or saved, the hint on Approved time
+  says that the screen will lock when game time ends.
 - Pause during soft-app time, wait and resume. The saved soft-app time holds,
   starts once and is about the unused amount. Repeat with none left: normal app
   limits apply after the resume.

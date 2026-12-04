@@ -42,10 +42,12 @@ time. It takes precedence over the shorter allowances in other cases.
 - Choose amounts so that the wrong outcome differs by at least four minutes.
   Grants and daily allowance are at least five minutes and all different.
 - Start each step with at least three minutes left on each balance it needs,
-  including soft-app time. Allow enough soft-app time for all the steps that
-  need it, or close the soft-blocked app before its time runs out. If the
-  case exercises the end of soft-app time with a game open, let it run out
-  and observe the desktop lock.
+  including soft-app time. The desktop locks when soft-app time ends while
+  total time is left, with or without a soft-blocked app open. Approve with
+  soft apps off when the case uses none. Otherwise allow enough soft-app time
+  for every step on the child's desktop that follows the approval. If the
+  case exercises the end of soft-app time, let it run out and observe the
+  desktop lock.
 - Prove running or paused with the caption and the button. A one-time grant saved
   has no clock, so two readings of it must be equal.
 - The product's own limits keep their values, such as the five-second cutover.

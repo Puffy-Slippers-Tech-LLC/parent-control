@@ -3,8 +3,8 @@
 This plan delivers two things as one piece of work:
 
 - [Soft-app time](SystemDesign/Soft-App-Time.md). **Allow soft blocked apps**
-  lasts for the approved minutes. When they end, launch blocks return, and the
-  desktop locks if a soft-blocked app is still open.
+  lasts for the approved minutes. While they last, the panel and the reminders
+  count them down. When they end, launch blocks return and the desktop locks.
 - The installed cases that saved settings during a soft-app grant. The broker
   refuses such a save ([ONPC-CORE-APPS-011](Specification.md)), and the design
   narrows the refusal to the time while soft-app time runs.
@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **014 — [Check that the desktop locks when game time ends and unlocking closes the game](Soft-App-Settings-Refusal-Tasks/014.md)**.
+Next task: **018 — [Always count down game time and lock the desktop when it ends](Soft-App-Settings-Refusal-Tasks/018.md)**.
 
 ## Baseline
 
@@ -27,18 +27,31 @@ Next task: **014 — [Check that the desktop locks when game time ends and unloc
   Host tests, the independent backend review and `tools/build_package.py`
   passed before that commit.
 - The approved design in [Soft-app time](SystemDesign/Soft-App-Time.md). No
-  product code implements it yet.
+  product code implemented it when the plan began.
+
+## Design change after task 013
+
+Tasks 010 and 011 built the first design. The desktop locked at the soft-app
+end only while a soft-blocked app was open, and the panel and the reminders
+counted soft-app time only then. The countdown therefore jumped between
+soft-app time and total time when the child opened or closed a game.
+
+The design now counts the child as playing for as long as soft-app time is
+left: the panel and the reminders always count it, and the desktop always
+locks when it ends. The hints on Approved time say so. Tasks 018 and 019
+change the product. Every installed task runs after them and expects the new
+behaviour, and task 017 runs the two cases of task 013 again.
 
 ## What changes in the product
 
 | | Now | With soft-app time |
 | --- | --- | --- |
 | How long soft apps stay allowed | The whole one-time grant, which includes the daily allowance left at approval, and after it until the child next enters the desktop | The approved minutes |
-| When that access ends with time left | Nothing, until the child next enters the desktop | Launch blocks return at once. The desktop locks if a soft-blocked app is open. |
+| When that access ends with time left | Nothing, until the child next enters the desktop | Launch blocks return at once and the desktop locks, with or without a soft-blocked app open. |
 | Grant record | A yes/no soft-app choice | A soft-app end time, or saved soft-app seconds |
 | Parent settings guard | While a running grant allows soft apps | While soft-app time runs |
-| Child panel and reminders | Total time | Time until lock: soft-app time while a soft-blocked app runs |
-| Approved time capsule | **Soft blocks off** or **on** | **Soft blocks off for 24m**, and a message when a game is still open |
+| Child panel and reminders | Total time | Time until lock: soft-app time while any is left |
+| Approved time capsule and hints | **Soft blocks off** or **on** | **Soft blocked apps allowed for 24m**, hints that say the screen will lock when game time ends, and a message when a game is still open |
 | Parent prompt | That soft apps are allowed for the grant | The soft-app minutes asked for and the soft-app time that results |
 
 ## Owners to update
@@ -62,18 +75,21 @@ that they agree with the design when the task closes:
 
 ## Decisions for the installed cases
 
-One rule covers every installed case that approves soft-app time. A case whose
-story is not the end of soft-app time approves enough of it for its soft-app
-steps, or closes the app before it ends. A case whose story is the end expects
-the lock. Task 013 records the rule in the
-[time allowance](TestAutomation/E2E-Scenario-Recipes.md#time-allowance-in-the-approved-time-cases).
+One rule covers every installed case that approves soft-app time. The desktop
+locks when soft-app time ends while total time is left, with or without a
+soft-blocked app open. A case whose story is not that end approves with soft
+apps off when it uses none. Otherwise it approves enough soft-app time for
+every step on the child's desktop that follows the approval. Closing the app
+does not avoid the lock. A case whose story is the end expects the lock. The
+[time allowance](TestAutomation/E2E-Scenario-Recipes.md#time-allowance-in-the-approved-time-cases)
+holds the rule.
 
 | Case | Treatment | Task |
 | --- | --- | --- |
 | E2E-012 cases 30 and 33 | First check of the new parent prompt, with soft apps allowed on top of soft-app time that is left, and with soft apps blocked. | 013 |
-| FLOW18 and E2E-038 cases 164–170 | The installed check of the soft-app end: the lock, the unlock that closes the game, a new approval that keeps it, and settings saves afterwards. | 014 |
-| Case 266 | The panel and the reminders count down to the lock. | 015 |
-| Cases 267–276 | Pause timer saves soft-app time, and the capsule shows it. | 016 |
+| FLOW18 and E2E-038 cases 164–170 | The installed check of the soft-app end: the lock with and without an app open, the unlock that closes the game, a new approval that keeps it, and settings saves afterwards. | 014 |
+| Case 266 | The panel and the reminders count down to the lock whenever soft-app time is left, and agree with the capsule. | 015 |
+| Cases 267–276 | Pause timer saves soft-app time, the capsule shows it, and the hint says that the screen will lock. | 016 |
 | E2E-005 cases 9–12 | Soft apps were incidental, so the grant is approved with soft apps off. Changed in the baseline. | 001 |
 | FLOW13 daily-dominant profile (E2E-024 case 128, `check_e2e_time_profiles_dominant`) | Soft apps were incidental: E2E-024's game is Allowed. Approve with soft apps off. | 002 |
 | E2E-006 cases 13 and 16 | The Soft→Hard save during soft-app time is refused. Then the parent revokes and saves Hard. Case 13 first checks the App Limits refusal. | 003 |
@@ -81,13 +97,15 @@ the lock. Task 013 records the rule in the
 | 289b `check_e2e_retained_game_denial` | Re-base it on turning control off, which still keeps the running game and denies a second copy. E2E-050 still uses that operation. | 005 |
 | E2E-051 case 251 | Turn control off and on before saving the allowance. Control off withdraws Riley's grant and its soft-app time. | 006 |
 | E2E-025 cases 133–135 | Save the daily allowance after the away grant has expired, not while it runs. | 007 |
-| Every other executable case | Run it, and apply the rule above where soft-app time changed the outcome. | 017 |
+| Every other executable case, and E2E-012 cases 30 and 33 again | Run it, and apply the rule above where soft-app time changed the outcome. | 017 |
 
 ## Boundaries
 
 - Product code is written with `claude-opus-5-5` at `xhigh` effort. Tasks
-  009–012 declare both. A later task that finds a product defect does not fix
-  it in its own session: it hands the fix over as a
+  009–012 and 018 declare both. Task 019 only adds hint text to the card, with
+  no complex logic, and uses the launcher's default model. A later task that
+  finds a product defect does not fix it in its own session: it hands the fix
+  over as a
   [prerequisite task](Execution-Plans.md#execution-and-delegation) whose brief
   declares the same two lines.
 - Every product change gets the `backend-reviewer` review and, after its last

@@ -23,7 +23,8 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import detached_launcher as launcher
-from agent_adapter import AgentSelection, capacity_fallback, resolve_profile, resolve_selection
+from agent_adapter import (AgentSelection, ModelProfile, capacity_fallback, resolve_profile,
+                           resolve_selection, resolve_task_profile)
 from execution_plan import Plan, Task, local_file, local_path, plan_namespace, queue_state
 from launcher_git import (GitReconciliationRequired, OwnershipReconciliationRequired,
                           approved_ownership_review,
@@ -82,9 +83,10 @@ def task_record(task):
                 **task.metadata())
 
 
-def coordinator_spec(spec, overrides):
-    return replace(spec, model=overrides.get('model', spec.model),
-                   effort=overrides.get('effort', spec.effort))
+def coordinator_spec(spec, overrides, *, selection):
+    model, effort = resolve_task_profile(ModelProfile(spec.model, spec.effort),
+                                         selection=selection, **overrides)
+    return replace(spec, model=model, effort=effort)
 
 
 def resolve_workflow_spec(spec, selection):
@@ -1071,9 +1073,11 @@ def worker(root, run, owner, spec, state, *, reloading=False):
             if retrying_capacity:
                 overrides = state['capacity_recovery'].get(
                     'coordinator', state.get('session_coordinator', {}))
+                task_spec = replace(spec, model=overrides.get('model', spec.model),
+                                    effort=overrides.get('effort', spec.effort))
             else:
-                overrides = state['task'].get('coordinator', {})
-            task_spec = coordinator_spec(spec, overrides)
+                task_spec = coordinator_spec(spec, state['task'].get('coordinator', {}),
+                                             selection=selection)
             # Automatic reload retains this session's fallback. An older live
             # checkpoint without a pin resolves it once on its first new-code turn.
             if not retrying_capacity or 'capacity_fallback_model' not in state:
@@ -1363,7 +1367,8 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                                 ('pending_completion', 'upstream_pull', 'commit_intent', 'recovery_run'))):
                 selection = resolve_selection(root)
                 spec = resolve_workflow_spec(spec, selection)
-                first_spec = coordinator_spec(spec, records[0].get('coordinator', {})) if records else spec
+                first_spec = (coordinator_spec(spec, records[0].get('coordinator', {}), selection=selection)
+                              if records else spec)
                 session_command(root, first_spec, selection=selection).preflight()  # No task/model session.
             if validation_error is not None:
                 if (not initial.get('in_flight') and not initial.get('pending_completion')

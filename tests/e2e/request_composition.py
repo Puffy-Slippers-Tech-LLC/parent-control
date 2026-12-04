@@ -99,20 +99,19 @@ class KioskRequestJourney(InstalledJourney):
                 'kiosk-valid:elapsed-bound')
         if choice['estimate']['kind'] == 'fixed':
             daily, grant = (self.balance[key]['seconds'] for key in ('daily', 'one_time'))
+            total = daily + grant
             requested = choice['request']['duration_seconds']
             actual = choice['estimate']['seconds']
             precision = max(self.balance[key]['precision_seconds'] for key in ('daily', 'one_time'))
-            lower = max(0, max(daily, grant) - elapsed)
-            if choice['request'].get('surface', 'kiosk') == 'child-overlay':
-                # Native daily time ends at local midnight; a live one-time
-                # grant can continue past it. Keep the independent Parent
-                # upper bound and the grant's ordinary elapsed lower bound.
-                lower = max(min(max(0, daily - elapsed), choice['seconds_until_midnight']),
-                            max(0, grant - elapsed))
+            lower = max(0, total - elapsed)
+            if choice['request'].get('surface', 'kiosk') == 'child-overlay' and not grant:
+                # Native daily time ends at local midnight. A positive grant
+                # contribution means the running timer can carry the total past it.
+                lower = min(lower, choice['seconds_until_midnight'])
             require(lower + requested - precision <= actual
-                    <= max(daily, grant) + requested + precision, 'kiosk-valid:estimate-bounds')
+                    <= total + requested + precision, 'kiosk-valid:estimate-bounds')
             if choice['request'].get('surface', 'kiosk') == 'kiosk':
-                require(abs(actual - (max(daily, grant) + requested)) <= precision,
+                require(abs(actual - total - requested) <= precision,
                         'kiosk-valid:unused-child-estimate')
         observed['comparison'] = {'estimate_bounds': True, 'no_authentication': True}
 

@@ -1677,14 +1677,17 @@ submission; no exit input belongs in the automatic branch.
 `overlay_desktop` and `InstalledJourney.check_activity` independently require
 the original usable window/PID/endpoint, exact draft and activity.
 
-Before inspecting protected field length, require one request label containing
-the complete bound child name, a duration equal to the requested seconds and an
-explicit matching soft-app permission. `shell_request_matches` independently
-recognizes the existing English/Hebrew vocabulary, tolerating surrounding prose,
-whitespace, punctuation and equivalent duration units. Missing, conflicting or
-unrecognized facts refuse; denial cannot match allowance. Approver, ownership,
-session and same-challenge guards remain exact. The changed guard passed the
-[explicit overlay histories and fixed language regressions](#explicit-overlay-choices-and-countdown-return-qualification).
+Before inspecting protected field length, require one request label with
+the complete bound child name, requested duration and matching soft-app
+permission. The Shell and MATE readers independently recognize the current
+approval text. A fixed approval with soft apps allowed states the requested
+duration again in the app line. If time remains, that line states both the
+addition and the resulting total. With soft apps blocked, it says that any
+time left for them ends. Missing, conflicting or unrecognized facts refuse.
+The Shell opening observation returns the parsed total for a case such as
+[E2E-012](E2E-Scenario-Recipes.md#e2e-012) to compare with the remainder of its
+own initial approval. Approver, ownership, session and same-challenge guards
+remain exact.
 Authentication inputs bind current package sources; a current snapshot does not
 refresh a fixed legacy bundle. Retain provenance, freshness and ownership guards.
 

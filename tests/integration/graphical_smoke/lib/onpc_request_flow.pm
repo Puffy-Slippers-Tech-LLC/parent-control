@@ -527,9 +527,9 @@ sub panel_request_case {
     onpc_progress::operation('Requesting time from the panel with the chosen parent and app access');
     my ($exchange, $declared, $challenges, $binding) = @_;
     die 'panel-request:binding' unless @_ == 4 && ref($binding) eq 'ARRAY'
-        && @$binding == 4 && join(',', @$binding) =~ /\Achild,(?:parent,30,0|other-parent,30,1)\z/;
+        && @$binding == 4 && join(',', @$binding) =~ /\Achild,(?:parent,300,0|other-parent,300,1)\z/;
     my $approver = $binding->[1] eq 'parent' ? 'fixture-parent' : 'other-fixture-parent';
-    my $included = $binding->[3];
+    my ($seconds, $included) = @$binding[2, 3];
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'panel-request-case', review => 0);
     $journey->{overlay_request} = $binding;
     $journey->declare_invocations($declared);
@@ -546,21 +546,22 @@ sub panel_request_case {
     onpc_app_rows::native_usable_app($soft, 'command', $soft->seen('desktop'), 'child', 'S');
     $journey->seen('soft-capture');
     $journey->seen($_) for qw(panel-ready panel-launch);
-    prepare($journey, 'open', 'open', 'observed', 'fixture-child', $approver, 30, $included, 'overlay');
+    prepare($journey, 'open', 'open', 'observed', 'fixture-child', $approver, $seconds, $included, 'overlay');
     overlay_approve($journey, 'automatic');
-    $journey->seen('countdown');
+    # With a soft-blocked app still open, the panel counts to the game lock.
+    # Check the app outcome before reading the restored total-time countdown.
     if ($included) {
-        $journey->seen($_) for qw(soft-retained soft-close soft-finished hard-denied);
+        $journey->seen($_) for qw(soft-retained soft-close soft-finished countdown hard-denied);
         my $relaunch = $journey->scope('soft-relaunch');
         onpc_app_rows::native_close_app($relaunch,
             onpc_app_rows::native_usable_app($relaunch, 'command', undef, 'child', 'S'));
     } else {
-        $journey->seen($_) for qw(soft-closed hard-denied soft-denied);
+        $journey->seen($_) for qw(soft-closed countdown hard-denied soft-denied);
     }
     $journey->seen('repeat-ready');
     my $later = $journey->scope('later');
     $later->{overlay_request} = $binding;
-    prepare($later, 'new', 'new', 'observed', 'fixture-child', $approver, 30, $included, 'overlay');
+    prepare($later, 'new', 'new', 'observed', 'fixture-child', $approver, $seconds, $included, 'overlay');
     shell_cancel($later, 'shell-cancel-ready', 'shell-dismissed');
     $later->seen($_) for qw(preserved cancel returned);
     $journey->finish();
@@ -1377,7 +1378,7 @@ sub shell_approve {
                 && $exit eq 'automatic'
             || ($journey->{prefix} // '') eq 'panel-request-case'
                 && ref($journey->{overlay_request}) eq 'ARRAY'
-                && join(',', @{$journey->{overlay_request}}) =~ /\Achild,(?:parent,30,0|other-parent,30,1)\z/
+                && join(',', @{$journey->{overlay_request}}) =~ /\Achild,(?:parent,300,0|other-parent,300,1)\z/
                 && $exit eq 'automatic'
             || ($journey->{prefix} // '') =~ /\Aoverlay-(?:lock|switch|signout|close)-case\z/
                 && ($journey->{stage_prefix} // '') eq ''

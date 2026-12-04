@@ -1373,8 +1373,8 @@ def chinese_mate_texts(provider_version=None):
     require(version in ('1.26.1', '1.28.1'), 'ui:mate-native-version')
     return {'recipient': 'onpc-parent-jamie 的密码(P)：',
             'message': '允许 Jordan (Child) 访问\n时长为 1 分钟、15 秒\n\n'
-                       '✓ 允许使用可临时解除封锁的应用\n\n立即开始使用已批准的时长。\n\n'
-                       '应用选择适用于此次操作后获准使用的全部时间。',
+                       '✓ 允许使用可临时解除封锁的应用，时长 1 分钟、15 秒\n\n'
+                       '立即开始使用已批准的时长。',
             'cancel': '取消' if version == '1.28.1' else '取消(C)', 'authenticate': '授权(A)',
             'explanation': ('一个程序正试图执行一个需要特权的动作。要求授权为超级用户以执行该动作。'
                             if version == '1.28.1' else
@@ -1453,8 +1453,6 @@ def overlay_request_values(value):
 
 KIOSK_REQUEST_MINUTES = {**OVERLAY_REQUEST_MINUTES, 0: None, 6: '0.1', 240: '4', 480: '8', 600: '10',
                          1200: '20'}
-KIOSK_REQUEST_DURATIONS = {**OVERLAY_REQUEST_DURATIONS, 6: '6 seconds', 240: '4 minutes',
-                          480: '8 minutes', 600: '10 minutes', 1200: '20 minutes'}
 BOUND_MATE_ORDER = tuple('kiosk-bound-mate-' + suffix for suffix in
                         ('open', 'qualified', 'rechecked', 'submit-success'))
 KIOSK_BOUND_OPERATIONS = frozenset({*BOUND_MATE_ORDER, 'kiosk-request-select',
@@ -1538,51 +1536,121 @@ def normalize_shell_request(text):
 
 
 def shell_request_matches(text, child, seconds, soft, language):
-    """Read independent request facts from one public label before secret access.
+    return (language in SHELL_REQUEST_LANGUAGES
+            and approval_soft_app_seconds(text, child, seconds, soft, language) is not None)
 
-    Only the existing English/Hebrew bindings are supported. Formatting and
-    surrounding prose may vary; missing, conflicting or unknown facts refuse.
-    This deliberately does not use the product's message formatter as an oracle.
+
+# The installed agents expose the whole public message in one label. Keep
+# the accepted vocabulary independent of the product formatter and catalogs.
+APPROVAL_TEXT = {
+    'en': {
+        'request': 'Grant access to {child} for {duration}',
+        'rest': 'Rest of the day',
+        'denied': '✗ Soft-blocked not allowed Any time left for soft-blocked apps ends.',
+        'allowed': '✓ Soft-blocked apps allowed',
+        'equal': '✓ Soft-blocked apps allowed for {duration}',
+        'more': '✓ Soft-blocked apps allowed for {duration} more, {total} in total',
+        'now': 'Start the approved time now.',
+        'later': 'Save the approved time for later. The app choice applies when the saved time is used.',
+        'replacement': 'This replaces the current approval, which ends at {clock}.',
+        'replaced_saved': 'This replaces {saved} of saved time with access until midnight.',
+        'units': ('hours?', 'minutes?', 'seconds?'),
+    },
+    'he': {
+        'request': 'להעניק גישה ל־{child} למשך {duration}',
+        'denied': '✗ יישומים החסומים עם אפשרות להיתר זמני אינם מותרים '
+                  'כל הזמן שנותר ליישומים החסומים עם אפשרות להיתר זמני מסתיים.',
+        'equal': '✓ יישומים החסומים עם אפשרות להיתר זמני מותרים למשך {duration}',
+        'more': '✓ יישומים החסומים עם אפשרות להיתר זמני מותרים לעוד {duration}, סך הכול {total}',
+        'now': 'להתחיל להשתמש בזמן שאושר עכשיו.',
+        'units': ('שעה|שעות', 'דקה|דקות', 'שנייה|שניות'),
+    },
+    'de': {
+        'request': 'Zugriff für {child} gewähren für {duration}',
+        'denied': '✗ Vorübergehend freigebbare Apps nicht erlaubt '
+                  'Die restliche Zeit für vorübergehend freigebbare Apps endet.',
+        'equal': '✓ Vorübergehend freigebbare Apps für {duration} erlaubt',
+        'more': '✓ Vorübergehend freigebbare Apps {duration} länger erlaubt, insgesamt {total}',
+        'now': 'Die genehmigte Zeit jetzt starten.',
+        'replacement': 'Dadurch wird die aktuelle Genehmigung ersetzt, die um {clock} endet.',
+        'units': ('stunde[n]?', 'minute[n]?', 'sekunde[n]?'),
+    },
+    'zh-Hans': {
+        'request': '允许 {child} 访问 时长为 {duration}',
+        'equal': '✓ 允许使用可临时解除封锁的应用，时长 {duration}',
+        'more': '✓ 允许使用可临时解除封锁的应用，增加 {duration}，共计 {total}',
+        'now': '立即开始使用已批准的时长。',
+        'units': ('小时', '分钟', '秒'),
+    },
+}
+
+
+def approval_soft_app_seconds(text, child, seconds, soft, language, *, deferred=False):
+    """Return the displayed soft-app total, zero for off or Rest of the day.
+
+    An invalid label returns None. Parse the request, app permission and total
+    separately so unrelated numbers cannot satisfy a missing duration.
     """
-    text = normalize_shell_request(text)
+    if language not in APPROVAL_TEXT:
+        return None
+    words = APPROVAL_TEXT[language]
+    mode = words.get('later' if deferred else 'now')
+    choice = 'denied' if not soft else 'allowed' if seconds == 0 else 'equal'
+    if mode is None or choice not in words or (seconds == 0 and 'rest' not in words):
+        return None
+    unit_patterns = words['units']
+    unit = '(?:' + '|'.join(unit_patterns) + ')'
+    operand = r'[1-9][0-9]{0,4} ' + unit
+    duration = operand + r'(?:(?:, |、| )' + operand + '){0,2}'
+
+    def pattern(key, **operands):
+        literal = re.escape(normalize_shell_request(words[key]))
+        for name, value in operands.items():
+            literal = literal.replace(re.escape('{' + name + '}'), value)
+        return literal
+
+    def read_seconds(value):
+        amounts = {}
+        for count, name in re.findall(r'([0-9]+) (' + unit + ')', value):
+            scale = next(scale for regex, scale in zip(unit_patterns, (3600, 60, 1))
+                         if re.fullmatch(regex, name))
+            if scale in amounts:
+                return None
+            amounts[scale] = int(count) * scale
+        return sum(amounts.values())
+
+    request = pattern('request', child=re.escape(normalize_shell_request(child)), duration=(
+        f'(?P<requested>{duration})' if seconds else pattern('rest')))
+    apps = pattern(choice, duration=f'(?P<added>{duration})')
+    if seconds and soft:
+        apps += '|' + pattern('more', duration=f'(?P<more>{duration})',
+                              total=f'(?P<total>{duration})')
+    ending = ''
+    if 'replacement' in words:
+        clock = r'00:00' if seconds == 0 else r'(?:[01][0-9]|2[0-3]):[0-5][0-9]'
+        ending = ' ' + pattern('replacement', clock=clock)
     if seconds == 0:
-        status = '✓ Soft-blocked apps allowed' if soft else '✗ Soft-blocked not allowed'
-        # The only extra paragraph names the end of a Rest of the day it replaces.
-        return language == 'en' and text in [normalize_shell_request(
-            f'Grant access to {child}\nfor Rest of the day\n\n{status}\n\n'
-            f'Start the approved time now.\n\n{replaced}'
-            'The app choice applies to all of the resulting approved time.') for replaced in (
-                '', 'This replaces the current approval, which ends at 00:00.\n\n')]
-    names = [name for name in (CHILD, EXISTING_CHILD)
-             for _match in re.finditer(r'(?<!\w)' + re.escape(name.casefold()) + r'(?!\w)', text)]
-    if names != [child]:
-        return False
-    content = re.sub(r'[^\w]+', ' ', text).strip()
-    # Inspect every numeric operand, so a bare expected substring, signed or
-    # fractional value, or an additional conflicting duration cannot pass.
-    without_child = text.replace(child.casefold(), '')
-    numbers = re.findall(r'[+-]?\d+(?:[.,]\d+)?', without_child)
-    if language == 'en':
-        units = {'hour': 3600, 'hours': 3600, 'minute': 60, 'minutes': 60,
-                 'second': 1, 'seconds': 1}
-        status = (r'(?P<denied>(?:do not|don t|never) allow soft blocked apps|'
-                  r'soft blocked (?:apps )?(?:not allowed|not permitted|disallowed))|'
-                  r'(?P<allowed>soft blocked (?:apps )?(?:allowed|permitted)|'
-                  r'allow soft blocked apps)')
-    elif language == 'he':
-        units = {'שעה': 3600, 'שעות': 3600, 'דקה': 60, 'דקות': 60,
-                 'שנייה': 1, 'שניות': 1}
-        status = (r'יישומים החסומים עם אפשרות להיתר זמני '
-                  r'(?:(?P<denied>אינם מותרים)|(?P<allowed>מותרים))')
-    else:
-        return False
-    durations = re.findall(r'(?<!\w)(\d+)\s+(' + '|'.join(units) + r')(?!\w)', content)
-    if (not durations or len({units[unit] for _value, unit in durations}) != len(durations)
-            or numbers != [value for value, _unit in durations]
-            or sum(int(value) * units[unit] for value, unit in durations) != seconds):
-        return False
-    choices = list(re.finditer(r'(?<!\w)(?:' + status + r')(?!\w)', content))
-    return len(choices) == 1 and bool(choices[0].group('allowed')) == soft
+        ending += '| ' + pattern('replaced_saved', saved=f'(?P<saved>{duration})')
+    match = re.fullmatch(request + ' (?:' + apps + ') '
+                         + re.escape(normalize_shell_request(mode))
+                         + (f'(?:{ending})?' if ending else ''), normalize_shell_request(text))
+    if match is None:
+        return None
+    facts = match.groupdict()
+    if seconds == 0:
+        return 0 if not facts.get('saved') or read_seconds(facts['saved']) is not None else None
+    if read_seconds(facts['requested']) != seconds:
+        return None
+    if not soft:
+        return 0
+    if read_seconds(facts['more'] or facts['added']) != seconds:
+        return None
+    if facts['total'] is None:
+        return seconds
+    total = read_seconds(facts['total'])
+    if total is not None and total > seconds and (total - seconds) % 60 == 0:
+        return total
+    return None
 
 OPERATIONS |= SHELL_PROMPT_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= SHELL_PROMPT_OPERATIONS
@@ -12634,7 +12702,7 @@ class AccessibleUI:
         child, approver = MULTIPLE_MATE_BINDINGS[binding] if binding else (CHILD, PARENT)
         if request is not None and request == bound_request:
             child, approver = self.kiosk_bound_values()[:2]
-        elif request == JORDAN_MATE_REQUEST:
+        elif request == JORDAN_MATE_REQUEST or language == 'zh-Hans':
             child = EXISTING_CHILD
         if observation is None:
             self.invalidate_observation()
@@ -12678,44 +12746,11 @@ class AccessibleUI:
                      'Password for ' + APPROVER_ACCOUNTS[approver] + ':')
         require(labels.count(recipient) == 1,
                 'ui:mate-recipient-context-missing')
-        # The native catalogues keep the complete request in one multiline
-        # label. Check every sentence, including the explicit soft-app choice.
-        message = (f'Grant access to {child}\nfor 1 minute, 15 seconds\n\n'
-                   '✓ Soft-blocked apps allowed' if request == JORDAN_MATE_REQUEST else
-                   f'Grant access to {CHILD}\nfor {request["duration_seconds"] // 60} minutes\n\n'
-                   '✓ Soft-blocked apps allowed' if request is not None else
-                   f'Grant access to {child}\nfor 30 minutes\n\n✗ Soft-blocked not allowed' if binding else
-                   f'Grant access to {CHILD}\nfor 1 minute, 15 seconds\n\n'
-                   '✓ Soft-blocked apps allowed')
-        if request is not None and request == bound_request:
-            message = (f'Grant access to {child}\nfor {KIOSK_REQUEST_DURATIONS[request["duration_seconds"]]}\n\n'
-                       + ('✓ Soft-blocked apps allowed' if request['allow_soft'] else
-                          '✗ Soft-blocked not allowed'))
-            if language == 'de':
-                message = (f'Zugriff für {child} gewähren\nfür {request["duration_seconds"] // 60} Minuten\n\n'
-                           + ('✓ Vorübergehend freigebbare Apps erlaubt' if request['allow_soft'] else
-                              '✗ Vorübergehend freigebbare Apps nicht erlaubt'))
-        if texts:
-            messages = (texts['message'],)
-        else:
-            mode = ('Die genehmigte Zeit jetzt starten.' if language == 'de' else
-                    'Save the approved time for later. The app choice applies when the saved time is used.'
-                    if deferred else
-                    'Start the approved time now.')
-            message += '\n\n' + mode
-            scope = ('Die App-Auswahl gilt für die gesamte dadurch genehmigte Zeit.' if language == 'de'
-                     else 'The app choice applies to all of the resulting approved time.')
-            messages = (message + '\n\n' + scope,)
-            if language == 'en' and request == bound_request and request is not None:
-                # These are the only extra paragraphs the selected request can
-                # acquire when it replaces an existing approval.
-                replacement = (r'This replaces (?:\d+ (?:hours?|minutes?|seconds?)(?:, )?)+'
-                               r' of saved time with access until midnight\.'
-                               if request['duration_seconds'] == 0 else
-                               r'This replaces the current approval, which ends at \d{2}:\d{2}\.')
-                messages += tuple(label for label in set(labels) if re.fullmatch(
-                    re.escape(message + '\n\n') + replacement + re.escape('\n\n' + scope), label))
-        require(sum(label in messages for label in labels) == 1, 'ui:mate-request-context-missing')
+        seconds, soft = ((request['duration_seconds'], request['allow_soft'])
+                         if request is not None else (1800, False) if binding else (75, True))
+        require(sum(approval_soft_app_seconds(label, child, seconds, soft, language,
+                                              deferred=deferred) is not None
+                    for label in labels) == 1, 'ui:mate-request-context-missing')
         if texts:
             require(labels.count(texts['explanation']) == 1, 'ui:mate-native-explanation')
             authenticators = [node for node in controls if facts[node]['role'] in ('push button', 'button')
@@ -13533,7 +13568,7 @@ class AccessibleUI:
         Context is checked before accessing even the protected field's length.
         """
         require(language in SHELL_REQUEST_LANGUAGES, 'ui:shell-product-language')
-        child, approver, _seconds, _soft = self.overlay_bound_values()
+        child, approver, seconds, soft = self.overlay_bound_values()
         self.require_child_overlay_session(child)
         require(uid == os.getuid(), 'ui:shell-session')
         if observation is None:
@@ -13559,8 +13594,10 @@ class AccessibleUI:
         labels = [facts[node]['name'] for node in controls
                   if facts[node]['role'] == 'label' and facts[node]['showing']]
         require(labels.count(approver) == 1, 'ui:shell-recipient-context-missing')
-        messages = [label for label in labels if self.overlay_message_matches(label, language)]
-        require(len(messages) == 1, 'ui:shell-request-context-missing')
+        totals = [total for label in labels
+                  if (total := approval_soft_app_seconds(label, child, seconds, soft, language))
+                  is not None]
+        require(len(totals) == 1, 'ui:shell-request-context-missing')
         fields = [node for node in controls if facts[node]['role'] == 'password text']
         require(len(fields) == 1, 'ui:shell-field-ambiguous')
         field = fields[0]
@@ -13576,6 +13613,7 @@ class AccessibleUI:
                 'ui:shell-cancel')
         current = (owner, dialog, field, buttons[0])
         require(challenge is None or current == challenge, 'ui:shell-replacement')
+        self.shell_soft_app_seconds = totals[0]
         return current
 
     def shell_prompt_refusals(self, pid, uid, challenge, *, language='en'):
@@ -13705,6 +13743,7 @@ class AccessibleUI:
                 self.shell_prompt(pid, uid, challenge=challenge, language=language)
                 return {'challenge_id': self.mate_challenge_identity(pid, challenge),
                         'provider': self._shell_provider_metadata(owner),
+                        'soft_app_seconds': self.shell_soft_app_seconds,
                         'rejected_proofs': rejected}
             if operation == SHELL_REJECTION_ORDER[-1]:
                 return self.overlay_shell_rejected(pid, uid)
@@ -13824,8 +13863,8 @@ class AccessibleUI:
         recipient = next(node for node in labels
                          if facts[node]['name'] == (texts['recipient'] if texts else
                                                    'Password for ' + APPROVER_ACCOUNTS[PARENT] + ':'))
-        message = next(node for node in labels if facts[node]['name'] == texts['message']) if texts else next(
-            node for node in labels if facts[node]['name'].startswith('Grant '))
+        message = next(node for node in labels if approval_soft_app_seconds(
+            facts[node]['name'], EXISTING_CHILD if texts else CHILD, 75, True, language) is not None)
         mutations = (
                 (recipient, 'Password for wrong-parent:', 'ui:mate-recipient-context-missing'),
                 (message, 'Grant access to wrong-child\nfor 1 minute, 15 seconds\n\n'
@@ -13837,12 +13876,13 @@ class AccessibleUI:
                 (message, f'Grant access to {CHILD}\nfor 1 minute, 15 seconds',
                  'ui:mate-request-context-missing'))
         if texts:
+            request_text = facts[message]['name']
             mutations = (
                 (recipient, texts['recipient'].replace('onpc-parent-jamie', 'wrong-parent'),
                  'ui:mate-recipient-context-missing'),
-                (message, texts['message'].replace('Jordan (Child)', 'wrong-child'), 'ui:mate-request-context-missing'),
-                (message, texts['message'].replace('1 分钟、15 秒', '5 分钟'), 'ui:mate-request-context-missing'),
-                (message, texts['message'].split('\n\n')[0], 'ui:mate-request-context-missing'))
+                (message, request_text.replace('Jordan (Child)', 'wrong-child'), 'ui:mate-request-context-missing'),
+                (message, request_text.replace('1 分钟、15 秒', '5 分钟'), 'ui:mate-request-context-missing'),
+                (message, request_text.split('\n\n')[0], 'ui:mate-request-context-missing'))
         for node, value, code in mutations:
             projected = {key: dict(value) for key, value in facts.items()}
             projected[node]['name'] = value

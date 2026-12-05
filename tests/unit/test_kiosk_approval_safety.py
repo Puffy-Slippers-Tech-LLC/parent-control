@@ -394,8 +394,8 @@ def test_agent_loss_ends_only_an_unqualified_challenge_without_releasing_input()
 
 
 @pytest.mark.parametrize('prefix,scope,seconds,soft,accepted', [
-    ('daily-soft-profile-profile-request', 'profile-request-', 6, 1, True),
-    ('daily-soft-profile-profile-request', 'request-', 6, 1, False),
+    ('daily-soft-profile-station', 'station-', 1200, 0, True),
+    ('daily-soft-profile-station', 'request-', 1200, 0, False),
     ('ordinary-rest-of-day-request', 'request-', 0, 0, True),
     ('ordinary-fixed-grant-request', 'request-', 1200, 0, True),
     ('ordinary-fixed-grant-request', 'request-', 0, 0, False),

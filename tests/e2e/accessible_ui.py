@@ -7428,7 +7428,8 @@ class AccessibleUI:
         require(self.settings(child) == {
             'child': CHILD_IDENTITIES[child], 'limit_enabled': final_enabled,
             'allowance': [str(minutes) + ' minutes']}, 'ui:time-saved-settings')
-        return self.reach_time_explanation(child)
+        # Saving refreshes the status; it may show its placeholder briefly.
+        return self.reach_time_explanation(child, wait_for_status=True)
 
     def allowance_entry(self, child):
         require(child in CHILD_IDENTITIES, 'ui:allowance-binding')
@@ -12783,9 +12784,11 @@ class AccessibleUI:
                 'ui:mate-recipient-context-missing')
         seconds, soft = ((request['duration_seconds'], request['allow_soft'])
                          if request is not None else (1800, False) if binding else (75, True))
-        require(sum(approval_soft_app_seconds(label, child, seconds, soft, language,
-                                              deferred=deferred) is not None
-                    for label in labels) == 1, 'ui:mate-request-context-missing')
+        shown = [value for label in labels if (value := approval_soft_app_seconds(
+            label, child, seconds, soft, language, deferred=deferred)) is not None]
+        require(len(shown) == 1, 'ui:mate-request-context-missing')
+        # The soft-app time the prompt shows, for the bound request's opening read.
+        self.mate_soft_app_seconds = shown[0]
         if texts:
             require(labels.count(texts['explanation']) == 1, 'ui:mate-native-explanation')
             authenticators = [node for node in controls if facts[node]['role'] in ('push button', 'button')
@@ -13525,6 +13528,7 @@ class AccessibleUI:
                         'duration_seconds': 75, 'allow_soft': True, 'rejected_proofs': rejected}
             return {'challenge_id': identity,
                     **({'provider': self.mate_provider_metadata(pid)} if paused else {}),
+                    **({'soft_app_seconds': self.mate_soft_app_seconds} if bound and opening else {}),
                     **({'request': dict(bound_request or profile_request or (JORDAN_MATE_REQUEST if jordan else LONG_MATE_REQUEST))}
                        if bound or long_request or jordan or profile_request else {})}
         except BaseException:

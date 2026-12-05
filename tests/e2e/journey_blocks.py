@@ -103,15 +103,12 @@ def grant_only_time_profile(*, source, entry, window, initial_enabled, revoke_fi
     require(type(initial_enabled) is bool and type(revoke_first) is bool
             and type(balance_readback) is bool
             and type(daily_minutes) is int and daily_minutes in (0, 4, 10, 30)
-            and type(duration_seconds) is int and duration_seconds in (6, 120, 180, 240, 480, 600, 1200)
-            and request_initial in ('default', 'selected', 'observed')
+            and type(duration_seconds) is int and duration_seconds in (120, 180, 240, 480, 600, 1200)
+            and request_initial in ('default', 'selected')
             and (source, entry, window) in (('gdm', 'fresh', 'new'),
                                           ('desktop', 'same-user', 'retained')),
             'time-profile:grant-binding')
     require(daily_minutes != 30 or not initial_enabled, 'time-profile:grant-binding')
-    require((duration_seconds == 6) == (request_initial == 'observed')
-            and (duration_seconds != 6 or daily_minutes == 10 and not revoke_first),
-            'time-profile:grant-binding')
     return {
         **({**fresh_desktop('parent'), **parent_management()} if window == 'new' else
            prefixed_stages('profile-entry', retained_parent_entry(source='same-user'))),

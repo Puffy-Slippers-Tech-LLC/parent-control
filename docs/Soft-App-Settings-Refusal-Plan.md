@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **014 — [Check that the desktop locks when game time ends and unlocking closes the game](Soft-App-Settings-Refusal-Tasks/014.md)**.
+Next task: **021 — [Let the checks try a wrong password on the child's lock screen](Soft-App-Settings-Refusal-Tasks/021.md)**.
 
 ## Baseline
 

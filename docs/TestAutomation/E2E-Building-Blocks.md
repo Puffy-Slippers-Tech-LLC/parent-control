@@ -1531,8 +1531,15 @@ are unnecessary.
 Use `AccessibleUI.select_request_tab` to activate the owned Request time
 or Approved time tab. `AccessibleUI.saved_time_state` reads the displayed total
 in seconds, the enabled actions, and the timer state from the offered action,
-the visible caption and the grant amount. It reads again when the display ticked
-between the total and the grant amount.
+the visible caption and the grant amount. With the timer caption it also reads
+the soft-blocks capsule as `soft_apps`: its canonical soft-app seconds and
+whether its text says allowed. `hint` names the one visible hint, `pause` or
+`saved`, and its wording: `ordinary`, `screen-lock` when soft-app time is left,
+or `game-open` for a game still open, per the
+[hint table](../SystemDesign/Soft-App-Time.md#the-hint-below-the-capsules).
+The harness matches English text independently of the product catalogs. It
+reads again when the display ticked between the total and the grant amount or
+between two capsule reads.
 Cases establish daily time independently when comparing grant amounts. The
 single Pause, Use saved time, Use allowance or Request more time action is bound directly
 through its public ID. These operations bind the selected child. The overlay

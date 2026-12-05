@@ -3493,7 +3493,7 @@ def test_grant_status_reports_the_soft_app_time_a_saved_grant_starts_with(pause_
 
 @pytest.mark.parametrize("grant, app, expected", (
     ("soft-app time ended", "open", True), ("soft-app time ended", "none open", False),
-    ("soft-app time ended", "unknown", True), ("soft-app time ended", "unknown lock", True),
+    ("soft-app time ended", "unknown", False), ("soft-app time ended", "unknown lock", False),
     ("soft-app time ended", "at the desktop", False), ("soft-app time ended", "signed out", False),
     ("expired grant", "open", True), ("expired grant, no time left", "open", False),
     ("saved without soft-app time", "open", True), ("soft-app time left", "open", False),
@@ -3501,11 +3501,10 @@ def test_grant_status_reports_the_soft_app_time_a_saved_grant_starts_with(pause_
 ))
 def test_grant_status_reports_a_game_that_entering_the_desktop_would_close(pause_transaction, grant, app, expected):
     state = pause_transaction
-    # The check that decides the soft-app lock, where an unknown answer counts as running.
     state.running_apps.running = OSError(PRIVATE_DIAGNOSTIC_INPUT) if app == "unknown" else app != "none open"
     locked = replace(state.child, locked=True)
     sessions = {"at the desktop": (state.child,), "signed out": ()}.get(app, (locked,))
-    # The daily-use read comes first, then the lock read, where an unknown answer counts as locked.
+    # The daily-use read comes first, then the lock read.
     state.sessions.for_user.side_effect = (
         [(locked,), RuntimeError(PRIVATE_DIAGNOSTIC_INPUT)] if app == "unknown lock"
         else lambda uid, **_kwargs: sessions if uid == 1001 else ())
@@ -3526,7 +3525,7 @@ def test_grant_status_reports_a_game_that_entering_the_desktop_would_close(pause
     assert grant_status(state).soft_app_open is expected
     # The broker looks for the app only when entering the locked desktop would close it.
     checked = (grant in ("soft-app time ended", "expired grant", "saved without soft-app time")
-               and app not in ("at the desktop", "signed out"))
+               and app not in ("at the desktop", "signed out", "unknown lock"))
     assert state.running_apps.calls == ([("has_running", 1001, ("/usr/bin/game",), ())] if checked else [])
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
 

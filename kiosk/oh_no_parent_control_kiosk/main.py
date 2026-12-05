@@ -74,7 +74,7 @@ from .chrome import (
 SUCCESS_LOGOUT_DELAY_MS = 3_000
 SUCCESS_COUNTDOWN_SECONDS = SUCCESS_LOGOUT_DELAY_MS // 1_000
 GRANT_STATUS_RETRY_SECONDS = (1, 3, 10)
-COUNTING_REFRESH_SECONDS = 5
+GRANT_STATUS_REFRESH_SECONDS = 5
 PREVIEW_ALLOWANCE_SECONDS = 15 * 60
 CHILD_SUCCESS_TITLE = m.TIME_GRANTED
 CHILD_SUCCESS_COPY = m.TIME_GRANTED_CLOSE
@@ -2037,9 +2037,9 @@ class RequestWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _tick_approved_time(self):
-        # GNOME starts and stops counting without an event this form can see.
+        # Counting and running apps can change between broker reads.
         if (self._request_content.tick_approved_time()
-                and time.monotonic() - self._status_read_at >= COUNTING_REFRESH_SECONDS):
+                and time.monotonic() - self._status_read_at >= GRANT_STATUS_REFRESH_SECONDS):
             self._refresh_time_estimate()
         # Balances change on whole seconds of the wall clock.
         self._grant_tick_id = GLib.timeout_add(

@@ -233,7 +233,7 @@ class Broker:
         if self.scenario == "approved-deadline-short":
             soft_app_seconds = min(soft_app_seconds, 10 * 60)
         # Soft-app time ended while a game stayed open behind the lock.
-        soft_app_open = self.scenario == "approved-game-open"
+        soft_app_open = self.scenario == "approved-game-open" and self.request_phase() != "game-closed"
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
                       mode, now + running if running else 0, estimate, self.counting(uid),
                       soft_app_seconds, soft_app_open))
@@ -241,7 +241,7 @@ class Broker:
     def counting(self, uid):
         """GNOME counts the overlay's child, and a child left signed in at the station."""
         if self.scenario == "approved-retry" and not self.overlay:
-            return self.allowance_phase() == "running"
+            return self.request_phase() == "running"
         return (self.scenario == "approved-saved-with-running-allowance"
                 or (self.overlay and uid == 1001 and self.scenario != "approved-saved"))
 
@@ -269,12 +269,12 @@ class Broker:
             if time.localtime(self.grant_evaluated_at + remaining).tm_hour == 0:
                 remaining += 3600
             return 5, 0, remaining, 0, "deadline"
-        if self.scenario in {"approved-running", "approved-game-open"}:
+        if self.scenario == "approved-running":
             return 5, 720, 1800, 0, "fixed"
-        if self.scenario in {"approved-used-up", "pause-stale", "pause-after-lock"}:
+        if self.scenario in {"approved-game-open", "approved-used-up", "pause-stale", "pause-after-lock"}:
             return 5, 0, 1080, 0, "fixed"
         if self.scenario == "approved-retry":
-            return 5, 665 if self.allowance_phase() == "paused" else 720, 0, 0, "none"
+            return 5, 665 if self.request_phase() == "paused" else 720, 0, 0, "none"
         if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
         if self.scenario in {"two-hours-grant-only", "no-remaining-time", "deferred-cancelled"}:
@@ -282,7 +282,7 @@ class Broker:
         return (5, 47 * 60, 0, 0, "none") if uid == 1001 else (5, 0, 900, 0, "fixed")
 
     @staticmethod
-    def allowance_phase():
+    def request_phase():
         path = Path(os.environ["ONPC_REQUEST_COMPONENT_REQUEST_RELEASE"])
         return path.read_text() if path.is_file() else ""
 

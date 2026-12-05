@@ -222,7 +222,8 @@ restart keeps the original start and the same soft-app end time.
   would close the game. `GetGrantStatus` reports the open app. The broker
   checks for it only when the child's desktop is locked and entering with
   time left would close it: soft-app time has ended, or a saved grant without
-  any would start. It uses the test that decides the lock.
+  any would start. The [next status refresh](Frontends.md#approved-time-on-both-request-surfaces)
+  restores the ordinary action hint if the game has closed.
 - **Parent settings.** The [settings guard](../Specification.md#application-access)
   refuses a save only while soft-app time runs. Saved or used-up soft-app time
   leaves settings editable while the one-time grant runs. A changed daily limit

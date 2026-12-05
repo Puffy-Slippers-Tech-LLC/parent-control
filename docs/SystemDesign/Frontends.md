@@ -106,10 +106,10 @@ balances and confirms pausable credit at cutover. A deadline shows its end time
 in the footer and **Pause timer** opens an informational dialog. **Got it** and
 Escape dismiss the dialog without changing the grant or locking the screen.
 
-While the Approved time tab shows daily allowance left, the form reads
-`GetGrantStatus` again every five seconds, because GNOME can start or stop
-counting at any time. Otherwise it reads every 30 seconds. A busy reply to one
-of these reads keeps the card. Both forms offer **Pause timer** whenever daily
+While the Approved time tab shows time left, the form reads `GetGrantStatus`
+every five seconds to track changes in GNOME's counting state and running apps.
+The form also refreshes every 30 seconds in other states. A busy reply to one of
+these reads keeps the card. Both forms offer **Pause timer** whenever daily
 allowance is ticking. The shared warning explains sign-out
 and unsaved work, defaults to Cancel, and binds confirmation to the selected child. The broker performs
 sign-out through [PauseAllowance](Broker.md#allowance-pause).

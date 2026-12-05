@@ -577,8 +577,9 @@ def test_approved_time_fixed_grant_covered_by_daily_time(
 def test_approved_time_warns_that_a_game_still_open_will_close(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     ui, wait = request_ui, wait_for_accessible_state
+    game_state = tmp_path / "game-state"
     open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-game-open",
-                 select_request=False)
+                 request_release=game_state, select_request=False)
     wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
@@ -588,6 +589,11 @@ def test_approved_time_warns_that_a_game_still_open_will_close(
     )
     assert not ui.showing("kiosk-approved-pause-hint")
     assert ui.showing("kiosk-approved-pause")
+
+    game_state.write_text("game-closed")
+    wait(lambda: ui.showing("kiosk-approved-pause-hint"), "ordinary hint returns when the game closes")
+    assert not ui.showing("kiosk-approved-saved-hint")
+    assert ui.getText("kiosk-approved-pause-hint") == "Pause to save time for later."
 
 
 LOCK_SENTENCE = "Your screen will lock when game time ends."

@@ -194,6 +194,12 @@ def lock_recipient(prefix='', *, account='parent'):
             for check in ('qualified', 'rechecked')}
 
 
+def lock_wrong_attempt(account='child'):
+    """DESK08 wrong attempt: two fresh `wrong-` proofs, then the same lock again."""
+    return {**lock_recipient('wrong-', account=account),
+            **lock_challenge('rejected-', entry='challenge', account=account)}
+
+
 def custom_allowance(prefix, minutes):
     """Ordinary editor input and saved readback; selection belongs to the caller."""
     from accessible_ui import CUSTOM_ALLOWANCE_OPERATIONS, TEXT_VALUES

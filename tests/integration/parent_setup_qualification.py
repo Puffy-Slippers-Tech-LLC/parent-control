@@ -875,6 +875,8 @@ class RetainedEntryQualification(KioskEntryQualification):
 
 
 class RetainedUnlockQualification(KioskEntryQualification):
+    from e2e_fixture_preparation import ACTIVITY_SUBSETS as fixture_subsets
+    fixture_caller = 'check_e2e_retained_unlock_success'
     retained = True
 
     @classmethod

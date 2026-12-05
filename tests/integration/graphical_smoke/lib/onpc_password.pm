@@ -78,23 +78,28 @@ sub enter_parent_gdm_password {
 
 # Lock authority is independent of every GDM receipt. The opaque lock window
 # and field must agree in two ordered durable acknowledgements before UI19.
+# An explicit wrong attempt has its own challenge ID and `wrong-` proofs, so
+# the right password can follow once after the caller reads the same lock.
 sub enter_lock_password {
     onpc_progress::operation('Qualifying and consuming the intended lock credential');
-    my ($journey, $role) = @_;
+    my ($journey, $role, $wrong) = @_;
     die "secret:input-refused\n" if $failed;
     my $ok = eval {
-        die 'secret:lock-binding' unless @_ == 2 && ref($journey) eq 'onpc_journey'
+        die 'secret:lock-binding' unless (@_ == 2 || @_ == 3 && defined($wrong) && $wrong eq 'wrong')
+            && ref($journey) eq 'onpc_journey'
             && !$journey->{review} && ($role eq 'child' || $role eq 'parent');
-        my $id = 'lock-' . $role;
+        my $prefix = defined($wrong) ? 'wrong-' : '';
+        my $id = 'lock-' . $role . (defined($wrong) ? '-wrong' : '');
         die 'secret:challenge-replay' if $challenges_used{$id};
         $challenges_used{$id} = 1;
         $authentication_started = $functional_started = $functional_input_started = 1;
         die 'secret:console' unless testapi::current_console() eq 'sut';
         die 'secret:video-policy' unless testapi::get_var('NOVIDEO', 0) eq '1';
         require onpc_desktop_session;
-        my $proof = onpc_desktop_session::lock_recipient($journey, '', $role);
+        my $proof = onpc_desktop_session::lock_recipient($journey, $prefix, $role);
         $active_challenge = {journey => $journey, id => $id, role => $role,
-                             stage => 'lock-recipient-rechecked', proof => $proof};
+                             stage => $prefix . 'lock-recipient-rechecked', proof => $proof,
+                             wrong => defined($wrong)};
         type_fixture_secret($role, $journey, $proof, $id);
         1;
     };

@@ -17,12 +17,13 @@ class CountdownObservation:
     stable_ms: int
     seconds: int | None
     request_text: str | None
+    tooltip: str | None
 
     @classmethod
     def from_value(cls, value, *, present, child='fixture-child'):
         value = validate_countdown(value, present, child=child)
         return cls(value['present'], value['text'], value['observed_monotonic_ns'],
-                   value['stable_ms'], value['seconds'], value['request_text'])
+                   value['stable_ms'], value['seconds'], value['request_text'], value['tooltip'])
 
 
 def check_countdown_balance(countdown, *, seconds, precision_seconds,

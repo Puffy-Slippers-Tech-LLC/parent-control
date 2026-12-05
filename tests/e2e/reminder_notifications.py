@@ -1,9 +1,13 @@
-"""Case 266: independent saved warnings during play, renewal and reboot."""
+"""Case 266: game-time warnings, then independent saved warnings during play, renewal and reboot."""
 from copy import deepcopy
 
-from installed_journey import InstalledJourney, JourneyPlan, record_installed_journey
-from journey_blocks import (fresh_desktop, parent_management, custom_child_selection,
-                            desktop_entry, native_activity_entry, prefixed_stages)
+from countdown import CountdownSample
+from daily_soft_profile import (PLAN as PROFILE_PLAN, SCREENS as PROFILE_SCREENS, SECONDS_MARGIN,
+                                DailySoftProfileJourney, elapsed_interval)
+from installed_journey import JourneyPlan, record_installed_journey
+from journey_blocks import (custom_child_selection, desktop_entry, desktop_return, fresh_desktop,
+                            native_activity_entry, overlay_entry, parent_management, prefixed_stages,
+                            retained_parent_entry)
 from kiosk_approved_flow import obtain_time
 from native_fixtures import fixture_actions
 from overlay_reminders import DEFAULTS
@@ -14,18 +18,42 @@ DEFAULT_GRANT_SECONDS = 240
 # Keep five minutes at observer readiness, with three minutes available for
 # returning from approval, desktop entry and the real game's launch and setup.
 RENEWAL_GRANT_SECONDS = 480
+# Riley's S rule matches neither the native activity nor the game, so her
+# later approvals leave soft apps off and her warnings count total time.
+ALLOW_SOFT = False
+# The panel tooltip's first line says which time the countdown is.
+GAME_TOOLTIP, TOTAL_TOOLTIP = '• Game time remaining: ', '• Time remaining: '
 
+# FLOW18 leaves Riley's English defaults untouched, with S open and soft-app
+# time running. Close S, read the capsule, then follow the warnings to the lock.
+GAME = {
+    'soft-close': 'ui:overlay-native-soft-close', 'soft-closed': 'ui:overlay-native-soft-closed',
+    **overlay_entry('game-capsule', 'command', form_operation='request-overlay-riley-ready'),
+    **prefixed_stages('game-capsule', {'tab': 'ui:overlay-saved-tab-approved',
+        'read': 'ui:overlay-saved-read', 'cancel': 'ui:overlay-request-cancel',
+        'closed': 'ui:overlay-desktop'}),
+    **native_activity_entry('game-activity', child='child'),
+    'game-warning': 'ui:child-countdown-present',
+    **prefixed_stages('game-unlock', desktop_entry('child', source='locked', entry='lock')),
+    'game-unlocked-countdown': 'ui:child-countdown-present',
+    **desktop_return('game-leave', account='child', action='logout'),
+}
 SCREENS = {
-    **fresh_desktop('parent'), **parent_management(),
-    'riley-zero': 'ui:time-explanation-setup-zero-read',
+    **PROFILE_SCREENS, **GAME,
+    # Parent's retained window clears the rest of the grant, then saves zero daily time.
+    **prefixed_stages('zero-parent', desktop_entry('parent', source='gdm', entry='retained')),
+    **prefixed_stages('zero', retained_parent_entry(source='same-user', desktop_observation=False)),
+    'zero-revoke-open': 'ui:revoke-open', 'zero-revoke-confirm': 'ui:revoke-confirm',
+    'riley-zero': 'ui:time-explanation-zero-read',
     'riley-policy-before': 'ui:overlay-language-policy',
     **custom_child_selection('jordan', 'existing'),
     'jordan-zero': 'ui:time-explanation-setup-zero-read',
     'jordan-policy-before': 'ui:kiosk-language-policy',
     'parent-logout': 'system:parent-logout', 'parent-greeter': 'ui:gdm-returned',
 }
-LOGINS = {'': 'parent'}
-ACTIONS = {'desktop': 'native-verify', 'first-new-estimate': 'prepare-defaults',
+LOGINS = {'': 'parent', 'profile-return': 'parent', 'first-child': 'child', 'zero-parent': 'parent'}
+ACTIONS = {'setup-detached': 'daytime-window', 'desktop': 'native-verify', 'game-warning': 'observe-game',
+           'first-new-estimate': 'prepare-defaults',
            'enabled-new-estimate': 'prepare-custom',
            'disabled-new-estimate': 'disable-fullscreen',
            'after-new-estimate': 'check-persistence',
@@ -35,8 +63,8 @@ for name, seconds, entry in (('first', DEFAULT_GRANT_SECONDS, 'fresh'),
                              ('disabled', RENEWAL_GRANT_SECONDS, 'retained')):
     SCREENS.update(prefixed_stages(name, obtain_time(initial='observed',
         child='fixture-child', approver='fixture-parent', duration_seconds=seconds,
-        allow_soft=True, exit='automatic')))
-    prefix = name + '-child'
+        allow_soft=ALLOW_SOFT, exit='automatic')))
+    prefix = name + '-riley'
     LOGINS[prefix] = 'child'
     SCREENS.update(prefixed_stages(prefix, desktop_entry('child', source='gdm', entry=entry)))
     if name == 'disabled':
@@ -52,7 +80,7 @@ for name, seconds, entry in (('first', DEFAULT_GRANT_SECONDS, 'fresh'),
 # Save independent final choices before reboot, without another grant.
 SCREENS.update(prefixed_stages('persistence', obtain_time(initial='observed',
     child='fixture-child', approver='fixture-parent', duration_seconds=RENEWAL_GRANT_SECONDS,
-    allow_soft=True, exit='automatic')))
+    allow_soft=ALLOW_SOFT, exit='automatic')))
 for stage in tuple(SCREENS):
     if stage.startswith('persistence-approval-') or stage == 'persistence-new-returned':
         del SCREENS[stage]
@@ -64,7 +92,7 @@ SCREENS.update({'persistence-cancel': 'ui:kiosk-request-cancel',
 LOGINS['reboot-parent'] = 'parent'
 SCREENS.update(prefixed_stages('after', obtain_time(initial='observed',
     child='fixture-child', approver='fixture-parent', duration_seconds=RENEWAL_GRANT_SECONDS,
-    allow_soft=True, exit='automatic')))
+    allow_soft=ALLOW_SOFT, exit='automatic')))
 SCREENS.update({**prefixed_stages('after-child', desktop_entry('child', source='gdm', entry='fresh')),
     'after-warning': 'ui:child-countdown-present',
     'after-leave-lock': 'system:child-return-greeter', 'after-greeter': 'ui:gdm-returned',
@@ -82,14 +110,17 @@ PLAN = JourneyPlan(prefix='reminder-notifications', worker_mode='reminder_notifi
     screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: 'step-1' for stage in SCREENS}, 'installed-greeter': 'start'},
-    invocations=tuple(stage for stage in SCREENS if stage in LOGIN_STAGES),
+    invocations=tuple(stage for stage in SCREENS if stage in LOGIN_STAGES
+                      or stage in overlay_entry('game-capsule', 'command')),
     challenges={(prefix or 'parent-login'): (role,
         (prefix + '-' if prefix else '') + ('child-recipient-qualified' if role == 'child' else 'recipient-qualified'),
         (prefix + '-' if prefix else '') + ('child-recipient-rechecked' if role == 'child' else 'recipient-rechecked'))
         for prefix, role in LOGINS.items()},
-    child_bindings={'jordan-zero': 'existing'},
-    kiosk_request=('child', 'parent', RENEWAL_GRANT_SECONDS, True),
-    kiosk_requests={stage: ('child', 'parent', DEFAULT_GRANT_SECONDS, True) for stage, tag in SCREENS.items()
+    child_bindings={**PROFILE_PLAN.child_bindings, 'jordan-zero': 'existing'},
+    match_checks=PROFILE_PLAN.match_checks, access_checks=PROFILE_PLAN.access_checks,
+    kiosk_request=('child', 'parent', RENEWAL_GRANT_SECONDS, ALLOW_SOFT),
+    kiosk_requests={stage: ('child', 'parent', DEFAULT_GRANT_SECONDS, ALLOW_SOFT)
+                    for stage, tag in SCREENS.items()
                     if stage.startswith('first-') and tag[3:] in (
                         'kiosk-request-select', 'kiosk-request-estimate',
                         'kiosk-bound-mate-open', 'kiosk-bound-mate-qualified',
@@ -97,7 +128,7 @@ PLAN = JourneyPlan(prefix='reminder-notifications', worker_mode='reminder_notifi
     reboot_transition=('reboot-requested', 'reboot-greeter'), stage_actions=ACTIONS)
 
 
-class ReminderNotificationsJourney(InstalledJourney):
+class ReminderNotificationsJourney(DailySoftProfileJourney):
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
         super().__init__(context, progress, plan, actions={
             **fixture_actions(include_refusal=False, profile='game'),
@@ -105,16 +136,46 @@ class ReminderNotificationsJourney(InstalledJourney):
             'disable-fullscreen': self.disable_fullscreen,
             'save-final-preferences': self.save_final_preferences,
             'check-persistence': self.check_persistence,
-            **{'observe-' + name: self.observer(name) for name in ('first', 'enabled', 'disabled', 'after')}})
+            **{'observe-' + name: self.observer(name)
+               for name in ('game', 'first', 'enabled', 'disabled', 'after')}})
         self.policies, self.deliveries = {}, set()
         self.custom = self.jordan_defaults = self.final_preferences = None
-        self.retained_child_session = None
+        self.retained_child_session = self.capsule_end_ns = None
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
-        if stage == 'disabled-child-entry-guard':
+        if stage == 'game-capsule-read':
+            # Approved time counts soft-app time on its capsule, in the overlay.
+            value = observed['ui']['saved_time']
+            soft = value['soft_apps'] or {}
+            require(value['child'] == 'fixture-child' and value['state'] == 'ready'
+                    and soft.get('allowed') is True, 'reminder-notifications:capsule-soft-app-time')
+            self.capsule_end_ns = value['observed_monotonic_ns'] + soft['seconds'] * 1_000_000_000
+        elif stage == 'game-warning':
+            # With no soft-blocked app open, the panel still counts soft-app time,
+            # as it did with S open, and its tooltip names game time.
+            sample = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
+            low, high = elapsed_interval(self.witness.read_bounds, sample.read_bounds)
+            change = self.witness.countdown.seconds - sample.countdown.seconds
+            require(sample.boot_sha256 == self.witness.boot_sha256 and sample.countdown.seconds > 0
+                    and low - SECONDS_MARGIN <= change <= high + SECONDS_MARGIN
+                    and sample.countdown.tooltip.startswith(GAME_TOOLTIP),
+                    'reminder-notifications:panel-soft-app-time')
+            observed['comparison'] = {'soft_app_seconds': sample.countdown.seconds,
+                                      'elapsed_interval_seconds': [round(low, 3), round(high, 3)]}
+        elif stage == 'game-unlocked-countdown':
+            # After the lock the panel counts total time again.
+            sample = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
+            total, bounds = self.total
+            _, since_balance = elapsed_interval(bounds, sample.read_bounds)
+            require(sample.countdown.seconds >= total - since_balance - SECONDS_MARGIN
+                    and sample.countdown.tooltip.startswith(TOTAL_TOOLTIP),
+                    'reminder-notifications:panel-total-after-lock')
+            observed['comparison'] = {'total_seconds': sample.countdown.seconds,
+                                      'total_seconds_at_parent': total}
+        elif stage == 'disabled-riley-entry-guard':
             self.retained_child_session = observed['system']['session_sha256']
-        elif stage == 'disabled-child-desktop':
+        elif stage == 'disabled-riley-desktop':
             require(observed['system']['session_sha256'] == self.retained_child_session,
                     'reminder-notifications:retained-child-session-changed')
         if '-policy-' in stage:
@@ -138,7 +199,7 @@ class ReminderNotificationsJourney(InstalledJourney):
 
     def select(self, guard, child, seconds=RENEWAL_GRANT_SECONDS):
         guard()
-        self.ui.kiosk_request = ('child' if child == 'riley' else 'other-child', 'parent', seconds, True)
+        self.ui.kiosk_request = ('child' if child == 'riley' else 'other-child', 'parent', seconds, ALLOW_SOFT)
         self.ui.observe('kiosk-request-select')
         guard()
 
@@ -238,11 +299,13 @@ class ReminderNotificationsJourney(InstalledJourney):
 
     @staticmethod
     def observer(name):
+        defaults = name in ('game', 'first')
         def observe(journey, guard):
             guard()
             journey.ui.natural_reminder_record = {
-                'records': [DEFAULTS[1], DEFAULTS[0]] if name == 'first' else [journey.custom],
-                'language': 'de', 'fullscreen': None if name == 'first' else name == 'enabled',
+                'records': [DEFAULTS[1], DEFAULTS[0]] if defaults else [journey.custom],
+                'language': 'en' if name == 'game' else 'de',
+                'fullscreen': None if defaults else name == 'enabled',
                 'close_previous_game': name == 'disabled'}
             result = journey.ui.observe('child-reminder-history-wait')['natural_reminder']
             guard()
@@ -256,8 +319,16 @@ class ReminderNotificationsJourney(InstalledJourney):
                         and elapsed[0] < initial['seconds'] - threshold + 15
                         and emission['delivery_id'] not in journey.deliveries,
                         'reminder-notifications:natural-crossing-and-renewal')
+                # Only the game-time story counts soft-app time; the rest count total time.
+                require(emission['soft_app'] is (name == 'game'), 'reminder-notifications:time-until-lock')
+                if name == 'game':
+                    # The warning and the capsule project the same soft-app end.
+                    end_ns = emission['read_bounds'][0] + emission['seconds'] * 1_000_000_000
+                    require(journey.capsule_end_ns is not None
+                            and abs(end_ns - journey.capsule_end_ns) <= SECONDS_MARGIN * 1_000_000_000,
+                            'reminder-notifications:capsule-and-warning')
                 journey.deliveries.add(emission['delivery_id'])
-            if name != 'first':
+            if not defaults:
                 require(result['visibility']['visible'] is (name == 'enabled')
                         and result['visibility']['game_usable_moves'] == 2,
                         'reminder-notifications:fullscreen-and-original-game')
@@ -273,7 +344,7 @@ def execute(recorder, context):
     from e2e_fixture_preparation import REMINDER_CALLER, REMINDER_SUBSETS
     context.fixture_subsets = REMINDER_SUBSETS
     context.fixture_caller = REMINDER_CALLER
-    record_installed_journey(recorder, context, PLAN, timeout=7200,
+    record_installed_journey(recorder, context, PLAN, timeout=9000,
                              journey_type=ReminderNotificationsJourney)
 
 

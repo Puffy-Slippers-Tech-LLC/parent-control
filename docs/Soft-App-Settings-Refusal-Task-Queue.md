@@ -17,7 +17,7 @@
 | [x] | 024 | Update the checks for game time that an approval without games keeps | 023 | Shared prompt check, E2E-012 cases 30 and 33, E2E-049 cases 231, 233, 236, 238, 243 and 246 | Done: the eight cases passed on Ubuntu and Fedora |
 | [x] | 021 | Let the checks try a wrong password on the child's lock screen | 013, 024 | DESK08 wrong attempt, child unlock qualification | Done: host checks passed; child unlock check passed on Ubuntu and Fedora |
 | [x] | 014 | Check that the desktop locks when game time ends and unlocking closes the game | 013, 019, 020, 021 | FLOW18, E2E-038 cases 164–170 | Done: FLOW18 and E2E-038 cases 164–170 and 277 passed on Ubuntu and Fedora |
-| [ ] | 015 | [Check that the panel and the reminders warn before game time ends](Soft-App-Settings-Refusal-Tasks/015.md) | 013, 019 | Case 266 | 3–5 h |
+| [x] | 015 | Check that the panel and the reminders warn before game time ends | 013, 019 | Case 266 | Done: case 266 passed on Ubuntu and Fedora |
 | [ ] | 016 | [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md) | 013, 019 | Cases 267–276 | 4–8 h |
 | [ ] | 001 | [Check the grant-access case with soft apps off](Soft-App-Settings-Refusal-Tasks/001.md) | 013, 019 | E2E-005 cases 9–12 | 60–90 min |
 | [ ] | 002 | [Leave soft apps off where the daily-time profile never uses them](Soft-App-Settings-Refusal-Tasks/002.md) | 013, 019 | FLOW13, E2E-024 case 128, dominant-profile qualification | 90–120 min |

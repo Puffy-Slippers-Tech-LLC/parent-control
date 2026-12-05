@@ -34,9 +34,9 @@ DISTRIBUTION = ROOT / 'tests/integration/graphical_smoke'
 # option can overwrite an earlier backend error with passing module results.
 COMMAND = ('/usr/bin/isotovideo',)
 # Complete reminder and homework/game histories retain multiple natural
-# countdowns in one attempt. Allow the largest declared two-hour budget without
-# callback renewal; shorter scenarios keep their existing explicit budgets.
-MAX_TIMEOUT_SECONDS = 7200
+# countdowns in one attempt. Allow the largest declared budget, case 266's two
+# and a half hours, without callback renewal; shorter scenarios keep theirs.
+MAX_TIMEOUT_SECONDS = 9000
 # Shared journey growth reached the original 128-file inventory. Admit a
 # bounded larger inventory while preserving its previous 128 MiB byte ceiling
 # and the existing 1 MiB individual-file limit.

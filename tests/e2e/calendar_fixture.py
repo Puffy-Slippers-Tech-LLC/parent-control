@@ -70,7 +70,7 @@ def preset_ordinary_daytime(journey, guard):
                             ('homework-game', 'game-permission', 'riley-game-permission',
                              'family-routines', 'lunar-denial', 'lunar-autostart', 'minecraft-access',
                              'lunar-access', 'kiosk-feedback-confinement', 'offline-approvals',
-                             'daily-soft-profile'))
+                             'daily-soft-profile', 'reminder-notifications'))
 
 
 def _preset_ordinary(journey, guard, program, prefixes):

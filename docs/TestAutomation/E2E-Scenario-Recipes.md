@@ -453,14 +453,43 @@ or local validation matrix is introduced.
 
 Case **266**, `E2E-065/warnings-play-renewal-reboot`, uses
 `reminder_notifications.PLAN` / `ReminderNotificationsJourney` and
-`onpc_kiosk_reminders::notifications`. Read both untouched four-row defaults,
-save zero daily time for both children, and save German for Riley while Jordan
-keeps English. A real four-minute approval starts the default-warning interval;
-arm the shared continuous observer with at least 120 usable seconds and less
-than five minutes remaining. Observe both naturally crossed 1-minute/15-second
-warnings, current localized bodies, Critical urgency, distinct delivery identities,
-no repeated delivery and removal at the original natural lock. The saved 5/10-minute
-defaults are checked without waiting for their delivery.
+`onpc_kiosk_reminders::notifications`. Use
+[pre-test daytime clock preparation](#pre-test-clock-preparation) before
+fixture account sign-in.
+
+Game time comes first, while Riley still has her untouched English defaults
+([time until lock](../SystemDesign/Soft-App-Time.md#what-the-child-and-parent-see)).
+FLOW18 saves Riley's A/H/S rules, a 10-minute daily allowance and an 8-minute
+approval with soft apps, then signs her in fresh with S open and the panel
+counting soft-app time ([its profile](#soft-app-time-ends-with-total-time-left)).
+Close S normally, read the soft-app capsule on Approved time in her overlay and
+open the native activity. With no soft-blocked app open, the panel still counts
+soft-app time, as with S open, and its tooltip names game time. The shared
+observer waits read-only until less than five minutes remain and no warning
+shows, then needs at least 120 seconds. Observe the 1-minute and 15-second
+defaults with their game wording and the panel never rising before the lock.
+Each warning and the capsule project the same soft-app end. The desktop locks
+at that end while total time is left. After an unlock without approval the
+panel shows total time, at least the Parent total read after approval less
+elapsed time, and its tooltip no longer names game time. Riley signs out. In
+Parent's retained window, Revoke clears her one-time grant before the
+zero-daily setup below.
+
+This is the case's only soft-app approval. Its amounts meet the
+[time allowance](#time-allowance-in-the-approved-time-cases), and all its time
+comparisons use that allowance. Riley's later intervals use no soft-blocked
+app, since her S rule matches neither the native activity nor the game. Their
+approvals leave soft apps off, so those warnings count total time without game
+wording.
+
+Read both untouched four-row defaults, save zero daily time for both children,
+and save German for Riley while Jordan keeps English. A real four-minute
+approval starts the default-warning interval; arm the shared continuous observer
+with at least 120 usable seconds and less than five minutes remaining. Observe
+both naturally crossed 1-minute/15-second warnings, current localized bodies,
+Critical urgency, distinct delivery identities, no repeated delivery and
+removal at the original natural lock. The saved 5/10-minute defaults are checked
+without waiting for their delivery.
 
 Before further approvals, save Riley's sole 15-second reminder with literal
 `Save your game now`. Independently read it across English/German saves and
@@ -484,8 +513,9 @@ All three renewals still require five minutes remaining when the observer is
 ready. The other three minutes cover approval return, entry and game setup.
 Compare both children's original saved zero-daily policies and app rules, with
 zero remaining grants after natural exhaustion; finish at usable sign-in.
-The two-hour functional budget covers all four real intervals, account/approval
-transitions, settings, reboot and worker shutdown. Preparation and observer
+The two-and-a-half-hour functional budget covers the game-time story, all four
+real intervals, account/approval transitions, settings, reboot and worker
+shutdown. Preparation and observer
 budgets follow [explicit time preparation](#explicit-time-preparation) and the
 [VM timing contract](../Mandates/VM-Mandate.MD#timing-and-slow-vm-resilience).
 The first live run and affected natural/fullscreen qualifications use only the

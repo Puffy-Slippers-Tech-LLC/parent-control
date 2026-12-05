@@ -206,7 +206,7 @@ sub enter_kiosk_mate_password {
         my $chinese = @_ == 2 && defined($wrong) && $wrong =~ /\Achinese-(?:first|second)\z/;
         my $long_request = @_ == 2 && defined($wrong) && $wrong eq 'long-request';
         my $profile_480 = ($journey->{prefix} // '') =~
-                /\A(?:game-time-extension|saved-time-overlay-pause|daily-soft-profile)-profile-request\z/
+                /\A(?:game-time-extension|saved-time-overlay-pause|daily-soft-profile|reminder-notifications)-profile-request\z/
             && ($journey->{stage_prefix} // '') eq 'profile-request-';
         my $profile_request = @_ == 2 && defined($wrong)
             && ($wrong =~ /\Arequest-(?:120|180|240|1200)\z/
@@ -282,7 +282,7 @@ sub enter_kiosk_mate_password {
             my $reminders = ($journey->{prefix} // '') =~ /\Areminder-notifications-(first|enabled|disabled|after)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
-                    ($1 eq 'first' ? 'child,parent,240,1' : 'child,parent,480,1');
+                    ($1 eq 'first' ? 'child,parent,240,0' : 'child,parent,480,0');
             $game ||= ($journey->{prefix} // '') =~ /\Agame-access-(request|recovery)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq

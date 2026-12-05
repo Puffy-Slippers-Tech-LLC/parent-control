@@ -190,41 +190,51 @@ sub notifications {
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    my $desktop = onpc_gdm::sign_in_challenge($journey, 'parent-login',
-        'installed-greeter', 'parent-focused', 'desktop');
-    onpc_parent::launch($journey, $desktop, 'management');
-    $journey->consume_observation('parent-selected', onpc_parent::select_child($journey, 'child',
-        $journey->seen('child-picker-opened'), 'child-picker-opened',
-        'child-choice-highlighted', 'parent-selected'));
-    $journey->seen($_) for ('riley-zero', 'riley-policy-before');
+    # Game time first: FLOW18 leaves S open with soft-app time running.
+    onpc_app_rows::prepare_daily_soft_profile($journey);
+    onpc_app_rows::native_finish_app($journey->scope('soft'));
+    onpc_request_flow::overlay_entry($journey, 'game-capsule', 'command');
+    $journey->seen("game-capsule-$_") for qw(tab read cancel closed);
+    onpc_app_rows::native_activity_entry($journey, 'game-activity', 'command', 'child');
+    $journey->seen('game-warning');
+    onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'success', 'game-unlock');
+    $journey->seen('game-unlocked-countdown');
+    my $leaving = $journey->scope('game-leave');
+    onpc_desktop_session::log_out($leaving, $leaving->seen('desktop'));
+    # Parent's retained window clears the rest of the grant, then saves zero daily time.
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'zero-parent');
+    $journey->consume_observation('zero-parent-retained',
+        onpc_parent::open_for_child($journey, 'desktop', 'same-user', 'retained', 'child', 'zero', 0));
+    $journey->seen($_) for ('zero-revoke-open', 'zero-revoke-confirm', 'riley-zero', 'riley-policy-before');
     onpc_allowance_boundaries::select_child($journey, 'jordan');
     $journey->seen($_) for ('jordan-zero', 'jordan-policy-before', 'parent-logout', 'parent-greeter');
+    # Riley's later approvals use no soft-blocked app, so soft apps stay off.
     for my $name ('first', 'enabled', 'disabled') {
         my $request = $journey->scope($name);
         my $seconds = $name eq 'first' ? DEFAULT_GRANT_SECONDS : RENEWAL_GRANT_SECONDS;
-        $request->{kiosk_request} = ['child', 'parent', $seconds, 1];
+        $request->{kiosk_request} = ['child', 'parent', $seconds, 0];
         onpc_request_flow::obtain_time($request, 'observed',
-            'fixture-child', 'fixture-parent', $seconds, 1, 'automatic');
+            'fixture-child', 'fixture-parent', $seconds, 0, 'automatic');
         onpc_desktop_session::enter_desktop($journey, 'gdm', 'child',
-            $name eq 'first' ? 'fresh' : 'retained', 'success', "$name-child");
+            $name eq 'first' ? 'fresh' : 'retained', 'success', "$name-riley");
         onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child') if $name eq 'first';
         $journey->seen($_) for ("$name-warning", "$name-leave-lock", "$name-greeter");
     }
     my $persistence = $journey->scope('persistence');
-    $persistence->{kiosk_request} = ['child', 'parent', RENEWAL_GRANT_SECONDS, 1];
+    $persistence->{kiosk_request} = ['child', 'parent', RENEWAL_GRANT_SECONDS, 0];
     onpc_request_flow::prepare($persistence, 'new', 'new', 'observed',
-        'fixture-child', 'fixture-parent', RENEWAL_GRANT_SECONDS, 1, 'kiosk');
+        'fixture-child', 'fixture-parent', RENEWAL_GRANT_SECONDS, 0, 'kiosk');
     $journey->seen($_) for ('persistence-cancel', 'persistence-returned');
     onpc_gdm::sign_in_challenge($journey, 'reboot-parent',
         'reboot-parent-installed-greeter', 'reboot-parent-parent-focused', 'reboot-parent-desktop');
     $journey->seen($_) for ('reboot-requested', 'reboot-greeter');
     my $after = $journey->scope('after');
-    $after->{kiosk_request} = ['child', 'parent', RENEWAL_GRANT_SECONDS, 1];
+    $after->{kiosk_request} = ['child', 'parent', RENEWAL_GRANT_SECONDS, 0];
     onpc_request_flow::obtain_time($after, 'observed',
-        'fixture-child', 'fixture-parent', RENEWAL_GRANT_SECONDS, 1, 'automatic');
+        'fixture-child', 'fixture-parent', RENEWAL_GRANT_SECONDS, 0, 'automatic');
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'after-child');
     $journey->seen($_) for ('after-warning', 'after-leave-lock', 'after-greeter');
-    $desktop = onpc_gdm::sign_in_challenge($journey, 'return',
+    my $desktop = onpc_gdm::sign_in_challenge($journey, 'return',
         'return-installed-greeter', 'return-parent-focused', 'return-desktop');
     onpc_parent::launch($journey, $desktop, 'management', 'return-desktop');
     $journey->consume_observation('return-parent-selected', onpc_parent::select_child($journey, 'child',

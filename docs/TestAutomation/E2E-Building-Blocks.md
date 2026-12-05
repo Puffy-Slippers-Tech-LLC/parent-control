@@ -858,7 +858,7 @@ and [ChildUI notification surface](Application-UI-API.md#child-panel).
 | `check_e2e_kiosk_reminder_binding` | Qualified selected-child kiosk saved-ID/overlay continuity, account/approver isolation and public restoration on both targets. |
 | `check_e2e_reminder_child_station_binding` | Qualified on Fedora 44: Jordan's own overlay defaults/language and Cancel; Riley's saved 90-second ID through kiosk deletion/Cancel/reopen and deletion/Save/reopened defaults, with Jordan/request/policy preservation and zero grant. |
 | `check_e2e_reminder_fullscreen_preference` | Qualified saved false, Cancel of true draft and reopened false on both targets; no delivery credit. |
-| Natural reminder | Qualified on Ubuntu 26.04 through `check_e2e_natural_reminder_observation`: independently saved 30-second literal row, real ten-minute grant and native activity, natural delivery, current body/live balance/critical urgency, same-delivery UUID and removal at the natural lock. Shared `NaturalReminderJourney` and `AccessibleUI.natural_reminder_wait` read the pinned ChildUI owner's atomic reminder state. Natural lock retains its separate qualified provider observation. Fullscreen and complete reminder histories remain separate. |
+| Natural reminder | Qualified on Ubuntu 26.04 through `check_e2e_natural_reminder_observation`: independently saved 30-second literal row, real ten-minute grant and native activity, natural delivery, current body/live balance/critical urgency, same-delivery UUID and removal at the natural lock. Shared `NaturalReminderJourney` and `AccessibleUI.natural_reminder_wait` read the pinned ChildUI owner's atomic reminder state. Each emission reports whether it counted soft-app time (`soft_app`), and the panel may not rise before the lock. A two-record history waits read-only while the five-minute default can still be due, then arms below five minutes with at least 120 seconds left; case 266 uses this for its game-time interval, which has not yet passed installed qualification. Natural lock retains its separate qualified provider observation. Fullscreen and complete reminder histories remain separate. |
 | Fullscreen banner | `FullscreenReminderJourney` composes two independently restored Riley intervals through the shared `natural_reminder_wait` observer. Both prepare and verify real input in the fullscreen game before the warning. The observer checks the original game's identity and real visible delivery or suppression through public `delivery_id` and visibility. A visible warning also supplies its text and Critical urgency. Both branches preserve saved reminders and Parent policy. [Notification tests](../../tests/child/notifications.test.mjs) check High urgency and preserve the same banner across fullscreen changes under controlled timing. The revised installed sequence uses `check_e2e_fullscreen_reminder_visibility` for qualification. |
 
 `AccessibleUI.overlay_reminder_open/read/editor/delete/fullscreen/commit`
@@ -2757,17 +2757,19 @@ limits and reads that result. No complete scenario is qualified.
 
 `AccessibleUI.child_countdown(present)` requires the active intended child and
 a complete guarded panel observation. Presence resolves owned IDs
-`child-screen-time-indicator`, `child-request-button` and `child-remaining-time`
-on the bound `child-panel`, then reads bounded horizontal HH:MM/final seconds.
-Complete absence of all three visible controls must persist for two seconds;
+`child-screen-time-indicator`, `child-request-button`, `child-remaining-time`
+and `child-request-tooltip` on the bound `child-panel`, then reads bounded
+horizontal HH:MM/final seconds and the bounded tooltip text.
+Complete absence of the visible controls must persist for two seconds;
 wrong-session, incomplete or defunct reads restart that interval. Wrong owners,
 duplicate IDs, unknown prompts, inactive/wrong accounts and malformed text refuse.
 
 `countdown.CountdownObservation.from_value` returns an immutable result.
 Present observations also retain canonical `seconds` from `child-remaining-time`
-and localized `request_text` from `child-request-button`. The shared controller
+and localized `request_text` from `child-request-button` and `tooltip` from
+`child-request-tooltip`. The shared controller
 checks finite seconds against the horizontal display interval with one tick of
-read/update tolerance; absent observations require both fields to be null.
+read/update tolerance; absent observations require these fields to be null.
 `panel_language.PanelLanguageJourney` / `PLAN` and
 `onpc_request_flow::panel_language_refresh` qualify the fixed English → Hebrew
 overlay Save/normal Cancel comparison through `check_e2e_panel_language_refresh`

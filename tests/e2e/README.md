@@ -1782,10 +1782,10 @@ that request. Disabling the console ends observation; it does not change VM stat
 1200 for the ten full rechecks plus the existing 600-second smoke allowance,
 including synchronous `Lease.stop` and backend exit. Other selections retain
 600/960 seconds. Case 139 selects 3600 seconds for its complete five-reboot
-install/remove/reinstall/purge history. Case 266 selects 7200 seconds for four
-natural reminder countdowns, settings, account transitions and reboot.
-`run_distribution` accepts only finite
-positive numeric budgets at most its named `MAX_TIMEOUT_SECONDS` (7200); other
+install/remove/reinstall/purge history. Case 266 selects 9000 seconds for the
+game-time countdown and four natural reminder countdowns, settings, account
+transitions and reboot. `run_distribution` accepts only finite
+positive numeric budgets at most its named `MAX_TIMEOUT_SECONDS` (9000); other
 callers retain their explicit budgets, and no callback renews the deadline.
 The controller stages its absolute `CLOCK_MONOTONIC` deadline in the private
 worker variables. The host worker retains the same clock across its network,

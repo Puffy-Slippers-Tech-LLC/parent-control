@@ -9021,7 +9021,7 @@ class AccessibleUI:
                         'ui:countdown-prompt')
                 controls = []
                 for identity in ('child-screen-time-indicator', 'child-request-button',
-                                 'child-remaining-time'):
+                                 'child-remaining-time', 'child-request-tooltip'):
                     require(sum(value == identity for value in identities.values()) <= 1,
                             'ui:ambiguous-automation-id')
                     controls.append(self.snapshot_owned_target(identity, showing=False,
@@ -9036,11 +9036,11 @@ class AccessibleUI:
             if present:
                 if any(node is None or not self.showing(node) for node in controls):
                     return None
-                text = controls[-1].getText()
+                text = controls[2].getText()
                 countdown_seconds(text)
                 return {'child': CHILD_IDENTITIES[child], 'surface': 'desktop', 'present': True,
-                        'text': text, 'seconds': controls[-1].getValue(),
-                        'request_text': controls[1].getText(),
+                        'text': text, 'seconds': controls[2].getValue(),
+                        'request_text': controls[1].getText(), 'tooltip': controls[3].getText(),
                         'observed_monotonic_ns': time.monotonic_ns(),
                         'stable_ms': 0}
             if any(node is not None and self.showing(node) for node in controls):
@@ -9052,7 +9052,7 @@ class AccessibleUI:
             if now - stable_since < 2_000_000_000:
                 return None
             return {'child': CHILD_IDENTITIES[child], 'surface': 'desktop', 'present': False,
-                    'text': None, 'seconds': None, 'request_text': None,
+                    'text': None, 'seconds': None, 'request_text': None, 'tooltip': None,
                     'observed_monotonic_ns': now,
                     'stable_ms': (now - stable_since) // 1_000_000}
         result = self.wait(observe, 'child-countdown', prompt_in_predicate=True)
@@ -9401,8 +9401,15 @@ class AccessibleUI:
             latest = last['sequence'] if last is not None else 0
             if initial is None:
                 minimum = 120 if history and len(records) == 2 else 300
-                require(not locked and seconds >= minimum and warning is None
-                        and (minimum != 120 or seconds < 300), 'ui:natural-reminder-arm-margin')
+                if (minimum == 120 and not locked and 120 <= seconds <= 600
+                        and (seconds >= 295 or warning is not None)):
+                    # The five-minute default can still be due, as when soft-app
+                    # time starts above it. Read only until it has passed and closed.
+                    previous_end = time.monotonic_ns()
+                    time.sleep(1)
+                    continue
+                require(not locked and minimum <= seconds <= 600 and warning is None,
+                        'ui:natural-reminder-arm-margin')
                 initial = {'seconds': seconds, 'read_bounds': [observed_ns, observed_ns]}
                 deadline = observed_ns + (seconds + 15) * 1_000_000_000
                 generation = observed['generation']
@@ -9429,11 +9436,14 @@ class AccessibleUI:
                 auto_closes = threshold >= 60 and last['countdown'] is not None and last['countdown'] <= 5
                 emission = {'delivery_id': last['delivery_id'], 'body': last['body'],
                             'urgency': last['urgency'], 'seconds': last['seconds'],
+                            'soft_app': last['soft_app'],
                             'panel_seconds': [seconds, previous_seconds],
                             'read_bounds': [delivery_ns, delivery_ns]}
                 emissions.append(emission)
                 sequence = latest
                 print('natural-reminder:delivered seconds=' + str(last['seconds']), file=sys.stderr, flush=True)
+            # The panel counts down to the lock and never rises before it.
+            require(locked or seconds <= previous_sample[1] + 2, 'ui:natural-reminder-rise')
             previous_sample = (observed_ns, seconds)
 
             if locked:
@@ -9499,7 +9509,7 @@ class AccessibleUI:
         state = client.call(panel, panel, 'getReminderState')
         require(type(state) is dict and set(state) == {
                     'seconds', 'monotonic_us', 'generation', 'current', 'last_delivery'}
-                and type(state['seconds']) is int and 0 <= state['seconds'] <= 600
+                and type(state['seconds']) is int and 0 <= state['seconds'] < 86400
                 and type(state['monotonic_us']) is int and type(state['generation']) is str
                 and state['generation'], 'ui:natural-reminder-state')
         fields = {'delivery_id', 'visible', 'fullscreen', 'seconds', 'body', 'urgency', 'countdown',
@@ -17770,7 +17780,7 @@ def validate_panel_animation(value, *, child='fixture-child'):
 
 def validate_countdown(value, present, *, child='fixture-child'):
     require(type(value) is dict and set(value) == {
-        'child', 'surface', 'present', 'text', 'seconds', 'request_text',
+        'child', 'surface', 'present', 'text', 'seconds', 'request_text', 'tooltip',
         'observed_monotonic_ns', 'stable_ms'}
         and value['child'] in ('fixture-child', 'existing-fixture-child')
         and value['child'] == child and value['surface'] == 'desktop'
@@ -17783,9 +17793,10 @@ def validate_countdown(value, present, *, child='fixture-child'):
                 and low - 1 <= value['seconds'] <= high + 1
                 and type(value['request_text']) is str
                 and 0 < len(value['request_text']) <= 256
+                and type(value['tooltip']) is str and 0 < len(value['tooltip']) <= 512
                 and value['stable_ms'] == 0, 'ui:countdown-response')
     else:
-        require(value['text'] is value['seconds'] is value['request_text'] is None
+        require(value['text'] is value['seconds'] is value['request_text'] is value['tooltip'] is None
                 and 2000 <= value['stable_ms'] <= 45000,
                 'ui:countdown-response')
     return dict(value)

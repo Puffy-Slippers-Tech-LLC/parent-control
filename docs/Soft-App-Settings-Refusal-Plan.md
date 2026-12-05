@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **015 — [Check that the panel and the reminders warn before game time ends](Soft-App-Settings-Refusal-Tasks/015.md)**.
+Next task: **016 — [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md)**.
 
 ## Baseline
 

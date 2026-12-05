@@ -1,28 +1,32 @@
 """Plan projection metadata and counters consumed by ONPC: Watch."""
 
-def plan_totals(root, path, *, queue=None):
-    """Read the whole active queue, independent of run limits and pointer edits."""
-    from execution_plan import Plan, queue_state
-    plan = Plan(root, path, queue) if queue is not None else Plan.load(root, path)
-    _, tasks = queue_state(plan.root, plan.path, plan.queue, validate_pointer=False)
-    completed = sum(tasks.values())
+def plan_counts(tasks, active=None):
+    """The active task stays unfinished until the controller accepts it,
+    even after its session checks the queue box."""
+    completed = sum(done for key, done in tasks.items() if key != active)
     return completed, len(tasks) - completed, len(tasks)
 
 
 def observed_plan_totals(root, run, reader):
-    """Resolve plan counters from shared presentation metadata, including old runs."""
+    """Count the whole active queue, independent of run limits and pointer edits."""
+    try:
+        state = reader.read(run / 'checkpoint.json')
+    except FileNotFoundError:
+        state = {}
+    active = state.get('task_id') if isinstance(state, dict) and state.get('phase') != 'complete' else None
     try:
         projection = reader.read(run / 'plan-view.json')
     except FileNotFoundError:
         if run.parent.parent.name == 'plans':
             # Older ordinary-plan runs did not publish their master path.
             # Their retained queue still supplies totals until reattachment.
-            tasks = reader.read(run / 'checkpoint.json')['queue_before']
-            completed = sum(tasks.values())
-            return completed, len(tasks) - completed, len(tasks)
-        else:
-            return None
-    return plan_totals(root, projection['plan'], queue=projection.get('queue'))
+            return plan_counts(state['queue_before'], active)
+        return None
+    from execution_plan import Plan, queue_state
+    path, queue = projection['plan'], projection.get('queue')
+    plan = Plan(root, path, queue) if queue is not None else Plan.load(root, path)
+    _, tasks = queue_state(plan.root, plan.path, plan.queue, validate_pointer=False)
+    return plan_counts(tasks, active)
 
 
 def publish_plan_view(run, path, *, queue=None):

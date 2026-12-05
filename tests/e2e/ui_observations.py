@@ -2900,8 +2900,10 @@ class UiObservations:
                 bound = operation in accessible_ui.BOUND_MATE_ORDER + accessible_ui.SAVED_MATE_ORDER
                 fields = {'challenge_id'} | ({'provider', 'texts', 'child', 'approver', 'agent_id',
                     'duration_seconds', 'allow_soft', 'rejected_proofs'} if chinese else set()) | (
-                    {'request'} if bound or long_request or jordan or profile_request else set()) | ({'provider'} if paused else set())
+                    {'request'} if bound or long_request or jordan or profile_request else set()) | ({'provider'} if paused else set()) | (
+                    {'soft_app_seconds'} if bound and operation.endswith('-open') else set())
                 require(type(value) is dict and set(value) == fields and
+                        (type(value.get('soft_app_seconds', 0)) is int and value.get('soft_app_seconds', 0) >= 0) and
                         type(value['challenge_id']) is str and
                         re.fullmatch(r'[0-9a-f]{64}', value['challenge_id']), 'ui:mate-identity')
                 if paused:

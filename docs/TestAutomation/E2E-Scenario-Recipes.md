@@ -806,7 +806,7 @@ requested addition.
 | Rest of the day (40/43) | First approve a 1440-minute fixed grant, read its later deadline, then choose/approve Rest of the day. Read PARENT09 before and after: the replacement interval is shorter and the footer says until midnight. Calendar cases own the exact deadline check. No 24-hour wait. |
 | Shared choices (58, 60) | Jordan custom 1.25, soft included; Riley custom 2.5, soft excluded. Seed station approver Jamie and each overlay approver Sam. Compare shared values and local selectors before edits in each direction. |
 | Short time | Natural daily tests use 4 minutes and verify positive D before entry. Pending grant-only natural-expiry journeys use 10 minutes and recovery uses 20, unless their exact-value recipe overrides these inputs. Active reboot/update uses 20 minutes. Prepare fixtures and observers before issuance; these are finite preparation choices, not bypasses of observed balances. |
-| E2E-038 daily dominant | Use the [FLOW18 preparation and return margins](#expired-grant-with-daily-time-remaining) with daily 10 minutes and a real 0.1-minute addition including soft apps. Its early child return preserves the same original natural expiry. |
+| E2E-038 soft-app end | Use the [FLOW18 preparation](#soft-app-time-ends-with-total-time-left): daily 10 minutes and a real 8-minute approval with soft apps, so the desktop locks at the soft-app end with total time left. |
 | Station restriction routes | Super/Overview, Super-A/app grid, ordinary terminal shortcut; inspect available controls for Parent/settings launch. If no search field appears, no query is typed. About/report restrictions have their own cases. |
 | Kiosk multiple/ineligible accounts (53/56) | Read exact eligible child/approver sets. Request and Cancel Riley/Jamie, then Jordan/Sam (the second fixture administrator is Casey). Final selection and actual selected-parent prompts cover both identities with two pairs; do not cross every child with every parent. |
 | App transitions (13 and 16) | Allowed→Soft, Soft→Hard, Hard→Soft, Soft→Allowed, Allowed→Hard, Hard→Allowed: all six directed changes. Prepare daily 30 with at least 900 seconds actually remaining before the 75-second soft-app approval, including when temporarily enabling a limits-off profile. Open work under Allowed before Allowed→Soft/Hard. Before Soft→Hard obtain real soft approval and reopen the matching activity; in the limits-off case temporarily enable, approve/open, then disable (preserving the activity). Verify the declared limit state again before the tested save. Hard→Soft stays blocked without a new exception; Soft→Allowed and Hard→Allowed permit launches. Unchanged-block restoration is owned by 169. |
@@ -861,7 +861,7 @@ own scheduled profile.
 | grant-only | Enable, save 0; pending natural-expiry journeys approve 10 minutes at the station, non-expiry journeys 20. | D=0, G>0; GDM. Recovery requests use 20 minutes unless an exact-value table overrides them. Completed cases retain their own declared inputs. |
 | combined / grant-dominant | Pending non-expiry journeys enable/save 30, then request 20 additional minutes at the station. E2E-024's natural-expiry grant-dominant journey uses daily 10 and a 10-minute addition. | G>D>0 by a distinguishable margin; GDM. Completed cases retain their own explicit finite inputs. |
 | daily-dominant | Enable, save 0; approve 10 minutes; while still enabled save 20. | D>G>0 at Parent and request time, with at least 300 seconds of G and a dominance gap over 90 seconds before the timed request; GDM. This allowance save restores soft launch blocks; it does not establish a soft exception. E2E-048 overrides both finite inputs. |
-| daily-dominant with soft exception | FLOW18: save 10, request 0.1 including soft apps, open S, then use the [early return profile](#expired-grant-with-daily-time-remaining). | Finish on the returned child desktop with D>G>0 and the original soft exception. Its consumer subsequently observes the same natural expiry. No policy save follows approval. |
+| soft-app time with total beyond it | FLOW18: save 10, request 8 minutes including soft apps, read the Parent balance, then enter and open S ([profile](#soft-app-time-ends-with-total-time-left)). | Finish on the child desktop with S open, the panel counting soft-app time and total time well beyond it. Its consumer observes the lock at the soft-app end. No policy save follows approval. |
 
 Non-expiry form/catalogue cases use 30 daily minutes unless they need zero;
 they observe the remaining margin rather than waiting for all that time.
@@ -2126,22 +2126,35 @@ outside acceptance.
 
 ### E2E-038
 
-The [shared expiry composition](../../tests/e2e/daily_soft_expiry.py) implements
-the no-action, unlock, fresh sign-in, allowance-edit, toggle, app-save and revoke branches. The inventory owns registration status.
+The [shared composition](../../tests/e2e/daily_soft_expiry.py) implements
+the eight paths from the lock. The inventory owns registration status. These
+cases are the installed check of
+[When soft-app time ends](../SystemDesign/Soft-App-Time.md#when-soft-app-time-ends).
 FLOW18 reads back all saved app rules, then prepares the daily allowance in the
 same Parent window before switching to sign-in for approval.
 
-**Keep daily access after a grant ends and restore soft-app blocks.** Cases 164, 165, 166, 167, 168, 169, 170.
+**Lock the desktop when game time ends and check what closes the game.** Cases 164, 165, 166, 167, 168, 169, 170, 277.
 
-Bindings: restore = none / unlock / fresh-login / allowance-edit / toggle / app-save / revoke.
+Bindings: restore = approve-with-games / unlock / fresh-login / allowance-edit / toggle / app-save / revoke / approve-without-games.
 
 Use [pre-test daytime clock preparation](#pre-test-clock-preparation) before
-fixture account sign-in so the native midnight cutoff cannot shorten the
-countdown used to compare daily time with the original grant.
+fixture account sign-in, and the
+[time allowance](#time-allowance-in-the-approved-time-cases) for every comparison.
 
-1. FLOW18(daily-dominant,soft exception) → FLOW08(allowed) → APP04; prepare Jordan's other-child activity with FLOW14 before FLOW18 for Riley.
-2. Use the last public grant interval and TIME03 elapsed time to cross its latest possible expiry while the child remains active and TIME01 still shows positive daily access. APP03(soft); then perform exactly the restoration table's block sequence. Do not visit Parent to learn that G reached zero.
-3. On the resulting child desktop, APP02(expected existing apps) → FLOW08(new hard/soft launches), **then** FLOW09(Jordan,other-child). A Parent read is permitted inside a restoring action that already calls P, or after all child-result checks. There is no implicit extra unlock before those checks.
+1. FLOW18(soft-app time, total beyond it) → FLOW08(allowed) → APP04; prepare Jordan's other-child activity with FLOW14 before FLOW18 for Riley. Case 166 closes S normally first.
+2. TIME04 from the child countdown, which counts soft-app time: the desktop locks while total time is left. Then perform exactly the case's sequence in the table below. Do not visit Parent to learn that soft-app time ended.
+3. On the resulting child desktop, APP02(expected existing apps) → FLOW08(new launches) → TIME01, **then** FLOW09(Jordan,other-child). There is no implicit extra unlock before those checks.
+
+| Case / restore | Path from the lock | Required child result |
+| --- | --- | --- |
+| 164 approve-with-games | DESK06 → DESK08(one wrong attempt) → DESK11 → station Approved time (game still open) → FLOW06(20 minutes with soft apps; the prompt shows one soft-app number, 20 minutes) → C(retained) | The same S is still open and usable, A is still open and the panel counts about 20 minutes of new soft-app time. |
+| 165 unlock | DESK08(success) | S has closed, new H/S launches are denied and A is still open. |
+| 166 fresh-login | No S open at the lock → DESK08(success) → FLOW08(S) → APP04(A) → DESK04 → C(fresh) | The desktop locks all the same. After the unlock A is open and S is denied; after a fresh sign-in new H/S launches are denied and A launches. |
+| 167 allowance-edit | DESK11 → P(retained) → PARENT06(10→15 minutes) → C(retained) | The save is accepted while the one-time grant runs. The return closes S and denies new H/S launches; A is still open. |
+| 168 toggle | DESK11 → P(retained) → UI17(off) → PARENT08 → UI17(on) → PARENT08 → C(retained) | The grant is cleared. S is still open and usable; after closing it normally new H/S launches are denied. |
+| 169 app-save | DESK11 → P(retained) → PARENT13(unchanged S rule) → PARENT15(Save) → C(retained) | The save is accepted after soft-app time ended. The return closes S and denies new H/S launches; A is still open. |
+| 170 revoke | DESK11 → P(retained) → PARENT17 → PARENT18(confirm) → C(retained) | Before Revoke the one-time grant still runs; after it G is zero and D is unchanged. S has closed, new H/S launches are denied and A is still open. |
+| 277 approve-without-games | DESK11 → station Approved time (game still open) → FLOW06(20 minutes without soft apps; the prompt says soft-blocked apps are not allowed) → station Approved time → C(retained) | Before any unlock Approved time no longer says the game is open, and the capsule says soft blocked apps are not allowed: the approval closed S ([ONPC-CORE-REQUEST-010](../Specification.md)). After the unlock S is gone, a new S launch is denied, A is still open and the total includes the 20 minutes. |
 
 ### E2E-039
 
@@ -2851,44 +2864,17 @@ commands; Parent's UI performs rule changes. Supported asset identities and norm
 launch commands must be specified before implementation; absent assets or
 inaccessible required public observations leave the consumer pending.
 
-### Expired grant with daily time remaining
+### Soft-app time ends with total time left
 
-FLOW18's time away lets the grant elapse while daily usage is not consumed by
-that inactive child. Returning with G>0 retains the soft exception. Then let G
-reach zero while D is still positive. Establish those public inequalities before
-choosing the action; never relabel a failed profile.
-
-Prepare S's assets and launch/result binding, the public deadline observer and
-guarded retained-child return before issuing the grant. After approval, enter,
-open S and capture its activity, then switch away. While the child is inactive,
-let the daily/grant gap grow;
-return as soon as the public balance intervals leave ample time for the complete
-return/work observation and the consumer's post-expiry action. Conservative
-lower bounds must leave at least 180 seconds of G and 180 seconds of D−G at the
-final Parent witness, with further margin if the declared operation budgets
-need it. There is no narrow upper bound on G to target and no reason to wait
-until either reserve is nearly exhausted. Account for actual setup consumption,
-read latency and display precision; an infeasible profile stays unqualified.
-
-Take that final Parent balance read and return directly; defer settings, form
-and other-child tours. On child return independently require D>G>0; FLOW18
-returns at that positive child witness. The consumer then observes the same
-original grant's expiry from the child desktop before its declared action.
-Moving part of the existing away-wait to the child desktop adds no expiry wait.
-Keep enough observed daily time for that action and its independent work/app
-results, using the shared functional budget after the timed expiry observation.
-No allowance edit, top-up or extra restoring return may manufacture the
-pre-expiry state or reset the original deadline.
-
-| Case / action | Customer blocks after natural grant expiry | Required child result |
-| --- | --- | --- |
-| 164 none | APP03(S) → FLOW08(S,new launch) | Existing soft activity and new soft launch usable; no lock while D>0. |
-| 165 unlock | DESK05 → DESK08(success) → APP02 → FLOW08 | Existing matching soft activity closes; new hard/soft launches denied; A remains usable. |
-| 166 `fresh-login` | DESK04 → C(fresh) → FLOW08 | New hard/soft launches denied. Sign-out ends prior activities; no retention claim. |
-| 167 allowance-edit | P → PARENT06(10→15 minutes,still on) → PARENT08 → C(retained) | The allowance edit preserves the expired grant; returning unlocks the child desktop, closes the original S and denies new hard/soft launches. Original Allowed work remains usable. |
-| 168 toggle | P → UI17(off) → PARENT08 → UI17(on) → PARENT08 → C(retained) | Old S remains open and usable; grant is cleared and full launch blocks apply. After proving original Soft work, close it normally before the independent new Soft launch-denial check. |
-| 169 app-save | P → PARENT13(unchanged S rule) → PARENT15(Save) → C(retained) | Save restores launch blocks without closing S or replacing the expired grant. The child's subsequent unlock closes S because no new grant was issued; new hard/soft launches are denied and original Allowed work remains usable. |
-| 170 revoke | P → PARENT17 → PARENT18(confirm) → C(retained) | G stays zero, D stays available, S closes and new hard/soft launches fail. Unlike 160, an expired grant existed before Revoke. |
+FLOW18 approves 8 minutes with soft apps on a 10-minute daily allowance. The
+Parent balance read after the approval must show a total at least four minutes
+beyond soft-app time. The child then signs in fresh and opens S. FLOW18 ends at
+the child countdown, which counts soft-app time: about 8 minutes less the time
+since approval, at least three minutes, and at least four minutes below the
+total. The consumer observes the lock at the soft-app end from that desktop
+before its declared path ([E2E-038](#e2e-038)). No allowance edit, top-up or
+policy save may manufacture that state; an infeasible profile stays
+unqualified.
 
 The already-open hard-blocked-app preservation branch of approval has no
 declared reproducible customer setup in this catalogue. Retain its exact

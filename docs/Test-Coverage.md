@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 120 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 146 | 148 | 148 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6829** | **266** | **265** | **265** |  |
+| E2E | — | 147 | 149 | 149 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **6829** | **267** | **266** | **266** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">148</span>/<span style="color: gray">43</span>/191 |
+| customer-journey | <span style="color: green">149</span>/<span style="color: gray">43</span>/192 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">148</span>/<span style="color: gray">44</span>/192** |
+| **Total** | **<span style="color: green">149</span>/<span style="color: gray">44</span>/193** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -124,13 +124,13 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [158](#scenario-158) | Choose allowances and save edits (flow: boundaries) | `E2E-035/boundaries` | ready |
 | [159](#scenario-159) | Choose allowances and save edits (flow: save order) | `E2E-035/save-order` | ready |
 | [160](#scenario-160) | Revoke when there is no active grant (balance: daily positive) | `E2E-036/daily-positive` | ready |
-| [164](#scenario-164) | Keep daily access after a grant ends and restore soft-app blocks (restore: none) | `E2E-038/none` | ready |
-| [165](#scenario-165) | Keep daily access after a grant ends and restore soft-app blocks (restore: unlock) | `E2E-038/unlock` | ready |
-| [166](#scenario-166) | Keep daily access after a grant ends and restore soft-app blocks (restore: fresh login) | `E2E-038/fresh-login` | ready |
-| [167](#scenario-167) | Keep daily access after a grant ends and restore soft-app blocks (restore: allowance edit) | `E2E-038/allowance-edit` | ready |
-| [168](#scenario-168) | Keep daily access after a grant ends and restore soft-app blocks (restore: toggle) | `E2E-038/toggle` | ready |
-| [169](#scenario-169) | Keep daily access after a grant ends and restore soft-app blocks (restore: app save) | `E2E-038/app-save` | ready |
-| [170](#scenario-170) | Keep daily access after a grant ends and restore soft-app blocks (restore: revoke) | `E2E-038/revoke` | ready |
+| [164](#scenario-164) | Lock the desktop when game time ends and check what closes the game (restore: approve with games) | `E2E-038/approve-with-games` | ready |
+| [165](#scenario-165) | Lock the desktop when game time ends and check what closes the game (restore: unlock) | `E2E-038/unlock` | ready |
+| [166](#scenario-166) | Lock the desktop when game time ends and check what closes the game (restore: fresh login) | `E2E-038/fresh-login` | ready |
+| [167](#scenario-167) | Lock the desktop when game time ends and check what closes the game (restore: allowance edit) | `E2E-038/allowance-edit` | ready |
+| [168](#scenario-168) | Lock the desktop when game time ends and check what closes the game (restore: toggle) | `E2E-038/toggle` | ready |
+| [169](#scenario-169) | Lock the desktop when game time ends and check what closes the game (restore: app save) | `E2E-038/app-save` | ready |
+| [170](#scenario-170) | Lock the desktop when game time ends and check what closes the game (restore: revoke) | `E2E-038/revoke` | ready |
 | [171](#scenario-171) | Leave a pending approval and request again (flow: overlay lock) | `E2E-039/overlay-lock` | ready |
 | [172](#scenario-172) | Leave a pending approval and request again (flow: overlay switch) | `E2E-039/overlay-switch` | ready |
 | [173](#scenario-173) | Leave a pending approval and request again (flow: overlay signout) | `E2E-039/overlay-signout` | ready |
@@ -188,6 +188,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [274](#scenario-274) | Pause, save and use approved time with and without daily time left (daily time: midnight saved) | `E2E-068/saved-time-midnight-saved` | ready |
 | [275](#scenario-275) | Pause, save and use approved time with and without daily time left (daily time: midnight running) | `E2E-068/saved-time-midnight-running` | ready |
 | [276](#scenario-276) | Pause, save and use approved time with and without daily time left (daily time: midnight rest of day) | `E2E-068/saved-time-midnight-rest` | ready |
+| [277](#scenario-277) | Lock the desktop when game time ends and check what closes the game (restore: approve without games) | `E2E-038/approve-without-games` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -1436,21 +1437,21 @@ Variant: balance: daily positive
 
 ### Scenario 164
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: none)**
+**Lock the desktop when game time ends and check what closes the game (restore: approve with games)**
 
-Case: `E2E-038/none` · Category: customer-journey · Status: **ready**
+Case: `E2E-038/approve-with-games` · Category: customer-journey · Status: **ready**
 
-Variant: restore: none
+Variant: restore: approve with games
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 165
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: unlock)**
+**Lock the desktop when game time ends and check what closes the game (restore: unlock)**
 
 Case: `E2E-038/unlock` · Category: customer-journey · Status: **ready**
 
@@ -1458,13 +1459,13 @@ Variant: restore: unlock
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 166
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: fresh login)**
+**Lock the desktop when game time ends and check what closes the game (restore: fresh login)**
 
 Case: `E2E-038/fresh-login` · Category: customer-journey · Status: **ready**
 
@@ -1472,13 +1473,13 @@ Variant: restore: fresh login
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 167
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: allowance edit)**
+**Lock the desktop when game time ends and check what closes the game (restore: allowance edit)**
 
 Case: `E2E-038/allowance-edit` · Category: customer-journey · Status: **ready**
 
@@ -1486,13 +1487,13 @@ Variant: restore: allowance edit
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 168
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: toggle)**
+**Lock the desktop when game time ends and check what closes the game (restore: toggle)**
 
 Case: `E2E-038/toggle` · Category: customer-journey · Status: **ready**
 
@@ -1500,13 +1501,13 @@ Variant: restore: toggle
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 169
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: app save)**
+**Lock the desktop when game time ends and check what closes the game (restore: app save)**
 
 Case: `E2E-038/app-save` · Category: customer-journey · Status: **ready**
 
@@ -1514,13 +1515,13 @@ Variant: restore: app save
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 170
 
-**Keep daily access after a grant ends and restore soft-app blocks (restore: revoke)**
+**Lock the desktop when game time ends and check what closes the game (restore: revoke)**
 
 Case: `E2E-038/revoke` · Category: customer-journey · Status: **ready**
 
@@ -1528,9 +1529,9 @@ Variant: restore: revoke
 
 **Steps:**
 
-- Prepare the recipe's daily-dominant balance through actual approval and time away, without reapplying app rules after soft-app approval. Open recognizable allowed and soft activities and another user's activity.
-- Return while the grant is active. Stay on that child desktop until the interval recorded from the earlier displayed grant has elapsed, while the countdown still shows usable daily time. Verify continuing soft-app use, then perform exactly the declared restoring action or continue normally for none. Do not switch to Parent merely to inspect expiry.
-- On the resulting child desktop, inspect existing apps and new launches before any further user switch. None retains soft launches; unlock/revoke closes matching apps; fresh sign-in denies new launches. An allowance edit or unchanged app save preserves the expired grant, so the subsequent unlock closes matching apps and new hard/soft launches are denied. Toggle clears the grant and preserves running apps while restoring launch blocks. Only after these checks revisit the other user's activity.
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 ### Scenario 171
 
@@ -2347,6 +2348,20 @@ Variant: daily time: midnight rest of day
 - With no daily time, cancel the lock confirmation in Approved time and then confirm Pause and lock. With daily time left, return to the desktop with the normal password after a parent hardens one soft app, then open both apps. In the away history, sign in with the correct password. In the run-out history, let the raised daily time run out, save fifteen minutes at the station, try to sign in, use the saved time at the station and unlock. In the midnight histories, save fifteen minutes at the station, or keep playing and read Approved time, all before midnight.
 - With no daily time, observe the exhausted-time shield and compare the saved balance at the kiosk with the measured transfer interval. With daily time left, repeat the explanation with the grant waiting, confirm SIGN OUT & PAUSE, save ten more minutes at the station, and sign in again. In the away history, switch away without Pause timer, read the station twice, pause and use the saved time there, unlock after the time away, and read the station again. In the run-out history, have a parent raise the limit while the grant runs, return, and let that daily time run out. In the midnight histories, cross midnight at normal speed, then read the station and sign in, or read the countdown of the open desktop.
 - Use the saved time at the kiosk and unlock the same desktop. In the daily-time history, approve Rest of the day, dismiss the midnight explanation of Pause timer and of both request buttons, and approve Rest of the day again with the other app choice. In the away history, pause again, press one key on the lock screen without unlocking, read the station until GNOME is idle, unlock, and switch away until the grant adds nothing. In the run-out history, let the grant end, try the lock screen and read the station. In the midnight histories, switch away and read the station, or use the original work and read Approved time.
+
+### Scenario 277
+
+**Lock the desktop when game time ends and check what closes the game (restore: approve without games)**
+
+Case: `E2E-038/approve-without-games` · Category: customer-journey · Status: **ready**
+
+Variant: restore: approve without games
+
+**Steps:**
+
+- Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
+- Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
+- On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
 
 <div style="color: gray">
 

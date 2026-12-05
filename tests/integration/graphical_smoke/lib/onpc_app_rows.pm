@@ -458,20 +458,20 @@ sub saved_rows {
 }
 
 sub daily_soft_profile {
-    onpc_progress::operation('Preparing daily time that outlasts the child Soft-app exception');
-    my ($exchange, $declared, $challenges, $request) = @_;
-    die 'flow18:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH'
-        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,6,1';
+    onpc_progress::operation('Preparing game time with daily time that outlasts it');
+    my ($exchange, $declared, $challenges) = @_;
+    die 'flow18:binding' unless @_ == 3 && ref($exchange) eq 'CODE'
+        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'daily-soft-profile', review => 0);
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
-    $journey->{kiosk_request} = $request;
     onpc_gdm::reattach_functional();
     prepare_daily_soft_profile($journey);
     $journey->finish();
 }
 
+# FLOW18: eight minutes with soft apps on a ten-minute allowance, the Parent
+# readback, then the child desktop with S open and soft-app time running.
 sub prepare_daily_soft_profile {
     my ($journey) = @_;
     die 'flow18:journey' unless @_ == 1 && ref($journey) eq 'onpc_journey';
@@ -479,75 +479,84 @@ sub prepare_daily_soft_profile {
         ['A', 'match-precise', 'allowed'], ['H', 'match-hard-precise', 'permanent'],
         ['S', 'match-soft-wildcard', 'conditional']], 'apps', 'parent');
     onpc_parent::grant_only_time_profile(
-        $journey, 'desktop', 'same-user', 'retained', 0, 0, 6, 'observed', 0, 10);
+        $journey, 'desktop', 'same-user', 'retained', 0, 0, 480, 'default', 1, 10);
     onpc_desktop_session::enter_desktop(
         $journey, 'gdm', 'child', 'fresh', 'success', 'first-child');
     my $soft = $journey->scope('soft');
     native_usable_app($soft, 'command', $soft->seen('desktop'), 'child', 'S');
     native_read_activity($journey, 'soft-capture');
-    onpc_desktop_session::enter_desktop(
-        $journey, 'desktop', 'parent', 'retained', 'success', 'away-parent', 'child');
-    $journey->consume_observation('away-parent-retained',
-        onpc_parent::open_for_child($journey, 'desktop', 'same-user', 'retained', 'child', 'away', 0));
-    # The first read's controller action owns the bounded TIME03 wait. There
-    # are no edits or form/settings tours between this read and the return.
-    $journey->seen($_) for qw(away-balance return-balance);
-    my $leaving = $journey->scope('leave-parent');
-    onpc_desktop_session::switch_user($leaving, $leaving->seen('desktop'));
-    onpc_desktop_session::enter_desktop(
-        $journey, 'gdm', 'child', 'retained', 'success', 'returned-child');
-    native_read_activity($journey, 'soft-preserved');
     $journey->seen('positive-child-witness');
 }
 
+# Read Approved time at the station, then cancel back to sign-in.
+sub daily_soft_approved_time {
+    my ($journey, $prefix) = @_;
+    onpc_gdm::enter_station($journey->scope($prefix), '');
+    $journey->seen("$prefix-$_") for qw(child tab read cancel returned);
+}
+
 sub daily_soft_expiry {
-    onpc_progress::operation('Keeping child access after extra time expires with daily time left');
+    onpc_progress::operation('Locking the desktop when game time ends with daily time left');
     my ($exchange, $declared, $challenges, $request, $restore) = @_;
-    $restore //= 'none';
-    die 'flow18:binding' unless (@_ == 4 || @_ == 5) && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH'
-        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,6,1'
-        && ($restore eq 'none' || $restore eq 'unlock' || $restore eq 'fresh-login'
-            || $restore eq 'allowance-edit' || $restore eq 'toggle' || $restore eq 'app-save'
-            || $restore eq 'revoke');
-    # Keep FLOW18's qualified approval scope and exact request binding.
+    die 'flow18:binding' unless @_ == 5 && ref($exchange) eq 'CODE'
+        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH' && defined($restore);
+    my $approve = $restore eq 'approve-with-games' || $restore eq 'approve-without-games';
+    die 'flow18:binding' unless $approve ? ref($request) eq 'ARRAY' && join(',', @$request)
+            eq 'child,parent,1200,' . ($restore eq 'approve-with-games' ? '1' : '0')
+        : !defined($request) && $restore =~ /\A(?:unlock|fresh-login|allowance-edit|toggle|app-save|revoke)\z/;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'daily-soft-profile', review => 0);
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
-    $journey->{kiosk_request} = $request;
     onpc_gdm::reattach_functional();
     retained_app_activities($journey, [['peer', 'other-child', 'fresh']]);
     prepare_daily_soft_profile($journey);
-    if ($restore eq 'unlock') {
-        my $allowed = $journey->scope('allowed');
-        native_usable_app($allowed, 'command', $allowed->seen('desktop'), 'child');
-        native_read_activity($journey, 'allowed-capture');
-    } else {
-        native_activity_entry($journey, 'allowed', 'command', 'child');
+    native_finish_app($journey->scope('soft')) if $restore eq 'fresh-login';
+    native_activity_entry($journey, 'allowed', 'command', 'child');
+    $journey->invoke('natural-expiry');
+    if ($restore eq 'approve-with-games') {
+        my $locked = $journey->scope('locked');
+        onpc_desktop_session::observe_lock($locked);
+        onpc_desktop_session::wrong_unlock($locked);
     }
-    $journey->seen($_) for qw(expiry-wait-first expiry-wait-last expired-countdown);
-    native_activity_resume($journey, 'allowed-return') if $restore eq 'none';
-    native_activity_resume($journey, 'expired-soft');
-    if ($restore eq 'unlock') {
-        onpc_desktop_session::lock($journey, $journey->seen('lock-ready'), 'lock-ready');
-        onpc_desktop_session::unlock_success($journey);
-        native_read_activity($journey, 'restored-soft-closed');
-        native_blocked_app($journey->scope('blocked-hard'), 'H');
-        native_blocked_app($journey->scope('blocked-soft'), 'S');
+    if ($restore ne 'unlock' && $restore ne 'fresh-login') {
+        $journey->seen($_) for qw(locked-return-greeter locked-greeter);
+    }
+    if ($approve) {
+        daily_soft_approved_time($journey, 'open');
+        my $station = $journey->scope('station');
+        $station->{kiosk_request} = $request;
+        onpc_request_flow::obtain_time($station, 'observed', 'fixture-child', 'fixture-parent',
+            1200, $request->[3], 'automatic');
+        daily_soft_approved_time($journey, 'closed') if $restore eq 'approve-without-games';
+        onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'kept');
+        if ($restore eq 'approve-with-games') {
+            native_activity_resume($journey, 'kept-soft');
+        } else {
+            native_read_activity($journey, 'restored-soft-closed');
+            native_blocked_app($journey->scope('blocked-soft'), 'S');
+        }
         native_activity_resume($journey, 'allowed-return');
-    } elsif ($restore eq 'fresh-login') {
-        my $leaving = $journey->scope('expired-child');
-        onpc_desktop_session::log_out($leaving, $leaving->seen('desktop'));
-        onpc_desktop_session::enter_desktop(
-            $journey, 'gdm', 'child', 'fresh', 'success', 'fresh-child');
-        native_blocked_app($journey->scope('blocked-hard'), 'H');
-        native_blocked_app($journey->scope('blocked-soft'), 'S');
-        my $allowed = $journey->scope('new-allowed');
-        native_usable_app($allowed, 'command', $allowed->seen('desktop'), 'child', 'A');
-    } elsif ($restore eq 'allowance-edit' || $restore eq 'toggle' || $restore eq 'app-save'
-            || $restore eq 'revoke') {
-        onpc_desktop_session::enter_desktop(
-            $journey, 'desktop', 'parent', 'retained', 'success', 'edit-parent', 'child');
+    } elsif ($restore eq 'unlock' || $restore eq 'fresh-login') {
+        onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'success', 'unlock');
+        if ($restore eq 'unlock') {
+            native_read_activity($journey, 'restored-soft-closed');
+            native_blocked_app($journey->scope('blocked-hard'), 'H');
+            native_blocked_app($journey->scope('blocked-soft'), 'S');
+            native_activity_resume($journey, 'allowed-return');
+        } else {
+            native_blocked_app($journey->scope('unlocked-blocked-soft'), 'S');
+            native_activity_resume($journey, 'allowed-return');
+            my $leaving = $journey->scope('expired-child');
+            onpc_desktop_session::log_out($leaving, $leaving->seen('desktop'));
+            onpc_desktop_session::enter_desktop(
+                $journey, 'gdm', 'child', 'fresh', 'success', 'fresh-child');
+            native_blocked_app($journey->scope('blocked-hard'), 'H');
+            native_blocked_app($journey->scope('blocked-soft'), 'S');
+            my $allowed = $journey->scope('new-allowed');
+            native_usable_app($allowed, 'command', $allowed->seen('desktop'), 'child', 'A');
+        }
+    } else {
+        onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'edit-parent');
         $journey->consume_observation('edit-parent-retained',
             onpc_parent::open_for_child($journey, 'desktop', 'same-user', 'retained', 'child', 'edit', 0));
         if ($restore eq 'toggle') {
@@ -573,10 +582,6 @@ sub daily_soft_expiry {
         native_blocked_app($journey->scope('blocked-hard'), 'H');
         native_blocked_app($journey->scope('blocked-soft'), 'S');
         native_activity_resume($journey, 'allowed-return');
-    } else {
-        native_finish_app($journey->scope('expired-soft'));
-        my $fresh = $journey->scope('new-soft');
-        native_usable_app($fresh, 'command', $fresh->seen('desktop'), 'child', 'S');
     }
     $journey->seen('final-child-countdown');
     retained_app_visit($journey, 'peer-return', 'other-child', 'desktop', 'child');

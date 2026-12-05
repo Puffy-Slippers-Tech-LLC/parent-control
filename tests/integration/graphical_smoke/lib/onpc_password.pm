@@ -206,7 +206,7 @@ sub enter_kiosk_mate_password {
         my $chinese = @_ == 2 && defined($wrong) && $wrong =~ /\Achinese-(?:first|second)\z/;
         my $long_request = @_ == 2 && defined($wrong) && $wrong eq 'long-request';
         my $profile_480 = ($journey->{prefix} // '') =~
-                /\A(?:game-time-extension|saved-time-overlay-pause)-profile-request\z/
+                /\A(?:game-time-extension|saved-time-overlay-pause|daily-soft-profile)-profile-request\z/
             && ($journey->{stage_prefix} // '') eq 'profile-request-';
         my $profile_request = @_ == 2 && defined($wrong)
             && ($wrong =~ /\Arequest-(?:120|180|240|1200)\z/
@@ -254,9 +254,9 @@ sub enter_kiosk_mate_password {
             my $expired_daily = ($journey->{prefix} // '') eq 'expired-daily-replacement'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) =~ /\Achild,parent,1200,[01]\z/;
-            my $daily_soft = ($journey->{prefix} // '') eq 'daily-soft-profile-profile-request'
-                && ($journey->{stage_prefix} // '') eq 'profile-request-'
-                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,6,1';
+            my $daily_soft = ($journey->{prefix} // '') eq 'daily-soft-profile-station'
+                && ($journey->{stage_prefix} // '') eq 'station-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) =~ /\Achild,parent,1200,[01]\z/;
             my $offline = ($journey->{prefix} // '') eq 'offline-approvals-station'
                 && ($journey->{stage_prefix} // '') eq 'station-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,180,1';
@@ -324,7 +324,7 @@ sub enter_kiosk_mate_password {
                 && $request->[1] =~ /\A(?:parent|other-parent)\z/
                 && ($request->[2] =~ /\A(?:30|60|75|120|150|180|240|300|600|900|1200|7200)\z/
                     || ($homework || $reminders || $saved_time) && $request->[2] == 480
-                    || $daily_soft && $request->[2] == 6 || $calendar && $request->[2] == 0)
+                    || $calendar && $request->[2] == 0)
                 && ($request->[3] == 0 || $request->[3] == 1);
             $role = $request->[1];
         }

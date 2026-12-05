@@ -20,8 +20,9 @@ ACTIVITY_SUBSETS = ('native', 'activity', 'baseline-child')
 ACTIVITY_CALLER = 'check_e2e_baseline_journey'
 ACTIVITY_CALLERS = (ACTIVITY_CALLER, 'check_e2e_active_grant_disable',
                     'check_e2e_prepare_a_daily_balance_that_outlasts_a_soft_exception',
-                    'E2E-038/none', 'E2E-038/unlock', 'E2E-038/fresh-login',
+                    'E2E-038/approve-with-games', 'E2E-038/unlock', 'E2E-038/fresh-login',
                     'E2E-038/allowance-edit', 'E2E-038/toggle', 'E2E-038/app-save', 'E2E-038/revoke',
+                    'E2E-038/approve-without-games',
                     'check_e2e_retained_app_visits', 'check_e2e_retained_unlock_success',
                     'system-282', 'system-301',
                     'check_e2e_baseline_app_effects',

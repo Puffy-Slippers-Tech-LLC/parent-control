@@ -165,11 +165,11 @@ file. The launcher hook rejects these common forms before execution
 and tells the agent to retry the same command as a standalone call.
 The default shell command timeout is unchanged. A session may request a timeout
 of up to four hours for one command. In interactive and goal sessions, a launcher
-hook starts the coordinator's `tools/run-tests` VM runs (`e2e`, `system`, `vm`,
-`all`) in the background with a 24-hour limit, so developer messages are answered
-and runs of many cases reach their verdict. The hook keeps other commands and
-helpers in the foreground. A coordinator's foreground command that exceeds its
-timeout moves to the background, where the CLI stops it after 30 more minutes. Read-only
+hook keeps commands and helpers in the foreground. When a developer message
+arrives, the launcher moves the coordinator's running command to the background,
+so Claude answers without waiting for it. A command that exceeds its timeout also
+moves there. A moved command keeps running for up to 24 hours, so test runs of
+many cases reach their verdict, and its completion starts Claude's next turn. Read-only
 sessions have only the read and search tools. `./setup.sh` reports Claude login
 and sandbox readiness; it does not log in or install the CLI.
 

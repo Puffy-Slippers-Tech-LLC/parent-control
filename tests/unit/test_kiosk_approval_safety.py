@@ -433,7 +433,7 @@ def test_temporary_access_secret_binds_each_parent_and_requires_fresh_proofs(mod
     # complete customer case makes this safety test depend on unrelated plans.
     seconds = 30 if kind.startswith('native') else 300
     requests = {'first': ('other-child', 'parent', seconds, False),
-                'included': ('other-child', 'other-parent', seconds, True),
+                'included': ('other-child', 'other-parent', 900, True),
                 'replacement': ('other-child', 'parent', seconds, False)}
     prefix = (kind + '-kiosk-temporary-access' if kind == 'native-command' else
               'native-desktop-temporary-access' if kind == 'native-desktop' else

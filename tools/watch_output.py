@@ -200,7 +200,6 @@ class Output:
         self.summary_run = None
         self.task_totals = None
         self.task_failures = 0
-        self.completed_before = None
         self.summary_ended = None
         self.summary_clock = {}
 
@@ -209,22 +208,18 @@ class Output:
         from rich.style import Style
         from rich.text import Text
         from launcher_display import CASE_PROGRESS, case_progress_counts, task_summary_lines
-        from launcher_runtime import task_counters
         from launcher_session import clock_duration
         from launcher_view import observed_plan_totals
         if self.run is None or not (self.execution_plan or self.repair):
             return []
         if self.summary_run != self.run:
             self.summary_run = self.run
-            self.task_totals = self.completed_before = self.summary_ended = None
+            self.task_totals = self.summary_ended = None
             self.task_failures = 0
             self.summary_clock = {}
         if self.execution_plan:
             try:
-                _, totals, baseline = task_counters(self.run,
-                    observed_plan_totals(self.root, self.run, self.reader),
-                    completed_before=self.completed_before)
-                self.task_totals, self.completed_before = totals, baseline
+                self.task_totals = observed_plan_totals(self.root, self.run, self.reader)
             except (OSError, ValueError, KeyError, TypeError):
                 pass  # Retain valid totals while editable plan metadata is incomplete.
         else:

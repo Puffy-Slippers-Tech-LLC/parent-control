@@ -15,7 +15,7 @@
 | [x] | 022 | Keep game time when more time is approved without games | 018 | Broker approvals, Use Later and transfers, their host tests | Done: host checks, review and build passed |
 | [x] | 023 | Tell the parent when game time stays, and stop requests that change nothing | 022 | Parent prompt and its text in every language, Rest of the day request on both forms | Done: host checks, two reviews and build passed |
 | [x] | 024 | Update the checks for game time that an approval without games keeps | 023 | Shared prompt check, E2E-012 cases 30 and 33, E2E-049 cases 231, 233, 236, 238, 243 and 246 | Done: the eight cases passed on Ubuntu and Fedora |
-| [ ] | 021 | [Let the checks try a wrong password on the child's lock screen](Soft-App-Settings-Refusal-Tasks/021.md) | 013, 024 | DESK08 wrong attempt, child unlock qualification | 2–4 h |
+| [x] | 021 | Let the checks try a wrong password on the child's lock screen | 013, 024 | DESK08 wrong attempt, child unlock qualification | Done: host checks passed; child unlock check passed on Ubuntu and Fedora |
 | [ ] | 014 | [Check that the desktop locks when game time ends and unlocking closes the game](Soft-App-Settings-Refusal-Tasks/014.md) | 013, 019, 020, 021 | FLOW18, E2E-038 cases 164–170 | 6–10 h |
 | [ ] | 015 | [Check that the panel and the reminders warn before game time ends](Soft-App-Settings-Refusal-Tasks/015.md) | 013, 019 | Case 266 | 3–5 h |
 | [ ] | 016 | [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md) | 013, 019 | Cases 267–276 | 4–8 h |

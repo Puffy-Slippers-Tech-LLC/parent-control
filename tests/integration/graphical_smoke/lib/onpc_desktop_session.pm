@@ -166,6 +166,17 @@ sub retained_gdm_unlock {
         'retained-list', 'retained-focused', 'unlock-desktop');
 }
 
+# DESK08 wrong attempt: two fresh `wrong-` proofs, the fixed wrong fixture and
+# Enter, then the same child lock challenge before any later password input.
+sub wrong_unlock {
+    onpc_progress::operation('Submitting one wrong password on the child lock screen');
+    my ($journey) = @_;
+    die 'desk:wrong-unlock-binding' unless @_ == 1 && ref($journey) eq 'onpc_journey';
+    onpc_password::enter_lock_password($journey, 'child', 'wrong');
+    testapi::send_key('ret');
+    return $journey->seen('rejected-challenge');
+}
+
 # DESK08 success: the sealed helper owns both fresh lock proofs; Enter and
 # the independently observed unlocked desktop are separate from secret input.
 sub unlock_success {
@@ -381,6 +392,7 @@ sub qualify_retained_unlock {
         $journey->seen('retained-greeter');
         retained_gdm_unlock($journey);
     } else {
+        wrong_unlock($journey);
         unlock_success($journey);
     }
     onpc_app_rows::native_read_activity($journey, 'returned-activity');

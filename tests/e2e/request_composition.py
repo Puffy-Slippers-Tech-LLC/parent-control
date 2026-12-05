@@ -29,6 +29,23 @@ def _estimate_read_bounds(choice, error='grant-effects:negative-read-bounds'):
     return start, end
 
 
+def game_time_countdown(journey, requests, stage, estimated, observed_monotonic_ns):
+    """E2E-049's panel after each approval: total time, then the included game time.
+
+    The inclusion starts game time with its own minutes. The later exclusion
+    keeps it, so that countdown continues the included one: no time added or
+    ended. Its estimate is the start of the third row's steps.
+    """
+    if stage == 'included-countdown':
+        return requests['included'][2]
+    if stage == 'replacement-countdown':
+        earlier = journey.countdowns['included-countdown']
+        left = earlier.seconds - (observed_monotonic_ns - earlier.observed_monotonic_ns) // 1_000_000_000
+        require(left >= 180, 'temporary-access:game-time-margin')
+        return left
+    return estimated
+
+
 class KioskRequestJourney(InstalledJourney):
     countdown_tolerance_seconds = 0
 
@@ -78,11 +95,16 @@ class KioskRequestJourney(InstalledJourney):
                 child='existing-fixture-child' if (self.plan.overlay_request or self.plan.kiosk_request
                     or ('child',))[0] == 'other-child' else 'fixture-child')
             comparison = check_countdown_balance(current,
-                seconds=estimated, precision_seconds=precision,
+                seconds=self.expected_countdown(stage, estimated, timestamp),
+                precision_seconds=precision,
                 observed_monotonic_ns=timestamp, max_elapsed_seconds=elapsed,
                 tolerance_seconds=self.countdown_tolerance_seconds)
             observed.setdefault('comparison', {}).update(comparison)
             self.countdowns[stage] = current
+
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        """The panel counts to the lock: total time, or soft-app time while any is left."""
+        return estimated
 
     def check_estimate(self, observed):
         choice = observed.get('ui', {}).get('valid_choice')

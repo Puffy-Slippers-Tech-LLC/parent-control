@@ -1567,7 +1567,9 @@ APPROVAL_TEXT = {
     'en': {
         'request': 'Grant access to {child} for {duration}',
         'rest': 'Rest of the day',
-        'denied': '✗ Soft-blocked not allowed Any time left for soft-blocked apps ends.',
+        'denied': '✗ Soft-blocked not allowed',
+        'kept': '✗ No added time for soft-blocked apps',
+        'stays': 'Soft-blocked apps stay allowed for the {duration} left.',
         'allowed': '✓ Soft-blocked apps allowed',
         'equal': '✓ Soft-blocked apps allowed for {duration}',
         'more': '✓ Soft-blocked apps allowed for {duration} more, {total} in total',
@@ -1579,8 +1581,9 @@ APPROVAL_TEXT = {
     },
     'he': {
         'request': 'להעניק גישה ל־{child} למשך {duration}',
-        'denied': '✗ יישומים החסומים עם אפשרות להיתר זמני אינם מותרים '
-                  'כל הזמן שנותר ליישומים החסומים עם אפשרות להיתר זמני מסתיים.',
+        'denied': '✗ יישומים החסומים עם אפשרות להיתר זמני אינם מותרים',
+        'kept': '✗ אין זמן נוסף ליישומים החסומים עם אפשרות להיתר זמני',
+        'stays': 'יישומים החסומים עם אפשרות להיתר זמני נשארים מותרים בזמן שנותר: {duration}.',
         'equal': '✓ יישומים החסומים עם אפשרות להיתר זמני מותרים למשך {duration}',
         'more': '✓ יישומים החסומים עם אפשרות להיתר זמני מותרים לעוד {duration}, סך הכול {total}',
         'now': 'להתחיל להשתמש בזמן שאושר עכשיו.',
@@ -1588,8 +1591,9 @@ APPROVAL_TEXT = {
     },
     'de': {
         'request': 'Zugriff für {child} gewähren für {duration}',
-        'denied': '✗ Vorübergehend freigebbare Apps nicht erlaubt '
-                  'Die restliche Zeit für vorübergehend freigebbare Apps endet.',
+        'denied': '✗ Vorübergehend freigebbare Apps nicht erlaubt',
+        'kept': '✗ Keine zusätzliche Zeit für vorübergehend freigebbare Apps',
+        'stays': 'Vorübergehend freigebbare Apps bleiben für die verbleibende Zeit erlaubt: {duration}.',
         'equal': '✓ Vorübergehend freigebbare Apps für {duration} erlaubt',
         'more': '✓ Vorübergehend freigebbare Apps {duration} länger erlaubt, insgesamt {total}',
         'now': 'Die genehmigte Zeit jetzt starten.',
@@ -1607,10 +1611,12 @@ APPROVAL_TEXT = {
 
 
 def approval_soft_app_seconds(text, child, seconds, soft, language, *, deferred=False):
-    """Return the displayed soft-app total, zero for off or Rest of the day.
+    """Return the soft-app time the prompt shows, or None for an invalid label.
 
-    An invalid label returns None. Parse the request, app permission and total
-    separately so unrelated numbers cannot satisfy a missing duration.
+    With soft apps allowed it is the resulting total, zero for Rest of the day.
+    Without them it is the time left that the approval keeps, zero when none is.
+    Parse the request, app permission and times separately so unrelated numbers
+    cannot satisfy a missing duration.
     """
     if language not in APPROVAL_TEXT:
         return None
@@ -1646,6 +1652,8 @@ def approval_soft_app_seconds(text, child, seconds, soft, language, *, deferred=
     if seconds and soft:
         apps += '|' + pattern('more', duration=f'(?P<more>{duration})',
                               total=f'(?P<total>{duration})')
+    if not soft and 'kept' in words:
+        apps += '|' + pattern('kept') + ' ' + pattern('stays', duration=f'(?P<left>{duration})')
     ending = ''
     if 'replacement' in words:
         clock = r'00:00' if seconds == 0 else r'(?:[01][0-9]|2[0-3]):[0-5][0-9]'
@@ -1658,11 +1666,13 @@ def approval_soft_app_seconds(text, child, seconds, soft, language, *, deferred=
     if match is None:
         return None
     facts = match.groupdict()
-    if seconds == 0:
-        return 0 if not facts.get('saved') or read_seconds(facts['saved']) is not None else None
-    if read_seconds(facts['requested']) != seconds:
+    if seconds == 0 and facts.get('saved') and read_seconds(facts['saved']) is None:
+        return None
+    if seconds and read_seconds(facts['requested']) != seconds:
         return None
     if not soft:
+        return read_seconds(facts['left']) if facts.get('left') else 0
+    if seconds == 0:
         return 0
     if read_seconds(facts['more'] or facts['added']) != seconds:
         return None

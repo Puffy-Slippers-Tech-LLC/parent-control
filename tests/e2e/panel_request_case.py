@@ -36,10 +36,19 @@ SCREENS = {
     'panel-ready': 'ui:overlay-panel-ready', 'panel-launch': 'ui:overlay-panel-launch-fresh',
     **{stage: operation for stage, operation in
        approval_and_return(prefix='open', entry='open', **CHOICES).items() if stage != 'countdown'},
-    'soft-closed': 'ui:overlay-native-policy-soft-closed',
+    # Either approval keeps the soft-app time left. The original activity
+    # survives; closing it frees the fixture's shared secondary window slot
+    # for the hard denial and a new soft launch.
+    'soft-retained': 'ui:overlay-native-policy-soft-activity',
+    'soft-close': 'ui:overlay-native-soft-close',
+    'soft-finished': 'ui:overlay-native-soft-closed',
     'countdown': 'ui:child-countdown-present',
     'hard-denied': 'ui:overlay-native-hard-command-blocked',
-    'soft-denied': 'ui:overlay-native-soft-command-blocked',
+    **prefixed_stages('soft-relaunch', {
+        **native_usable_app('command', child='child', role='S', desktop_observation=False),
+        'close': 'ui:overlay-native-soft-close',
+        'closed': 'ui:overlay-native-soft-closed',
+    }),
     'repeat-ready': 'ui:fresh-child-desktop',
     **prefixed_stages('later', {
         **prepared_request(prefix='new', entry='new', initial='observed', surface='overlay', **CHOICES),
@@ -74,36 +83,12 @@ PLAN = JourneyPlan(
                    for role, access in (('A', 'allowed'), ('H', 'permanent'), ('S', 'conditional'))},
     overlay_request=('child', 'parent', REQUEST_SECONDS, False),
     countdown_checks={'countdown': ('open-estimate', 'estimate', 1, 300)},
-    activity_checks={'soft-closed': ('soft-capture', 'closed')},
+    activity_checks={'soft-retained': ('soft-capture', 'same')},
     request_checks={'later-preserved': ('later-new-estimate', 'panel-request:cancel-changed-form',
                                         'preserved_choices')},
     assertions_after={'later-returned': 'visible-result'},
 )
-
-# Keep the same request/recipient operations and finite history. The included
-# branch proves the original activity survived before closing it normally so
-# the hard-denial check can use the fixture's shared secondary window slot.
-INCLUDED_SCREENS = {}
-for stage, operation in SCREENS.items():
-    if stage == 'soft-closed':
-        INCLUDED_SCREENS.update({
-            'soft-retained': 'ui:overlay-native-policy-soft-activity',
-            'soft-close': 'ui:overlay-native-soft-close',
-            'soft-finished': 'ui:overlay-native-soft-closed',
-        })
-    elif stage == 'soft-denied':
-        INCLUDED_SCREENS.update(prefixed_stages('soft-relaunch', {
-            **native_usable_app('command', child='child', role='S', desktop_observation=False),
-            'close': 'ui:overlay-native-soft-close',
-            'closed': 'ui:overlay-native-soft-closed',
-        }))
-    else:
-        INCLUDED_SCREENS[stage] = operation
-INCLUDED_PLAN = replace(PLAN, screen_tags=INCLUDED_SCREENS,
-    phases={'ready': 'setup', 'setup-detached': 'setup',
-            **{stage: PLAN.phases.get(stage, 'step-3') for stage in INCLUDED_SCREENS}},
-    overlay_request=('child', 'other-parent', REQUEST_SECONDS, True),
-    activity_checks={'soft-retained': ('soft-capture', 'same')})
+INCLUDED_PLAN = replace(PLAN, overlay_request=('child', 'other-parent', REQUEST_SECONDS, True))
 
 
 class PanelRequestJourney(GrantOnlyProfileJourney, KioskRequestJourney, AccessChoiceJourney):
@@ -112,6 +97,7 @@ class PanelRequestJourney(GrantOnlyProfileJourney, KioskRequestJourney, AccessCh
                          grant_seconds=PROFILE_GRANT_SECONDS, actions=actions)
         self.profile_approved_at = None
         self.request_ready_at = None
+        self.prompt_soft_app_seconds = None
 
     def check_estimate(self, observed):
         # The first approval compares the independent Parent balance and child
@@ -126,25 +112,37 @@ class PanelRequestJourney(GrantOnlyProfileJourney, KioskRequestJourney, AccessCh
             self.profile_approved_at = time.monotonic_ns()
         elif stage == 'profile-balance':
             self.balance = deepcopy(observed['ui']['revoke_cancel']['balances'])
-        elif stage in ('panel-ready', 'open-estimate', 'approval-open'):
+        elif stage in ('panel-ready', 'open-estimate', 'approval-open', 'repeat-ready'):
+            # Game time from the first approval must last through every later
+            # step on the child's desktop. Soft apps allowed add the request.
             now = time.monotonic_ns()
             require(self.approval_started is not None and self.profile_approved_at is not None,
                     'panel-request:missing-profile-approval')
+            added = REQUEST_SECONDS if self.plan.overlay_request[3] else 0
             minimum_left = PROFILE_GRANT_SECONDS - (now - self.approval_started) / 1e9
-            require(minimum_left >= MIN_GAME_TIME_SECONDS, 'panel-request:game-time-margin')
+            require(minimum_left + (added if stage == 'repeat-ready' else 0) >= MIN_GAME_TIME_SECONDS,
+                    'panel-request:game-time-margin')
         if stage == 'open-estimate':
             self.request_ready_at = now
             require(observed['ui']['valid_choice']['estimate']['seconds'] >= 900,
                     'panel-request:approval-margin')
-        elif stage == 'approval-open' and self.plan.overlay_request[3]:
+        elif stage == 'approval-open':
             require(self.request_ready_at is not None, 'panel-request:missing-estimate')
             # The grant began during kiosk authentication. The next prompt
             # sampled its remainder after the request was ready and before
             # this opening read. Allow the prompt's nearest-minute rounding.
+            # Without soft apps the prompt shows that remainder, which stays.
             maximum_left = PROFILE_GRANT_SECONDS - (self.request_ready_at - self.profile_approved_at) / 1e9
             total = observed['ui']['approval']['soft_app_seconds']
-            require(REQUEST_SECONDS + minimum_left - 30 <= total
-                    <= REQUEST_SECONDS + maximum_left + 30, 'panel-request:soft-app-prompt-total')
+            require(added + minimum_left - 30 <= total <= added + maximum_left + 30,
+                    'panel-request:soft-app-prompt-total')
+            self.prompt_soft_app_seconds = total
+
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        # After the approval the panel counts the soft-app time the prompt showed.
+        require(stage == 'countdown' and self.prompt_soft_app_seconds is not None,
+                'panel-request:missing-prompt-time')
+        return self.prompt_soft_app_seconds
 
 
 def execute(recorder, context, plan=PLAN):

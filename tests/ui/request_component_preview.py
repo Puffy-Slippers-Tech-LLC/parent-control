@@ -227,8 +227,11 @@ class Broker:
         grant = excess + saved
         estimate = (daily + beyond + saved + requested
                     if requested and fixed_credit_fits(beyond + saved, requested) else 0)
-        # Soft-app time covers the whole one-time grant, so Rest of the day keeps it until midnight.
+        # Soft-app time covers the whole one-time grant, so Rest of the day keeps it until midnight,
+        # except where it ends ten minutes into Rest of the day.
         soft_app_seconds = (excess or saved) if self.soft_apps else 0
+        if self.scenario == "approved-deadline-short":
+            soft_app_seconds = min(soft_app_seconds, 10 * 60)
         # Soft-app time ended while a game stayed open behind the lock.
         soft_app_open = self.scenario == "approved-game-open"
         return Reply((revision, now, daily, grant, daily + grant, beyond, saved,
@@ -255,7 +258,7 @@ class Broker:
         if self.scenario == "approved-redeemed":
             # A fresh daily sample leaves a minute of timer time above the saved credit ceiling.
             return 5, 720, 1860, 0, "fixed"
-        if self.scenario == "approved-deadline":
+        if self.scenario in {"approved-deadline", "approved-deadline-short"}:
             now = self.grant_evaluated_at
             local = time.localtime(now + 15 * 60)
             end = int(time.mktime((local.tm_year, local.tm_mon, local.tm_mday + 1,

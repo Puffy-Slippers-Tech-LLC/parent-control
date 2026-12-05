@@ -356,8 +356,7 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
             paragraphs = message.split('\n\n')
             request = '\n\n'.join(paragraphs[:2])
             assert request == expected
-            assert paragraphs[2:] == [translations.gettext(source) for source in (
-                (() if allow_soft else (m.POLKIT_SOFT_APP_TIME_ENDS.source,)) + (m.POLKIT_APPROVE_NOW.source,))]
+            assert paragraphs[2:] == [translations.gettext(m.POLKIT_APPROVE_NOW.source)]
             lines = request.splitlines()
             assert len(lines) == 4, (language, message)
             assert lines[0].strip() and '$(target-account)' in lines[0], language
@@ -390,7 +389,12 @@ def test_polkit_request_uses_child_catalogue_and_complete_prompt(
     (6, True, 90, '✓ Soft-blocked apps allowed for 6 seconds more, 2 minutes, 6 seconds in total'),
     # Rest of the day allows soft apps until midnight, like the grant.
     (0, True, 600, '✓ Soft-blocked apps allowed'),
-    (1800, False, 600, '✗ Soft-blocked not allowed\n\nAny time left for soft-blocked apps ends.'),
+    # Without soft apps the soft-app time left stays, and the prompt says how long.
+    (1800, False, 14 * 60 + 37,
+     '✗ No added time for soft-blocked apps\n\nSoft-blocked apps stay allowed for the 15 minutes left.'),
+    (0, False, 600, '✗ No added time for soft-blocked apps\n\nSoft-blocked apps stay allowed for the 10 minutes left.'),
+    (1800, False, 0, '✗ Soft-blocked not allowed'),
+    (1800, False, 29, '✗ Soft-blocked not allowed'),
 ])
 def test_approval_prompt_shows_the_soft_app_time_that_results(
         production_catalogues, seconds, allow_soft, left, soft_line):

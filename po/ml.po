@@ -1987,8 +1987,13 @@ msgstr "%(target)s-ന് പ്രവേശനം അനുവദിക്ക�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s-ന് പ്രവേശനം അനുവദിക്കുക\n%(duration)s നേരത്തേക്ക്\n\n✓ താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾ %(duration)s കൂടി അനുവദനീയമാണ്, ആകെ %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾക്ക് ബാക്കിയുള്ള സമയം അവസാനിക്കും."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s-ന് പ്രവേശനം അനുവദിക്കുക\n%(duration)s നേരത്തേക്ക്\n\n✗ താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾക്ക് അധിക സമയമില്ല"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾ ബാക്കിയുള്ള %(duration)s നേരത്തേക്ക് അനുവദനീയമായി തുടരും."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "സൈൻ ഔട്ട് ചെയ്ത് താൽക്കാലികമായി നിർത്തുക"

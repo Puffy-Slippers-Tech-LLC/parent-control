@@ -1987,8 +1987,13 @@ msgstr "Veita %(target)s aðgang\ní %(duration)s\n\n✓ Forrit með tímabundi�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Veita %(target)s aðgang\ní %(duration)s\n\n✓ Forrit með tímabundið afléttanlegri lokun eru leyfð í %(duration)s til viðbótar, %(total)s alls"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Tími sem eftir er fyrir forrit með tímabundið afléttanlegri lokun fellur niður."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Veita %(target)s aðgang\ní %(duration)s\n\n✗ Enginn viðbótartími fyrir forrit með tímabundið afléttanlegri lokun"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Forrit með tímabundið afléttanlegri lokun eru áfram leyfð þann tíma sem eftir er: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "SKRÁ ÚT OG GERA HLÉ"

@@ -1981,8 +1981,13 @@ msgstr "%(target)s-ს წვდომის მიცემა\n%(duration)s �
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s-ს წვდომის მიცემა\n%(duration)s ვადით\n\n✓ დროებით მოსახსნელი ბლოკირების მქონე აპები დაშვებულია კიდევ %(duration)s ვადით, სულ %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპებისთვის დარჩენილი დრო უქმდება."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s-ს წვდომის მიცემა\n%(duration)s ვადით\n\n✗ დროებით მოსახსნელი ბლოკირების მქონე აპებს დამატებითი დრო არ ემატება"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპები დაშვებული რჩება დარჩენილი დროის განმავლობაში: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ᲒᲐᲡᲕᲚᲐ ᲓᲐ ᲨᲔᲩᲔᲠᲔᲑᲐ"

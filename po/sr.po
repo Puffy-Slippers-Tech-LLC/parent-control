@@ -1999,8 +1999,13 @@ msgstr "Одобрити приступ налогу %(target)s\nна %(duration
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Одобрити приступ налогу %(target)s\nна %(duration)s\n\n✓ Условно блокиране апликације су дозвољене на још %(duration)s, укупно %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Преостало време за условно блокиране апликације се поништава."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Одобрити приступ налогу %(target)s\nна %(duration)s\n\n✗ Условно блокиране апликације не добијају додатно време"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Условно блокиране апликације остају дозвољене преостало време: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ОДЈАВИ СЕ И ПАУЗИРАЈ"

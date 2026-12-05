@@ -1987,8 +1987,13 @@ msgstr "Myönnä tilille %(target)s käyttöoikeus\najaksi %(duration)s\n\n✓ E
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Myönnä tilille %(target)s käyttöoikeus\najaksi %(duration)s\n\n✓ Ehdollisesti estetyt sovellukset sallittu %(duration)s lisää, yhteensä %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Ehdollisesti estettyjen sovellusten jäljellä oleva aika päättyy."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Myönnä tilille %(target)s käyttöoikeus\najaksi %(duration)s\n\n✗ Ehdollisesti estetyt sovellukset eivät saa lisäaikaa"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Ehdollisesti estetyt sovellukset pysyvät sallittuina jäljellä olevan ajan: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "KIRJAUDU ULOS JA KESKEYTÄ AJASTIN"

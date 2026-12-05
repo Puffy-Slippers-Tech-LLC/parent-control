@@ -2011,8 +2011,13 @@ msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✓ الت
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✓ التطبيقات المحظورة القابلة للسماح المؤقت مسموح بها لمدة إضافية قدرها %(duration)s، بإجمالي %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "ينتهي أي وقت متبقٍ للتطبيقات المحظورة القابلة للسماح المؤقت."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✗ لا وقت إضافي للتطبيقات المحظورة القابلة للسماح المؤقت"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "تبقى التطبيقات المحظورة القابلة للسماح المؤقت مسموحًا بها طوال الوقت المتبقي: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "تسجيل الخروج والإيقاف المؤقت"

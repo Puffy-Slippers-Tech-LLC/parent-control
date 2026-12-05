@@ -1987,8 +1987,13 @@ msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✓ Aplicacions
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✓ Aplicacions que se pòdon desblocar temporàriament autorizadas pendent %(duration)s de mai, %(total)s en tot"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Lo temps restant per las aplicacions que se pòdon desblocar temporàriament s’acaba."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✗ Pas cap de temps de mai per las aplicacions que se pòdon desblocar temporàriament"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Las aplicacions que se pòdon desblocar temporàriament demòran autorizadas pendent lo temps restant : %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "TAMPAR LA SESSION E METRE EN PAUSA"

@@ -1477,8 +1477,7 @@ class CoreTests(unittest.TestCase):
         call = authorizer.calls[0]
         self.assertEqual(call[3:5], ("Zoë <&> $(approver-user)", "admin"))
         self.assertEqual(call[5], "Grant access to $(target-account)\nfor Rest of the day\n\n"
-                                  "✗ Soft-blocked not allowed\n\n"
-                                  "Any time left for soft-blocked apps ends.\n\nStart the approved time now.")
+                                  "✗ Soft-blocked not allowed\n\nStart the approved time now.")
 
     def test_remaining_time_formula_uses_later_backend_expiry_then_adds_grant(self):
         self.assertEqual(calculate_active_extension_seconds(31 * 60, 10 * 60, 5 * 60),
@@ -3352,7 +3351,14 @@ def test_deferred_approval_adds_minutes_to_the_saved_grant_from_each_stopped_sta
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", held + 20 * 60)
     request, = state.broker._authorizer.calls
     assert "The app choice applies when the saved time is used." in request[-1]
-    assert "Any time left for soft-blocked apps ends." in request[-1].split("\n\n")
+    # The prompt says how long the saved soft-app time keeps them allowed.
+    paragraphs = request[-1].split("\n\n")
+    if held:
+        assert paragraphs[1:3] == ["✗ No added time for soft-blocked apps",
+                                   "Soft-blocked apps stay allowed for the 18 minutes left."]
+    else:
+        assert paragraphs[1] == "✗ Soft-blocked not allowed"
+        assert not any("stay allowed" in paragraph for paragraph in paragraphs)
     # Soft apps blocked: the saved soft-app time stays and gains nothing.
     assert state.record() == replace(before, revision=before.revision + 1,
                                      saved=SavedBalance(held + 20 * 60, held))
@@ -5017,6 +5023,10 @@ def test_rest_of_day_with_soft_apps_blocked_keeps_the_soft_app_time_left(tracked
 
     assert submit_request(broker, "kiosk", duration=0, allow_soft=False)[1] == "approved"
 
+    request, = broker._authorizer.calls
+    # The prompt names the soft-app time the approval keeps, which ends by midnight.
+    assert (f"Soft-blocked apps stay allowed for the {min(left, 300) // 60} minutes left."
+            in request[-1].split("\n\n"))
     record = store.load(1001, "child")
     assert (record.fixed, record.saved, record.intent) == (None, None, None)
     assert record.deadline == accounts.extension and sum(accounts.extension) == midnight

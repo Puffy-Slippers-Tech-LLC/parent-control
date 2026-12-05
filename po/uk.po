@@ -1999,8 +1999,13 @@ msgstr "Надати доступ %(target)s\nна %(duration)s\n\n✓ Умов�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Надати доступ %(target)s\nна %(duration)s\n\n✓ Умовно заблоковані програми дозволено ще на %(duration)s, загалом %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Залишок часу для умовно заблокованих програм буде скасовано."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Надати доступ %(target)s\nна %(duration)s\n\n✗ Умовно заблокованим програмам час не додається"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Умовно заблоковані програми залишаються дозволеними на решту часу: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ВИЙТИ ТА ПРИЗУПИНИТИ"

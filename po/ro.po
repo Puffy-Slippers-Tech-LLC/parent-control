@@ -1993,8 +1993,13 @@ msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✓ Aplicații
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✓ Aplicațiile blocate condiționat sunt permise încă %(duration)s, %(total)s în total"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Timpul rămas pentru aplicațiile blocate condiționat se încheie."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✗ Fără timp suplimentar pentru aplicațiile blocate condiționat"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Aplicațiile blocate condiționat rămân permise pentru timpul rămas: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "DECONECTEAZĂ-TE ȘI PUNE PE PAUZĂ"

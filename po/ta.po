@@ -1987,8 +1987,13 @@ msgstr "%(target)s-க்கு அணுகலை அனுமதிக்க�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s-க்கு அணுகலை அனுமதிக்கவும்\n%(duration)s நேரத்திற்கு\n\n✓ தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் மேலும் %(duration)s நேரத்திற்கு அனுமதிக்கப்படுகின்றன, மொத்தம் %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகளுக்கான மீதமுள்ள நேரம் முடிவடையும்."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s-க்கு அணுகலை அனுமதிக்கவும்\n%(duration)s நேரத்திற்கு\n\n✗ தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகளுக்குக் கூடுதல் நேரம் இல்லை"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் மீதமுள்ள %(duration)s நேரத்திற்கு அனுமதிக்கப்பட்டிருக்கும்."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "வெளியேறி நேரக்கணிப்பானை நிறுத்து"

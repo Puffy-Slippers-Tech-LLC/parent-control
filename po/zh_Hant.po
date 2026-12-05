@@ -1982,8 +1982,13 @@ msgstr "允許 %(target)s 存取\n時長為 %(duration)s\n\n✓ 允許使用可�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "允許 %(target)s 存取\n時長為 %(duration)s\n\n✓ 允許使用可暫時解除封鎖的應用程式，增加 %(duration)s，共計 %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "可暫時解除封鎖的應用程式的剩餘時間將結束。"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "允許 %(target)s 存取\n時長為 %(duration)s\n\n✗ 不為可暫時解除封鎖的應用程式增加時間"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "可暫時解除封鎖的應用程式在剩餘的 %(duration)s 內仍可使用。"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "登出並暫停"

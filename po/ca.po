@@ -1987,8 +1987,13 @@ msgstr "Concedir accés a %(target)s\ndurant %(duration)s\n\n✓ Aplicacions que
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Concedir accés a %(target)s\ndurant %(duration)s\n\n✓ Aplicacions que es poden desbloquejar temporalment permeses durant %(duration)s més, %(total)s en total"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "S’acaba el temps restant per a les aplicacions que es poden desbloquejar temporalment."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Concedir accés a %(target)s\ndurant %(duration)s\n\n✗ Sense temps addicional per a les aplicacions que es poden desbloquejar temporalment"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Les aplicacions que es poden desbloquejar temporalment continuen permeses durant el temps restant: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "TANCA LA SESSIÓ I POSA EL TEMPORITZADOR EN PAUSA"

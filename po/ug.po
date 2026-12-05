@@ -1981,8 +1981,13 @@ msgstr "%(target)s غا زىيارەت ھوقۇقى بېرىش\n%(duration)s م�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s غا زىيارەت ھوقۇقى بېرىش\n%(duration)s مۇددەت\n\n✓ ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە يەنە %(duration)s مۇددەت رۇخسەت قىلىنغان، جەمئىي %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە قالغان ۋاقىت ئاخىرلىشىدۇ."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s غا زىيارەت ھوقۇقى بېرىش\n%(duration)s مۇددەت\n\n✗ ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە قوشۇمچە ۋاقىت يوق"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "ۋاقىتلىق چەكلىمىسىنى بىكار قىلغىلى بولىدىغان ئەپلەرگە قالغان %(duration)s ئىچىدە رۇخسەت قىلىنىدۇ."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "تىزىمدىن چىقىپ ۋاقىتنى توختىتىش"

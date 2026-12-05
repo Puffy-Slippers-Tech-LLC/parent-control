@@ -1993,8 +1993,13 @@ msgstr "Udeliť prístup účtu %(target)s\nna %(duration)s\n\n✓ Podmienečne 
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Udeliť prístup účtu %(target)s\nna %(duration)s\n\n✓ Podmienečne blokované aplikácie sú povolené na ďalších %(duration)s, celkovo %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Zostávajúci čas pre podmienečne blokované aplikácie skončí."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Udeliť prístup účtu %(target)s\nna %(duration)s\n\n✗ Podmienečne blokované aplikácie nedostanú ďalší čas"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Podmienečne blokované aplikácie zostávajú povolené počas zostávajúceho času: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ODHLÁSIŤ SA A POZASTAVIŤ"

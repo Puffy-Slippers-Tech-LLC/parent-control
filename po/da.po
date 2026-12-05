@@ -1987,8 +1987,13 @@ msgstr "Giv %(target)s adgang\ni %(duration)s\n\n✓ Betinget blokerede apps er 
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Giv %(target)s adgang\ni %(duration)s\n\n✓ Betinget blokerede apps er tilladt i %(duration)s mere, %(total)s i alt"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Eventuel resterende tid til betinget blokerede apps udløber."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Giv %(target)s adgang\ni %(duration)s\n\n✗ Ingen ekstra tid til betinget blokerede apps"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Betinget blokerede apps forbliver tilladt i den resterende tid: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOG UD OG SÆT PÅ PAUSE"

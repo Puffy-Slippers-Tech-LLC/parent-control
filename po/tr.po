@@ -1981,8 +1981,13 @@ msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✓ Geçici 
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✓ Geçici izin verilebilen engellenmiş uygulamalara izin veriliyor: %(duration)s daha, toplam %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Geçici izin verilebilen engellenmiş uygulamalar için kalan süre sona erer."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✗ Geçici izin verilebilen engellenmiş uygulamalara ek süre yok"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Geçici izin verilebilen engellenmiş uygulamalara kalan süre boyunca izin verilmeye devam eder: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "OTURUMU KAPAT VE DURAKLAT"

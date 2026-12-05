@@ -1835,17 +1835,11 @@ msgstr "UZI LA ĈIUTAGAN TEMPON"
 msgid "SIGN IN NOW"
 msgstr "ENSALUTI NUN"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon. Poste vi povas denove ensaluti!"
+msgid "Use saved time, then sign in."
+msgstr "Uzu la konservitan tempon, poste ensalutu."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Alklaku la grandan verdan butonon por startigi vian tempigilon, poste ensalutu. Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Vi ankoraŭ havas restantan ĉiutagan tempon. Simple ensalutu, kaj via tempigilo startos aŭtomate."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Simple ensalutu por startigi vian tempigilon kaj tempon por ludoj. Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
+msgid "Sign in to start your timer."
+msgstr "Ensalutu por startigi la tempigilon."
 
 msgid "Remaining time"
 msgstr "Restanta tempo"
@@ -1860,8 +1854,8 @@ msgstr "Provizore malblokeblaj aplikaĵoj ne estas permesitaj"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Provizore malblokeblaj aplikaĵoj estas permesitaj dum %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Via ludo ankoraŭ estas malfermita. Petu pli da tempo por ludoj por daŭre ludi. Se vi ensalutos nun, ĝi fermiĝos."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Petu pli da ludotempo. Se vi ensalutas nun, via ludo fermiĝos."
 
 msgid "Pause timer"
 msgstr "Paŭzigi la tempigilon"
@@ -1872,14 +1866,8 @@ msgstr "Unue paŭzigu vian tempigilon"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Via tempigilo ankoraŭ funkcias. Se vi volas peti pli da tempo por uzi ĝin poste, unue paŭzigu vian tempigilon."
 
-msgid "Save the remaining time for later."
-msgstr "Konservu la restantan tempon por poste."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Alklaku la grandan verdan butonon por paŭzigi vian tempigilon. Vi povas uzi la reston de via tempo poste!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos. Alklaku la grandan verdan butonon por konservi la reston por poste!"
+msgid "Pause to save time for later."
+msgstr "Paŭzu por konservi tempon por poste."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
@@ -1887,9 +1875,6 @@ msgstr "Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Hodiaŭa ĉiutaga tempo: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Kontrolu, paŭzigu aŭ daŭrigu vian tempon."
 
 msgid "Pause and lock the screen?"
 msgstr "Ĉu paŭzigi la tempigilon kaj ŝlosi la ekranon?"
@@ -1911,11 +1896,8 @@ msgstr "Aprobita ĝis %(time)s"
 msgid "Approved until midnight"
 msgstr "Aprobita ĝis noktomezo"
 
-msgid "Add saved time to the timer"
-msgstr "Aldoni konservitan tempon al la tempigilo"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Aldoni konservitan tempon al la tempigilo. Via ekrano ŝlosiĝos, kiam la tempo por ludoj finiĝos."
+msgid "Add saved time to the timer."
+msgstr "Aldonu la konservitan tempon al la tempigilo."
 
 msgid "Loading time status…"
 msgstr "Ŝargante la staton de la tempo…"

@@ -101,7 +101,7 @@ def approved_card(status, *, overlay):
 
 
 def approved_hint(card, *, daily, overlay, game_time, game_open):
-    """Return the hint below the capsules, or None.
+    """Return the footer hint, or None.
 
     A game still open behind the lock takes the place of the other hints,
     because signing in would close it. While game time is left, running or
@@ -111,19 +111,21 @@ def approved_hint(card, *, daily, overlay, game_time, game_open):
         return None
     if game_open:
         return m.GAME_STILL_OPEN_HINT
+    lock_hint = m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS if game_time else None
     if card.pause == "explain":  # Approved until a time: only the lock sentence.
-        hints = (None, m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS)
-    elif card.timer == "running":
-        hints = (m.KIOSK_PAUSE_TIMER_HINT, m.KIOSK_PAUSE_TIMER_HINT_GAME_TIME)
-    elif card.timer != "paused":
+        return lock_hint
+    if card.timer == "running":
+        hint = m.KIOSK_PAUSE_TIMER_HINT
+        return lock_hint + " " + hint if lock_hint else hint
+    if card.timer != "paused":
         return None
-    elif daily:
-        hints = (m.KIOSK_DAILY_ALLOWANCE_HINT, m.KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME)
+    if daily:
+        hint = m.KIOSK_DAILY_ALLOWANCE_HINT
     elif overlay:
-        hints = (m.ADD_SAVED_TIME_TO_TIMER, m.ADD_SAVED_TIME_TO_TIMER_GAME_TIME)
+        hint = m.ADD_SAVED_TIME_TO_TIMER
     else:
-        hints = (m.KIOSK_START_TIMER_HINT, m.KIOSK_START_TIMER_HINT_GAME_TIME)
-    return hints[bool(game_time)]
+        hint = m.KIOSK_START_TIMER_HINT
+    return hint + " " + lock_hint if lock_hint else hint
 
 
 def soft_blocks_caption(soft_app_seconds):
@@ -793,12 +795,11 @@ class RequestContent(MetalBoard):
         self._request_retry.set_halign(Gtk.Align.START)
         status_inner.append(self._request_retry)
         # Both tabs share one footer plate; only its content switches.
-        self._status_pages = Gtk.Stack(valign=Gtk.Align.CENTER)
+        self._status_pages = Gtk.Stack(valign=Gtk.Align.CENTER, vhomogeneous=False)
         self._status_pages.add_css_class("oh-no-parent-control-status-inner")
         self._status_pages.set_overflow(Gtk.Overflow.VISIBLE)
         self._status_pages.add_named(status_inner, "request")
-        self._status_pages.add_named(
-            self._footer_label("kiosk-approved-footer-hint", m.APPROVED_TIME_FOOTER_HINT), "approved")
+        self._status_pages.add_named(self._build_approved_footer(), "approved")
         status_row.append(self._status_pages)
         self._body.append(status_row)
         self._pages.set_visible_child_name("request")
@@ -887,7 +888,7 @@ class RequestContent(MetalBoard):
         return button
 
     @staticmethod
-    def _footer_label(identity, message):
+    def _footer_label(identity, message=""):
         label = localized(Gtk.Label, label=message, wrap=True, hexpand=True,
                           xalign=0, yalign=0.5, valign=Gtk.Align.CENTER)
         set_automation_id(label, identity)
@@ -898,6 +899,18 @@ class RequestContent(MetalBoard):
         label.set_overflow(Gtk.Overflow.VISIBLE)
         label.add_css_class("oh-no-parent-control-status")
         return label
+
+    def _build_approved_footer(self):
+        footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                         css_classes=["oh-no-parent-control-approved-footer"])
+        self._deadline_hint = self._footer_label("kiosk-approved-deadline")
+        self._pause_hint = self._footer_label("kiosk-approved-pause-hint")
+        self._start_hint = self._footer_label("kiosk-approved-saved-hint")
+        for label in (self._deadline_hint, self._pause_hint, self._start_hint):
+            label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            label.set_max_width_chars(38)
+            footer.append(label)
+        return footer
 
     @staticmethod
     def _approved_label(identity, message="", *, xalign=0.5):
@@ -967,9 +980,9 @@ class RequestContent(MetalBoard):
         set_automation_id(page, "kiosk-approved-page")
         page.set_margin_start(10)
         page.set_margin_end(10)
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
                        vexpand=True, valign=Gtk.Align.CENTER,
-                       margin_start=24, margin_end=24, margin_top=10, margin_bottom=16,
+                       margin_start=24, margin_end=24, margin_top=16, margin_bottom=16,
                        css_classes=["oh-no-parent-control-approved-content"])
         page.append(body)
         self._approved_status = self._approved_label("kiosk-approved-status")
@@ -980,8 +993,8 @@ class RequestContent(MetalBoard):
         self._approved_feedback.add_css_class("oh-no-parent-control-error")
         body.append(self._approved_feedback)
 
-        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        heading = Gtk.Box(spacing=12, margin_bottom=8)
+        self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        heading = Gtk.Box(spacing=12)
         heading.append(self._approved_heading_rule())
         title = self._approved_label("kiosk-approved-remaining-title", m.REMAINING_TIME)
         title.add_css_class("oh-no-parent-control-approved-title")
@@ -1004,18 +1017,10 @@ class RequestContent(MetalBoard):
         self._remaining_row.append(self._build_approved_breakdown())
         body.append(self._remaining_row)
 
-        self._timer_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         self._soft_block_capsule, self._soft_block_icons, self._soft_block_status = self._approved_capsule(
-            self._timer_row, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
+            body, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
         self._soft_block_capsule.set_halign(Gtk.Align.CENTER)
         bind_ui(self._soft_block_status, get_value=lambda: self._approved_soft_app_seconds)
-        self._deadline_hint = self._approved_label("kiosk-approved-deadline")
-        self._pause_hint = self._approved_label("kiosk-approved-pause-hint")
-        self._start_hint = self._approved_label("kiosk-approved-saved-hint")
-        for label in (self._deadline_hint, self._pause_hint, self._start_hint):
-            label.add_css_class("oh-no-parent-control-approved-hint")
-            self._timer_row.append(label)
-        body.append(self._timer_row)
         return page
 
     def _approved_capsule(self, row, identity, states):
@@ -1171,7 +1176,7 @@ class RequestContent(MetalBoard):
             set_text(label, "label", format_duration(seconds) if seconds is not None else "")
 
         timer = card and card.timer
-        self._timer_row.set_visible(bool(timer))
+        self._soft_block_capsule.set_visible(bool(timer))
         set_text(self._timer_status, "label",
                  {"running": m.TIMER_RUNNING, "paused": m.TIMER_PAUSED}.get(timer, ""))
         self._timer_capsule.set_visible(bool(timer))

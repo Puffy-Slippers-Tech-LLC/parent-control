@@ -1835,17 +1835,11 @@ msgstr "ANVÄND DAGLIG TID"
 msgid "SIGN IN NOW"
 msgstr "LOGGA IN NU"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Klicka på den stora gröna knappen för att starta timern. Sedan kan du logga in igen!"
+msgid "Use saved time, then sign in."
+msgstr "Använd sparad tid och logga sedan in."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Klicka på den stora gröna knappen för att starta timern och logga sedan in. Skärmen låses när speltiden är slut."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Du har fortfarande daglig tid kvar. Logga bara in, så startar timern automatiskt."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Logga bara in för att starta timern och speltiden. Skärmen låses när speltiden är slut."
+msgid "Sign in to start your timer."
+msgstr "Logga in för att starta timern."
 
 msgid "Remaining time"
 msgstr "Återstående tid"
@@ -1860,8 +1854,8 @@ msgstr "Mjukt blockerade appar inte tillåtna"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Mjukt blockerade appar tillåtna i %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Ditt spel är fortfarande öppet. Be om mer speltid för att fortsätta spela. Om du loggar in nu stängs det."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Be om mer speltid. Om du loggar in nu stängs spelet."
 
 msgid "Pause timer"
 msgstr "Pausa timern"
@@ -1872,14 +1866,8 @@ msgstr "Pausa timern först"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Din timer går fortfarande. Om du vill be om mer tid och använda den senare behöver du pausa timern först."
 
-msgid "Save the remaining time for later."
-msgstr "Spara den återstående tiden till senare."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Klicka på den stora gröna knappen för att pausa timern. Du kan använda resten av din tid senare!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Skärmen låses när speltiden är slut. Klicka på den stora gröna knappen för att spara resten till senare!"
+msgid "Pause to save time for later."
+msgstr "Pausa för att spara tid till senare."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Skärmen låses när speltiden är slut."
@@ -1887,9 +1875,6 @@ msgstr "Skärmen låses när speltiden är slut."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Dagens tidskvot: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Kolla, pausa eller fortsätt din tid."
 
 msgid "Pause and lock the screen?"
 msgstr "Pausa timern och låsa skärmen?"
@@ -1911,11 +1896,8 @@ msgstr "Godkänd till %(time)s"
 msgid "Approved until midnight"
 msgstr "Godkänd till midnatt"
 
-msgid "Add saved time to the timer"
-msgstr "Lägg till sparad tid på timern"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Lägg till sparad tid på timern. Skärmen låses när speltiden är slut."
+msgid "Add saved time to the timer."
+msgstr "Lägg till sparad tid på timern."
 
 msgid "Loading time status…"
 msgstr "Läser in tidsstatus…"

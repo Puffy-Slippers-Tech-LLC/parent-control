@@ -1830,17 +1830,11 @@ msgstr "KUNLIK VAQTDAN FOYDALANISH"
 msgid "SIGN IN NOW"
 msgstr "HOZIR KIRISH"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Taymerni boshlash uchun katta yashil tugmani bos. Keyin yana tizimga kirishing mumkin!"
+msgid "Use saved time, then sign in."
+msgstr "Saqlangan vaqtni ishlat, keyin tizimga kir."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Taymerni boshlash uchun katta yashil tugmani bos, keyin tizimga kir. Oʻyin vaqti tugaganda ekraning qulflanadi."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Kunlik ajratilgan vaqting hali bor. Shunchaki tizimga kir, taymering avtomatik ishga tushadi."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Shunchaki tizimga kir, taymering va oʻyin vaqting boshlanadi. Oʻyin vaqti tugaganda ekraning qulflanadi."
+msgid "Sign in to start your timer."
+msgstr "Tizimga kirsang, taymer ishga tushadi."
 
 msgid "Remaining time"
 msgstr "Qolgan vaqt"
@@ -1855,8 +1849,8 @@ msgstr "Vaqtincha ruxsat berish mumkin boʻlgan bloklangan ilovalarga ruxsat ber
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Vaqtincha ruxsat berish mumkin boʻlgan bloklangan ilovalarga %(time)s muddatga ruxsat berilgan"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Oʻyining hali ochiq. Oʻynashda davom etish uchun koʻproq oʻyin vaqti soʻra. Hozir kirsang, u yopiladi."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "O‘ynash uchun yana vaqt so‘ra. Hozir kirsang, o‘yining yopiladi."
 
 msgid "Pause timer"
 msgstr "Taymerni vaqtincha to‘xtatish"
@@ -1867,14 +1861,8 @@ msgstr "Avval taymerni vaqtincha to‘xtat"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Taymering hali ishlab turibdi. Ko‘proq vaqt so‘rab, uni keyinroq ishlatmoqchi bo‘lsang, avval taymerni vaqtincha to‘xtat."
 
-msgid "Save the remaining time for later."
-msgstr "Qolgan vaqtni keyinga saqlang."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Taymerni vaqtincha to‘xtatish uchun katta yashil tugmani bos. Qolgan vaqtingdan keyinroq foydalanishing mumkin!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Oʻyin vaqti tugaganda ekraning qulflanadi. Qolgan vaqtingni keyinga saqlash uchun katta yashil tugmani bos!"
+msgid "Pause to save time for later."
+msgstr "Vaqtni keyinga saqlash uchun taymerni to‘xtat."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Oʻyin vaqti tugaganda ekraning qulflanadi."
@@ -1882,9 +1870,6 @@ msgstr "Oʻyin vaqti tugaganda ekraning qulflanadi."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Bugunga ajratilgan vaqt: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Vaqtni ko‘rish, to‘xtatish yoki davom ettirish."
 
 msgid "Pause and lock the screen?"
 msgstr "Taymer vaqtincha to‘xtatilsin va ekran qulflansinmi?"
@@ -1906,11 +1891,8 @@ msgstr "%(time)s gacha tasdiqlangan"
 msgid "Approved until midnight"
 msgstr "Yarim tungacha tasdiqlangan"
 
-msgid "Add saved time to the timer"
-msgstr "Saqlangan vaqtni taymerga qo‘shish"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Saqlangan vaqtni taymerga qo‘sh. Oʻyin vaqti tugaganda ekraning qulflanadi."
+msgid "Add saved time to the timer."
+msgstr "Saqlangan vaqtni taymerga qo‘sh."
 
 msgid "Loading time status…"
 msgstr "Vaqt holati yuklanmoqda…"

@@ -203,7 +203,7 @@ restart keeps the original start and the same soft-app end time.
   shows the nearest reminder at once. While the lock comes from soft-app time,
   default text names it, such as **5m left for games**. Below one minute it is
   **15s left, save your games!**, as for total time. The text does not say
-  that the desktop will lock. [Approved time](#the-hint-below-the-capsules)
+  that the desktop will lock. [Approved time](#the-hint-in-the-footer)
   does. Custom text appears as written.
 - **Approved time.** The formula keeps its two numbers. The app-choice capsule
   carries soft-app time as the length of that state: **Soft blocked apps
@@ -216,8 +216,8 @@ restart keeps the original start and the same soft-app end time.
   a reminder says **5 minutes left for games**, the capsule reads **Soft
   blocked apps allowed for 5m**.
 - **A game still open.** When soft-app time is over and a soft-blocked app is
-  still open behind the lock, Approved time says: **Your game is still open.
-  Ask for more game time to keep playing. If you sign in now, it will close.**
+  still open behind the lock, Approved time says **Ask for more game time.
+  Signing in now closes your game.**
   It takes the place of the hints to sign in or pause, because signing in
   would close the game. `GetGrantStatus` reports the open app. The broker
   checks for it only when the child's desktop is locked and entering with
@@ -230,23 +230,23 @@ restart keeps the original start and the same soft-app end time.
 - **Both request surfaces** behave the same. After the lock the overlay is out
   of reach, so the child asks at the station.
 
-### The hint below the capsules
+### The hint in the footer
 
-While soft-app time is left, running or saved, the hint below the capsules on
-Approved time says that the screen will lock when it ends. Each hint has a
-second wording for that, short enough to fit the same space. Without soft-app
-time the hints stay as they are.
+While soft-app time is left, running or saved, the Approved time footer says
+**Your screen will lock when game time ends.** The warning comes before the
+pause hint, after hints about starting time, and below the deadline when one
+applies. The footer displays **Approved until** with the local end time for a
+deadline grant.
 
-| Card state | Hint | Hint while soft-app time is left |
-| --- | --- | --- |
-| **Timer running**, **Pause timer** offered | Click the big green button to pause your timer. You can use the rest of your time later! | Your screen will lock when game time ends. Click the big green button to save the rest for later! |
-| **Timer paused**, daily allowance left | You still have daily allowance left. Just sign in, and your timer will start automatically. | Just sign in to start your timer and game time. Your screen will lock when game time ends. |
-| **Timer paused**, only a saved grant, at the station | Click the big green button to start your timer. Then you can sign in again! | Click the big green button to start your timer, then sign in. Your screen will lock when game time ends. |
-| **Timer paused**, only a saved grant, in the overlay | Add saved time to the timer | Add saved time to the timer. Your screen will lock when game time ends. |
-| **Rest of the day**, which shows no hint under **Approved until 23:59** | None | Your screen will lock when game time ends. |
+| Card state | Action hint |
+| --- | --- |
+| **Timer running**, **Pause timer** offered | Pause to save time for later. |
+| **Timer paused**, daily allowance left | Sign in to start your timer. |
+| **Timer paused**, only a saved grant, at the station | Use saved time, then sign in. |
+| **Timer paused**, only a saved grant, in the overlay | Add saved time to the timer. |
 
-The message for [a game still open](#what-the-child-and-parent-see) is
-unchanged. It appears only after soft-app time has ended.
+The warning for [a game still open](#what-the-child-and-parent-see) appears in
+the footer after soft-app time has ended.
 
 ## Broker design
 

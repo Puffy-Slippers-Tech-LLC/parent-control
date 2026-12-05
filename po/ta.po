@@ -1835,17 +1835,11 @@ msgstr "தினசரி ஒதுக்கீட்டைப் பயன்�
 msgid "SIGN IN NOW"
 msgstr "இப்போது உள்நுழையவும்"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். பிறகு மீண்டும் உள்நுழையலாம்!"
+msgid "Use saved time, then sign in."
+msgstr "சேமித்த நேரத்தைப் பயன்படுத்தி உள்நுழை."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "டைமரைத் தொடங்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய், பிறகு உள்நுழை. விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "உன் தினசரி வரம்பில் இன்னும் நேரம் மீதமுள்ளது. உள்நுழைந்தால் போதும், டைமர் தானாகவே தொடங்கும்."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "உள்நுழைந்தால் போதும், டைமரும் விளையாட்டு நேரமும் தொடங்கும். விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
+msgid "Sign in to start your timer."
+msgstr "உள்நுழைந்தால் நேரக்கணிப்பு தொடங்கும்."
 
 msgid "Remaining time"
 msgstr "மீதமுள்ள நேரம்"
@@ -1860,8 +1854,8 @@ msgstr "தற்காலிகமாகத் தடையை நீக்க�
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் %(time)s நேரத்திற்கு அனுமதிக்கப்படுகின்றன"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "உன் விளையாட்டு இன்னும் திறந்திருக்கிறது. தொடர்ந்து விளையாட, விளையாட்டுக்குக் கூடுதல் நேரம் கேள். இப்போது உள்நுழைந்தால், விளையாட்டு மூடப்படும்."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "விளையாட இன்னும் நேரம் கேள். இப்போது உள்நுழைந்தால் விளையாட்டு மூடப்படும்."
 
 msgid "Pause timer"
 msgstr "நேரக்கணிப்பானை இடைநிறுத்தவும்"
@@ -1872,24 +1866,15 @@ msgstr "முதலில் நேரக்கணிப்பானை இட�
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "உன் நேரக்கணிப்பான் இன்னும் இயங்குகிறது. கூடுதல் நேரம் கேட்டு அதை பின்னர் பயன்படுத்த விரும்பினால், முதலில் நேரக்கணிப்பானை இடைநிறுத்து."
 
-msgid "Save the remaining time for later."
-msgstr "மீதமுள்ள நேரத்தைப் பின்னர் பயன்படுத்தச் சேமிக்கவும்."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "டைமரை இடைநிறுத்தப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய். மீதமுள்ள நேரத்தைப் பிறகு பயன்படுத்தலாம்!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும். மீதி நேரத்தைப் பிறகு பயன்படுத்தச் சேமிக்கப் பெரிய பச்சைப் பொத்தானைக் கிளிக் செய்!"
+msgid "Pause to save time for later."
+msgstr "நேரத்தைச் சேமிக்க இடைநிறுத்து."
 
 msgid "Your screen will lock when game time ends."
-msgstr "விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
+msgstr "ஆட்ட நேரம் முடிந்தால் திரை பூட்டும்."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "இன்று ஒதுக்கப்பட்ட நேரம்: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "நேரத்தைப் பார்க்கவும், இடைநிறுத்தவும் அல்லது தொடரவும்."
 
 msgid "Pause and lock the screen?"
 msgstr "நேரக்கணிப்பானை இடைநிறுத்தித் திரையைப் பூட்டவா?"
@@ -1911,11 +1896,8 @@ msgstr "%(time)s வரை அனுமதிக்கப்பட்டது"
 msgid "Approved until midnight"
 msgstr "நள்ளிரவு வரை அனுமதிக்கப்பட்டது"
 
-msgid "Add saved time to the timer"
-msgstr "சேமித்த நேரத்தை நேரக்கணிப்பானில் சேர்க்கவும்"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "சேமித்த நேரத்தை நேரக்கணிப்பானில் சேர். விளையாட்டு நேரம் முடிந்ததும் உன் திரை பூட்டப்படும்."
+msgid "Add saved time to the timer."
+msgstr "சேமித்த நேரத்தைக் கணிப்பானில் சேர்."
 
 msgid "Loading time status…"
 msgstr "நேர நிலை ஏற்றப்படுகிறது…"

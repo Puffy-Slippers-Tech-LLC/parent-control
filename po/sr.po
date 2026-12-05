@@ -1847,17 +1847,11 @@ msgstr "ИСКОРИСТИ ДНЕВНО ВРЕМЕ"
 msgid "SIGN IN NOW"
 msgstr "ПРИЈАВИ СЕ САДА"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Кликни на велико зелено дугме да покренеш тајмер. Онда можеш поново да се пријавиш!"
+msgid "Use saved time, then sign in."
+msgstr "Искористи сачувано време па се пријави."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Кликни на велико зелено дугме да покренеш тајмер, па се пријави. Екран ће се закључати када истекне време за игре."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Још имаш преосталог дневног времена. Само се пријави, а тајмер ће се покренути аутоматски."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Само се пријави да покренеш тајмер и време за игре. Екран ће се закључати када истекне време за игре."
+msgid "Sign in to start your timer."
+msgstr "Пријави се да покренеш тајмер."
 
 msgid "Remaining time"
 msgstr "Преостало време"
@@ -1872,8 +1866,8 @@ msgstr "Условно блокиране апликације нису дозв
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Условно блокиране апликације су дозвољене на %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Твоја игра је још отворена. Затражи више времена за игре ако желиш да играш даље. Ако се сада пријавиш, игра ће се затворити."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Тражи још времена за игру. Ако се сада пријавиш, игра ће се затворити."
 
 msgid "Pause timer"
 msgstr "Паузирај тајмер"
@@ -1884,14 +1878,8 @@ msgstr "Прво паузирај тајмер"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Твој тајмер још ради. Ако желиш да затражиш више времена и искористиш га касније, прво паузирај тајмер."
 
-msgid "Save the remaining time for later."
-msgstr "Сачувај преостало време за касније."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Кликни на велико зелено дугме да паузираш тајмер. Остатак времена можеш да искористиш касније!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Екран ће се закључати када истекне време за игре. Кликни на велико зелено дугме да сачуваш остатак за касније!"
+msgid "Pause to save time for later."
+msgstr "Паузирај да сачуваш време за касније."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Екран ће се закључати када истекне време за игре."
@@ -1899,9 +1887,6 @@ msgstr "Екран ће се закључати када истекне врем
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Дневно ограничење за данас: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Провери, паузирај или настави своје време."
 
 msgid "Pause and lock the screen?"
 msgstr "Паузирати тајмер и закључати екран?"
@@ -1923,11 +1908,8 @@ msgstr "Одобрено до %(time)s"
 msgid "Approved until midnight"
 msgstr "Одобрено до поноћи"
 
-msgid "Add saved time to the timer"
-msgstr "Додај сачувано време тајмеру"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Додај сачувано време тајмеру. Екран ће се закључати када истекне време за игре."
+msgid "Add saved time to the timer."
+msgstr "Додај сачувано време тајмеру."
 
 msgid "Loading time status…"
 msgstr "Учитавање стања времена…"

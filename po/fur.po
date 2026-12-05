@@ -1835,17 +1835,11 @@ msgstr "DOPRE IL TIMP DIARI"
 msgid "SIGN IN NOW"
 msgstr "JENTRE CUMÒ"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr. Dopo tu puedis tornâ a jentrâ!"
+msgid "Use saved time, then sign in."
+msgstr "Dopre il timp salvât e dopo jentre."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Fâs clic sul boton vert grant par inviâ il to temporizadôr, dopo jentre. Il to schermi si blocarà cuant che al finìs il timp di zûc."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Ti reste ancjemò timp di ogni dì. Jentre e vonde, e il to temporizadôr al partirà in automatic."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Jentre e vonde par inviâ il to temporizadôr e il timp di zûc. Il to schermi si blocarà cuant che al finìs il timp di zûc."
+msgid "Sign in to start your timer."
+msgstr "Jentre par fâ partî il temporizadôr."
 
 msgid "Remaining time"
 msgstr "Timp che al reste"
@@ -1860,8 +1854,8 @@ msgstr "Aplicazions blocadis che si puedin sblocâ par un timp no permetudis"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Aplicazions blocadis che si puedin sblocâ par un timp permetudis par %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Il to zûc al è ancjemò viert. Domande plui timp di zûc par continuâ a zuiâ. Se tu jentris cumò, al vignarà sierât."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Domande plui timp par zuiâ. Se tu jentris cumò, il zûc si sierarà."
 
 msgid "Pause timer"
 msgstr "Met in pause il temporizadôr"
@@ -1872,14 +1866,8 @@ msgstr "Prime met in pause il to temporizadôr"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Il to temporizadôr al è ancjemò in vore. Se tu vuelis domandâ plui timp par doprâlu plui indenant, met prime in pause il to temporizadôr."
 
-msgid "Save the remaining time for later."
-msgstr "Salve il timp che al reste par dopo."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Fâs clic sul boton vert grant par meti in pause il to temporizadôr. Tu puedis doprâ il timp che ti reste plui tart!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Il to schermi si blocarà cuant che al finìs il timp di zûc. Fâs clic sul boton vert grant par tignî il rest par plui tart!"
+msgid "Pause to save time for later."
+msgstr "Fâs pause par salvâ timp par plui tart."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Il to schermi si blocarà cuant che al finìs il timp di zûc."
@@ -1887,9 +1875,6 @@ msgstr "Il to schermi si blocarà cuant che al finìs il timp di zûc."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Timp di vuê: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Controle, met in pause o continue il to timp."
 
 msgid "Pause and lock the screen?"
 msgstr "Meti in pause il temporizadôr e blocâ il schermi?"
@@ -1911,11 +1896,8 @@ msgstr "Aprovât fin aes %(time)s"
 msgid "Approved until midnight"
 msgstr "Aprovât fin a miezegnot"
 
-msgid "Add saved time to the timer"
-msgstr "Zonte il timp salvât al temporizadôr"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Zonte il timp salvât al temporizadôr. Il to schermi si blocarà cuant che al finìs il timp di zûc."
+msgid "Add saved time to the timer."
+msgstr "Zonte il timp salvât al temporizadôr."
 
 msgid "Loading time status…"
 msgstr "Daûr a cjariâ il stât dal timp…"

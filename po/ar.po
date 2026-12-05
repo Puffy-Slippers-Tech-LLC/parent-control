@@ -1859,17 +1859,11 @@ msgstr "استخدم الوقت اليومي"
 msgid "SIGN IN NOW"
 msgstr "سجّل الدخول الآن"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّت. بعدها يمكنك تسجيل الدخول مرة أخرى!"
+msgid "Use saved time, then sign in."
+msgstr "استخدم وقتك المحفوظ، ثم سجّل الدخول."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "اضغط على الزر الأخضر الكبير لبدء المؤقّت، ثم سجّل الدخول. ستُقفل شاشتك عند انتهاء وقت الألعاب."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "ما زال لديك وقت متبقٍ من الحصة اليومية. ما عليك سوى تسجيل الدخول، وسيبدأ المؤقّت تلقائيًا."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "ما عليك سوى تسجيل الدخول لبدء المؤقّت ووقت الألعاب. ستُقفل شاشتك عند انتهاء وقت الألعاب."
+msgid "Sign in to start your timer."
+msgstr "سجّل الدخول ليبدأ المؤقت."
 
 msgid "Remaining time"
 msgstr "الوقت المتبقي"
@@ -1884,8 +1878,8 @@ msgstr "التطبيقات المحظورة مع إمكانية السماح ا�
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "التطبيقات المحظورة مع إمكانية السماح المؤقت مسموح بها لمدة %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "لعبتك لا تزال مفتوحة. اطلب مزيدًا من الوقت للألعاب لتواصل اللعب. إذا سجّلت الدخول الآن، فستُغلق."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "اطلب مزيدًا من وقت اللعب. إذا دخلت الآن، ستُغلق لعبتك."
 
 msgid "Pause timer"
 msgstr "أوقف المؤقت مؤقتًا"
@@ -1896,14 +1890,8 @@ msgstr "أوقف مؤقتك مؤقتًا أولًا"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "مؤقتك لا يزال يعمل. إذا أردت طلب المزيد من الوقت لاستخدامه لاحقًا، فأوقف مؤقتك مؤقتًا أولًا."
 
-msgid "Save the remaining time for later."
-msgstr "احفظ الوقت المتبقي لاستخدامه لاحقًا."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "اضغط على الزر الأخضر الكبير لإيقاف المؤقّت مؤقتًا. يمكنك استخدام بقية وقتك لاحقًا!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "ستُقفل شاشتك عند انتهاء وقت الألعاب. اضغط على الزر الأخضر الكبير لحفظ البقية لوقت لاحق!"
+msgid "Pause to save time for later."
+msgstr "أوقف المؤقت مؤقتًا لتحفظ وقتك لوقت لاحق."
 
 msgid "Your screen will lock when game time ends."
 msgstr "ستُقفل شاشتك عند انتهاء وقت الألعاب."
@@ -1911,9 +1899,6 @@ msgstr "ستُقفل شاشتك عند انتهاء وقت الألعاب."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "الوقت اليومي المتبقي اليوم: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "تحقّق من وقتك أو أوقفه مؤقتًا أو استأنفه."
 
 msgid "Pause and lock the screen?"
 msgstr "هل تريد إيقاف المؤقت مؤقتًا وقفل الشاشة؟"
@@ -1935,11 +1920,8 @@ msgstr "الوقت متاح حتى %(time)s"
 msgid "Approved until midnight"
 msgstr "الوقت متاح حتى منتصف الليل"
 
-msgid "Add saved time to the timer"
-msgstr "أضف الوقت المحفوظ إلى المؤقت"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "أضف الوقت المحفوظ إلى المؤقت. ستُقفل شاشتك عند انتهاء وقت الألعاب."
+msgid "Add saved time to the timer."
+msgstr "أضف وقتك المحفوظ إلى المؤقت."
 
 msgid "Loading time status…"
 msgstr "جارٍ تحميل حالة الوقت…"

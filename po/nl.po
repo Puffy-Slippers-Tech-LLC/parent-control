@@ -1835,17 +1835,11 @@ msgstr "DAGELIJKSE TIJD GEBRUIKEN"
 msgid "SIGN IN NOW"
 msgstr "NU AANMELDEN"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Klik op de grote groene knop om je timer te starten. Daarna kun je je weer aanmelden!"
+msgid "Use saved time, then sign in."
+msgstr "Gebruik je bewaarde tijd en meld je dan aan."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Klik op de grote groene knop om je timer te starten en meld je dan aan. Je scherm wordt vergrendeld als je speltijd voorbij is."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Je hebt nog dagelijks tijdbudget over. Meld je gewoon aan en je timer start automatisch."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Meld je gewoon aan om je timer en speltijd te starten. Je scherm wordt vergrendeld als je speltijd voorbij is."
+msgid "Sign in to start your timer."
+msgstr "Meld je aan om je timer te starten."
 
 msgid "Remaining time"
 msgstr "Resterende tijd"
@@ -1860,8 +1854,8 @@ msgstr "Geblokkeerde apps met mogelijke tijdelijke toegang niet toegestaan"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Geblokkeerde apps met mogelijke tijdelijke toegang toegestaan voor %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Je spel is nog open. Vraag om meer speltijd om verder te spelen. Als je je nu aanmeldt, wordt het gesloten."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Vraag om meer speeltijd. Als je nu inlogt, sluit je spel."
 
 msgid "Pause timer"
 msgstr "Timer pauzeren"
@@ -1872,14 +1866,8 @@ msgstr "Pauzeer eerst je timer"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Je timer loopt nog. Als je meer tijd wilt vragen en die later wilt gebruiken, pauzeer dan eerst je timer."
 
-msgid "Save the remaining time for later."
-msgstr "Bewaar de resterende tijd voor later."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Klik op de grote groene knop om je timer te pauzeren. De rest van je tijd kun je later gebruiken!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Je scherm wordt vergrendeld als je speltijd voorbij is. Klik op de grote groene knop om de rest te bewaren voor later!"
+msgid "Pause to save time for later."
+msgstr "Pauzeer om tijd te bewaren voor later."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Je scherm wordt vergrendeld als je speltijd voorbij is."
@@ -1887,9 +1875,6 @@ msgstr "Je scherm wordt vergrendeld als je speltijd voorbij is."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tijdbudget voor vandaag: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Bekijk, pauzeer of hervat je tijd."
 
 msgid "Pause and lock the screen?"
 msgstr "Timer pauzeren en scherm vergrendelen?"
@@ -1911,11 +1896,8 @@ msgstr "Goedgekeurd tot %(time)s"
 msgid "Approved until midnight"
 msgstr "Goedgekeurd tot middernacht"
 
-msgid "Add saved time to the timer"
-msgstr "Bewaarde tijd aan de timer toevoegen"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Bewaarde tijd aan de timer toevoegen. Je scherm wordt vergrendeld als je speltijd voorbij is."
+msgid "Add saved time to the timer."
+msgstr "Voeg je bewaarde tijd toe aan de timer."
 
 msgid "Loading time status…"
 msgstr "Tijdstatus laden…"

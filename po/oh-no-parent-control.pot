@@ -65,23 +65,13 @@ msgid "SIGN IN NOW"
 msgstr ""
 
 #. Shared message: KIOSK_START_TIMER_HINT
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr ""
-
-#. Shared message: KIOSK_START_TIMER_HINT_GAME_TIME
-#. Translators: Approved time hint, read by children, while game time is saved.
-#. The big green button starts the timer. Keep it short and friendly.
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
+#. Translators: Short, friendly Approved time footer. The Use saved time button starts the timer.
+msgid "Use saved time, then sign in."
 msgstr ""
 
 #. Shared message: KIOSK_DAILY_ALLOWANCE_HINT
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr ""
-
-#. Shared message: KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME
-#. Translators: Approved time hint, read by children, while game time is saved
-#. and daily allowance is left. Keep it short and friendly.
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
+#. Translators: Short, friendly Approved time footer. Signing in starts the timer automatically.
+msgid "Sign in to start your timer."
 msgstr ""
 
 #. Shared message: REMAINING_TIME
@@ -108,7 +98,7 @@ msgstr ""
 #. Shared message: GAME_STILL_OPEN_HINT
 #. Translators: Approved time hint, read by children, while a game is still open
 #. behind the lock after its game time ended. Keep it short and friendly.
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+msgid "Ask for more game time. Signing in now closes your game."
 msgstr ""
 
 #. Shared message: PAUSE_TIMER
@@ -123,33 +113,19 @@ msgstr ""
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr ""
 
-#. Shared message: SAVE_REMAINING_TIME_FOR_LATER
-msgid "Save the remaining time for later."
-msgstr ""
-
 #. Shared message: KIOSK_PAUSE_TIMER_HINT
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr ""
-
-#. Shared message: KIOSK_PAUSE_TIMER_HINT_GAME_TIME
-#. Translators: Approved time hint, read by children, while game time runs. The
-#. big green button pauses the timer. Keep it short and friendly.
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
+#. Translators: Short, friendly Approved time footer. The Pause timer button saves the time left.
+msgid "Pause to save time for later."
 msgstr ""
 
 #. Shared message: SCREEN_LOCKS_WHEN_GAME_TIME_ENDS
-#. Translators: Approved time hint, read by children, under "Approved until
-#. 23:59" while game time runs. Keep it short and friendly.
+#. Translators: Short, friendly Approved time footer. May appear next to a separate action hint.
 msgid "Your screen will lock when game time ends."
 msgstr ""
 
 #. Shared message: TODAYS_DAILY_TIME
 #, python-format
 msgid "Today's daily time: %(duration)s"
-msgstr ""
-
-#. Translators: Static hint in the Approved time footer, read by children. Keep it short and friendly.
-msgid "Check, pause or resume your time."
 msgstr ""
 
 #. Shared message: PAUSE_AND_LOCK_QUESTION
@@ -179,13 +155,7 @@ msgid "Approved until midnight"
 msgstr ""
 
 #. Shared message: ADD_SAVED_TIME_TO_TIMER
-msgid "Add saved time to the timer"
-msgstr ""
-
-#. Shared message: ADD_SAVED_TIME_TO_TIMER_GAME_TIME
-#. Translators: Approved time hint, read by children, while game time is saved.
-#. Keep it short and friendly.
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
+msgid "Add saved time to the timer."
 msgstr ""
 
 #. Shared message: LOADING_TIME_STATUS

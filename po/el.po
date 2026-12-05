@@ -1835,17 +1835,11 @@ msgstr "ΧΡΗΣΗ ΗΜΕΡΗΣΙΟΥ ΧΡΟΝΟΥ"
 msgid "SIGN IN NOW"
 msgstr "ΣΥΝΔΕΣΟΥ ΤΩΡΑ"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο. Μετά μπορείς να συνδεθείς ξανά!"
+msgid "Use saved time, then sign in."
+msgstr "Χρησιμοποίησε τον χρόνο σου, μετά συνδέσου."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να ξεκινήσεις το χρονόμετρο και μετά συνδέσου. Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Σου απομένει ακόμα ημερήσιος χρόνος. Απλώς συνδέσου και το χρονόμετρο θα ξεκινήσει αυτόματα."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Απλώς συνδέσου για να ξεκινήσουν το χρονόμετρο και ο χρόνος για παιχνίδια. Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
+msgid "Sign in to start your timer."
+msgstr "Συνδέσου για να ξεκινήσει το χρονόμετρο."
 
 msgid "Remaining time"
 msgstr "Υπολειπόμενος χρόνος"
@@ -1860,8 +1854,8 @@ msgstr "Δεν επιτρέπονται οι υπό όρους αποκλεισ�
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Επιτρέπονται οι υπό όρους αποκλεισμένες εφαρμογές για %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Το παιχνίδι σου είναι ακόμα ανοιχτό. Ζήτα περισσότερο χρόνο για παιχνίδια για να συνεχίσεις να παίζεις. Αν συνδεθείς τώρα, θα κλείσει."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Ζήτα κι άλλο χρόνο παιχνιδιού. Αν συνδεθείς τώρα, το παιχνίδι σου κλείνει."
 
 msgid "Pause timer"
 msgstr "Παύση χρονομετρητή"
@@ -1872,24 +1866,15 @@ msgstr "Βάλε πρώτα σε παύση το χρονόμετρό σου"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Το χρονόμετρό σου συνεχίζει να μετράει. Αν θέλεις να ζητήσεις περισσότερο χρόνο για να τον χρησιμοποιήσεις αργότερα, βάλε πρώτα σε παύση το χρονόμετρό σου."
 
-msgid "Save the remaining time for later."
-msgstr "Αποθηκεύστε τον υπόλοιπο χρόνο για αργότερα."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Πάτησε το μεγάλο πράσινο κουμπί για να βάλεις το χρονόμετρο σε παύση. Μπορείς να χρησιμοποιήσεις τον υπόλοιπο χρόνο σου αργότερα!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια. Πάτησε το μεγάλο πράσινο κουμπί για να κρατήσεις τον υπόλοιπο χρόνο για αργότερα!"
+msgid "Pause to save time for later."
+msgstr "Κάνε παύση για να φυλάξεις χρόνο."
 
 msgid "Your screen will lock when game time ends."
-msgstr "Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
+msgstr "Η οθόνη κλειδώνει όταν λήξει ο χρόνος παιχνιδιού."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Σημερινός ημερήσιος χρόνος: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Δείτε, κάντε παύση ή συνεχίστε τον χρόνο σας."
 
 msgid "Pause and lock the screen?"
 msgstr "Να τεθεί ο χρονομετρητής σε παύση και να κλειδωθεί η οθόνη;"
@@ -1911,11 +1896,8 @@ msgstr "Εγκεκριμένος έως τις %(time)s"
 msgid "Approved until midnight"
 msgstr "Εγκεκριμένος έως τα μεσάνυχτα"
 
-msgid "Add saved time to the timer"
-msgstr "Προσθέστε τον αποθηκευμένο χρόνο στον χρονομετρητή"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Πρόσθεσε τον αποθηκευμένο χρόνο στον χρονομετρητή. Η οθόνη σου θα κλειδώσει όταν τελειώσει ο χρόνος για παιχνίδια."
+msgid "Add saved time to the timer."
+msgstr "Βάλε τον φυλαγμένο χρόνο στο χρονόμετρο."
 
 msgid "Loading time status…"
 msgstr "Φόρτωση κατάστασης χρόνου…"

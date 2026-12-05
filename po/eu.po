@@ -1835,17 +1835,11 @@ msgstr "ERABILI EGUNEKO DENBORA"
 msgid "SIGN IN NOW"
 msgstr "HASI SAIOA ORAIN"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko. Gero berriro saioa hasi ahal izango duzu!"
+msgid "Use saved time, then sign in."
+msgstr "Erabili gordetako denbora eta hasi saioa."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Egin klik botoi berde handian tenporizadorea abiarazteko, eta hasi saioa gero. Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Oraindik eguneko kuota geratzen zaizu. Hasi saioa, besterik gabe, eta tenporizadorea automatikoki abiaraziko da."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Hasi saioa, besterik gabe, tenporizadorea eta jokoetarako denbora abiarazteko. Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
+msgid "Sign in to start your timer."
+msgstr "Hasi saioa tenporizadorea abiarazteko."
 
 msgid "Remaining time"
 msgstr "Geratzen den denbora"
@@ -1860,8 +1854,8 @@ msgstr "Aldi baterako ken daitekeen blokeoa duten aplikazioak ez daude baimendut
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Aldi baterako ken daitekeen blokeoa duten aplikazioak baimenduta %(time)s(e)z"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Zure jokoa irekita dago oraindik. Eskatu jokoetarako denbora gehiago jolasten jarraitzeko. Orain saioa hasten baduzu, itxi egingo da."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Eskatu jolasteko denbora gehiago. Orain sartzen bazara, jokoa itxiko da."
 
 msgid "Pause timer"
 msgstr "Pausatu tenporizadorea"
@@ -1872,24 +1866,15 @@ msgstr "Pausatu lehenik tenporizadorea"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Zure tenporizadorea martxan dago oraindik. Denbora gehiago eskatu eta geroago erabili nahi baduzu, pausatu lehenik tenporizadorea."
 
-msgid "Save the remaining time for later."
-msgstr "Gorde geratzen den denbora gerorako."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Egin klik botoi berde handian tenporizadorea pausatzeko. Geratzen zaizun denbora geroago erabil dezakezu!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Jokoetarako denbora amaitzean, pantaila blokeatu egingo da. Egin klik botoi berde handian geratzen zaizuna gerorako gordetzeko!"
+msgid "Pause to save time for later."
+msgstr "Egin eten bat denbora gordetzeko."
 
 msgid "Your screen will lock when game time ends."
-msgstr "Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
+msgstr "Joko-denbora amaitzean, pantaila blokeatuko da."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Gaurko eguneroko denbora: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Ikusi, pausatu edo berrabiarazi zure denbora."
 
 msgid "Pause and lock the screen?"
 msgstr "Tenporizadorea pausatu eta pantaila blokeatu?"
@@ -1911,11 +1896,8 @@ msgstr "%(time)s arte onartuta"
 msgid "Approved until midnight"
 msgstr "Gauerdira arte onartuta"
 
-msgid "Add saved time to the timer"
-msgstr "Gehitu gordetako denbora tenporizadoreari"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Gehitu gordetako denbora tenporizadoreari. Jokoetarako denbora amaitzean, pantaila blokeatu egingo da."
+msgid "Add saved time to the timer."
+msgstr "Gehitu gordetako denbora tenporizadoreari."
 
 msgid "Loading time status…"
 msgstr "Denboraren egoera kargatzen…"

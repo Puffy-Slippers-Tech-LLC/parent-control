@@ -1841,17 +1841,11 @@ msgstr "NAUDOTI DIENOS LAIKĄ"
 msgid "SIGN IN NOW"
 msgstr "PRISIJUNGTI DABAR"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Spustelėk didelį žalią mygtuką ir paleisk laikmatį. Tada galėsi vėl prisijungti!"
+msgid "Use saved time, then sign in."
+msgstr "Panaudok išsaugotą laiką, tada prisijunk."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Spustelėk didelį žalią mygtuką ir paleisk laikmatį, tada prisijunk. Ekranas užsirakins, kai baigsis žaidimų laikas."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Tau dar liko dienos laiko. Tiesiog prisijunk, o laikmatis pasileis automatiškai."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Tiesiog prisijunk, kad paleistum laikmatį ir žaidimų laiką. Ekranas užsirakins, kai baigsis žaidimų laikas."
+msgid "Sign in to start your timer."
+msgstr "Prisijunk ir laikmatis pradės skaičiuoti."
 
 msgid "Remaining time"
 msgstr "Likęs laikas"
@@ -1866,8 +1860,8 @@ msgstr "Programos, kurias galima laikinai atblokuoti, neleidžiamos"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Programos, kurias galima laikinai atblokuoti, leidžiamos %(time)s laikotarpiui"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Tavo žaidimas vis dar atidarytas. Jei nori žaisti toliau, paprašyk daugiau žaidimų laiko. Jei prisijungsi dabar, jis bus uždarytas."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Paprašyk daugiau laiko žaisti. Jei dabar prisijungsi, žaidimas užsidarys."
 
 msgid "Pause timer"
 msgstr "Pristabdyti laikmatį"
@@ -1878,14 +1872,8 @@ msgstr "Pirmiausia pristabdyk laikmatį"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Tavo laikmatis vis dar veikia. Jei nori paprašyti daugiau laiko ir jį panaudoti vėliau, pirmiausia pristabdyk laikmatį."
 
-msgid "Save the remaining time for later."
-msgstr "Išsaugokite likusį laiką vėlesniam naudojimui."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Spustelėk didelį žalią mygtuką ir pristabdyk laikmatį. Likusį laiką galėsi panaudoti vėliau!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Ekranas užsirakins, kai baigsis žaidimų laikas. Spustelėk didelį žalią mygtuką ir likusį laiką pasilik vėlesniam kartui!"
+msgid "Pause to save time for later."
+msgstr "Pristabdyk, kad laiko liktų vėliau."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Ekranas užsirakins, kai baigsis žaidimų laikas."
@@ -1893,9 +1881,6 @@ msgstr "Ekranas užsirakins, kai baigsis žaidimų laikas."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Šiandienos dienos laikas: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Peržiūrėti, pristabdyti arba tęsti laiką."
 
 msgid "Pause and lock the screen?"
 msgstr "Pristabdyti laikmatį ir užrakinti ekraną?"
@@ -1917,11 +1902,8 @@ msgstr "Patvirtinta iki %(time)s"
 msgid "Approved until midnight"
 msgstr "Patvirtinta iki vidurnakčio"
 
-msgid "Add saved time to the timer"
-msgstr "Pridėti išsaugotą laiką prie laikmačio"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Pridėk išsaugotą laiką prie laikmačio. Ekranas užsirakins, kai baigsis žaidimų laikas."
+msgid "Add saved time to the timer."
+msgstr "Pridėk išsaugotą laiką prie laikmačio."
 
 msgid "Loading time status…"
 msgstr "Įkeliama laiko būsena…"

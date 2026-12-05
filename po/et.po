@@ -1835,17 +1835,11 @@ msgstr "KASUTA PÄEVAST AEGA"
 msgid "SIGN IN NOW"
 msgstr "LOGI KOHE SISSE"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu. Siis saad uuesti sisse logida!"
+msgid "Use saved time, then sign in."
+msgstr "Kasuta salvestatud aega ja logi siis sisse."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Taimeri käivitamiseks klõpsa suurt rohelist nuppu, siis logi sisse. Kui mänguaeg saab otsa, lukustub sinu ekraan."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Sul on päevast aega veel alles. Logi lihtsalt sisse ja taimer käivitub automaatselt."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Taimeri ja mänguaja käivitamiseks logi lihtsalt sisse. Kui mänguaeg saab otsa, lukustub sinu ekraan."
+msgid "Sign in to start your timer."
+msgstr "Logi sisse, et taimer käivituks."
 
 msgid "Remaining time"
 msgstr "Järelejäänud aeg"
@@ -1860,8 +1854,8 @@ msgstr "Ajutiselt lubatavad blokeeritud rakendused ei ole lubatud"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Ajutiselt lubatavad blokeeritud rakendused on lubatud kestusega %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Sinu mäng on ikka veel avatud. Mängimise jätkamiseks palu lisa mänguaega. Kui logid nüüd sisse, mäng suletakse."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Küsi mänguaega juurde. Kui nüüd sisse logid, sulgub mäng."
 
 msgid "Pause timer"
 msgstr "Peata taimer ajutiselt"
@@ -1872,14 +1866,8 @@ msgstr "Peata taimer kõigepealt ajutiselt"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Sinu taimer töötab veel. Kui tahad küsida lisaaega ja seda hiljem kasutada, peata kõigepealt taimer ajutiselt."
 
-msgid "Save the remaining time for later."
-msgstr "Salvesta järelejäänud aeg hilisemaks."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Taimeri peatamiseks klõpsa suurt rohelist nuppu. Ülejäänud aega saad kasutada hiljem!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Kui mänguaeg saab otsa, lukustub sinu ekraan. Klõpsa suurt rohelist nuppu, et ülejäänud aeg hilisemaks alles hoida!"
+msgid "Pause to save time for later."
+msgstr "Pane taimer pausile, et aega hilisemaks hoida."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Kui mänguaeg saab otsa, lukustub sinu ekraan."
@@ -1887,9 +1875,6 @@ msgstr "Kui mänguaeg saab otsa, lukustub sinu ekraan."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tänane päevane aeg: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Vaata, peata või jätka oma aega."
 
 msgid "Pause and lock the screen?"
 msgstr "Kas peatada taimer ajutiselt ja lukustada ekraan?"
@@ -1911,11 +1896,8 @@ msgstr "Kinnitatud kuni %(time)s"
 msgid "Approved until midnight"
 msgstr "Kinnitatud kuni südaööni"
 
-msgid "Add saved time to the timer"
-msgstr "Lisa salvestatud aeg taimerile"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Lisa salvestatud aeg taimerile. Kui mänguaeg saab otsa, lukustub sinu ekraan."
+msgid "Add saved time to the timer."
+msgstr "Lisa salvestatud aeg taimerile."
 
 msgid "Loading time status…"
 msgstr "Aja oleku laadimine…"

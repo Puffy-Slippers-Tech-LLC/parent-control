@@ -1835,17 +1835,11 @@ msgstr "ਰੋਜ਼ਾਨਾ ਮਿਲਿਆ ਸਮਾਂ ਵਰਤੋ"
 msgid "SIGN IN NOW"
 msgstr "ਹੁਣੇ ਸਾਈਨ ਇਨ ਕਰੋ"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "ਟਾਈਮਰ ਚਾਲੂ ਕਰਨ ਲਈ ਵੱਡੇ ਹਰੇ ਬਟਨ ’ਤੇ ਕਲਿੱਕ ਕਰੋ। ਫਿਰ ਤੁਸੀਂ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰ ਸਕਦੇ ਹੋ!"
+msgid "Use saved time, then sign in."
+msgstr "ਸੰਭਾਲਿਆ ਸਮਾਂ ਵਰਤੋ, ਫਿਰ ਸਾਈਨ ਇਨ ਕਰੋ।"
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "ਟਾਈਮਰ ਚਾਲੂ ਕਰਨ ਲਈ ਵੱਡੇ ਹਰੇ ਬਟਨ ’ਤੇ ਕਲਿੱਕ ਕਰੋ, ਫਿਰ ਸਾਈਨ ਇਨ ਕਰੋ। ਗੇਮ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋਣ ’ਤੇ ਤੁਹਾਡੀ ਸਕਰੀਨ ਲਾਕ ਹੋ ਜਾਵੇਗੀ।"
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "ਤੁਹਾਡੀ ਰੋਜ਼ਾਨਾ ਹੱਦ ਵਿੱਚੋਂ ਅਜੇ ਸਮਾਂ ਬਾਕੀ ਹੈ। ਬੱਸ ਸਾਈਨ ਇਨ ਕਰੋ, ਅਤੇ ਤੁਹਾਡਾ ਟਾਈਮਰ ਆਪਣੇ-ਆਪ ਚਾਲੂ ਹੋ ਜਾਵੇਗਾ।"
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "ਟਾਈਮਰ ਅਤੇ ਗੇਮ ਦਾ ਸਮਾਂ ਚਾਲੂ ਕਰਨ ਲਈ ਬੱਸ ਸਾਈਨ ਇਨ ਕਰੋ। ਗੇਮ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋਣ ’ਤੇ ਤੁਹਾਡੀ ਸਕਰੀਨ ਲਾਕ ਹੋ ਜਾਵੇਗੀ।"
+msgid "Sign in to start your timer."
+msgstr "ਸਾਈਨ ਇਨ ਕਰੋ ਤੇ ਟਾਈਮਰ ਚੱਲ ਪਵੇਗਾ।"
 
 msgid "Remaining time"
 msgstr "ਬਾਕੀ ਸਮਾਂ"
@@ -1860,8 +1854,8 @@ msgstr "ਅਸਥਾਈ ਮਨਜ਼ੂਰੀ ਯੋਗ ਰੋਕੀਆਂ ਐ�
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "ਅਸਥਾਈ ਮਨਜ਼ੂਰੀ ਯੋਗ ਰੋਕੀਆਂ ਐਪਾਂ ਨੂੰ %(time)s ਲਈ ਮਨਜ਼ੂਰੀ ਹੈ"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "ਤੁਹਾਡੀ ਗੇਮ ਅਜੇ ਵੀ ਖੁੱਲ੍ਹੀ ਹੈ। ਖੇਡਦੇ ਰਹਿਣ ਲਈ ਗੇਮਾਂ ਵਾਸਤੇ ਹੋਰ ਸਮਾਂ ਮੰਗੋ। ਜੇ ਤੁਸੀਂ ਹੁਣ ਸਾਈਨ ਇਨ ਕਰਦੇ ਹੋ, ਤਾਂ ਗੇਮ ਬੰਦ ਹੋ ਜਾਵੇਗੀ।"
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "ਖੇਡਣ ਲਈ ਹੋਰ ਸਮਾਂ ਮੰਗੋ। ਹੁਣ ਸਾਈਨ ਇਨ ਕਰੋਗੇ ਤਾਂ ਗੇਮ ਬੰਦ ਹੋ ਜਾਵੇਗੀ।"
 
 msgid "Pause timer"
 msgstr "ਟਾਈਮਰ ਰੋਕੋ"
@@ -1872,14 +1866,8 @@ msgstr "ਪਹਿਲਾਂ ਆਪਣਾ ਟਾਈਮਰ ਰੋਕ"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "ਤੇਰਾ ਟਾਈਮਰ ਹਾਲੇ ਵੀ ਚੱਲ ਰਿਹਾ ਹੈ। ਜੇ ਤੂੰ ਹੋਰ ਸਮਾਂ ਮੰਗ ਕੇ ਉਸ ਨੂੰ ਬਾਅਦ ਵਿੱਚ ਵਰਤਣਾ ਚਾਹੁੰਦਾ ਹੈਂ, ਤਾਂ ਪਹਿਲਾਂ ਆਪਣਾ ਟਾਈਮਰ ਰੋਕ।"
 
-msgid "Save the remaining time for later."
-msgstr "ਬਾਕੀ ਸਮਾਂ ਬਾਅਦ ਲਈ ਸੰਭਾਲੋ।"
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "ਟਾਈਮਰ ਨੂੰ ਥੋੜ੍ਹੀ ਦੇਰ ਲਈ ਰੋਕਣ ਵਾਸਤੇ ਵੱਡੇ ਹਰੇ ਬਟਨ ’ਤੇ ਕਲਿੱਕ ਕਰੋ। ਤੁਸੀਂ ਬਾਕੀ ਸਮਾਂ ਬਾਅਦ ਵਿੱਚ ਵਰਤ ਸਕਦੇ ਹੋ!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "ਗੇਮ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋਣ ’ਤੇ ਤੁਹਾਡੀ ਸਕਰੀਨ ਲਾਕ ਹੋ ਜਾਵੇਗੀ। ਬਾਕੀ ਸਮਾਂ ਬਾਅਦ ਲਈ ਸੰਭਾਲਣ ਵਾਸਤੇ ਵੱਡੇ ਹਰੇ ਬਟਨ ’ਤੇ ਕਲਿੱਕ ਕਰੋ!"
+msgid "Pause to save time for later."
+msgstr "ਬਾਅਦ ਲਈ ਸਮਾਂ ਬਚਾਉਣ ਵਾਸਤੇ ਟਾਈਮਰ ਰੋਕੋ।"
 
 msgid "Your screen will lock when game time ends."
 msgstr "ਗੇਮ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋਣ ’ਤੇ ਤੁਹਾਡੀ ਸਕਰੀਨ ਲਾਕ ਹੋ ਜਾਵੇਗੀ।"
@@ -1887,9 +1875,6 @@ msgstr "ਗੇਮ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋਣ ’ਤੇ ਤੁਹ
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "ਅੱਜ ਦਾ ਨਿਰਧਾਰਤ ਸਮਾਂ: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "ਆਪਣਾ ਸਮਾਂ ਵੇਖੋ, ਰੋਕੋ ਜਾਂ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ।"
 
 msgid "Pause and lock the screen?"
 msgstr "ਟਾਈਮਰ ਰੋਕ ਕੇ ਸਕਰੀਨ ਲਾਕ ਕਰਨੀ ਹੈ?"
@@ -1911,11 +1896,8 @@ msgstr "%(time)s ਤੱਕ ਮਨਜ਼ੂਰ"
 msgid "Approved until midnight"
 msgstr "ਅੱਧੀ ਰਾਤ ਤੱਕ ਮਨਜ਼ੂਰ"
 
-msgid "Add saved time to the timer"
-msgstr "ਸੰਭਾਲਿਆ ਸਮਾਂ ਟਾਈਮਰ ਵਿੱਚ ਜੋੜੋ"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "ਸੰਭਾਲਿਆ ਸਮਾਂ ਟਾਈਮਰ ਵਿੱਚ ਜੋੜੋ। ਗੇਮ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋਣ ’ਤੇ ਤੁਹਾਡੀ ਸਕਰੀਨ ਲਾਕ ਹੋ ਜਾਵੇਗੀ।"
+msgid "Add saved time to the timer."
+msgstr "ਸੰਭਾਲਿਆ ਸਮਾਂ ਟਾਈਮਰ ਵਿੱਚ ਜੋੜੋ।"
 
 msgid "Loading time status…"
 msgstr "ਸਮੇਂ ਦੀ ਸਥਿਤੀ ਲੋਡ ਹੋ ਰਹੀ ਹੈ…"

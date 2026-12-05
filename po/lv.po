@@ -1841,17 +1841,11 @@ msgstr "IZMANTOT DIENAS LAIKU"
 msgid "SIGN IN NOW"
 msgstr "PIETEIKTIES TAGAD"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri. Pēc tam varēsi atkal pierakstīties!"
+msgid "Use saved time, then sign in."
+msgstr "Izmanto saglabāto laiku un tad pieraksties."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Noklikšķini uz lielās zaļās pogas, lai palaistu taimeri, un tad pieraksties. Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Tev vēl ir atlicis dienas laiks. Vienkārši pieraksties, un taimeris tiks palaists automātiski."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Vienkārši pieraksties, lai palaistu taimeri un spēļu laiku. Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
+msgid "Sign in to start your timer."
+msgstr "Pieraksties, lai sāktu laika atskaiti."
 
 msgid "Remaining time"
 msgstr "Atlikušais laiks"
@@ -1866,8 +1860,8 @@ msgstr "Bloķētas lietotnes, kuras var īslaicīgi atļaut, nav atļautas"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Bloķētas lietotnes, kuras var īslaicīgi atļaut, ir atļautas uz %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Tava spēle joprojām ir atvērta. Lai turpinātu spēlēt, palūdz vairāk spēļu laika. Ja tagad pierakstīsies, spēle tiks aizvērta."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Palūdz vairāk spēles laika. Ja pierakstīsies tagad, spēle aizvērsies."
 
 msgid "Pause timer"
 msgstr "Apturēt taimeri"
@@ -1878,14 +1872,8 @@ msgstr "Vispirms apturi taimeri"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Tavs taimeris vēl darbojas. Ja vēlies lūgt vairāk laika un izmantot to vēlāk, vispirms apturi taimeri."
 
-msgid "Save the remaining time for later."
-msgstr "Saglabājiet atlikušo laiku vēlākam laikam."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Noklikšķini uz lielās zaļās pogas, lai apturētu taimeri. Atlikušo laiku varēsi izmantot vēlāk!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Kad spēļu laiks beigsies, ekrāns tiks bloķēts. Noklikšķini uz lielās zaļās pogas, lai atlikušo laiku saglabātu vēlākam!"
+msgid "Pause to save time for later."
+msgstr "Apturi taimeri, lai atlicinātu laiku vēlākam."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
@@ -1893,9 +1881,6 @@ msgstr "Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Šodien atļautais laiks: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Pārbaudiet, apturiet vai atsāciet savu laiku."
 
 msgid "Pause and lock the screen?"
 msgstr "Apturēt taimeri un bloķēt ekrānu?"
@@ -1917,11 +1902,8 @@ msgstr "Apstiprināts līdz %(time)s"
 msgid "Approved until midnight"
 msgstr "Apstiprināts līdz pusnaktij"
 
-msgid "Add saved time to the timer"
-msgstr "Pievienot saglabāto laiku taimerim"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Pievienot saglabāto laiku taimerim. Kad spēļu laiks beigsies, ekrāns tiks bloķēts."
+msgid "Add saved time to the timer."
+msgstr "Pievieno saglabāto laiku taimerim."
 
 msgid "Loading time status…"
 msgstr "Ielādē informāciju par pieejamo laiku…"

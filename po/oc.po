@@ -1835,17 +1835,11 @@ msgstr "UTILIZAR LO TEMPS QUOTIDIAN"
 msgid "SIGN IN NOW"
 msgstr "SE CONNECTAR ARA"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Clica sul gròs boton verd per aviar ton minutador. Puèi te poiràs connectar tornarmai !"
+msgid "Use saved time, then sign in."
+msgstr "Utiliza lo temps gardat, puèi dobrís la session."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Clica sul gròs boton verd per aviar ton minutador, puèi connècta-te. L'ecran se verrolharà quand lo temps de jòc serà acabat."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Te demòra encara de temps jornalièr. Connècta-te simplament, e ton minutador s'aviarà automaticament."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Connècta-te simplament per aviar ton minutador e ton temps de jòc. L'ecran se verrolharà quand lo temps de jòc serà acabat."
+msgid "Sign in to start your timer."
+msgstr "Dobrís la session per lançar lo temporizador."
 
 msgid "Remaining time"
 msgstr "Temps restant"
@@ -1860,8 +1854,8 @@ msgstr "Las aplicacions blocadas que se pòdon autorizar temporàriament son pas
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Las aplicacions blocadas que se pòdon autorizar temporàriament son autorizadas pendent %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Ton jòc es encara dobèrt. Demanda mai de temps de jòc per contunhar de jogar. Se te connèctas ara, se tamparà."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Demanda mai de temps de jòc. Se dobrisses ara la session, ton jòc se barrarà."
 
 msgid "Pause timer"
 msgstr "Metre lo temporizador en pausa"
@@ -1872,24 +1866,15 @@ msgstr "Met d’en primièr ton temporizador en pausa"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Ton temporizador es encara en marcha. Se vòls demandar mai de temps per l’utilizar mai tard, met d’en primièr ton temporizador en pausa."
 
-msgid "Save the remaining time for later."
-msgstr "Gardatz lo temps restant per mai tard."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Clica sul gròs boton verd per metre ton minutador en pausa. Poiràs utilizar lo temps que te demòra mai tard !"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "L'ecran se verrolharà quand lo temps de jòc serà acabat. Clica sul gròs boton verd per gardar la rèsta per mai tard !"
+msgid "Pause to save time for later."
+msgstr "Fai una pausa per gardar de temps."
 
 msgid "Your screen will lock when game time ends."
-msgstr "L'ecran se verrolharà quand lo temps de jòc serà acabat."
+msgstr "L’ecran se barra a la fin del temps de jòc."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Temps jornalièr d’uèi: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Veire, metre en pausa o reprendre vòstre temps."
 
 msgid "Pause and lock the screen?"
 msgstr "Metre en pausa e verrolhar l’ecran?"
@@ -1911,11 +1896,8 @@ msgstr "Aprovat fins a %(time)s"
 msgid "Approved until midnight"
 msgstr "Aprovat fins a mièjanuèch"
 
-msgid "Add saved time to the timer"
-msgstr "Apondre lo temps gardat al temporizador"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Apondre lo temps gardat al temporizador. L'ecran se verrolharà quand lo temps de jòc serà acabat."
+msgid "Add saved time to the timer."
+msgstr "Apond lo temps gardat al temporizador."
 
 msgid "Loading time status…"
 msgstr "Cargament de l’estat del temps…"

@@ -1841,17 +1841,11 @@ msgstr "VYUŽÍT DENNÍ ČAS"
 msgid "SIGN IN NOW"
 msgstr "PŘIHLÁSIT SE NYNÍ"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Klikni na velké zelené tlačítko a spusť časovač. Pak se můžeš znovu přihlásit!"
+msgid "Use saved time, then sign in."
+msgstr "Použij uložený čas a pak se přihlas."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Klikni na velké zelené tlačítko, spusť časovač a pak se přihlas. Až skončí čas na hry, obrazovka se zamkne."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Ještě ti zbývá denní příděl. Stačí se přihlásit a časovač se spustí automaticky."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Stačí se přihlásit a spustí se časovač i čas na hry. Až skončí čas na hry, obrazovka se zamkne."
+msgid "Sign in to start your timer."
+msgstr "Přihlas se a časovač se spustí."
 
 msgid "Remaining time"
 msgstr "Zbývající čas"
@@ -1866,8 +1860,8 @@ msgstr "Blokované aplikace s možností dočasného povolení nejsou povoleny"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Blokované aplikace s možností dočasného povolení jsou povoleny na %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Tvoje hra je pořád otevřená. Pokud chceš hrát dál, požádej o další čas na hry. Když se teď přihlásíš, hra se zavře."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Popros o víc času na hraní. Když se teď přihlásíš, hra se zavře."
 
 msgid "Pause timer"
 msgstr "Pozastavit časovač"
@@ -1878,14 +1872,8 @@ msgstr "Nejdřív pozastav časovač"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Časovač ještě běží. Pokud chceš požádat o další čas a využít ho později, nejdřív časovač pozastav."
 
-msgid "Save the remaining time for later."
-msgstr "Uložte zbývající čas na později."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Klikni na velké zelené tlačítko a pozastav časovač. Zbývající čas můžeš využít později!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Až skončí čas na hry, obrazovka se zamkne. Klikni na velké zelené tlačítko a zbytek si nech na později!"
+msgid "Pause to save time for later."
+msgstr "Pozastav časovač a nech si čas na později."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Až skončí čas na hry, obrazovka se zamkne."
@@ -1893,9 +1881,6 @@ msgstr "Až skončí čas na hry, obrazovka se zamkne."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Dnešní denní čas: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Zkontrolujte, pozastavte nebo obnovte svůj čas."
 
 msgid "Pause and lock the screen?"
 msgstr "Pozastavit časovač a zamknout obrazovku?"
@@ -1917,11 +1902,8 @@ msgstr "Schváleno do %(time)s"
 msgid "Approved until midnight"
 msgstr "Schváleno do půlnoci"
 
-msgid "Add saved time to the timer"
-msgstr "Přidat uložený čas k časovači"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Přidat uložený čas k časovači. Až skončí čas na hry, obrazovka se zamkne."
+msgid "Add saved time to the timer."
+msgstr "Přidej uložený čas k časovači."
 
 msgid "Loading time status…"
 msgstr "Načítá se stav času…"

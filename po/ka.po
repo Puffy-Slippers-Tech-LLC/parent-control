@@ -1829,17 +1829,11 @@ msgstr "დღიური დროის გამოყენება"
 msgid "SIGN IN NOW"
 msgstr "შედით ახლავე"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის ჩასართავად. ამის შემდეგ შესვლას ისევ შეძლებ!"
+msgid "Use saved time, then sign in."
+msgstr "გამოიყენე შენახული დრო, შემდეგ შედი."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის ჩასართავად, შემდეგ კი შედი. როცა თამაშის დრო დასრულდება, ეკრანი დაიბლოკება."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "დღიური ლიმიტიდან დრო ჯერ კიდევ დაგრჩა. უბრალოდ შედი და ტაიმერი ავტომატურად ჩაირთვება."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "უბრალოდ შედი, ტაიმერი ჩაირთვება და თამაშის დრო დაიწყება. როცა თამაშის დრო დასრულდება, ეკრანი დაიბლოკება."
+msgid "Sign in to start your timer."
+msgstr "შედი და ტაიმერი ჩაირთვება."
 
 msgid "Remaining time"
 msgstr "დარჩენილი დრო"
@@ -1854,8 +1848,8 @@ msgstr "დროებით მოსახსნელი ბლოკირ�
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპები დაშვებულია %(time)s ვადით"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "შენი თამაში ჯერ კიდევ ღიაა. თამაშის გასაგრძელებლად თამაშისთვის მეტი დრო ითხოვე. თუ ახლა შეხვალ, ის დაიხურება."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "ითხოვე მეტი სათამაშო დრო. თუ ახლა შეხვალ, თამაში დაიხურება."
 
 msgid "Pause timer"
 msgstr "დროებით შეაჩერეთ ტაიმერი"
@@ -1866,24 +1860,15 @@ msgstr "ჯერ დროებით შეაჩერე ტაიმერ
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "შენი ტაიმერი ჯერ კიდევ მუშაობს. თუ გინდა მეტი დრო ითხოვო და მოგვიანებით გამოიყენო, ჯერ დროებით შეაჩერე ტაიმერი."
 
-msgid "Save the remaining time for later."
-msgstr "დარჩენილი დრო მოგვიანებით გამოსაყენებლად შეინახეთ."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "დააჭირე დიდ მწვანე ღილაკს ტაიმერის შესაჩერებლად. დარჩენილი დრო შეგიძლია მოგვიანებით გამოიყენო!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "როცა თამაშის დრო დასრულდება, ეკრანი დაიბლოკება. დააჭირე დიდ მწვანე ღილაკს, რომ დარჩენილი დრო მოგვიანებისთვის შეინახო!"
+msgid "Pause to save time for later."
+msgstr "შეაჩერე, რომ დრო შემდეგისთვის შეინახო."
 
 msgid "Your screen will lock when game time ends."
-msgstr "როცა თამაშის დრო დასრულდება, ეკრანი დაიბლოკება."
+msgstr "თამაშის დრო რომ გავა, ეკრანი ჩაიკეტება."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "დღევანდელი დღიური დრო: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "შეამოწმეთ, შეაჩერეთ ან განაახლეთ თქვენი დრო."
 
 msgid "Pause and lock the screen?"
 msgstr "დროებით შევაჩეროთ ტაიმერი და დავბლოკოთ ეკრანი?"
@@ -1905,11 +1890,8 @@ msgstr "დამტკიცებულია %(time)s-მდე"
 msgid "Approved until midnight"
 msgstr "დამტკიცებულია შუაღამემდე"
 
-msgid "Add saved time to the timer"
-msgstr "დაამატეთ შენახული დრო ტაიმერს"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "დაამატე შენახული დრო ტაიმერს. როცა თამაშის დრო დასრულდება, ეკრანი დაიბლოკება."
+msgid "Add saved time to the timer."
+msgstr "შენახული დრო ტაიმერს დაამატე."
 
 msgid "Loading time status…"
 msgstr "დროის სტატუსი იტვირთება…"

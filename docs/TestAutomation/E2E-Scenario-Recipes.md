@@ -1305,20 +1305,23 @@ profile](../../tests/e2e/README.md#gnome-classic-coverage) reuses case 30.
 
 1. FLOW13(combined, 30 minutes daily and 20 minutes approved with soft apps
    allowed) → C → FLOW08(soft) → APP04 → REQUEST13 once → REQUEST03(fixed child).
-   Leave at least three minutes of that game's time for the panel request and
-   authentication. The daily allowance does not add game time.
+   That game time must last through every later step on the child's desktop,
+   with at least three minutes left at the panel request, authentication and
+   the later reopen. The daily allowance does not add game time. The lock when
+   it ends belongs to [E2E-038](#e2e-038).
 2. REQUEST04(approver, five minutes) → REQUEST06(soft choice) → REQUEST08 →
    REQUEST09 → AUTH01. Case 33 reads the five requested minutes in the game
    permission and a total consistent with those minutes plus the time still
-   left when the prompt opened. Case 30 reads that soft apps are blocked and
-   that any time left for them ends.
+   left when the prompt opened. Case 30 reads that soft-blocked apps get no
+   added time and stay allowed for the time still left.
 3. AUTH02(correct) → REQUEST11(success) → REQUEST12(automatic) → APP02(soft
-   effect). Case 30 sees the original app close. Case 33 recognizes the same
-   activity and closes the app through its ordinary control. Then TIME01 reads
-   the total usable time and FLOW08 checks hard and soft launches. In case 33
-   close the soft app again after the launch check. Reopen with REQUEST02,
-   require a fresh matching prompt, cancel authentication and independently
-   observe preserved choices and return to the desktop.
+   effect). Both cases recognize the same activity, which stays open, and
+   close the app through its ordinary control. Then TIME01 reads the game time
+   the prompt showed, counting down, and FLOW08 checks that a hard launch is
+   denied and a new soft launch works. Close the soft app again after the
+   launch check. Reopen with REQUEST02, require a fresh matching prompt, cancel
+   authentication and independently observe preserved choices and return to
+   the desktop.
 
 ### E2E-013
 
@@ -2511,7 +2514,7 @@ each exact argument-free executable; native H/S default to distinct hard/soft
 fixture windows while A retains its original primary work. Denial requires
 15 seconds of complete absence of that app's window, with the selected Files
 recipient still present, followed by Files dismissal. The included S window's
-owner-bound activity is captured and compared with complete closure after the
+owner-bound activity is captured and compared with the same activity after the
 replacement exclusion.
 These bindings use the shared `onpc_request_flow::flatpak_temporary_access` worker's native
 binding, with the request surface explicit; the command binding selects
@@ -2574,9 +2577,15 @@ Retired IDs 232, 234, 235, 237, 240, 241, 244 and 245 remain reserved.
 2. Run three rows, each as request-entry(surface) → FLOW20(entry=open) →
  APP02/APP04(existing activities) → FLOW08(S via declared route). Requests
  add five minutes for the Flatpak bindings and 0.5 minutes for the other
- bindings: **Jamie/exclude → Sam/include → Jamie/exclude**.
+ bindings, except Sam's inclusion, which adds 15 minutes on every binding:
+ **Jamie/exclude → Sam/include → Jamie/exclude**. Sam's game time must last
+ through the third row and its checks; 0.5 minutes would lock the desktop
+ after 30 seconds. After the first row the countdown compares with the
+ estimate. After the inclusion it shows the 15 minutes of game time, and
+ after the third row the same game time still counting down, with at least
+ three minutes left when that row's request is ready.
  The Flatpak countdown comparison allows a two-minute difference from the
- estimate, accounting for elapsed time. This tolerance requires an added
+ expected time, accounting for elapsed time. This tolerance requires an added
  request of at least five minutes and adds no further sampling or rounding
  allowance. The developer explicitly selected this coarser comparison on
  2026-11-06; the app effects and authentication results remain required.
@@ -2585,15 +2594,17 @@ Retired IDs 232, 234, 235, 237, 240, 241, 244 and 245 remain reserved.
  passes. Artificial stress inputs are not part of these app-access journeys.
  Every row requires fresh authentication in a real prompt identifying the
  selected approver, including Jamie's later repeat. Initial exclusion keeps
- S unavailable; inclusion opens S and records a new activity; replacement
- exclusion requires that activity's closure.
+ S unavailable; inclusion opens S and records a new activity. The third row's
+ prompt says how long soft-blocked apps stay allowed. The included S activity
+ stays open; close it through its ordinary control, then a new S launch
+ through the declared route works and records a new activity.
  After each row A remains usable and a new H launch remains denied. For a
  blocked Flatpak grid entry, require hiding and the recipe's explicit command
  denial witness. Do not validate native or Snap launcher visibility. An included
  grid entry must become launchable.
 3. P → PARENT12(A,H,S) → UI12(original saved choices). Temporary approval
- must not rewrite the parent's access selections. Finish after the last
- excluded result; no natural wait for the long combined grant.
+ must not rewrite the parent's access selections. Finish after the third
+ row's result; no natural wait for the game time or the long combined grant.
 
 This covers all eight launch routes with both request screens for the ordinary
 app menu and one screen for each other route, spread across desktop and station.

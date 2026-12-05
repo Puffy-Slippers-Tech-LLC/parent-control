@@ -216,11 +216,11 @@ sub enter_kiosk_mate_password {
             my $temporary_access = ($journey->{prefix} // '') =~ /\Aflatpak-temporary-access-(first|included|replacement)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
-                    ($1 eq 'included' ? 'other-child,other-parent,300,1' : 'other-child,parent,300,0');
+                    ($1 eq 'included' ? 'other-child,other-parent,900,1' : 'other-child,parent,300,0');
             $temporary_access ||= ($journey->{prefix} // '') =~ /\Anative-(?:command|files)-kiosk-temporary-access-(first|included|replacement)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
-                    ($1 eq 'included' ? 'other-child,other-parent,30,1' : 'other-child,parent,30,0');
+                    ($1 eq 'included' ? 'other-child,other-parent,900,1' : 'other-child,parent,30,0');
             # Grant access edits the allowance during its grant, so soft apps stay blocked.
             my ($grant_case) = ($journey->{prefix} // '') =~ /\A(grant-access|revocation)-case-request\z/;
             my $grant_access = defined($grant_case)
@@ -459,7 +459,7 @@ sub enter_overlay_shell_password {
             die 'secret:challenge' unless ($journey->{stage_prefix} // '') eq "$row-"
                 && ref($journey->{overlay_request}) eq 'ARRAY'
                 && join(',', @{$journey->{overlay_request}}) eq
-                    ($row eq 'included' ? "other-child,other-parent,$seconds,1" : "other-child,parent,$seconds,0");
+                    ($row eq 'included' ? 'other-child,other-parent,900,1' : "other-child,parent,$seconds,0");
         }
         my $offline = ($journey->{prefix} // '') eq 'offline-approvals-overlay'
             && ($journey->{stage_prefix} // '') eq 'overlay-'

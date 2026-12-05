@@ -548,16 +548,12 @@ sub panel_request_case {
     $journey->seen($_) for qw(panel-ready panel-launch);
     prepare($journey, 'open', 'open', 'observed', 'fixture-child', $approver, $seconds, $included, 'overlay');
     overlay_approve($journey, 'automatic');
-    # With a soft-blocked app still open, the panel counts to the game lock.
-    # Check the app outcome before reading the restored total-time countdown.
-    if ($included) {
-        $journey->seen($_) for qw(soft-retained soft-close soft-finished countdown hard-denied);
-        my $relaunch = $journey->scope('soft-relaunch');
-        onpc_app_rows::native_close_app($relaunch,
-            onpc_app_rows::native_usable_app($relaunch, 'command', undef, 'child', 'S'));
-    } else {
-        $journey->seen($_) for qw(soft-closed countdown hard-denied soft-denied);
-    }
+    # Either approval keeps the soft-app time left: the game stays open and a
+    # new soft launch works. The panel counts that time down to the lock.
+    $journey->seen($_) for qw(soft-retained soft-close soft-finished countdown hard-denied);
+    my $relaunch = $journey->scope('soft-relaunch');
+    onpc_app_rows::native_close_app($relaunch,
+        onpc_app_rows::native_usable_app($relaunch, 'command', undef, 'child', 'S'));
     $journey->seen('repeat-ready');
     my $later = $journey->scope('later');
     $later->{overlay_request} = $binding;
@@ -576,7 +572,6 @@ sub flatpak_temporary_access {
                                   || $route eq 'grid' && $surface eq 'overlay')
             || $kind eq 'native' && (($route eq 'grid' || $route eq 'desktop') && $surface eq 'overlay'
                                     || ($route eq 'command' || $route eq 'files') && $surface eq 'kiosk'));
-    my $seconds = $kind eq 'native' ? 30 : 300;
     my $journey = onpc_journey->new(exchange => $exchange,
         prefix => $kind eq 'native' ? ($surface eq 'kiosk' ? "native-$route-kiosk-temporary-access"
                                                                        : "native-$route-temporary-access")
@@ -613,6 +608,8 @@ sub flatpak_temporary_access {
     $journey->seen('initial-soft-dismiss') if $route eq 'files';
     for my $row (['first', 'parent', 0], ['included', 'other-parent', 1], ['replacement', 'parent', 0]) {
         my ($name, $approver, $soft) = @$row;
+        # Sam's game time lasts through Jamie's later exclusion, which keeps it.
+        my $seconds = $soft ? 900 : $kind eq 'native' ? 30 : 300;
         my $request = $journey->scope($name);
         my $parent = $approver eq 'parent' ? 'fixture-parent' : 'other-fixture-parent';
         if ($surface eq 'overlay') {
@@ -632,11 +629,14 @@ sub flatpak_temporary_access {
                                                'success', $name . '-retained');
         }
         $request->seen('countdown');
-        $request->seen('soft-closed') if $name eq 'replacement';
+        if ($name eq 'replacement') {
+            # The included S stays open. Close it so the new S launch has its window.
+            $request->seen($_) for qw(soft-retained soft-close soft-finished);
+        }
         $request->seen($_) for qw(allowed-preserved allowed-submit allowed-submitted allowed-original);
         $blocked->($request->scope('hard'), 'H', $route);
         $request->seen('hard-dismiss') if $route eq 'files';
-        if ($soft) {
+        if ($name ne 'first') {
             my $activity = $request->scope('soft');
             $activity->seen('place') if $route eq 'desktop';
             onpc_app_rows::native_usable_app($activity, $route, $activity->seen('desktop'),

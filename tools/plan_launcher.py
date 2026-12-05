@@ -27,8 +27,8 @@ from agent_adapter import (AgentSelection, ModelProfile, capacity_fallback, reso
                            resolve_selection, resolve_task_profile)
 from execution_plan import Plan, Task, local_file, local_path, plan_namespace, queue_state
 from launcher_git import (GitReconciliationRequired, OwnershipReconciliationRequired,
-                          approved_ownership_review,
-                          closeout_lock, commit_push_propagate, git_output,
+                          approved_ownership_review, closeout_lock, commit_push_propagate,
+                          explicit_stage_paths, git_output,
                           ownership_review_snapshot, ownership_review_token,
                           pull_before_commit, reconciliation_instructions, retain_commit_skill_recovery,
                           session_changes, stage_task, uncommitted_skill_intent,
@@ -225,6 +225,7 @@ result. Reconcile its recorded outcome and cleanup, complete missing work or
 restore its unchecked row/brief/pointer before returning continue or blocked.
 {BLOCKER_INSTRUCTIONS}
 Return the required JSON response.
+List individual checkout-relative files in stage_paths, including deleted task files.
 Each checks item contains only kind, one declared canonical target (empty only when the
 brief declares no Targets), and the actual passed/failed/not_run result.
 No evidence field or report reference is required.
@@ -646,8 +647,9 @@ def reconcile_plan(root, spec, identity, *, check=False, merge_tasks=(), base=No
                 validate_pull_identity(root, state, git=git_output)
                 if git_output(root, 'merge-base', '--is-ancestor', 'HEAD', '@{upstream}', check=False).returncode:
                     raise ValueError('push the manual close-out to the configured upstream before reconciliation')
-                paths = [*result['stage_paths'], *ownership['ownership_paths'], *state.get('stage_candidates', [])]
-                stage_task(root, paths)
+                paths = explicit_stage_paths(root, result['stage_paths'],
+                                             captured_paths=state.get('stage_candidates', []))
+                paths.extend(explicit_stage_paths(root, ownership['ownership_paths']))
                 if git_output(root, '--literal-pathspecs', 'status', '--porcelain', '--untracked-files=all',
                               '--', *paths).stdout:
                     raise ValueError('commit the retained task paths before reconciling manual close-out')
@@ -782,7 +784,8 @@ def _closeout(plan, spec, run, state, *, selection=None):
             current = worktree_snapshot(plan.root)
             changed = [path for path in state.get('stage_candidates', [])
                        if path in current and current[path] != state['stage_baseline'].get(path)]
-            paths = list(dict.fromkeys([*result['stage_paths'], *changed, plan.path, plan.queue]))
+            paths = explicit_stage_paths(plan.root, [*result['stage_paths'], plan.path, plan.queue],
+                                         captured_paths=changed)
             validate_closeout_ownership(plan.root, paths, state, run=run)
         pull_before_commit(plan.root, run, state, git=git_output)
         # A pull may have changed plan metadata. Reapply every guard before

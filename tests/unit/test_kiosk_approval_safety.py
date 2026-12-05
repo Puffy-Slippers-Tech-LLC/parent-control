@@ -658,8 +658,8 @@ print encode_json({ok => $ok ? 1 : 0, events => \@events});
     ('game-extension', 'parent'), ('game-wrong-choice', None),
 ])
 def test_composed_overlay_secret_requires_fresh_proofs_and_cannot_be_replayed(mode, role):
-    binding = ['child', 'parent', 30, False] if mode == 'excluded' else [
-        'child', 'other-parent', 30, True]
+    binding = ['child', 'parent', 300, False] if mode == 'excluded' else [
+        'child', 'other-parent', 300, True]
     if mode == 'wrong-choice':
         binding[3] = False
     lock = mode.startswith(('lock-', 'close-'))

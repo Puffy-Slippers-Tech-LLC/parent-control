@@ -3925,9 +3925,11 @@ class Broker:
                 if mode == "deadline":
                     deadline = datetime.fromtimestamp(sum(source), prompt_at.tzinfo).strftime("%H:%M")
                 # The soft-app time left, running or saved, stays, and approved
-                # minutes with soft apps add to it.
+                # minutes with soft apps add to it. Rest of the day ends it by midnight.
                 soft_app_left = 0 if record is None else self._soft_app_seconds(
                     record, source, mode, int(prompt_at.timestamp()))
+                if midnight is not None:
+                    soft_app_left = min(soft_app_left, midnight - int(prompt_at.timestamp()))
                 message = self._approval_message(
                     kind, caller_uid, target, seconds, allow_soft, deferred=deferred,
                     replaced_saved_seconds=saved if midnight is not None else 0,

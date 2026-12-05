@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **023 — [Tell the parent when game time stays, and stop requests that change nothing](Soft-App-Settings-Refusal-Tasks/023.md)**.
+Next task: **024 — [Update the checks for game time that an approval without games keeps](Soft-App-Settings-Refusal-Tasks/024.md)**.
 
 ## Baseline
 

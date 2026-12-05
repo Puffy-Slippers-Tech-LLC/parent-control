@@ -1979,8 +1979,13 @@ msgstr "%(target)s にアクセスを許可\n%(duration)s の間\n\n✓ 一時�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s にアクセスを許可\n%(duration)s の間\n\n✓ 一時的にブロックを解除できるアプリをさらに %(duration)s 許可（合計 %(total)s）"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "一時的にブロックを解除できるアプリの残り時間は終了します。"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s にアクセスを許可\n%(duration)s の間\n\n✗ 一時的にブロックを解除できるアプリの時間は追加しない"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "一時的にブロックを解除できるアプリは、残りの %(duration)s の間は引き続き許可されます。"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ログアウトして一時停止"

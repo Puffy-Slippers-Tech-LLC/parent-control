@@ -1257,8 +1257,11 @@ class RequestContent(MetalBoard):
         if end is None:
             return False
         if _is_midnight(end):
-            if (request_now and self._ui_duration_value() == "0"
-                    and self._allow_soft.get_active() != bool(view.soft_app_seconds)):
+            # Only Rest of the day with soft apps changes anything, and only
+            # while soft-app time ends before midnight. Both come from one read.
+            read = self._grant_view
+            if (request_now and self._ui_duration_value() == "0" and self._allow_soft.get_active()
+                    and read.soft_app_seconds < read.running_end_epoch_seconds - read.evaluated_at_epoch_seconds):
                 return False
             title, body = m.PLAY_UNTIL_MIDNIGHT, m.DEADLINE_PAUSE_MIDNIGHT
         elif request_now:

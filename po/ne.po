@@ -1987,8 +1987,13 @@ msgstr "%(target)s लाई पहुँच दिनुहोस्\n%(duratio
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s लाई पहुँच दिनुहोस्\n%(duration)s को लागि\n\n✓ अस्थायी रूपमा रोक हटाउन मिल्ने एपहरूलाई थप %(duration)s को लागि अनुमति छ, जम्मा %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "अस्थायी रूपमा रोक हटाउन मिल्ने एपहरूका लागि बाँकी समय सकिन्छ।"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s लाई पहुँच दिनुहोस्\n%(duration)s को लागि\n\n✗ अस्थायी रूपमा रोक हटाउन मिल्ने एपहरूलाई थप समय छैन"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "अस्थायी रूपमा रोक हटाउन मिल्ने एपहरूलाई बाँकी %(duration)s सम्म अनुमति रहन्छ।"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "साइन आउट गरेर टाइमर रोक्नुहोस्"

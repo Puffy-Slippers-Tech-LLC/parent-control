@@ -1987,8 +1987,13 @@ msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✓ Aplicazions che 
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✓ Aplicazions che si puedin sblocâ par un timp permetudis par %(duration)s di plui, %(total)s in dut"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Il timp che al reste pes aplicazions che si puedin sblocâ par un timp al finìs."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✗ Nissun timp in plui pes aplicazions che si puedin sblocâ par un timp"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Lis aplicazions che si puedin sblocâ par un timp a restin permetudis pal timp che al reste: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "JES DE SESSION E MET IN PAUSE"

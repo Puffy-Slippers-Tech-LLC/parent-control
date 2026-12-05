@@ -1999,8 +1999,13 @@ msgstr "Odobri dostop računu %(target)s\nza %(duration)s\n\n✓ Pogojno blokira
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Odobri dostop računu %(target)s\nza %(duration)s\n\n✓ Pogojno blokirane aplikacije so dovoljene še %(duration)s, skupaj %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Preostali čas za pogojno blokirane aplikacije se izteče."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Odobri dostop računu %(target)s\nza %(duration)s\n\n✗ Pogojno blokirane aplikacije ne dobijo dodatnega časa"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Pogojno blokirane aplikacije ostanejo dovoljene še preostali čas: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ODJAVI SE IN ZAUSTAVI ČASOVNIK"

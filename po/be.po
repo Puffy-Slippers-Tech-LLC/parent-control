@@ -1993,8 +1993,13 @@ msgstr "Даць доступ %(target)s\nна %(duration)s\n\n✓ Прагра�
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Даць доступ %(target)s\nна %(duration)s\n\n✓ Праграмы з магчымасцю часовага разблакіравання дазволены яшчэ на %(duration)s, усяго %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Астатні час для праграм з магчымасцю часовага разблакіравання будзе скасаваны."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Даць доступ %(target)s\nна %(duration)s\n\n✗ Праграмам з магчымасцю часовага разблакіравання час не дадаецца"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Праграмы з магчымасцю часовага разблакіравання застаюцца дазволенымі на астатні час: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ВЫЙСЦІ І ПРЫПЫНІЦЬ"

@@ -1981,8 +1981,13 @@ msgstr "%(target)s에게 접근 허용\n%(duration)s 동안\n\n✓ 임시 허용
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s에게 접근 허용\n%(duration)s 동안\n\n✓ 임시 허용이 가능한 차단 앱 %(duration)s 추가 허용, 총 %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "임시 허용이 가능한 차단 앱에 남은 시간이 종료됩니다."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s에게 접근 허용\n%(duration)s 동안\n\n✗ 임시 허용이 가능한 차단 앱에 추가 시간 없음"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "임시 허용이 가능한 차단 앱은 남은 %(duration)s 동안 계속 허용됩니다."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "로그아웃하고 일시 정지"

@@ -1985,8 +1985,13 @@ msgstr "Accorder l’accès à %(target)s\npendant %(duration)s\n\n✓ Applicati
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Accorder l’accès à %(target)s\npendant %(duration)s\n\n✓ Applications pouvant être débloquées temporairement autorisées pendant %(duration)s de plus, %(total)s au total"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Le temps restant pour les applications pouvant être débloquées temporairement prend fin."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Accorder l’accès à %(target)s\npendant %(duration)s\n\n✗ Aucun temps supplémentaire pour les applications pouvant être débloquées temporairement"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Les applications pouvant être débloquées temporairement restent autorisées pendant le temps restant : %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "SE DÉCONNECTER ET METTRE EN PAUSE"

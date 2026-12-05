@@ -1987,8 +1987,13 @@ msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(dura
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(duration)s সময়ের জন্য\n\n✓ সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ আরও %(duration)s সময়ের জন্য অনুমোদিত, মোট %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপের জন্য বাকি সময় শেষ হয়ে যাবে।"
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(duration)s সময়ের জন্য\n\n✗ সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপের জন্য কোনো অতিরিক্ত সময় নেই"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ বাকি %(duration)s অনুমোদিত থাকবে।"
 
 msgid "SIGN OUT & PAUSE"
 msgstr "সাইন আউট করে বিরতি দাও"

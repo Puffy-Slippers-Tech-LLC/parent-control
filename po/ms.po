@@ -1981,8 +1981,13 @@ msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✓ Aplikasi den
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✓ Aplikasi dengan sekatan yang boleh dilonggarkan dibenarkan selama %(duration)s lagi, %(total)s kesemuanya"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Baki masa untuk aplikasi dengan sekatan yang boleh dilonggarkan akan tamat."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✗ Tiada masa tambahan untuk aplikasi dengan sekatan yang boleh dilonggarkan"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan kekal dibenarkan selama baki %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOG KELUAR DAN JEDA"

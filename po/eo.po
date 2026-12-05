@@ -1987,8 +1987,13 @@ msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✓ Provizore malblokebla
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✓ Provizore malblokeblaj aplikaĵoj estas permesitaj dum %(duration)s pli, entute %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "La restanta tempo por provizore malblokeblaj aplikaĵoj finiĝas."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✗ Neniu aldona tempo por provizore malblokeblaj aplikaĵoj"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Provizore malblokeblaj aplikaĵoj restas permesitaj dum la restanta tempo: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ELSALUTI KAJ PAŬZI"

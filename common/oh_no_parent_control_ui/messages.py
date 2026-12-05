@@ -435,8 +435,13 @@ POLKIT_GRANT_SOFT_APPS_FOR = gettext(
 POLKIT_GRANT_SOFT_APPS_MORE = gettext(
     'Grant access to %(target)s\nfor %(duration)s\n\n'
     '✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total')
-# Translators: PolicyKit prompt paragraph when the approval blocks soft-blocked apps.
-POLKIT_SOFT_APP_TIME_ENDS = gettext('Any time left for soft-blocked apps ends.')
+# Translators: As the prompt above, when soft-blocked apps are blocked but some
+# time for them is left: that time stays and this approval adds none to it.
+POLKIT_GRANT_NO_ADDED_SOFT_APP_TIME = gettext(
+    'Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps')
+# Translators: PolicyKit prompt paragraph after the prompt above. duration is
+# the localized time left for soft-blocked apps, which this approval keeps.
+POLKIT_SOFT_APP_TIME_STAYS = gettext('Soft-blocked apps stay allowed for the %(duration)s left.')
 # Translators: PolicyKit prompt paragraph for immediate use of approved time.
 POLKIT_APPROVE_NOW = gettext('Start the approved time now.')
 # Translators: PolicyKit prompt paragraph for saving approved time, including when the soft-app choice applies.

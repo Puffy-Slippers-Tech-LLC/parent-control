@@ -1987,8 +1987,13 @@ msgstr "Предоставяне на достъп на %(target)s\nза %(durat
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Предоставяне на достъп на %(target)s\nза %(duration)s\n\n✓ Условно блокираните приложения са разрешени за още %(duration)s, общо %(total)s"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Оставащото време за условно блокираните приложения се анулира."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Предоставяне на достъп на %(target)s\nза %(duration)s\n\n✗ Без допълнително време за условно блокираните приложения"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Условно блокираните приложения остават разрешени за оставащото време: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "ИЗЛИЗАНЕ И ПАУЗА"

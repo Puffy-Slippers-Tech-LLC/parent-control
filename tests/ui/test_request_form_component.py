@@ -681,19 +681,29 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-@pytest.mark.parametrize("approved_soft_apps", (False, True), ids=("excluded", "included"))
-def test_midnight_request_can_change_the_approved_app_choice(
-        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay, approved_soft_apps):
+@pytest.mark.parametrize("scenario,allow_soft", (
+    ("approved-deadline", True),
+    ("approved-deadline-soft-apps", False),
+    ("approved-deadline-short-soft-apps", True),
+), ids=("no-game-time", "game-time-until-midnight", "game-time-ends-before-midnight"))
+def test_midnight_request_only_asks_for_game_time_until_midnight(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay, scenario, allow_soft):
     ui, wait = request_ui, wait_for_accessible_state
-    scenario = "approved-deadline-soft-apps" if approved_soft_apps else "approved-deadline"
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario=scenario)
     status(ui, wait, "Approved until midnight")
     ui.setValue("kiosk-duration", "0")
-    ui.setValue("kiosk-soft-apps-toggle", not approved_soft_apps)
+    ui.setValue("kiosk-soft-apps-toggle", allow_soft)
+    if not allow_soft:
+        # Without soft apps Rest of the day changes nothing, so the deadline is explained.
+        title = "You can already use the computer until midnight."
+        body = ("Take a break whenever you like. You can come back at any time until midnight. "
+                "Asking for more time or pausing your timer won't give you any extra time today.")
+        check_explanation(ui, wait, path, "kiosk-request-submit", title, body, deadline=True)
+        return
     ui.activate("kiosk-request-submit")
     method = "RequestOwnAccess" if overlay else "RequestAccess"
-    wait(lambda: bool(calls(path, method)), "asks the parent to change the approved app choice")
-    expected = [1000, 0, not approved_soft_apps]
+    wait(lambda: bool(calls(path, method)), "asks the parent for soft apps until midnight")
+    expected = [1000, 0, True]
     assert [call["values"] for call in calls(path, method)] == [
         expected if overlay else [1001, *expected]]
 

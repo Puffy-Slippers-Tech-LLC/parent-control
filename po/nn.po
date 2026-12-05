@@ -1987,8 +1987,13 @@ msgstr "Gje %(target)s tilgang\ni %(duration)s\n\n✓ Appar med mellombels opphe
 msgid "Grant access to %(target)s\nfor %(duration)s\n\n✓ Soft-blocked apps allowed for %(duration)s more, %(total)s in total"
 msgstr "Gje %(target)s tilgang\ni %(duration)s\n\n✓ Appar med mellombels opphevbar blokkering er tillatne i %(duration)s til, %(total)s totalt"
 
-msgid "Any time left for soft-blocked apps ends."
-msgstr "Tid som er att for appar med mellombels opphevbar blokkering, tek slutt."
+#, python-format
+msgid "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for soft-blocked apps"
+msgstr "Gje %(target)s tilgang\ni %(duration)s\n\n✗ Ingen ekstra tid for appar med mellombels opphevbar blokkering"
+
+#, python-format
+msgid "Soft-blocked apps stay allowed for the %(duration)s left."
+msgstr "Appar med mellombels opphevbar blokkering er framleis tillatne i tida som er att: %(duration)s."
 
 msgid "SIGN OUT & PAUSE"
 msgstr "LOGG UT OG SET PÅ PAUSE"

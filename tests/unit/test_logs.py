@@ -116,6 +116,12 @@ def test_unattributed_increase_pins_history_without_an_exception(tmp_path):
     assert writer.summary()["incidents"] == 1
     incident = next((tmp_path / "broker").glob("*.incident.events"))
     assert len(incident.read_text().splitlines()) == 3
+    # The first read after a broker restart has no previous value to increase from.
+    writer.write("broker", "INFO", encode(event("grant.observed-timed", {
+        "observed_at": "2026-12-04T15:40:29.395-08:00", "source": "unknown",
+        "previous_known": False, "previous": 0, "remaining": 258, "ends_at_midnight": False,
+    })))
+    assert writer.summary()["incidents"] == 1
 
 
 def test_timed_external_change_survives_storage_and_export(tmp_path):

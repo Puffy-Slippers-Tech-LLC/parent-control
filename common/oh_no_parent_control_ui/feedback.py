@@ -20,7 +20,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from .diagnostics import collect_logs
+from .diagnostics import BUS_NAME, collect_logs
 from . import feedback_transport as transport
 from .rich_text_editor import RichTextEditor
 from common.oh_no_parent_control_ui.about import app_version
@@ -107,6 +107,7 @@ class FeedbackDialog(Adw.Window):
         self._busy = False
         self._collecting = False
         self._collection_failed = False
+        self._broker_away = False
         self._disposed = False
         self._submission = None
         self._logs = None
@@ -116,6 +117,11 @@ class FeedbackDialog(Adw.Window):
         self._user_attachments = []
         self._attachment_rows = []
         self.connect("close-request", self._hide_draft)
+        # Upgrades stop the broker for the whole package transaction. A
+        # collection that failed meanwhile runs again when the broker is back.
+        self._broker_watch = Gio.bus_watch_name(
+            Gio.BusType.SYSTEM, BUS_NAME, Gio.BusNameWatcherFlags.NONE,
+            self._broker_appeared, self._broker_vanished)
         application = parent.get_application()
         if application is not None:
             application.connect("shutdown", lambda *_: self._cancelled.set())
@@ -383,6 +389,16 @@ class FeedbackDialog(Adw.Window):
             LOG.warning("feedback.collection-failed", error_type=error_code(error))
             self._collection_done(None)
 
+    def _broker_vanished(self, *_args):
+        self._broker_away = True
+
+    def _broker_appeared(self, *_args):
+        # Finding the broker already there is not its return. A hidden form
+        # collects afresh when it is opened again.
+        if self._broker_away and self._collection_failed and self.get_visible():
+            self._start_collection()
+        self._broker_away = False
+
     def _collection_done(self, data):
         if self._disposed:
             return GLib.SOURCE_REMOVE
@@ -463,6 +479,7 @@ class FeedbackDialog(Adw.Window):
 
     def _destroyed(self, *_args):
         self._disposed = True
+        Gio.bus_unwatch_name(self._broker_watch)
         self._clear_anonymous_dialog()
         self._clear_success_dialog()
         self._cancelled.set()

@@ -29,10 +29,12 @@ suppressed/counted. Each frontend D-Bus connection is its own source, so every
 new kiosk or overlay process keeps its start and exit events; the connection
 name scopes suppression only and is never stored.
 Routine countdown observations are sampled, retaining increases/zero transitions.
-An error, invalid grant, clock divergence or unattributed increase pins the
-preceding 40 records per component into the bounded latest incident; error
-context has priority when trimming. Counters expose suppression, loss, rotation,
-invalid input and write/storage failures.
+An error, invalid grant, clock divergence or unattributed increase over a known
+previous value pins the preceding 40 records per component into the bounded
+latest incident; error context has priority when trimming. A first observation,
+as after a broker restart, is no increase. A Parent broker call refused as
+`Busy` is a warning, not an error fault record. Counters expose suppression,
+loss, rotation, invalid input and write/storage failures.
 
 Timing events retain bounded elapsed durations, never raw clocks, frame counters
 or identities. Form completion requires loaded settings/accounts/language,
@@ -490,6 +492,8 @@ entry point, launched under the child's identity with the user manager's graphic
 environment. Reporting is independent of the failing extension and uses a fixed
 public failure category rather than exception text. Recovery suppresses repeated
 launches for an unresolved failure; an unavailable desktop defers reporting.
+A broker that is away for an upgrade is not a child failure; see
+[broker restarts](Screen-Time.md#broker-restarts).
 
 The local Quill 2.0.3 editor runs in ephemeral WebKitGTK 6 with network-denying
 CSP and blocked navigation. Its bridge returns text, semantic HTML and a delta
@@ -509,7 +513,9 @@ All roles request the same four-component report through argument-free
 `ExportDiagnosticLogs`. Role is checked before collection and before delivery;
 one export remains outstanding through reply delivery. No arbitrary path, UID,
 date or component selector exists. Collection is off the dispatch thread and
-generic failures reveal no private data.
+generic failures reveal no private data. An open form's failed collection runs
+again when the broker returns to the bus after being away, as after an upgrade
+restart.
 
 The collector accepts regular event files only, rejects symlinks/hard links and
 bounds input to 16 MiB, records to 12,000 and ZIP to 2 MiB. Each component uses
@@ -522,7 +528,8 @@ dated logs. Empty folders remain; retained counts match the log inventory.
 The fixed grammar reconstructs severity, segment, elapsed/UTC time where present,
 sequence, operation, event ID, fields and catalogue description. Reject modified
 prose, unexpected/duplicate ZIP entries, paths or mismatched counts.
-Rebuilding fixes ZIP timestamps and strips comments/extra metadata/trailing bytes.
+Rebuilding fixes ZIP timestamps and folder mode 0700, so extracted folders open,
+and strips comments/extra metadata/trailing bytes.
 
 Broker `system` is null; frontend adds reviewed system information before the
 same snapshot is offered for download/Send. Health reports fixed liveness states

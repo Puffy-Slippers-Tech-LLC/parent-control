@@ -96,8 +96,10 @@ stays on total time; the broker's own pass locks at the soft-app end. One
 question is in flight at a time, and requests during it ask once more after
 the reply. A failed answer keeps the last one, which still counts down. The
 broker's `Error.Busy` refusal, expected while another transaction writes,
-retries after 100, 250, 500, 1000 and 2000 ms without a report. Other failures
-open the error reporter once until an answer succeeds. The preview counts
+retries after 100, 250, 500, 1000 and 2000 ms without a report. Requests while
+a retry waits leave its delay in place; after the last retry, the next request
+asks afresh. Other failures open the error reporter once until an answer
+succeeds, unless the [broker was away](#broker-restarts). The preview counts
 total time only.
 
 ### Native Wellbeing banner suppression
@@ -602,7 +604,16 @@ GNOME's existing deadline notifications cover
 session-limit/grant changes, inactivity/resume and clock adjustments; no new
 event framework or expiry scheduler is added. Pending reads coalesce, and a
 newer invalidation or disposal rejects obsolete replies. Requests pin the known
-broker owner. Failures retain the last verified deadline without extending it,
+broker owner.
+
+<a id="broker-restarts"></a>Package upgrades stop the broker for the whole package
+transaction, and the bus starts it again on demand. A countdown, soft-app or
+session-preparation call that fails while no broker is on the bus, or after the
+broker it asked was replaced, opens no error report and does not count toward
+one: the extension's broker-name watcher refreshes all three when the broker
+returns. Only failures of the broker that is on the bus are reported.
+
+Failures retain the last verified deadline without extending it,
 with at most three recovery retries after 1, 3 and 10 seconds; a new invalidation
 rearms recovery. Each failure retains its diagnostic event. Four consecutive
 current-read failures open the error reporter once, including when invalidations
@@ -905,7 +916,8 @@ The broker's exact `Error.Busy` refusal is retried after 100, 250, 500, 1000
 and 2000 milliseconds before reporting failure. One pending retry prevents
 display updates from bypassing the delay; disposal cancels it, and a locked
 or greeter session defers preparation until the desktop is usable. Other
-failures are reported immediately. Successful preparation resets the retry budget.
+failures are reported immediately, except while the
+[broker is away](#broker-restarts). Successful preparation resets the retry budget.
 Retry diagnostics identify the local attempt, retry number and scheduled delay
 after the exact broker `Busy` response. Existing attempt outcomes record
 completion, failure or disposal; scheduling alone does not establish success.

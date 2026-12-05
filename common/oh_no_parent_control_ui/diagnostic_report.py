@@ -122,6 +122,10 @@ def build_report(logs, health=None, summary=None, system_info=None, user_languag
         for name, data in payload.items():
             entry = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             entry.compress_type = ZIP_DEFLATED
+            if entry.is_dir():
+                # Without a mode, folders extract without execute permission
+                # and cannot be opened.
+                entry.external_attr = 0o40700 << 16 | 0x10
             archive.writestr(entry, data)
     if output.tell() > MAX_BYTES:
         raise ValueError("Diagnostic attachment limit")

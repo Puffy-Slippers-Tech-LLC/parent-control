@@ -239,14 +239,16 @@ class ParentClientTests(unittest.TestCase):
         self.assertEqual([call[3] for call in connection.calls], ["GetGrantStatus"])
 
     def test_broker_failures_reach_ui_without_fabricating_time_or_logging_pii(self):
-        for name in ("AccessDenied", "BackendFailure"):
+        # Busy is an answer the window shows and retries, not a fault record.
+        for name, category, faults in (("AccessDenied", "access-denied", 1),
+                                       ("BackendFailure", "backend-failure", 1),
+                                       ("Busy", "busy", 0)):
             with self.subTest(error=name):
                 error = Gio.DBusError.new_for_dbus_error(
                     f"{BUS_NAME}.Error.{name}", "private-account-detail",
                 )
                 connection = FakeConnection(error=error)
-                with self.assertLogs(
-                        "onpc.parent-client", level="WARNING") as logs:
+                with self.assertLogs("onpc", level="WARNING") as logs:
                     with self.assertRaises(GLib.Error) as caught:
                         BrokerClient(connection).get_time_status(1001)
 
@@ -256,8 +258,8 @@ class ParentClientTests(unittest.TestCase):
                                     for line in logs.output))
                 self.assertTrue(any("Broker call failed method=GetTimeStatus" in line
                                     for line in logs.output))
-                self.assertTrue(any(f"category={'access-denied' if name == 'AccessDenied' else 'backend-failure'}"
-                                    in line for line in logs.output))
+                self.assertTrue(any(f"category={category}" in line for line in logs.output))
+                self.assertEqual(sum("Unhandled operation" in line for line in logs.output), faults)
                 self.assertNotIn("private-account-detail", "\n".join(logs.output))
                 self.assertNotIn("1001", "\n".join(logs.output))
 

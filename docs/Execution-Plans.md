@@ -748,8 +748,11 @@ Unstaged baseline contents on paths that were not pre-staged remain protected.
 Session changes are captured and checkpointed at each turn's exit, including the
 final turn and deleted task briefs, even when the response omits them from
 `stage_paths`. Close-out includes captured paths that still differ from the task's
-baseline. Restart reuses those recorded candidates rather than attributing later
-checkout edits to a finished session.
+baseline. Responses list individual checkout-relative files. If a response names
+a directory containing captured changed files, close-out uses those recorded file
+paths for the directory. Directories without captured files are invalid. Restart
+reuses the recorded candidates rather than attributing later checkout edits to a
+finished session.
 An ownership overlap returns the same task to its coordinator with the accepted
 result and exact conflicting paths retained, before any pull or staging. Correct
 an overbroad close-out path list without dropping required edits. If ownership

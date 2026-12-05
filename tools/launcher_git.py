@@ -161,19 +161,31 @@ def pull_before_commit(root, run, state, *, git=None):
         raise ValueError('completion pull failed: ' + diagnostic)
 
 
-def stage_task(root, paths, *, required_paths=()):
-    """Validate explicit task files; the commit skill owns staging."""
-    paths = list(dict.fromkeys(paths))
-    if not set(required_paths).issubset(paths):
-        raise ValueError('completed task must include plan and queue in stage_paths')
-    for value in paths:
+def explicit_stage_paths(root, paths, *, captured_paths=()):
+    """Resolve reported directories using only files captured by the controller."""
+    captured = {Path(value) for value in captured_paths}
+    explicit = []
+    for value in dict.fromkeys([*paths, *captured_paths]):
         path = Path(value)
+        entry = root / path
         if (not value or '\x00' in value or path.is_absolute() or '..' in path.parts
                 or '.git' in path.parts or path.parts[:1] == ('output',)
                 or value != path.as_posix() or path == Path('.')
-                or (root / path).is_dir()
-                or any(parent.is_symlink() for parent in (root / path).parents if parent != root)):
-            raise ValueError('stage_paths must contain explicit checkout files')
+                or any(parent.is_symlink() for parent in entry.parents if parent != root)):
+            raise ValueError(f'invalid checkout path in stage_paths: {value!r}')
+        if not entry.is_dir():
+            explicit.append(value)
+            continue
+        if path in captured or entry.is_symlink() or not any(path in file.parents for file in captured):
+            raise ValueError(f'stage_paths needs explicit checkout files for directory {value!r}')
+    return explicit
+
+
+def stage_task(root, paths, *, required_paths=()):
+    """Validate explicit task files; the commit skill owns staging."""
+    paths = explicit_stage_paths(root, paths)
+    if not set(required_paths).issubset(paths):
+        raise ValueError('completed task must include plan and queue in stage_paths')
     indexed = subprocess.run(
         ['git', '--literal-pathspecs', 'ls-files', '--cached', '-z', '--', *paths],
         cwd=root, env=launcher.environment(), capture_output=True, check=True)
@@ -280,7 +292,7 @@ def ownership_review_snapshot(root, run, state):
         state.get('git_reconciliation', {}).get('ownership_paths', []), state)
     if not paths or not state.get('task_id'):
         raise ValueError('ownership review needs an unfinished ownership reconciliation')
-    stage_task(root, paths)
+    explicit_stage_paths(root, paths)
     identity, head = validate_pull_identity(root, state)
     working = {}
     for path in paths:

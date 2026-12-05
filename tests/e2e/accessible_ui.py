@@ -1500,7 +1500,28 @@ SAVED_TIME_OPERATIONS = {
 SAVED_TIME_ACTIONS = {'pause': 'kiosk-approved-pause', 'use_saved': 'kiosk-approved-use-saved',
                       'use_allowance': 'kiosk-approved-use-allowance',
                       'request_more': 'kiosk-approved-request-more', 'retry': 'kiosk-approved-retry'}
-KIOSK_BOUND_OPERATIONS |= frozenset(SAVED_MATE_ORDER) | frozenset(
+# English Approved time capsule and hints, kept independent of the product catalogs.
+SOFT_BLOCKS_ALLOWED = r'Soft blocked apps allowed for [0-9]+[hms](?: [0-9]+[hms]){0,2}'
+SOFT_BLOCKS_NOT_ALLOWED = 'Soft blocked apps not allowed'
+LOCK_SENTENCE = 'Your screen will lock when game time ends.'
+APPROVED_HINT_TEXT = {
+    ('pause', 'ordinary'): (
+        'Click the big green button to pause your timer. You can use the rest of your time later!',),
+    ('pause', 'screen-lock'): (
+        f'{LOCK_SENTENCE} Click the big green button to save the rest for later!', LOCK_SENTENCE),
+    ('saved', 'ordinary'): (
+        'You still have daily allowance left. Just sign in, and your timer will start automatically.',
+        'Click the big green button to start your timer. Then you can sign in again!',
+        'Add saved time to the timer'),
+    ('saved', 'screen-lock'): (
+        f'Just sign in to start your timer and game time. {LOCK_SENTENCE}',
+        f'Click the big green button to start your timer, then sign in. {LOCK_SENTENCE}',
+        f'Add saved time to the timer. {LOCK_SENTENCE}'),
+    ('saved', 'game-open'): (
+        'Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close.',),
+}
+APPROVED_HINTS = {'pause': 'kiosk-approved-pause-hint', 'saved': 'kiosk-approved-saved-hint'}
+KIOSK_BOUND_OPERATIONS |=frozenset(SAVED_MATE_ORDER) | frozenset(
     operation for operation, (surface, *_rest) in SAVED_TIME_OPERATIONS.items() if surface == 'kiosk')
 OVERLAY_BOUND_OPERATIONS |= frozenset(
     operation for operation, (surface, *_rest) in SAVED_TIME_OPERATIONS.items() if surface == 'overlay')
@@ -12954,10 +12975,11 @@ class AccessibleUI:
                 and self.has_state(node, self.api.StateType.SENSITIVE))
 
     def saved_time_state(self, *, overlay, child=None):
-        """Read the displayed total, timer caption and actions without input."""
+        """Read the displayed total, timer caption, soft-app capsule, hint and actions without input."""
         targets = self.saved_time_targets(('kiosk-request-tabs', 'kiosk-approved-status',
             'kiosk-approved-remaining', 'kiosk-approved-grant', 'kiosk-approved-running-status',
-            'kiosk-approved-deadline', *SAVED_TIME_ACTIONS.values()),
+            'kiosk-approved-deadline', 'kiosk-approved-soft-blocks-status', *APPROVED_HINTS.values(),
+            *SAVED_TIME_ACTIONS.values()),
             overlay=overlay, child=child)
         state = targets['kiosk-approved-status'].getValue()
         require(state in ('ready', 'empty', 'loading', 'unavailable', 'busy', 'recovery',
@@ -12971,6 +12993,12 @@ class AccessibleUI:
                 if state in ('ready', 'empty') else seconds is None, 'ui:saved-time-total')
         status = targets['kiosk-approved-running-status']
         caption = status.get_name() if self.showing(status) else None
+        # The capsule shows with the timer caption and carries soft-app seconds.
+        capsule = targets['kiosk-approved-soft-blocks-status']
+        soft_seconds = capsule.getValue() if self.showing(capsule) else None
+        soft_text = capsule.get_name() if soft_seconds is not None else None
+        hints = [(name, targets[identity].get_name()) for name, identity in APPROVED_HINTS.items()
+                 if self.showing(targets[identity])]
         deadline = targets['kiosk-approved-deadline']
         timer_state, grant = 'none', None
         if state == 'ready':
@@ -12978,8 +13006,9 @@ class AccessibleUI:
             offered = [name for name, identity in SAVED_TIME_ACTIONS.items()
                        if self.showing(targets[identity])]
             grant = targets['kiosk-approved-grant'].getValue()
-            if remaining.getValue() != seconds:
-                return None  # The display ticked between the two balances; read both again.
+            if remaining.getValue() != seconds or (soft_seconds is not None
+                                                   and capsule.getValue() != soft_seconds):
+                return None  # The display ticked between two reads; read them all again.
             require(seconds > 0 and type(grant) is int and 0 <= grant <= seconds
                     and offered in (['pause'], ['use_saved'], ['use_allowance'])
                     and caption == ('Timer running' if offered == ['pause'] else 'Timer paused')
@@ -12995,10 +13024,25 @@ class AccessibleUI:
                 timer_state = 'saved' if offered == ['use_saved'] else 'allowance-paused'
         else:
             require(caption is None and not seconds, 'ui:saved-time-caption')
+        require((soft_seconds is None) == (caption is None) and (
+            soft_seconds is None or type(soft_seconds) is int and 0 <= soft_seconds <= 2 * 86400
+            and (re.fullmatch(SOFT_BLOCKS_ALLOWED, soft_text) is not None if soft_seconds
+                 else soft_text == SOFT_BLOCKS_NOT_ALLOWED)), 'ui:saved-time-soft-blocks')
+        hint = None
+        if hints:
+            # At most one hint shows; its English text names the wording.
+            control, text = hints[0]
+            wording = next((wording for (owner, wording), texts in APPROVED_HINT_TEXT.items()
+                            if owner == control and text in texts), None)
+            require(len(hints) == 1 and wording is not None, 'ui:saved-time-hint')
+            hint = {'control': control, 'wording': wording}
         value = {'surface': 'child-overlay' if overlay else 'kiosk',
                  'child': CHILD_IDENTITIES[child or self.saved_time_child(overlay)],
                  'tab': targets['kiosk-request-tabs'].getValue(), 'state': state,
                  'remaining_seconds': seconds, 'grant_seconds': grant, 'timer_state': timer_state,
+                 'soft_apps': None if soft_seconds is None else {
+                     'seconds': soft_seconds, 'allowed': soft_seconds > 0},
+                 'hint': hint,
                  'actions': {name: self.available(targets[identity])
                              for name, identity in SAVED_TIME_ACTIONS.items()},
                  'observed_monotonic_ns': observed_ns}
@@ -13108,6 +13152,9 @@ class AccessibleUI:
 
     def kiosk_saved_rest_of_day(self):
         """Select Rest of the day and check why it cannot be saved."""
+        # Without a remembered choice the station selects its first parent; select the bound one.
+        approver = self.kiosk_bound_values()[1]
+        self.set_value('kiosk-approver-selector', str(pwd.getpwnam(APPROVER_ACCOUNTS[approver]).pw_uid))
         self.set_value('kiosk-duration-choices', '0')
         self.saved_explanation('cannot-save', self.submit_saved_request, overlay=False, tab='request')
         return {'explanation': 'cannot-save'}

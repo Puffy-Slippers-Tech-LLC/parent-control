@@ -3,7 +3,9 @@
 Kiosk: disabled-control and Rest-of-the-day presentation, a deferred approval,
 the saved balance and Use saved time with return to sign-in. Overlay: with daily
 allowance used up and a running grant, Cancel the lock confirmation, then Pause
-and lock behind the native lock. Customer journeys belong to their own cases.
+and lock behind the native lock. Both slices approve with soft apps off, so each
+Approved time read also shows soft blocked apps not allowed and the ordinary hint.
+Customer journeys belong to their own cases.
 """
 from installed_journey import JourneyPlan
 from journey_blocks import fresh_desktop, overlay_entry, parent_management, prefixed_stages, station_entry
@@ -15,6 +17,7 @@ from saved_time_retained_unlock import SECONDS_MARGIN, elapsed_interval
 SECONDS = 600
 CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_seconds=SECONDS, allow_soft=False)
 BINDING = kiosk_choices(*CHOICES.values())
+NO_GAME_TIME = {'seconds': 0, 'allowed': False}
 OVERLAY_ENTRY = overlay_entry('direct', 'command', form_operation='request-overlay-riley-ready')
 ENTRY = {
     **fresh_desktop('parent'), **parent_management(),
@@ -101,6 +104,11 @@ KIOSK_PLAN = plan('kiosk')
 OVERLAY_PLAN = plan('overlay')
 
 
+def ordinary_hint(value, control):
+    """Without soft-app time the capsule says not allowed and the hint keeps its ordinary wording."""
+    return value['soft_apps'] == NO_GAME_TIME and value['hint'] == {'control': control, 'wording': 'ordinary'}
+
+
 class SavedTimeControlsJourney(KioskRequestJourney):
     def __init__(self, context, progress, plan=KIOSK_PLAN):
         super().__init__(context, progress, plan)
@@ -115,13 +123,14 @@ class SavedTimeControlsJourney(KioskRequestJourney):
         elif stage == 'allowance-read':
             require(value['timer_state'] == 'allowance-paused' and value['actions']['use_allowance']
                     and not value['actions']['pause'] and not value['actions']['use_saved']
-                    and value['remaining_seconds'] == self.balance['daily']['seconds'],
+                    and value['remaining_seconds'] == self.balance['daily']['seconds']
+                    and ordinary_hint(value, 'saved'),
                     'saved-time:kiosk-allowance-paused')
         elif stage == 'saved-read':
             require(value['state'] == 'ready' and value['timer_state'] == 'saved'
                     and value['remaining_seconds'] == self.balance['daily']['seconds'] + SECONDS
-                    and value['actions']['use_saved']
-                    and not value['actions']['pause'], 'saved-time:saved-balance')
+                    and value['actions']['use_saved'] and not value['actions']['pause']
+                    and ordinary_hint(value, 'saved'), 'saved-time:saved-balance')
         elif stage == 'use-saved':
             require(value['used'] and value['remaining_seconds'] == self.balance['daily']['seconds'] + SECONDS,
                     'saved-time:used-balance')
@@ -129,15 +138,16 @@ class SavedTimeControlsJourney(KioskRequestJourney):
             daily = self.balance['daily']['seconds']
             require(value['state'] == 'ready' and value['timer_state'] == 'fixed'
                     and daily < value['remaining_seconds'] <= daily + SECONDS
-                    and value['actions']['pause'] and not value['actions']['use_saved'], 'saved-time:used-once')
+                    and value['actions']['pause'] and not value['actions']['use_saved']
+                    and ordinary_hint(value, 'pause'), 'saved-time:used-once')
         elif stage == 'running-read':
             countdown = self.countdowns['countdown']
             elapsed = (value['observed_monotonic_ns'] - countdown.observed_monotonic_ns) / 1e9
             require(value['state'] == 'ready' and value['timer_state'] == 'fixed'
                     and 0 < elapsed < SECONDS
                     and abs(value['remaining_seconds'] - countdown.seconds + elapsed) <= SECONDS_MARGIN
-                    and value['actions']['pause'] and not value['actions']['use_saved'],
-                    'saved-time:running-grant')
+                    and value['actions']['pause'] and not value['actions']['use_saved']
+                    and ordinary_hint(value, 'pause'), 'saved-time:running-grant')
             self.running = value['remaining_seconds'], self.ui.read_bounds
         elif stage == 'pause-cancelled':
             after = value['time']
@@ -145,5 +155,6 @@ class SavedTimeControlsJourney(KioskRequestJourney):
             low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=SECONDS)
             require(value['cancelled'] and after['state'] == 'ready' and after['timer_state'] == 'fixed'
                     and after['actions']['pause'] and not after['actions']['use_saved']
+                    and ordinary_hint(after, 'pause')
                     and low - SECONDS_MARGIN <= before - after['remaining_seconds'] <= high + SECONDS_MARGIN,
                     'saved-time:cancel-kept-running')

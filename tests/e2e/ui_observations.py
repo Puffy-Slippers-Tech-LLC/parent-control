@@ -958,11 +958,11 @@ OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily 
 
 
 def saved_time_state(value, surface):
-    """Approved time page projection: displayed total, timer state and actions."""
+    """Approved time page projection: displayed total, timer state, soft-app capsule, hint and actions."""
     deadline = type(value) is dict and value.get('timer_state') == 'deadline'
     require(type(value) is dict and set(value) == {
-                'surface', 'child', 'tab', 'state', 'remaining_seconds', 'grant_seconds',
-                'timer_state', 'actions', 'observed_monotonic_ns', *({'deadline'} if deadline else ())}
+                'surface', 'child', 'tab', 'state', 'remaining_seconds', 'grant_seconds', 'timer_state',
+                'soft_apps', 'hint', 'actions', 'observed_monotonic_ns', *({'deadline'} if deadline else ())}
             and value['surface'] == surface and value['tab'] == 'approved'
             and value['child'] in accessible_ui.CHILD_IDENTITIES.values()
             and value['state'] in ('ready', 'empty', 'unavailable', 'busy', 'recovery', 'disabled')
@@ -976,6 +976,14 @@ def saved_time_state(value, surface):
                  if value['state'] == 'ready' else value['grant_seconds'] is None)
             and (not deadline or (type(value['deadline']) is str
                                   and re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', value['deadline'])))
+            and (value['soft_apps'] is None if value['state'] != 'ready' else
+                 type(value['soft_apps']) is dict and set(value['soft_apps']) == {'seconds', 'allowed'}
+                 and type(value['soft_apps']['seconds']) is int
+                 and 0 <= value['soft_apps']['seconds'] <= 2 * 86400
+                 and value['soft_apps']['allowed'] is (value['soft_apps']['seconds'] > 0))
+            and (value['hint'] is None or type(value['hint']) is dict
+                 and (value['hint'].get('control'), value['hint'].get('wording'))
+                 in accessible_ui.APPROVED_HINT_TEXT and set(value['hint']) == {'control', 'wording'})
             and type(value['observed_monotonic_ns']) is int and value['observed_monotonic_ns'] > 0
             and saved_time_actions(value['actions']), 'ui:saved-time-state')
     return value

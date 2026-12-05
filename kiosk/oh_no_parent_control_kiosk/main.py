@@ -1470,6 +1470,7 @@ class RequestWindow(Adw.ApplicationWindow):
         if self._language_load_failed:
             self._language_load_failed = False
             self._stack.set_visible_child_name("request")
+            self._refresh_time_estimate()
         if not language or self._language_requested:
             self._open_language_dialog()
         else:

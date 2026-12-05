@@ -189,7 +189,7 @@ screen-time control and absent accounts retain their existing restrictions.
 
 | ID or family | Values and operations |
 | --- | --- |
-| `kiosk-request-tabs` | Get/set `request` or `approved`. Both forms default to `approved` when the initially selected child's total remaining time is positive and `request` otherwise. Explicit tab selection preserves the chosen page while the initial balance loads. Switching pages keeps the current child and request choices. |
+| `kiosk-request-tabs` | Get/set `request` or `approved`. A read returns `null` while the initial balance loads and no tab has been selected. Both forms open on `approved` when the opening balance is positive and `request` when it is empty or unavailable. Explicit tab selection preserves the chosen page while the initial balance loads. Switching pages keeps the current child and request choices. |
 | `kiosk-tab-request`, `kiosk-tab-approved` | Select by activation, with boolean selected state. Both tabs are insensitive while a time operation is pending or the broker is busy. |
 | `kiosk-child-selector`, `kiosk-approver-selector` | Get/set eligible UID string; choices are current eligible UIDs |
 | `kiosk-<role>-choice-<uid>`, `kiosk-<role>-selected-<uid>` | Actual account choice and selected identity |

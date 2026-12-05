@@ -83,6 +83,9 @@ class Broker:
             self.child_languages[1001].language = "en"
         if self.scenario != 'language-switch':
             self.child_languages[1002].language = self.child_languages[1002].language or 'en'
+        if self.scenario == "expired-opening-balance":
+            # The snapshot had one second left when evaluated, even though its timer has since ended.
+            self.grant_evaluated_at -= 60
         if self.scenario == "two-hours-grant-only":
             self.preferences[1001]["request"]["last_selected_duration"] = "7200"
         if self.scenario in {"control-disabled", "control-disabled-single-approver"}:
@@ -138,7 +141,7 @@ class Broker:
         elif method == "UseSavedTime":
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_REQUEST_RELEASE")
         elif method == "GetGrantStatus" and (
-                self.scenario == "denied-with-delayed-saved-time"
+                self.scenario in {"normal", "expired-opening-balance", "denied-with-delayed-saved-time"}
                 or (self.scenario == "approved-running" and values[0] in self.grants)):
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_LOADING_RELEASE")
         if release_path:
@@ -277,6 +280,8 @@ class Broker:
             return 5, 665 if self.request_phase() == "paused" else 720, 0, 0, "none"
         if self.scenario in {"redeem-lost", "denied-with-delayed-saved-time"}:
             return 5, 0, 0, 480, "none"
+        if self.scenario == "expired-opening-balance":
+            return 5, 0, 1, 0, "fixed"
         if self.scenario in {"two-hours-grant-only", "no-remaining-time", "deferred-cancelled"}:
             return 5, 0, 0, 0, "none"
         return (5, 47 * 60, 0, 0, "none") if uid == 1001 else (5, 0, 900, 0, "fixed")

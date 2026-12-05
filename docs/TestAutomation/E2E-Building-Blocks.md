@@ -1689,9 +1689,11 @@ the complete bound child name, requested duration and matching soft-app
 permission. The Shell and MATE readers independently recognize the current
 approval text. A fixed approval with soft apps allowed states the requested
 duration again in the app line. If time remains, that line states both the
-addition and the resulting total. With soft apps blocked, it says that any
-time left for them ends. Missing, conflicting or unrecognized facts refuse.
-The Shell opening observation returns the parsed total for a case such as
+addition and the resulting total. With soft apps blocked and soft-app time
+left, it says that they get no added time and stay allowed for that time;
+with none left, only that they are not allowed. Missing, conflicting or
+unrecognized facts refuse. The Shell opening observation returns the parsed
+total, or the time left that stays, for a case such as
 [E2E-012](E2E-Scenario-Recipes.md#e2e-012) to compare with the remainder of its
 own initial approval. Approver, ownership, session and same-challenge guards
 remain exact.
@@ -2184,7 +2186,10 @@ remain pending.
 
 The native command/station binding in [E2E-049, case 238](E2E-Scenario-Recipes.md#e2e-049)
 additionally qualifies Jordan's S/secondary command launch, usable draft submission,
-immutable activity capture and closure after replacement exclusion on Ubuntu 26.04.
+immutable activity capture, retention after replacement exclusion and normal
+closure on Ubuntu 26.04. Cases 30, 33, 231, 233, 236, 238, 243 and 246 passed
+again on Ubuntu 26.04 and Fedora 44 after approvals without soft apps began
+keeping soft-app time.
 It uses the shared APP01/02/03/04 operations while retaining the original A activity.
 
 APP01/02/03/04 also have the independently qualified
@@ -4132,8 +4137,9 @@ Sam/include and Jamie/exclude rows. Each real prompt independently identifies
 the selected parent. The countdown uses the developer's two-minute tolerance
 only for additions of at least five minutes, accounting for elapsed time with
 no further sampling or rounding allowance. Original A remains usable, H stays
-denied, S is initially denied, becomes usable when included, and its captured
-activity closes with relaunch denied after replacement exclusion. Final saved
+denied, S is initially denied, becomes usable when included, and after the
+replacement exclusion, which keeps Sam's game time, its captured activity stays
+open, closes normally and a new S launch works. Final saved
 A/H/S choices remain unchanged. Recording, collection, coverage generation and
 owned cleanup passed, as did affected kiosk case 246. This qualifies the complete
 grid/child-overlay case; the precision change does not establish a timer
@@ -4596,8 +4602,8 @@ and the native binding of `onpc_request_flow::flatpak_temporary_access`.
 Native H/S launchers use `--instance secondary`, preserving A's original primary
 window. A blocked entry records the shared visible-grid attempt or attributed
 command denial after GNOME displays `No results` for the exact query. Each approval
-keeps A usable and H denied; inclusion opens S and replacement exclusion closes
-that captured S activity. Final Parent reads preserve the saved A/H/S choices.
+keeps A usable and H denied; inclusion opens S, and the replacement exclusion
+keeps that captured S activity open and a new S launch usable. Final Parent reads preserve the saved A/H/S choices.
 Collection, owned cleanup and baseline restoration passed, as did the affected
 case 62 regression. Native station request coverage uses the Files and command
 bindings in cases 236 and 238. Their shared worker binds each request's
@@ -4786,8 +4792,9 @@ The shared temporary-access worker selects `route=files`; APP01/02 now also
 qualify Jordan's H/S Files denial with A's original work retained. Argument-free
 native H/S executables default to distinct hard/soft fixture windows; explicit
 command/grid instances keep their existing bindings. APP03 qualifies S's soft
-window, and APP04 captures its child-session owner and compares complete closure
-after the replacement exclusion. All three selected-parent authentications,
+window, and APP04 captures its child-session owner and compares the same
+activity after the replacement exclusion, before a normal close and a new S
+launch. All three selected-parent authentications,
 countdown comparisons, A resubmissions, fresh H/S results and final unchanged
 saved choices passed. Collection, worker shutdown, owned cleanup and baseline
 restoration passed; coverage was regenerated. The affected

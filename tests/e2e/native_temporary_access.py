@@ -10,7 +10,7 @@ from journey_blocks import (app_policy_entry, desktop_entry, desktop_return,
                             station_entry)
 from native_fixtures import fixture_actions
 from private_artifacts import require
-from request_composition import KioskRequestJourney
+from request_composition import KioskRequestJourney, game_time_countdown
 from request_flow import approval_and_return
 from synthetic_files import desktop_entry_actions
 from ui_observations import SettingsObservation
@@ -18,8 +18,9 @@ from ui_observations import SettingsObservation
 
 ROWS = (('allowed', 'A', 'allowed'), ('hard', 'H', 'permanent'),
         ('soft', 'S', 'conditional'))
+# Sam's game time lasts through Jamie's later exclusion, which keeps it.
 REQUESTS = {'first': ('other-child', 'parent', 30, False),
-            'included': ('other-child', 'other-parent', 30, True),
+            'included': ('other-child', 'other-parent', 900, True),
             'replacement': ('other-child', 'parent', 30, False)}
 
 
@@ -54,17 +55,23 @@ def temporary_access_plan(surface, route):
     step2 = len(screens)
     activities, countdowns, bindings, entries = {}, {}, {}, {}
     logins = {'initial': ('other-child', 'initial-'), 'final': ('parent', 'final-')}
+    soft_activity = ('ui:native-files-soft-policy-activity' if route == 'files'
+                     else 'ui:native-policy-soft-activity')
+    soft_close = 'ui:native-files-soft-' if route == 'files' else 'ui:native-soft-secondary-'
     for name, (child, approver, seconds, soft) in REQUESTS.items():
         entry = ({**desktop_return('leave-child', account=child), **station_entry()}
                  if surface == 'kiosk' else {'independent-launch': 'ui:child-command-launch'})
+        # The exclusion after the inclusion keeps the game time left: the
+        # included S stays open and is then closed for a new S launch.
+        usable = name != 'first'
         group = {
             **entry,
             **approval_and_return(prefix='open', entry='open', child='existing-fixture-child',
                 approver='fixture-parent' if approver == 'parent' else 'other-fixture-parent',
                 duration_seconds=seconds, allow_soft=soft, surface=surface,
                 child_entry='retained' if surface == 'kiosk' else 'fresh'),
-            **({'soft-closed': 'ui:native-files-soft-policy-closed' if route == 'files'
-                              else 'ui:native-policy-soft-closed'} if name == 'replacement' else {}),
+            **({'soft-retained': soft_activity, 'soft-close': soft_close + 'close',
+                'soft-finished': soft_close + 'closed'} if name == 'replacement' else {}),
             'allowed-preserved': 'ui:native-policy-activity',
             'allowed-submit': 'ui:native-resubmit',
             'allowed-submitted': 'ui:native-submitted',
@@ -75,11 +82,10 @@ def temporary_access_plan(surface, route):
                 **prefixed_stages('soft', launch('S', True) if route == 'desktop' else
                     native_usable_app(route, role='S', desktop_observation=route != 'files')),
                 **({'soft-dismiss': 'ui:native-files-soft-dismiss'} if route == 'files' else {}),
-                'soft-capture': 'ui:native-files-soft-policy-activity' if route == 'files'
-                                else 'ui:native-policy-soft-activity'} if soft else
+                'soft-capture': soft_activity} if usable else
                prefixed_stages('soft', launch('S'))),
             **({'soft-dismiss': 'ui:native-files-soft-dismiss'}
-               if route == 'files' and not soft else {}),
+               if route == 'files' and not usable else {}),
         }
         screens.update(prefixed_stages(name, group))
         bound_operations = KIOSK_BOUND_OPERATIONS if surface == 'kiosk' else OVERLAY_BOUND_OPERATIONS
@@ -91,8 +97,9 @@ def temporary_access_plan(surface, route):
         if surface == 'kiosk':
             entries[name + '-retained-entry-guard'] = 'allowed-capture'
             logins[name + '-retained'] = (child, name + '-retained-')
-    activities['replacement-soft-closed'] = ('included-soft-capture', 'closed')
+    activities['replacement-soft-retained'] = ('included-soft-capture', 'same')
     activities['included-soft-capture'] = ('allowed-capture', 'separate')
+    activities['replacement-soft-capture'] = ('allowed-capture', 'separate')
     step3 = len(screens)
     screens.update({**prefixed_stages('final', desktop_entry('parent', source='desktop', entry='retained',
                                                           source_account='other-child')),
@@ -109,7 +116,7 @@ def temporary_access_plan(surface, route):
                 **{stage: 'step-1' if index < step2 else 'step-2' if index < step3 else 'step-3'
                    for index, stage in enumerate(screens)}, 'installed-greeter': 'start'},
         advance_after={f'initial-soft-{"cleanup" if route == "desktop" else "dismiss" if route == "files" else "denied" if route == "grid" else "command"}': 'step-2',
-                       f'replacement-soft-{"cleanup" if route == "desktop" else "dismiss" if route == "files" else "denied" if route == "grid" else "command"}': 'step-3'},
+                       'replacement-soft-capture': 'step-3'},
         stage_actions={'desktop': 'native-verify',
             **({stage: 'desktop-' + ('A' if stage.startswith('allowed-') else
                                     'H' if '-hard-' in stage else 'S') + '-' + stage.rsplit('-', 1)[1]
@@ -146,10 +153,13 @@ class TemporaryAccessJourney(KioskRequestJourney, AccessChoiceJourney):
         choice = observed.get('ui', {}).get('valid_choice')
         if choice is not None:
             require(choice['request']['child'] == 'existing-fixture-child'
-                    and choice['request']['duration_seconds'] == 30
+                    and choice['request']['duration_seconds'] in (30, 900)
                     and choice['estimate']['kind'] == 'fixed'
                     and choice['estimate']['seconds'] >= 900,
                     'temporary-access:request-margin')
+
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        return game_time_countdown(self, REQUESTS, stage, estimated, observed_monotonic_ns)
 
 
 def execute(recorder, context, *, plan):

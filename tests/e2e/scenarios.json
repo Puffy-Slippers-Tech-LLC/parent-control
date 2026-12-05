@@ -1212,7 +1212,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Give the child positive time and set hard and soft app blocks. Obtain a real soft-app exception and open recognizable soft activity, then open the fixed-child request once through the panel entry."},
           {"id": "step-2", "operation": "ui", "description": "Choose the declared eligible parent, short duration and soft-app option. Read the estimate, select Request and check that the system prompt identifies the same parent, child, duration and app choice."},
-          {"id": "step-3", "operation": "ui", "description": "Approve in the system prompt. Observe confirmation, automatic closure, refreshed time and soft-app closure or retention; new hard-blocked launches stay denied. Immediately reopen the overlay through the direct child app command, verify a new parent prompt is required and cancel."}
+          {"id": "step-3", "operation": "ui", "description": "Approve in the system prompt. Observe confirmation, automatic closure, retained soft activity and the game time counting down; new hard-blocked launches stay denied and new soft launches work. Immediately reopen the overlay through the direct child app command, verify a new parent prompt is required and cancel."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -1224,7 +1224,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "The child requests more time through the panel entry for their own account. The selected parent approves the displayed request; excluded soft apps close, included soft activity remains, and hard launches stay denied. Later requests require new authentication."}
+          {"id": "visible-result", "step_id": "step-3", "description": "The child requests more time through the panel entry for their own account. The selected parent approves the displayed request; soft activity remains and new soft launches work while game time is left, with or without soft apps in the approval, and hard launches stay denied. Later requests require new authentication."}
         ],
         "backend": [],
         "other_user": []
@@ -2960,7 +2960,7 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "For active native/Flatpak cases, give the child 30 daily minutes in Parent and configure an allowed work app, hard-blocked app and soft-blocked app for the declared launch route. Sign in, check baseline access and leave recognizable allowed work open. Snap cases 239/242 are deferred under docs/Snap_Limitation.md, not current acceptance."},
-          {"id": "step-2", "operation": "ui", "description": "For active native/Flatpak cases, on the declared request surface approve three additions in order: Jamie excludes soft apps, Sam includes them, Jamie excludes them. Flatpak requests add five minutes and allow a two-minute countdown difference from the estimate, accounting for elapsed time; that tolerance requires an addition of at least five minutes and adds no further rounding or sampling allowance. Other routes retain 0.5-minute additions. Verify the selected approver in each real prompt. After every approval return to the retained child desktop and check earlier allowed work and fresh hard/soft launches through the declared route: initial exclusion denies S, inclusion opens usable S, and replacement exclusion closes that activity and denies S again. These results remain future targets for deferred Snap cases, without an active remediation gate."},
+          {"id": "step-2", "operation": "ui", "description": "For active native/Flatpak cases, on the declared request surface approve three additions in order: Jamie excludes soft apps, Sam includes them, Jamie excludes them. Sam's inclusion adds 15 minutes of game time that lasts through the third row. Other Flatpak requests add five minutes and allow a two-minute countdown difference from the expected time, accounting for elapsed time; that tolerance requires an addition of at least five minutes and adds no further rounding or sampling allowance. Other routes' exclusions retain 0.5-minute additions. Verify the selected approver in each real prompt. After every approval return to the retained child desktop and check earlier allowed work and fresh hard/soft launches through the declared route: initial exclusion denies S, inclusion opens usable S, and replacement exclusion keeps the game time, so that activity stays open and a new S launch works. These results remain future targets for deferred Snap cases, without an active remediation gate."},
           {"id": "step-3", "operation": "ui", "description": "Reopen the child's App Limits and read the original saved access rules. Temporary approvals must not rewrite them. Check every intermediate result rather than accepting only the final excluded state."}
         ],
         "end": [
@@ -2973,7 +2973,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "Each active native/Flatpak route gains and loses temporary soft permission as approved by either parent. Exclusion closes earlier soft activity, allowed work survives, hard launches stay denied and saved app choices remain unchanged. Snap cases 239/242 are deferred under docs/Snap_Limitation.md; these effects are future targets for them, not current acceptance."}
+          {"id": "visible-result", "step_id": "step-3", "description": "Each active native/Flatpak route gains temporary soft permission as approved by either parent, and a later exclusion keeps the game time left. Soft activity survives that exclusion, allowed work survives, hard launches stay denied and saved app choices remain unchanged. Snap cases 239/242 are deferred under docs/Snap_Limitation.md; these effects are future targets for them, not current acceptance."}
         ],
         "backend": [],
         "other_user": []

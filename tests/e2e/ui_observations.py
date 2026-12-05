@@ -2964,9 +2964,11 @@ class UiObservations:
                     accessible_ui.validate_shell_metadata(value['provider'])
                     seconds, soft = self.overlay_request[2:] if self.overlay_request else (75, True)
                     total = value['soft_app_seconds']
+                    # Soft apps off keeps any time left, shown in whole minutes.
                     require(type(total) is int and (
                         total >= seconds and (total - seconds) % 60 == 0
-                        if seconds and soft else total == 0), 'ui:shell-soft-app-duration')
+                        if seconds and soft else total == 0 if soft
+                        else total >= 0 and total % 60 == 0), 'ui:shell-soft-app-duration')
                     if operation == accessible_ui.SHELL_HEBREW_APPROVAL_ORDER[0]:
                         require(value['provider']['locale'] in (
                             'en_US.UTF-8', 'en_US.utf8', 'C', 'C.UTF-8', 'C.utf8'),

@@ -7,7 +7,7 @@ from journey_blocks import (app_policy_entry, desktop_entry, desktop_return,
                             flatpak_blocked_app, fresh_desktop, native_usable_app,
                             prefixed_stages, station_entry)
 from private_artifacts import require
-from request_composition import KioskRequestJourney
+from request_composition import KioskRequestJourney, game_time_countdown
 from access_choices import AccessChoiceJourney
 from request_flow import approval_and_return
 from ui_observations import SettingsObservation
@@ -15,8 +15,9 @@ from ui_observations import SettingsObservation
 
 ROWS = (('allowed', 'A', 'allowed'), ('hard', 'H', 'permanent'),
         ('soft', 'S', 'conditional'))
+# Sam's game time lasts through Jamie's later exclusion, which keeps it.
 REQUESTS = {'first': ('other-child', 'parent', 300, False),
-            'included': ('other-child', 'other-parent', 300, True),
+            'included': ('other-child', 'other-parent', 900, True),
             'replacement': ('other-child', 'parent', 300, False)}
 
 
@@ -50,14 +51,17 @@ def temporary_access_plan(route, surface):
                 approver='fixture-parent' if approver == 'parent' else 'other-fixture-parent',
                 duration_seconds=seconds, allow_soft=soft, surface=surface,
                 child_entry='retained' if surface == 'kiosk' else 'fresh'),
-            **({'soft-closed': 'ui:flatpak-soft-policy-closed'} if name == 'replacement' else {}),
+            # The exclusion after the inclusion keeps the game time left: the
+            # included S stays open and is then closed for a new S launch.
+            **({'soft-retained': 'ui:flatpak-soft-policy-activity', 'soft-close': 'ui:flatpak-soft-close',
+                'soft-finished': 'ui:flatpak-soft-closed'} if name == 'replacement' else {}),
             'allowed-preserved': 'ui:flatpak-allowed-policy-activity',
             'allowed-submit': 'ui:flatpak-allowed-resubmit',
             'allowed-submitted': 'ui:flatpak-allowed-submitted',
             'allowed-original': 'ui:flatpak-allowed-policy-activity',
             **flatpak_blocked_app('hard', 'H', route),
             **({**prefixed_stages('soft', native_usable_app(route, role='S', kind='flatpak')),
-                'soft-capture': 'ui:flatpak-soft-policy-activity'} if soft else
+                'soft-capture': 'ui:flatpak-soft-policy-activity'} if name != 'first' else
                flatpak_blocked_app('soft', 'S', route)),
         }
         screens.update(prefixed_stages(name, group))
@@ -70,8 +74,9 @@ def temporary_access_plan(route, surface):
             entries[name + '-retained-entry-guard'] = 'allowed-capture'
             logins[name + '-retained'] = ('other-child', name + '-retained-')
         countdowns[name + '-countdown'] = (name + '-open-estimate', 'estimate', 1, 300)
-    activities['replacement-soft-closed'] = ('included-soft-capture', 'closed')
+    activities['replacement-soft-retained'] = ('included-soft-capture', 'same')
     activities['included-soft-capture'] = ('allowed-capture', 'separate')
+    activities['replacement-soft-capture'] = ('allowed-capture', 'separate')
     step3 = len(screens)
     screens.update({**prefixed_stages('final', desktop_entry('parent', source='desktop', entry='retained',
                                                           source_account='other-child')),
@@ -87,7 +92,7 @@ def temporary_access_plan(route, surface):
         phases={'ready': 'setup', 'setup-detached': 'setup',
                 **{stage: 'step-1' if index < step2 else 'step-2' if index < step3 else 'step-3'
                    for index, stage in enumerate(screens)}, 'installed-greeter': 'start'},
-        advance_after={'initial-soft-denied': 'step-2', 'replacement-soft-denied': 'step-3'},
+        advance_after={'initial-soft-denied': 'step-2', 'replacement-soft-capture': 'step-3'},
         stage_actions={'desktop': 'native-verify'},
         child_bindings={stage: 'existing' for stage, tag in screens.items()
                         if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
@@ -122,10 +127,13 @@ class TemporaryAccessJourney(KioskRequestJourney, AccessChoiceJourney):
         choice = observed.get('ui', {}).get('valid_choice')
         if choice is not None:
             require(choice['request']['child'] == 'existing-fixture-child'
-                    and choice['request']['duration_seconds'] == 300
+                    and choice['request']['duration_seconds'] in (300, 900)
                     and choice['estimate']['kind'] == 'fixed'
                     and choice['estimate']['seconds'] >= 300,
                     'temporary-access:request-margin')
+
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        return game_time_countdown(self, REQUESTS, stage, estimated, observed_monotonic_ns)
 
 
 def execute(recorder, context):

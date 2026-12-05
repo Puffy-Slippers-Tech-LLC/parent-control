@@ -12,7 +12,10 @@
 | [x] | 018 | Always count down game time and lock the desktop when it ends | 013 | Broker soft-app end and own-session query, child panel and reminders | Done: host checks, three reviews and build passed |
 | [x] | 019 | Tell the child on the card that the screen locks when game time ends | 018 | Approved time hints and their text in every language | Done: host checks, review and build passed |
 | [x] | 020 | Let the checks read game time and its messages on Approved time | 019 | Approved time read of the soft-blocks capsule and hints, saved-time qualification | Done: host checks passed; saved-time check passed on Ubuntu and Fedora |
-| [ ] | 021 | [Let the checks try a wrong password on the child's lock screen](Soft-App-Settings-Refusal-Tasks/021.md) | 013 | DESK08 wrong attempt, child unlock qualification | 2–4 h |
+| [ ] | 022 | [Keep game time when more time is approved without games](Soft-App-Settings-Refusal-Tasks/022.md) | 018 | Broker approvals, Use Later and transfers, their host tests | 3–5 h |
+| [ ] | 023 | [Tell the parent when game time stays, and stop requests that change nothing](Soft-App-Settings-Refusal-Tasks/023.md) | 022 | Parent prompt and its text in every language, Rest of the day request on both forms | 2–3 h |
+| [ ] | 024 | [Update the checks for game time that an approval without games keeps](Soft-App-Settings-Refusal-Tasks/024.md) | 023 | Shared prompt check, E2E-012 cases 30 and 33, E2E-049 cases 231, 233, 236, 238, 243 and 246 | 6–10 h |
+| [ ] | 021 | [Let the checks try a wrong password on the child's lock screen](Soft-App-Settings-Refusal-Tasks/021.md) | 013, 024 | DESK08 wrong attempt, child unlock qualification | 2–4 h |
 | [ ] | 014 | [Check that the desktop locks when game time ends and unlocking closes the game](Soft-App-Settings-Refusal-Tasks/014.md) | 013, 019, 020, 021 | FLOW18, E2E-038 cases 164–170 | 6–10 h |
 | [ ] | 015 | [Check that the panel and the reminders warn before game time ends](Soft-App-Settings-Refusal-Tasks/015.md) | 013, 019 | Case 266 | 3–5 h |
 | [ ] | 016 | [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md) | 013, 019 | Cases 267–276 | 4–8 h |
@@ -23,5 +26,5 @@
 | [ ] | 005 | [Check that turning control off keeps the game but blocks a second copy](Soft-App-Settings-Refusal-Tasks/005.md) | 013, 019 | Retained game denial qualification | 90–120 min |
 | [ ] | 006 | [Clear Riley's grant before changing the allowance in the family routine](Soft-App-Settings-Refusal-Tasks/006.md) | 013, 019 | E2E-051 case 251 | 2–3 h |
 | [ ] | 007 | [Change the daily allowance after the away grant has run out](Soft-App-Settings-Refusal-Tasks/007.md) | 013, 019 | E2E-025 cases 133–135 | 2 h |
-| [ ] | 017 | [Run every other installed case and fix what game time changed](Soft-App-Settings-Refusal-Tasks/017.md) | 001, 002, 003, 004, 005, 006, 007, 014, 015, 016 | Remaining executable E2E cases | 1–2 days |
+| [ ] | 017 | [Run every other installed case and fix what game time changed](Soft-App-Settings-Refusal-Tasks/017.md) | 001, 002, 003, 004, 005, 006, 007, 014, 015, 016, 024 | Remaining executable E2E cases | 1–2 days |
 | [ ] | 008 | [Finish the documentation](Soft-App-Settings-Refusal-Tasks/008.md) | 017 | Requirement links, coverage, design status, plan removal check | 45 min |

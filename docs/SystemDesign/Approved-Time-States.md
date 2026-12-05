@@ -250,10 +250,12 @@ running time.
 While Rest of the day is running, **Request & use now**, **Request & Use Later**
 and **Pause timer** all show the same explanation and nothing changes. The only
 request that reaches the parent is **Request & use now** for Rest of the day
-with a different choice for soft-blocked apps. It keeps the midnight end.
-With soft-blocked apps allowed, their time ends at midnight too, and the desktop
-locks then, with or without one open, although the new day's allowance has
-started ([soft-app end](Applications.md#soft-app-end)).
+with soft-blocked apps allowed while their time ends before midnight. It keeps
+the midnight end and gives soft-blocked apps time until midnight. A request
+without them changes nothing, because an approval without them keeps their
+time ([approvals](Soft-App-Time.md#approvals)), so it shows the explanation. With soft-blocked apps allowed until midnight, their time ends
+at midnight too, and the desktop locks then, with or without one open, although
+the new day's allowance has started ([soft-app end](Applications.md#soft-app-end)).
 
 When Rest of the day is chosen and not running, **Request & Use Later** explains
 that it cannot be saved.
@@ -431,7 +433,7 @@ Use Later** reaches the parent, once GNOME stops counting.
 | Any with Timer running, except Rest of the day | Request & Use Later clicked | Same state | Explains to pause first. No request is sent. |
 | Any except Rest of the day | Rest of the day approved | Rest of the day | Replaces any running one-time grant or one-time grant saved. |
 | Rest of the day | Request & use now or Request & Use Later clicked | Same state | Explanation only, except for the next row. |
-| Rest of the day | Rest of the day approved again with a different app choice | Rest of the day | The end stays midnight. The new app choice applies. |
+| Rest of the day | Rest of the day with soft-blocked apps approved while their time ends before midnight | Rest of the day | The end stays midnight. Soft-blocked apps are allowed until midnight. |
 | Any | Midnight | Daily allowance renews | The used-up column moves to paused or running. A running one-time grant keeps its end time and adds only what reaches beyond the new allowance. |
 | Any, one-time grant running | A parent changes the daily limit | Same state | The one-time grant end time moves by the same amount, so the one-time grant part stays what it was. |
 

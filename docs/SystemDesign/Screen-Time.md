@@ -24,7 +24,7 @@ timer schedules custom thresholds between normal panel updates, including
 second-based values above a minute. A renewed balance above a threshold rearms
 it; a two-second tolerance prevents repeated notifications from estimate wobble.
 Renewed usable time, or total time returning while soft-app time was left, as
-after a pause, a revocation or an approval with soft apps blocked, clears the
+after a pause or a revocation, clears the
 previous warning immediately and rearms the passed thresholds. Soft-app time
 that starts with less left than a threshold crosses it at once. The panel's
 hold at zero shows no reminder, and total time returning after the lock rearms
@@ -85,8 +85,8 @@ time until the desktop locks, so total time does not show before the
 15-second lock window, the panel moves on to total time. The broker rounds its
 answer up to whole seconds, so its end, its zero answer and its lock can come
 up to a second before the panel's count ends. A zero answer after that point
-keeps the hold. An earlier zero answer, as after a pause, a revocation or an
-approval with soft apps blocked, returns to total time at once. After a lock,
+keeps the hold. An earlier zero answer, as after a pause or a revocation,
+returns to total time at once. After a lock,
 the first unlocked refresh ends a count that has reached that point, so the
 child sees total time after unlocking.
 

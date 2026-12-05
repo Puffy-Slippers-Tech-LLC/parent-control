@@ -12,7 +12,7 @@
 | [x] | 018 | Always count down game time and lock the desktop when it ends | 013 | Broker soft-app end and own-session query, child panel and reminders | Done: host checks, three reviews and build passed |
 | [x] | 019 | Tell the child on the card that the screen locks when game time ends | 018 | Approved time hints and their text in every language | Done: host checks, review and build passed |
 | [x] | 020 | Let the checks read game time and its messages on Approved time | 019 | Approved time read of the soft-blocks capsule and hints, saved-time qualification | Done: host checks passed; saved-time check passed on Ubuntu and Fedora |
-| [ ] | 022 | [Keep game time when more time is approved without games](Soft-App-Settings-Refusal-Tasks/022.md) | 018 | Broker approvals, Use Later and transfers, their host tests | 3–5 h |
+| [x] | 022 | Keep game time when more time is approved without games | 018 | Broker approvals, Use Later and transfers, their host tests | Done: host checks, review and build passed |
 | [ ] | 023 | [Tell the parent when game time stays, and stop requests that change nothing](Soft-App-Settings-Refusal-Tasks/023.md) | 022 | Parent prompt and its text in every language, Rest of the day request on both forms | 2–3 h |
 | [ ] | 024 | [Update the checks for game time that an approval without games keeps](Soft-App-Settings-Refusal-Tasks/024.md) | 023 | Shared prompt check, E2E-012 cases 30 and 33, E2E-049 cases 231, 233, 236, 238, 243 and 246 | 6–10 h |
 | [ ] | 021 | [Let the checks try a wrong password on the child's lock screen](Soft-App-Settings-Refusal-Tasks/021.md) | 013, 024 | DESK08 wrong attempt, child unlock qualification | 2–4 h |

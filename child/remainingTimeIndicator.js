@@ -661,10 +661,10 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             if (this._destroyed || this._brokerOwner !== owner)
                 return;
             const now = GLib.get_monotonic_time();
-            // Zero while counted soft-app time is left, as after a pause, a
-            // revocation or an approval with soft apps blocked, returns to total
-            // time at once. Zero at the end keeps the hold until the lock. The
-            // broker rounds up to whole seconds, so its end can come a second early.
+            // Zero while counted soft-app time is left, as after a pause or a
+            // revocation, returns to total time at once. Zero at the end keeps
+            // the hold until the lock. The broker rounds up to whole seconds, so
+            // its end can come a second early.
             if (seconds > 0)
                 this._softAppLockUsec = now + seconds * 1_000_000;
             else if (this._softAppLockUsec > now + 1_000_000)

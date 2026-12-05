@@ -2185,9 +2185,10 @@ class Broker:
                             raise RecoveryPending("a previous deadline is still running")
                         preferences = self._load_request_preferences(record.uid)
                         context = SavedTimeContext(record.uid, "", "recovery", target, preferences, None)
-                        # Merging old grants keeps no soft-app time.
+                        # The merged grant keeps the soft-app time left, running and saved.
                         return self._transfer_pause_locked(context, record, lock=True, source=live,
-                                                           added=record.saved.seconds, added_soft=0)
+                                                           added=record.saved.seconds,
+                                                           added_soft=record.saved.soft_app_seconds)
                     # A new native timer cannot run alongside a paused product grant.
                     if self._read_live_grant(record.uid) != live:
                         raise RecoveryPending("the native grant changed during recovery")
@@ -2365,19 +2366,19 @@ class Broker:
     def _save_approved_grant(self, context, record, source, added, allow_soft):
         """Add approved seconds to the saved grant. The timer is stopped, so nothing running merges.
 
-        With soft apps allowed, they also add to saved soft-app time; with soft
-        apps blocked, any saved soft-app time ends.
+        Saved soft-app time stays, and the approved seconds add to it only
+        with soft apps allowed.
         """
+        added_soft = added if allow_soft else 0
         remaining = remaining_seconds(source, int(self._now().timestamp()))
         if running_mode(record, source, remaining) != "none":
             # A fixed grant that adds nothing still has a future end time to
-            # clear. Clearing it ends its soft-app time.
+            # clear. Its soft-app time left is saved, as a pause saves it.
             return self._transfer_pause_locked(context, record, lock=False, source=source, added=added,
-                                               added_soft=added if allow_soft else 0)
+                                               added_soft=added_soft)
         saved = record.saved or SavedBalance(0)
         return self._store_saved_grant(record, SavedBalance(
-            merged_saved_seconds(saved.seconds, added),
-            saved.soft_app_seconds + added if allow_soft else 0))
+            merged_saved_seconds(saved.seconds, added), saved.soft_app_seconds + added_soft))
 
     def _store_saved_grant(self, record, balance):
         try:
@@ -2388,11 +2389,11 @@ class Broker:
 
     def _transfer_pause_locked(self, context: SavedTimeContext, record: GrantRecord, *, lock: bool,
                                source: GrantTuple | None = None, added: int = 0,
-                               added_soft: int | None = None) -> GrantRecord:
+                               added_soft: int = 0) -> GrantRecord:
         """Move fixed credit and any added seconds at one verified cutover.
 
-        A pause saves the soft-app time left at the cutover. Otherwise the
-        running soft-app time ends and the saved grant keeps ``added_soft``.
+        The saved grant keeps the soft-app time left at the cutover plus
+        ``added_soft``, never more than its seconds.
         """
         uid = context.target.uid
         if source is None:
@@ -2425,14 +2426,13 @@ class Broker:
                                      remaining_seconds(source, boundary))
         if not (prior or added):
             raise _NoPausableTime("no approved time beyond the daily allowance remains to save")
-        if added_soft is None:
-            added_soft = max(0, record.fixed.soft_app_end - boundary)
         try:
             seconds = merged_saved_seconds(prior, added)
         except ValueError as error:
             raise InvalidRequest("pause would exceed the approved-time limit") from error
         # Saved soft-app time never exceeds the saved grant.
-        balance = SavedBalance(seconds, min(seconds, added_soft))
+        soft = max(0, record.fixed.soft_app_end - boundary) + added_soft
+        balance = SavedBalance(seconds, min(seconds, soft))
         if sum(source) <= boundary:
             self._wait_for_pause_boundary(sum(source), None)
             self._recheck_saved_time_context(context, record)
@@ -3924,10 +3924,10 @@ class Broker:
                 deadline = None
                 if mode == "deadline":
                     deadline = datetime.fromtimestamp(sum(source), prompt_at.tzinfo).strftime("%H:%M")
-                # Approved minutes add to the soft-app time left: running, or
-                # saved for a saved grant and a deferred approval.
+                # The soft-app time left, running or saved, stays, and approved
+                # minutes with soft apps add to it.
                 soft_app_left = 0 if record is None else self._soft_app_seconds(
-                    record, source, "none" if deferred else mode, int(prompt_at.timestamp()))
+                    record, source, mode, int(prompt_at.timestamp()))
                 message = self._approval_message(
                     kind, caller_uid, target, seconds, allow_soft, deferred=deferred,
                     replaced_saved_seconds=saved if midnight is not None else 0,
@@ -4030,17 +4030,16 @@ class Broker:
             if not self._caller_alive(sender):
                 return "cancelled", 0
             validate()
-        desired_filter, patterns = self._approval_app_policy(target.uid, preferences, allow_soft)
         now = self._now()
         issued_at = int(now.timestamp())
+        remaining = remaining_seconds(source, issued_at)
+        mode = "none" if record is None else running_mode(record, source, remaining)
         if midnight is None:
             daily = self._daily_remaining(preferences, use, now)
-            remaining = remaining_seconds(source, issued_at)
             if record is None:
                 # Broker embeddings without the persistent store have no saved-time API.
                 duration = calculate_active_extension_seconds(daily, remaining, seconds)
             else:
-                mode = running_mode(record, source, remaining)
                 previous = (record.saved.seconds if record.saved else
                             self._running_credit(record, mode, daily, remaining))
                 try:
@@ -4061,16 +4060,18 @@ class Broker:
             self._start_timer_service(target.uid)
             LOG.info("core.grant-rest-of-day", request=correlation_id, calculated=duration)
         destination = self._activation_tuple(source, issued_at, duration)
+        # Soft-app time left, running or saved, plus the minutes approved with
+        # soft apps, or the whole grant for Rest of the day. An approval with
+        # soft apps blocked keeps what is left and closes apps only without it.
+        soft_app_seconds = 0 if record is None else self._soft_app_seconds(record, source, mode, issued_at)
+        if allow_soft:
+            soft_app_seconds += seconds or duration
+        soft_app_end = min(sum(destination), issued_at + soft_app_seconds) if soft_app_seconds else 0
+        desired_filter, patterns = self._approval_app_policy(target.uid, preferences, bool(soft_app_end))
         if record is None:
             applied = self._apply(target.uid, preferences, desired_filter, destination, correlation_id,
                                   patterns, admit=admit, activate_child_extension=activate)
         else:
-            # Approved minutes add to the soft-app time left; Rest of the day
-            # runs to midnight. A soft-off approval ends what is left.
-            soft_app_end = 0
-            if allow_soft:
-                soft_app_end = sum(destination) if midnight is not None else min(
-                    sum(destination), issued_at + self._soft_app_seconds(record, source, mode, issued_at) + seconds)
             intent = RedeemIntent(source, destination, soft_app_end, credit is not None,
                                   activate_child_extension=activate, fixed_credit_seconds=credit,
                                   approved_request=True)

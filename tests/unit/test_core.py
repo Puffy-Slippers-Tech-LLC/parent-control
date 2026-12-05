@@ -3352,10 +3352,10 @@ def test_deferred_approval_adds_minutes_to_the_saved_grant_from_each_stopped_sta
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", held + 20 * 60)
     request, = state.broker._authorizer.calls
     assert "The app choice applies when the saved time is used." in request[-1]
-    # Soft apps blocked: saved soft-app time ends with the approval.
     assert "Any time left for soft-blocked apps ends." in request[-1].split("\n\n")
+    # Soft apps blocked: the saved soft-app time stays and gains nothing.
     assert state.record() == replace(before, revision=before.revision + 1,
-                                     saved=SavedBalance(held + 20 * 60))
+                                     saved=SavedBalance(held + 20 * 60, held))
     assert state.accounts.filter == (False, ("org.example.Game",))
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
     assert state.running_apps.calls == []
@@ -3763,8 +3763,9 @@ def test_a_change_before_the_pass_gets_the_lock_wins_over_its_soft_app_end(
     acquire = state.broker._acquire_request_lock
 
     def commit_change_first(*args, **kwargs):
+        # Soft-app time has just ended, so an approval with soft apps blocked leaves none.
         if rest_of_day:
-            # The app-choice exception issues a new grant with the same end and blocks soft apps.
+            # Rest of the day approved again issues a new grant with the same end.
             reissued = state.accounts.extension = (state.epoch, sum(state.source) - state.epoch)
             seed_record(state.store, deadline=reissued, deadline_soft_app_end=0)
         elif change == "pause":
@@ -3793,9 +3794,7 @@ def test_a_change_before_the_pass_gets_the_lock_wins_over_its_soft_app_end(
     saved_time_events(("core.soft-app-end", {"outcome": "superseded"}))
 
 
-@pytest.mark.parametrize("blocked_before_midnight", (False, True))
-def test_soft_app_end_at_midnight_applies_after_expiry_retires_rest_of_the_day(
-        pause_transaction, blocked_before_midnight):
+def test_soft_app_end_at_midnight_applies_after_expiry_retires_rest_of_the_day(pause_transaction):
     state = pause_transaction
     state.overlay_lock()
     # Rest of the day with soft apps allowed ends both at midnight, and the
@@ -3803,23 +3802,14 @@ def test_soft_app_end_at_midnight_applies_after_expiry_retires_rest_of_the_day(
     grant = state.accounts.extension = (state.epoch - 60, 80)
     seed_record(state.store, deadline=grant, deadline_soft_app_end=sum(grant))
     assert state.broker.apply_soft_app_ends() == 20
-    if blocked_before_midnight:
-        # The app-choice exception issues a new grant to midnight and blocks soft apps.
-        reissued = state.accounts.extension = (state.epoch, sum(grant) - state.epoch)
-        seed_record(state.store, deadline=reissued, deadline_soft_app_end=0)
-        assert state.broker.apply_soft_app_ends() is None
     state.sleep(20)
     # A status read retires the expired grant's tracking before the pass runs.
     state.broker.get_grant_status(1003, 1001, schedule_recovery=lambda _uid: None)
     assert state.record().deadline is None
 
     assert state.broker.apply_soft_app_ends() is None
-    if blocked_before_midnight:
-        assert state.accounts.filter == (False, ("org.example.Game",)) and state.running_apps.calls == []
-        state.sessions.lock.assert_not_called()
-    else:
-        assert state.accounts.filter == (False, STRICT)
-        state.sessions.lock.assert_called_once()
+    assert state.accounts.filter == (False, STRICT)
+    state.sessions.lock.assert_called_once()
 
 
 @pytest.mark.parametrize("grant", ("running", "ended with it"))
@@ -4047,7 +4037,8 @@ def test_deferred_approval_checks_accumulated_limit_and_preserves_daily_allowanc
     result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, False,
                                                   before.revision)
     assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", MAX_SAVED_SECONDS)
-    assert state.record().saved == SavedBalance(MAX_SAVED_SECONDS)
+    # Without soft apps, the saved soft-app time stays as it was.
+    assert state.record().saved == SavedBalance(MAX_SAVED_SECONDS, MAX_SAVED_SECONDS - 300)
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
     assert state.accounts.extension == (0, 0)
     state.sessions.lock.assert_not_called()
@@ -4098,31 +4089,37 @@ def test_deferred_approval_reports_an_unconfirmed_transfer_intent(pause_transact
     assert state.accounts.extension == state.source
 
 
+@pytest.mark.parametrize("allow_soft", (False, True))
 @pytest.mark.parametrize(("condition", "error"), [
     ("daily covers remaining", None), ("expires at cutover", None), ("native write", BackendFailure),
 ])
 def test_deferred_approval_first_clears_a_fixed_grant_that_adds_nothing(
-        pause_transaction, condition, error, saved_time_events, monkeypatch):
+        pause_transaction, condition, error, allow_soft, saved_time_events, monkeypatch):
     state = pause_transaction
     state.preferences.values[1001]["daily_time_limit_minutes"] = 15
     if condition == "expires at cutover":
         state.source = state.accounts.extension = (state.epoch - 60, 62)
-    before = seed_record(state.store, fixed=FixedGrant(state.source))
+    # Soft-app time runs to the grant's end.
+    before = seed_record(state.store, fixed=FixedGrant(state.source, sum(state.source)))
     if condition == "native write":
         monkeypatch.setattr(state.accounts, "set_extension",
                             mock.Mock(side_effect=OSError("shortening failed")))
 
     if error is not None:
         with pytest.raises(error):
-            state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, True, before.revision)
+            state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, allow_soft, before.revision)
         assert state.record() == replace(before, revision=before.revision + 2)
         assert state.accounts.extension == state.source
         assert state.writes == []
     else:
-        result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, True,
+        result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, allow_soft,
                                                       before.revision)
         assert (result.result_code, result.pause_error, result.saved_seconds) == ("saved", "", 300)
-        assert state.record().saved == SavedBalance(300, 300)
+        # The soft-app time left at the cutover is saved, as a pause saves it, plus
+        # the minutes approved with soft apps, never more than the saved minutes:
+        # 595 seconds are left, or none when the grant ends before the cutover.
+        soft = 300 if allow_soft or condition == "daily covers remaining" else 0
+        assert state.record().saved == SavedBalance(300, soft)
         assert state.record().intent is None
         if condition == "expires at cutover":
             assert state.accounts.extension == state.source
@@ -4818,10 +4815,12 @@ def test_pause_read_outage_after_boundary_leaves_intent_for_next_mutation(pause_
     assert result.fixed.ended_by_pause and len(state.writes) == 1
 
 
-def test_legacy_overlap_waits_for_lock_then_merges_fixed_credit_with_stricter_apps(pause_transaction):
+@pytest.mark.parametrize("saved_soft", (0, SAVED.seconds))
+def test_legacy_overlap_waits_for_lock_then_merges_fixed_credit_with_its_soft_app_time(
+        pause_transaction, saved_soft):
     state = pause_transaction
-    before = seed_record(state.store, fixed=FixedGrant(state.source, sum(state.source)), saved=SAVED,
-                         legacy_saved=True)
+    before = seed_record(state.store, fixed=FixedGrant(state.source, sum(state.source)),
+                         saved=SavedBalance(SAVED.seconds, saved_soft), legacy_saved=True)
     state.sessions.for_user.side_effect = None
     state.sessions.for_user.return_value = (state.child,)
     scheduled = []
@@ -4837,11 +4836,14 @@ def test_legacy_overlap_waits_for_lock_then_merges_fixed_credit_with_stricter_ap
     state.broker.recover_grant(1001)
     after = state.record()
     assert not after.legacy_saved and after.intent is None and after.fixed.ended_by_pause
-    assert after.saved == SavedBalance(SAVED.seconds + 600 - TRANSFER_MARGIN_SECONDS - 120)
+    # The merge keeps the soft-app time left, running and saved, never more than the saved grant.
+    seconds = SAVED.seconds + 600 - TRANSFER_MARGIN_SECONDS - 120
+    assert after.saved == SavedBalance(seconds, min(seconds, 600 - TRANSFER_MARGIN_SECONDS + saved_soft))
     assert state.accounts.extension == state.destination
     state.sessions.lock.assert_not_called()
 
 
+@pytest.mark.parametrize("allow_soft", (True, False))
 @pytest.mark.parametrize("surface", ("child", "kiosk"))
 @pytest.mark.parametrize(("mode", "credit", "duration", "grant_balance", "pausable"), (
     ("none", 300, 2100, 0, 0),
@@ -4850,11 +4852,11 @@ def test_legacy_overlap_waits_for_lock_then_merges_fixed_credit_with_stricter_ap
     ("saved", 1200, 3000, 900, 0),
 ))
 def test_immediate_fixed_approval_uses_one_grant_and_the_same_estimate(
-        tracked, surface, mode, credit, duration, grant_balance, pausable):
+        tracked, surface, mode, credit, duration, grant_balance, pausable, allow_soft):
     accounts, store, broker = tracked
     live = (TRACKING_SECONDS - 60, 3660)
-    # Ten minutes of soft-app time are left on the running or saved grant.
-    left = 0 if mode == "none" else 600
+    # Fifteen minutes of soft-app time are left on the running or saved grant.
+    left = 0 if mode == "none" else 900
     fields = {}
     if mode in {"deadline", "fixed"}:
         accounts.extension = live
@@ -4872,18 +4874,23 @@ def test_immediate_fixed_approval_uses_one_grant_and_the_same_estimate(
                 1800, grant_balance, 1800 + grant_balance, pausable, SAVED.seconds if mode == "saved" else 0,
             )
 
-    assert submit_request(broker, surface, duration=300, allow_soft=True)[1] == "approved"
+    assert submit_request(broker, surface, duration=300, allow_soft=allow_soft)[1] == "approved"
 
     request, = broker._authorizer.calls
-    # The prompt shows the minutes asked for and the soft-app time they result in.
-    assert ("✓ Soft-blocked apps allowed for 5 minutes" + (" more, 15 minutes in total" if left else "")
-            in request[-1].split("\n\n"))
+    if allow_soft:
+        # The prompt shows the minutes asked for and the soft-app time they result in.
+        assert ("✓ Soft-blocked apps allowed for 5 minutes" + (" more, 20 minutes in total" if left else "")
+                in request[-1].split("\n\n"))
     grant = (TRACKING_SECONDS, duration)
     assert accounts.extension == grant
     after = store.load(1001, "child")
     assert after.saved is None and after.deadline is None and after.intent is None
-    # The approved minutes add to the soft-app time left.
-    assert after.fixed == FixedGrant(grant, TRACKING_SECONDS + left + 300, credit_seconds=credit)
+    # The soft-app time left stays, and minutes approved with soft apps add to
+    # it. 15 minutes saved with all of it as soft-app time, plus 5 minutes
+    # without soft apps, start 20 minutes with 15 minutes of soft-app time.
+    soft_app_seconds = left + 300 * allow_soft
+    soft_app_end = TRACKING_SECONDS + soft_app_seconds if soft_app_seconds else 0
+    assert after.fixed == FixedGrant(grant, soft_app_end, credit_seconds=credit)
     assert running_mode(after, grant, grant[1]) == "fixed"
     assert after.revision > before.revision
 
@@ -4909,18 +4916,27 @@ def test_extending_a_fixed_timer_preserves_credit_hidden_by_open_usage(tracked, 
             status.running_beyond_daily_seconds) == (600, 1500, 2100, ceiling)
 
 
-def test_soft_off_approval_ends_the_soft_app_time_left_and_closes_soft_apps(tracked):
+@pytest.mark.parametrize("soft_app_end", ("left", "ended", "none"))
+def test_soft_off_approval_keeps_the_soft_app_time_left_and_closes_soft_apps_only_without_it(
+        tracked, soft_app_end):
     accounts, store, broker = tracked
     live = accounts.extension = (TRACKING_SECONDS - 60, 3660)
-    seed_record(store, fixed=FixedGrant(live, sum(live)))
+    end = {"left": sum(live), "ended": TRACKING_SECONDS, "none": 0}[soft_app_end]
+    seed_record(store, fixed=FixedGrant(live, end))
     assert submit_request(broker, "kiosk", duration=300, allow_soft=False)[1] == "approved"
     after = store.load(1001, "child")
-    assert (after.fixed.grant, after.fixed.soft_app_end) == (accounts.extension, 0)
-    targets = ("/usr/bin/game", "org.example.Game")
-    assert accounts.filter == (False, targets)
-    assert [call[:3] for call in broker._running_apps.calls] == [
-        ("preflight", 1001, targets), ("terminate", 1001, targets)]
-    assert broker.get_own_soft_app_lock_end(1001) == 0
+    kept = end if soft_app_end == "left" else 0
+    assert (after.fixed.grant, after.fixed.soft_app_end) == (accounts.extension, kept)
+    assert broker.get_own_soft_app_lock_end(1001) == kept
+    if kept:
+        # Soft apps stay allowed until the same end, and open apps stay open.
+        assert accounts.filter == (False, ("org.example.Game",))
+        assert broker._running_apps.calls == []
+    else:
+        targets = ("/usr/bin/game", "org.example.Game")
+        assert accounts.filter == (False, targets)
+        assert [call[:3] for call in broker._running_apps.calls] == [
+            ("preflight", 1001, targets), ("terminate", 1001, targets)]
 
 
 def test_grant_status_logs_recovery_cause_and_each_new_unclamped_daily_usage(tracked, caplog):
@@ -4982,6 +4998,32 @@ def test_rest_of_day_replaces_saved_time_only_for_the_approved_midnight(tracked,
     broker.recover_grant(1001)
     status = broker.get_grant_status(991, 1001, schedule_recovery=lambda _: pytest.fail("unsettled"))
     assert status.running_mode == "none" and status.saved_seconds == 0
+
+
+@pytest.mark.parametrize(("grant", "left"), (
+    ("running", 120), ("running", 600), ("saved", 120), ("saved", 600),
+))
+def test_rest_of_day_with_soft_apps_blocked_keeps_the_soft_app_time_left(tracked, grant, left):
+    accounts, store, broker = tracked
+    now = TRACKING_NOW.replace(hour=23, minute=55)
+    epoch = int(now.timestamp())
+    midnight = epoch + 300
+    broker._now = lambda: now
+    if grant == "running":
+        running = accounts.extension = (epoch - 60, 660)
+        seed_record(store, fixed=FixedGrant(running, epoch + left))
+    else:
+        seed_record(store, saved=SavedBalance(900, left))
+
+    assert submit_request(broker, "kiosk", duration=0, allow_soft=False)[1] == "approved"
+
+    record = store.load(1001, "child")
+    assert (record.fixed, record.saved, record.intent) == (None, None, None)
+    assert record.deadline == accounts.extension and sum(accounts.extension) == midnight
+    # A running soft-app end stays and saved soft-app seconds start, never later than midnight.
+    assert record.deadline_soft_app_end == min(epoch + left, midnight)
+    assert accounts.filter == (False, ("org.example.Game",))
+    assert broker._running_apps.calls == []
 
 
 @pytest.mark.parametrize("duration", (6, 150))

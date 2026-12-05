@@ -1022,34 +1022,19 @@ class Broker:
             raise BackendFailure("blocked application termination failed")
         return "closed"
 
-    def _soft_apps_running(self, uid: int, preferences: dict) -> bool:
-        """Return whether a matching soft-blocked app runs as the child.
-
-        An unknown result counts as running.
-        """
+    def _soft_apps_behind_lock(self, uid: int, preferences: dict) -> bool:
+        """Check for a matching child-owned app and a locked graphical session."""
         targets, patterns = self._soft_app_policy(preferences)
         if not (targets or patterns):
             return False
         try:
-            return bool(self._running_apps.has_running(uid, targets, patterns))
-        except Exception as error:
-            record_exception(error)
-            return True
-
-    def _soft_apps_behind_lock(self, uid: int, preferences: dict) -> bool:
-        """Return whether a matching soft-blocked app waits in the child's locked desktop.
-
-        Without a locked desktop there is no open app to report, so the
-        running-app check is skipped. An unknown result counts as locked.
-        """
-        try:
             locked = any(session.locked for session in
                          self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
                          if session.kind in GRAPHICAL_SESSION_TYPES and session.state != "closing")
+            return locked and self._running_apps.has_running(uid, targets, patterns)
         except Exception as error:
             record_exception(error)
-            locked = True
-        return locked and self._soft_apps_running(uid, preferences)
+            return False
 
     @staticmethod
     def _soft_app_policy(preferences: dict) -> tuple[tuple[str, ...], tuple[str, ...]]:

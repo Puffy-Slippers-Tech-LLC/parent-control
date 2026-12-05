@@ -178,8 +178,8 @@ recorded soft-app time and when there is no grant. The last value,
 lock although entering the desktop would close it: time is left but no
 soft-app time, and soft-app time has ended or a saved grant without any would
 start. Only then does the read check for a locked graphical session and for a
-matching soft-blocked app running as the child. An unknown answer to either
-counts as yes.
+matching soft-blocked app running as the child. Both checks must confirm the
+condition for `soft_app_open` to be true.
 The [time calculation](Screen-Time.md#saved-time-transfers) defines the display
 amounts and the separate pausable credit. Every caller gets the same
 [daily arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities),

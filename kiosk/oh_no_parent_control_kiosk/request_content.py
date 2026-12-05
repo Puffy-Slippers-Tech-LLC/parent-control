@@ -1135,14 +1135,14 @@ class RequestContent(MetalBoard):
         return self._grant_view.revision if self._displayed_grant() is not None else None
 
     def tick_approved_time(self):
-        """Advance the visible card; return whether GNOME's counting can change it."""
+        """Advance the visible card and keep refreshing its active balance and hints."""
         if self._pages.get_visible_child_name() != "approved":
             if (self._grant_view is not None and self._grant_view.running_mode == "deadline"
                     and self._grant_view.running_end_epoch_seconds <= time.time()):
                 self._update_status()
             return False
         self._render_approved()
-        return bool(self._approved_daily_seconds)
+        return self._grant_state == "ready" and self._grant_view.total_seconds > 0
 
     def set_grant_feedback(self, message):
         self._grant_feedback = message
@@ -1190,7 +1190,8 @@ class RequestContent(MetalBoard):
         self._deadline_hint.set_visible(end is not None)
         if end is not None:
             set_text(self._deadline_hint, "label", m.APPROVED_UNTIL % {"time": end.format("%H:%M")})
-        self._render_approved_actions(state, card, game_open=view is not None and view.soft_app_open)
+        game_open = bool(view and view.total_seconds and view.soft_app_open)
+        self._render_approved_actions(state, card, game_open=game_open)
 
     def _render_approved_actions(self, state, card, *, game_open=False):
         retry = state in {"busy", "unavailable"}

@@ -375,7 +375,8 @@ for legacy coexistence. The first trusted sample supplies the credit ceiling
 for an older tracked fixed timer that has no ceiling. When migration marked
 saved time that may coexist with a running timer, the broker reserves the
 saved amount while it checks live state. A trusted sample and a representable
-fixed total allow one verified pause cutover, which saves no soft-app time.
+fixed total allow one verified pause cutover, which saves the soft-app time
+left, as Pause timer does.
 The upgrade performs no lock on an active desktop. If the timer is a deadline
 or the merge cannot safely finish, the live timer runs to its original expiry
 before the broker publishes the saved grant. During reconciliation the result

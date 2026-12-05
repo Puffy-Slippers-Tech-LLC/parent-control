@@ -80,7 +80,7 @@ not preferences; diagnostics record counts rather than paths or environment.
 ## Live filter and execution rules
 
 Broker-written AccountsService `AppFilter` values are blocklists. Complete policy
-contains hard and soft targets; approvals including soft apps omit only conditional
+contains hard and soft targets; approvals that leave soft-app time omit only conditional
 targets and their associated wildcard guards. Malcontent/GNOME enforce supported
 launcher, Snap and Flatpak identities. An external allowlist supplies no native
 targets/patterns until it becomes a blocklist again.
@@ -283,7 +283,7 @@ total time.
 ## Policy boundaries
 
 Deferred approval and pause leave the live app filter in place. A deferred
-approval adds its soft-app minutes to the saved soft-app seconds, or ends them
+approval adds its soft-app minutes to the saved soft-app seconds, or keeps them
 when it blocks soft apps. A manual pause saves the unused soft-app seconds
 ([pause and resume](Soft-App-Time.md#pause-and-resume)). Redemption starts that
 soft-app time against the parent's current saved rules with the same verified

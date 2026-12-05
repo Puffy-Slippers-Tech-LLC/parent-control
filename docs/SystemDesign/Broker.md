@@ -346,9 +346,10 @@ is left, the rule `PauseGrant` has. Approval to save is then one durable store w
 fixed grant that adds nothing but still has a future end time needs the native
 stop of **Pause timer**, without a lock.
 Pausing saves the unused soft-app seconds with the grant and follows the
-ordinary expiry policy at session entry. Deferred approval adds or ends saved
-soft-app time as the [approvals table](Soft-App-Time.md#approvals) says, and
-clearing a fixed grant that adds nothing ends its soft-app time.
+ordinary expiry policy at session entry. Deferred approval adds to saved
+soft-app time or keeps it as the [approvals table](Soft-App-Time.md#approvals)
+says, and clearing a fixed grant that adds nothing saves its soft-app time left
+as a pause does.
 The legacy `pause_error` reply field stays empty.
 
 The broker supplies the selected administrator username as an action detail.
@@ -358,7 +359,7 @@ The GTK-independent shared gettext loader uses the signed-in child's saved
 language for child requests and the selected child's saved language for kiosk
 requests. Message operands come only from broker-validated request data. The
 message describes the selected action, any deadline or saved balance being
-replaced, and the soft-app choice for the whole resulting grant. Duration units
+replaced, and the soft-app time that results. Duration units
 and plurals, rest-of-day and optional soft-app access are translated across
 the supported catalogue. The account label stays in `target-account`, expanded
 once by PolicyKit after translation so user data is not interpreted as properties.
@@ -491,7 +492,7 @@ revision after recovery changes the record. After a lost reply, refresh status
 before retrying. An open approval or **Pause timer** password prompt does not hold
 the lock; another request that can prompt returns `Busy`.
 
-For a request that keeps soft blocks enabled, the broker writes and verifies the
+For an approval that leaves no soft-app time, the broker writes and verifies the
 complete hard-and-soft filter, terminates matching apps owned by the selected
 child, and writes `ActiveExtension` last. Native and Snap processes are pinned
 with pidfds and signalled only after all four kernel-reported UIDs match the

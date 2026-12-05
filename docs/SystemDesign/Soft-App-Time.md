@@ -12,7 +12,10 @@ and desktop entry, and locks at every soft-app end. The panel and the reminders
 count soft-app time while any is left and hold at zero until the lock.
 Approved time shows soft-app time and a game still open, and the parent prompt
 shows the soft-app time that results. The hints on Approved time say that
-the screen will lock when game time ends.
+the screen will lock when game time ends. Not implemented yet: an approval
+with soft apps blocked still ends the soft-app time left, its parent prompt
+says so, and the station and the overlay send **Rest of the day** with soft
+apps blocked during **Rest of the day** with soft apps allowed.
 
 Related owners:
 
@@ -78,26 +81,53 @@ this. Time at the lock screen and the station is left out.
 
 ## Approvals
 
+Every approval adds its minutes to the total, with or without soft apps and
+with or without daily allowance. Soft-app time follows one rule: an approval
+with soft apps allowed moves the soft-app end time later by the approved
+minutes, and an approval with soft apps blocked leaves it where it is. A saved
+grant holds soft-app seconds instead of an end time, and the same rule
+applies to them. The soft-app end time is never later than the grant's end
+time.
+
 | Approval | Soft-app time |
 | --- | --- |
 | Fixed minutes, soft apps allowed | Adds the approved minutes to the soft-app time that is left, running or saved. One-time grant time from earlier approvals gains none. |
-| Fixed minutes, soft apps blocked | None, and any that is left ends. Matching apps close under the [approval rule](../Specification.md#requesting-and-approving-access). No lock follows before the total runs out. |
+| Fixed minutes, soft apps blocked | Adds none and keeps what is left, running or saved. With none left, matching apps close under the [approval rule](../Specification.md#requesting-and-approving-access), and no lock follows before the total runs out. |
 | **Rest of the day**, soft apps allowed | Until midnight. The desktop then locks at midnight, although the new day's allowance has started. |
-| **Rest of the day**, soft apps blocked | None. |
+| **Rest of the day**, soft apps blocked | Adds none and keeps what is left, running or saved. |
 | **Request & Use Later** | The same amounts, kept with the saved grant until it starts. |
 | A native timer from outside the product | None. |
 
+An immediate approval starts a saved grant together with the new minutes,
+or replaces it with **Rest of the day**, so its saved soft-app time starts
+then too.
+
+- A child has 15 minutes saved for later with soft apps allowed and asks for
+  5 more minutes without them. Approved now, 20 minutes start with 15 minutes
+  of soft-app time. Approved for later, 20 minutes are saved with 15 minutes
+  of soft-app time.
+- A child playing with 15 minutes of soft-app time left is approved 30
+  minutes without soft apps. The game stays open for those 15 minutes, and
+  then the desktop locks. After the unlock the game closes and the 30 minutes
+  continue with normal app limits.
+- A parent who wants soft-app time to end early uses Pause timer or Revoke.
+  An approval never shortens it.
+
 During **Rest of the day** the
 [app-choice exception](Approved-Time-States.md#rest-of-the-day-cannot-be-extended-or-saved)
-is the only request that changes soft-app access.
+is the only request that changes soft-app access: **Rest of the day** with
+soft apps allowed while soft-app time ends before midnight.
 
 The parent prompt shows the soft-app minutes asked for and the soft-app time
 that results, for example **Soft-blocked apps allowed for 30 minutes more, 45
 minutes in total**. With no soft-app time left the two are equal, and it gives
 one number: **Soft-blocked apps allowed for 30 minutes**. **Rest of the day**
-gives no number. With soft apps blocked it says so, and that any soft-app time
-left ends. The result is calculated when the prompt opens, with the time left
-counted to the nearest minute. Running soft-app time keeps counting while the
+gives no number. With soft apps blocked and soft-app time left, it says that
+they get no more time and how long they stay allowed: **No added time for
+soft-blocked apps** and **Soft-blocked apps stay allowed for the 15 minutes
+left.** With none left it says only **Soft-blocked not allowed**. The result
+is calculated when the prompt opens, with the time left counted to the
+nearest minute, so less than half a minute counts as none. Running soft-app time keeps counting while the
 parent decides, and the approval adds the minutes to what is then left.
 
 ## When soft-app time ends
@@ -142,7 +172,8 @@ ends.
 - A one-time grant that adds nothing has nothing to save, so its soft-app time
   keeps running to its end time. This can happen after midnight renews the
   allowance (G19). A **Request & Use Later** approval that clears such a grant
-  ends its soft-app time.
+  saves its soft-app time left with the new minutes, as Pause timer would,
+  never more than the saved grant.
 - Where Pause timer signs the child out, the app ends. Where it locks, or the
   child is already away from a locked desktop, the app is still open once the
   saved grant starts again with soft-app time.
@@ -222,8 +253,14 @@ unchanged. It appears only after soft-app time has ended.
 ## Broker design
 
 **Record.** The [grant record](State.md#saved-time-grant-records) holds a
-soft-app end time on a running grant and soft-app seconds on a saved one. An
-approval with soft apps blocked records none. An end time that has passed
+soft-app end time on a running grant and soft-app seconds on a saved one.
+Every approval and transfer computes them with one formula: soft-app time
+after it is the soft-app time left plus the soft-app time added, never more
+than the grant. The time added is the approved minutes with soft apps
+allowed, the whole grant for **Rest of the day** with soft apps allowed, and
+nothing for an approval with soft apps blocked or for Pause timer. Soft apps
+stay allowed after an approval exactly when soft-app time is left, and only
+an approval that leaves none closes matching apps. An end time that has passed
 stays on the record while its grant runs, and tells desktop entry to close
 apps. Soft apps are allowed while soft-app time is left on the running grant.
 The settings guard uses that one test. The grant record first ships in v2.1
@@ -286,6 +323,14 @@ behind the lock, and the Parent's **Revoke** while soft-blocked apps run.
   is no approval for soft-app time alone.
 - The lock at the soft-app end also comes when no soft-blocked app is open. A
   child doing other work unlocks and carries on with normal app limits.
+- An approval with soft apps blocked does not end soft-app time early. The
+  lock at its end still comes. During **Rest of the day** with soft apps
+  allowed, a parent who wants to end soft-app time and keep the rest of the day
+  revokes, then approves **Rest of the day** with soft apps blocked.
+- After midnight, a **Request & Use Later** approval that clears a grant that
+  adds nothing keeps no more of its soft-app time than the saved minutes. With
+  15 minutes of soft-app time left, saving 5 minutes keeps 5 minutes of it.
+  The parent prompt counts the soft-app time left before that cap.
 - The broker remembers an applied end only while it runs. A broker restart
   while the grant still runs applies a passed end again, so the desktop can
   lock once more after soft-app time has ended.
@@ -326,6 +371,15 @@ Choose amounts under the
   before that approval leaves the app open.
 - Approve more soft-app time while some is left. The prompt shows the new
   minutes and the total.
+- Approve more time with soft apps blocked while soft-app time is left, now
+  and for later. The prompt says that soft-blocked apps stay allowed for the
+  time left, the game stays open, soft-app time keeps its end, and the desktop
+  locks at that end. With none left the prompt says they are not allowed and
+  matching apps close.
+- During **Rest of the day** with soft-app time that ends before midnight, a
+  request for **Rest of the day** with soft apps reaches the parent. With soft
+  apps allowed until midnight, a request without them explains that the child
+  can already use the computer until midnight and sends nothing.
 - Repeat with no soft-blocked app open. The desktop locks all the same. After
   the unlock other work is still open, a launch is blocked, and the desktop
   stays usable until the total runs out.

@@ -71,11 +71,13 @@ and all open the same [explanation](#explanations), whatever duration is
 chosen. The grant ends at midnight, or earlier if a parent revokes it or turns
 screen-time control on or off.
 
-The one exception changes the app choice. If the child chooses **Rest of the
-day** again and **Allow soft blocked apps** differs from what the parent
-approved, **Request & use now** asks the parent. Approval keeps the midnight end
-and applies the new choice. This works in both directions. A deadline without
-recorded soft-app time counts as approved without soft-blocked apps.
+The one exception adds soft-app time. If the child chooses **Rest of the day**
+again with **Allow soft blocked apps** while soft-app time ends before midnight,
+**Request & use now** asks the parent. Approval keeps the midnight end and
+allows soft-blocked apps until midnight. A request without them would change
+nothing, because an approval with soft apps blocked keeps the soft-app time
+left ([approvals](SystemDesign/Soft-App-Time.md#approvals)), so it opens the
+explanation. A deadline without recorded soft-app time has none left.
 
 A deadline that does not end at midnight can only come from outside the
 product. **Pause timer** and **Request & Use Later** explain its actual end time.
@@ -152,7 +154,7 @@ are the same on both surfaces. The first matching row applies:
 
 | Situation | Request & use now | Request & Use Later | Pause timer |
 | --- | --- | --- | --- |
-| **Rest of the day** is running | Until midnight, except for a [different app choice](#deadline-grants) | Until midnight | Until midnight |
+| **Rest of the day** is running | Until midnight, except for [soft-app time until midnight](#deadline-grants) | Until midnight | Until midnight |
 | **Rest of the day** is the chosen duration | Parent prompt | Cannot be saved | Usual action |
 | The card says **Timer running** | Parent prompt | Pause first | Usual action |
 | **Timer paused**, or nothing left | Parent prompt | Parent prompt | Not offered |
@@ -224,7 +226,7 @@ midnight. If Jamie approves at 11:55 p.m., Approved time shows one grant
 ending at midnight. **Pause timer**, **Request & use now** and **Request & Use
 Later** all explain that Riley can take a break and come back at any time until
 midnight. If Jamie approved without soft-blocked apps, Riley can still ask for
-**Rest of the day** again with them. At midnight the grant expires and nothing
+**Rest of the day** again with them while their time ends before midnight. At midnight the grant expires and nothing
 carries over. If Jamie cancels the first request instead, Riley still has **1h
 58m saved**.
 
@@ -450,10 +452,11 @@ rules. Current hard blocks remain in force. Revoke clears the grant and follows 
   enabled and open the same explanation, keep the same end time, and leave the
   session's lock state unchanged. **Use saved time** is absent. Expiry or
   recovery cannot restore the replaced balance.
-- With **Rest of the day** running, verify that choosing it again with a
-  different soft-app choice reaches the parent prompt, in both directions.
-  Approval keeps the midnight end and applies the new choice. The same choice,
-  or a fixed duration with a different choice, opens the explanation.
+- With **Rest of the day** running and soft-app time that ends before
+  midnight, verify that choosing it again with soft apps allowed reaches the
+  parent prompt. Approval keeps the midnight end and allows soft-blocked apps
+  until midnight. Without soft apps, with soft apps allowed until midnight, or
+  with a fixed duration, the request opens the explanation.
 - With **Rest of the day** chosen and not running, verify that **Request & Use
   Later** is enabled, explains and sends no request.
 - Extend the existing scenarios to check denial, failed pause, lost reply,

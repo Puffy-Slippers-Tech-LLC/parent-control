@@ -7,6 +7,18 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     in Kiosk station any time they want.
 
   Bug Fixes
+  * Child App: Fixed an unnecessary error report on the child's desktop while
+    Oh No! Parent Control is being updated.
+  * Error Reports: Fixed "Logs could not be prepared" in reports opened during
+    an update; logs are now collected automatically once the update finishes.
+  * Child App: Fixed bursts of repeated checks with the broker when pausing or
+    using approved time.
+  * Parent App: Fixed routine "busy, try again" answers being recorded as
+    errors in the diagnostic logs.
+  * Broker: Fixed a false "unexpected time increase" incident in the
+    diagnostic logs after the broker restarts.
+  * Diagnostics: Fixed folders in the downloaded log ZIP that could not be
+    opened after extracting.
 
   UI Improvements
   * Kiosk: Neater look! Kiosk session now automatically synchronizes with the
@@ -22,7 +34,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     timer is briefly busy, so active use is not lost from the child's
     countdown.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Wed, 02 Dec 2026 18:11:41 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sat, 05 Dec 2026 18:31:23 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

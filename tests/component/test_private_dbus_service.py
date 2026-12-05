@@ -856,7 +856,9 @@ def test_immediate_kiosk_activation_failure_restores_time_and_safe_app_policy(sa
     kiosk = state.client_for(KIOSK_UID)
     source = state.accounts.extension = (state.epoch - 60, 660)
     state.accounts.filter = (False, ("org.example.Game",))
-    state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(source, sum(source), credit_seconds=480)))
+    # Without soft-app time left, an approval with soft apps blocked closes them.
+    soft_app_end = sum(source) if allow_soft else 0
+    state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(source, soft_app_end, credit_seconds=480)))
     state.broker._running_apps.terminated = 1
 
     with mock.patch.object(state.broker._extensions, "set_enabled", side_effect=OSError("activation failed")):

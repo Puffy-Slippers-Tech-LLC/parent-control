@@ -12,10 +12,12 @@ and desktop entry, and locks at every soft-app end. The panel and the reminders
 count soft-app time while any is left and hold at zero until the lock.
 Approved time shows soft-app time and a game still open, and the parent prompt
 shows the soft-app time that results. The hints on Approved time say that
-the screen will lock when game time ends. Not implemented yet: an approval
-with soft apps blocked still ends the soft-app time left, its parent prompt
-says so, and the station and the overlay send **Rest of the day** with soft
-apps blocked during **Rest of the day** with soft apps allowed.
+the screen will lock when game time ends. An approval with soft apps blocked
+keeps the soft-app time left. Not implemented yet: its parent prompt still
+says that the soft-app time left ends, and during **Rest of the day** the
+station and the overlay still send **Rest of the day** when the soft-app
+choice differs, instead of only with soft apps while soft-app time ends
+before midnight.
 
 Related owners:
 

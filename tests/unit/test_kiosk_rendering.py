@@ -576,8 +576,7 @@ class KioskRenderingTests(unittest.TestCase):
         from oh_no_parent_control_kiosk.request_content import Gdk, RequestContent
 
         tabs = {name: Mock() for name in ("request", "approved")}
-        content = SimpleNamespace(_tabs=tabs, select_tab=Mock(),
-                                  _pages=SimpleNamespace(get_visible_child_name=lambda: "request"))
+        content = SimpleNamespace(_tabs=tabs, select_tab=Mock(), _active_tab=lambda: "request")
         assert RequestContent._tab_key_pressed(content, None, Gdk.KEY_Right, 0, 0)
         content.select_tab.assert_called_once_with("approved")
         tabs["approved"].grab_focus.assert_called_once_with()

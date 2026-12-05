@@ -547,7 +547,6 @@ class RequestContent(MetalBoard):
         self._approved_soft_app_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
-        self._opening_tab_pending = False
         self._grant_dialog = None
         self._pause_flash_start_us = None
         self._tabs = {}
@@ -577,7 +576,7 @@ class RequestContent(MetalBoard):
         self._accounts.set_hexpand(True)
         child_selector = self._account_row(m.CHILD, self._accounts, identity="child")
         self._body.append(child_selector)
-        self._pages = Gtk.Stack(vhomogeneous=False, vexpand=True)
+        self._pages = Gtk.Stack(visible=False, vhomogeneous=False, vexpand=True)
         self._body.append(self._pages)
 
         self._request_form = Gtk.Box(
@@ -738,11 +737,11 @@ class RequestContent(MetalBoard):
         self._request.set_sensitive(False)
         self._request.connect("clicked", self._request_use_now_clicked, on_request)
         self._request_actions = Gtk.Stack(hexpand=True)
-        actions_frame = ArmoredBox(hexpand=True, armor_kind="cancel")
-        self._request_actions.add_named(self._build_request_split(actions_frame), "request")
+        self._actions_frame = ArmoredBox(hexpand=True, armor_kind="cancel")
+        self._request_actions.add_named(self._build_request_split(self._actions_frame), "request")
         self._request_actions.add_named(self._build_approved_actions(), "approved")
-        actions_frame.add_css_class("oh-no-parent-control-request-split")
-        actions_frame.append(self._request_actions)
+        self._actions_frame.add_css_class("oh-no-parent-control-request-split")
+        self._actions_frame.append(self._request_actions)
 
         self._screen_limit_overlay = Gtk.Overlay()
         set_automation_id(self._screen_limit_overlay, "kiosk-screen-limit-overlay")
@@ -771,7 +770,7 @@ class RequestContent(MetalBoard):
         )
         self._cancel.connect("clicked", on_cancel)
         actions.append(self._cancel)
-        actions.append(actions_frame)
+        actions.append(self._actions_frame)
         self._body.append(actions)
         status_row = MetalPanel(
             orientation=Gtk.Orientation.VERTICAL,
@@ -802,7 +801,6 @@ class RequestContent(MetalBoard):
         self._status_pages.add_named(self._build_approved_footer(), "approved")
         status_row.append(self._status_pages)
         self._body.append(status_row)
-        self._pages.set_visible_child_name("request")
         self._sync_tabs()
         self._update_controls()
         self._custom_entry.connect("changed", self._emit_values_changed)
@@ -816,7 +814,7 @@ class RequestContent(MetalBoard):
         self._tab_bar = Gtk.Box(homogeneous=True, css_classes=["plate-tabs", "request-tabs"],
                                 accessible_role=Gtk.AccessibleRole.TAB_LIST)
         set_automation_id(self._tab_bar, "kiosk-request-tabs")
-        bind_ui(self._tab_bar, get_value=lambda: self._pages.get_visible_child_name(),
+        bind_ui(self._tab_bar, get_value=self._active_tab,
                 set_value=self.select_tab, choices=lambda: list(self._tabs))
         for name, caption in (("request", m.REQUEST_TIME), ("approved", m.APPROVED_TIME)):
             button = PlateTab(hexpand=True, accessible_role=Gtk.AccessibleRole.TAB)
@@ -840,33 +838,43 @@ class RequestContent(MetalBoard):
         if button.get_active():
             self.select_tab(name)
 
+    def _active_tab(self):
+        return self._pages.get_visible_child_name() if self._pages.get_visible() else None
+
     def select_tab(self, name):
         if not isinstance(name, str) or name not in self._tabs:
             raise ValueError("unknown request tab")
-        self._opening_tab_pending = False
-        if name == self._pages.get_visible_child_name():
+        if name == self._active_tab():
             return
         self.dismiss_request_menu()
         self.dismiss_account_choices()
         self._body.set_size_request(-1, -1)
         self._pages.set_visible_child_name(name)
+        self._pages.set_visible(True)
         self._sync_tabs()
         self._render_approved()
+        self._update_status()
+
+    def _select_opening_tab(self, name="request"):
+        if self._active_tab() is None:
+            self.select_tab(name)
 
     def _sync_tabs(self):
-        active = self._pages.get_visible_child_name()
-        self._tabs[active].set_active(True)
+        active = self._active_tab()
+        if active is not None:
+            self._tabs[active].set_active(True)
         for name, button in self._tabs.items():
             button.update_state([Gtk.AccessibleState.SELECTED], [name == active])
-        self._request_actions.set_visible_child_name(active)
-        self._status_pages.set_visible_child_name(active)
+        self._actions_frame.set_visible(active is not None)
+        self._request_actions.set_visible_child_name(active or "request")
+        self._status_pages.set_visible_child_name(active or "request")
 
     def _tab_key_pressed(self, _controller, keyval, _keycode, modifiers):
         if modifiers & Gtk.accelerator_get_default_mod_mask():
             return False
         names = list(self._tabs)
         if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
-            name = next(name for name in names if name != self._pages.get_visible_child_name())
+            name = "approved" if self._active_tab() == "request" else "request"
         elif keyval in (Gdk.KEY_Home, Gdk.KEY_End):
             name = names[0 if keyval == Gdk.KEY_Home else -1]
         else:
@@ -1098,7 +1106,7 @@ class RequestContent(MetalBoard):
                 raise ValueError("ready time status requires a snapshot")
         elif state not in {"loading", "unavailable", "busy", "recovery", "pending"} or status is not None:
             raise ValueError("invalid time status")
-        if self._pages.get_visible_child_name() == "approved":
+        if self._active_tab() == "approved":
             if state == "pending":
                 # Give the centered status the space previously occupied by the balance card.
                 self._body.set_size_request(-1, self._body.get_height())
@@ -1109,10 +1117,8 @@ class RequestContent(MetalBoard):
         self._grant_pending_message = pending_message
         self._update_controls()
         self._update_status()
-        if state == "ready" and self._opening_tab_pending:
-            self._opening_tab_pending = False
-            if status.total_seconds > 0:
-                self.select_tab("approved")
+        if state in {"ready", "busy", "unavailable"}:
+            self._select_opening_tab("approved" if self._approved_remaining_seconds else "request")
 
     def _approved_display_state(self, view):
         if self._screen_time_limit_enabled is False:
@@ -1136,7 +1142,7 @@ class RequestContent(MetalBoard):
 
     def tick_approved_time(self):
         """Advance the visible card and keep refreshing its active balance and hints."""
-        if self._pages.get_visible_child_name() != "approved":
+        if self._active_tab() != "approved":
             if (self._grant_view is not None and self._grant_view.running_mode == "deadline"
                     and self._grant_view.running_end_epoch_seconds <= time.time()):
                 self._update_status()
@@ -1524,20 +1530,23 @@ class RequestContent(MetalBoard):
     def set_accounts(self, users):
         """Replace the selector with the broker's current eligible accounts."""
         parsed = [parse_listed_user(user) for user in users]
+        self._accounts_loaded = False
         self._account_uids = [uid for uid, _label, _icon in parsed]
         self._account_labels = [label for _uid, label, _icon in parsed]
         self._account_icons = [icon for _uid, _label, icon in parsed]
         self._accounts.set_items(list(zip(self._account_labels, self._account_icons)),
                                  identities=self._account_uids)
-        self._accounts_loaded = True
         if parsed:
             remembered = self._selection_store.preferred("child_uid") if self._selection_store else 0
             self._accounts.set_selected(
                 self._account_uids.index(remembered) if remembered in self._account_uids else 0,
             )
-        # Arm after restoring the opening child, since child changes cancel the default.
-        self._opening_tab_pending = bool(parsed)
-        self._update_ready()
+        self._accounts_loaded = True
+        if parsed:
+            self._account_changed(opening=True)
+        else:
+            self._select_opening_tab()
+            self._update_ready()
 
     def set_approvers(self, users):
         """Replace the selector with current local interactive administrators."""
@@ -1576,6 +1585,8 @@ class RequestContent(MetalBoard):
             message = m.WAITING_FOR_APPROVAL
         elif self._grant_state in {"busy", "recovery"}:
             message = GRANT_STATUS_TEXT[self._grant_state]
+        elif self._active_tab() is None:
+            message = m.LOADING_TIME_STATUS
         elif self._validation_error:
             message = self._validation_error
         elif self._grant_feedback:
@@ -1624,17 +1635,18 @@ class RequestContent(MetalBoard):
         self._time_estimate = message
         self._update_status()
 
-    def _account_changed(self, *_args):
+    def _account_changed(self, *, opening=False):
         index = self._accounts.get_selected()
         if self._accounts_loaded and index < len(self._account_uids):
             if self._selection_store:
                 self._selection_store.remember("child_uid", self._account_uids[index])
-            self._opening_tab_pending = False
             self._screen_time_limit_enabled = None
             self._validation_error = None
             self._time_estimate = None
             self._grant_state = "unavailable"
             self._grant_view = None
+            if not opening:
+                self._select_opening_tab()
             self.set_grant_feedback(None)
             self._update_ready()
             if self._on_account_selected is not None:
@@ -1729,6 +1741,8 @@ class RequestContent(MetalBoard):
             self._kiosk_muted = bool(request.get("kiosk_muted", True))
             self._child_muted = bool(request.get("child_muted", True))
             self._restore_approver()
+            if not self._screen_time_limit_enabled:
+                self._select_opening_tab()
             self._update_ready()
         finally:
             self._suppress_values_changed = False
@@ -1877,8 +1891,6 @@ class RequestContent(MetalBoard):
         self._update_ready()
 
     def set_controls_sensitive(self, enabled):
-        if not enabled:
-            self._opening_tab_pending = False
         self._controls_enabled = enabled
         self._update_controls()
         self._update_status()

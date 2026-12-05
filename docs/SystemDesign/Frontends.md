@@ -61,15 +61,19 @@ selection and human password-entry time do not gate request lifetime.
 
 ### Approved time on both request surfaces
 
-Both surfaces use the same Request time and Approved time pages. The first
-ready snapshot for the opening child selects Approved time when the total
-remaining time is positive. Changing the selected child or choosing a tab
-before the snapshot arrives preserves the user's navigation. The request split
-menu offers **Request & Use Later** as its only option. Both request actions
-share the footer estimate, which adds remaining daily time, running or saved
-fixed credit, and the requested duration. When **Rest of the day** is chosen or
-already running, the footer shows that access ends at midnight. A request that
-cannot help opens an informational dialog and sends nothing. The
+Both surfaces use the same Request time and Approved time pages. The form
+shows its loading status with neither page selected while it checks the opening
+child's balance. The first ready snapshot opens Approved time if the balance
+is still positive when it arrives. Request time opens when the balance is zero,
+there is no eligible child, screen-time control is off, or the initial
+read ends with a busy or unavailable status. An explicit tab choice stays
+selected. Changing the selected child before choosing a tab opens Request time.
+The request split menu offers **Request & Use Later** as its only option. Both
+request actions share the footer estimate, which adds remaining daily time,
+running or saved fixed credit, and the requested duration. When **Rest of the
+day** is chosen or already running, the footer shows that access ends at
+midnight. A request that cannot help opens an informational dialog and sends
+nothing. The
 [explanations](../Request-and-Use-Later-Design.md#explanations) own when each
 dialog appears and its wording. The form binds actions and asynchronous status
 to the selected child and the broker revision.

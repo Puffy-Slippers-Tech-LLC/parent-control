@@ -150,8 +150,8 @@ def open_request(launch_ui, tmp_path, ui, wait, *, overlay, scenario="normal",
     )
     wait(lambda: ui.find("kiosk-request-window") is not None,
          "request window publishes its ID")
-    wait(lambda: ui.find("kiosk-request-submit") is not None,
-         "request action publishes its ID")
+    wait(lambda: ui.find("kiosk-request-tabs") is not None,
+         "request tabs publish their ID")
     if select_request:
         select_request_time(ui, wait)
     return path
@@ -296,12 +296,27 @@ def check_explanation(ui, wait, path, action, title, body=None, *, deadline=Fals
     assert request_side_effects(path) == before
 
 
-@pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_daily_allowance_opens_approved_time(
-        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
+@pytest.mark.parametrize("overlay,scenario,opening_tab", (
+    (False, "normal", "approved"),
+    (True, "normal", "approved"),
+    (True, "expired-opening-balance", "request"),
+), ids=("kiosk", "child-overlay", "expired-before-reply"))
+def test_opening_balance_selects_first_tab(
+        launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay, scenario, opening_tab):
     ui, wait = request_ui, wait_for_accessible_state
-    open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, select_request=False)
-    wait(lambda: ui.getValue("kiosk-request-tabs") == "approved", "opens on Approved time")
+    release = tmp_path / "release-opening-balance"
+    try:
+        path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario=scenario,
+                            loading_release=release, select_request=False)
+        wait(lambda: bool(calls(path, "GetGrantStatus")), "opening balance request is pending")
+        assert ui.getValue("kiosk-request-tabs") is None
+        assert not ui.showing("kiosk-request-submit")
+    finally:
+        release.touch()
+    wait(lambda: ui.getValue("kiosk-request-tabs") == opening_tab, f"opens on the {opening_tab} tab")
+    if opening_tab == "request":
+        ready(ui, wait)
+        return
     wait(lambda: ui.showing("kiosk-approved-remaining"), "shows remaining daily allowance")
     assert 0 < ui.getValue("kiosk-approved-remaining") <= 47 * 60
     assert not ui.showing("kiosk-approved-use-saved")
@@ -1060,11 +1075,12 @@ def test_shared_loading_keeps_controls_disabled_until_preferences_arrive(
                             select_request=False)
         wait_for_accessible_state(lambda: bool(calls(path, "GetPreferences")),
                                   "preferences request is pending")
-        assert not request_ui.state("kiosk-request-submit", request_ui.api.StateType.SENSITIVE)
+        assert not request_ui.showing("kiosk-request-submit")
         request_ui.activate("kiosk-tab-approved")
         approved_status(request_ui, wait_for_accessible_state, "loading", text="Loading time status…")
         assert not request_ui.showing("kiosk-approved-remaining")
         request_ui.activate("kiosk-tab-request")
+        assert not request_ui.state("kiosk-request-submit", request_ui.api.StateType.SENSITIVE)
         assert not events(path, "preferences-ready")
         assert not events(path, "preferences-release-timeout")
     finally:
@@ -1081,10 +1097,10 @@ def test_control_disabled_never_submits(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     path = open_request(launch_ui, tmp_path, request_ui, wait_for_accessible_state,
                         overlay=overlay, scenario="control-disabled", select_request=False)
-    assert request_ui.getValue("kiosk-request-tabs") == "request"
     wait_for_accessible_state(
-        lambda: request_ui.text("kiosk-screen-limit-notice") ==
-        "Screen limit is not enabled in Parent App", "disabled-screen explanation")
+        lambda: request_ui.showing("kiosk-screen-limit-notice"), "disabled-screen explanation")
+    assert request_ui.getText("kiosk-screen-limit-notice") == "Screen limit is not enabled in Parent App"
+    assert request_ui.getValue("kiosk-request-tabs") == "request"
     assert not request_ui.state("kiosk-request-submit", request_ui.api.StateType.SENSITIVE)
     request_ui.activate("kiosk-tab-approved")
     approved_status(request_ui, wait_for_accessible_state, "disabled",
@@ -1299,9 +1315,10 @@ def test_local_selection_changes_are_saved_before_submission(
 def test_kiosk_no_child_explains_how_to_continue(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path):
     open_request(launch_ui, tmp_path, request_ui, wait_for_accessible_state,
-                 overlay=False, scenario="no-children")
+                 overlay=False, scenario="no-children", select_request=False)
     status(request_ui, wait_for_accessible_state,
            "No local standard accounts are available. Create one, then reopen this screen.")
+    assert request_ui.getValue("kiosk-request-tabs") == "request"
 
 
 def test_child_overlay_uses_fixed_child_identity(launch_ui, request_ui,
@@ -1342,8 +1359,7 @@ def test_late_saved_balance_keeps_kiosk_denial_visible(
     release = tmp_path / "release-opening-balance"
     try:
         path = open_request(launch_ui, tmp_path, ui, wait, overlay=False,
-                            scenario="denied-with-delayed-saved-time", loading_release=release,
-                            select_request=False)
+                            scenario="denied-with-delayed-saved-time", loading_release=release)
         ready(ui, wait)
         wait(lambda: bool(calls(path, "GetGrantStatus")), "opening balance request is pending")
         ui.activate("kiosk-request-submit")

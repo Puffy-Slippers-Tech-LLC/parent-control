@@ -291,6 +291,7 @@ def test_language_read_coalesces_preferences_requests_and_retries_after_failure(
         _bus_call=Mock(), _show_error=Mock(), _stack=Mock(), _result_detail=Mock(),
         _language_readiness=Mock(), _language_requested=True, _language_load_failed=False,
         _open_language_dialog=Mock(), _apply_language=Mock(return_value=True),
+        _refresh_time_estimate=Mock(),
     ), RequestWindow, ("_load_language", "_language_done", "_language_failed", "_language_loaded"))
     window._load_language()
     window._load_language()
@@ -307,6 +308,7 @@ def test_language_read_coalesces_preferences_requests_and_retries_after_failure(
     assert window._bus_call.call_count == 2
     assert not window._language_load_failed
     window._stack.set_visible_child_name.assert_called_once_with("request")
+    window._refresh_time_estimate.assert_called_once_with()
     window._open_language_dialog.assert_called_once_with()
 
 
@@ -1403,6 +1405,7 @@ def test_estimate_refresh_preserves_higher_priority_footer_messages(state, expec
         _approver_uids=[1000], _screen_time_limit_enabled=True,
         _validation_error=None, _controls_enabled=True,
         _grant_state="unavailable", _grant_feedback=None,
+        _active_tab=lambda: "request",
         _displayed_grant=lambda: None,
         selected=Mock(return_value=(1001, "Child", 1000, 300, False)),
         _status=Mock(),
@@ -1430,6 +1433,7 @@ def test_pending_estimate_keeps_label_with_blank_value_until_result():
         _approver_uids=[1000], _screen_time_limit_enabled=True,
         _validation_error=None, _controls_enabled=True,
         _grant_state="unavailable", _grant_feedback=None,
+        _active_tab=lambda: "request",
         _displayed_grant=lambda: None,
         selected=Mock(return_value=(1001, "Child", 1000, 300, False)),
         _status=Mock(),

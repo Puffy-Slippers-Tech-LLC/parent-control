@@ -9850,6 +9850,10 @@ class AccessibleUI:
         require(labels == [getattr(self, 'lock_child', CHILD)
                           if getattr(self, 'lock_role', 'parent') == 'child' else PARENT],
                 'ui:lock-recipient')
+        # Shell disables the field while it checks a submitted password; wait
+        # for its answer. The ready field must still be the sole focused recipient.
+        if not self.has_state(field, self.api.StateType.SENSITIVE):
+            return None
         require(focused == [field] and self.has_state(field, self.api.StateType.SENSITIVE)
                 and self.has_state(field, self.api.StateType.EDITABLE), 'ui:lock-field')
         require(self.require_lock_session(uid) == session, 'ui:lock-session-changed')

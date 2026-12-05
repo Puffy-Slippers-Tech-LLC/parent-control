@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from installed_journey import InstalledJourney, JourneyPlan, validate_boundary
-from journey_blocks import (fresh_desktop, lock_challenge, lock_recipient,
+from journey_blocks import (fresh_desktop, lock_challenge, lock_recipient, lock_wrong_attempt,
                             parent_management, native_activity_entry, rejected_gdm_return)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
 
@@ -80,7 +80,8 @@ def retained_unlock_plan(retained=False):
             'retained-list': 'ui:gdm-child-list', 'retained-focused': 'ui:gdm-child-focused',
             'retained-recipient-qualified': 'ui:gdm-child-recipient',
             'retained-recipient-rechecked': 'ui:gdm-child-recipient-rechecked'}
-           if retained else lock_recipient(account='child')),
+           if retained else {**lock_wrong_attempt(account='child'),
+                             **lock_recipient(account='child')}),
         'unlock-desktop': 'ui:fresh-child-desktop',
         'returned-activity': 'ui:overlay-native-activity',
         'resume-opened': 'ui:overlay-native-activity',

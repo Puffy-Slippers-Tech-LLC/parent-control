@@ -1000,6 +1000,10 @@ def worker(root, run, owner, spec, state, *, reloading=False):
                 inherited_staged = state.get('protected_staged')
                 if task.id in pending:
                     selected = dict(pending.pop(task.id))
+                    # recovery_run belongs to the controller run that suspended
+                    # this task. Its nested tests are already finished, and
+                    # retention may since have removed the directory it names.
+                    selected.pop('recovery_run', None)
                     validate_task_metadata(plan, selected)
                     selected.update(total_sessions=state.get('total_sessions', 0),
                                     queue_before=plan.state(selected=state['selected_tasks']),

@@ -627,8 +627,15 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._cancelRefreshRetry();
         this._refreshRetries = 0;
         this._refreshEstimate();
-        this._softAppLockRetries = 0;
         this._askSoftAppLock();
+    }
+
+    // Upgrades stop the broker for the whole package transaction, and the bus
+    // starts it again on demand. A failure from a broker that is gone or was
+    // replaced is not a product failure: the name watcher refreshes everything
+    // when the broker is back. Only the broker on the bus now can fail.
+    _brokerAnswered(owner) {
+        return Boolean(this._brokerOwner) && this._brokerOwner === owner;
     }
 
     _cancelSoftAppLockTimer() {
@@ -640,11 +647,14 @@ class RemainingTimeIndicator extends PanelMenu.Button {
     // The answer only changes what the panel and the reminders count. It never
     // touches the total deadline, its refresh serial or a pending lock decision.
     _askSoftAppLock() {
+        // A waiting Busy retry asks soon. Asking now would only skip its delay
+        // while the same transaction still holds the broker.
+        if (this._softAppLockTimerId)
+            return;
         if (this._softAppLockPending) {
             this._softAppLockAgain = true;
             return;
         }
-        this._cancelSoftAppLockTimer();
         this._softAppLockPending = true;
         const owner = this._brokerOwner;
         queryOwnSoftAppLock(owner ?? BROKER_NAME, this._softAppLockCancellable).then(seconds => {
@@ -662,23 +672,23 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             this._softAppLockRetries = 0;
             this._softAppLockReported = false;
         }, error => {
-            if (this._destroyed || this._brokerOwner !== owner)
+            if (this._destroyed || !this._brokerAnswered(owner))
                 return;
             // Keep the last answer. Busy means another transaction is writing,
-            // as when a new approval lands, so ask again shortly.
+            // as when a new approval lands, so ask again with growing delays.
+            // After the last retry or another answer, the next change asks afresh.
             const remote = error instanceof GLib.Error
                 ? Gio.DBusError.get_remote_error(error) : null;
-            if (remote === `${BROKER_NAME}.Error.Busy`) {
-                const delay = busyRetryDelay(remote, this._softAppLockRetries);
-                if (delay !== undefined) {
-                    this._softAppLockRetries++;
-                    this._softAppLockTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
-                        this._softAppLockTimerId = 0;
-                        this._askSoftAppLock();
-                        return GLib.SOURCE_REMOVE;
-                    });
-                }
-            } else if (!this._softAppLockReported) {
+            const busy = remote === `${BROKER_NAME}.Error.Busy`;
+            const delay = busy ? busyRetryDelay(remote, this._softAppLockRetries) : undefined;
+            this._softAppLockRetries = delay === undefined ? 0 : this._softAppLockRetries + 1;
+            if (delay !== undefined) {
+                this._softAppLockTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+                    this._softAppLockTimerId = 0;
+                    this._askSoftAppLock();
+                    return GLib.SOURCE_REMOVE;
+                });
+            } else if (!busy && !this._softAppLockReported) {
                 this._softAppLockReported = true;
                 this._onError?.(error, 'soft-app-lock');
             }
@@ -742,6 +752,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         let stage = 'timer-estimate';
         let nativeEndpoint = 'not-read';
         let timerEndpoint = 'not-read';
+        let owner = null;
         const refreshStarted = GLib.get_monotonic_time();
         try {
             const estimates = await queryEstimatedTimes(cancellable);
@@ -760,8 +771,9 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             timerEndpoint = diagnosticEndpoint(timerEnd);
             stage = 'broker-calculation';
             const brokerStarted = GLib.get_monotonic_time();
+            owner = this._brokerOwner;
             const deadline = await calculateOwnDeadline(
-                managerLimit, timerEnd, this._brokerOwner ?? BROKER_NAME);
+                managerLimit, timerEnd, owner ?? BROKER_NAME);
             if (this._destroyed || serial !== this._refreshSerial)
                 return;
             this._recordCountdownRefresh({estimate, currentTime, managerLimit,
@@ -805,10 +817,13 @@ class RemainingTimeIndicator extends PanelMenu.Button {
                 }
                 // Invalidations rearm retries, but cannot hide an unresolved
                 // outage. A verified read rearms reporting after recovery.
-                const failures = this._refreshFailures ?? 0;
-                this._refreshFailures = Math.min(failures + 1, REFRESH_RETRY_DELAYS_MS.length + 1);
-                if (failures === REFRESH_RETRY_DELAYS_MS.length)
-                    this._onError?.(error, 'countdown-refresh');
+                // A broker that is away is waited for instead.
+                if (stage !== 'broker-calculation' || this._brokerAnswered(owner)) {
+                    const failures = this._refreshFailures ?? 0;
+                    this._refreshFailures = Math.min(failures + 1, REFRESH_RETRY_DELAYS_MS.length + 1);
+                    if (failures === REFRESH_RETRY_DELAYS_MS.length)
+                        this._onError?.(error, 'countdown-refresh');
+                }
             }
         } finally {
             this._refreshCancellable = null;
@@ -899,6 +914,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             started = GLib.get_monotonic_time();
             this._recordPreparation(attempt, started, 'started');
         } catch (_error) { /* optional diagnostics */ }
+        const owner = this._brokerOwner;
         try {
             const reconciled = await prepareOwnSession();
             if (this._destroyed) {
@@ -934,7 +950,10 @@ class RemainingTimeIndicator extends PanelMenu.Button {
                     return;
                 }
                 logWarning('child.prepare-failed');
-                this._onError?.(error, 'session-prepare');
+                // While the broker is away, the next unlocked update after it
+                // returns prepares the session again.
+                if (this._brokerAnswered(owner))
+                    this._onError?.(error, 'session-prepare');
             }
         } finally {
             this._sessionPreparePending = false;

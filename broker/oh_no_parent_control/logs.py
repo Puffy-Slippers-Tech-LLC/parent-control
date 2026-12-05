@@ -132,9 +132,12 @@ class DailyLogWriter:
                         os.unlink(name, dir_fd=directory_fd)
             finally:
                 os.close(directory_fd)
+            # A first observation, as after a broker restart, has no previous
+            # value to increase from.
             unexpected_increase = (
                 safe["event"] in ("grant.observed", "grant.observed-timed")
                 and safe["fields"]["source"] in ("unattributed", "external", "unknown")
+                and safe["fields"]["previous_known"]
                 and safe["fields"]["remaining"] > safe["fields"]["previous"]
             )
             if (LEVELS[level] >= LEVELS["ERROR"] or unexpected_increase

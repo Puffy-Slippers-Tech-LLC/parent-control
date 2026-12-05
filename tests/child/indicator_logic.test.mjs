@@ -756,6 +756,7 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     const decision = {until: 315_000_000, next: 0};
     Object.assign(indicator, {_preview: false, _deadlineUsec: 300_000_000, _statusLoaded: true,
         _refreshSerial: 4, _deadlineSerial: 4, _lockDecision: decision, _softAppLockRetries: 0,
+        _brokerOwner: ':1.42',
         _recordCountdownState() {}, _prepareSession() {}, _clearTimeout() {},
         _stopRequestIconSpin() {}, _setShown() {}, _schedule() {}, _updateLabel() {},
         _lockSession() { locks++; }, _onError: (_error, operation) => reports.push(operation)});
@@ -774,6 +775,8 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     indicator._askSoftAppLock();
     answers.shift().reject(new GLibError(`${broker}.Busy`));
     await settle();
+    indicator._askSoftAppLock();
+    assert.equal(answers.length, 0, 'a change during a Busy retry waits for its delay');
     runTimer();
     answers.shift().reject(new GLibError(`${broker}.Busy`));
     await settle();
@@ -810,9 +813,18 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     await settle();
     assert.equal(answers.length, 0);
     assertDecisionKept();
+
+    // Upgrades stop the broker. A question asked while it is away from the
+    // bus is asked again by the name watcher, not reported.
+    indicator._brokerOwner = null;
+    indicator._askSoftAppLock();
+    answers.shift().reject(new GLibError('org.freedesktop.DBus.Error.ServiceUnknown'));
+    await settle();
+    assert.deepEqual(reports, ['soft-app-lock', 'soft-app-lock']);
+    assert.equal(timers.size, 0);
 });
 
-function refreshHarness({loaded = true} = {}) {
+function refreshHarness({loaded = true, owner = ':1.42'} = {}) {
     let now = 100_000_000;
     let timerEnd = 340;
     let deadline = 340_123_456;
@@ -842,7 +854,7 @@ function refreshHarness({loaded = true} = {}) {
         logInfo() {}, logWarning: (event, fields) => logs.push({event, ...fields}),
     });
     Object.assign(indicator, {_deadlineUsec: loaded ? 150_000_000 : 0, _statusLoaded: loaded,
-        _onError: error => reports.push(error), _sync() {}});
+        _brokerOwner: owner, _onError: error => reports.push(error), _sync() {}});
     return {indicator, manager, calls, reports, logs, timers, delays,
         time: value => { now = value * 1_000_000; },
         timer: value => { timerEnd = value; },
@@ -856,8 +868,7 @@ test('passes raw observations and retains the broker deadline through fresh usag
         h.time(now);
         h.timer(now + 240); // Fresh completed-use estimates omit the ongoing interval.
         await h.indicator._refreshEstimate();
-        assert.deepEqual(h.calls.at(-1), [340, now + 240,
-            'com.puffyslippers.OhNoParentControl1']);
+        assert.deepEqual(h.calls.at(-1), [340, now + 240, ':1.42']);
         assert.equal(h.indicator._deadlineUsec, 340_123_456);
         assert.equal(h.indicator._remainingSeconds(), Math.ceil(340.123456 - now));
         assert.equal(h.indicator._statusLoaded, true);
@@ -869,8 +880,7 @@ test('passes raw observations and retains the broker deadline through fresh usag
     // deadline getter returns undefined. The valid timer read remains usable.
     h.manager.dailyLimitTime = undefined;
     await h.indicator._refreshEstimate();
-    assert.deepEqual(h.calls.at(-1), [0, 581,
-        'com.puffyslippers.OhNoParentControl1']);
+    assert.deepEqual(h.calls.at(-1), [0, 581, ':1.42']);
     assert.equal(h.indicator._statusLoaded, true);
     h.deadline(700_000_000);
     await h.indicator._refreshEstimate();
@@ -967,6 +977,16 @@ test('estimate changes cannot postpone reporting an unresolved countdown outage'
         await new Promise(setImmediate);
     }
     assert.equal(h.reports.length, 2, 'a later unresolved outage reports once again');
+
+    // Upgrades stop the broker for the whole package transaction.
+    const away = refreshHarness({owner: null});
+    away.fail('broker-calculation');
+    for (let attempt = 0; attempt < 6; attempt++) {
+        away.indicator.refreshEstimate();
+        await new Promise(setImmediate);
+    }
+    assert.deepEqual(away.calls.at(-1)[2], 'com.puffyslippers.OhNoParentControl1');
+    assert.equal(away.reports.length, 0, 'a broker away from the bus is waited for');
 });
 
 test('failed refreshes classify missing and invalid endpoints without retaining their values', async () => {
@@ -1315,7 +1335,7 @@ function preparationHarness() {
         }, logWarning() {}, logDebug() {},
     });
     Object.assign(indicator, {_onError: error => reports.push(error), _signals: [],
-        _clearTimeout() {}, _clearFlash() {}, _destroyContextMenu() {}});
+        _brokerOwner: ':1.42', _clearTimeout() {}, _clearFlash() {}, _destroyContextMenu() {}});
     return {indicator, timers, delays, reports, records, mode, calls: () => calls,
         breakLogging: event => { brokenLog = event; },
         fail: value => { failure = value; },
@@ -1375,6 +1395,18 @@ test('session preparation reports persistent contention and non-busy errors', as
     assert.equal(errors.reports.at(-1), denied);
     assert.equal(errors.indicator._sessionPrepared, undefined);
     assert.equal(errors.timers.size, 0);
+
+    // A broker away for an upgrade is prepared again after it returns.
+    const away = preparationHarness();
+    away.indicator._brokerOwner = null;
+    away.failRemote('org.freedesktop.DBus.Error.ServiceUnknown');
+    await away.indicator._prepareSession();
+    assert.deepEqual(away.reports, []);
+    assert.equal(away.timers.size, 0);
+    away.indicator._brokerOwner = ':1.43';
+    away.fail(null);
+    await away.indicator._prepareSession();
+    assert.equal(away.indicator._sessionPrepared, true);
 });
 
 test('preparation retry respects locking and disposal, including in-flight replies', async () => {

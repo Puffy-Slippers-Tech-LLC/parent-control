@@ -3,7 +3,13 @@
 - **Screen Time:** Playdate at a friend's place? No problem. Use the "REQUEST & USE NOW" split button in Kiosk Station to get a grant now and use it later. Your child can start and pause the timer in the "Approved time" tab in Kiosk station any time they want.
 
 ### Bug Fixes
-  
+- **Child App:** Fixed an unnecessary error report on the child's desktop while Oh No! Parent Control is being updated.
+- **Error Reports:** Fixed "Logs could not be prepared" in reports opened during an update; logs are now collected automatically once the update finishes.
+- **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.
+- **Parent App:** Fixed routine "busy, try again" answers being recorded as errors in the diagnostic logs.
+- **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
+- **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
+
 ### UI Improvements
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).
 - **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.

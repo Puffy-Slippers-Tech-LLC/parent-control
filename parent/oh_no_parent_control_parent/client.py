@@ -48,9 +48,13 @@ class BrokerClient:
         except Exception as error:
             if allow_unknown_method and saved_time_method_missing(error):
                 return None
+            category = gio_error_category(error)
             LOG.warning("parent-client.call-failed", method=method,
-                        error_type=error_code(error), category=gio_error_category(error))
-            record_exception(error)
+                        error_type=error_code(error), category=category)
+            # Busy is an answer: the window says so and asks again. Only a
+            # failure keeps a fault record, which also pins a broker incident.
+            if category != "busy":
+                record_exception(error)
             raise
 
     def list_users(self):

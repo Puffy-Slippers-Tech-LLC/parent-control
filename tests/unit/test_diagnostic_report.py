@@ -45,6 +45,9 @@ def test_dated_report_roundtrip_enrichment_and_fixed_metadata():
         assert logs == {LOG_NAME: [record()]}
         assert info["logs"] == {LOG_NAME: 1}
         assert all(entry.date_time == (1980, 1, 1, 0, 0, 0) for entry in archive.infolist())
+        # Extracted folders must be openable.
+        assert all(entry.external_attr >> 16 == 0o40700
+                   for entry in archive.infolist() if entry.is_dir())
 
 
 def test_user_languages_survive_frontend_enrichment_and_transport_validation():

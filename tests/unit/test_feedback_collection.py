@@ -25,7 +25,7 @@ def dialog(monkeypatch):
     monkeypatch.setattr(feedback, "app_version", lambda: "1.2")
     monkeypatch.setattr(feedback.transport, "SENDING_ENABLED", True)
     instance = SimpleNamespace(
-        _busy=False, _collecting=False, _collection_failed=False, _disposed=False,
+        _busy=False, _collecting=False, _collection_failed=False, _broker_away=False, _disposed=False,
         _parent_feedback=False, _anonymous_dialog=None, _confirm_anonymous_send=Mock(),
         _include_logs=True, _logs=None, _kiosk_session=False, _on_close=None, _report=None,
         _attachment_rows=[], _user_attachments=[], _subject="", _cancelled=Mock(),
@@ -40,7 +40,7 @@ def dialog(monkeypatch):
     instance._message.plain_text = "My feedback draft"
     instance._message.html = "<p>My feedback draft</p>"
     instance._reply.get_text.return_value = ""
-    for name in ("_visibility_changed", "_start_collection", "_collection_done", "_set_busy",
+    for name in ("_visibility_changed", "_start_collection", "_broker_vanished", "_broker_appeared", "_collection_done", "_set_busy",
                  "_render_attachment", "_toggle_attachment", "_send", "_sending_hint", "_download_logs",
                  "_set_status"):
         method = getattr(feedback.FeedbackDialog, name)
@@ -234,6 +234,29 @@ def test_failure_resolves_animation_and_requires_retry_or_explicit_opt_out(dialo
     assert dialog._collecting
     finish_collection(dialog)
     dialog._send_button.set_sensitive.assert_called_with(True)
+
+
+def test_collection_that_failed_while_the_broker_was_away_runs_when_it_returns(dialog):
+    feedback.collect_logs.side_effect = OSError("broker stopped for an upgrade")
+    dialog._start_collection()
+    finish_collection(dialog)
+    assert dialog._collection_failed
+    dialog._broker_appeared()
+    assert not dialog.jobs, "a broker that was already there has not returned"
+    dialog.get_visible.return_value = False
+    dialog._broker_vanished()
+    dialog._broker_appeared()
+    assert not dialog.jobs, "a hidden form collects afresh when it is opened again"
+    dialog.get_visible.return_value = True
+    feedback.collect_logs.side_effect = None
+    dialog._broker_vanished()
+    dialog._broker_appeared()
+    assert dialog._collecting
+    finish_collection(dialog)
+    assert dialog._logs == b"validated snapshot" and not dialog._collection_failed
+    dialog._broker_vanished()
+    dialog._broker_appeared()
+    assert not dialog.jobs, "collected logs stay as they are"
 
 
 def test_reopening_during_collection_keeps_one_worker_then_refreshes_next_open(dialog):

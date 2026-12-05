@@ -98,13 +98,13 @@ clock's second boundaries. Daily allowance counts down first while the last
 `GetGrantStatus` reply says `counting`. A running grant keeps its end time and
 adds only what reaches beyond the daily allowance. Saved time stays still. The
 soft-app capsule's time counts down with a running grant and stays still with a
-saved one. While the reply reports soft-app time left, each hint uses its
-[second wording](Soft-App-Time.md#the-hint-below-the-capsules), which says that
-the screen will lock when game time ends. When the reply reports a game still
-open that entering would close, its message replaces the sign-in and pause hints. The broker calculates balances and
-confirms pausable credit at cutover. A deadline shows its end time under the
-soft-app capsule and **Pause timer** opens an informational dialog. **Got it** and Escape dismiss the
-dialog without changing the grant or locking the screen.
+saved one. While the reply reports soft-app time left, the [footer
+hint](Soft-App-Time.md#the-hint-in-the-footer) says that the screen will lock when
+game time ends. When the reply reports a game still open that entering would
+close, its message replaces the sign-in and pause hints. The broker calculates
+balances and confirms pausable credit at cutover. A deadline shows its end time
+in the footer and **Pause timer** opens an informational dialog. **Got it** and
+Escape dismiss the dialog without changing the grant or locking the screen.
 
 While the Approved time tab shows daily allowance left, the form reads
 `GetGrantStatus` again every five seconds, because GNOME can start or stop
@@ -440,7 +440,9 @@ Expanded account lists open over the controls below their triggers, keeping the
 account icons, labels and form at their collapsed positions.
 The active tab sets the form's height. The shared action row sits directly
 below the active page, followed by one footer plate that shows the Request time
-status or a short static Approved time hint.
+status or the Approved time deadline and guidance for the current balance.
+Approved time spaces the heading, balance, breakdown and app capsule evenly in
+the main panel. Footer text wraps as needed for the language and display width.
 An error from the last action appears in the footer on Request time and in the panel
 on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.

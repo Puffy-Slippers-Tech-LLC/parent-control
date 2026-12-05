@@ -1506,19 +1506,19 @@ SOFT_BLOCKS_NOT_ALLOWED = 'Soft blocked apps not allowed'
 LOCK_SENTENCE = 'Your screen will lock when game time ends.'
 APPROVED_HINT_TEXT = {
     ('pause', 'ordinary'): (
-        'Click the big green button to pause your timer. You can use the rest of your time later!',),
+        'Pause to save time for later.',),
     ('pause', 'screen-lock'): (
-        f'{LOCK_SENTENCE} Click the big green button to save the rest for later!', LOCK_SENTENCE),
+        f'{LOCK_SENTENCE} Pause to save time for later.', LOCK_SENTENCE),
     ('saved', 'ordinary'): (
-        'You still have daily allowance left. Just sign in, and your timer will start automatically.',
-        'Click the big green button to start your timer. Then you can sign in again!',
-        'Add saved time to the timer'),
+        'Sign in to start your timer.',
+        'Use saved time, then sign in.',
+        'Add saved time to the timer.'),
     ('saved', 'screen-lock'): (
-        f'Just sign in to start your timer and game time. {LOCK_SENTENCE}',
-        f'Click the big green button to start your timer, then sign in. {LOCK_SENTENCE}',
+        f'Sign in to start your timer. {LOCK_SENTENCE}',
+        f'Use saved time, then sign in. {LOCK_SENTENCE}',
         f'Add saved time to the timer. {LOCK_SENTENCE}'),
     ('saved', 'game-open'): (
-        'Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close.',),
+        'Ask for more game time. Signing in now closes your game.',),
 }
 APPROVED_HINTS = {'pause': 'kiosk-approved-pause-hint', 'saved': 'kiosk-approved-saved-hint'}
 KIOSK_BOUND_OPERATIONS |=frozenset(SAVED_MATE_ORDER) | frozenset(

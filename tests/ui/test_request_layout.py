@@ -109,10 +109,13 @@ def height(widget):
 
 request_height = height(form._screen_limit_overlay)
 assert height(form._pages) == request_height, (height(form._pages), request_height)
+form.select_tab('approved')
+approved_height = height(form._pages)
+form.select_tab('request')
 form.set_grant_feedback(m.TIME_STATUS_CHANGED)
 assert height(form._pages) == request_height
 form.select_tab('approved')
-assert form._approved_feedback.get_visible() and height(form._pages) > request_height
+assert form._approved_feedback.get_visible() and height(form._pages) > approved_height
 form.select_tab('request')
 assert height(form._pages) == request_height
 window.destroy()
@@ -161,13 +164,14 @@ def test_request_layout_keeps_all_choices_and_submission_reachable(
 def test_game_still_open_message_keeps_the_timer_action_reachable(
         launch_ui, automation, request_display_scale, wait_for_accessible_state,
         tmp_path, overlay, dpi_scale):
-    """The longest Approved time message wraps without pushing out the timer action."""
+    """The open-game warning stays visible alongside the timer action."""
     launch_request(launch_ui, tmp_path, overlay=overlay, scenario="approved-game-open",
                    wait_for_application=False)
     ui = automation
     wait_for_accessible_state(lambda: ui.showing("kiosk-approved-saved-hint"),
                               "scaled form shows the open-game message")
-    assert ui.getText("kiosk-approved-saved-hint").startswith("Your game is still open.")
+    assert ui.getText("kiosk-approved-saved-hint") == (
+        "Ask for more game time. Signing in now closes your game.")
     assert ui.showing("kiosk-approved-pause")
     assert ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE)
     assert ui.showing("kiosk-request-cancel")

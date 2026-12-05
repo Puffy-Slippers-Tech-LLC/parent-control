@@ -1841,17 +1841,11 @@ msgstr "ISKORISTI DNEVNO VRIJEME"
 msgid "SIGN IN NOW"
 msgstr "PRIJAVI SE SADA"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Klikni veliki zeleni gumb da pokreneš mjerač vremena. Zatim se možeš ponovno prijaviti!"
+msgid "Use saved time, then sign in."
+msgstr "Iskoristi spremljeno vrijeme pa se prijavi."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Klikni veliki zeleni gumb da pokreneš mjerač vremena, a zatim se prijavi. Zaslon će se zaključati kad istekne vrijeme za igre."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Još imaš preostalog dnevnog vremena. Samo se prijavi, a mjerač vremena pokrenut će se automatski."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Samo se prijavi da pokreneš mjerač vremena i vrijeme za igre. Zaslon će se zaključati kad istekne vrijeme za igre."
+msgid "Sign in to start your timer."
+msgstr "Prijavi se da pokreneš mjerač vremena."
 
 msgid "Remaining time"
 msgstr "Preostalo vrijeme"
@@ -1866,8 +1860,8 @@ msgstr "Uvjetno blokirane aplikacije nisu dopuštene"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Uvjetno blokirane aplikacije su dopuštene na %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Tvoja igra je još otvorena. Ako želiš nastaviti igrati, zatraži više vremena za igre. Ako se sada prijaviš, igra će se zatvoriti."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Zatraži još vremena za igru. Ako se sad prijaviš, igra će se zatvoriti."
 
 msgid "Pause timer"
 msgstr "Pauziraj mjerač vremena"
@@ -1878,14 +1872,8 @@ msgstr "Prvo pauziraj mjerač vremena"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Tvoj mjerač vremena još radi. Ako želiš zatražiti više vremena i iskoristiti ga kasnije, prvo pauziraj mjerač vremena."
 
-msgid "Save the remaining time for later."
-msgstr "Spremi preostalo vrijeme za kasnije."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Klikni veliki zeleni gumb da pauziraš mjerač vremena. Ostatak vremena možeš iskoristiti kasnije!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Zaslon će se zaključati kad istekne vrijeme za igre. Klikni veliki zeleni gumb da ostatak spremiš za kasnije!"
+msgid "Pause to save time for later."
+msgstr "Pauziraj da sačuvaš vrijeme za kasnije."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Zaslon će se zaključati kad istekne vrijeme za igre."
@@ -1893,9 +1881,6 @@ msgstr "Zaslon će se zaključati kad istekne vrijeme za igre."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Današnje dnevno vrijeme: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Provjeri, pauziraj ili nastavi svoje vrijeme."
 
 msgid "Pause and lock the screen?"
 msgstr "Pauzirati mjerač vremena i zaključati zaslon?"
@@ -1917,11 +1902,8 @@ msgstr "Odobreno do %(time)s"
 msgid "Approved until midnight"
 msgstr "Odobreno do ponoći"
 
-msgid "Add saved time to the timer"
-msgstr "Dodaj spremljeno vrijeme mjeraču vremena"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Dodaj spremljeno vrijeme mjeraču vremena. Zaslon će se zaključati kad istekne vrijeme za igre."
+msgid "Add saved time to the timer."
+msgstr "Dodaj spremljeno vrijeme mjeraču."
 
 msgid "Loading time status…"
 msgstr "Učitava se stanje vremena…"

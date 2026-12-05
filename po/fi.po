@@ -1835,17 +1835,11 @@ msgstr "KÄYTÄ PÄIVITTÄISTÄ AIKAA"
 msgid "SIGN IN NOW"
 msgstr "KIRJAUDU NYT"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta. Sitten voit kirjautua takaisin sisään!"
+msgid "Use saved time, then sign in."
+msgstr "Käytä säästetty aika ja kirjaudu sitten sisään."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Käynnistä ajastin napsauttamalla isoa vihreää painiketta ja kirjaudu sitten sisään. Näyttösi lukittuu, kun peliaika loppuu."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Sinulla on vielä päivittäistä aikaa jäljellä. Kirjaudu vain sisään, niin ajastin käynnistyy automaattisesti."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Kirjaudu vain sisään, niin ajastin ja peliaika käynnistyvät. Näyttösi lukittuu, kun peliaika loppuu."
+msgid "Sign in to start your timer."
+msgstr "Kirjaudu sisään, niin ajastin käynnistyy."
 
 msgid "Remaining time"
 msgstr "Jäljellä oleva aika"
@@ -1860,8 +1854,8 @@ msgstr "Ehdollisesti estetyt sovellukset eivät ole sallittuja"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Ehdollisesti estetyt sovellukset sallittu ajaksi %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Pelisi on yhä auki. Pyydä lisää peliaikaa, jos haluat jatkaa pelaamista. Jos kirjaudut nyt sisään, peli suljetaan."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Pyydä lisää peliaikaa. Jos kirjaudut nyt, pelisi sulkeutuu."
 
 msgid "Pause timer"
 msgstr "Keskeytä ajastin"
@@ -1872,14 +1866,8 @@ msgstr "Keskeytä ajastin ensin"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Ajastimesi käy yhä. Jos haluat pyytää lisää aikaa ja käyttää sen myöhemmin, keskeytä ajastin ensin."
 
-msgid "Save the remaining time for later."
-msgstr "Tallenna jäljellä oleva aika myöhempää käyttöä varten."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Keskeytä ajastin napsauttamalla isoa vihreää painiketta. Voit käyttää lopun ajan myöhemmin!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Näyttösi lukittuu, kun peliaika loppuu. Säästä loput myöhemmäksi napsauttamalla isoa vihreää painiketta!"
+msgid "Pause to save time for later."
+msgstr "Pysäytä ajastin hetkeksi, niin aikaa jää myöhemmäksi."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Näyttösi lukittuu, kun peliaika loppuu."
@@ -1887,9 +1875,6 @@ msgstr "Näyttösi lukittuu, kun peliaika loppuu."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Tämän päivän päivittäinen aika: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Tarkista, keskeytä tai jatka aikaasi."
 
 msgid "Pause and lock the screen?"
 msgstr "Keskeytetäänkö ajastin ja lukitaanko näyttö?"
@@ -1911,11 +1896,8 @@ msgstr "Hyväksytty kello %(time)s asti"
 msgid "Approved until midnight"
 msgstr "Hyväksytty keskiyöhön asti"
 
-msgid "Add saved time to the timer"
-msgstr "Lisää tallennettu aika ajastimeen"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Lisää tallennettu aika ajastimeen. Näyttösi lukittuu, kun peliaika loppuu."
+msgid "Add saved time to the timer."
+msgstr "Lisää säästetty aika ajastimeen."
 
 msgid "Loading time status…"
 msgstr "Ladataan ajan tilaa…"

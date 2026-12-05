@@ -1829,17 +1829,11 @@ msgstr "ใช้เวลาที่อนุญาตรายวัน"
 msgid "SIGN IN NOW"
 msgstr "เข้าสู่ระบบตอนนี้"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อเริ่มตัวจับเวลา แล้วก็ลงชื่อเข้าใช้อีกครั้งได้เลย!"
+msgid "Use saved time, then sign in."
+msgstr "ใช้เวลาที่เก็บไว้ แล้วค่อยลงชื่อเข้าใช้"
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อเริ่มตัวจับเวลา แล้วลงชื่อเข้าใช้ หน้าจอจะล็อกเมื่อหมดเวลาเล่นเกม"
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "เธอยังมีเวลาในโควตารายวันเหลืออยู่ แค่ลงชื่อเข้าใช้ แล้วตัวจับเวลาจะเริ่มโดยอัตโนมัติ"
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "แค่ลงชื่อเข้าใช้ ตัวจับเวลาและเวลาเล่นเกมก็จะเริ่ม หน้าจอจะล็อกเมื่อหมดเวลาเล่นเกม"
+msgid "Sign in to start your timer."
+msgstr "ลงชื่อเข้าใช้เพื่อเริ่มจับเวลา"
 
 msgid "Remaining time"
 msgstr "เวลาที่เหลือ"
@@ -1854,8 +1848,8 @@ msgstr "ไม่อนุญาตแอปที่บล็อกแต่อ
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "อนุญาตแอปที่บล็อกแต่อนุญาตชั่วคราวได้ เป็นเวลา %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "เกมของเธอยังเปิดอยู่ ขอเวลาเล่นเกมเพิ่มเพื่อเล่นต่อได้นะ ถ้าลงชื่อเข้าใช้ตอนนี้ เกมจะถูกปิด"
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "ขอเวลาเล่นเกมเพิ่มนะ ถ้าลงชื่อเข้าใช้ตอนนี้ เกมจะปิด"
 
 msgid "Pause timer"
 msgstr "พักตัวจับเวลา"
@@ -1866,14 +1860,8 @@ msgstr "พักตัวจับเวลาก่อน"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "ตัวจับเวลายังเดินอยู่ ถ้าอยากขอเวลาเพิ่มไว้ใช้ทีหลัง ให้พักตัวจับเวลาก่อน"
 
-msgid "Save the remaining time for later."
-msgstr "เก็บเวลาที่เหลือไว้ใช้ภายหลัง"
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "คลิกปุ่มสีเขียวขนาดใหญ่เพื่อหยุดตัวจับเวลาชั่วคราว เวลาที่เหลือเก็บไว้ใช้ทีหลังได้!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "หน้าจอจะล็อกเมื่อหมดเวลาเล่นเกม คลิกปุ่มสีเขียวขนาดใหญ่เพื่อเก็บเวลาที่เหลือไว้ใช้ทีหลัง!"
+msgid "Pause to save time for later."
+msgstr "พักตัวจับเวลาเพื่อเก็บเวลาไว้ใช้ทีหลัง"
 
 msgid "Your screen will lock when game time ends."
 msgstr "หน้าจอจะล็อกเมื่อหมดเวลาเล่นเกม"
@@ -1881,9 +1869,6 @@ msgstr "หน้าจอจะล็อกเมื่อหมดเวลา
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "โควตาเวลาของวันนี้: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "ดู พัก หรือใช้เวลาของคุณต่อ"
 
 msgid "Pause and lock the screen?"
 msgstr "พักตัวจับเวลาและล็อกหน้าจอหรือไม่"
@@ -1905,11 +1890,8 @@ msgstr "อนุมัติถึง %(time)s"
 msgid "Approved until midnight"
 msgstr "อนุมัติถึงเที่ยงคืน"
 
-msgid "Add saved time to the timer"
+msgid "Add saved time to the timer."
 msgstr "เพิ่มเวลาที่เก็บไว้ในตัวจับเวลา"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "เพิ่มเวลาที่เก็บไว้ในตัวจับเวลา หน้าจอจะล็อกเมื่อหมดเวลาเล่นเกม"
 
 msgid "Loading time status…"
 msgstr "กำลังโหลดสถานะเวลา…"

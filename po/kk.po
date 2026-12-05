@@ -1829,17 +1829,11 @@ msgstr "КҮНДЕЛІКТІ УАҚЫТТЫ ПАЙДАЛАНУ"
 msgid "SIGN IN NOW"
 msgstr "ҚАЗІР КІРУ"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Таймерді қосу үшін үлкен жасыл түймені бас. Содан кейін қайта кіре аласың!"
+msgid "Use saved time, then sign in."
+msgstr "Сақталған уақытты пайдалан да, жүйеге кір."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Таймерді қосу үшін үлкен жасыл түймені бас, содан кейін кір. Ойын уақыты біткенде экраның құлыпталады."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Күнделікті бөлінген уақытың әлі бар. Жай ғана кір, таймерің автоматты түрде қосылады."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Таймер мен ойын уақытын бастау үшін жай ғана кір. Ойын уақыты біткенде экраның құлыпталады."
+msgid "Sign in to start your timer."
+msgstr "Жүйеге кірсең, таймер іске қосылады."
 
 msgid "Remaining time"
 msgstr "Қалған уақыт"
@@ -1854,8 +1848,8 @@ msgstr "Уақытша рұқсат етуге болатын бұғатталғ
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Уақытша рұқсат етуге болатын бұғатталған қолданбаларға %(time)s мерзіміне рұқсат етілген"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Ойының әлі ашық тұр. Ойнай беру үшін ойынға көбірек уақыт сұра. Қазір кірсең, ол жабылады."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Ойынға тағы уақыт сұра. Қазір кірсең, ойының жабылады."
 
 msgid "Pause timer"
 msgstr "Таймерді уақытша тоқтату"
@@ -1866,14 +1860,8 @@ msgstr "Алдымен таймерді кідірт"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Таймерің әлі жұмыс істеп тұр. Көбірек уақыт сұрап, оны кейін пайдаланғың келсе, алдымен таймерді кідірт."
 
-msgid "Save the remaining time for later."
-msgstr "Қалған уақытты кейінге сақтаңыз."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Таймерді кідірту үшін үлкен жасыл түймені бас. Қалған уақытыңды кейін пайдалана аласың!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Ойын уақыты біткенде экраның құлыпталады. Қалған уақытты кейінге сақтау үшін үлкен жасыл түймені бас!"
+msgid "Pause to save time for later."
+msgstr "Кейінге уақыт қалдыру үшін кідірт."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Ойын уақыты біткенде экраның құлыпталады."
@@ -1881,9 +1869,6 @@ msgstr "Ойын уақыты біткенде экраның құлыптала
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Бүгінгі күндік уақыт: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Уақытты көру, тоқтату немесе жалғастыру."
 
 msgid "Pause and lock the screen?"
 msgstr "Таймерді уақытша тоқтатып, экранды құлыптау керек пе?"
@@ -1905,11 +1890,8 @@ msgstr "%(time)s дейін мақұлданған"
 msgid "Approved until midnight"
 msgstr "Түн ортасына дейін мақұлданған"
 
-msgid "Add saved time to the timer"
-msgstr "Сақталған уақытты таймерге қосу"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Сақталған уақытты таймерге қос. Ойын уақыты біткенде экраның құлыпталады."
+msgid "Add saved time to the timer."
+msgstr "Сақталған уақытты таймерге қос."
 
 msgid "Loading time status…"
 msgstr "Уақыт күйі жүктелуде…"

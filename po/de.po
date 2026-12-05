@@ -1833,17 +1833,11 @@ msgstr "TAGESKONTINGENT NUTZEN"
 msgid "SIGN IN NOW"
 msgstr "JETZT ANMELDEN"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten. Dann kannst du dich wieder anmelden!"
+msgid "Use saved time, then sign in."
+msgstr "Nutze gespeicherte Zeit und melde dich an."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer zu starten, und melde dich dann an. Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Du hast noch Tageskontingent übrig. Melde dich einfach an, und dein Timer startet automatisch."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Melde dich einfach an, um deinen Timer und deine Spielzeit zu starten. Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
+msgid "Sign in to start your timer."
+msgstr "Melde dich an, dann startet dein Timer."
 
 msgid "Remaining time"
 msgstr "Verbleibende Zeit"
@@ -1858,8 +1852,8 @@ msgstr "Vorübergehend freigebbare Apps nicht erlaubt"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Vorübergehend freigebbare Apps für %(time)s erlaubt"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Dein Spiel ist noch offen. Frag nach mehr Spielzeit, um weiterzuspielen. Wenn du dich jetzt anmeldest, wird es geschlossen."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Frag nach mehr Spielzeit. Meldest du dich jetzt an, schließt sich dein Spiel."
 
 msgid "Pause timer"
 msgstr "Timer pausieren"
@@ -1870,24 +1864,15 @@ msgstr "Halte zuerst deinen Timer an"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Dein Timer läuft noch. Wenn du um mehr Zeit bitten und sie später nutzen möchtest, halte zuerst deinen Timer an."
 
-msgid "Save the remaining time for later."
-msgstr "Speichern Sie die verbleibende Zeit für später."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Klick auf die große grüne Schaltfläche, um deinen Timer anzuhalten. Den Rest deiner Zeit kannst du später nutzen!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Dein Bildschirm wird gesperrt, wenn die Spielzeit endet. Klick auf die große grüne Schaltfläche, um den Rest für später aufzuheben!"
+msgid "Pause to save time for later."
+msgstr "Pausiere, um Zeit für später zu sparen."
 
 msgid "Your screen will lock when game time ends."
-msgstr "Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
+msgstr "Der Bildschirm sperrt sich, wenn die Spielzeit endet."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Heutiges Tageskontingent: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Zeit ansehen, pausieren oder fortsetzen."
 
 msgid "Pause and lock the screen?"
 msgstr "Timer pausieren und Bildschirm sperren?"
@@ -1909,11 +1894,8 @@ msgstr "Genehmigt bis %(time)s"
 msgid "Approved until midnight"
 msgstr "Genehmigt bis Mitternacht"
 
-msgid "Add saved time to the timer"
-msgstr "Gespeicherte Zeit zum Timer hinzufügen"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Gespeicherte Zeit zum Timer hinzufügen. Dein Bildschirm wird gesperrt, wenn die Spielzeit endet."
+msgid "Add saved time to the timer."
+msgstr "Füge die gespeicherte Zeit zum Timer hinzu."
 
 msgid "Loading time status…"
 msgstr "Zeitstatus wird geladen…"

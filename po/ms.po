@@ -1829,17 +1829,11 @@ msgstr "GUNAKAN PERUNTUKAN HARIAN"
 msgid "SIGN IN NOW"
 msgstr "LOG MASUK SEKARANG"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Klik butang hijau yang besar untuk memulakan pemasa. Kemudian kamu boleh log masuk semula!"
+msgid "Use saved time, then sign in."
+msgstr "Guna masa simpanan, kemudian log masuk."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Klik butang hijau yang besar untuk memulakan pemasa, kemudian log masuk. Skrin kamu akan dikunci apabila masa permainan tamat."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Kamu masih ada baki peruntukan harian. Log masuk sahaja, dan pemasa akan bermula secara automatik."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Log masuk sahaja untuk memulakan pemasa dan masa permainan. Skrin kamu akan dikunci apabila masa permainan tamat."
+msgid "Sign in to start your timer."
+msgstr "Log masuk untuk mulakan pemasa."
 
 msgid "Remaining time"
 msgstr "Baki masa"
@@ -1854,8 +1848,8 @@ msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan tidak dibenarkan"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan dibenarkan selama %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Permainan kamu masih terbuka. Minta lebih banyak masa permainan untuk terus bermain. Jika kamu log masuk sekarang, permainan akan ditutup."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Minta lagi masa bermain. Jika log masuk sekarang, permainan kamu akan ditutup."
 
 msgid "Pause timer"
 msgstr "Jeda pemasa"
@@ -1866,24 +1860,15 @@ msgstr "Jeda pemasa kamu dahulu"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Pemasa kamu masih berjalan. Jika kamu mahu meminta lebih banyak masa untuk digunakan kemudian, jeda pemasa kamu dahulu."
 
-msgid "Save the remaining time for later."
-msgstr "Simpan baki masa untuk digunakan kemudian."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Klik butang hijau yang besar untuk menjeda pemasa. Kamu boleh gunakan baki masa kemudian!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Skrin kamu akan dikunci apabila masa permainan tamat. Klik butang hijau yang besar untuk menyimpan baki masa untuk kemudian!"
+msgid "Pause to save time for later."
+msgstr "Jeda untuk simpan masa buat nanti."
 
 msgid "Your screen will lock when game time ends."
-msgstr "Skrin kamu akan dikunci apabila masa permainan tamat."
+msgstr "Skrin terkunci apabila masa bermain tamat."
 
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Peruntukan masa hari ini: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Semak, jeda atau sambung masa anda."
 
 msgid "Pause and lock the screen?"
 msgstr "Jeda pemasa dan kunci skrin?"
@@ -1905,11 +1890,8 @@ msgstr "Diluluskan hingga %(time)s"
 msgid "Approved until midnight"
 msgstr "Diluluskan hingga tengah malam"
 
-msgid "Add saved time to the timer"
-msgstr "Tambah masa yang disimpan pada pemasa"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Tambah masa yang disimpan pada pemasa. Skrin kamu akan dikunci apabila masa permainan tamat."
+msgid "Add saved time to the timer."
+msgstr "Tambah masa simpanan pada pemasa."
 
 msgid "Loading time status…"
 msgstr "Memuatkan status masa…"

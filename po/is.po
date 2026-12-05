@@ -1835,17 +1835,11 @@ msgstr "NOTA DAGLEGAN TÍMA"
 msgid "SIGN IN NOW"
 msgstr "SKRÁÐU ÞIG INN NÚNA"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn. Þá geturðu skráð þig inn aftur!"
+msgid "Use saved time, then sign in."
+msgstr "Notaðu vistaða tímann og skráðu þig svo inn."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Smelltu á stóra græna hnappinn til að ræsa tímamælinn og skráðu þig svo inn. Skjánum verður læst þegar leiktíminn er búinn."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Þú átt enn daglegan tíma eftir. Skráðu þig bara inn og tímamælirinn fer sjálfkrafa í gang."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Skráðu þig bara inn til að ræsa tímamælinn og leiktímann. Skjánum verður læst þegar leiktíminn er búinn."
+msgid "Sign in to start your timer."
+msgstr "Skráðu þig inn til að ræsa tímamælinn."
 
 msgid "Remaining time"
 msgstr "Tími eftir"
@@ -1860,8 +1854,8 @@ msgstr "Forrit með tímabundið afléttanlegri lokun eru ekki leyfð"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Forrit með tímabundið afléttanlegri lokun eru leyfð í %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Leikurinn þinn er enn opinn. Biddu um meiri leiktíma til að halda áfram að spila. Ef þú skráir þig inn núna verður honum lokað."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Biddu um meiri leiktíma. Ef þú skráir þig inn núna lokast leikurinn."
 
 msgid "Pause timer"
 msgstr "Gera hlé á tímamæli"
@@ -1872,14 +1866,8 @@ msgstr "Settu tímamælinn fyrst á pásu"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Tímamælirinn þinn er enn í gangi. Ef þú vilt biðja um meiri tíma og nota hann seinna skaltu fyrst setja tímamælinn á pásu."
 
-msgid "Save the remaining time for later."
-msgstr "Vistaðu tímann sem eftir er til seinna."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Smelltu á stóra græna hnappinn til að gera hlé á tímamælinum. Þú getur notað afganginn af tímanum seinna!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Skjánum verður læst þegar leiktíminn er búinn. Smelltu á stóra græna hnappinn til að geyma afganginn til seinna!"
+msgid "Pause to save time for later."
+msgstr "Settu tímamælinn í hlé til að geyma tíma til seinna."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Skjánum verður læst þegar leiktíminn er búinn."
@@ -1887,9 +1875,6 @@ msgstr "Skjánum verður læst þegar leiktíminn er búinn."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Daglegur tími í dag: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Skoðaðu tímann þinn, gerðu hlé eða haltu áfram."
 
 msgid "Pause and lock the screen?"
 msgstr "Gera hlé á tímamælinum og læsa skjánum?"
@@ -1911,11 +1896,8 @@ msgstr "Samþykkt til kl. %(time)s"
 msgid "Approved until midnight"
 msgstr "Samþykkt til miðnættis"
 
-msgid "Add saved time to the timer"
-msgstr "Bæta vistuðum tíma við tímamælinn"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Bættu vistuðum tíma við tímamælinn. Skjánum verður læst þegar leiktíminn er búinn."
+msgid "Add saved time to the timer."
+msgstr "Bættu vistaða tímanum við tímamælinn."
 
 msgid "Loading time status…"
 msgstr "Sæki stöðu tímans…"

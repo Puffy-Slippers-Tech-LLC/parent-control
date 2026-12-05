@@ -1847,17 +1847,11 @@ msgstr "ВИКОРИСТАТИ ЩОДЕННИЙ ЧАС"
 msgid "SIGN IN NOW"
 msgstr "УВІЙТИ ЗАРАЗ"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Натисни велику зелену кнопку, щоб запустити таймер. Тоді зможеш знову ввійти!"
+msgid "Use saved time, then sign in."
+msgstr "Використай збережений час, а тоді увійди."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Натисни велику зелену кнопку, щоб запустити таймер, а потім увійди. Коли час для ігор закінчиться, екран заблокується."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "У тебе ще залишився щоденний ліміт. Просто ввійди, і таймер запуститься автоматично."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Просто ввійди, щоб запустити таймер і час для ігор. Коли час для ігор закінчиться, екран заблокується."
+msgid "Sign in to start your timer."
+msgstr "Увійди, і таймер запуститься."
 
 msgid "Remaining time"
 msgstr "Залишок часу"
@@ -1872,8 +1866,8 @@ msgstr "Умовно заблоковані програми не дозволе
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Умовно заблоковані програми дозволено на %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Твоя гра ще відкрита. Попроси більше часу для ігор, щоб грати далі. Якщо увійдеш зараз, її буде закрито."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Попроси ще часу на гру. Якщо ввійдеш зараз, гра закриється."
 
 msgid "Pause timer"
 msgstr "Призупинити таймер"
@@ -1884,14 +1878,8 @@ msgstr "Спочатку призупини таймер"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Твій таймер ще працює. Якщо хочеш попросити більше часу й використати його пізніше, спочатку призупини таймер."
 
-msgid "Save the remaining time for later."
-msgstr "Збережіть решту часу на потім."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Натисни велику зелену кнопку, щоб призупинити таймер. Решту часу зможеш використати пізніше!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Коли час для ігор закінчиться, екран заблокується. Натисни велику зелену кнопку, щоб зберегти решту на потім!"
+msgid "Pause to save time for later."
+msgstr "Пауза збереже час на потім."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Коли час для ігор закінчиться, екран заблокується."
@@ -1899,9 +1887,6 @@ msgstr "Коли час для ігор закінчиться, екран за�
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Ліміт часу на сьогодні: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Переглянути, призупинити або відновити час."
 
 msgid "Pause and lock the screen?"
 msgstr "Призупинити таймер і заблокувати екран?"
@@ -1923,11 +1908,8 @@ msgstr "Схвалено до %(time)s"
 msgid "Approved until midnight"
 msgstr "Схвалено до півночі"
 
-msgid "Add saved time to the timer"
-msgstr "Додати збережений час до таймера"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Додай збережений час до таймера. Коли час для ігор закінчиться, екран заблокується."
+msgid "Add saved time to the timer."
+msgstr "Додай збережений час до таймера."
 
 msgid "Loading time status…"
 msgstr "Завантаження відомостей про час…"

@@ -1835,17 +1835,11 @@ msgstr "NAPI KERET HASZNÁLATA"
 msgid "SIGN IN NOW"
 msgstr "BEJELENTKEZÉS MOST"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Kattints a nagy zöld gombra az időzítő indításához. Utána újra bejelentkezhetsz!"
+msgid "Use saved time, then sign in."
+msgstr "Használd a mentett időt, aztán jelentkezz be."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Kattints a nagy zöld gombra az időzítő indításához, aztán jelentkezz be. A képernyőd zárolódik, amikor lejár a játékidő."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Még maradt a napi időkeretedből. Csak jelentkezz be, és az időzítő automatikusan elindul."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Csak jelentkezz be, és elindul az időzítő és a játékidő. A képernyőd zárolódik, amikor lejár a játékidő."
+msgid "Sign in to start your timer."
+msgstr "Jelentkezz be az időzítő indításához."
 
 msgid "Remaining time"
 msgstr "Hátralévő idő"
@@ -1860,8 +1854,8 @@ msgstr "Feltételesen tiltott alkalmazások nincsenek engedélyezve"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Feltételesen tiltott alkalmazások engedélyezve %(time)s időtartamra"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "A játékod még mindig nyitva van. Ha tovább szeretnél játszani, kérj több játékidőt. Ha most bejelentkezel, a játék bezárul."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Kérj több játékidőt. Ha most belépsz, bezárul a játékod."
 
 msgid "Pause timer"
 msgstr "Időzítő szüneteltetése"
@@ -1872,14 +1866,8 @@ msgstr "Először szüneteltesd az időzítőt"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Az időzítőd még fut. Ha több időt szeretnél kérni, és később használnád fel, először szüneteltesd az időzítőt."
 
-msgid "Save the remaining time for later."
-msgstr "Mentsd el a hátralévő időt későbbre."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Kattints a nagy zöld gombra az időzítő szüneteltetéséhez. A maradék idődet később is felhasználhatod!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "A képernyőd zárolódik, amikor lejár a játékidő. Kattints a nagy zöld gombra, hogy a maradékot félretedd későbbre!"
+msgid "Pause to save time for later."
+msgstr "Szüneteltesd, így az időd megmarad későbbre."
 
 msgid "Your screen will lock when game time ends."
 msgstr "A képernyőd zárolódik, amikor lejár a játékidő."
@@ -1887,9 +1875,6 @@ msgstr "A képernyőd zárolódik, amikor lejár a játékidő."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Mai napi időkeret: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Nézd meg, szüneteltesd vagy folytasd az idődet."
 
 msgid "Pause and lock the screen?"
 msgstr "Szünetelteted az időzítőt és zárolod a képernyőt?"
@@ -1911,11 +1896,8 @@ msgstr "Jóváhagyva eddig: %(time)s"
 msgid "Approved until midnight"
 msgstr "Éjfélig jóváhagyva"
 
-msgid "Add saved time to the timer"
-msgstr "Mentett idő hozzáadása az időzítőhöz"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Add hozzá a mentett időt az időzítőhöz. A képernyőd zárolódik, amikor lejár a játékidő."
+msgid "Add saved time to the timer."
+msgstr "Add hozzá a mentett időt az időzítőhöz."
 
 msgid "Loading time status…"
 msgstr "Az idő állapotának betöltése…"

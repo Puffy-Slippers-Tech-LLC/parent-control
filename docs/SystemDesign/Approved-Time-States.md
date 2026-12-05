@@ -174,15 +174,13 @@ left, and **Soft blocked apps not allowed** with a red closed lock otherwise, al
 grant still runs. It takes the timer capsule's green or red tint to match. The time counts down while it runs and stands still while it
 is saved. Saved soft-app time starts as soon as the grant starts.
 
-While soft-app time is left, running or saved, the hint below the capsules
-also says that the screen will lock when game time ends. Each hint uses its
-[second wording](Soft-App-Time.md#the-hint-below-the-capsules), and a deadline
-shows **Your screen will lock when game time ends.** under its end time.
-Without soft-app time the hints stay as they are.
+The [footer hint](Soft-App-Time.md#the-hint-in-the-footer) describes what the
+child can do with the time left. While soft-app time is left, running or saved,
+the footer also says **Your screen will lock when game time ends.** A deadline
+shows its end time in the footer, above the lock warning when one applies.
 
 When soft-app time is over and a soft-blocked app is still open behind the
-lock, the hint below the capsules says **Your game is still open. Ask for more
-game time to keep playing. If you sign in now, it will close.** It takes the
+lock, the footer says **Ask for more game time. Signing in now closes your game.** It takes the
 place of the hints to sign in or pause in every state with a timer
 ([a game still open](Soft-App-Time.md#what-the-child-and-parent-see)).
 

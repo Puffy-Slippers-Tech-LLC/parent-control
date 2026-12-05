@@ -1536,7 +1536,7 @@ the soft-blocks capsule as `soft_apps`: its canonical soft-app seconds and
 whether its text says allowed. `hint` names the one visible hint, `pause` or
 `saved`, and its wording: `ordinary`, `screen-lock` when soft-app time is left,
 or `game-open` for a game still open, per the
-[hint table](../SystemDesign/Soft-App-Time.md#the-hint-below-the-capsules).
+[footer guidance](../SystemDesign/Soft-App-Time.md#the-hint-in-the-footer).
 The harness matches English text independently of the product catalogs. It
 reads again when the display ticked between the total and the grant amount or
 between two capsule reads.

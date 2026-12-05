@@ -1841,17 +1841,11 @@ msgstr "FOLOSEȘTE TIMPUL ZILNIC"
 msgid "SIGN IN NOW"
 msgstr "CONECTEAZĂ-TE ACUM"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "Apasă pe butonul verde mare ca să pornești cronometrul. Apoi te poți conecta din nou!"
+msgid "Use saved time, then sign in."
+msgstr "Folosește timpul păstrat, apoi intră în cont."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "Apasă pe butonul verde mare ca să pornești cronometrul, apoi conectează-te. Ecranul se va bloca când se termină timpul de joc."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "Mai ai timp zilnic rămas. Doar conectează-te, iar cronometrul va porni automat."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "Doar conectează-te ca să pornești cronometrul și timpul de joc. Ecranul se va bloca când se termină timpul de joc."
+msgid "Sign in to start your timer."
+msgstr "Intră în cont ca să pornești cronometrul."
 
 msgid "Remaining time"
 msgstr "Timp rămas"
@@ -1866,8 +1860,8 @@ msgstr "Aplicațiile blocate condiționat nu sunt permise"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "Aplicațiile blocate condiționat sunt permise pentru %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "Jocul tău este încă deschis. Cere mai mult timp de joc ca să joci în continuare. Dacă te conectezi acum, jocul se va închide."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "Cere mai mult timp de joacă. Dacă intri acum, jocul se închide."
 
 msgid "Pause timer"
 msgstr "Pune temporizatorul pe pauză"
@@ -1878,14 +1872,8 @@ msgstr "Pune mai întâi temporizatorul pe pauză"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "Temporizatorul tău încă funcționează. Dacă vrei să ceri mai mult timp și să-l folosești mai târziu, pune mai întâi temporizatorul pe pauză."
 
-msgid "Save the remaining time for later."
-msgstr "Păstrează timpul rămas pentru mai târziu."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "Apasă pe butonul verde mare ca să pui cronometrul pe pauză. Poți folosi mai târziu timpul rămas!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "Ecranul se va bloca când se termină timpul de joc. Apasă pe butonul verde mare ca să păstrezi restul pentru mai târziu!"
+msgid "Pause to save time for later."
+msgstr "Ia o pauză ca să păstrezi timp pentru mai târziu."
 
 msgid "Your screen will lock when game time ends."
 msgstr "Ecranul se va bloca când se termină timpul de joc."
@@ -1893,9 +1881,6 @@ msgstr "Ecranul se va bloca când se termină timpul de joc."
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "Timpul alocat pentru azi: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "Verifică, pune pe pauză sau reia timpul tău."
 
 msgid "Pause and lock the screen?"
 msgstr "Pui temporizatorul pe pauză și blochezi ecranul?"
@@ -1917,11 +1902,8 @@ msgstr "Aprobat până la %(time)s"
 msgid "Approved until midnight"
 msgstr "Aprobat până la miezul nopții"
 
-msgid "Add saved time to the timer"
-msgstr "Adaugă timpul păstrat la temporizator"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "Adaugă timpul păstrat la temporizator. Ecranul se va bloca când se termină timpul de joc."
+msgid "Add saved time to the timer."
+msgstr "Adaugă timpul păstrat la cronometru."
 
 msgid "Loading time status…"
 msgstr "Se încarcă starea timpului…"

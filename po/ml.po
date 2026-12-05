@@ -1835,17 +1835,11 @@ msgstr "ദിവസേന അനുവദിച്ച സമയം ഉപയോ
 msgid "SIGN IN NOW"
 msgstr "ഇപ്പോൾ സൈൻ ഇൻ ചെയ്യുക"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. എന്നിട്ട് വീണ്ടും സൈൻ ഇൻ ചെയ്യാം!"
+msgid "Use saved time, then sign in."
+msgstr "സൂക്ഷിച്ച സമയം ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യൂ."
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "ടൈമർ തുടങ്ങാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ, എന്നിട്ട് സൈൻ ഇൻ ചെയ്യൂ. ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "നിന്റെ പ്രതിദിന സമയപരിധിയിൽ ഇനിയും സമയം ശേഷിക്കുന്നുണ്ട്. സൈൻ ഇൻ ചെയ്താൽ മതി, ടൈമർ തനിയെ തുടങ്ങും."
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "ടൈമറും ഗെയിം സമയവും തുടങ്ങാൻ സൈൻ ഇൻ ചെയ്താൽ മതി. ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
+msgid "Sign in to start your timer."
+msgstr "സൈൻ ഇൻ ചെയ്താൽ ടൈമർ തുടങ്ങും."
 
 msgid "Remaining time"
 msgstr "ബാക്കിയുള്ള സമയം"
@@ -1860,8 +1854,8 @@ msgstr "താൽക്കാലിക അനുമതി നൽകാവുന�
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "താൽക്കാലിക അനുമതി നൽകാവുന്ന തടഞ്ഞ ആപ്പുകൾ %(time)s നേരത്തേക്ക് അനുവദനീയമാണ്"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "നിന്റെ ഗെയിം ഇപ്പോഴും തുറന്നിരിക്കുന്നു. കളി തുടരാൻ ഗെയിമുകൾക്ക് കൂടുതൽ സമയം ചോദിക്കൂ. ഇപ്പോൾ സൈൻ ഇൻ ചെയ്താൽ ഗെയിം അടയും."
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "കളിക്കാൻ കൂടുതൽ സമയം ചോദിക്കൂ. ഇപ്പോൾ സൈൻ ഇൻ ചെയ്താൽ കളി അടയും."
 
 msgid "Pause timer"
 msgstr "ടൈമർ താൽക്കാലികമായി നിർത്തുക"
@@ -1872,14 +1866,8 @@ msgstr "ആദ്യം ടൈമർ താൽക്കാലികമായി 
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "നിന്റെ ടൈമർ ഇപ്പോഴും പ്രവർത്തിക്കുകയാണ്. കൂടുതൽ സമയം ചോദിച്ച് അത് പിന്നീട് ഉപയോഗിക്കണമെങ്കിൽ, ആദ്യം ടൈമർ താൽക്കാലികമായി നിർത്തൂ."
 
-msgid "Save the remaining time for later."
-msgstr "ബാക്കിയുള്ള സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കുക."
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "ടൈമർ താൽക്കാലികമായി നിർത്താൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ. ബാക്കിയുള്ള സമയം പിന്നീട് ഉപയോഗിക്കാം!"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും. ബാക്കിയുള്ള സമയം പിന്നീടത്തേക്ക് സൂക്ഷിക്കാൻ വലിയ പച്ച ബട്ടണിൽ ക്ലിക്ക് ചെയ്യൂ!"
+msgid "Pause to save time for later."
+msgstr "പിന്നത്തേക്ക് സമയം കരുതാൻ നിർത്തിവയ്ക്കൂ."
 
 msgid "Your screen will lock when game time ends."
 msgstr "ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
@@ -1887,9 +1875,6 @@ msgstr "ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "ഇന്നത്തെ പ്രതിദിന സമയം: %(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "സമയം കാണുക, നിർത്തുക അല്ലെങ്കിൽ തുടരുക."
 
 msgid "Pause and lock the screen?"
 msgstr "ടൈമർ നിർത്തി സ്ക്രീൻ പൂട്ടണോ?"
@@ -1911,11 +1896,8 @@ msgstr "%(time)s വരെ അനുവദിച്ചു"
 msgid "Approved until midnight"
 msgstr "അർധരാത്രി വരെ അനുവദിച്ചു"
 
-msgid "Add saved time to the timer"
-msgstr "സൂക്ഷിച്ച സമയം ടൈമറിലേക്ക് ചേർക്കുക"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "സൂക്ഷിച്ച സമയം ടൈമറിലേക്ക് ചേർക്കുക. ഗെയിം സമയം കഴിയുമ്പോൾ സ്ക്രീൻ പൂട്ടും."
+msgid "Add saved time to the timer."
+msgstr "സൂക്ഷിച്ച സമയം ടൈമറിലേക്ക് ചേർക്കൂ."
 
 msgid "Loading time status…"
 msgstr "സമയത്തിന്റെ നില ലഭ്യമാക്കുന്നു…"

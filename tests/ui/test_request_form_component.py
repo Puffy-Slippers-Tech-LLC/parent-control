@@ -357,7 +357,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     assert not ui.showing("kiosk-request-submit")
     assert not ui.showing("kiosk-request-status")
     assert ui.showing("kiosk-request-status-panel")
-    assert ui.getText("kiosk-approved-footer-hint") == "Check, pause or resume your time."
+    assert ui.absent("kiosk-approved-footer-hint", within="kiosk-request-window")
     assert ui.showing("kiosk-request-cancel")
     assert ui.showing("kiosk-child-selector")
     assert ui.getValue("kiosk-child-selector") == "1001"
@@ -374,9 +374,9 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         assert ui.absent(f"kiosk-approved-{component}", within="kiosk-request-window")
     assert ui.getText("kiosk-approved-running-status") == "Timer paused"
     assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocked apps not allowed"
-    assert ui.getText("kiosk-approved-saved-hint") == (
-        "You still have daily allowance left. Just sign in, and your timer will start automatically."
-    )
+    hint = ui.target("kiosk-approved-saved-hint")
+    assert hint.getText() == "Sign in to start your timer."
+    assert hint.get_parent() == ui.target("kiosk-request-status-panel")
     assert not ui.showing("kiosk-approved-pause-hint")
     assert ui.getText("kiosk-approved-use-saved") == "SIGN IN NOW"
     assert ui.target("kiosk-approved-use-saved").get_parent() == ui.target("kiosk-request-actions")
@@ -387,7 +387,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
     assert ui.getValue("kiosk-tab-request") is True
     assert ui.showing("kiosk-request-submit")
     assert ui.showing("kiosk-request-status")
-    assert not ui.showing("kiosk-approved-footer-hint")
+    assert not ui.showing("kiosk-approved-saved-hint")
     assert ui.showing("kiosk-approver-selector")
     assert ui.getValue("kiosk-approver-selector") == "1010"
     assert ui.getValue("kiosk-duration") == "custom"
@@ -415,7 +415,7 @@ def test_approved_time_tabs_preserve_request_choices_and_show_remaining_time_bre
         assert ui.getText("kiosk-approved-grant") == "8m"
         assert ui.showing("kiosk-approved-use-saved")
         assert ui.getText("kiosk-approved-saved-hint") == (
-            "Click the big green button to start your timer. Then you can sign in again!"
+            "Use saved time, then sign in."
         )
 
 
@@ -462,7 +462,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     approved_status(ui, wait, "ready")
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
     assert ui.getText("kiosk-approved-pause-hint") == (
-        "Click the big green button to pause your timer. You can use the rest of your time later!"
+        "Pause to save time for later."
     )
     assert not ui.showing("kiosk-approved-saved-hint")
     total, daily = (1080, 0) if overlay else (1800, 720)
@@ -528,7 +528,7 @@ def test_approved_time_pause_pending_and_saved_balance(
     assert ui.getValue("kiosk-approved-remaining") == 1800
     assert ui.getText("kiosk-approved-use-saved") == "SIGN IN NOW"
     assert ui.getText("kiosk-approved-saved-hint") == (
-        "You still have daily allowance left. Just sign in, and your timer will start automatically."
+        "Sign in to start your timer."
     )
     ui.activate("kiosk-approved-use-saved")
     assert [item["values"] for item in calls(path, "UseSavedTime")] == [[1001, 6]]
@@ -584,7 +584,7 @@ def test_approved_time_warns_that_a_game_still_open_will_close(
     assert ui.getText("kiosk-approved-running-status") == "Timer running"
     assert ui.getText("kiosk-approved-soft-blocks-status") == "Soft blocked apps not allowed"
     assert ui.getText("kiosk-approved-saved-hint") == (
-        "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
+        "Ask for more game time. Signing in now closes your game."
     )
     assert not ui.showing("kiosk-approved-pause-hint")
     assert ui.showing("kiosk-approved-pause")
@@ -596,17 +596,17 @@ LOCK_SENTENCE = "Your screen will lock when game time ends."
 # Soft-app time left, running or saved, gives each hint its second wording.
 @pytest.mark.parametrize(("scenario", "overlay", "shown", "hint"), (
     ("approved-running-soft-apps", False, "pause",
-     f"{LOCK_SENTENCE} Click the big green button to save the rest for later!"),
+     f"{LOCK_SENTENCE} Pause to save time for later."),
     ("approved-running-soft-apps", True, "pause",
-     f"{LOCK_SENTENCE} Click the big green button to save the rest for later!"),
+     f"{LOCK_SENTENCE} Pause to save time for later."),
     ("approved-saved-soft-apps", False, "saved",
-     f"Just sign in to start your timer and game time. {LOCK_SENTENCE}"),
+     f"Sign in to start your timer. {LOCK_SENTENCE}"),
     ("approved-saved-soft-apps", True, "saved",
-     f"Just sign in to start your timer and game time. {LOCK_SENTENCE}"),
+     f"Sign in to start your timer. {LOCK_SENTENCE}"),
     ("approved-saved-no-daily-soft-apps", False, "saved",
-     f"Click the big green button to start your timer, then sign in. {LOCK_SENTENCE}"),
+     f"Use saved time, then sign in. {LOCK_SENTENCE}"),
     ("approved-saved-no-daily-soft-apps", True, "saved", f"Add saved time to the timer. {LOCK_SENTENCE}"),
-    ("approved-saved-no-daily", True, "saved", "Add saved time to the timer"),
+    ("approved-saved-no-daily", True, "saved", "Add saved time to the timer."),
 ), ids=("running-kiosk", "running-overlay", "saved-kiosk", "saved-overlay",
         "saved-only-kiosk", "saved-only-overlay", "saved-only-overlay-without-game-time"))
 def test_approved_time_hint_says_the_screen_locks_while_game_time_is_left(
@@ -644,6 +644,7 @@ def test_midnight_deadline_explanations_preserve_the_grant_and_session(
     else:
         assert (soft_blocks.getText(), soft_blocks.getValue()) == ("Soft blocked apps not allowed", 0)
     assert ui.getText("kiosk-approved-deadline") == "Approved until 00:00"
+    assert ui.target("kiosk-approved-deadline").get_parent() == ui.target("kiosk-request-status-panel")
     assert ui.getValue("kiosk-approved-remaining") > 0
     assert not ui.showing("kiosk-approved-use-saved")
     assert not ui.showing("kiosk-approved-saved-hint")
@@ -778,7 +779,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
         assert ui.getValue("kiosk-approved-daily") == 720
         assert ui.getText("kiosk-approved-use-allowance") == "SIGN IN NOW"
         assert ui.getText("kiosk-approved-saved-hint") == (
-            "You still have daily allowance left. Just sign in, and your timer will start automatically."
+            "Sign in to start your timer."
         )
         assert not ui.showing("kiosk-approved-pause")
         timer_phase.write_text("running")
@@ -791,7 +792,7 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
          "daily allowance and remaining time count down between status reads")
     assert ui.getText("kiosk-approved-pause") == "Pause timer"
     assert ui.getText("kiosk-approved-pause-hint") == (
-        "Click the big green button to pause your timer. You can use the rest of your time later!"
+        "Pause to save time for later."
     )
     assert not ui.showing("kiosk-approved-saved-hint")
     assert not ui.showing("kiosk-approved-use-allowance")

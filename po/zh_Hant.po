@@ -1830,17 +1830,11 @@ msgstr "使用每日限額"
 msgid "SIGN IN NOW"
 msgstr "立即登入"
 
-msgid "Click the big green button to start your timer. Then you can sign in again!"
-msgstr "按一下綠色大按鈕開始計時。接著就可以重新登入囉！"
+msgid "Use saved time, then sign in."
+msgstr "使用保留的時間，然後登入。"
 
-msgid "Click the big green button to start your timer, then sign in. Your screen will lock when game time ends."
-msgstr "按一下綠色大按鈕開始計時，然後登入。遊戲時間結束時，畫面會鎖定。"
-
-msgid "You still have daily allowance left. Just sign in, and your timer will start automatically."
-msgstr "你今天的每日可用時間還有剩餘。只要登入，計時就會自動開始。"
-
-msgid "Just sign in to start your timer and game time. Your screen will lock when game time ends."
-msgstr "只要登入，計時和遊戲時間就會開始。遊戲時間結束時，畫面會鎖定。"
+msgid "Sign in to start your timer."
+msgstr "登入後就會開始計時。"
 
 msgid "Remaining time"
 msgstr "剩餘時間"
@@ -1855,8 +1849,8 @@ msgstr "不允許使用可暫時解除封鎖的應用程式"
 msgid "Soft blocked apps allowed for %(time)s"
 msgstr "允許使用可暫時解除封鎖的應用程式，時長 %(time)s"
 
-msgid "Your game is still open. Ask for more game time to keep playing. If you sign in now, it will close."
-msgstr "你的遊戲還開著。想繼續玩的話，請申請更多遊戲時間。如果現在登入，遊戲會被關閉。"
+msgid "Ask for more game time. Signing in now closes your game."
+msgstr "再申請一些遊戲時間吧。現在登入會關閉你的遊戲。"
 
 msgid "Pause timer"
 msgstr "暫停計時器"
@@ -1867,14 +1861,8 @@ msgstr "請先暫停計時器"
 msgid "Your timer is still running. If you want to ask for more time and use it later, please pause your timer first."
 msgstr "計時器還在運作。如果你想申請更多時間留到以後使用，請先暫停計時器。"
 
-msgid "Save the remaining time for later."
-msgstr "將剩餘時間保留供日後使用。"
-
-msgid "Click the big green button to pause your timer. You can use the rest of your time later!"
-msgstr "按一下綠色大按鈕暫停計時。剩下的時間可以留到之後再用！"
-
-msgid "Your screen will lock when game time ends. Click the big green button to save the rest for later!"
-msgstr "遊戲時間結束時，畫面會鎖定。按一下綠色大按鈕，把剩下的時間留到之後再用！"
+msgid "Pause to save time for later."
+msgstr "暫停一下，把時間留到以後用。"
 
 msgid "Your screen will lock when game time ends."
 msgstr "遊戲時間結束時，畫面會鎖定。"
@@ -1882,9 +1870,6 @@ msgstr "遊戲時間結束時，畫面會鎖定。"
 #, python-format
 msgid "Today's daily time: %(duration)s"
 msgstr "今天的每日可用時間：%(duration)s"
-
-msgid "Check, pause or resume your time."
-msgstr "查看、暫停或繼續你的時間。"
 
 msgid "Pause and lock the screen?"
 msgstr "暫停計時器並鎖定畫面？"
@@ -1906,11 +1891,8 @@ msgstr "已核准至 %(time)s"
 msgid "Approved until midnight"
 msgstr "已核准至午夜"
 
-msgid "Add saved time to the timer"
-msgstr "將保留的時間加入計時器"
-
-msgid "Add saved time to the timer. Your screen will lock when game time ends."
-msgstr "把保留的時間加入計時器。遊戲時間結束時，畫面會鎖定。"
+msgid "Add saved time to the timer."
+msgstr "把保留的時間加到計時器裡。"
 
 msgid "Loading time status…"
 msgstr "正在載入時間狀態…"

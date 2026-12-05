@@ -191,15 +191,19 @@ def test_approved_hint_gives_each_card_state_its_wording_with_and_without_game_t
 
     running, paused = ApprovedCard("running", "pause", "save"), ApprovedCard("paused", "use-saved")
     deadline = ApprovedCard("running", "pause", "explain")
+    lock = str(m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS)
+    pause_hint = m.KIOSK_PAUSE_TIMER_HINT
+    daily_hint = m.KIOSK_DAILY_ALLOWANCE_HINT
+    start_hint = m.KIOSK_START_TIMER_HINT
     # (card, daily allowance left, overlay, hint, hint while game time is left)
     rows = (
-        (running, 0, False, m.KIOSK_PAUSE_TIMER_HINT, m.KIOSK_PAUSE_TIMER_HINT_GAME_TIME),
+        (running, 0, False, pause_hint, f"{lock} {pause_hint}"),
         (ApprovedCard("running", "pause", "sign-out"), 60, True,
-         m.KIOSK_PAUSE_TIMER_HINT, m.KIOSK_PAUSE_TIMER_HINT_GAME_TIME),
-        (paused, 60, False, m.KIOSK_DAILY_ALLOWANCE_HINT, m.KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME),
-        (paused, 60, True, m.KIOSK_DAILY_ALLOWANCE_HINT, m.KIOSK_DAILY_ALLOWANCE_HINT_GAME_TIME),
-        (paused, 0, False, m.KIOSK_START_TIMER_HINT, m.KIOSK_START_TIMER_HINT_GAME_TIME),
-        (paused, 0, True, m.ADD_SAVED_TIME_TO_TIMER, m.ADD_SAVED_TIME_TO_TIMER_GAME_TIME),
+         pause_hint, f"{lock} {pause_hint}"),
+        (paused, 60, False, daily_hint, f"{daily_hint} {lock}"),
+        (paused, 60, True, daily_hint, f"{daily_hint} {lock}"),
+        (paused, 0, False, start_hint, f"{start_hint} {lock}"),
+        (paused, 0, True, m.ADD_SAVED_TIME_TO_TIMER, f"{m.ADD_SAVED_TIME_TO_TIMER} {lock}"),
         (deadline, 60, False, None, m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS),
         (deadline, 0, True, None, m.SCREEN_LOCKS_WHEN_GAME_TIME_ENDS),
         (ApprovedCard(None, "request-more"), 0, False, None, None),
@@ -207,7 +211,7 @@ def test_approved_hint_gives_each_card_state_its_wording_with_and_without_game_t
     for card, daily, overlay, *hints in rows:
         for game_time, hint in zip((0, 300), hints):
             assert approved_hint(card, daily=daily, overlay=overlay, game_time=game_time,
-                                 game_open=False) is hint, (card, daily, overlay, game_time)
+                                 game_open=False) == hint, (card, daily, overlay, game_time)
         # A game still open behind the lock comes only after game time ends.
         assert approved_hint(card, daily=daily, overlay=overlay, game_time=0,
                              game_open=True) is m.GAME_STILL_OPEN_HINT

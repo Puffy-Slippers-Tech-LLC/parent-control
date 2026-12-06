@@ -42,8 +42,8 @@ if [[ $setup_platform == fedora ]]; then
         glibc glibc-langpack-en git gnupg2 gnome-ponytail-daemon python3-gnome-ponytail-daemon \
         libadwaita gtk3 gtk4 vte291-gtk4 webkitgtk6.0 gtk-update-icon-cache \
         gnome-shell gjs mutter mutter-devkit inotify-tools openssh-clients openssl \
-        pipewire wireplumber pipewire-gstreamer gstreamer1-plugin-gtk4 \
-        python3-dbusmock python3-gobject python3-cairo python3-hypothesis \
+        pipewire wireplumber pipewire-gstreamer gstreamer1-plugin-gtk4 gstreamer1-plugins-base \
+        python3-dbusmock python3-gobject python3-cairo python3-hypothesis python3-pillow \
         python3-pytest python3-pytest-cov python3-requests python3-rich \
         python3-pip curl ripgrep ShellCheck polkit util-linux iproute ffmpeg-free \
         bubblewrap socat \
@@ -152,6 +152,7 @@ add-apt-repository -y universe
     gnupg \
     gir1.2-adw-1 \
     gir1.2-glib-2.0 \
+    gir1.2-gst-plugins-base-1.0 \
     gir1.2-gtk-3.0 \
     gir1.2-gtk-4.0 \
     gir1.2-vte-3.91 \
@@ -173,11 +174,13 @@ add-apt-repository -y universe
     wireplumber \
     gstreamer1.0-pipewire \
     gstreamer1.0-gtk4 \
+    gstreamer1.0-plugins-base \
     python3 \
     python3-dbusmock \
     python3-gi \
     python3-gi-cairo \
     python3-hypothesis \
+    python3-pil \
     python3-pytest \
     python3-pytest-cov \
     python3-requests \

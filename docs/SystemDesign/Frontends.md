@@ -471,6 +471,21 @@ desktop scale keeps the trigger, menu rows and connector in proportion.
 Development previews use real disposable Mutter surfaces/scales on an explicit
 private bus, leaving host displays and saved data unchanged. Their viewer/input
 support is a manual review aid, not an automation or installed-acceptance route.
+
+[`tools/screenshot`](../../tools/screenshot) exports PNGs of the shared request
+layout using a private Wayland session. It works over SSH without display
+forwarding. Run `./setup.sh --server` on the SSH host to install the required
+development packages, including Pillow and the GStreamer capture components.
+Run `tools/screenshot` to capture every view at every supported resolution and
+scale combination. Use `tools/screenshot --resolution 1280x720` to capture all
+supported scales and views at that resolution. The `--scale` option limits the
+scales. Use `--features menu,about` to capture just those views, or omit
+`--features` to capture them all. Run `tools/screenshot --help` for the full list
+of feature names. The default destination is `output/request-layout-screenshots/`
+on the machine running the command. The command prints the destination before
+and after capture and updates one progress line per supported resolution and
+scale combination.
+
 Child previews require GNOME Shell 50 and isolated payload/presentation state.
 `make preview-child`, `make preview-kiosk` and `make preview-child-overlay`
 use the shared VM baseline parent and child identities in their request forms.

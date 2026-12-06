@@ -1,0 +1,345 @@
+#!/usr/bin/python3 -IB
+"""Export the shared request layout from a private GTK preview.
+
+    tools/screenshot                       # All resolutions, supported scales, and views
+    tools/screenshot --resolution 1280x720  # All supported scales and views at 1280x720
+    tools/screenshot --features menu,about  # Only the menu and About views
+
+Repeat --resolution or --scale to choose several settings. Scales unavailable
+for a resolution are skipped silently. Run ./setup.sh --server on an SSH host, or
+./setup.sh on a desktop, to install development prerequisites.
+"""
+
+import argparse
+from collections import deque
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+
+
+FEATURES = (
+    'request-time', 'approved-time', 'menu', 'preferences-language',
+    'preferences-reminders', 'preferences-reminder-editor', 'preferences-presets',
+    'preferences-preset-editor', 'whats-new', 'about',
+)
+PROGRESS = 'screenshot-progress\t'
+
+
+def feature_list(value):
+    features = tuple(dict.fromkeys(feature.strip() for feature in value.split(',')))
+    if '' in features:
+        raise argparse.ArgumentTypeError('expected a comma-separated list of feature names')
+    for feature in features:
+        if feature not in FEATURES:
+            raise argparse.ArgumentTypeError(f'unknown feature {feature!r}. See --help for available features.')
+    return features
+
+
+def complete_png(path):
+    if not path.is_file() or path.stat().st_size < 32:
+        return False
+    with path.open('rb') as image:
+        image.seek(-12, os.SEEK_END)
+        return image.read() == b'\0\0\0\0IEND\xaeB`\x82'
+
+
+def report_progress(status, message=''):
+    print(f'{PROGRESS}{status}\t{message}', flush=True)
+
+
+class Frames:
+    sample = None
+
+    def publish(self, pixels=None, **metadata):
+        if pixels is not None and metadata['state'] == 'live':
+            self.sample = pixels, metadata
+
+
+def capture_views(ui, wait, export, features):
+    for tab in ('request', 'approved'):
+        feature = f'{tab}-time'
+        if feature in features:
+            ui.setValue('kiosk-request-tabs', tab)
+            export(feature)
+
+    menu = 'menu' in features
+    preferences = any(feature.startswith('preferences-') for feature in features)
+    if menu or preferences or 'whats-new' in features or 'about' in features:
+        ui.setValue('kiosk-request-tabs', 'approved')
+    if menu:
+        ui.activate('kiosk-menu-button')
+        wait(lambda: ui.showing('kiosk-help-menu'), 'Menu opens')
+        export('menu')
+    if menu or preferences:
+        # The Preferences action also dismisses the menu through the public UI API.
+        ui.setValue('kiosk-menu-button', 'preferences')
+        wait(lambda: ui.showing('preferences-tabs'), 'Preferences opens')
+        for tab, editor in (('language', None), ('reminders', 'reminder'), ('presets', 'preset')):
+            page = f'preferences-{tab}'
+            edit = editor is not None and f'preferences-{editor}-editor' in features
+            if page not in features and not edit:
+                continue
+            ui.setValue('preferences-tabs', tab)
+            if editor:
+                wait(lambda: ui.target(editor + '-add').metadata['enabled'], 'Preferences entries load')
+            if page in features:
+                export(page)
+            if edit:
+                ui.activate(editor + '-add')
+                wait(lambda: ui.showing(editor + '-editor-dialog'), 'Preferences editor opens')
+                export(f'preferences-{editor}-editor')
+                ui.activate(editor + '-editor-cancel')
+                wait(lambda: not ui.showing(editor + '-editor-dialog'), 'Preferences editor closes')
+        ui.activate('language-cancel')
+        wait(lambda: not ui.showing('language-dialog'), 'Preferences closes')
+    if 'whats-new' in features:
+        wait(lambda: 'whats-new' in ui.getChoices('kiosk-menu-button'), 'Release notes menu action is available')
+        ui.setValue('kiosk-menu-button', 'whats-new')
+        wait(lambda: ui.showing('whats-new-dialog'), 'Release notes open')
+        export('whats-new')
+        ui.activate('whats-new-close')
+        wait(lambda: not ui.showing('whats-new-dialog'), 'Release notes close')
+    if 'about' in features:
+        ui.setValue('kiosk-menu-button', 'about')
+        wait(lambda: ui.showing('about-dialog'), 'About opens')
+        export('about')
+        ui.close('about-dialog')
+        wait(lambda: not ui.showing('about-dialog'), 'About closes')
+
+
+if __name__ != '__main__':
+    import pytest
+
+    pytestmark = pytest.mark.ui
+
+    @pytest.fixture(scope='session')
+    def ui_monitor_size():
+        return REVIEW['resolution']
+
+
+def test_capture_request_layout(hermetic_ui_session, launch_ui, automation,
+                                wait_for_accessible_state, ui_monitor_size, monkeypatch):
+    from gi.repository import Gio, GLib
+    try:
+        from PIL import Image
+    except ModuleNotFoundError as error:
+        if error.name != 'PIL':
+            raise
+        pytest.fail('Pillow is required for screenshot export. Run ./setup.sh --server '
+                    'on an SSH host or ./setup.sh --dependencies-only on a desktop.', pytrace=False)
+    from kiosk.oh_no_parent_control_kiosk.preview import apply_screen
+    from kiosk.oh_no_parent_control_kiosk.preview_screen import Screen
+    from tests.support.paths import ROOT
+
+    monkeypatch.syspath_prepend(str(ROOT / 'tools'))
+    from ui_watch_capture import Capture
+
+    width, height = map(int, ui_monitor_size.split('x'))
+
+    class ScreenshotCapture(Capture):
+        # Keep the owner checks and stream lifecycle in the existing collector.
+        # Use full-resolution frames here, outside the bounded Watch transport.
+        def stream_added(self, _connection, _sender, _path, _interface, _signal, parameters):
+            try:
+                node, = parameters.unpack()
+                objects = json.loads(subprocess.run(
+                    ['pw-dump'], check=True, capture_output=True, text=True, timeout=3).stdout)
+                serial = int(next(item['info']['props']['object.serial'] for item in objects
+                                  if item['id'] == node and item['type'] == 'PipeWire:Interface:Node'))
+                self.pipeline = self.Gst.parse_launch(
+                    f'pipewiresrc target-object={serial} use-bufferpool=false on-disconnect=error ! '
+                    'videoconvert ! videoscale ! '
+                    f'video/x-raw,format=BGRx,width={width},height={height},pixel-aspect-ratio=1/1 ! '
+                    'appsink name=frames sync=false max-buffers=1 drop=true enable-last-sample=false')
+                self.sink = self.pipeline.get_by_name('frames')
+                if self.pipeline.set_state(self.Gst.State.PLAYING) == self.Gst.StateChangeReturn.FAILURE:
+                    raise RuntimeError('Capture pipeline could not start')
+                self.stage = 'frames'
+            except Exception as error:
+                self.recover(error)
+
+    runtime = Path(hermetic_ui_session.environment['XDG_RUNTIME_DIR'])
+    monkeypatch.setenv('PIPEWIRE_RUNTIME_DIR', str(runtime))
+    monkeypatch.setenv('PIPEWIRE_REMOTE', 'pipewire-0')
+    deadline = time.monotonic() + 6
+    while not (runtime / 'pipewire-0').is_socket() and time.monotonic() < deadline:
+        time.sleep(.025)
+    if not (runtime / 'pipewire-0').is_socket():
+        raise RuntimeError('The private preview capture service did not start')
+
+    directory = Path(REVIEW['output'])
+    ui, wait = automation, wait_for_accessible_state
+    context = GLib.MainContext.default()
+    config = Gio.DBusConnection.new_for_address_sync(
+        hermetic_ui_session.bus_address,
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        None, None,
+    )
+    frames = Frames()
+
+    def path_for(feature):
+        return directory / f'{ui_monitor_size}_{percent}_{feature}.png'
+
+    def export(feature):
+        path = path_for(feature)
+        if not REVIEW['refresh'] and complete_png(path):
+            return
+        time.sleep(.30)
+        after = time.monotonic_ns()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            while context.pending():
+                context.iteration(False)
+            capture.tick()
+            if frames.sample is not None:
+                pixels, info = frames.sample
+                if info['captured_ns'] >= after:
+                    if (info['width'], info['height']) != (width, height):
+                        raise RuntimeError(f'Unexpected frame dimensions for {path.name}')
+                    frame = Image.frombytes('RGB', (width, height), pixels, 'raw', 'BGRX',
+                                            info['stride'], 1)
+                    temporary = tempfile.NamedTemporaryFile(dir=directory, prefix='.capture-', delete=False)
+                    pending = Path(temporary.name)
+                    try:
+                        with temporary:
+                            frame.save(temporary, format='PNG', compress_level=1)
+                        pending.replace(path)
+                    finally:
+                        pending.unlink(missing_ok=True)
+                    return
+            time.sleep(.025)
+        raise RuntimeError(f'No fresh frame for {path.name}')
+
+    features = REVIEW['features']
+    try:
+        launch_ui('child_overlay_preview')
+        wait(lambda: ui.showing('kiosk-language-ready'), 'language loaded')
+        for percent in REVIEW['scales']:
+            try:
+                apply_screen(config, Screen(width, height, percent))
+            except ValueError:
+                continue
+            except GLib.Error as error:
+                if not (error.matches(Gio.dbus_error_quark(), Gio.DBusError.INVALID_ARGS)
+                        and 'Scaled logical monitor size is fractional' in error.message):
+                    raise
+                continue
+            screen = f'{ui_monitor_size} at {percent}%'
+            if not REVIEW['refresh'] and all(complete_png(path_for(feature)) for feature in features):
+                report_progress('line', f'{screen} already captured')
+                continue
+            report_progress('start', f'Taking screenshots for {screen}...')
+            frames.sample = None
+            capture = ScreenshotCapture(SimpleNamespace(frames=frames))
+            try:
+                capture_views(ui, wait, export, features)
+            finally:
+                capture.close()
+            report_progress('done')
+    finally:
+        config.close_sync(None)
+
+
+def run_capture(launcher, checkout, selector):
+    command = [str(launcher), '--timeout', '600s', selector, '-s', '-q']
+    diagnostics = deque(maxlen=200)
+    taking = False
+    try:
+        with subprocess.Popen(command, cwd=checkout, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors='replace') as process:
+            for line in process.stdout:
+                if not line.startswith(PROGRESS):
+                    diagnostics.append(line)
+                    continue
+                status, _, message = line.removeprefix(PROGRESS).rstrip('\n').partition('\t')
+                if status == 'start':
+                    print(message, end='', flush=True)
+                    taking = True
+                elif status == 'done':
+                    print(' done', flush=True)
+                    taking = False
+                elif status == 'line':
+                    print(message, flush=True)
+    finally:
+        if taking:
+            print(' incomplete', flush=True)
+    if process.returncode or taking:
+        sys.stderr.writelines(diagnostics)
+        sys.stderr.flush()
+        return False
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     epilog='Available features\n  ' + '\n  '.join(FEATURES))
+    parser.add_argument('--checkout', type=Path, default=Path(__file__).resolve().parents[1],
+                        help='Use another checkout for the preview')
+    parser.add_argument('--output', type=Path, help='PNG directory (default: output/request-layout-screenshots)')
+    parser.add_argument('--resolution', action='append', metavar='WIDTHxHEIGHT',
+                        help='Limit to selected resolutions (default: all preview resolutions)')
+    parser.add_argument('--scale', action='append', type=int, metavar='PERCENT',
+                        help='Limit to selected scales (default: all supported scales per resolution)')
+    parser.add_argument('--features', type=feature_list, default=FEATURES, metavar='NAME[,NAME...]',
+                        help='Comma-separated views to capture (default: all views)')
+    parser.add_argument('--refresh', action='store_true', help='Replace existing PNGs')
+    parser.add_argument('--background', action='store_true', help='Detach and write progress to a log')
+    args = parser.parse_args()
+    checkout = args.checkout.resolve()
+    launcher = checkout / 'tools' / 'run-ui-tests'
+    if not launcher.is_file():
+        parser.error('Use a complete product checkout or provide --checkout')
+    sys.path.insert(0, str(checkout))
+    from kiosk.oh_no_parent_control_kiosk.preview_screen import RESOLUTIONS, SCALES
+
+    resolutions = [f'{width}x{height}' for width, height in RESOLUTIONS]
+    if args.resolution and any(value not in resolutions for value in args.resolution):
+        parser.error('Available resolutions: ' + ', '.join(resolutions))
+    if args.scale and any(value not in SCALES for value in args.scale):
+        parser.error('Available scales: ' + ', '.join(map(str, SCALES)))
+    destination = (args.output or checkout / 'output' / 'request-layout-screenshots').resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    print(f'Screenshots in {destination}', flush=True)
+    if args.background:
+        log_directory = checkout / 'output'
+        log_directory.mkdir(exist_ok=True)
+        command = [sys.executable, '-IB', str(Path(__file__).resolve()),
+                   *(argument for argument in sys.argv[1:] if argument != '--background')]
+        with tempfile.NamedTemporaryFile(mode='wb', dir=log_directory, delete=False,
+                                         prefix='request-layout-capture-', suffix='.log') as log:
+            child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log,
+                                     stderr=subprocess.STDOUT, start_new_session=True)
+            print(f'Capture started as process {child.pid}. Log: {log.name}')
+        return 0
+    try:
+        source = Path(__file__).read_text(encoding='utf-8')
+        scales = tuple(dict.fromkeys(args.scale or SCALES))
+        failed = []
+        for resolution in dict.fromkeys(args.resolution or resolutions):
+            review = dict(resolution=resolution, scales=scales,
+                          output=str(destination), features=args.features, refresh=args.refresh)
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=checkout / 'tests' / 'ui',
+                                             prefix='test_capture_layout_', suffix='.py') as fixture:
+                fixture.write(f'{source}\n\nREVIEW = {review!r}\n')
+                fixture.flush()
+                selector = str(Path(fixture.name).relative_to(checkout))
+                if not run_capture(launcher, checkout, selector):
+                    failed.append(resolution)
+        if failed:
+            print('Capture failed for ' + ', '.join(failed), file=sys.stderr, flush=True)
+        return int(bool(failed))
+    except KeyboardInterrupt:
+        print('Capture interrupted', file=sys.stderr, flush=True)
+        return 130
+    finally:
+        print(f'Screenshots in {destination}', flush=True)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

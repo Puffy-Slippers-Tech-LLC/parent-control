@@ -543,7 +543,7 @@ sub daily_dominant_time_profile {
         && defined($finish) && ($finish eq 'parent' || $finish eq 'gdm')
         && (($seconds eq '600' && ($minutes eq '15' || $minutes eq '20'))
             || ($seconds eq '1200' && $minutes eq '40'));
-    grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, $seconds, 'default', 0);
+    grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, $seconds, 'observed', 0, 0, 0);
     onpc_gdm::sign_in_challenge($journey, 'profile-return',
         'profile-return-installed-greeter', 'profile-return-parent-focused', 'profile-return-desktop');
     $journey->consume_observation('profile-result-parent-retained',

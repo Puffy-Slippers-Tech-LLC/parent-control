@@ -156,7 +156,7 @@ def daily_dominant_time_profile(*, grant_seconds, daily_minutes, finish='gdm'):
     return {
         **grant_only_time_profile(source='gdm', entry='fresh', window='new',
             initial_enabled=False, revoke_first=False, duration_seconds=grant_seconds,
-            request_initial='default', balance_readback=False),
+            request_initial='observed', balance_readback=False, allow_soft=False),
         **prefixed_stages('profile-return', fresh_desktop('parent')),
         **prefixed_stages('profile-result', retained_parent_entry(
             source='same-user', desktop_observation=False)),

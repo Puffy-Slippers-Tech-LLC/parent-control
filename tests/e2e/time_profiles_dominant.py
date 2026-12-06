@@ -1,6 +1,7 @@
 """FLOW13 daily dominance preserves the original grant through a policy save."""
 from copy import deepcopy
 
+from accessible_ui import KIOSK_BOUND_OPERATIONS
 from grant_only_profile import GrantOnlyProfileJourney
 from installed_journey import JourneyPlan
 from journey_blocks import (DAILY_DOMINANT_TIME_OPERATIONS, daily_dominant_time_profile,
@@ -8,6 +9,13 @@ from journey_blocks import (DAILY_DOMINANT_TIME_OPERATIONS, daily_dominant_time_
 from private_artifacts import require
 from request_flow import prepared_request
 from ui_observations import SettingsObservation
+
+
+def profile_kiosk_requests(screens, grant_seconds):
+    """Bind the initial approval separately from the later, shorter request."""
+    return {stage: ('child', 'parent', grant_seconds, False)
+            for stage, operation in screens.items() if stage.startswith('profile-request-')
+            and operation.removeprefix('ui:') in KIOSK_BOUND_OPERATIONS}
 
 
 SCREENS = {
@@ -29,6 +37,7 @@ PLAN = JourneyPlan(
     challenges={name: ('parent', prefix + 'recipient-qualified', prefix + 'recipient-rechecked')
                 for name, prefix in (('parent-login', ''), ('profile-return', 'profile-return-'))},
     kiosk_request=('child', 'parent', 75, False),
+    kiosk_requests=profile_kiosk_requests(SCREENS, 600),
     settings_checks={'dominant-settings': SettingsObservation('fixture-child', True, ('20 minutes',))},
     assertions_after={'dominant-configured': 'daily-dominant-original-grant',
                       'request-new-estimate': 'daily-dominant-request-estimate'},

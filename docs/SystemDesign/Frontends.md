@@ -473,8 +473,10 @@ private bus, leaving host displays and saved data unchanged. Their viewer/input
 support is a manual review aid, not an automation or installed-acceptance route.
 
 [`tools/screenshot`](../../tools/screenshot) exports PNGs of the shared request
-layout using a private Wayland session. It works over SSH without display
-forwarding. Run `./setup.sh --server` on the SSH host to install the required
+layout using a private Wayland session. The PNGs use the selected monitor's
+physical pixels at the requested display scale, equivalent to the viewer's
+**100% pixels** setting. It works over SSH without display forwarding.
+Run `./setup.sh --server` on the SSH host to install the required
 development packages, including Pillow and the GStreamer capture components.
 Run `tools/screenshot` to capture every view at every supported resolution and
 scale combination. Use `tools/screenshot --resolution 1280x720` to capture all
@@ -482,7 +484,9 @@ supported scales and views at that resolution. The `--scale` option limits the
 scales. Use `--features menu,about` to capture just those views, or omit
 `--features` to capture them all. Run `tools/screenshot --help` for the full list
 of feature names. The default destination is `output/request-layout-screenshots/`
-on the machine running the command. The command prints the destination before
+on the machine running the command. Each run clears prior exports in that
+directory before capture, including when filters select only some views. The
+command prints the destination before
 and after capture and updates one progress line per supported resolution and
 scale combination.
 

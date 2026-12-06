@@ -12,6 +12,7 @@
 
 ### UI Improvements
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).
+- **Kiosk:** Improved rendering on various screen resolutions and scales, especially low resolution or high scaling.
 - **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.
 
 ### Robustness and Reliability Improvements

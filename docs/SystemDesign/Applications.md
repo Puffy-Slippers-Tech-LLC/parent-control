@@ -271,8 +271,10 @@ also one that passed while the broker was stopped. Under the transaction lock it
 re-reads the grant record and `ActiveExtension`; a new approval, pause,
 revocation or control change since the wake-up wins. It then restores and
 verifies the complete saved hard and soft filters and locks the child's
-unlocked local desktops through logind, with no running-app check first. Open
-soft-blocked apps stay open behind the lock. If the lock cannot be confirmed, it
+unlocked local desktops through logind, with no running-app check first.
+Session selection excludes desktops that logind already reports as closing.
+Confirmation requires the same session identity and a reported lock.
+Open soft-blocked apps stay open behind the lock. If the lock cannot be confirmed, it
 terminates the matching apps at once; with none open, nothing else changes. A
 failed end is reported and tried again on the next pass. Session-entry
 reconciliation after the end applies it too, so a late pass does not lock the

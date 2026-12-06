@@ -2584,7 +2584,7 @@ class Broker:
         own_session = context.session if context.request_kind == "child" else None
         unlocked = tuple(session for session in sessions
                          if not session.remote and session.kind in GRAPHICAL_SESSION_TYPES
-                         and not session.locked
+                         and session.state != "closing" and not session.locked
                          and (own_session is None or not _same_session(session, own_session)))
         if context.request_kind == "kiosk" and any(session.active for session in unlocked):
             raise DesktopInUse("child desktop is active and unlocked")

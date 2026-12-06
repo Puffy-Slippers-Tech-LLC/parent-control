@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **001 — [Check the grant-access case with soft apps off](Soft-App-Settings-Refusal-Tasks/001.md)**.
+Next task: **002 — [Leave soft apps off where the daily-time profile never uses them](Soft-App-Settings-Refusal-Tasks/002.md)**.
 
 ## Baseline
 

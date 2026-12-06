@@ -19,7 +19,7 @@
 | [x] | 014 | Check that the desktop locks when game time ends and unlocking closes the game | 013, 019, 020, 021 | FLOW18, E2E-038 cases 164–170 | Done: FLOW18 and E2E-038 cases 164–170 and 277 passed on Ubuntu and Fedora |
 | [x] | 015 | Check that the panel and the reminders warn before game time ends | 013, 019 | Case 266 | Done: case 266 passed on Ubuntu and Fedora |
 | [x] | 016 | Check that paused game time waits and comes back | 013, 019 | Cases 267–276 | Cases 267–276 passed on Ubuntu and Fedora |
-| [ ] | 001 | [Check the grant-access case with soft apps off](Soft-App-Settings-Refusal-Tasks/001.md) | 013, 019 | E2E-005 cases 9–12 | 60–90 min |
+| [x] | 001 | Check the grant-access case with soft apps off | 013, 019 | E2E-005 cases 9–12 | Cases 9–12 passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
 | [ ] | 002 | [Leave soft apps off where the daily-time profile never uses them](Soft-App-Settings-Refusal-Tasks/002.md) | 013, 019 | FLOW13, E2E-024 case 128, dominant-profile qualification | 90–120 min |
 | [ ] | 003 | [Show why an app rule change waits during a game grant](Soft-App-Settings-Refusal-Tasks/003.md) | 013, 019 | Refusal operation, E2E-006 cases 13 and 16 | 2–3 h |
 | [ ] | 004 | [Show why an allowance change waits during a game break](Soft-App-Settings-Refusal-Tasks/004.md) | 003 | E2E-050 cases 247 and 248 | 3–4 h |

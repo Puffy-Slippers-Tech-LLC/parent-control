@@ -1050,7 +1050,7 @@ the affected case-11 fresh-session regression.
 Bindings: time = daily-only / grant-only / combined; session = new / retained.
 
 1. P0 → FLOW03(allowed and hard targets) → FLOW02(profile allowance, final off). Retained: C(fresh) → FLOW08(allowed) → APP04 → P(retained).
-2. UI17(on) → PARENT08 → PARENT09 → C(variant entry, expected access) → access-check. Daily-only and combined allow entry with daily time alone. Grant-only initially denies entry at zero. Grant profiles continue through G → FLOW06(20-minute fixed request) → P(retained) → PARENT09 → C. Compare the running desktop countdown with the daily-plus-contribution total, allowing elapsed time.
+2. UI17(on) → PARENT08 → PARENT09 → C(variant entry, expected access) → access-check. Daily-only and combined allow entry with daily time alone. Grant-only initially denies entry at zero. Grant profiles continue through G → FLOW06(20-minute fixed request with **Allow soft blocked apps** off) → P(retained) → PARENT09 → C. Compare the running desktop countdown with the daily-plus-contribution total, allowing elapsed time.
 3. Save the positive allowance edit and then zero through PARENT06 → PARENT08 → PARENT09. Read the saved allowance and verify the sum. Compare the retained fixed contribution within the elapsed-time and completed-usage bounds. Use the declared child visits to verify daily-only denial at zero and continued access with a positive grant. Leave through the declared route before returning to P.
 4. Repeat(off,on): UI17 → PARENT08 → PARENT09 → C → access-check → leave-child. Require zero grant contribution on both toggles and sample app launches with limits off. Read saved settings in Parent at finish.
 

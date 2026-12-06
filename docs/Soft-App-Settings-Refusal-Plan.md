@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **007 — [Change the daily allowance after the away grant has run out](Soft-App-Settings-Refusal-Tasks/007.md)**.
+Next task: **017 — [Run every other installed case and fix what game time changed](Soft-App-Settings-Refusal-Tasks/017.md)**.
 
 ## Baseline
 

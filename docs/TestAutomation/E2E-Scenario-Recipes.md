@@ -1906,9 +1906,9 @@ fresh sign-in with inclusion. Case 132 is retired and its ID is reserved.
 
 Bindings: soft-apps = excluded / included; entry = new-login / retained-unlock.
 
-1. Ready app assets and expiry observer; FLOW13(grant-only,10 minutes,soft included) → C → FLOW08(soft) → APP04 → P → PARENT06(daily 30,still enabled) → PARENT08 → PARENT09(D>G>0). Require at least 300 seconds of original G at this read so the declared session departure occurs before expiry.
-2. Retained: G; fresh: C(retained while grant active) → DESK04. TIME03(to expired) → P → PARENT09(D>0,G=0).
-3. G → FLOW06(replacement with variant choice) → C(declared entry). Retained additionally checks APP02/APP04(expected earlier soft activity); included compares and resubmits the original draft, then closes that window normally. FLOW08 independently checks new hard/soft launches and usable A.
+1. Ready app assets and expiry observer; FLOW13(grant-only,10 minutes,soft included) → C → TIME01 → FLOW08(soft) → APP04. Require at least 300 seconds on the initial child countdown before opening the soft app.
+2. Leave the child desktop before the original grant ends. Retained: switch to GDM and observe the locked child session. Fresh: sign out to GDM. TIME03 waits through the original approval's deadline while the child is away. Then P → PARENT06(daily 30,still enabled) → PARENT08 → PARENT09(D>0,G=0).
+3. G → FLOW06(20-minute replacement with variant choice) → C(declared entry). The station estimate includes the daily balance plus the replacement minutes. On return, the child panel counts down the new soft-app minutes if included, or the combined time if excluded. Retained additionally checks APP02/APP04(expected earlier soft activity); included compares and resubmits the original draft, then closes that window normally. FLOW08 independently checks new hard/soft launches and usable A.
 
 ### E2E-026
 

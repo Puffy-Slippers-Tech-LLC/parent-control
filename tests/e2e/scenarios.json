@@ -1910,8 +1910,8 @@
           {"id": "start", "operation": "begin", "description": "Record input identities and boot/session continuity; begin one independent attempt with no in-journey restore or step resume."}
         ],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work. While it remains open, return to Parent and raise the daily allowance above the grant without toggling limits. The running app remains, although new soft launches are blocked."},
-          {"id": "step-2", "operation": "wait", "description": "Switch away, or sign out for a new sign-in, and let the grant expire while daily time remains. Read zero grant and positive daily balance in Parent before requesting replacement."},
+          {"id": "step-1", "operation": "ui", "description": "Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work."},
+          {"id": "step-2", "operation": "wait", "description": "Switch away or sign out before the grant expires. After it expires, save a 30-minute allowance while control stays enabled. Read zero grant and positive daily balance in Parent before requesting replacement."},
           {"id": "step-3", "operation": "ui", "description": "Approve replacement station time with the declared soft-app choice before fresh sign-in or retained unlock. Check hard/soft launches. Retained cases compare earlier soft work: included preserves it and excluded closes it."}
         ],
         "end": [

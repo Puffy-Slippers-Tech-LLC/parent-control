@@ -753,25 +753,34 @@ a directory containing captured changed files, close-out uses those recorded fil
 paths for the directory. Directories without captured files are invalid. Restart
 reuses the recorded candidates rather than attributing later checkout edits to a
 finished session.
-An ownership overlap returns the same task to its coordinator with the accepted
-result and exact conflicting paths retained, before any pull or staging. Correct
-an overbroad close-out path list without dropping required edits. If ownership
+An ownership overlap retains the accepted result and exact conflicting paths,
+before any pull or staging, and the controller asks the developer directly:
+include all changes in those files in the task's commit, or commit only the
+task's changes. Either option retries close-out at once, with no agent turn or
+session allowance. Including them adopts the earlier edits: close-out releases
+those paths' baselines in every retained copy, and the commit skill commits the
+files whole. Committing only the task's changes approves the hunk review below.
+An Other answer returns the same task to its coordinator with that answer. The
+coordinator applies the answer through the control route below, or corrects an
+overbroad close-out path list without dropping required edits. If ownership
 still cannot be established, preserve the baseline and return blocked with the
 required developer decision or original-owner action; never adopt that work
-merely because a later commit touched the same file.
+without the developer's answer, or merely because a later commit touched the same file.
 When the developer explicitly authorizes review of shared work, the ordinary-plan
 control route `--review-ownership RUN --check` returns a token for the current
 task, checkout, branch/upstream, HEAD, index, protected baselines and shared file
 contents/modes. Review those inputs, then use `--review-ownership RUN --approve TOKEN`
-to permit the commit skill to review their hunks. This control operation starts
+to permit the commit skill to review their hunks. When the developer asked to
+include the earlier changes, add `--adopt` to that approval. This control operation starts
 no workflow, writes no Git data and never rewrites the ownership checkpoint.
 It requests a controller reload after the current session and cleanup finish.
 The controller must be active; otherwise start the same plan normally and review
 its new current run. Approval never transfers between runs.
-Changed inputs invalidate the approval before close-out. Original fingerprints
-remain protected; approval grants neither acceptance nor ownership. The skill
-must omit unrelated candidates/hunks and refuse ambiguous work. It may not
-commit pre-existing work merely because its path was approved for review.
+Changed inputs invalidate the approval before close-out. Without adoption,
+original fingerprints remain protected; approval grants neither acceptance nor
+ownership. The skill must omit unrelated candidates/hunks and refuse ambiguous
+work. It may not commit pre-existing work merely because its path was approved
+for review.
 Fresh controller imports recover the exact retained accepted result before
 charging another repair turn, only when its current row, checks, cleanup and
 ownership guards pass. Clean paths need no review exception. Uncommitted skill

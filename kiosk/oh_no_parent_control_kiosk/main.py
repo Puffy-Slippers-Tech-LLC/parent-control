@@ -575,7 +575,7 @@ class RequestViewport(Gtk.ScrolledWindow):
 class GatewayAlignedRequest(Gtk.Widget):
     """Container that mounts the complete request form in the gateway plane."""
 
-    def __init__(self, child, automation_namespace):
+    def __init__(self, child, automation_namespace, *, flyout_layer=None):
         super().__init__(hexpand=True, vexpand=True)
         self._child = child
         self._form_corners = ()
@@ -596,6 +596,10 @@ class GatewayAlignedRequest(Gtk.Widget):
         # leave the rows at their natural width inside a wider, empty board.
         child.set_halign(Gtk.Align.FILL)
         self._viewport.set_child(child)
+        if flyout_layer is not None:
+            # The flyout paints above the clipped board and uses its transform.
+            flyout_layer.set_child(self._viewport)
+            self._viewport = flyout_layer
         self._viewport.set_parent(self)
 
     def do_measure(self, orientation, for_size):
@@ -1320,9 +1324,11 @@ class RequestWindow(Adw.ApplicationWindow):
         else:
             self.set_content(layout)
         self._cancel = self._close_overlay if self._child_overlay else self._logout
+        flyout_layer = Gtk.Overlay(overflow=Gtk.Overflow.VISIBLE)
         self._request_content = RequestContent(
             self._request_access, self._cancel, self._load_preferences,
             lock_child_selector=self._child_overlay,
+            flyout_layer=flyout_layer,
             on_values_changed=self._form_values_changed,
             selection_store=(None if self._preview else SelectionStore(
                 Path(GLib.get_user_state_dir()) / "oh-no-parent-control" / "request-selections.json",
@@ -1342,7 +1348,7 @@ class RequestWindow(Adw.ApplicationWindow):
             use_allowance=self._use_allowance,
         )
         self._request_surface = GatewayAlignedRequest(
-            self._request_content, "request",
+            self._request_content, "request", flyout_layer=flyout_layer,
         )
         set_automation_id(self._request_surface, "kiosk-request-surface")
         self._stack.add_named(self._request_surface, "request")

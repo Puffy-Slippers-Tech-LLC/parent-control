@@ -184,12 +184,17 @@ sub game_permission_request {
     my ($journey, $surface) = @_;
     return 0 unless @_ == 2 && ref($journey) eq 'onpc_journey'
         && $surface =~ /\A(?:kiosk|overlay)\z/;
+    my ($retained_mode) = ($journey->{prefix} // '') =~ /\Aretained-game-denial-(windowed|fullscreen)-grant\z/;
+    if (defined($retained_mode)) {
+        my $request = $journey->{overlay_request};
+        return $surface eq 'overlay' && ($journey->{stage_prefix} // '') eq "$retained_mode-grant-"
+            && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,900,1';
+    }
     my ($family, $mode, $row) = ($journey->{prefix} // '') =~
-        /\A(game-permission|riley-game-permission|retained-game-denial)-(windowed|fullscreen)-(first|included|excluded)\z/;
+        /\A(game-permission|riley-game-permission)-(windowed|fullscreen)-(first|included|excluded)\z/;
     return 0 unless defined($family)
         && ($family ne 'riley-game-permission' || $mode eq 'windowed')
-        && ($surface eq 'kiosk' ? $row eq 'included' && $family ne 'retained-game-denial'
-            : $row ne 'included' && ($family ne 'retained-game-denial' || $row eq 'first'))
+        && ($surface eq 'kiosk' ? $row eq 'included' : $row ne 'included')
         && ($journey->{stage_prefix} // '') eq "$mode-$row-";
     my $request = $journey->{$surface . '_request'};
     return ref($request) eq 'ARRAY' && join(',', @$request) eq

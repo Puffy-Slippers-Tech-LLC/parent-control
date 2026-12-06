@@ -2596,10 +2596,9 @@ class UiObservations:
                 'score': {'game-opened': 'Moves: 0; token: 0', 'game-moved': 'Moves: 1; token: 1',
                           'game-resumed': 'Moves: 2; token: 2'}[operation]}
         if operation in ('game-activity', 'game-resumed-activity', 'game-fullscreen-activity',
-                         'game-policy-activity', 'game-policy-closed', 'game-continued-activity'):
+                         'game-policy-activity', 'game-policy-closed'):
             AppActivityObservation.from_value(result.get('activity'), binding='game-primary',
-                moves=3 if operation == 'game-continued-activity' else
-                      2 if operation == 'game-resumed-activity' else 1,
+                moves=2 if operation == 'game-resumed-activity' else 1,
                 closed=operation == 'game-policy-closed')
             expected['activity'] = result['activity']
         if operation in ('game-windowed-level', 'game-fullscreen-level'):

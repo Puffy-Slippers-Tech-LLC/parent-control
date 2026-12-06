@@ -4354,33 +4354,28 @@ execution-queue row.
 ### Retained game launch denial
 
 `retained_game_denial.RetainedGameDenialJourney` /
-`onpc_app_rows::retained_game_denial` qualified `check_e2e_retained_game_denial`
+`onpc_app_rows::retained_game_denial` runs through `check_e2e_retained_game_denial`
 on Ubuntu 26.04. Each independently entered
 windowed/fullscreen slice starts with saved homework, a precise Soft game rule,
-a real fifteen-minute soft-included approval and a level-1 move. Enabled daily
-allowance saves to 45 and zero minutes preserve the original grant deadline.
-After each retained return, the original game and homework remain unchanged;
+a real fifteen-minute approval with soft apps allowed and a level-1 move. The
+parent turns screen-time control off during those fifteen minutes and reads
+back the off setting and the saved 30-minute allowance. On retained return,
+the original game and homework remain unchanged. In each slice,
 one separately identified secondary game launch receives attributed policy
 denial and its own complete absence check. The original game then accepts a
 further real move, the Hard fixture stays denied and saved homework remains usable.
+Before the fullscreen slice the parent re-enables control, verifies that the
+30-minute allowance is still saved and confirms there is no one-time grant.
 
 APP01/02 reuse `AccessibleUI.native_launch_command` and `native_app_closed`
 with the finite denied `secondary` game binding. APP04 reuses original-window
-activity comparisons, `game-resume` and `game-continue`. Ordinary primary-game
+activity comparisons and `game-resume`. Ordinary primary-game
 launches retain their own absence requirement. Unlocked session, account,
 prompt, ownership and single-submission guards remain mandatory.
 
-The captured journey, final greeter return, collection, worker/callback shutdown
-and baseline restoration passed. Its already-running wrapper retained the former
-checkout-drift rejection; the developer accepted the captured pass under the
-[runner result rule](../../tests/README.md#aggregate-execution-and-reconnection)
-without replaying it. The shared queue and VM repair acceptance now preserve
-captured results across later edits. Focused snapshot/receipt regressions, existing
-runner/checkpoint checks, 135 approval-safety checks and source/traceability passed.
-The affected `check_e2e_game_permission` regression then passed normally, including queue acceptance after later checkout edits
-and owned cleanup; the VM was independently observed off. This qualifies only
-the stated retained-game denial bindings. Case 247 remains unregistered for its
-complete repeated-cycle journey.
+The focused installed check passed on Ubuntu 26.04 in both modes, with owned
+cleanup complete. Cases 247 and 248 cover the control-off step as part of
+their [repeated routine](E2E-Scenario-Recipes.md#e2e-050).
 
 ### Windowed game expiry
 

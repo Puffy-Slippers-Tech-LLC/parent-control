@@ -206,6 +206,9 @@ preference to prompt next launch or kiosk child selection. Save persists through
 the caller-scoped or kiosk-selected-child API before applying the new context.
 Failure retains the candidate for retry. Preferences reopens the chooser.
 
+Development previews start with the session language when no preview language
+is saved. Their Preferences menus open the chooser on demand.
+
 Parent paints setup before beginning management loading, and applies saved
 language before revealing content. Fatal discovery dismisses setup and shows
 the startup error report; late replies cannot reopen destroyed UI.

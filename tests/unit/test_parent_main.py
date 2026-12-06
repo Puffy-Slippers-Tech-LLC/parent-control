@@ -320,8 +320,8 @@ class ParentWindowTests(unittest.TestCase):
         for language, requested, prompt in (("", False, True), ("de", False, False),
                                              ("xx-future", False, False), ("fr", True, True)):
             with self.subTest(language=language, requested=requested):
-                window = SimpleNamespace(_closed=False, _language_requested=requested,
-                    _fatal_discovery_error=False,
+                window = SimpleNamespace(_closed=False, _preview=False,
+                    _language_requested=requested, _fatal_discovery_error=False,
                     _language_readiness=object(), _open_language_dialog=mock.Mock(),
                     _apply_language=mock.Mock(return_value=True),
                     _finish_startup=mock.Mock(), _language_shade=mock.Mock(),

@@ -1424,7 +1424,9 @@ def test_parent_development_preview_translates_visible_labels(
     ui, wait = automation, wait_for_accessible_state
     launch_ui('parent_preview', complete_language_setup=False,
               environment_overrides={'LANGUAGE': 'en_US.UTF-8', 'LC_ALL': 'C.UTF-8'})
-    wait(lambda: ui.showing('language-dialog'), 'development preview chooser opens')
+    wait(lambda: ui.showing('parent-language-ready'), 'development preview opens directly')
+    assert ui.absent('language-dialog', within='parent-window')
+    ui.reader.open_language_preferences('parent')
     heading, save = (EXPANDED_LANGUAGES[language][1:3] if language in EXPANDED_LANGUAGES
                      else LANGUAGES[language][2:4])
     ui.reader.choose_language('parent', language)

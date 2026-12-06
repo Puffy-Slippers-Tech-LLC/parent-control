@@ -20,6 +20,7 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
 from common.oh_no_parent_control_ui.about import app_name, branding_asset_path
+from common.oh_no_parent_control_ui.dialog_layout import FittedDialogContent
 from common.oh_no_parent_control_ui.languages import (
     SUPPORTED_LANGUAGES, language_direction, language_matches, selected_language,
 )
@@ -114,7 +115,6 @@ class ReminderDialog(Gtk.Window):
         set_automation_id(self, 'reminder-editor-dialog')
         title = m.EDIT_REMINDER if record else m.ADD_REMINDER
         set_text(self, 'title', title)
-        self.set_default_size(560, -1)
         self.connect('destroy', lambda *_: self._notify_closed())
         self.connect('close-request', self._close_requested)
         board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
@@ -187,7 +187,7 @@ class ReminderDialog(Gtk.Window):
         self._save_button = actions.submit
         content.append(actions)
         board.append(content)
-        self.set_child(board)
+        self.set_child(FittedDialogContent(board, 560))
         self._text.connect('changed', self._update_validation)
         self._value.connect('changed', self._update_validation)
         self._unit.connect('notify::selected', self._update_validation)
@@ -374,8 +374,6 @@ class PreferencesDialog(Gtk.Window):
         instance = uuid.uuid4().hex
         bind_ui(self, get_value=lambda: instance)
         self.add_css_class("oh-no-parent-control-language-dialog")
-        self.set_default_size(400, -1)
-        self.connect("map", self._size_to_gateway)
         self._save, self._saved = save, saved
         self._cancelled = cancelled
         self._saving = False
@@ -495,6 +493,7 @@ class PreferencesDialog(Gtk.Window):
                                       overlay_scrolling=False,
                                       min_content_height=1)
         self._scroller = scroller
+        self._list_height = 0
         describe_control(scroller, m.LANGUAGE, m.CHOOSE_YOUR_LANGUAGE,
                          automation_id="language-list")
         bind_ui(scroller, get_value=lambda: self._selected,
@@ -526,13 +525,13 @@ class PreferencesDialog(Gtk.Window):
         actions.append(self._continue)
         content.append(actions)
         board.append(content)
-        self.set_child(board)
+        self.set_child(FittedDialogContent(board, 400, self._preferred_height,
+                                          height_limit=self._gateway_height))
         self.set_account(account)
         self.set_default_widget(self._continue)
         self.connect("close-request", lambda *_args: True)
         parent.connect_object("notify::is-active", PreferencesDialog._parent_activated, self)
         self._language_tab.set_active(True)
-        self._size_to_gateway(self)
 
     def destroy(self):
         self._closed = True
@@ -900,37 +899,36 @@ class PreferencesDialog(Gtk.Window):
         self._account_row.set_visible(account is not None)
         # The logo spans precisely the title and account rows, including their gap.
         self._logo.set_pixel_size(self._heading.measure(Gtk.Orientation.VERTICAL, -1)[1])
-        self._size_to_gateway(self)
 
-    def _size_to_gateway(self, _window):
+    def _preferred_height(self, width):
+        board = self.get_child().get_first_child()
+        list_width = width - 74  # Content margins and the tab panel's padding/border.
+        # Aim for ten complete rows; the gateway bounds take priority on short
+        # displays. Keep the same viewport while filtering the list.
+        if not self._search.get_text():
+            heights = [row.measure(Gtk.Orientation.VERTICAL, list_width)[1]
+                       for row, _identity, _name in self._language_rows[10:]]
+            self._list_height = (self._choices.measure(Gtk.Orientation.VERTICAL, list_width)[1]
+                                 - sum(heights))
+        return (
+            board.measure(Gtk.Orientation.VERTICAL, width)[1]
+            - self._scroller.measure(Gtk.Orientation.VERTICAL, list_width)[1]
+            + self._list_height
+        )
+
+    def _gateway_height(self):
         # Import after main has finished loading the dialog class.
         from .main import _gateway_inner_corners
 
         parent = self.get_transient_for()
-        width = max(400, self.get_child().measure(Gtk.Orientation.HORIZONTAL, -1)[0])
-        list_width = width - 74  # Content margins and the tab panel's padding/border.
-        if not self._search.get_text():
-            heights = [row.measure(Gtk.Orientation.VERTICAL, list_width)[1]
-                       for row, _identity, _name in self._language_rows]
-            self._list_height = (self._choices.measure(Gtk.Orientation.VERTICAL, list_width)[1]
-                                 - sum(heights[10:]))
-        # Aim for ten complete rows; the gateway bounds take priority on short
-        # displays. Filtering keeps this viewport stable while typing.
-        natural_height = (
-            self.get_child().measure(Gtk.Orientation.VERTICAL, width)[1]
-            - self._scroller.measure(Gtk.Orientation.VERTICAL, list_width)[1]
-            + self._list_height
-        )
         height = parent.get_height()
-        if height <= 0:
-            self.set_default_size(width, natural_height)
-            return
+        if height <= 0 or parent.get_width() <= 0:
+            return math.inf
         corners = _gateway_inner_corners(parent.get_width(), height)
         top = max(corners[0][1], corners[1][1])
         bottom = min(corners[2][1], corners[3][1])
         # Transient windows are centered; leave clearance at both gateway rails.
-        available_height = int(2 * min(height / 2 - top, bottom - height / 2) - 32)
-        self.set_default_size(width, max(1, min(natural_height, available_height)))
+        return max(1, int(2 * min(height / 2 - top, bottom - height / 2) - 32))
 
     def _choose(self, choice, identity):
         if choice.get_active():
@@ -939,7 +937,6 @@ class PreferencesDialog(Gtk.Window):
             context_for(self).apply(identity)
             self._selected = identity
             self._logo.set_pixel_size(self._heading.measure(Gtk.Orientation.VERTICAL, -1)[1])
-            self._size_to_gateway(self)
 
     def _submit(self, _button):
         if self._saving or self._editing:

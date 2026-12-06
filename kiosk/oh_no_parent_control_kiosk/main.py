@@ -34,6 +34,9 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 from common.oh_no_parent_control_ui.about import AboutDialog, app_name, open_help
+from common.oh_no_parent_control_ui.dialog_layout import (
+    minimum_content_scale, preferred_content_scale, surface_scale,
+)
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
 from common.oh_no_parent_control_ui.duration import format_duration
@@ -87,9 +90,6 @@ REQUEST_MEDIA_ENABLED = False
 # These cuts pass through empty sky beside the rails, outside every island.
 GATEWAY_SCENE_CUTS = (0.27, 0.67)
 GATEWAY_WIDTH_FRACTION = 0.40
-# Preserve the 1920x1200 desktop composition on taller logical displays.
-# Only preferred widths grow; GTK continues to own text and control scaling.
-REQUEST_LAYOUT_REFERENCE_HEIGHT = 1_200
 # Native dimensions and measured corners of the gateway opening.  These points
 # sit on the innermost purple edge, rather than on the outer cyan frame. Keeping
 # them in source-image space lets the anchors follow the central artwork band.
@@ -136,7 +136,7 @@ def _gateway_artwork_geometry(width, height):
     tower. The side bands fill their own allocations and retain the crystals.
     """
     left, _top, right, _bottom = GATEWAY_OUTER_BOUNDS
-    desktop_width = 640 * max(1.0, height / REQUEST_LAYOUT_REFERENCE_HEIGHT)
+    desktop_width = 640 * preferred_content_scale(height)
     gateway_width = min(
         width * 0.88, max(460, min(desktop_width, width * GATEWAY_WIDTH_FRACTION)),
     )
@@ -470,24 +470,89 @@ def _gateway_form_projection(width, height):
     )
 
 
-class ResponsiveHud(Gtk.Widget):
-    """Place corner controls at their native GTK size as the window changes."""
+class HudMenuLayout(Gtk.LayoutManager):
+    """Size the menu inside its own native popover surface."""
 
-    def __init__(self, child):
+    def __init__(self):
+        super().__init__()
+        self._fit = (1.0, 0)
+
+    def set_fit(self, scale, width_limit):
+        fit = (scale, width_limit)
+        if fit != self._fit:
+            self._fit = fit
+            self.layout_changed()
+
+    def do_measure(self, widget, orientation, _for_size):
+        child = widget.get_first_child()
+        scale, width_limit = self._fit
+        minimum, natural, _, _ = child.measure(Gtk.Orientation.HORIZONTAL, -1)
+        # Measure the current labels here. Popup mapping or a language change
+        # can update their font and visibility independently of the trigger.
+        width = max(minimum, min(natural, width_limit)) if width_limit else natural
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            size = width
+        else:
+            size = child.measure(orientation, width)[1]
+        scaled_size = math.ceil(size * scale)
+        return scaled_size, scaled_size, -1, -1
+
+    def do_allocate(self, widget, width, height, _baseline):
+        scale, _ = self._fit
+        widget.get_first_child().allocate(
+            round(width / scale), round(height / scale), -1,
+            Gsk.Transform.new().scale(scale, scale),
+        )
+
+
+class ResponsiveHud(Gtk.Widget):
+    """Fit the corner controls and native popover at the same visual scale."""
+
+    def __init__(self, child, popover, menu):
         super().__init__(hexpand=True, vexpand=True)
         self._child = child
         child.set_parent(self)
+        self._menu = menu
+        self._menu_layout = HudMenuLayout()
+        content = Gtk.Box()
+        content.set_layout_manager(self._menu_layout)
+        content.append(menu)
+        popover.set_child(content)
+
+    def do_realize(self):
+        Gtk.Widget.do_realize(self)
+        surface = self.get_native().get_surface()
+        self._surface_scale_handler = surface.connect(
+            'notify::scale', lambda *_: self.queue_allocate(),
+        )
+
+    def do_unrealize(self):
+        self.get_native().get_surface().disconnect(self._surface_scale_handler)
+        Gtk.Widget.do_unrealize(self)
 
     def do_measure(self, orientation, for_size):
         return (0, 0, -1, -1)
 
     def do_size_allocate(self, width, height, baseline):
+        if width <= 0 or height <= 0:
+            return
         child_width = self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
         child_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
         margin = 24
+        display_scale = surface_scale(self)
+        # Use the same visual size at a given physical height even when the
+        # desktop uses a large logical scale. Keep translated captions and the
+        # trigger within the available width before choosing the final scale.
+        preferred_scale = preferred_content_scale(height * display_scale) / display_scale
+        minimum, natural, _, _ = self._menu.measure(Gtk.Orientation.HORIZONTAL, -1)
+        menu_width = max(minimum, min(natural, int(width / preferred_scale) - 2 * margin))
+        menu_height = self._menu.measure(Gtk.Orientation.VERTICAL, menu_width)[1]
+        scale = min(preferred_scale, width / (max(menu_width, child_width) + 2 * margin),
+                    height / (child_height + menu_height + 2 * margin))
+        self._menu_layout.set_fit(scale, max(1, int(width / scale) - 2 * margin))
         transform = Gsk.Transform.new().translate(Graphene.Point().init(
-            width - child_width - margin, margin,
-        ))
+            width - (child_width + margin) * scale, margin * scale,
+        )).scale(scale, scale)
         self._child.allocate(child_width, child_height, baseline, transform)
 
     def do_snapshot(self, snapshot):
@@ -548,16 +613,27 @@ class GatewayAlignedRequest(Gtk.Widget):
         self._scrollbar.set_parent(self)
         self._scrollbar.set_visible(False)
 
+    def do_realize(self):
+        Gtk.Widget.do_realize(self)
+        surface = self.get_native().get_surface()
+        self._surface_scale_handler = surface.connect(
+            "notify::scale", lambda *_: self.queue_allocate(),
+        )
+
+    def do_unrealize(self):
+        self.get_native().get_surface().disconnect(self._surface_scale_handler)
+        Gtk.Widget.do_unrealize(self)
+
     def do_measure(self, orientation, for_size):
         # Natural form dimensions must not force a fullscreen window beyond
         # the monitor's bounds. The viewport owns overflow in either surface.
         return (0, 0, -1, -1)
 
     def do_size_allocate(self, width, height, baseline):
-        # Allocations are already in GTK logical pixels. Enlarging the whole
-        # render tree with the window makes a high-resolution desktop look
-        # like a stretched low-resolution one and compounds monitor scaling.
-        # Keep native control sizes; reflow and scroll when space is limited.
+        # Fit the board in GTK logical pixels, which already account for the
+        # monitor scale. Keep the normal layout width as space allows.
+        display_scale = surface_scale(self)
+        minimum_scale = minimum_content_scale(display_scale)
         corners = _gateway_inner_corners(width, height)
         left, right = corners[0][0], corners[1][0]
         opening_top = max(corners[0][1], corners[1][1])
@@ -568,22 +644,34 @@ class GatewayAlignedRequest(Gtk.Widget):
         top = max(opening_top + gap, 108 if width < 1000 else 0)
         available_width = max(1, right - left - 8)
         available_height = max(1, opening_bottom - gap - top)
-        # Follow the wider frame on tall desktops by allocating more room to
-        # the rows, without stretching their fonts or magnifying the form.
-        preferred_width = 384 * max(1.0, height / REQUEST_LAYOUT_REFERENCE_HEIGHT)
+        # Use extra room on tall desktops to enlarge the typography and controls
+        # together. GTK's monitor scale already enlarges them on HiDPI displays.
+        preferred_scale = preferred_content_scale(height)
+        preferred_width = 384
         # Leave room for the perspective's wider near edge and board shadow.
-        child_width = max(1, int(min(preferred_width, available_width / 1.04)))
+        maximum_width = max(1, available_width / 1.04)
         self._child.set_margin_end(0)
         if isinstance(self._child, RequestContent):
+            # Measure the normal row layout before deciding whether to scale
+            # or reflow. Its labels need enough room at large sizes, too.
+            self._child.set_layout_width(preferred_width)
+            natural_width = self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            preferred_width = max(preferred_width, natural_width)
+        child_width = max(1, int(min(preferred_width, maximum_width / minimum_scale)))
+        form_scale = min(preferred_scale, maximum_width / child_width)
+        if isinstance(self._child, RequestContent):
             self._child.set_layout_width(child_width)
-        _minimum_height, natural_height, _minimum_baseline, _natural_baseline = (
-            self._child.measure(Gtk.Orientation.VERTICAL, child_width)
-        )
+        natural_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
+        # Use the width-fitted board to bound the perspective enlargement.
+        # Reducing the scale further to fit the height also narrows the near edge.
         near_edge = 1 - math.sin(math.radians(GATEWAY_FORM_YAW_DEGREES)) * (
-            child_width / 2 / GATEWAY_FORM_PERSPECTIVE_DEPTH
+            child_width * form_scale / 2 / GATEWAY_FORM_PERSPECTIVE_DEPTH
         )
-        maximum_height = max(1, int(available_height * near_edge))
-        scrolling = natural_height > maximum_height
+        maximum_height = available_height * near_edge
+        fit_scale = min(form_scale, maximum_height / max(1, natural_height))
+        scrolling = fit_scale < minimum_scale
+        form_scale = max(minimum_scale, fit_scale)
+        child_height = natural_height
         self._scrollbar.set_visible(scrolling)
         if scrolling:
             scrollbar_width = max(15, self._scrollbar.measure(Gtk.Orientation.HORIZONTAL, -1)[0])
@@ -591,9 +679,11 @@ class GatewayAlignedRequest(Gtk.Widget):
             if isinstance(self._child, RequestContent):
                 self._child.set_layout_width(child_width - scrollbar_width - 16)
             natural_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
-        child_height = min(natural_height, maximum_height)
+            child_height = min(natural_height, max(1, int(maximum_height / form_scale)))
 
-        projection = _gateway_form_projection(child_width, child_height)
+        projection = _gateway_form_projection(
+            child_width * form_scale, child_height * form_scale,
+        ).scale(form_scale, form_scale)
         projected_bounds = projection.transform_bounds(
             Graphene.Rect().init(0, 0, child_width, child_height),
         )
@@ -634,13 +724,10 @@ class GatewayAlignedRequest(Gtk.Widget):
             )).scale(bar_bounds.get_width() / scrollbar_width,
                      bar_bounds.get_height() / bar_height)
             self._scrollbar.allocate(scrollbar_width, bar_height, baseline, bar_transform)
-        monitor_scale = self.get_scale_factor()
-        native = self.get_native()
-        surface = native.get_surface() if native else None
-        surface_scale = surface.get_scale() if surface else float(monitor_scale)
         content_width = self._child.get_allocated_width()
+        monitor_scale = self.get_scale_factor()
         layout = (width, height, child_width, child_height, natural_height,
-                  content_width, monitor_scale, surface_scale)
+                  content_width, monitor_scale, display_scale)
         if layout != self._last_layout:
             LOG.debug(
                 "kiosk.005",
@@ -649,7 +736,7 @@ class GatewayAlignedRequest(Gtk.Widget):
                 board=child_width,
                 value3=child_height,
                 scale=monitor_scale,
-                scale_5=surface_scale,
+                scale_5=display_scale,
                 width=content_width,
                 scroll=natural_height > child_height,
                 width_8=_gateway_artwork_geometry(width, height)[2]
@@ -1279,12 +1366,11 @@ class RequestWindow(Adw.ApplicationWindow):
         popover_content.add_css_class("oh-no-parent-control-hud-menu-content")
         popover_content.append(HudMenuStem())
         popover_content.append(menu_board)
-        help_popover.set_child(popover_content)
         top_controls = Gtk.Box(spacing=18)
         set_automation_id(top_controls, "kiosk-hud-controls")
         top_controls.append(self._mute_button)
         top_controls.append(menu_button)
-        layout.add_overlay(ResponsiveHud(top_controls))
+        layout.add_overlay(ResponsiveHud(top_controls, help_popover, popover_content))
         if self._preview and not self._child_overlay and not os.environ.get("ONPC_PREVIEW_SCREEN_FD"):
             # The production kiosk is fullscreen, but its frameless preview
             # still needs a compositor-supported surface for moving it.
@@ -1692,7 +1778,8 @@ class RequestWindow(Adw.ApplicationWindow):
         item = localized(ArmoredButton, hexpand=True, armor_kind="hud-menu-item")
         set_automation_id(item, "kiosk-menu-item-" + identity)
         item.add_css_class("oh-no-parent-control-hud-menu-item")
-        content = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)
+        # The painted rail overlays the button's content allocation.
+        content = Gtk.Box(spacing=12, margin_end=10, valign=Gtk.Align.CENTER)
         set_automation_id(content, "kiosk-menu-item-content-" + identity)
         icon = HudIconFrame(icon_pixels)
         set_automation_id(icon, "kiosk-menu-icon-" + identity)
@@ -1701,6 +1788,7 @@ class RequestWindow(Adw.ApplicationWindow):
         menu_label = localized(
             Gtk.Label, label=label, xalign=0, hexpand=True,
             wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+            natural_wrap_mode=Gtk.NaturalWrapMode.NONE,
         )
         set_automation_id(menu_label, "kiosk-menu-label-" + identity)
         content.append(menu_label)

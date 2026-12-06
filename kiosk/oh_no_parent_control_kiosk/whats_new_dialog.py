@@ -8,6 +8,7 @@ from gi.repository import Gdk, Gio, Gtk, Pango
 from common.oh_no_parent_control_ui import messages as m
 from common.oh_no_parent_control_ui.about import app_name, branding_asset_path
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
+from common.oh_no_parent_control_ui.dialog_layout import FittedDialogContent
 from common.oh_no_parent_control_ui.release_markdown import safe_link
 from common.oh_no_parent_control_ui.translation_widgets import (
     localized, set_text, accessible_text, context_for, register_retranslation,
@@ -29,7 +30,6 @@ class WhatsNewDialog(Gtk.Window):
         set_automation_id(self, 'whats-new-dialog')
         title = m.WHATS_NEW_VERSION % {'version': record['ProductVersion']}
         set_text(self, 'title', title)
-        self.set_default_size(580, 700)
         board = MetalBoard(orientation=Gtk.Orientation.VERTICAL,
                            css_classes=['kiosk-whats-new-board'])
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20,
@@ -63,6 +63,7 @@ class WhatsNewDialog(Gtk.Window):
         scroller = Gtk.ScrolledWindow(child=self._blocks, vexpand=True,
                                       hscrollbar_policy=Gtk.PolicyType.NEVER,
                                       overlay_scrolling=False, min_content_height=1,
+                                      max_content_height=440, propagate_natural_height=True,
                                       css_classes=['kiosk-whats-new-content'])
         set_automation_id(scroller, 'whats-new-content')
         content.append(scroller)
@@ -90,7 +91,7 @@ class WhatsNewDialog(Gtk.Window):
         footer.append(actions)
         content.append(footer)
         board.append(content)
-        self.set_child(board)
+        self.set_child(FittedDialogContent(board, 580))
         self.set_default_widget(close)
         self.connect('close-request', self._close_requested)
         self.connect('map', self._mapped)
@@ -134,13 +135,6 @@ class WhatsNewDialog(Gtk.Window):
 
     def _mapped(self, _window):
         self._displayed = True
-        surface = self.get_transient_for().get_surface()
-        if surface is not None:
-            monitor = self.get_display().get_monitor_at_surface(surface)
-            if monitor is not None:
-                geometry = monitor.get_geometry()
-                self.set_default_size(min(580, max(1, geometry.width - 48)),
-                                      min(700, max(1, geometry.height - 64)))
 
     def _dismiss(self, *_args):
         self.close()

@@ -350,9 +350,11 @@ working source at startup. Independent VM runs and normal repair-queue passes
 also follow the [VM dispatch sync](../tests/README.md#vm-dispatch-and-upstream-sync)
 after joining the dispatch pass. Repair validation uses the agent's working source.
 Old repair journals or source fences have no admission authority.
-Existing Git transaction journals pin their source base:
+Destination propagation and boundary-pull journals pin their source base:
 startup fetches and verifies that source already contains upstream, refusing
 before changing HEAD if an update would supersede their recorded recovery.
+A pending close-out commit or pull intent permits only a fast-forward startup
+pull; close-out then applies the rules in Git close-out below.
 A saved reconciliation note about overlapping pre-existing changes does not
 represent a started Git transaction and does not freeze unrelated launchers.
 Ordinary pulls run through Git. A pull that leaves merge conflicts uses the
@@ -756,36 +758,26 @@ finished session.
 An ownership overlap retains the accepted result and exact conflicting paths,
 before any pull or staging, and the controller asks the developer directly:
 include all changes in those files in the task's commit, or commit only the
-task's changes. Either option retries close-out at once, with no agent turn or
-session allowance. Including them adopts the earlier edits: close-out releases
-those paths' baselines in every retained copy, and the commit skill commits the
-files whole. Committing only the task's changes approves the hunk review below.
-An Other answer returns the same task to its coordinator with that answer. The
-coordinator applies the answer through the control route below, or corrects an
-overbroad close-out path list without dropping required edits. If ownership
-still cannot be established, preserve the baseline and return blocked with the
-required developer decision or original-owner action; never adopt that work
-without the developer's answer, or merely because a later commit touched the same file.
-When the developer explicitly authorizes review of shared work, the ordinary-plan
-control route `--review-ownership RUN --check` returns a token for the current
-task, checkout, branch/upstream, HEAD, index, protected baselines and shared file
-contents/modes. Review those inputs, then use `--review-ownership RUN --approve TOKEN`
-to permit the commit skill to review their hunks. When the developer asked to
-include the earlier changes, add `--adopt` to that approval. This control operation starts
-no workflow, writes no Git data and never rewrites the ownership checkpoint.
-It requests a controller reload after the current session and cleanup finish.
-The controller must be active; otherwise start the same plan normally and review
-its new current run. Approval never transfers between runs.
-Changed inputs invalidate the approval before close-out. Without adoption,
-original fingerprints remain protected; approval grants neither acceptance nor
-ownership. The skill must omit unrelated candidates/hunks and refuse ambiguous
-work. It may not commit pre-existing work merely because its path was approved
-for review.
+task's changes. Only that question records the decision, in the checkpoint with
+the task, checkout, branch/upstream, HEAD, index, protected baselines and shared
+file contents/modes it applies to. Either option retries close-out at once, with
+no agent turn or session allowance, and the decision survives restarts. Changed
+inputs void it, and close-out asks again. Including the changes adopts the
+earlier edits: close-out releases those paths' baselines in every retained copy,
+and the commit skill commits the files whole. Committing only the task's changes
+keeps the original fingerprints protected; the skill commits only the task's
+hunks, omits unrelated candidates/hunks and refuses ambiguous work. Neither
+decision grants acceptance. An Other answer returns the same task to its
+coordinator with that answer. The coordinator follows its other instructions,
+may correct an overbroad close-out path list without dropping required edits,
+and never decides ownership or adopts pre-existing work; close-out asks the
+developer again if the overlap remains. A later commit touching the same file
+never adopts that work.
 Every controller start, fresh or reloaded, retries the exact retained accepted
 close-out before charging another repair turn while its row stays checked and the
 result validates. Close-out reapplies every guard; a refusal returns to the
-developer question or the coordinator. Clean paths need no review exception.
-Uncommitted skill retries recheck approval; journaled source commits retain
+developer question or the coordinator. Clean paths need no decision.
+Uncommitted skill retries recheck the decision; journaled source commits retain
 normal Git recovery. A commit intent without a journaled source commit follows a
 branch sync that advanced HEAD, when HEAD still contains its parent and no
 commit since then carries the task's completion message.

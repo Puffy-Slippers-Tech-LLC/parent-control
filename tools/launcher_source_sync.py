@@ -148,18 +148,17 @@ def recover_pull(root, diagnostic, selection, profile, *, descriptors=(), bounda
 
 
 def _pending_git(previous):
-    """Git journals pin their original source base until their owner settles."""
+    """Name the Git transactions a previous run retains until its owner settles."""
+    pending = set()
     if previous is not None:
         from test_source import _read, MAX_RECORD_BYTES
         for filename in ('checkpoint.json', 'translation-state.json'):
             path = previous / filename
             saved = _read(path, max_bytes=MAX_RECORD_BYTES)
             if saved is not None:
-                if any(saved.get(key) is not None for key in (
-                        'commit_intent', 'pull_intent', 'worktree_propagation',
-                        'upstream_pull')):
-                    return True
-    return False
+                pending |= {key for key in ('commit_intent', 'pull_intent', 'worktree_propagation',
+                                            'upstream_pull') if saved.get(key) is not None}
+    return pending
 
 
 def synchronize_checkout(root, branch, *, previous_runs=(), retained_start=False,
@@ -192,8 +191,12 @@ def synchronize_checkout(root, branch, *, previous_runs=(), retained_start=False
                         fcntl.flock(source, fcntl.LOCK_SH | fcntl.LOCK_NB)
                     except BlockingIOError:
                         return None
-                frozen = any(_pending_git(run) for run in previous_runs)
-                recovery = frozen or retained_start
+                pending = set().union(*(_pending_git(run) for run in previous_runs))
+                # Propagation and boundary-pull journals pin their source base. A
+                # close-out intent accepts a fast-forward: an unjournaled commit
+                # follows it, and a pending pull asks for renewed acceptance.
+                frozen = bool(pending & {'worktree_propagation', 'upstream_pull'})
+                recovery = bool(pending) or retained_start
             if live:
                 try:
                     pull(root, frozen=True, descriptors=(source, transaction))

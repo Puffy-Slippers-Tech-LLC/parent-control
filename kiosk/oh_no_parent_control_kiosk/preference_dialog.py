@@ -1022,7 +1022,6 @@ class PreferencesDialog(Gtk.Window):
         self._preset_retry.set_sensitive(True)
         set_text(self._error, 'label', m.YOUR_LANGUAGE_COULD_NOT_BE_SAVED_PLEASE_TRY_AGAIN)
         self._error.set_visible(True)
-        self._size_to_gateway(self)
 
 
 # Existing consumers and the startup language-setup public IDs remain valid.

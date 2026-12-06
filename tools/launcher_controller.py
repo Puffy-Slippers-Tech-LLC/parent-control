@@ -20,7 +20,7 @@ _public_invocation = None
 _QUEUE_CONTROLS = ('--queue-list', '--queue-cancel')
 _CONTROLS = ('--help', '-h', '--list', '--check', '--collect-only', '--stop',
              '--cancel-stop', '--add-session', '--reload', '--reset', '--release',
-             '--reconcile', '--review-ownership', *_QUEUE_CONTROLS)
+             '--reconcile', *_QUEUE_CONTROLS)
 _NO_NEW_JOB = tuple(flag for flag in _CONTROLS if flag not in ('--reload', '--reset'))
 _TEST_LAUNCHERS = ('run-tests', 'run-unit-tests', 'run-ui-tests')
 _OWNER_KINDS = ('fix-tests', 'fix-tests-host', 'sessions', 'sessions-host',

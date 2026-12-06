@@ -1019,15 +1019,11 @@ def test_shared_closeout_review_preserves_original_work(shared_closeout, monkeyp
     head = git('rev-parse', 'HEAD')
     original = json.loads(json.dumps(state))
     with pytest.raises(launcher_git.OwnershipReconciliationRequired):
-        launcher_git.validate_closeout_ownership(root, ['shared.py'], state, run=run)
-    preview = plan_launcher.review_ownership(root, spec, run.name, check=True)
-    assert not (run / 'ownership-review.json').exists()
-    with pytest.raises(ValueError, match='inputs changed'):
-        plan_launcher.review_ownership(root, spec, run.name, approval='wrong')
-    plan_launcher.review_ownership(root, spec, run.name, approval=preview['approval'])
-    launcher_git.validate_closeout_ownership(root, ['shared.py'], state, run=run)
-    assert state == original  # Approval never retires the protected fingerprints.
-    assert (run / 'reload.json').exists()
+        launcher_git.validate_closeout_ownership(root, ['shared.py'], state)
+    launcher_git.decide_ownership(root, state, adopt=False)
+    launcher_git.validate_closeout_ownership(root, ['shared.py'], state)
+    # Committing only the task's hunks never retires the protected fingerprints.
+    assert state['stage_baseline'] == original['stage_baseline']
     assert (run / 'checkpoint.json').read_bytes() == checkpoint
     assert (root / 'shared.py').read_bytes() == working
     assert git('ls-files', '--stage') == index and git('rev-parse', 'HEAD') == head
@@ -1063,12 +1059,11 @@ def test_shared_closeout_review_refuses_changed_inputs(shared_closeout, change):
     import plan_launcher
 
     root, run, spec, state, git, _owner = shared_closeout
-    preview = plan_launcher.review_ownership(root, spec, run.name, check=True)
-    plan_launcher.review_ownership(root, spec, run.name, approval=preview['approval'])
+    launcher_git.decide_ownership(root, state, adopt=False)
     identity, head = launcher_git.validate_pull_identity(root, state)
     state['commit_intent'] = dict(engine='skill', session='b' * 32, parent=head,
         paths=['shared.py'], message='Fixture closeout', targets=[], **identity,
-        ownership_review=json.loads((run / 'ownership-review.json').read_text()))
+        ownership_review=state['git_reconciliation']['decision'])
     if change == 'working':
         (root / 'shared.py').write_text('new work from another owner\n')
     elif change == 'index':
@@ -1077,7 +1072,7 @@ def test_shared_closeout_review_refuses_changed_inputs(shared_closeout, change):
         state['task']['task_id'] = state['task_id'] = '002'
     before = json.loads(json.dumps(state))
     with pytest.raises(launcher_git.OwnershipReconciliationRequired):
-        launcher_git.validate_closeout_ownership(root, ['shared.py'], state, run=run)
+        launcher_git.validate_closeout_ownership(root, ['shared.py'], state)
     assert state == before
     # A crash after intent persistence must not bypass the same freshness guard.
     from unittest.mock import patch
@@ -1104,15 +1099,14 @@ def test_shared_closeout_review_retires_only_resolved_overlaps(shared_closeout):
     state['git_reconciliation']['ownership_paths'].append('second.py')
     second.write_text('unrelated second\ntask change\n')
     launcher.atomic(run / 'checkpoint.json', state)
-    preview = plan_launcher.review_ownership(root, spec, run.name, check=True)
-    plan_launcher.review_ownership(root, spec, run.name, approval=preview['approval'])
+    launcher_git.decide_ownership(root, state, adopt=False)
     (root / 'shared.py').write_text('committed\n')
-    launcher_git.validate_closeout_ownership(root, ['shared.py', 'second.py'], state, run=run)
+    launcher_git.validate_closeout_ownership(root, ['shared.py', 'second.py'], state)
     assert state['stage_baseline'] == {'second.py': original}
     second.write_text('committed second\n')
-    launcher_git.validate_closeout_ownership(root, ['shared.py', 'second.py'], state, run=run)
+    launcher_git.validate_closeout_ownership(root, ['shared.py', 'second.py'], state)
     assert not state['stage_baseline']
-    assert launcher_git.approved_ownership_review(root, run, state) is None
+    assert launcher_git.ownership_decision(root, state) is None
 
 
 def test_shared_closeout_review_keeps_journaled_commit_recovery(shared_closeout, monkeypatch):
@@ -1150,13 +1144,12 @@ def test_shared_closeout_review_keeps_journaled_commit_recovery(shared_closeout,
         branches=[dict(name='main', host='local', repo_root=str(root)),
                   dict(name='local-peer', host='local', repo_root=str(local_peer)),
                   dict(name='server', host='remote', repo_root=str(peer))])))
-    preview = plan_launcher.review_ownership(root, spec, previous.name, check=True)
-    plan_launcher.review_ownership(root, spec, previous.name, approval=preview['approval'])
+    launcher_git.decide_ownership(root, state, adopt=False)
     identity, parent = launcher_git.validate_pull_identity(root, state)
     targets = launcher_worktrees.commit_skill_targets(root)
     state['commit_intent'] = dict(engine='skill', session='b' * 32, parent=parent,
         paths=['shared.py'], message='Fixture closeout', targets=targets, controller_remote=True,
-        **identity, ownership_review=json.loads((previous / 'ownership-review.json').read_text()))
+        **identity, ownership_review=state['git_reconciliation']['decision'])
     git('add', 'shared.py')
     git('commit', '-m', 'Journaled private commit')
     commit = git('rev-parse', 'HEAD')
@@ -1199,18 +1192,17 @@ def test_shared_closeout_review_keeps_journaled_commit_recovery(shared_closeout,
     assert git('worktree', 'list', '--porcelain') == worktrees
 
 
-def test_shared_closeout_reapproval_recovers_rejected_uncommitted_intent(shared_closeout, monkeypatch):
+def test_shared_closeout_redecision_recovers_rejected_uncommitted_intent(shared_closeout, monkeypatch):
     import launcher_git
     import launcher_worktrees
     import plan_launcher
 
     root, run, spec, state, git, _owner = shared_closeout
-    preview = plan_launcher.review_ownership(root, spec, run.name, check=True)
-    plan_launcher.review_ownership(root, spec, run.name, approval=preview['approval'])
+    launcher_git.decide_ownership(root, state, adopt=False)
     identity, parent = launcher_git.validate_pull_identity(root, state)
     state['commit_intent'] = dict(engine='skill', session='b' * 32, parent=parent,
         paths=['shared.py'], message='Fixture closeout', targets=[], **identity,
-        ownership_review=json.loads((run / 'ownership-review.json').read_text()))
+        ownership_review=state['git_reconciliation']['decision'])
     state.update(pending_completion=state['git_reconciliation']['accepted_result'],
                  in_flight=False, repair_sessions=3, task_sessions=4)
     (root / 'shared.py').write_text('unrelated original work\nrevalidated task revision\n')
@@ -1224,8 +1216,8 @@ def test_shared_closeout_reapproval_recovers_rejected_uncommitted_intent(shared_
                                         git=launcher_git.git_output))
     assert not plan_launcher.closeout(plan, spec, run, state)
     assert 'pending_completion' not in state and state['commit_intent']['parent'] == parent
-    preview = plan_launcher.review_ownership(root, spec, run.name, check=True)
-    plan_launcher.review_ownership(root, spec, run.name, approval=preview['approval'])
+    assert state['phase'] == 'blocked' and 'decision' not in state['git_reconciliation']
+    launcher_git.decide_ownership(root, state, adopt=False)
     plan_launcher.recover_retained_completion(plan, run, state)
     assert state['pending_completion']['task_id'] == '001'
     assert (state['repair_sessions'], state['task_sessions']) == (3, 4)
@@ -1236,19 +1228,6 @@ def test_shared_closeout_reapproval_recovers_rejected_uncommitted_intent(shared_
     assert state['stage_baseline']['shared.py']
     assert git('rev-parse', 'HEAD') == parent
     assert not git('diff', '--cached', '--name-only')
-
-
-def test_shared_closeout_review_refuses_inactive_controller(shared_closeout):
-    import plan_launcher
-
-    root, run, spec, state, git, owner = shared_closeout
-    checkpoint = (run / 'checkpoint.json').read_bytes()
-    fcntl.flock(owner, fcntl.LOCK_UN)
-    with pytest.raises(ValueError, match='active controller; start the same plan'):
-        plan_launcher.review_ownership(root, spec, run.name, check=True)
-    assert not (run / 'ownership-review.json').exists()
-    assert not (run / 'reload.json').exists()
-    assert (run / 'checkpoint.json').read_bytes() == checkpoint
 
 
 def test_checkout_source_exclusive_sync_waits_for_live_readers(tmp_path, isolated_source, monkeypatch):

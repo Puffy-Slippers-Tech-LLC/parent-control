@@ -8,9 +8,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6171 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6173 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 273 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
-| UI | 374 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
+| UI | 375 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
 | Child Node | 10 | — | — | — | Checks child extension JavaScript logic in Node.js. |
 | Child GJS | 1 | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 120 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 147 | 149 | 149 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6832** | **267** | **266** | **266** |  |
+| **Total** | **6835** | **267** | **266** | **266** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -1252,8 +1252,8 @@ Variant: entry: retained unlock; soft apps: excluded
 
 **Steps:**
 
-- Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work. While it remains open, return to Parent and raise the daily allowance above the grant without toggling limits. The running app remains, although new soft launches are blocked.
-- Switch away, or sign out for a new sign-in, and let the grant expire while daily time remains. Read zero grant and positive daily balance in Parent before requesting replacement.
+- Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work.
+- Switch away or sign out before the grant expires. After it expires, save a 30-minute allowance while control stays enabled. Read zero grant and positive daily balance in Parent before requesting replacement.
 - Approve replacement station time with the declared soft-app choice before fresh sign-in or retained unlock. Check hard/soft launches. Retained cases compare earlier soft work: included preserves it and excluded closes it.
 
 ### Scenario 134
@@ -1266,8 +1266,8 @@ Variant: entry: new login; soft apps: included
 
 **Steps:**
 
-- Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work. While it remains open, return to Parent and raise the daily allowance above the grant without toggling limits. The running app remains, although new soft launches are blocked.
-- Switch away, or sign out for a new sign-in, and let the grant expire while daily time remains. Read zero grant and positive daily balance in Parent before requesting replacement.
+- Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work.
+- Switch away or sign out before the grant expires. After it expires, save a 30-minute allowance while control stays enabled. Read zero grant and positive daily balance in Parent before requesting replacement.
 - Approve replacement station time with the declared soft-app choice before fresh sign-in or retained unlock. Check hard/soft launches. Retained cases compare earlier soft work: included preserves it and excluded closes it.
 
 ### Scenario 135
@@ -1280,8 +1280,8 @@ Variant: entry: retained unlock; soft apps: included
 
 **Steps:**
 
-- Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work. While it remains open, return to Parent and raise the daily allowance above the grant without toggling limits. The running app remains, although new soft launches are blocked.
-- Switch away, or sign out for a new sign-in, and let the grant expire while daily time remains. Read zero grant and positive daily balance in Parent before requesting replacement.
+- Set zero daily time, approve a short grant including soft apps and open recognizable soft-blocked work.
+- Switch away or sign out before the grant expires. After it expires, save a 30-minute allowance while control stays enabled. Read zero grant and positive daily balance in Parent before requesting replacement.
 - Approve replacement station time with the declared soft-app choice before fresh sign-in or retained unlock. Check hard/soft launches. Retained cases compare earlier soft work: included preserves it and excluded closes it.
 
 ### Scenario 136

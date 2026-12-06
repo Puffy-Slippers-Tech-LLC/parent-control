@@ -423,7 +423,7 @@ Use Later** reaches the parent, once GNOME stops counting.
 | Daily allowance running, one-time grant waiting | The one-time grant stops adding time | Daily allowance running | Play continues. During unbroken play the one-time grant part does not shrink, so this happens at midnight, or is already the case when the child comes back. |
 | Daily allowance paused, one-time grant running | The one-time grant stops adding time while the child is away | Daily allowance paused | Nobody is playing, so nothing is interrupted. Daily allowance is untouched. |
 | Daily allowance used up, one-time grant running | The one-time grant end time passes | Nothing left | GNOME locks at the one-time grant end time. |
-| Rest of the day | Midnight | Daily allowance running or Daily allowance paused | The new day's allowance starts in full. With soft-blocked apps allowed, their time ends and the desktop locks. Otherwise there is no lock at midnight. |
+| Rest of the day | Midnight | Daily allowance running or Daily allowance paused | The new day's allowance starts in full. If soft-app time ends at midnight, the desktop locks under the [soft-app end rule](Applications.md#soft-app-end). |
 | **A parent acts, or the day changes** | | | |
 | Any except Rest of the day | Request & use now approved | One-time grant running or waiting, same column | Starts at once, wherever the child is. |
 | Daily allowance paused; Daily allowance paused, one-time grant saved | Request & Use Later approved | Daily allowance paused, one-time grant saved | Adds the minutes to the one-time grant saved. |

@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **008 — [Finish the documentation](Soft-App-Settings-Refusal-Tasks/008.md)**.
+Next task: none.
 
 ## Baseline
 

@@ -981,13 +981,15 @@ The same Parent control inventory below serves both entry routes.
 
 ### Save refusal during game time
 
-For a fixed grant, PARENT08 can observe the owned save refusal through
+For a fixed grant, the save flows observe the owned refusal through
 `AccessibleUI.dismiss_save_refusal` and `onpc_parent::dismiss_save_refusal`.
 The operation checks the selected child and the full explanation naming the
 child, then dismisses that dialog once and observes it close. The caller owns
-the save attempt and independently reads the restored setting. Case 13
-qualified the operation for Jordan's App Limits edit on Ubuntu 26.04, Fedora 44
-and Fedora 45. The allowance edit and deadline-grant message remain pending.
+the save attempt and independently reads the restored setting.
+[Case 13](E2E-Scenario-Recipes.md#e2e-006) covers the App Limits edit and
+[cases 247 and 248](E2E-Scenario-Recipes.md#e2e-050) cover the allowance edit on
+Ubuntu 26.04, Fedora 44 and Fedora 45. The deadline-grant message remains
+pending for installed qualification.
 
 ### Revocation warning and Cancel qualification
 

@@ -71,13 +71,9 @@ and all open the same [explanation](#explanations), whatever duration is
 chosen. The grant ends at midnight, or earlier if a parent revokes it or turns
 screen-time control on or off.
 
-The one exception adds soft-app time. If the child chooses **Rest of the day**
-again with **Allow soft blocked apps** while soft-app time ends before midnight,
-**Request & use now** asks the parent. Approval keeps the midnight end and
-allows soft-blocked apps until midnight. A request without them would change
-nothing, because an approval with soft apps blocked keeps the soft-app time
-left ([approvals](SystemDesign/Soft-App-Time.md#approvals)), so it opens the
-explanation. A deadline without recorded soft-app time has none left.
+The one [app-choice exception](SystemDesign/Approved-Time-States.md#rest-of-the-day-cannot-be-extended-or-saved)
+lets the child ask to extend soft-app time to midnight. A deadline without
+recorded soft-app time has none left.
 
 A deadline that does not end at midnight can only come from outside the
 product. **Pause timer** and **Request & Use Later** explain its actual end time.
@@ -399,14 +395,10 @@ repairs first. Preserve a single grant as it was, using the first trusted
 sample as the credit ceiling for an older fixed timer without one.
 
 For an old record with both a live timer and saved minutes, reserve the
-saved minutes during a one-time reconciliation. Merge a fixed timer into
-them through the existing pause cutover when a trusted sample and a
-representable total are available. That automatic merge saves no soft-app
-time. The upgrade does not lock an active desktop. If it cannot
-merge safely, or the old timer is a deadline, let the timer run to its
-original expiry and then publish the saved grant. Until resolved, report
-recovery in progress, with the parent's Revoke still available. Use existing
-recovery triggers.
+saved minutes during a one-time reconciliation. Follow the
+[grant-record recovery rules](SystemDesign/State.md#saved-time-grant-records)
+for merging fixed credit and its soft-app time, with Revoke available while
+recovery is in progress.
 
 An unmatched live native tuple establishes an OS access deadline and confers
 zero fixed credit. If a new native timer appears while the product grant is
@@ -418,15 +410,10 @@ Ignore path, before release.
 
 ## App policy, revocation, and other lifecycle operations
 
-The grant carries [soft-app time](SystemDesign/Soft-App-Time.md): an end time
-while it runs and seconds while it is saved. Each approval changes it as the
-[approvals table](SystemDesign/Soft-App-Time.md#approvals) says. When the end
-time passes, the broker restores launch blocks and locks the desktop, with or
-without a soft-blocked app open ([soft-app end](SystemDesign/Applications.md#soft-app-end)).
-Pause saves the unused seconds and follows the existing natural-expiry policy
-on session entry. **Request & Use Later** stores its soft-app seconds without applying
-them. Starting saved time starts its soft-app time against the parent's current
-rules. Current hard blocks remain in force. Revoke clears the grant and follows the
+Soft-app time follows the [approval rules](SystemDesign/Soft-App-Time.md#approvals),
+the [pause and resume rules](SystemDesign/Soft-App-Time.md#pause-and-resume)
+and the [app policy boundaries](SystemDesign/Applications.md#policy-boundaries).
+Revoke clears the grant and follows the
 [existing strict-policy and termination rules](SystemDesign/Broker.md#authorization-and-grant-transactions).
 
 ## Acceptance for the redesign

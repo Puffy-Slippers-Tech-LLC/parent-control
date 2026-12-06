@@ -1037,10 +1037,10 @@ def test_shared_closeout_review_preserves_original_work(shared_closeout, monkeyp
     state.update(in_flight=False, repair_sessions=3, task_sessions=4)
     plan = SimpleNamespace(root=root, path='master.md', queue='queue.md',
                            state=lambda **kwargs: {'001': False})
-    plan_launcher.recover_reviewed_completion(plan, run, state)
+    plan_launcher.recover_retained_completion(plan, run, state)
     assert 'pending_completion' not in state  # An unfinished row stays unfinished.
     plan.state = lambda **kwargs: {'001': True}
-    plan_launcher.recover_reviewed_completion(plan, run, state)
+    plan_launcher.recover_retained_completion(plan, run, state)
     assert state['pending_completion'] == state['git_reconciliation']['accepted_result']
     assert (state['repair_sessions'], state['task_sessions']) == (3, 4)
     monkeypatch.setattr(plan_launcher.launcher, 'finish_nested', lambda *args: None)
@@ -1226,7 +1226,7 @@ def test_shared_closeout_reapproval_recovers_rejected_uncommitted_intent(shared_
     assert 'pending_completion' not in state and state['commit_intent']['parent'] == parent
     preview = plan_launcher.review_ownership(root, spec, run.name, check=True)
     plan_launcher.review_ownership(root, spec, run.name, approval=preview['approval'])
-    plan_launcher.recover_reviewed_completion(plan, run, state)
+    plan_launcher.recover_retained_completion(plan, run, state)
     assert state['pending_completion']['task_id'] == '001'
     assert (state['repair_sessions'], state['task_sessions']) == (3, 4)
     commit = Mock()

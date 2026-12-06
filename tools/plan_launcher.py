@@ -27,7 +27,7 @@ from agent_adapter import (AgentSelection, ModelProfile, capacity_fallback, reso
                            resolve_selection, resolve_task_profile)
 from execution_plan import Plan, Task, local_file, local_path, plan_namespace, queue_state
 from launcher_git import (GitReconciliationRequired, OwnershipReconciliationRequired,
-                          approve_ownership, approved_ownership_review, closeout_lock, commit_push_propagate,
+                          approve_ownership, closeout_lock, commit_push_propagate,
                           explicit_stage_paths, git_output,
                           ownership_review_snapshot, ownership_review_token,
                           pull_before_commit, reconciliation_instructions, retain_commit_skill_recovery,
@@ -501,21 +501,23 @@ def review_ownership(root, spec, identity, *, check=False, approval=None, adopt=
                     approval=token, checked=check, approved=not check, adopted=adopt)
 
 
-def recover_reviewed_completion(plan, run, state):
-    """An older guard may have refused just before loading the approved repair."""
-    reconciliation = state.get('git_reconciliation', {})
-    if (state.get('in_flight') or state.get('pending_completion')
-            or not reconciliation.get('ownership_paths')
-            or not (run / 'ownership-review.json').exists()
-            or plan.state(selected=state.get('selected_tasks')).get(state['task_id']) is not True):
+def recover_retained_completion(plan, run, state):
+    """Retry a retained accepted close-out at controller start, before a repair turn.
+
+    Close-out reapplies every acceptance, ownership and Git guard; a refusal
+    returns to the developer question or the coordinator as before.
+    """
+    result = state.get('git_reconciliation', {}).get('accepted_result')
+    if (result is None or state.get('in_flight') or state.get('pending_completion')
+            or state.get('result_recovery') or ownership_choice(state) is not None):
         return
-    if state.get('commit_intent') and not uncommitted_skill_intent(plan.root, run, state):
-        return  # A journaled source commit keeps its existing Git recovery.
-    result = reconciliation['accepted_result']
-    validate_session_result(result, lambda result: validate_result(plan, state, result))
-    approved_ownership_review(plan.root, run, state)
-    validate_closeout_ownership(plan.root, result['stage_paths'], state, run=run)
-    state.update(pending_completion=result, phase='recover', in_flight=False)
+    try:
+        if plan.state(selected=state.get('selected_tasks')).get(state['task_id']) is not True:
+            return
+        validate_session_result(result, lambda result: validate_result(plan, state, result))
+    except ValueError:
+        return  # Conflicted or changed task metadata still needs its coordinator.
+    state.update(pending_completion=result, phase='recover')
     launcher.atomic(run / 'checkpoint.json', state)
 
 
@@ -978,8 +980,7 @@ def worker(root, run, owner, spec, state, *, reloading=False):
         refresh_live_plan(plan, state)
         if reloading and (run / 'cancel').exists():
             raise launcher.Stopped()
-        if reloading:
-            recover_reviewed_completion(plan, run, state)
+        recover_retained_completion(plan, run, state)
         if state.get('pending_completion') and not (reloading and launcher.accept_stop(run)):
             publish_progress(run, state['task_id'], [heading(), 'Recovering accepted task close-out…'])
             check_controller_sources()

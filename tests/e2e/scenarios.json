@@ -862,7 +862,7 @@
       "title": "Change app rules while children use apps",
       "category": "customer-journey",
       "owners": ["parent-policy", "app-launch"],
-      "requirements": ["ONPC-COMP-PARENT-004", "ONPC-CORE-APPS-006", "ONPC-CORE-APPS-008", "ONPC-CORE-ACCOUNTS-004", "ONPC-CORE-APPS-012"],
+      "requirements": ["ONPC-COMP-PARENT-004", "ONPC-CORE-APPS-006", "ONPC-CORE-APPS-008", "ONPC-CORE-ACCOUNTS-004", "ONPC-CORE-APPS-011", "ONPC-CORE-APPS-012"],
       "requirement_gap": null,
       "contract_refs": ["docs/TestAutomation/E2E-Building-Blocks.md", "docs/TestAutomation/E2E-Scenario-Recipes.md"],
       "components": ["parent", "child", "kiosk", "broker"],
@@ -877,7 +877,7 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Give the child usable time, choose the declared screen-limit and match modes in Parent, and leave recognizable activities open for the child and another user. Include matching and existing nonmatching apps."},
-          {"id": "step-2", "operation": "ui", "description": "For each of the six directed changes among Always Allowed, Soft Blocked and Hard Blocked, prepare any required open activity through normal permission and approval, save that change, then revisit the child and other user's retained activities before making the next change. Try matching and existing nonmatching launches after every save."},
+          {"id": "step-2", "operation": "ui", "description": "Save each of the six changes among Always Allowed, Soft Blocked and Hard Blocked. With limits enabled, try Soft to Hard during game time, read the refusal and check that the rule and open app are unchanged. Revoke the grant and check that the app closes before saving Hard. Try matching and nonmatching launches and revisit the other user's activity after each save."},
           {"id": "step-3", "operation": "ui", "description": "Reopen Parent after the complete transition sequence and read the final Always Allowed rule. Each intermediate closure, preservation and launch result must already have been checked before a later edit can conceal it."}
         ],
         "end": [
@@ -890,7 +890,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "New blocks and soft-to-hard changes close matching child apps. Launches follow saved rules; nonmatches and the other user's activity remain usable with limits on or off."}
+          {"id": "visible-result", "step_id": "step-3", "description": "The refusal explains why the edit waits and preserves the Soft rule and open app. Revocation closes the matching app before the Hard save. Launches follow saved rules, and nonmatches and the other user's activity remain usable with limits on or off."}
         ],
         "backend": [],
         "other_user": []
@@ -903,7 +903,7 @@
           "match": ["precise", "pattern"]
         },
         "full_combinations": [],
-        "rationale": "Cases 13 and 16 cover every policy transition with enabled precise and disabled pattern rules. The two histories retain the active-grant soft-to-hard, nonmatching app and other-user checks. E2E-041 covers wildcard and literal matching independently; E2E-019 owns launch routes. Retired IDs 14 and 15 are reserved."
+        "rationale": "Cases 13 and 16 cover every policy transition with enabled precise and disabled pattern rules. Case 13 covers refusal during game time and the successful edit after revocation. Both check nonmatching apps and the other user's activity. E2E-041 covers wildcard and literal matching independently. E2E-019 owns launch routes. Retired IDs 14 and 15 are reserved."
       },
       "variants": [
         {"coverage_id": 13, "id": "enabled-precise", "owner": "parent-policy", "parameters": {"control": "enabled", "match": "precise"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_rule_changes_case.py", "test_id": "enabled-precise"}},

@@ -909,6 +909,8 @@ BASELINE_ACCESS_OPERATIONS.update({f'access-flatpak-{name}-{action}': (FLATPAK_P
     for action in (*ACCESS_CHOICES, 'row')})
 ACCESS_OPERATIONS |= frozenset(BASELINE_ACCESS_OPERATIONS)
 OPERATIONS |= ACCESS_OPERATIONS
+SAVE_REFUSAL_OPERATIONS = frozenset({'parent-save-refused-dismiss', 'access-permanent-attempt'})
+OPERATIONS |= SAVE_REFUSAL_OPERATIONS
 LEGEND_HEADINGS = ('App Access (What happens)', 'Match Rule (How apps are matched)')
 LEGEND_RULES = (
     ('allowed', 'Always Allowed', 'App can always be used'),
@@ -961,6 +963,7 @@ GDM_DENIAL_OPERATIONS = frozenset({
     'gdm-child-denied-return-state', 'gdm-child-denied-returned',
 })
 NAMED_CHILD_OPERATIONS = (NAMED_CUSTOM_OPERATIONS | NAMED_TIME_OPERATIONS
+                          | SAVE_REFUSAL_OPERATIONS
                           | ALLOWANCE_KEYBOARD_OPERATIONS.keys() | RETAINED_PARENT_OPERATIONS
                           | GDM_DENIAL_OPERATIONS | COUNTDOWN_OPERATIONS | PANEL_ANIMATION_OPERATIONS
                           | GAME_OPERATIONS
@@ -2081,6 +2084,7 @@ def owned_surface_id(identity):
         ('parent-access-denied-', 'parent-access-denied-window'),
         ('parent-revoke-', 'parent-revoke-dialog'),
         ('parent-match-rule-', 'parent-match-rule-dialog'),
+        ('parent-save-refused-', 'parent-save-refused-dialog'),
         ('preferences-', 'language-dialog'),
         ('reminder-', 'language-dialog'),
         ('preset-', 'language-dialog'),
@@ -3015,7 +3019,8 @@ class AccessibleUI:
                         'feedback-privacy-dialog', 'feedback-anonymous-dialog') else
                     ('parent-window', 'kiosk-request-window')
                     if identity == 'update-required-dialog' else
-                    ('parent-window',) if identity in ('parent-revoke-dialog', 'parent-match-rule-dialog') else
+                    ('parent-window',) if identity in ('parent-revoke-dialog', 'parent-match-rule-dialog',
+                                                       'parent-save-refused-dialog') else
                     ('language-dialog',) if identity in ('reminder-editor-dialog', 'preset-editor-dialog') else
                     ('parent-window', 'kiosk-request-window') if identity == 'language-dialog' else
                     ('kiosk-request-window',) if identity in ('preview-screen-dialog',
@@ -7160,6 +7165,22 @@ class AccessibleUI:
             self.id_target(identity, root=dialog, sensitive=True)
         return {'child': CHILD_IDENTITIES[child], 'warning': 'time-apps-daily-preserved'}
 
+    def dismiss_save_refusal(self, child):
+        """Read the fixed-grant explanation before dismissing the owned dialog."""
+        self.time_explanation_entry(child)
+        dialog = self.id_target('parent-save-refused-dialog')
+        message = self.id_target('parent-save-refused-message', root=dialog).get_name()
+        expected = (f"Changes can't be made while {child}'s one-time grant with soft blocked apps "
+                    f"allowed is running. Please pause {child}'s timer at the station or in the "
+                    "child overlay, or revoke the one-time grant.")
+        require(message == expected, 'ui:parent-save-refused-message')
+        dismiss = self.id_target('parent-save-refused-dismiss', root=dialog, sensitive=True)
+        self._invoke_target(dismiss)
+        self.invalidate_observation()
+        self.wait(lambda: self.absent_id('parent-save-refused-dialog', within='parent-window'),
+                  'parent-save-refusal-dismissed')
+        return {'child': CHILD_IDENTITIES[child], 'reason': 'pause-or-revoke', 'dismissed': True}
+
     def open_revoke_warning(self, child):
         self.time_explanation_entry(child)
         self.id_target('parent-revoke-button', root=self.parent(), sensitive=True)
@@ -8088,8 +8109,8 @@ class AccessibleUI:
                 and self.has_state(entry, self.api.StateType.EDITABLE), 'ui:match-entry')
         return dialog, entry
 
-    def choose_app_access(self, child, app, control):
-        """UI15 → PARENT08; one ID-scoped action, never replay uncertain input."""
+    def select_app_access(self, child, app, control):
+        """UI15: one ID-scoped action, never replay uncertain input."""
         require(type(control) is str and control in
                 tuple(app + '-access-' + choice for choice in ACCESS_CHOICES),
                 'ui:access-wrong-row')
@@ -8098,6 +8119,11 @@ class AccessibleUI:
                            'access-entry')
         self._invoke_target(target)
         self.invalidate_observation()
+        return choice
+
+    def choose_app_access(self, child, app, control):
+        """UI15 → PARENT08 for an expected successful save."""
+        choice = self.select_app_access(child, app, control)
         self.parent_app_save_snapshot(child, app, access=choice)
         return {'chosen': choice}
 
@@ -17211,6 +17237,11 @@ class AccessibleUI:
             result['report' if operation == 'parent-report-refused' else 'feedback'] = value
         elif operation in ACCESS_OPERATIONS:
             result['access'] = self.access_operation(operation, child=child)
+        elif operation == 'access-permanent-attempt':
+            result['access'] = {'attempted': self.select_app_access(
+                child, MATCH_APP, MATCH_APP + '-access-permanent')}
+        elif operation == 'parent-save-refused-dismiss':
+            result['save_refused'] = self.dismiss_save_refusal(child)
         elif operation in PARENT_SAVE_OPERATIONS:
             result['save'] = self.parent_save_operation(operation)
         elif operation in PICKER_OPERATIONS:

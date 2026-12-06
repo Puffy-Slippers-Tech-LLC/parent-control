@@ -979,6 +979,16 @@ The same Parent control inventory below serves both entry routes.
 | PARENT18 | C | Cancel or confirm the open revocation dialog and observe its closure and displayed time/settings. Child effects are checked by later app/access blocks. | `AccessibleUI.cancel_revoke(child)` admits Cancel only; `confirm_revoke(child, confirm=True)` requires explicit authority, rechecks the child-bound owned warning and activates Confirm once. `reload_revoke_settings` reloads the selected child's public status within the controller read bracket; `saved_revoke_balances` independently reads balances, saved allowance, complete app access/match triples and exact rules. See [Cancel](#revocation-warning-and-cancel-qualification) and [Confirm](#revocation-confirm-qualification) qualifications. Child effects remain later consumers. | Cancel and Confirm ready for the fixed balance/policy binding; child effects pending |
 | PARENT19 | C | Observe Parent's no-eligible-child explanation together with the `(None)` picker placeholder. Never activate the disabled picker. | `AccessibleUI.parent_empty()` reacquires the Parent window and showing picker, then uses UI03's registered projections for the explanation and sole `(None)` label in one bounded read-only wait. [Parent discovery contracts](#parent-discovery-block-contracts). | ready |
 
+### Save refusal during game time
+
+For a fixed grant, PARENT08 can observe the owned save refusal through
+`AccessibleUI.dismiss_save_refusal` and `onpc_parent::dismiss_save_refusal`.
+The operation checks the selected child and the full explanation naming the
+child, then dismisses that dialog once and observes it close. The caller owns
+the save attempt and independently reads the restored setting. Case 13
+qualified the operation for Jordan's App Limits edit on Ubuntu 26.04, Fedora 44
+and Fedora 45. The allowance edit and deadline-grant message remain pending.
+
 ### Revocation warning and Cancel qualification
 
 `check_e2e_revoke_cancel`, `RevokeCancelJourney` / `REVOKE_PLAN` in

@@ -21,7 +21,7 @@
 | [x] | 016 | Check that paused game time waits and comes back | 013, 019 | Cases 267–276 | Cases 267–276 passed on Ubuntu and Fedora |
 | [x] | 001 | Check the grant-access case with soft apps off | 013, 019 | E2E-005 cases 9–12 | Cases 9–12 passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
 | [x] | 002 | Leave soft apps off where the daily-time profile never uses them | 013, 019 | FLOW13, E2E-024 case 128, dominant-profile qualification | Case 128 and the dominant-profile check passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
-| [ ] | 003 | [Show why an app rule change waits during a game grant](Soft-App-Settings-Refusal-Tasks/003.md) | 013, 019 | Refusal operation, E2E-006 cases 13 and 16 | 2–3 h |
+| [x] | 003 | Show why an app rule change waits during a game grant | 013, 019 | Refusal operation, E2E-006 cases 13 and 16 | Cases 13 and 16 passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
 | [ ] | 004 | [Show why an allowance change waits during a game break](Soft-App-Settings-Refusal-Tasks/004.md) | 003 | E2E-050 cases 247 and 248 | 3–4 h |
 | [ ] | 005 | [Check that turning control off keeps the game but blocks a second copy](Soft-App-Settings-Refusal-Tasks/005.md) | 013, 019 | Retained game denial qualification | 90–120 min |
 | [ ] | 006 | [Clear Riley's grant before changing the allowance in the family routine](Soft-App-Settings-Refusal-Tasks/006.md) | 013, 019 | E2E-051 case 251 | 2–3 h |

@@ -59,7 +59,8 @@
   "E2E-006": {
     "expected": "Each saved rule controls the selected child's apps without changing another user's activity.",
     "summary": "Apply changes between allowed, soft-blocked and hard-blocked apps.",
-    "steps": ["Leave child and other-user activities open.", "Change each app rule between allowed, soft blocked and hard blocked.", "Check affected child apps and new launches while the other user's work continues."]
+    "steps": ["Leave child and other-user activities open.", "Change each app rule between allowed, soft blocked and hard blocked.", "Check affected child apps and new launches while the other user's work continues."],
+    "variants": {"enabled-precise": {"steps": ["Leave child and other-user activities open.", "Change each app rule between allowed, soft blocked and hard blocked.", "Try changing Soft to Hard during game time and read why the change has to wait.", "Check that the rule stays Soft and the same app still works. Revoke game time, check that the app closes, save Hard and try to reopen it.", "Check that other apps and the other user's work stay usable."]}}
   },
   "E2E-007": {
     "expected": "Cancellation changes nothing; confirmation removes temporary time and restores blocks without removing daily time or affecting other users.",

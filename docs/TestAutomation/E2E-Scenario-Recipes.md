@@ -859,7 +859,7 @@ requested addition.
 | E2E-038 soft-app end | Use the [FLOW18 preparation](#soft-app-time-ends-with-total-time-left): daily 10 minutes and a real 8-minute approval with soft apps, so the desktop locks at the soft-app end with total time left. |
 | Station restriction routes | Super/Overview, Super-A/app grid, ordinary terminal shortcut; inspect available controls for Parent/settings launch. If no search field appears, no query is typed. About/report restrictions have their own cases. |
 | Kiosk multiple/ineligible accounts (53/56) | Read exact eligible child/approver sets. Request and Cancel Riley/Jamie, then Jordan/Sam (the second fixture administrator is Casey). Final selection and actual selected-parent prompts cover both identities with two pairs; do not cross every child with every parent. |
-| App transitions (13 and 16) | Allowed→Soft, Soft→Hard, Hard→Soft, Soft→Allowed, Allowed→Hard, Hard→Allowed: all six directed changes. Prepare daily 30 with at least 900 seconds actually remaining before the 75-second soft-app approval, including when temporarily enabling a limits-off profile. Open work under Allowed before Allowed→Soft/Hard. Before Soft→Hard obtain real soft approval and reopen the matching activity; in the limits-off case temporarily enable, approve/open, then disable (preserving the activity). Verify the declared limit state again before the tested save. Hard→Soft stays blocked without a new exception; Soft→Allowed and Hard→Allowed permit launches. Unchanged-block restoration is owned by 169. |
+| App transitions (13 and 16) | Allowed→Soft, Soft→Hard, Hard→Soft, Soft→Allowed, Allowed→Hard, Hard→Allowed: all six directed changes. Prepare 30 minutes of daily time with at least 900 seconds actually remaining before a 15-minute approval with soft apps allowed. Open work under Allowed before Allowed→Soft/Hard. Before Soft→Hard, obtain real soft approval and reopen the matching activity. With limits enabled, verify the refusal and revoke the grant before saving Hard. With limits disabled, temporarily enable, approve and open the app, then disable, preserving the activity. Verify the declared limit state before the tested save. Hard→Soft stays blocked without a new exception. Soft→Allowed and Hard→Allowed permit launches. Unchanged-block restoration is owned by 169. |
 | Match/control/route matrix | Preserve all four precise/pattern × on/off cases. [E2E-019](#e2e-019) retains native/Flatpak rules and Allowed Snap use; Snap denial/closure is deferred under the [shared boundary](../Snap_Limitation.md#e2e-scope-decision). Alias, special-path, update and file-pattern data run only in their owning cases. |
 
 The daily picker offers 50 presets; case 158 checks one installed choice.
@@ -1113,7 +1113,7 @@ remains the same and the grant stays cleared.
 
 ### E2E-006
 
-Implementation status: Cases 13 and 16 passed on Ubuntu 26.04.
+Implementation status: Cases 13 and 16 passed on Ubuntu 26.04, Fedora 44 and Fedora 45.
 
 **Change app rules while children use apps.** Cases 13 and 16.
 
@@ -1126,6 +1126,15 @@ wildcard matching with limits enabled.
 2. For each transition in the app table, P → PARENT16 → PARENT08, then check the retained child sessions through APP02, FLOW08 (matching and nonmatching) and FLOW09 (Riley). In Soft→Allowed, visit Riley before Jordan and leave Jordan's successfully launched A open. Compare that same A again immediately before returning to Parent for Allowed→Hard, then check its closure and denied relaunch after the save. Prepare the open A for Soft→Hard through the separately declared approval. Finish each iteration's checks before the next save; phase step-2 owns the entire finite loop.
 3. P → LIFE01(Parent) → PARENT02 → PARENT12 → UI12(final Allowed rule). This phase does not replay the transitions.
 
+In case 13, approve 15 minutes with soft apps allowed and open A. While that
+time runs, select Hard, read the refusal naming Jordan and offering Pause or
+Revoke, dismiss it, and independently read the restored Soft row and match rule.
+Return to Jordan and use the same open A with its original activity intact.
+Revoke from Parent through PARENT17 and PARENT18. Return to Jordan and observe
+that A closed before attempting another save. Return to Parent, save Hard and
+read the saved row. A fresh launch of A is blocked. Continue the nonmatching app
+and Riley checks in the same round.
+
 Case 13 uses `app_rule_changes_case.PLAN` and case 16 uses
 `DISABLED_PATTERN_PLAN` through the same `onpc_app_rule_changes::run` worker.
 A has the precise rule in case 13 and
@@ -1136,12 +1145,13 @@ secondary window is the nonmatch. Riley's original activity is compared before a
 in every round. The worker has one 60-minute deadline and the case allows
 65 minutes around it for preparation, collection and cleanup. This covers the
 six rounds' transport, authentication and retained-work observations under the
-[VM timing contract](../Mandates/VM-Mandate.MD#timing-and-slow-vm-resilience);
-the real approval remains 75 seconds and product response bounds are unchanged.
+[VM timing contract](../Mandates/VM-Mandate.MD#timing-and-slow-vm-resilience).
+The 15-minute approval gives the child and parent visits time to finish before
+soft-app time ends. The product response bounds still apply.
 
 In case 16, after setting daily 30, disable limits before the initial activities. Before
 Soft→Hard, temporarily enable limits, independently read the daily margin,
-approve 75 seconds including soft apps and open A. Disable limits, revisit and
+approve 15 minutes with soft apps allowed and open A. Disable limits, revisit and
 compare that original A activity before returning to Parent for the tested
 Hard save. Independently read limits off before every tested save and after
 the final Parent reopening. No other access or match save is added between

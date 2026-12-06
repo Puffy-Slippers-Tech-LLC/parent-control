@@ -391,7 +391,7 @@ Variant: control: enabled; match: precise
 **Steps:**
 
 - Give the child usable time, choose the declared screen-limit and match modes in Parent, and leave recognizable activities open for the child and another user. Include matching and existing nonmatching apps.
-- For each of the six directed changes among Always Allowed, Soft Blocked and Hard Blocked, prepare any required open activity through normal permission and approval, save that change, then revisit the child and other user's retained activities before making the next change. Try matching and existing nonmatching launches after every save.
+- Save each of the six changes among Always Allowed, Soft Blocked and Hard Blocked. With limits enabled, try Soft to Hard during game time, read the refusal and check that the rule and open app are unchanged. Revoke the grant and check that the app closes before saving Hard. Try matching and nonmatching launches and revisit the other user's activity after each save.
 - Reopen Parent after the complete transition sequence and read the final Always Allowed rule. Each intermediate closure, preservation and launch result must already have been checked before a later edit can conceal it.
 
 ### Scenario 16
@@ -405,7 +405,7 @@ Variant: control: disabled; match: pattern
 **Steps:**
 
 - Give the child usable time, choose the declared screen-limit and match modes in Parent, and leave recognizable activities open for the child and another user. Include matching and existing nonmatching apps.
-- For each of the six directed changes among Always Allowed, Soft Blocked and Hard Blocked, prepare any required open activity through normal permission and approval, save that change, then revisit the child and other user's retained activities before making the next change. Try matching and existing nonmatching launches after every save.
+- Save each of the six changes among Always Allowed, Soft Blocked and Hard Blocked. With limits enabled, try Soft to Hard during game time, read the refusal and check that the rule and open app are unchanged. Revoke the grant and check that the app closes before saving Hard. Try matching and nonmatching launches and revisit the other user's activity after each save.
 - Reopen Parent after the complete transition sequence and read the final Always Allowed rule. Each intermediate closure, preservation and launch result must already have been checked before a later edit can conceal it.
 
 ### Scenario 17

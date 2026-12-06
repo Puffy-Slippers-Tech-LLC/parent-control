@@ -443,6 +443,8 @@ OPERATION_LABELS = {
     'parent-toggle-hidden-refused': 'Refusing the hidden Parent screen time limit',
     'parent-toggle-disabled-settings': 'Reading settings while screen time is disabled',
     'parent-save-wrong-child-refused': 'Refusing a Parent save result for the wrong child',
+    'access-permanent-attempt': 'Trying to save Hard blocked during game time',
+    'parent-save-refused-dismiss': 'Reading and dismissing the explanation for the refused save',
     'parent-save-enabled': 'Reading the saved enabled Parent controls',
     'parent-save-reopened': 'Reading the saved state from a fresh Parent observation',
     'parent-save-disabled': 'Reading the saved disabled Parent controls',
@@ -3196,6 +3198,17 @@ class UiObservations:
                         and value['choice'] in accessible_ui.ACCESS_CHOICES, 'ui:access-response')
             require(set(result) == {*expected, 'access'}, 'ui:access-response')
             expected['access'] = value
+        if operation == 'access-permanent-attempt':
+            require(result == {**expected, 'access': {'attempted': 'permanent'}},
+                    'ui:access-attempt-response')
+            expected['access'] = result['access']
+        if operation == 'parent-save-refused-dismiss':
+            request_child = accessible_ui.NAMED_CUSTOM_CHILDREN[child or 'child']
+            projection = {'child': accessible_ui.CHILD_IDENTITIES[request_child],
+                          'reason': 'pause-or-revoke', 'dismissed': True}
+            require(result == {**expected, 'save_refused': projection}
+                    and result['save_refused']['dismissed'] is True, 'ui:parent-save-refused-response')
+            expected['save_refused'] = projection
         if operation == 'feedback-close-ready':
             require(result == {**expected, 'feedback': {'report_visible': True}},
                     'ui:feedback-report-response')

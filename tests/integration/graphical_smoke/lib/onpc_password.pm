@@ -245,7 +245,7 @@ sub enter_kiosk_mate_password {
                     ($1 eq 'request' ? 'other-child,parent,600,1' : 'other-child,parent,1200,1');
             my $app_transition = ($journey->{prefix} // '') eq 'app-rule-changes-soft-opening'
                 && ($journey->{stage_prefix} // '') eq 'soft-opening-'
-                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,75,1';
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,900,1';
             my $process_update = ($journey->{prefix} // '') =~ /\Aupdate-(?:process|session|reboot)-case-request\z/
                 && ($journey->{stage_prefix} // '') eq 'request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,1200,0';

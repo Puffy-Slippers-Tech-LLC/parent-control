@@ -167,12 +167,11 @@ GRANT_STATUS_TEXT = {
 class FooterMenu(Gtk.Button):
     """A split-button chevron whose options float along the whole split.
 
-    Like GatewayDropDown, the options live on the form's overlay so the gateway
-    yaw applies to them; a popover surface would stay flat.
+    The options share the gateway perspective and can extend past the board.
     """
 
     def __init__(self, identity, *, overlay, anchor, frame):
-        super().__init__(icon_name="pan-up-symbolic")
+        super().__init__(icon_name="pan-down-symbolic")
         self._overlay = overlay
         self._anchor = anchor
         self._frame = frame
@@ -183,6 +182,7 @@ class FooterMenu(Gtk.Button):
         set_automation_id(self.panel, f"{identity}-popover")
         self.panel.set_visible(False)
         overlay.add_overlay(self.panel)
+        overlay.set_measure_overlay(self.panel, False)
         overlay.connect("get-child-position", self._position_panel)
         self.connect("clicked", lambda _button: self.popdown() or self.popup())
         self.connect("unmap", lambda _button: self.popdown())
@@ -199,8 +199,11 @@ class FooterMenu(Gtk.Button):
         # Span from the primary action's left edge to the chevron's right edge.
         allocation.x = int(anchor.get_x())
         allocation.width = int(chevron.get_x() + chevron.get_width()) - allocation.x
-        allocation.height = child.measure(Gtk.Orientation.VERTICAL, allocation.width)[1]
-        allocation.y = int(frame.get_y()) - 4 - allocation.height
+        style = child.get_style_context()
+        padding, border = style.get_padding(), style.get_border()
+        allocation.height = (int(anchor.get_height()) + padding.top + padding.bottom
+                             + border.top + border.bottom)
+        allocation.y = int(frame.get_y() + frame.get_height()) + 4
         return True
 
     def is_open(self):
@@ -509,7 +512,8 @@ class RequestContent(MetalBoard):
     """Reusable request-time form used as the kiosk's primary content."""
 
     def __init__(self, on_request, on_cancel, on_account_selected=None, *,
-                 lock_child_selector=False, on_values_changed=None, selection_store=None):
+                 lock_child_selector=False, on_values_changed=None, selection_store=None,
+                 flyout_layer=None):
         super().__init__(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=2,
@@ -557,8 +561,7 @@ class RequestContent(MetalBoard):
         self._kiosk_muted = True
         self._child_muted = True
 
-        # Keep floating choices in this same snapshot so the gateway applies
-        # its yaw to both the form and menu. Overlay children never size the form.
+        # Account choices share the form's snapshot and do not size it.
         self._form_overlay = Gtk.Overlay()
         set_automation_id(self._form_overlay, "kiosk-request-form-overlay")
         self._body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -734,7 +737,10 @@ class RequestContent(MetalBoard):
         self._request.connect("clicked", self._request_use_now_clicked, on_request)
         self._request_actions = Gtk.Stack(hexpand=True)
         self._actions_frame = ArmoredBox(hexpand=True, armor_kind="cancel")
-        self._request_actions.add_named(self._build_request_split(self._actions_frame), "request")
+        if flyout_layer is None:
+            flyout_layer = self._form_overlay
+        self._request_actions.add_named(
+            self._build_request_split(self._actions_frame, flyout_layer), "request")
         self._request_actions.add_named(self._build_approved_actions(), "approved")
         self._actions_frame.add_css_class("oh-no-parent-control-request-split")
         self._actions_frame.append(self._request_actions)
@@ -924,14 +930,15 @@ class RequestContent(MetalBoard):
         set_automation_id(label, identity)
         return label
 
-    def _build_request_split(self, frame):
+    def _build_request_split(self, frame, flyout_layer):
         split = Gtk.Box(spacing=3)
         split.append(self._request)
         self._request_menu = FooterMenu(
-            "kiosk-request-menu", overlay=self._form_overlay, anchor=self._request, frame=frame)
+            "kiosk-request-menu", overlay=flyout_layer, anchor=self._request, frame=frame)
         split.append(self._request_menu)
         self._request_use_later = self._split_button(
             m.REQUEST_USE_LATER, "kiosk-request-use-later", self._request_use_later_clicked)
+        self._request_use_later.set_vexpand(True)
         self._request_menu.panel.append(self._request_use_later)
         return split
 

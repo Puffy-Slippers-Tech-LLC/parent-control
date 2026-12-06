@@ -453,6 +453,9 @@ bases rather than stretching silhouettes. Lightning follows the same transforms.
 Chains share a coarse pixel grid with nearest-neighbour enlargement.
 Expanded account lists open over the controls below their triggers, keeping the
 account icons, labels and form at their collapsed positions.
+The downward chevron opens **Request & Use Later** below **Request & Use Now**.
+Both buttons have the same height. The flyout can cross the lower rail in the
+same gateway perspective without changing the form's size.
 The active tab sets the form's height. The shared action row sits directly
 below the active page, followed by one footer plate that shows the Request time
 status or the Approved time deadline and guidance for the current balance.

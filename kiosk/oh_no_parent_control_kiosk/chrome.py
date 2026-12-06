@@ -1009,7 +1009,7 @@ class RequestFlyout(ArmoredBox):
     def __init__(self, chevron):
         super().__init__(
             orientation=Gtk.Orientation.VERTICAL, armor_kind="cancel",
-            css_classes=["oh-no-parent-control-request-split",
+            css_classes=["oh-no-parent-control-actions", "oh-no-parent-control-request-split",
                          "oh-no-parent-control-request-menu-panel"],
         )
         self._chevron = chevron
@@ -1029,13 +1029,14 @@ class RequestFlyout(ArmoredBox):
         center = bounds.get_x() + bounds.get_width() / 2 if valid else right
         center = max(left + corner + pointer, min(center, right - corner - pointer))
         context = snapshot.append_cairo(Graphene.Rect().init(
-            left - rim, top - rim, right - left + 2 * rim, bottom - top + pointer + 2 * rim,
+            left - rim, top - pointer - rim, right - left + 2 * rim,
+            bottom - top + pointer + 2 * rim,
         ))
         context.move_to(left + corner, top)
         for x, y in (
+            (center - pointer, top), (center, top - pointer), (center + pointer, top),
             (right - corner, top), (right, top + corner), (right, bottom - corner),
-            (right - corner, bottom), (center + pointer, bottom), (center, bottom + pointer),
-            (center - pointer, bottom), (left + corner, bottom), (left, bottom - corner),
+            (right - corner, bottom), (left + corner, bottom), (left, bottom - corner),
             (left, top + corner),
         ):
             context.line_to(x, y)
@@ -1046,7 +1047,7 @@ class RequestFlyout(ArmoredBox):
         context.set_line_width(2 * rim)
         context.set_source_rgb(0.11, 0.13, 0.10)
         context.stroke_preserve()
-        highlight = cairo.LinearGradient(0, top, 0, bottom + pointer)
+        highlight = cairo.LinearGradient(0, top - pointer, 0, bottom)
         highlight.add_color_stop_rgb(0, 0.96, 0.97, 0.92)
         highlight.add_color_stop_rgb(1, 0.77, 0.82, 0.74)
         context.set_line_width(2)

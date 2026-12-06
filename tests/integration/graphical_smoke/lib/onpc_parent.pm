@@ -487,16 +487,20 @@ sub daily_time_profile {
 # caller explicitly authorizes Confirm. Fresh readback follows that mutation.
 sub grant_only_time_profile {
     onpc_progress::operation('Preparing a daily allowance and extra time for [Child user]');
-    my ($journey, $source, $entry, $window, $initial, $revoke, $seconds, $request_initial, $balance_readback, $daily_minutes) = @_;
+    my ($journey, $source, $entry, $window, $initial, $revoke, $seconds, $request_initial,
+        $balance_readback, $daily_minutes, $allow_soft) = @_;
     $balance_readback = 1 if @_ == 8;
     $daily_minutes = 0 if @_ < 10;
-    die 'time-profile:grant-binding' unless (@_ == 8 || @_ == 9 || @_ == 10) && ref($journey) eq 'onpc_journey'
+    $allow_soft = 1 if @_ < 11;
+    die 'time-profile:grant-binding' unless (@_ >= 8 && @_ <= 11) && ref($journey) eq 'onpc_journey'
         && defined($balance_readback) && $balance_readback =~ /\A[01]\z/
+        && defined($allow_soft) && $allow_soft =~ /\A[01]\z/
         && defined($daily_minutes) && $daily_minutes =~ /\A(?:0|4|10|30)\z/
         && ($daily_minutes != 30 || !$initial)
         && ($initial eq '0' || $initial eq '1') && ($revoke eq '0' || $revoke eq '1')
         && $seconds =~ /\A(?:120|180|240|480|600|1200)\z/
-        && ($request_initial eq 'default' || $request_initial eq 'selected')
+        && ($allow_soft ? ($request_initial eq 'default' || $request_initial eq 'selected')
+            : $request_initial eq 'observed')
         && (($source eq 'gdm' && $entry eq 'fresh' && $window eq 'new')
             || ($source eq 'desktop' && $entry eq 'same-user' && $window eq 'retained'));
     require onpc_request_flow;
@@ -519,8 +523,9 @@ sub grant_only_time_profile {
     $journey->seen($daily_minutes ? 'profile-daily' : 'profile-zero');
     $journey->seen($_) for qw(profile-window profile-switch profile-gdm);
     my $request = $journey->scope('profile-request');
+    $request->{kiosk_request} = ['child', 'parent', $seconds, $allow_soft] unless $allow_soft;
     onpc_request_flow::obtain_time($request, $request_initial,
-        'fixture-child', 'fixture-parent', $seconds, 1, 'automatic');
+        'fixture-child', 'fixture-parent', $seconds, $allow_soft, 'automatic');
     return unless $balance_readback;
     onpc_gdm::sign_in_challenge($journey, 'profile-return',
         'profile-return-installed-greeter', 'profile-return-parent-focused', 'profile-return-desktop');

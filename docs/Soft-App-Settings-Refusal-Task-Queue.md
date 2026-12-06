@@ -18,7 +18,7 @@
 | [x] | 021 | Let the checks try a wrong password on the child's lock screen | 013, 024 | DESK08 wrong attempt, child unlock qualification | Done: host checks passed; child unlock check passed on Ubuntu and Fedora |
 | [x] | 014 | Check that the desktop locks when game time ends and unlocking closes the game | 013, 019, 020, 021 | FLOW18, E2E-038 cases 164–170 | Done: FLOW18 and E2E-038 cases 164–170 and 277 passed on Ubuntu and Fedora |
 | [x] | 015 | Check that the panel and the reminders warn before game time ends | 013, 019 | Case 266 | Done: case 266 passed on Ubuntu and Fedora |
-| [ ] | 016 | [Check that paused game time waits and comes back](Soft-App-Settings-Refusal-Tasks/016.md) | 013, 019 | Cases 267–276 | 4–8 h |
+| [x] | 016 | Check that paused game time waits and comes back | 013, 019 | Cases 267–276 | Cases 267–276 passed on Ubuntu and Fedora |
 | [ ] | 001 | [Check the grant-access case with soft apps off](Soft-App-Settings-Refusal-Tasks/001.md) | 013, 019 | E2E-005 cases 9–12 | 60–90 min |
 | [ ] | 002 | [Leave soft apps off where the daily-time profile never uses them](Soft-App-Settings-Refusal-Tasks/002.md) | 013, 019 | FLOW13, E2E-024 case 128, dominant-profile qualification | 90–120 min |
 | [ ] | 003 | [Show why an app rule change waits during a game grant](Soft-App-Settings-Refusal-Tasks/003.md) | 013, 019 | Refusal operation, E2E-006 cases 13 and 16 | 2–3 h |

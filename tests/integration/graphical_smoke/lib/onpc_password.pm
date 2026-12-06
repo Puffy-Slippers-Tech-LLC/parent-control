@@ -206,7 +206,7 @@ sub enter_kiosk_mate_password {
         my $chinese = @_ == 2 && defined($wrong) && $wrong =~ /\Achinese-(?:first|second)\z/;
         my $long_request = @_ == 2 && defined($wrong) && $wrong eq 'long-request';
         my $profile_480 = ($journey->{prefix} // '') =~
-                /\A(?:game-time-extension|saved-time-overlay-pause|daily-soft-profile|reminder-notifications)-profile-request\z/
+                /\A(?:game-time-extension|daily-soft-profile|reminder-notifications)-profile-request\z/
             && ($journey->{stage_prefix} // '') eq 'profile-request-';
         my $profile_request = @_ == 2 && defined($wrong)
             && ($wrong =~ /\Arequest-(?:120|180|240|1200)\z/
@@ -297,6 +297,10 @@ sub enter_kiosk_mate_password {
             $saved_time ||= ($journey->{prefix} // '') eq 'saved-time-retained-unlock'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,300,1';
+            $saved_time ||= ($journey->{prefix} // '') =~
+                /\Asaved-time-(?:kiosk-pause-reuse|overlay-pause)-profile-request\z/
+                && ($journey->{stage_prefix} // '') eq 'profile-request-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
             $saved_time ||= ($journey->{prefix} // '') =~ /\Asaved-time-reboot-fresh-login-(first|immediate|extra)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,'
@@ -363,8 +367,6 @@ sub enter_kiosk_mate_password {
                     || ($journey->{prefix} // '') =~ /\A(?:app-restart|sign-out-in|reboot|suspend-wake)-expired-profile-request\z/)
                 && ($journey->{stage_prefix} // '') eq 'profile-request-' && $long_request
                 || ($journey->{prefix} // '') eq 'saved-time-retained-unlock-profile-request'
-                && ($journey->{stage_prefix} // '') eq 'profile-request-' && $long_request
-                || ($journey->{prefix} // '') eq 'saved-time-kiosk-pause-reuse-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && defined($wrong) && $wrong eq 'request-1200'
                 || ($journey->{prefix} // '') eq 'countdown-combined-profile-request'
@@ -477,7 +479,7 @@ sub enter_overlay_shell_password {
         my $saved_time = ($journey->{prefix} // '') eq 'saved-time-overlay-pause'
             && ($journey->{stage_prefix} // '') eq ''
             && ref($journey->{overlay_request}) eq 'ARRAY'
-            && join(',', @{$journey->{overlay_request}}) eq 'child,parent,300,0';
+            && join(',', @{$journey->{overlay_request}}) eq 'child,parent,900,1';
         my $game_permission = game_permission_request($journey, 'overlay');
         my $minecraft_access = minecraft_access_request($journey);
         my $lunar_access = lunar_access_request($journey);

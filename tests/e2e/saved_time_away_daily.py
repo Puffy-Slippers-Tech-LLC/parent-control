@@ -10,7 +10,7 @@ from real_interval import interval_action, wait_until
 from saved_time_fresh_login import deferred_approval
 from saved_time_kiosk_pause_reuse import approved_time, leave_child
 from saved_time_retained_unlock import (MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, TRANSFER_LEAD_SECONDS,
-                                       elapsed_interval, elapsed_result)
+                                       check_game_time, elapsed_interval, elapsed_result)
 from session_control import IDLE_DELAY_SECONDS
 
 
@@ -166,6 +166,10 @@ class SavedTimeAwayDailyJourney(InstalledJourney):
         require(value['child'] == 'fixture-child' and value['timer_state'] == timer
                 and [name for name, offered in value['actions'].items() if offered] == [ACTIONS[timer]],
                 'saved-time:approved-time-state')
+        if stage == 'away-reread':
+            check_game_time(value, control='pause', wording='ordinary')
+        elif stage == 'away-pause':
+            check_game_time(value, control='saved', wording='ordinary')
         grant = value['grant_seconds']
         daily = value['remaining_seconds'] - grant
         if stage in ('allowance-read', 'save-read'):

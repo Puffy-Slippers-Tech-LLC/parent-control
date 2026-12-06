@@ -507,11 +507,15 @@ No password content, secret authority or unlock submission is involved.
 `AccessibleUI.shell_lock_window` binds the actual unique unlock window.
 Other showing Shell windows must be strict ancestors without independent
 lock/authentication controls; require unique ancestry and exclusive ownership.
-Cycles, shared paths, siblings/descendants, replaced windows and outside-window
-focus/password/dialog/modal markers refuse. Preserve protected traversal,
-session recheck and fresh reveal proof before sending one Up Arrow. GNOME Shell
-51 can put a printable reveal key into the password field. Independently reread
-the same challenge and locked session.
+Cycles, shared paths, siblings/descendants, replaced windows and competing
+outside-window focus, password, dialog or modal markers refuse. Fedora 45
+GNOME Shell 51.1 can also mark the child's top-level lock container focused.
+Accept this duplicate only when the verified, nonmodal container is the only
+outside focus and the curtain window or the challenge's password field has sole
+focus inside the lock. Before sending one Up Arrow, use protected traversal,
+recheck the session and get a fresh reveal proof. GNOME Shell 51 can put a
+printable reveal key into the password field. Independently reread the same
+challenge and locked session.
 
 #### Parent lock recipient qualification
 

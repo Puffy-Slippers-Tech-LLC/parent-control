@@ -13,7 +13,7 @@ from real_interval import wait_until
 from saved_time_away_daily import CLOSE, check_decrease, station
 from saved_time_overlay_daily import approved_time, save_at_station
 from saved_time_retained_unlock import (EXPIRY_OPTIONS, MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN,
-                                       elapsed_interval, elapsed_result, time_restriction)
+                                       check_game_time, elapsed_interval, elapsed_result, time_restriction)
 
 
 # The daily limit, then what each raise adds to it.
@@ -203,6 +203,10 @@ class SavedTimeRunsOutJourney(AppPolicyJourney):
         if timer == 'none':
             require(value['state'] == 'empty' and value['remaining_seconds'] == 0, 'saved-time:time-left')
             return
+        if stage == 'used-up-read':
+            check_game_time(value, control='saved', wording='ordinary')
+        elif stage == 'continued-read':
+            check_game_time(value, control='pause', wording='ordinary')
         grant = value['grant_seconds']
         daily = value['remaining_seconds'] - grant
         if timer == 'saved':

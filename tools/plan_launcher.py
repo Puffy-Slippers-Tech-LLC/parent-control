@@ -27,7 +27,7 @@ from agent_adapter import (AgentSelection, ModelProfile, capacity_fallback, reso
                            resolve_selection, resolve_task_profile)
 from execution_plan import Plan, Task, local_file, local_path, plan_namespace, queue_state
 from launcher_git import (GitReconciliationRequired, OwnershipReconciliationRequired,
-                          approved_ownership_review, closeout_lock, commit_push_propagate,
+                          approve_ownership, approved_ownership_review, closeout_lock, commit_push_propagate,
                           explicit_stage_paths, git_output,
                           ownership_review_snapshot, ownership_review_token,
                           pull_before_commit, reconciliation_instructions, retain_commit_skill_recovery,
@@ -55,6 +55,28 @@ class PlanWorkflow:
 
 
 MAX_REPAIR_SESSIONS = 3
+OWNERSHIP_OPTIONS = ["Include all changes in these files in the task's commit.",
+                     "Commit only this task's changes and leave the earlier ones uncommitted."]
+
+
+def ownership_blocker(paths):
+    """The controller's own close-out question; its options need no agent turn."""
+    named = ', '.join(paths[:5]) + (f' and {len(paths) - 5} more files' if len(paths) > 5 else '')
+    return dict(explanation=(f'The task passed its checks. Before it started, {named} already had '
+                             "uncommitted changes from other work, and the task's commit covers the "
+                             'same files. I need your decision before committing.'),
+                question="Should the task's commit include those earlier changes too?",
+                options=list(OWNERSHIP_OPTIONS))
+
+
+def ownership_choice(state):
+    """Index of the developer's option for the controller's ownership question."""
+    answer = (state.get('answer') or {}).get('answer')
+    if (state.get('phase') == 'recover' and state.get('git_reconciliation', {}).get('ownership_paths')
+            and (state.get('blocker') or {}).get('options') == OWNERSHIP_OPTIONS
+            and answer in OWNERSHIP_OPTIONS):
+        return OWNERSHIP_OPTIONS.index(answer)
+    return None
 
 
 def task_session_usage(state):
@@ -426,7 +448,7 @@ def finished_cancellation(run, state):
             and json.loads((run / 'nested.json').read_text()) == [])
 
 
-def review_ownership(root, spec, identity, *, check=False, approval=None):
+def review_ownership(root, spec, identity, *, check=False, approval=None, adopt=False):
     """Publish a snapshot-bound review request; never edit the live checkpoint."""
     from test_storage import directory as storage_directory
     if (not isinstance(identity, str) or len(identity) != 32
@@ -434,6 +456,8 @@ def review_ownership(root, spec, identity, *, check=False, approval=None):
         raise ValueError('ownership review needs the exact retained run ID')
     if check == (approval is not None):
         raise ValueError('use --check first, then --approve with its exact review token')
+    if adopt and check:
+        raise ValueError('--adopt applies only with --approve')
     directory = launcher.private_directory(storage_directory('plans', root=root)
                                            / plan_namespace(spec.plan))
     with ExitStack() as locks, launcher.lock(directory / 'gate') as gate, \
@@ -467,14 +491,14 @@ def review_ownership(root, spec, identity, *, check=False, approval=None):
             if (checkpoint.read_bytes() != raw
                     or ownership_review_snapshot(root, run, state) != snapshot):
                 raise ValueError('ownership review changed while approving; repeat --check')
-            launcher.atomic(run / 'ownership-review.json', dict(snapshot=snapshot, approval=token))
+            launcher.atomic(run / 'ownership-review.json', dict(snapshot=snapshot, approval=token, adopt=adopt))
             validate_closeout_ownership(root, list(snapshot['baseline']), state, run=run)
             # Existing controllers must consume the request under fresh imports.
             # Their current child and cleanup finish before this boundary.
             from launcher_reload import request
             request(run)
         return dict(task_id=state['task_id'], paths=sorted(snapshot['baseline']),
-                    approval=token, checked=check, approved=not check)
+                    approval=token, checked=check, approved=not check, adopted=adopt)
 
 
 def recover_reviewed_completion(plan, run, state):
@@ -765,6 +789,10 @@ def closeout(plan, spec, run, state, *, selection=None):
                          handoff=str(error) + '\n' + result['handoff'])
             if isinstance(error, OwnershipReconciliationRequired):
                 state['git_reconciliation']['ownership_paths'] = error.paths
+                # Ask the developer directly. Only an Other answer needs the coordinator.
+                state.update(phase='blocked', blocker=ownership_blocker(error.paths),
+                             blocker_id=uuid.uuid4().hex)
+                state.pop('answer', None)
             state.pop('pending_completion', None)
             launcher.atomic(run / 'checkpoint.json', state)
             return False
@@ -1044,6 +1072,20 @@ def worker(root, run, owner, spec, state, *, reloading=False):
                 if reload_request.pending():
                     reload, reason = True, reload_reason
                     break
+            choice = ownership_choice(state)
+            if choice is not None:
+                # Apply the chosen option and retry the accepted close-out
+                # without another agent turn or session allowance.
+                approve_ownership(root, run, state, adopt=choice == 0)
+                for key in ('blocker', 'blocker_id', 'answer'):
+                    state.pop(key, None)
+                state['pending_completion'] = state['git_reconciliation']['accepted_result']
+                launcher.atomic(run / 'checkpoint.json', state)
+                check_controller_sources()
+                if closeout(plan, spec, run, state, selection=selection):
+                    completed_task()
+                launcher.atomic(run / 'checkpoint.json', state)
+                continue
             retrying_capacity = capacity_retry(state)
             if not retrying_capacity and not budget.admit():
                 if completed_state is not None:
@@ -1251,6 +1293,8 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                         help='permit hunk review for this retained task; no execution or Git writes')
     parser.add_argument('--approve', metavar='TOKEN',
                         help='with --review-ownership: approve the exact snapshot returned by --check')
+    parser.add_argument('--adopt', action='store_true',
+                        help='with --approve: commit the earlier changes in those files with this task')
     parser.add_argument('--propagation-head', metavar='COMMIT',
                         help='with --reconcile: acknowledge reviewed destination restoration at this full HEAD; retain stash')
     parser.add_argument('--merge-task', action='append', default=[], metavar='OLD=KEEP',
@@ -1291,10 +1335,10 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                     or args.propagation_head):
                 raise ValueError('ownership review cannot be combined with other launcher operations')
             print(json.dumps(review_ownership(root, spec, args.review_ownership,
-                                             check=args.check, approval=args.approve)))
+                                             check=args.check, approval=args.approve, adopt=args.adopt)))
             return 0
-        if args.approve is not None:
-            raise ValueError('--approve requires --review-ownership')
+        if args.approve is not None or args.adopt:
+            raise ValueError('--approve and --adopt require --review-ownership')
         if args.reconcile:
             if args.stop or args.cancel_stop or args.tasks is not None or args.vm is not None:
                 raise ValueError('--reconcile cannot be combined with execution, stop or VM options')

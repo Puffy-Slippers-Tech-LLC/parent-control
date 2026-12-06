@@ -65,13 +65,16 @@ The original unstaged stage_baseline fingerprints still apply. Preserve unrelate
 staged work; the commit skill reviews task ownership before committing.
 Inspect the reported paths against the retained baseline, current HEAD and index.
 Remove an unrelated path from stage_paths only if this task needs no change to it.
-If the developer explicitly authorizes shared-hunk review, use the documented
+Apply the developer answer. If it authorizes shared-hunk review, use the documented
 --review-ownership control route with --check, then --approve and its exact token.
 This permits only commit-skill review; preserve the original baseline and exclude
-all unrelated hunks. Changed review inputs require a fresh explicit approval.
+all unrelated hunks. If it asks to include the earlier changes in the close-out,
+add --adopt to that --approve command, keep those paths in stage_paths and return
+task_complete; close-out then commits those files whole. Do not ask again for a
+decision the answer already gives. Changed review inputs require a fresh approval.
 Do not drop a required task edit to avoid the guard. Never clear or rewrite the
-ownership checkpoint, adopt unrelated unstaged work, stage or commit that
-work, or discard changes. A later commit touching a path alone does not prove
+ownership checkpoint, adopt unrelated unstaged work without that developer
+answer, stage or commit that work, or discard changes. A later commit touching a path alone does not prove
 that its captured contents were committed. If ownership cannot be established,
 restore the task's unchecked row, brief and pointer and return blocked with the
 exact paths and the decision or original-owner action needed to proceed.
@@ -315,6 +318,19 @@ def ownership_review_token(snapshot):
     return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
 
 
+def approve_ownership(root, run, state, *, adopt):
+    """Record the developer's direct answer as approval of the current overlap.
+
+    adopt includes the earlier edits in this task's commit; otherwise the
+    commit skill reviews hunks. Close-out rechecks the exact snapshot.
+    """
+    overlap, _, _ = _ownership_status(root, state['git_reconciliation']['ownership_paths'], state)
+    if overlap:  # Paths committed meanwhile by their owner need no approval.
+        snapshot = ownership_review_snapshot(root, run, state)
+        launcher.atomic(run / 'ownership-review.json', dict(
+            snapshot=snapshot, approval=ownership_review_token(snapshot), adopt=adopt))
+
+
 def approved_ownership_review(root, run, state):
     paths, _, _ = _ownership_status(root,
         state.get('git_reconciliation', {}).get('ownership_paths', []), state)
@@ -367,14 +383,21 @@ def _ownership_status(root, paths, state):
 
 
 def validate_closeout_ownership(root, paths, state, *, run=None):
-    """Protect unstaged baseline work before the skill reviews commit ownership."""
+    """Protect unstaged baseline work unless the developer approved its close-out."""
     overlap, released, clean_paths = _ownership_status(root, paths, state)
+    adopted = set()
     if overlap:
         review = approved_ownership_review(root, run, state) if run is not None else None
         if review is None or not overlap.issubset(review['snapshot']['baseline']):
             raise OwnershipReconciliationRequired(overlap)
-        # Approval permits only a supervised hunk-ownership review. Keep every
-        # original fingerprint, including suspended copies, for the commit skill.
+        if review.get('adopt'):
+            # The developer included the earlier edits: these become ordinary
+            # task paths in every copy, and the commit skill commits them whole.
+            adopted = overlap
+            reconciliation = state['git_reconciliation']
+            reconciliation['adopted_paths'] = sorted({*reconciliation.get('adopted_paths', ()), *overlap})
+        # Otherwise approval permits only a supervised hunk-ownership review. Keep
+        # every original fingerprint, including suspended copies, for the skill.
 
     def retire(saved):
         # Release clean paths before the next task edits them, including inherited
@@ -382,7 +405,7 @@ def validate_closeout_ownership(root, paths, state, *, run=None):
         for field in ('stage_baseline', 'replan_baseline'):
             if field in saved:
                 saved[field] = {path: value for path, value in saved[field].items()
-                                if path not in clean_paths
+                                if path not in clean_paths and path not in adopted
                                 and (path not in released or released[path] != value)}
         for consumer in saved.get('suspended_tasks', {}).values():
             retire(consumer)
@@ -686,13 +709,15 @@ def _commit_with_skill(root, run, state, paths, message, *, git, retry_deadline=
         validate_closeout_ownership(root, paths, state, run=run)
         review = approved_ownership_review(root, run, state)
         if intent is not None:
-            intent['ownership_review'] = review
+            intent.update(ownership_review=review,
+                          adopted_paths=state.get('git_reconciliation', {}).get('adopted_paths', []))
             launcher.atomic(run / 'checkpoint.json', state)
     if intent is None:
         intent = state['commit_intent'] = dict(
             engine='skill', session=uuid.uuid4().hex, parent=published_main or head,
             paths=list(paths), message=message,
-            **identity, targets=targets, ownership_review=review)
+            **identity, targets=targets, ownership_review=review,
+            adopted_paths=state.get('git_reconciliation', {}).get('adopted_paths', []))
         if publishing:
             intent['pushed_head'] = published_main
         launcher.atomic(run / 'checkpoint.json', state)
@@ -760,6 +785,8 @@ Accepted task scope and original branch identity:
 Session ownership and acceptance context (read only): {run / 'checkpoint.json'}
 Only the listed task paths are candidates, not proof of hunk ownership. Preserve
 all unrelated staged, unstaged and untracked work, including within those files.
+The developer chose to include the earlier uncommitted edits in the intent's
+adopted_paths: commit those files whole, without hunk review.
 An ownership_review in the intent authorizes reviewing only its exact shared
 file snapshots. It does not authorize adopting or committing pre-existing work.
 The original stage_baseline remains authoritative. Identify the task's hunks

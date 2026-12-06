@@ -7,6 +7,7 @@ use the launcher's disposable bus; no host desktop capture or input is allowed.
 
 import json
 from common.oh_no_parent_control_ui.diagnostic_events import get_logger, configure_console, run_cli
+import math
 import os
 from pathlib import Path
 import signal
@@ -185,6 +186,8 @@ class Viewer(Gtk.Application):
         self.app_mapped = VIEWER_FD not in os.environ
         self.ready = False
         self.failed = False
+        self.pan_origin = None
+        self.panning = False
         self.connect("activate", self._activate)
         self.connect("shutdown", self._shutdown)
 
@@ -214,20 +217,22 @@ class Viewer(Gtk.Application):
             add_identified_window_controls(header, "preview-viewer-window-controls")
             header.set_title_widget(Gtk.Label(label=(
                 f"{self.screen.width} × {self.screen.height} · {self.screen.percent}% display scale")))
-            self.pixel_view = Gtk.ToggleButton(label="100% pixels")
-            self.pixel_view.set_tooltip_text("One captured pixel per host display pixel; scroll to inspect.")
-            describe_control(
-                self.pixel_view, "100% pixels",
-                "Show one captured pixel per host display pixel and allow semantic scrolling.",
-                automation_id="preview-viewer-pixel-toggle",
-            )
-            header.pack_end(self.pixel_view)
+            self.pixel_view = Gtk.Switch(active=True, valign=Gtk.Align.CENTER)
+            hint = "One captured pixel per host display pixel; drag or use the scrollbars to move around."
+            describe_control(self.pixel_view, "100% pixels", hint,
+                             automation_id="preview-viewer-pixel-toggle")
+            pixel_toggle = Gtk.Box(spacing=6, tooltip_text=hint)
+            pixel_toggle.append(Gtk.Label(label="100% pixels"))
+            pixel_toggle.append(self.pixel_view)
+            header.pack_end(pixel_toggle)
             self.window.set_titlebar(header)
             self.picture = Gtk.Picture(can_shrink=True, content_fit=Gtk.ContentFit.CONTAIN,
                                        hexpand=True, vexpand=True, focusable=True)
             set_automation_id(self.picture, "preview-viewer-screen")
             self.picture.set_cursor_from_name("none")  # Cursor is embedded by Mutter.
-            self.scroller = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
+            # Classic scrollbars stay visible while the 100% view overflows.
+            self.scroller = Gtk.ScrolledWindow(hexpand=True, vexpand=True,
+                                               overlay_scrolling=False)
             set_automation_id(self.scroller, "preview-viewer-content")
             self.scroller.set_child(self.picture)
             self.status = Gtk.Label(label="Connecting to preview screen…", margin_top=6, margin_bottom=6)
@@ -237,7 +242,7 @@ class Viewer(Gtk.Application):
             box.append(self.status)
             self.window.set_child(box)
             self.window.set_default_size(1100, 760)
-            self.pixel_view.connect("toggled", self._zoom_changed)
+            self.pixel_view.connect("notify::active", self._zoom_changed)
             self.window.connect("notify::is-active", self._focus_changed)
             self._install_input()
             self.window.present()
@@ -261,8 +266,9 @@ class Viewer(Gtk.Application):
                                       round(self.screen.height / scale) if pixel_view else -1)
         self.scroller.set_policy(Gtk.PolicyType.AUTOMATIC if pixel_view else Gtk.PolicyType.NEVER,
                                  Gtk.PolicyType.AUTOMATIC if pixel_view else Gtk.PolicyType.NEVER)
-        self.status.set_text("100% pixels · Scroll to inspect" if pixel_view
-                             else "Fit to window · Screen resolution and app layout stay unchanged")
+        self.status.set_text(
+            "100% pixels · Drag or use the scrollbars to move around" if pixel_view
+            else "Fit to window · Screen resolution and app layout stay unchanged")
 
     def _frame(self, paintable):
         dimensions = (paintable.get_intrinsic_width(), paintable.get_intrinsic_height())
@@ -315,6 +321,8 @@ class Viewer(Gtk.Application):
     def _click(self, gesture, _count, x, y, pressed):
         codes = {1: 272, 2: 274, 3: 273, 8: 275, 9: 276}
         code = codes.get(gesture.get_current_button())
+        if code == 272 and self.pixel_view.get_active():
+            return  # The 100% view pans on primary drags; _pan_end forwards plain clicks.
         inside = self._motion(gesture, x, y)
         if self.capture and code and (inside or (not pressed and code in self.capture.buttons)):
             self.picture.grab_focus()
@@ -335,6 +343,41 @@ class Viewer(Gtk.Application):
         scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.connect("scroll", self._scroll)
         self.picture.add_controller(scroll)
+        # On the scroller, whose coordinates stay put while the picture moves.
+        pan = Gtk.GestureDrag()
+        pan.connect("drag-begin", self._pan_begin)
+        pan.connect("drag-update", self._pan_update)
+        pan.connect("drag-end", self._pan_end)
+        pan.connect("cancel", lambda *_args: setattr(self, "pan_origin", None))
+        self.scroller.add_controller(pan)
+
+    def _pan_begin(self, gesture, x, y):
+        self.pan_origin = None
+        if (not self.pixel_view.get_active()
+                or self.scroller.pick(x, y, Gtk.PickFlags.DEFAULT) is not self.picture):
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        self.pan_origin = (self.scroller.get_hadjustment().get_value(),
+                           self.scroller.get_vadjustment().get_value())
+        self.panning = False
+
+    def _pan_update(self, _gesture, dx, dy):
+        if self.pan_origin is None:
+            return
+        threshold = self.scroller.get_settings().props.gtk_dnd_drag_threshold
+        self.panning = self.panning or math.hypot(dx, dy) >= threshold
+        if self.panning:
+            self.scroller.get_hadjustment().set_value(self.pan_origin[0] - dx)
+            self.scroller.get_vadjustment().set_value(self.pan_origin[1] - dy)
+
+    def _pan_end(self, _gesture, _dx, _dy):
+        # A press that never became a drag is a click on the preview; motion
+        # has already moved the preview pointer to it.
+        if self.pan_origin is not None and not self.panning and self.ready:
+            self.picture.grab_focus()
+            self.capture.button(272, True)
+            self.capture.button(272, False)
+        self.pan_origin = None
 
     def _key_pressed(self, _controller, _keyval, keycode, _state):
         if self.ready and keycode >= 8:

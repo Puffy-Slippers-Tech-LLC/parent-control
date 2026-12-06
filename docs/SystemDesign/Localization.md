@@ -224,7 +224,9 @@ have dedicated messages where integer rules differ. Attachment-size translation
 preserves byte thresholds/numeric scale. Error-report text is translated once
 when seeding the editable draft; later relabeling preserves it.
 
-Wrap labels and scroll at supported scales. Use logical alignment/direction,
+Wrap labels and scroll at supported scales; the shared request form instead
+keeps captions on one line and [scales to fit](Frontends.md#responsive-request-layout).
+Use logical alignment/direction,
 script-capable fallback fonts and complete combining clusters. Complex-script
 GTK contexts select sans-serif and zero letter spacing privately. The shared
 kiosk and overlay request window and its grant dialogs prefer the bundled

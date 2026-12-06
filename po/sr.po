@@ -1547,14 +1547,6 @@ msgstr "Одаберите која се правила приказују на 
 msgid "Show apps with this rule."
 msgstr "Прикажите апликације с овим правилом."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Померање екрана захтева"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Померајте екран захтева када његов садржај не стане у доступан простор."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

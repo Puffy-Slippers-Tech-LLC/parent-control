@@ -1547,14 +1547,6 @@ msgstr "Chọn quy tắc được hiển thị trong danh sách ứng dụng."
 msgid "Show apps with this rule."
 msgstr "Hiển thị ứng dụng có quy tắc này."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Cuộn màn hình yêu cầu"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Cuộn màn hình yêu cầu khi nội dung vượt quá vùng hiển thị."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

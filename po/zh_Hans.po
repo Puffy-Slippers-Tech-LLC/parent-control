@@ -1572,14 +1572,6 @@ msgstr "选择应用列表中显示哪些规则。"
 msgid "Show apps with this rule."
 msgstr "显示使用此规则的应用。"
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "滚动请求界面"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "内容超出显示区域时滚动请求界面。"
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

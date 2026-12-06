@@ -1547,14 +1547,6 @@ msgstr "ئەپ تىزىملىكىدە قايسى قائىدىلەرنىڭ كۆر
 msgid "Show apps with this rule."
 msgstr "بۇ قائىدىگە ئىگە ئەپلەرنى كۆرسىتىڭ."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "تەلەپ ئېكرانىنى سىيرىش"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "مەزمۇنى سىغمىغاندا تەلەپ ئېكرانىنى سىيرىڭ."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

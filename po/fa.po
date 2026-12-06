@@ -1547,14 +1547,6 @@ msgstr "انتخاب کنید کدام قوانین در فهرست برنامه
 msgid "Show apps with this rule."
 msgstr "برنامه‌های دارای این قانون را نشان دهید."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "پیمایش صفحهٔ درخواست"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "وقتی محتوای صفحهٔ درخواست از محدوده خارج می‌شود، صفحه را پیمایش کنید."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

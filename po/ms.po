@@ -1547,14 +1547,6 @@ msgstr "Pilih peraturan yang ditunjukkan dalam senarai aplikasi."
 msgid "Show apps with this rule."
 msgstr "Paparkan aplikasi dengan peraturan ini."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Tatal skrin permintaan"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Tatal skrin permintaan apabila kandungannya melimpah."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

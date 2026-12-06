@@ -520,10 +520,8 @@ class RequestContent(MetalBoard):
         self.add_css_class("oh-no-parent-control-dialog")
         set_automation_id(self, "kiosk-request-form")
         self._duration_buttons = []
-        self._account_details = []
         self._account_icon_width = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         self._account_caption_width = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-        self._narrow_layout = None
         self._account_uids = []
         self._account_labels = []
         self._account_icons = []
@@ -608,7 +606,7 @@ class RequestContent(MetalBoard):
         self._choices.set_margin_end(10)
         self._duration_box = Gtk.FlowBox(
             selection_mode=Gtk.SelectionMode.NONE, homogeneous=False,
-            min_children_per_line=1, max_children_per_line=2,
+            min_children_per_line=2, max_children_per_line=2,
             column_spacing=4, row_spacing=2, hexpand=True,
         )
         set_automation_id(self._duration_box, "kiosk-duration-choices")
@@ -661,8 +659,6 @@ class RequestContent(MetalBoard):
         self._unit_buttons = {}
         for unit, caption in (("minutes", m.MINUTES), ("hours", m.HOURS)):
             choice = Gtk.CheckButton()
-            # Keep unit captions whole; _layout_custom_row stacks controls
-            # when their measured widths do not fit, including translations.
             choice.set_child(localized(Gtk.Label, label=caption, xalign=0))
             if self._unit_buttons:
                 choice.set_group(self._unit_buttons["minutes"])
@@ -697,9 +693,9 @@ class RequestContent(MetalBoard):
         set_automation_id(filter_icon, "kiosk-soft-apps-icon")
         filter_icon.add_css_class("oh-no-parent-control-filter-icon")
         filter_inner.append(filter_icon)
-        filter_label = localized(Gtk.Label, 
+        filter_label = localized(Gtk.Label,
             label=m.ALLOW_SOFT_BLOCKED_APPS, xalign=0, hexpand=True,
-            valign=Gtk.Align.CENTER, wrap=True, max_width_chars=24,
+            valign=Gtk.Align.CENTER,
         )
         set_automation_id(filter_label, "kiosk-soft-apps-label")
         filter_label.add_css_class("oh-no-parent-control-app-filter-label")
@@ -1000,6 +996,9 @@ class RequestContent(MetalBoard):
         self._approved_feedback = self._approved_label("kiosk-approved-feedback")
         self._approved_feedback.add_css_class("oh-no-parent-control-error")
         body.append(self._approved_feedback)
+        # Messages wrap within the width that the card's one-line captions set.
+        for message in (self._approved_status, self._approved_feedback):
+            message.set_max_width_chars(30)
 
         self._remaining_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         heading = Gtk.Box(spacing=12)
@@ -1411,9 +1410,7 @@ class RequestContent(MetalBoard):
         apply_gtk_user_icon(icon, "", pixel_size=24)
         self._account_icon_width.add_widget(icon)
         inner.append(icon)
-        detail = Gtk.Box(
-            spacing=12, hexpand=True,
-        )
+        detail = Gtk.Box(spacing=6, hexpand=True)
         set_automation_id(detail, f"kiosk-{identity}-account-detail")
         detail.set_valign(Gtk.Align.CENTER)
         label = localized(Gtk.Label, label=caption, xalign=0)
@@ -1425,51 +1422,9 @@ class RequestContent(MetalBoard):
         detail.append(label)
         dropdown.set_valign(Gtk.Align.CENTER)
         detail.append(dropdown)
-        self._account_details.append(detail)
         inner.append(detail)
         row.append(inner)
         return row
-
-    def set_layout_width(self, width):
-        """Stack account captions on narrow displays to keep names readable."""
-        self._layout_custom_row(width)
-        columns = 2 if width >= 300 else 1
-        self._duration_box.set_min_children_per_line(columns)
-        self._duration_box.set_max_children_per_line(columns)
-        narrow = width < 300
-        for dropdown in (self._accounts, self._approvers):
-            dropdown.account_icon.set_visible(not narrow)
-            # Keep one avatar when the row is compact, preserving name space.
-            dropdown._selected_icon.set_visible(narrow or width >= 400)
-        if narrow == self._narrow_layout:
-            return
-        self._narrow_layout = narrow
-        for detail in self._account_details:
-            detail.set_orientation(
-                Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL,
-            )
-            detail.set_spacing(2 if narrow else 6)
-
-    def _layout_custom_row(self, width):
-        # Measure the current translations with GTK's actual font, indicator
-        # and spacing. Character counts cannot predict shaped label widths.
-        style = self.get_style_context()
-        padding, border = style.get_padding(), style.get_border()
-        available = max(1, width - padding.left - padding.right
-                        - border.left - border.right
-                        - self._custom_row.get_margin_start()
-                        - self._custom_row.get_margin_end())
-        unit_width = sum(button.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
-                         for button in self._unit_buttons.values())
-        unit_width += self._unit_selector.get_spacing()
-        entry_width = self._custom_entry.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
-        self._custom_row.set_orientation(
-            Gtk.Orientation.HORIZONTAL
-            if entry_width + self._custom_row.get_spacing() + unit_width <= available
-            else Gtk.Orientation.VERTICAL)
-        self._unit_selector.set_orientation(
-            Gtk.Orientation.HORIZONTAL if unit_width <= available
-            else Gtk.Orientation.VERTICAL)
 
     def _build_duration_choices(self, durations=DURATIONS):
         group = None
@@ -1488,10 +1443,7 @@ class RequestContent(MetalBoard):
             # space gives Custom value a small gap without moving other rows or
             # changing the label used by accessibility and request state.
             display_label = " " + label if seconds is None else label
-            option_label = localized(Gtk.Label, 
-                label=display_label, hexpand=True, wrap=True, max_width_chars=12,
-                justify=Gtk.Justification.CENTER,
-            )
+            option_label = localized(Gtk.Label, label=display_label, hexpand=True)
             set_automation_id(option_label, f"kiosk-duration-label-{identity}")
             overlay.set_child(option_label)
             set_automation_id(overlay, f"kiosk-duration-option-{identity}")

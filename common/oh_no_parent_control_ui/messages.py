@@ -497,8 +497,6 @@ SELECT_ACCOUNT_NAME = gettext('Select %(name)s.')
 SELECTED_ACCOUNT = gettext('Selected account: %(name)s.')
 FILTER_DESCRIPTION = gettext('Choose which rules are shown in the app list.')
 SHOW_APPS_RULE = gettext('Show apps with this rule.')
-REQUEST_SCREEN_SCROLL = gettext('Request screen scroll')
-REQUEST_SCREEN_SCROLL_DESCRIPTION = gettext('Scroll the request screen when its content overflows.')
 
 
 def minute_count(count):

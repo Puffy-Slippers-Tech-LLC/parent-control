@@ -1548,14 +1548,6 @@ msgstr "Ilova roʻyxatida qaysi qoidalar koʻrsatilishini tanlang."
 msgid "Show apps with this rule."
 msgstr "Bu qoidaga ega ilovalarni koʻrsating."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Soʻrov ekranini aylantirish"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Mazmun sigʻmasa, soʻrov ekranini aylantiring."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

@@ -1547,14 +1547,6 @@ msgstr "Causissètz quinas règlas son afichadas dins la lista d'aplicacions."
 msgid "Show apps with this rule."
 msgstr "Afichar las aplicacions amb aquesta règla."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Desfilament de l'ecran de demanda"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Far desfilar l'ecran de demanda quand son contengut desbòrda."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

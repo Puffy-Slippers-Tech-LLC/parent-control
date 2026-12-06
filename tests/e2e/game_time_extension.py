@@ -14,7 +14,7 @@ from private_artifacts import require
 from real_interval import wait_until
 from request_composition import KioskRequestJourney, _estimate_read_bounds
 from request_flow import approval_and_return
-from time_profiles_dominant import DailyDominantProfileJourney
+from time_profiles_dominant import DailyDominantProfileJourney, profile_kiosk_requests
 from ui_observations import AppRowsObservation, SettingsObservation
 
 
@@ -64,6 +64,8 @@ PLAN = JourneyPlan(
     settings_checks={'dominant-settings': SettingsObservation(
         'fixture-child', True, (f'{DAILY_MINUTES} minutes',))},
     overlay_request=('child', 'parent', ADDITIONAL_SECONDS, False),
+    kiosk_request=('child', 'parent', ADDITIONAL_SECONDS, False),
+    kiosk_requests=profile_kiosk_requests(PROFILE, 600),
     activity_entries={'natural-expiry': 'resumed-capture'},
     activity_checks={'returned-game': ('play-capture', 'same'),
                      'natural-expiry': ('resumed-capture', 'same')},
@@ -186,6 +188,7 @@ FULLSCREEN_PLAN = replace(PLAN, worker_mode='game_time_extension_fullscreen',
         or stage in ('new-panel', 'new-launch', 'new-form',
                      'natural-expiry', 'lock-input-ready', 'lock-result')),
     settings_checks={},
+    kiosk_request=None, kiosk_requests={},
     child_bindings={stage: 'child' for stage, tag in FULLSCREEN_SCREENS.items()
                     if tag.removeprefix('ui:') in GAME_OPERATIONS})
 

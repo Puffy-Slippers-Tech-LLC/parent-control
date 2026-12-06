@@ -1868,9 +1868,10 @@ required, with unchanged game progress through the extended natural expiry.
 3. DESK10(game) → APP04(compare) → APP03 → TIME04(extended natural expiry).
 
 Resolve game assets/mode and arm observers before issuance. Case 131 uses the
-finite daily-10/addition-8 grant-dominant profile; case 128 uses grant-10 then
-daily-15. Read Parent's daily time, one-time contribution and total before the
-child visit. Case 128 requires at least 300 seconds of retained grant
+finite daily-10/addition-8 grant-dominant profile. Case 128 approves ten minutes
+with soft apps blocked, then saves a fifteen-minute daily allowance. The game
+is Always Allowed. Read Parent's daily time, one-time contribution and total
+before the child visit. Case 128 requires at least 300 seconds of retained grant
 contribution and daily time exceeding it by more than 90 seconds. Case 131
 requires at least 300 seconds of daily time and a live timer exceeding it by
 more than 90 seconds. Use the request's calculation bracket to account for

@@ -232,6 +232,10 @@ sub enter_kiosk_mate_password {
                 && ($journey->{stage_prefix} // '') eq 'request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
                     'other-child,parent,1200,' . ($grant_case eq 'grant-access' ? '0' : '1');
+            my $daily_dominant = ($journey->{prefix} // '') =~
+                    /\A(?:time-profiles-dominant|game-time-extension)-profile-request\z/
+                && ($journey->{stage_prefix} // '') eq 'profile-request-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,600,0';
             my $app_restart = ($journey->{prefix} // '') =~ /\A(?:app-restart-active|sign-out-in-active|reboot-active|suspend-wake-active)-request\z/
                 && ($journey->{stage_prefix} // '') eq 'request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,1200,1';
@@ -320,7 +324,7 @@ sub enter_kiosk_mate_password {
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
-            die 'secret:challenge' unless (family_request($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $calendar || $game || $reminders || $saved_work || $saved_time ||
+            die 'secret:challenge' unless (family_request($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $calendar || $game || $reminders || $saved_work || $saved_time ||
                     ($journey->{prefix} // '') =~ /\Akiosk-(?:fresh|retained)-return\z/
                     && ($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
@@ -375,11 +379,9 @@ sub enter_kiosk_mate_password {
                 || ($journey->{prefix} // '') eq 'time-profiles-grant-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && defined($wrong) && $wrong eq 'request-1200'
-                || ($journey->{prefix} // '') eq 'time-profiles-dominant-profile-request'
-                && ($journey->{stage_prefix} // '') eq 'profile-request-'
-                && ($long_request || defined($wrong) && $wrong eq 'request-1200')
                 || $profile_480
-                && ($long_request || $profile_request && $wrong eq 'request-480')
+                && ($profile_request && $wrong eq 'request-480'
+                    || $long_request && ($journey->{prefix} // '') ne 'game-time-extension-profile-request')
                 || ($journey->{prefix} // '') eq 'panel-request-case-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && defined($wrong) && $wrong eq 'request-1200'

@@ -9,6 +9,7 @@ from broker.oh_no_parent_control.preferences import (
 )
 from common.oh_no_parent_control_ui import messages as m
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
+from common.oh_no_parent_control_ui.dialog_layout import FittedDialogContent
 from common.oh_no_parent_control_ui.translation_widgets import (
     localized, set_text,
 )
@@ -53,7 +54,6 @@ class PresetDialog(Gtk.Window):
         set_automation_id(self, 'preset-editor-dialog')
         title = m.ADD_PRESET_TIME if seconds is None else m.EDIT_PRESET_TIME
         set_text(self, 'title', title)
-        self.set_default_size(460, -1)
         self.connect('close-request', self._cancel)
         self.connect('destroy', lambda *_: self._notify_closed())
         board = MetalBoard(orientation=Gtk.Orientation.VERTICAL)
@@ -92,7 +92,7 @@ class PresetDialog(Gtk.Window):
         self._save_button = actions.submit
         content.append(actions)
         board.append(content)
-        self.set_child(board)
+        self.set_child(FittedDialogContent(board, 460))
         self._value.connect('changed', self._input_changed)
         self._unit.connect('notify::selected', self._input_changed)
         self._validate()

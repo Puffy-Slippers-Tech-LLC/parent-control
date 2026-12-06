@@ -429,11 +429,15 @@ no separate child settings window.
 
 ## Responsive request layout
 
-Both surfaces use GTK monitor scaling with a 14-pixel logical base font.
-Screen dimensions do not introduce another zoom. The gateway uses up to 40%
-of desktop width; through 1200 logical pixels of height its/form preferred widths
-cap at 640/384, then grow proportionally with height. Narrow windows preserve
-readable controls and fit form content into the opening.
+Both surfaces start with GTK monitor scaling and a 14-pixel logical base font.
+The gateway uses up to 40% of desktop width where space permits. Above 1200
+logical pixels of desktop height, the gateway and form grow together, including
+the form's text and controls. The form measures its preferred row widths before
+applying a uniform fit to the opening and the active page height. The form can
+shrink to 75% of its logical size. At higher
+display scales it can shrink further, down to the physical size it would have
+at 100% display scaling. At the lower limit the form can also reflow and scroll
+to accommodate remaining overflow.
 
 Backdrop bands fit independently; scenery uses uniform scaling and anchored
 bases rather than stretching silhouettes. Lightning follows the same transforms.
@@ -452,6 +456,17 @@ on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.
 External scrollbar allocation follows the projected viewport so its input target
 matches its visible track. Results share the same sizing/overflow container.
+
+Preferences and its editors, What's New and About fit their content uniformly to
+the available monitor space at GTK's actual display scale and grow on taller displays.
+Preferences also respects the gateway's vertical clearance. Lists, release notes
+and About details scroll once they run out of room at normal physical text size.
+Preferences and What's New keep their actions outside those scrolling panels,
+and About keeps its native title bar.
+
+The corner controls and their native popup share a scale based on the screen's
+physical height and the space available for the translated menu. Changing the
+desktop scale keeps the trigger, menu rows and connector in proportion.
 
 Development previews use real disposable Mutter surfaces/scales on an explicit
 private bus, leaving host displays and saved data unchanged. Their viewer/input

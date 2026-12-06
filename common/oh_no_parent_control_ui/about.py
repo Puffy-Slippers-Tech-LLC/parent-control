@@ -27,6 +27,7 @@ from .accessibility import (
     set_automation_id,
 )
 from .build_info import data_dir as _data_dir, source_commit
+from .dialog_layout import FittedDialogContent
 
 
 _ABOUT_LOGO_WIDTH = 126
@@ -199,7 +200,6 @@ class AboutDialog(Gtk.Window):
         super().__init__(title=m.ABOUT, transient_for=parent, modal=True)
         set_text(self, 'title', m.ABOUT)
         set_automation_id(self, "about-dialog")
-        self.set_default_size(460, 680)
         self.add_css_class("about-dialog")
         header = Gtk.HeaderBar()
         add_identified_window_controls(header, "about-window-controls")
@@ -263,7 +263,7 @@ class AboutDialog(Gtk.Window):
             propagate_natural_height=True, focusable=True,
         )
         set_automation_id(scroller, "about-content")
-        self.set_child(scroller)
+        self.set_child(FittedDialogContent(scroller, 460, 680))
 
 
 def open_help(owner: Gtk.Window) -> None:

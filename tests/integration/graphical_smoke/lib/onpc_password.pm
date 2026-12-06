@@ -123,8 +123,8 @@ sub homework_request {
     my $first = $cycle == 1 ? 'parent' : 'other-parent';
     my $second = $cycle == 1 ? 'other-parent' : 'parent';
     my %rows = (
-        earn => ['overlay', $first, 60, 1], more => ['kiosk', $second, 30, 1],
-        home => ['overlay', $first, 30, 0], break => ['kiosk', $second, 480, 1],
+        earn => ['overlay', $first, 600, 1], more => ['kiosk', $second, 300, 1],
+        home => ['overlay', $first, 900, 0], break => ['kiosk', $second, 480, 1],
         visit => ['kiosk', $first, 480, $cycle == 1 ? 1 : 0],
         recovery => ['kiosk', $second, 1200, $cycle == 2 ? 1 : 0]);
     my ($expected_surface, @expected) = @{$rows{$row}};
@@ -497,7 +497,8 @@ sub enter_overlay_shell_password {
                 && $binding->[0] =~ /\A(?:child|other-child)\z/
                 && $binding->[1] =~ /\A(?:parent|other-parent)\z/
                 && ($binding->[2] =~ /\A(?:30|60|75|120|150|180|300|900)\z/
-                    || $saved_daily && $binding->[2] =~ /\A(?:0|600|7200)\z/)
+                    || $saved_daily && $binding->[2] =~ /\A(?:0|600|7200)\z/
+                    || $homework && $binding->[2] == 600)
                 && ($binding->[3] == 0 || $binding->[3] == 1);
             $role = $binding->[1];
         }

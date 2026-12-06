@@ -1433,7 +1433,7 @@ OVERLAY_REQUEST_DURATIONS = {0: 'Rest of the day', 30: '30 seconds', 60: '1 minu
 OVERLAY_BOUND_OPERATIONS = frozenset({*SHELL_APPROVAL_ORDER, *OVERLAY_NATIVE_OPERATIONS, *OVERLAY_OPERATIONS,
     *SHELL_PROMPT_OPERATIONS, 'overlay-shell-dismissed', 'overlay-pending-close',
     'child-command-launch', 'overlay-request-select', 'overlay-request-estimate',
-    'overlay-desktop', 'overlay-request-cancel', 'child-countdown-present', 'overlay-request-read'})
+    'overlay-desktop', 'overlay-closed', 'overlay-request-cancel', 'child-countdown-present', 'overlay-request-read'})
 OPERATIONS |= {'overlay-request-select', 'overlay-request-estimate', 'overlay-request-read'}
 CHILD_DESKTOP_OPERATIONS |= {'overlay-request-select', 'overlay-request-estimate', 'overlay-request-read'}
 OVERLAY_VALID_OPERATIONS |= {'overlay-request-estimate'}
@@ -3640,6 +3640,12 @@ class AccessibleUI:
         """Navigate to Request time before using its controls."""
         self.complete_request_language_setup()
         identity = 'kiosk-request-tabs'
+
+        def ready():
+            tabs = self.snapshot_owned_target(identity, showing=False, check_prompt=True)
+            return tabs is not None and self.has_state(tabs, self.api.StateType.SENSITIVE)
+
+        self.wait(ready, 'request-tabs-ready', prompt_in_predicate=True)
         # Select explicitly while the opening balance may still be in flight.
         self.set_value(identity, 'request')
         require(self.get_value(identity) == 'request', 'ui:request-time-tab')
@@ -7168,7 +7174,8 @@ class AccessibleUI:
     def dismiss_save_refusal(self, child):
         """Read the fixed-grant explanation before dismissing the owned dialog."""
         self.time_explanation_entry(child)
-        dialog = self.id_target('parent-save-refused-dialog')
+        dialog = self.wait(lambda: self.snapshot_owned_target('parent-save-refused-dialog'),
+                           'parent-save-refusal')
         message = self.id_target('parent-save-refused-message', root=dialog).get_name()
         expected = (f"Changes can't be made while {child}'s one-time grant with soft blocked apps "
                     f"allowed is running. Please pause {child}'s timer at the station or in the "
@@ -12599,10 +12606,19 @@ class AccessibleUI:
         require(request['child'] == CHILD_IDENTITIES[child]
                 and request['approver'] == APPROVER_IDENTITIES[approver] and request['allow_soft'] is soft,
                 'ui:kiosk-valid-choice')
+        pending = {
+            'en': ('Loading time status…', 'Time controls are busy. Try again.'),
+            'de': ('Zeitstatus wird geladen…', 'Die Zeitsteuerung ist beschäftigt. Versuchen Sie es erneut.'),
+            'he': ('מצב הזמן בטעינה…', 'בקרי הזמן תפוסים. כדאי לנסות שוב.'),
+            'zh-Hans': ('正在加载时间状态…', '时间控制正忙，请重试。'),
+        }[language]
+
         def estimate():
             node = self.snapshot_owned_target('kiosk-request-status', check_prompt=True)
             require(node is not None, 'ui:kiosk-estimate-missing')
             message = ' '.join(node.get_name().split())
+            if message in pending:
+                return None
             if message == ('חישוב הערכת הזמן…' if language == 'he' else
                            'Verfügbare Zeit wird berechnet…' if language == 'de' else
                            '正在估算可用时间…' if chinese else 'Calculating time estimate…'):

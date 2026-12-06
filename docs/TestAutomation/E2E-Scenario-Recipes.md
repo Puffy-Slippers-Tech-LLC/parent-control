@@ -2728,11 +2728,11 @@ qualification history.
 | Cycle row | Exact composition / finite input | Required result before the next row |
 | --- | --- | --- |
 | 1 Homework on daily time | FLOW16(on, allowance=60×cycle) → PARENT09 → C → FILE08(W file if not open) → FILE09(replace with `homework cycle N`, Save) → APP04 → FLOW08(S/H denied). | D≥300 seconds, G=0; usable work and blocked game. These are total daily allowances, including earlier cycle use. Reopen the saved file after a fresh sign-in; only retained entry compares an old window. |
-| 2 Earn game time | request-entry(first) → FLOW20(1 minute,include) → FLOW08(S usable) → APP05(windowed,level 1 in cycle 1; fullscreen,level 1 in cycle 2) → APP03 → APP04. | The approval adds 60 seconds to usable time, accounting for elapsed time. W survives any retained return and the game is playable. |
-| 3 More game time | request-entry(second) → FLOW20(0.5,include); retained S: APP04 → APP03; S ended by declared sign-out: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | The second approval adds 30 seconds to the still-usable balance and keeps an existing game open. Fresh departure ends old windows normally and requires a new playable game. |
-| 4 Return to homework | request-entry(first) → FLOW20(0.5,exclude) → APP02(S closed) → FLOW08(S denied); FILE08(W) if this case's sign-out ended that window; FILE09(W,`work again cycle N`,Save). | Same-session/retained S closes; after fresh departure verify denied new launch, not closure by approval. Work remains usable. |
-| 5 Grant-only game break | request-entry(second) → FLOW20(8 minutes,include) → FLOW08(S usable) → APP04; P → PARENT09 → PARENT06(60×cycle+1) → PARENT08/PARENT09 → PARENT09(fresh pre-edit read) → PARENT06(0) → PARENT08/PARENT09 → C. | Compare the fixed contribution across each enabled allowance edit using fresh before-and-after read brackets while Jordan is away. Require a positive contribution after each edit. At daily zero it equals the total. Existing retained S stays open and new S/H launches are denied. Check this before another approval. |
-| 6 Turn limits off, then on | P → UI17(off) → PARENT08 → C → TIME01(absent) → FLOW08(H/S denied); P → UI17(on) → PARENT08/PARENT09 → C(time denial). | Off removes time restriction but preserves app blocks. On with saved zero clears all old grant time; correct credentials alone cannot enter. No hidden-app claim behind the lock. |
+| 2 Earn game time | request-entry(first) → FLOW20(10 minutes,include) → FLOW08(S usable) → APP05(windowed,level 1 in cycle 1; fullscreen,level 1 in cycle 2) → APP03 → APP04. | The approval adds ten minutes to usable time, accounting for elapsed time. W survives any retained return and the game is playable. |
+| 3 More game time | request-entry(second) → FLOW20(5 minutes,include); retained S: APP04 → APP03; S ended by declared sign-out: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | The second approval adds five minutes to usable time and to the game time left. Fresh departure ends old windows normally and requires a new playable game. |
+| 4 Return to homework | request-entry(first) → FLOW20(15 minutes,exclude) → TIME04(at the game deadline) → retained unlock → APP02(S closed) → FLOW08(S denied) → FILE09(W,`work again cycle N`,Save). | The approval keeps the game time left. Jordan's desktop locks at the game deadline while usable time remains. Unlocking closes the game and preserves the work. |
+| 5 Game break and refused allowance edit | request-entry(second) → FLOW20(8 minutes,include) → FLOW08(S usable) → APP04; P → PARENT09 → PARENT06(custom 60×cycle+1) → PARENT08(read and dismiss the refusal) → PARENT03/PARENT09 → C. | The explanation says the change must wait or the parent can pause or revoke. The saved allowance is unchanged, and the positive grant contribution falls only by elapsed time within the shared allowance. With game time still running, the retained case continues the same game and work. The fresh case reopens saved work and plays in a new game window. H is still blocked. |
+| 6 Turn limits off, then on | P → UI17(off) → PARENT08 → C → TIME01(absent) → FLOW08(H/S denied); P → UI17(on) → PARENT06(0) → PARENT08/PARENT09 → C(time denial). | Off removes time restriction but preserves app blocks. After turning limits on, save zero with no running grant. Correct credentials alone cannot enter. No hidden-app claim behind the lock. |
 | 7 Short approved visit to natural exhaustion | With W file, game route/mode and TIME04 observer ready, G → FLOW20(kiosk,8 minutes,include in cycle 1; exclude in cycle 2) → FILE08/APP04(W) → FLOW08(S expected) → APP03 → TIME04 → DESK08(time denial). | Require at least 300 seconds on child entry for the work/game checks. Actual activity ends in a natural lock at this original deadline. A retained work window is still not inspected behind that lock. |
 | 8 Recover, then finish this cycle | G → FLOW20(kiosk,20 minutes,opposite soft choice to row 7,retained unlock) → APP04(W captured in row 7) → APP03; APP02(S closed) when row 7 left S open and replacement excludes it; FLOW08(S expected,H denied). Then leave-child → P → PARENT17/PARENT18(confirm) → PARENT09 → C(time denial) → G. Visit Riley with FLOW09 after cycle 1 and after the final Parent read in cycle 2. | Both variants retain their row-7 work through this natural lock. Replacement permission has the declared game result; unused positive grant is explicitly revoked to leave D=G=0. Riley's same activity works. No grant is carried into the next cycle and no recovery-expiry wait is added. |
 
@@ -2751,12 +2751,12 @@ row 7 starts its timed grant; only the required public entry and work/game
 checks remain afterward. If navigation exhausts a required margin,
 preserve the failure instead of inserting an unplanned grant.
 
-Rows 2–4 use 30/60-second additions. Row 5 uses an eight-minute addition to
-leave time for both allowance edits and the return at zero daily time. Compare
-each fresh estimate over its recorded calculation bracket, with total
-uncertainty smaller than that row's addition. At the station, start with
-Parent's refreshed daily balance and add the one-time contribution remaining
-after elapsed time, bounded below by zero.
+The [shared timing allowance](#time-allowance-in-the-approved-time-cases)
+applies to the total estimate and the panel's time to lock. At the station,
+start with Parent's refreshed total, subtract elapsed time down to the daily
+balance, and add the request. In row 5, bracket the refused edit with fresh
+balance reads while Jordan is away, and finish the return and play within the
+eight-minute break. The daily allowance stays in place until row 6.
 Row 7's observer readiness precedes issuance. Later activity
 checks and replies retain the original expiry deadline.
 

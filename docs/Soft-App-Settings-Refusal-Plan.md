@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **004 — [Show why an allowance change waits during a game break](Soft-App-Settings-Refusal-Tasks/004.md)**.
+Next task: **005 — [Check that turning control off keeps the game but blocks a second copy](Soft-App-Settings-Refusal-Tasks/005.md)**.
 
 ## Baseline
 

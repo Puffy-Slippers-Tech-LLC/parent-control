@@ -297,9 +297,9 @@
     "steps": ["Keep allowed work open with hard- and soft-blocked apps configured.", "Approve time excluding soft apps, then including them, then excluding them again.", "After each approval check allowed work, hard blocking and the expected soft-app access or closure.", "Check saved app rules remain unchanged."]
   },
   "E2E-050": {
-    "expected": "Repeated real use preserves work and applies every time and app change without affecting the other child.",
+    "expected": "Parent explains why the allowance change has to wait. The saved allowance stays the same, the game break continues, and the other child's work is unaffected.",
     "summary": "Alternate homework, games and approvals over repeated child sessions.",
-    "steps": ["Prepare allowed homework, a soft-blocked game and a hard-blocked app.", "Repeat two cycles of daily use, approvals on both forms, allowance changes and revocation.", "Check work, time and app access after every change, including natural locking and recovery.", "Check another child's work stays unaffected and final policy remains saved."]
+    "steps": ["Prepare allowed homework, a soft-blocked game and a hard-blocked app.", "Repeat two cycles of daily use and approvals on both forms.", "Try changing the allowance during each game break, read the explanation, and verify the saved allowance and continuing break.", "Check work, time and app access through changes to parental control, natural locking, recovery and revocation.", "Check another child's work stays unaffected and final policy remains saved."]
   },
   "E2E-051": {
     "expected": "Each child retains their own work, policy and choices; revoking one child's access does not interrupt the other.",

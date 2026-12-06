@@ -430,8 +430,15 @@ def uncommitted_skill_intent(root, run, state, *, git=None):
                 or git(root, 'merge-base', '--is-ancestor', commit, 'HEAD', check=False).returncode):
             raise GitReconciliationRequired('commit journal does not identify preserved source progress')
         return False
-    if git(root, 'rev-parse', '--verify', 'HEAD').stdout.strip() != intent['parent']:
-        raise GitReconciliationRequired('unjournaled source HEAD changed; reconcile before reviewing ownership')
+    head = git(root, 'rev-parse', '--verify', 'HEAD').stdout.strip()
+    if head != intent['parent']:
+        # A branch sync may advance HEAD before the skill commits. Follow it only
+        # when history still contains the parent and no task completion commit.
+        if (git(root, 'merge-base', '--is-ancestor', intent['parent'], head, check=False).returncode
+                or intent['message'] in git(root, 'log', '--format=%s',
+                                            intent['parent'] + '..' + head).stdout.splitlines()):
+            raise GitReconciliationRequired('unjournaled source HEAD changed; reconcile before reviewing ownership')
+        intent['parent'] = head  # The caller checkpoints this before any Git write.
     return True
 
 

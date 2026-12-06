@@ -781,10 +781,14 @@ original fingerprints remain protected; approval grants neither acceptance nor
 ownership. The skill must omit unrelated candidates/hunks and refuse ambiguous
 work. It may not commit pre-existing work merely because its path was approved
 for review.
-Fresh controller imports recover the exact retained accepted result before
-charging another repair turn, only when its current row, checks, cleanup and
-ownership guards pass. Clean paths need no review exception. Uncommitted skill
-retries recheck approval; journaled source commits retain normal Git recovery.
+Every controller start, fresh or reloaded, retries the exact retained accepted
+close-out before charging another repair turn while its row stays checked and the
+result validates. Close-out reapplies every guard; a refusal returns to the
+developer question or the coordinator. Clean paths need no review exception.
+Uncommitted skill retries recheck approval; journaled source commits retain
+normal Git recovery. A commit intent without a journaled source commit follows a
+branch sync that advanced HEAD, when HEAD still contains its parent and no
+commit since then carries the task's completion message.
 Content-only file fingerprints omit executable mode, so release also requires a regular
 working file with HEAD's executable mode; ambiguous deletion/type/mode changes
 remain protected for explicit reconciliation.

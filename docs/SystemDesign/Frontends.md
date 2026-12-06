@@ -432,18 +432,22 @@ no separate child settings window.
 Both surfaces start with GTK monitor scaling and a 14-pixel logical base font.
 The gateway uses up to 40% of desktop width where space permits. Above 1200
 logical pixels of desktop height, the gateway and form grow together, including
-the form's text and controls. The form measures its preferred row widths before
-applying a uniform fit to the opening and the active page height. The form can
-shrink to 75% of its logical size. At higher
-display scales it can shrink further, down to the physical size it would have
-at 100% display scaling. At the lower limit the form can also reflow and scroll
-to accommodate remaining overflow.
+the form's text and controls. The form keeps one layout on every screen: tab
+captions, the **Remaining time** heading with its side rules, the time formula,
+the capsules, account rows, both duration columns and action captions stay on
+one line. It takes its natural width, at least 384 logical pixels, and its
+active page's height, then scales uniformly to fit the gateway opening. It never
+reflows or scrolls. Every supported resolution and scale gives the opening at
+least the physical room of a 1280x720 display at 100%, the smallest form.
+Status, error and result messages wrap within the width the captions set.
 
+The still artwork is 3840x2160. Its source art is soft, so the gateway band
+(27–67% of the width, 32-pixel feather) carries an unsharp mask (radius 3 at
+4K, 200%, threshold 3) that keeps the portal frame as crisp as the islands.
+Regenerating the still repeats that step.
 Backdrop bands fit independently; scenery uses uniform scaling and anchored
 bases rather than stretching silhouettes. Lightning follows the same transforms.
 Chains share a coarse pixel grid with nearest-neighbour enlargement.
-Duration choices reflow into one/two columns, account labels stack as needed,
-and wrapped text/vertical scrolling retain corner controls and stationary frames.
 Expanded account lists open over the controls below their triggers, keeping the
 account icons, labels and form at their collapsed positions.
 The active tab sets the form's height. The shared action row sits directly
@@ -454,8 +458,7 @@ the main panel. Footer text wraps as needed for the language and display width.
 An error from the last action appears in the footer on Request time and in the panel
 on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.
-External scrollbar allocation follows the projected viewport so its input target
-matches its visible track. Results share the same sizing/overflow container.
+Results share the same fitted container.
 
 Preferences and its editors, What's New and About fit their content uniformly to
 the available monitor space at GTK's actual display scale and grow on taller displays.

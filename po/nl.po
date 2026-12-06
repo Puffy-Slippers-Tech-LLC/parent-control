@@ -1547,14 +1547,6 @@ msgstr "Kies welke regels in de applijst worden weergegeven."
 msgid "Show apps with this rule."
 msgstr "Toon apps met deze regel."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Verzoekscherm scrollen"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Scrol door het verzoekscherm wanneer de inhoud niet past."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

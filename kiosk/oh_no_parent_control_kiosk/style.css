@@ -184,6 +184,7 @@ button.about-link > label {
 }
 
 .oh-no-parent-control-approved-rule {
+  min-width: 24px;
   min-height: 1px;
   background-color: #767e88;
 }

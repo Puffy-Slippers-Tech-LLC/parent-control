@@ -1547,14 +1547,6 @@ msgstr "Alege regulile afișate în lista de aplicații."
 msgid "Show apps with this rule."
 msgstr "Afișează aplicațiile cu această regulă."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Derularea ecranului de cerere"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Derulează ecranul de cerere când conținutul depășește spațiul disponibil."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

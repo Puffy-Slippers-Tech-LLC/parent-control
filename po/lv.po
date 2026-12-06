@@ -1547,14 +1547,6 @@ msgstr "Izvēlieties, kuras kārtulas tiek rādītas lietotņu sarakstā."
 msgid "Show apps with this rule."
 msgstr "Rādīt lietotnes ar šo kārtulu."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Pieprasījuma ekrāna ritināšana"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Ritināt pieprasījuma ekrānu, ja tā saturs neietilpst."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

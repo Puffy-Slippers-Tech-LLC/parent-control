@@ -314,11 +314,10 @@ class KioskRenderingTests(unittest.TestCase):
                         window._load_language()
                         self.assertEqual(len(callbacks), 1)
 
-    def test_request_overflow_controls_are_scoped_to_their_surface(self):
+    def test_request_viewports_are_scoped_to_their_surface(self):
         source = KIOSK_MAIN.read_text(encoding="utf-8")
 
         self.assertIn('f"kiosk-{automation_namespace}-viewport"', source)
-        self.assertIn('f"kiosk-{automation_namespace}-scrollbar"', source)
         self.assertIn('self._request_content, "request"', source)
         self.assertIn('self._result_view, "result"', source)
 

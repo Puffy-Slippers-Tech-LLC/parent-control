@@ -1548,14 +1548,6 @@ msgstr "選擇應用程式清單中顯示哪些規則。"
 msgid "Show apps with this rule."
 msgstr "顯示使用此規則的應用程式。"
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "捲動請求畫面"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "內容超出顯示區域時捲動請求畫面。"
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

@@ -1547,14 +1547,6 @@ msgstr "Επιλέξτε ποιοι κανόνες εμφανίζονται στ
 msgid "Show apps with this rule."
 msgstr "Εμφανίστε εφαρμογές με αυτόν τον κανόνα."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "Κύλιση οθόνης αιτήματος"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "Κυλήστε την οθόνη αιτήματος όταν το περιεχόμενο υπερβαίνει τον διαθέσιμο χώρο."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

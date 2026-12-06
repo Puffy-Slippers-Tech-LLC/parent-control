@@ -16,11 +16,6 @@ def surface_scale(widget):
     return surface.get_scale() if surface else float(widget.get_scale_factor())
 
 
-def minimum_content_scale(display_scale):
-    # On HiDPI, use the original physical text size before reflowing or scrolling.
-    return min(0.75, 1.0 / display_scale)
-
-
 def preferred_content_scale(logical_height):
     return max(1.0, logical_height / 1200)
 

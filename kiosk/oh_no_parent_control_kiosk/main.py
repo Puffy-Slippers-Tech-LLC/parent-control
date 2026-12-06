@@ -35,7 +35,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 from common.oh_no_parent_control_ui.about import AboutDialog, app_name, open_help
 from common.oh_no_parent_control_ui.dialog_layout import (
-    minimum_content_scale, preferred_content_scale, surface_scale,
+    preferred_content_scale, surface_scale,
 )
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
@@ -565,7 +565,7 @@ class ResponsiveHud(Gtk.Widget):
 
 
 class RequestViewport(Gtk.ScrolledWindow):
-    """Keep the iron rails and chain lugs visible while content scrolls."""
+    """Clip the board content and paint its iron rails and chain lugs on top."""
 
     def do_snapshot(self, snapshot):
         Gtk.ScrolledWindow.do_snapshot(self, snapshot)
@@ -583,7 +583,7 @@ class GatewayAlignedRequest(Gtk.Widget):
         self._last_layout = None
         self._viewport = RequestViewport(
             hscrollbar_policy=Gtk.PolicyType.NEVER,
-            vscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+            vscrollbar_policy=Gtk.PolicyType.NEVER,
             overlay_scrolling=False,
         )
         set_automation_id(
@@ -597,43 +597,17 @@ class GatewayAlignedRequest(Gtk.Widget):
         child.set_halign(Gtk.Align.FILL)
         self._viewport.set_child(child)
         self._viewport.set_parent(self)
-        # A vertical scrollbar can use the projected screen rectangle directly.
-        # Keeping this narrow input target outside the 3D allocation avoids
-        # 3D coordinate conversion shifting its hit region into the form.
-        self._scrollbar = Gtk.Scrollbar(
-            orientation=Gtk.Orientation.VERTICAL,
-            adjustment=self._viewport.get_vadjustment(),
-        )
-        describe_control(
-            self._scrollbar,
-            m.REQUEST_SCREEN_SCROLL,
-            m.REQUEST_SCREEN_SCROLL_DESCRIPTION,
-            automation_id=f"kiosk-{automation_namespace}-scrollbar",
-        )
-        self._scrollbar.set_parent(self)
-        self._scrollbar.set_visible(False)
-
-    def do_realize(self):
-        Gtk.Widget.do_realize(self)
-        surface = self.get_native().get_surface()
-        self._surface_scale_handler = surface.connect(
-            "notify::scale", lambda *_: self.queue_allocate(),
-        )
-
-    def do_unrealize(self):
-        self.get_native().get_surface().disconnect(self._surface_scale_handler)
-        Gtk.Widget.do_unrealize(self)
 
     def do_measure(self, orientation, for_size):
         # Natural form dimensions must not force a fullscreen window beyond
-        # the monitor's bounds. The viewport owns overflow in either surface.
+        # the monitor's bounds. The board scales to fit in either surface.
         return (0, 0, -1, -1)
 
     def do_size_allocate(self, width, height, baseline):
         # Fit the board in GTK logical pixels, which already account for the
-        # monitor scale. Keep the normal layout width as space allows.
-        display_scale = surface_scale(self)
-        minimum_scale = minimum_content_scale(display_scale)
+        # monitor scale. Every supported screen gives the opening at least the
+        # physical room of a 1280x720 display at 100%, so the board keeps its
+        # natural one-line layout and scales uniformly instead of reflowing.
         corners = _gateway_inner_corners(width, height)
         left, right = corners[0][0], corners[1][0]
         opening_top = max(corners[0][1], corners[1][1])
@@ -647,39 +621,18 @@ class GatewayAlignedRequest(Gtk.Widget):
         # Use extra room on tall desktops to enlarge the typography and controls
         # together. GTK's monitor scale already enlarges them on HiDPI displays.
         preferred_scale = preferred_content_scale(height)
-        preferred_width = 384
         # Leave room for the perspective's wider near edge and board shadow.
         maximum_width = max(1, available_width / 1.04)
-        self._child.set_margin_end(0)
-        if isinstance(self._child, RequestContent):
-            # Measure the normal row layout before deciding whether to scale
-            # or reflow. Its labels need enough room at large sizes, too.
-            self._child.set_layout_width(preferred_width)
-            natural_width = self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
-            preferred_width = max(preferred_width, natural_width)
-        child_width = max(1, int(min(preferred_width, maximum_width / minimum_scale)))
+        # Captions and headings set the natural width; prose wraps within it.
+        child_width = max(384, self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
+        child_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
         form_scale = min(preferred_scale, maximum_width / child_width)
-        if isinstance(self._child, RequestContent):
-            self._child.set_layout_width(child_width)
-        natural_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
         # Use the width-fitted board to bound the perspective enlargement.
         # Reducing the scale further to fit the height also narrows the near edge.
         near_edge = 1 - math.sin(math.radians(GATEWAY_FORM_YAW_DEGREES)) * (
             child_width * form_scale / 2 / GATEWAY_FORM_PERSPECTIVE_DEPTH
         )
-        maximum_height = available_height * near_edge
-        fit_scale = min(form_scale, maximum_height / max(1, natural_height))
-        scrolling = fit_scale < minimum_scale
-        form_scale = max(minimum_scale, fit_scale)
-        child_height = natural_height
-        self._scrollbar.set_visible(scrolling)
-        if scrolling:
-            scrollbar_width = max(15, self._scrollbar.measure(Gtk.Orientation.HORIZONTAL, -1)[0])
-            self._child.set_margin_end(scrollbar_width + 16)
-            if isinstance(self._child, RequestContent):
-                self._child.set_layout_width(child_width - scrollbar_width - 16)
-            natural_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
-            child_height = min(natural_height, max(1, int(maximum_height / form_scale)))
+        form_scale = min(form_scale, available_height * near_edge / max(1, child_height))
 
         projection = _gateway_form_projection(
             child_width * form_scale, child_height * form_scale,
@@ -714,20 +667,10 @@ class GatewayAlignedRequest(Gtk.Widget):
             )
         )
         self._viewport.allocate(child_width, child_height, baseline, transform)
-        if scrolling:
-            bar_height = max(1, child_height - 36)
-            bar_bounds = transform.transform_bounds(Graphene.Rect().init(
-                child_width - scrollbar_width - 16, 18, scrollbar_width, bar_height,
-            ))
-            bar_transform = Gsk.Transform.new().translate(Graphene.Point().init(
-                bar_bounds.get_x(), bar_bounds.get_y(),
-            )).scale(bar_bounds.get_width() / scrollbar_width,
-                     bar_bounds.get_height() / bar_height)
-            self._scrollbar.allocate(scrollbar_width, bar_height, baseline, bar_transform)
-        content_width = self._child.get_allocated_width()
         monitor_scale = self.get_scale_factor()
-        layout = (width, height, child_width, child_height, natural_height,
-                  content_width, monitor_scale, display_scale)
+        display_scale = surface_scale(self)
+        layout = (width, height, child_width, child_height, form_scale,
+                  monitor_scale, display_scale)
         if layout != self._last_layout:
             LOG.debug(
                 "kiosk.005",
@@ -737,8 +680,7 @@ class GatewayAlignedRequest(Gtk.Widget):
                 value3=child_height,
                 scale=monitor_scale,
                 scale_5=display_scale,
-                width=content_width,
-                scroll=natural_height > child_height,
+                scale_6=form_scale,
                 width_8=_gateway_artwork_geometry(width, height)[2]
                 * (GATEWAY_OUTER_BOUNDS[2] - GATEWAY_OUTER_BOUNDS[0]),
                 height=opening_bottom - opening_top,
@@ -749,8 +691,6 @@ class GatewayAlignedRequest(Gtk.Widget):
     def do_snapshot(self, snapshot):
         self._append_gateway_chains(snapshot)
         self.snapshot_child(self._viewport, snapshot)
-        if self._scrollbar.get_visible():
-            self.snapshot_child(self._scrollbar, snapshot)
 
     def _append_gateway_chains(self, snapshot):
         """Draw four block-built chains behind the gateway-mounted form."""
@@ -1411,7 +1351,9 @@ class RequestWindow(Adw.ApplicationWindow):
         set_automation_id(self._result_view, "kiosk-result-page")
         self._result_title = localized(Gtk.Label, css_classes=["oh-no-parent-control-page-title"])
         set_automation_id(self._result_title, "kiosk-result-title")
-        self._result_detail = localized(Gtk.Label, wrap=True, justify=Gtk.Justification.CENTER)
+        # The detail wraps within the board's width instead of widening it.
+        self._result_detail = localized(Gtk.Label, wrap=True, max_width_chars=30,
+                                        justify=Gtk.Justification.CENTER)
         set_automation_id(self._result_detail, "kiosk-result-detail")
         self._result_view.append(self._result_title)
         self._result_child = Gtk.Label(visible=False)

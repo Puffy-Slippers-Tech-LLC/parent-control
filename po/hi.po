@@ -1547,14 +1547,6 @@ msgstr "चुनें कि ऐप सूची में कौन से �
 msgid "Show apps with this rule."
 msgstr "इस नियम वाले ऐप दिखाएँ।"
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "अनुरोध स्क्रीन स्क्रॉल"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "अनुरोध स्क्रीन की सामग्री न समाने पर स्क्रॉल करें।"
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

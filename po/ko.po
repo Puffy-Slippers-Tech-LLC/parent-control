@@ -1547,14 +1547,6 @@ msgstr "앱 목록에 표시할 규칙을 선택합니다."
 msgid "Show apps with this rule."
 msgstr "이 규칙이 적용되는 앱을 표시합니다."
 
-#. Shared message: REQUEST_SCREEN_SCROLL
-msgid "Request screen scroll"
-msgstr "요청 화면 스크롤"
-
-#. Shared message: REQUEST_SCREEN_SCROLL_DESCRIPTION
-msgid "Scroll the request screen when its content overflows."
-msgstr "요청 화면 내용이 넘칠 때 스크롤합니다."
-
 #. Shared message: minute_count
 #. Preserve named operands and any markup; operands are supplied by the owning UI.
 #, python-format

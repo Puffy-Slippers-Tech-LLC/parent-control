@@ -101,6 +101,7 @@ def test_lock_input_ignores_app_local_modality_but_refuses_competing_recipients(
     facts[other]['modal'] = outside != 'product-focus'
     states = SimpleNamespace(DEFUNCT='defunct', FOCUSED='focused')
     ui = module.AccessibleUI(SimpleNamespace(StateType=states, get_desktop=lambda index: root))
+    ui.lock_role, ui.lock_child = 'child', module.EXISTING_CHILD
     ui.require_lock_session = Mock(return_value='same-locked-session')
     ui.has_state = lambda node, state: state == 'focused' and node.focused
     observation = (nodes, edges, {}, facts)

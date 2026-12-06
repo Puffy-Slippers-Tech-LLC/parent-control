@@ -13,7 +13,7 @@ use onpc_lifecycle ();
 use onpc_progress ();
 
 use constant EXPIRY_GRANT_SECONDS => 480;
-use constant ALLOWANCE_EDIT_GRANT_SECONDS => 480;
+use constant BREAK_SECONDS => 480;
 
 sub entry {
     my ($journey, $prefix, $account, $retained, $expected) = @_;
@@ -37,13 +37,6 @@ sub work {
     $journey->seen("$prefix-$_") for @actions;
 }
 
-sub countdown {
-    my ($journey, $stage) = @_;
-    $journey->seen("$stage-panel") if $stage =~ /\Acycle-2-/;
-    $journey->seen($stage);
-    $journey->seen("$stage-game") if $stage =~ /\Acycle-2-/;
-}
-
 sub approval {
     my ($journey, $prefix, $surface, $parent, $seconds, $soft) = @_;
     my $request = $journey->scope($prefix);
@@ -56,6 +49,7 @@ sub approval {
         onpc_request_flow::prepare($request, 'new', 'open', 'observed',
             'existing-fixture-child', $approver, $seconds, $soft, 'overlay');
         onpc_request_flow::overlay_approve($request, 'automatic');
+        $request->seen('overlay-closed') if $prefix eq 'cycle-2-home';
     } else {
         $request->{kiosk_request} = $binding;
         onpc_gdm::enter_station($request, 'cancel-');
@@ -66,7 +60,7 @@ sub approval {
         my $retained = !$journey->{fresh_departure} || $prefix =~ /-recovery\z/;
         entry($journey, "$prefix-" . ($retained ? 'retained' : 'fresh'), 'other-child', $retained);
     }
-    countdown($journey, "$prefix-countdown");
+    $journey->seen("$prefix-countdown");
 }
 
 sub riley_visit {
@@ -113,17 +107,17 @@ sub run {
         work($journey, "$root-homework", ($cycle == 1 ? qw(open opened) : ()),
              qw(edit save saved submit submitted capture));
         $journey->seen("$root-$_") for qw(daily-game-denied daily-hard-denied);
-        countdown($journey, "$root-earn-before");
-        approval($journey, "$root-earn", 'overlay', $first, 60, 1);
+        $journey->seen("$root-earn-before");
+        approval($journey, "$root-earn", 'overlay', $first, 600, 1);
         onpc_app_rows::game_usable_app($journey->scope("$root-first-game"), $mode);
         $journey->seen("$root-first-game-capture");
         work($journey, "$root-earned-work", 'capture');
-        countdown($journey, "$root-more-before");
+        $journey->seen("$root-more-before");
         leave($journey, "$root-more");
         parent_return($journey, "$root-more-balance-parent");
         $journey->seen("$root-more-balance");
         leave($journey, "$root-more-balance-parent");
-        approval($journey, "$root-more", 'kiosk', $second, 30, 1);
+        approval($journey, "$root-more", 'kiosk', $second, 300, 1);
         if ($fresh) {
             work($journey, "$root-more-reopened", qw(open opened submit submitted capture));
             onpc_app_rows::game_usable_app($journey->scope("$root-more-new-game"), $mode);
@@ -133,56 +127,58 @@ sub run {
         }
         work($journey, "$root-more-work", 'capture');
         $journey->seen("$root-more-hard-denied");
-        countdown($journey, "$root-home-before");
-        approval($journey, "$root-home", 'overlay', $first, 30, 0);
+        $journey->seen("$root-home-before");
+        approval($journey, "$root-home", 'overlay', $first, 900, 0);
+        $journey->seen("$root-home-game");
+        $journey->invoke("$root-soft-expiry");
+        $journey->seen("$root-$_") for qw(soft-return-greeter soft-greeter);
+        entry($journey, "$root-soft-unlock", 'other-child', 1);
         $journey->seen("$root-$_") for qw(home-closed home-denied);
         work($journey, "$root-again", qw(edit save saved submit submitted capture));
-        countdown($journey, "$root-break-before");
+        $journey->seen("$root-break-before");
         leave($journey, "$root-break");
         parent_return($journey, "$root-break-balance-parent");
         $journey->seen("$root-break-balance");
         leave($journey, "$root-break-balance-parent");
-        approval($journey, "$root-break", 'kiosk', $second, ALLOWANCE_EDIT_GRANT_SECONDS, 1);
+        approval($journey, "$root-break", 'kiosk', $second, BREAK_SECONDS, 1);
         work($journey, "$root-break-reopened", qw(open opened submit submitted capture)) if $fresh;
         onpc_app_rows::game_usable_app($journey->scope("$root-break-game"), $mode);
         $journey->seen("$root-break-game-capture");
-        for my $name ('positive', 'zero') {
-            my $prefix = "$root-$name";
-            leave($journey, $prefix);
-            parent_return($journey, "$prefix-parent");
-            $journey->seen("$prefix-original-grant");
-            if ($name eq 'positive') {
-                $journey->seen("$prefix-daily-open");
-                onpc_text::replace_text($journey, 'daily-' . (60 * $cycle + 1), "$prefix-daily-text");
-                $journey->seen("$prefix-daily-saved");
-            } else {
-                onpc_allowance_selection::select($journey, "$prefix-daily", [0], 'confirm');
-            }
-            $journey->seen("$prefix-$_") for qw(settings balance);
-            leave($journey, "$prefix-parent");
-            entry($journey, "$prefix-child", 'other-child', !$fresh);
-            if ($fresh) {
-                work($journey, "$prefix-reopened", qw(open opened submit submitted capture));
-                $journey->seen("$prefix-$_") for qw(denied hard);
-            } else {
-                $journey->seen("$prefix-$_") for qw(game denied original hard);
-            }
-            work($journey, "$prefix-work", qw(capture resubmit submitted));
+        my $refused = "$root-refused";
+        $journey->seen("$refused-before");
+        leave($journey, $refused);
+        parent_return($journey, "$refused-parent");
+        $journey->seen("$refused-$_") for qw(before-balance daily-open daily-text-focus daily-text-selected);
+        onpc_parent::dismiss_save_refusal($journey, "$refused-dialog");
+        $journey->seen("$refused-$_") for qw(settings balance);
+        leave($journey, "$refused-parent");
+        entry($journey, "$refused-child", 'other-child', !$fresh);
+        $journey->seen("$refused-return-countdown");
+        if ($fresh) {
+            work($journey, "$refused-reopened", qw(open opened submit submitted capture));
+            onpc_app_rows::game_usable_app($journey->scope("$refused-new-game"), $mode);
+            $journey->seen("$refused-new-game-capture");
+        } else {
+            $journey->seen("$refused-$_") for qw(game move played);
         }
+        $journey->seen("$refused-hard");
+        work($journey, "$refused-work", qw(capture resubmit submitted));
         leave($journey, "$root-off");
         parent_return($journey, "$root-off-parent");
         $journey->seen("$root-$_") for qw(off-toggle off-settings);
         leave($journey, "$root-off-parent");
         entry($journey, "$root-off-child", 'other-child', !$fresh);
         work($journey, "$root-off-reopened", qw(open opened submit submitted capture)) if $fresh;
-        countdown($journey, "$root-off-countdown");
+        $journey->seen("$root-off-countdown");
         $journey->seen("$root-$_") for qw(off-hard off-game-denied);
         unless ($fresh) {
             $journey->seen("$root-$_") for qw(off-game-close off-game-closed);
         }
         leave($journey, "$root-on");
         parent_return($journey, "$root-on-parent");
-        $journey->seen("$root-$_") for qw(on-toggle on-settings on-balance);
+        $journey->seen("$root-on-toggle");
+        onpc_allowance_selection::select($journey, "$root-on-zero", [0], 'confirm');
+        $journey->seen("$root-$_") for qw(on-settings on-balance);
         leave($journey, "$root-on-parent");
         entry($journey, "$root-denied", 'other-child', !$fresh, 'time-denied');
         onpc_gdm::return_from_time_denial($journey, map { "$root-entry-$_" }

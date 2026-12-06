@@ -4,10 +4,10 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from accessible_ui import (GDM_DENIAL_OPERATIONS, KIOSK_BOUND_OPERATIONS, MATCH_APPS, MATCH_RULES, PRESET_LABELS,
-                           NAMED_CHILD_OPERATIONS, OVERLAY_BOUND_OPERATIONS,
-                           countdown_seconds)
+                           NAMED_CHILD_OPERATIONS, OVERLAY_BOUND_OPERATIONS)
 from calendar_fixture import preset_ordinary_daytime
 from countdown import CountdownSample
+from daily_soft_profile import MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, elapsed_interval
 from feedback_composition import text_fragment
 from game_permission import APPS
 from installed_journey import JourneyPlan, record_installed_journey
@@ -29,8 +29,8 @@ from ui_observations import SettingsObservation
 # Leave three minutes for approval-to-entry overhead and a slow guest before
 # the required five minutes of usable time at the public countdown read.
 EXPIRY_GRANT_SECONDS = 480
-# Cutting daily time leaves only the approved contribution for the return.
-ALLOWANCE_EDIT_GRANT_SECONDS = 480
+BREAK_SECONDS = 480
+EARN_SECONDS, MORE_SECONDS, HOME_SECONDS = 600, 300, 900
 
 
 def build_plan(*, fresh=False):
@@ -43,7 +43,7 @@ def build_plan(*, fresh=False):
                     'initial-settings': 'ui:existing-returned', 'apps-page': 'ui:existing-apps'})
     logins = set(fresh_desktop('parent'))
     challenges = {'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked')}
-    texts, saves, activities, entries, overlays, kiosks, countdowns, requests = ({} for _ in range(8))
+    texts, saves, activities, entries, overlays, kiosks, requests = ({} for _ in range(7))
     settings = {'parent-selected': SettingsObservation('existing-fixture-child', False, ('0 minutes',)),
                 'initial-settings': SettingsObservation('existing-fixture-child', True, ('0 minutes',))}
     for index, (app, draft, access) in enumerate(APPS):
@@ -95,11 +95,16 @@ def build_plan(*, fresh=False):
             approver='fixture-parent' if parent == 'parent' else 'other-fixture-parent',
             duration_seconds=seconds, allow_soft=soft)
         if surface == 'overlay':
+            flow = approval_and_return(prefix='new', entry='open', surface=surface, **request)
+            if prefix == 'cycle-2-home':
+                # A fullscreen game hides Shell's Activities control.
+                flow['returned'] = 'system:standard-desktop-identity'
+                panel = flow.pop('countdown')
+                flow.update({'overlay-closed': 'ui:overlay-closed', 'countdown': panel})
             fragment = {**prefixed_stages(prefix, overlay_entry('request', 'panel',
                 form_operation='request-overlay-jordan-ready')),
                 prefix + '-remembered': 'ui:overlay-request-read',
-                **prefixed_stages(prefix, approval_and_return(prefix='new', entry='open',
-                    surface=surface, **request))}
+                **prefixed_stages(prefix, flow)}
             overlays.update({stage: bound for stage, tag in fragment.items()
                              if tag.removeprefix('ui:') in OVERLAY_BOUND_OPERATIONS})
             overlays[prefix + '-remembered'] = before
@@ -122,7 +127,6 @@ def build_plan(*, fresh=False):
                                        entry_prefix + '-standard-recipient-rechecked')
             if retained:
                 entries[entry_prefix + '-entry-guard'] = capture
-        countdowns[prefix + '-countdown'] = (prefix + '-new-estimate', 'estimate', 1, 300)
         requests[prefix] = (surface, bound)
         local_parents[surface] = parent
         last_seconds, last_soft = seconds, soft
@@ -158,13 +162,13 @@ def build_plan(*, fresh=False):
                 homework, prior_work),
             root + '-daily-game-denied': 'ui:game-command-blocked', root + '-daily-hard-denied': 'ui:native-hard-command-blocked',
             root + '-earn-before': 'ui:child-countdown-present',
-            **approval(root + '-earn', 'overlay', first_parent, 60, True, work_capture),
+            **approval(root + '-earn', 'overlay', first_parent, EARN_SECONDS, True, work_capture),
             **prefixed_stages(root + '-first-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}),
             **work(root + '-earned-work', ('capture',), homework, capture=work_capture),
             root + '-more-before': 'ui:child-countdown-present', **leave(root + '-more', 'other-child'),
             **parent_return(root + '-more-balance-parent'), root + '-more-balance': 'ui:revoke-balances',
             **leave(root + '-more-balance-parent', 'parent'),
-            **approval(root + '-more', 'kiosk', second_parent, 30, True, work_capture)})
+            **approval(root + '-more', 'kiosk', second_parent, MORE_SECONDS, True, work_capture)})
         if fresh:
             screens.update({**reopen_work(root + '-more-reopened', homework, work_capture),
                 **prefixed_stages(root + '-more-new-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'})})
@@ -172,47 +176,59 @@ def build_plan(*, fresh=False):
             game_capture = root + '-more-new-game-capture'
         else:
             screens.update({root + '-more-game': 'ui:game-policy-activity', root + '-more-move': 'ui:game-resume',
-                            root + '-more-played': 'ui:game-resumed'})
+                            root + '-more-played': 'ui:game-resumed-activity'})
             game_capture = root + '-first-game-capture'
             activities[root + '-more-game'] = (game_capture, 'same')
         screens.update({**work(root + '-more-work', ('capture',), homework, capture=work_capture),
             root + '-more-hard-denied': 'ui:native-hard-command-blocked', root + '-home-before': 'ui:child-countdown-present',
-            **approval(root + '-home', 'overlay', first_parent, 30, False, work_capture),
+            **approval(root + '-home', 'overlay', first_parent, HOME_SECONDS, False, work_capture),
+            root + '-home-game': 'ui:game-policy-activity' if fresh else 'ui:game-resumed-activity',
+            root + '-soft-expiry': 'ui:work-jordan-activity',
+            root + '-soft-return-greeter': 'system:standard-return-greeter',
+            root + '-soft-greeter': 'ui:gdm-returned',
+            **entry(root + '-soft-unlock', 'other-child', True, capture=work_capture),
             root + '-home-closed': 'ui:game-policy-closed', root + '-home-denied': 'ui:game-command-blocked',
             **work(root + '-again', ('edit', 'save', 'saved', 'submit', 'submitted', 'capture'), resumed, homework),
             root + '-break-before': 'ui:child-countdown-present', **leave(root + '-break', 'other-child'),
             **parent_return(root + '-break-balance-parent'), root + '-break-balance': 'ui:revoke-balances',
             **leave(root + '-break-balance-parent', 'parent'),
-            **approval(root + '-break', 'kiosk', second_parent, ALLOWANCE_EDIT_GRANT_SECONDS, True,
+            **approval(root + '-break', 'kiosk', second_parent, BREAK_SECONDS, True,
                        root + '-again-capture')})
+        activities[root + '-home-game'] = (game_capture if fresh else root + '-more-played', 'same')
         activities[root + '-home-closed'] = (game_capture, 'closed')
+        texts[root + '-soft-expiry'] = (homework, homework)
+        activities[root + '-soft-expiry'] = (work_capture, 'same')
+        entries[root + '-soft-expiry'] = work_capture
         work_capture = root + '-again-capture'
         if fresh:
             screens.update(reopen_work(root + '-break-reopened', resumed, work_capture))
             work_capture = root + '-break-reopened-capture'
         screens.update(prefixed_stages(root + '-break-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}))
-        settings[root + '-daily-settings'] = SettingsObservation('existing-fixture-child', True, (PRESET_LABELS[60 * cycle],))
-        for name, minutes in (('positive', 60 * cycle + 1), ('zero', 0)):
-            prefix = root + '-' + name
-            screens.update({**leave(prefix, 'other-child'), **parent_return(prefix + '-parent'),
-                prefix + '-original-grant': 'ui:time-explanation-refresh-read',
-                **(custom_allowance(prefix + '-daily', minutes) if minutes else allowance_selection(prefix + '-daily', (0,))),
-                prefix + '-settings': 'ui:existing-returned', prefix + '-balance': 'ui:time-explanation-refresh-read',
-                **leave(prefix + '-parent', 'parent'),
-                **entry(prefix + '-child', 'other-child', not fresh, capture=work_capture if not fresh else None)})
-            if fresh:
-                screens.update(reopen_work(prefix + '-reopened', resumed, work_capture))
-                work_capture = prefix + '-reopened-capture'
-                screens[prefix + '-denied'] = 'ui:game-' + ('fullscreen-' if cycle == 2 else '') + 'command-blocked'
-            else:
-                screens.update({prefix + '-game': 'ui:game-policy-activity',
-                    prefix + '-denied': 'ui:game-' + ('fullscreen-' if cycle == 2 else '') + 'secondary-command-blocked',
-                    prefix + '-original': 'ui:game-policy-activity'})
-                for suffix in ('game', 'original'):
-                    activities[prefix + '-' + suffix] = (root + '-break-game-capture', 'same')
-            screens.update({prefix + '-hard': 'ui:native-hard-command-blocked',
-                **work(prefix + '-work', ('capture', 'resubmit', 'submitted'), resumed, capture=work_capture)})
-            settings[prefix + '-settings'] = SettingsObservation('existing-fixture-child', True, (str(minutes) + ' minutes',))
+        saved_allowance = (PRESET_LABELS[60 * cycle],)
+        settings[root + '-daily-settings'] = SettingsObservation('existing-fixture-child', True, saved_allowance)
+        prefix = root + '-refused'
+        attempt = custom_allowance(prefix + '-daily', 60 * cycle + 1)
+        del attempt[prefix + '-daily-text-read'], attempt[prefix + '-daily-saved']
+        screens.update({prefix + '-before': 'ui:child-countdown-present',
+            **leave(prefix, 'other-child'), **parent_return(prefix + '-parent'),
+            prefix + '-before-balance': 'ui:time-explanation-refresh-read', **attempt,
+            prefix + '-dialog': 'ui:parent-save-refused-dismiss',
+            prefix + '-settings': 'ui:existing-returned', prefix + '-balance': 'ui:time-explanation-refresh-read',
+            **leave(prefix + '-parent', 'parent'),
+            **entry(prefix + '-child', 'other-child', not fresh, capture=work_capture if not fresh else None),
+            prefix + '-return-countdown': 'ui:child-countdown-present'})
+        if fresh:
+            screens.update(reopen_work(prefix + '-reopened', resumed, work_capture))
+            work_capture = prefix + '-reopened-capture'
+            screens.update(prefixed_stages(prefix + '-new-game', {
+                **game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}))
+        else:
+            screens.update({prefix + '-game': 'ui:game-policy-activity',
+                prefix + '-move': 'ui:game-resume', prefix + '-played': 'ui:game-resumed'})
+            activities[prefix + '-game'] = (root + '-break-game-capture', 'same')
+        screens.update({prefix + '-hard': 'ui:native-hard-command-blocked',
+            **work(prefix + '-work', ('capture', 'resubmit', 'submitted'), resumed, capture=work_capture)})
+        settings[prefix + '-settings'] = SettingsObservation('existing-fixture-child', True, saved_allowance)
         screens.update({**leave(root + '-off', 'other-child'), **parent_return(root + '-off-parent'),
             root + '-off-toggle': 'ui:parent-toggle-disabled', root + '-off-settings': 'ui:existing-returned',
             **leave(root + '-off-parent', 'parent'),
@@ -223,9 +239,10 @@ def build_plan(*, fresh=False):
         screens.update({root + '-off-countdown': 'ui:child-countdown-absent', root + '-off-hard': 'ui:native-hard-command-blocked',
             root + '-off-game-denied': 'ui:game-' + ('command-blocked' if fresh else 'secondary-command-blocked')})
         if not fresh:
-            screens.update({root + '-off-game-close': 'ui:game-close', root + '-off-game-closed': 'ui:game-closed'})
+            screens.update({root + '-off-game-close': 'ui:game-resumed-close', root + '-off-game-closed': 'ui:game-closed'})
         screens.update({**leave(root + '-on', 'other-child'), **parent_return(root + '-on-parent'),
-            root + '-on-toggle': 'ui:parent-toggle-enabled', root + '-on-settings': 'ui:existing-returned',
+            root + '-on-toggle': 'ui:parent-toggle-enabled', **allowance_selection(root + '-on-zero', (0,)),
+            root + '-on-settings': 'ui:existing-returned',
             root + '-on-balance': 'ui:time-explanation-refresh-read', **leave(root + '-on-parent', 'parent'),
             **entry(root + '-denied', 'other-child', not fresh, expected='time-denied'),
             **prefixed_stages(root + '-entry', rejected_gdm_return()),
@@ -260,7 +277,7 @@ def build_plan(*, fresh=False):
         activities[root + '-natural-expiry'] = (root + '-visit-work-capture', 'same')
         if cycle == 1:
             activities[root + '-recovery-closed'] = (root + '-visit-game-capture', 'closed')
-        settings[root + '-off-settings'] = SettingsObservation('existing-fixture-child', False, ('0 minutes',))
+        settings[root + '-off-settings'] = SettingsObservation('existing-fixture-child', False, saved_allowance)
         for suffix in ('on-settings', 'revoked-settings'):
             settings[root + '-' + suffix] = SettingsObservation('existing-fixture-child', True, ('0 minutes',))
         prior_work = resumed
@@ -270,15 +287,6 @@ def build_plan(*, fresh=False):
         'final-apps': 'ui:existing-apps', **saved_rows(APPS, 'final'),
         **leave('final-parent', 'parent'), **riley_visit('final-riley'), 'cleanup': 'system:child-desktop-identity'})
     settings['final-settings'] = SettingsObservation('existing-fixture-child', True, ('0 minutes',))
-    visible_panels = {}
-    for stage, tag in screens.items():
-        reveal = stage.startswith('cycle-2-') and tag in ('ui:child-countdown-present', 'ui:child-countdown-absent')
-        if reveal:
-            visible_panels[stage + '-panel'] = 'system:standard-overview-open'
-        visible_panels[stage] = tag
-        if reveal:
-            visible_panels[stage + '-game'] = 'system:standard-overview-close'
-    screens = visible_panels
     plan = JourneyPlan(
         prefix='homework-game', worker_mode='homework_game_fresh' if fresh else 'homework_game', screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup',
@@ -288,7 +296,8 @@ def build_plan(*, fresh=False):
         stage_actions={'setup-detached': 'daytime-window', 'desktop': 'native-verify',
             'setup-switch': 'work-prepare', 'cleanup': 'work-cleanup',
             **{stage.removesuffix('-bytes'): stage for stage in saves},
-            **{'cycle-' + str(cycle) + '-natural-expiry': 'natural-expiry' for cycle in (1, 2)}},
+            **{f'cycle-{cycle}-{expiry}': expiry
+               for cycle in (1, 2) for expiry in ('natural-expiry', 'soft-expiry')}},
         child_bindings={stage: 'existing' for stage, tag in screens.items() if tag.removeprefix('ui:') in NAMED_CHILD_OPERATIONS},
         settings_checks=settings,
         match_checks={prefix + '-' + role + '-match': (app, rule) for prefix in ('saved', 'final')
@@ -298,11 +307,12 @@ def build_plan(*, fresh=False):
             for role, (app, _draft, access) in zip(('a', 'h', 'game'), APPS)},
         invocations=tuple(stage for stage, tag in screens.items() if stage in logins
             or tag.removeprefix('ui:') in GDM_DENIAL_OPERATIONS or stage.endswith(
-                ('request-panel', 'request-launch', 'request-form', 'natural-expiry', 'lock-input-ready', 'lock-result'))),
+                ('request-panel', 'request-launch', 'request-form', 'natural-expiry', 'soft-expiry',
+                 'lock-input-ready', 'lock-result'))),
         challenges=challenges, work_texts=texts, activity_checks=activities, activity_entries=entries,
-        overlay_request=('other-child', 'parent', 60, True), overlay_requests=overlays,
-        kiosk_request=('other-child', 'parent', 60, True), kiosk_requests=kiosks,
-        countdown_checks=countdowns, assertions_after={'cleanup': 'visible-result'})
+        overlay_request=('other-child', 'parent', EARN_SECONDS, True), overlay_requests=overlays,
+        kiosk_request=('other-child', 'parent', EARN_SECONDS, True), kiosk_requests=kiosks,
+        assertions_after={'cleanup': 'visible-result'})
     return plan, saves, requests
 
 
@@ -317,13 +327,13 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
         super().__init__(context, progress, plan, actions={
             **fixture_actions(include_refusal=False, profile='game'),
             **work_document_actions(saves=FRESH_SAVES if self.fresh else SAVES), 'daytime-window': preset_ordinary_daytime,
-            'natural-expiry': self.natural_expiry})
-        self.before_requests = {}
-        self.original_grants = {}
-        self.expiry_countdowns = {}
+            'natural-expiry': self.natural_expiry, 'soft-expiry': self.soft_expiry})
+        self.estimates = {}
+        self.break_balances = {}
+        self.samples = {}
         self.expiry_results = {}
         self.request_balances = {}
-        self.edit_visit_started = {}
+        self.soft_expiries = 0
 
     def check_calendar(self, guard):
         guard()
@@ -335,8 +345,7 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
         return {'seconds_before_midnight': remaining}
 
     def check_estimate(self, observed):
-        # Each request is checked against its immediately preceding public
-        # countdown. Parent's earlier daily balance pauses while Jordan is away.
+        # The usable-time estimate and time to lock have separate comparisons.
         pass
 
     def check_settings(self, stage, observed):
@@ -346,8 +355,6 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
             request_balance = observed['ui']['revoke_cancel']['balances']
             require(request_balance['child'] == 'existing-fixture-child', 'homework-game:balance-child')
             self.request_balances[stage.removesuffix('-balance')] = deepcopy(request_balance)
-            if stage.endswith('-break-balance'):
-                self.edit_visit_started[stage[:7] + '-positive'] = self.ui.read_bounds[0]
         if balance is not None:
             require(balance['child'] == 'existing-fixture-child', 'homework-game:balance-child')
             daily, grant, total = (balance[key]['seconds'] for key in ('daily', 'one_time', 'total'))
@@ -356,45 +363,55 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
                 require(daily == grant == total == 0, 'homework-game:cleared-time')
             if stage.endswith('-daily-balance'):
                 require(daily >= 300 and grant == 0, 'homework-game:daily-only')
-            if stage.endswith('-original-grant'):
-                self.original_grants[stage] = (deepcopy(balance), tuple(self.ui.read_bounds))
-            if stage.endswith(('-positive-balance', '-zero-balance')):
-                edit = stage.removesuffix('-balance')
-                before, earlier = self.original_grants[edit + '-original-grant']
-                bounds = self.ui.read_bounds
-                minimum = (bounds[0] - earlier[1]) / 1e9
-                maximum = (bounds[1] - earlier[0]) / 1e9
-                # The latest child's visit can finish recording usage during
-                # the edit, lowering daily time and increasing the contribution.
-                usage = (earlier[1] - self.edit_visit_started[edit]) / 1e9
-                original = before['one_time']
-                margin = balance['one_time']['precision_seconds'] + original['precision_seconds'] + 2
-                lower = original['seconds'] - maximum - margin
-                upper = original['seconds'] - minimum + usage + margin
-                require(0 <= minimum <= maximum <= 600 and 0 <= usage <= 600
-                    and 0 < lower <= grant <= upper,
-                    'homework-game:original-grant-preserved')
-                old_timer = before['total']['seconds']
-                if stage.endswith('-positive-balance'):
-                    require(daily > 0 and 60 - (maximum - minimum) > 2 * margin
-                            and old_timer + 60 - maximum - margin <= total <= old_timer + 60 - minimum + margin,
-                            'homework-game:running-timer-increased')
-                    self.edit_visit_started[stage[:7] + '-zero'] = bounds[0]
-                else:
-                    require(daily == 0 and upper < old_timer - maximum - margin,
-                            'homework-game:running-timer-cut')
-        if stage.endswith(('-earn-before', '-more-before', '-home-before', '-break-before')):
-            self.before_requests[stage.removesuffix('-before')] = deepcopy(observed['ui']['countdown'])
+            if stage.endswith('-refused-before-balance'):
+                require(daily >= MINIMUM_RUNNING_SECONDS and grant >= MINIMUM_RUNNING_SECONDS,
+                        'homework-game:break-balance-margin')
+                self.break_balances[stage[:7]] = (deepcopy(balance), tuple(self.ui.read_bounds))
+            if stage.endswith('-refused-balance'):
+                before, bounds = self.break_balances[stage[:7]]
+                low, high = elapsed_interval(bounds, self.ui.read_bounds, maximum_seconds=BREAK_SECONDS)
+                # Jordan is away during both reads. Allow the last usage update
+                # to settle without mistaking it for an allowance change.
+                require(daily > 0 and abs(daily - before['daily']['seconds']) <= SECONDS_MARGIN,
+                        'homework-game:daily-balance-after-refusal')
+                for key, seconds in (('one_time', grant), ('total', total)):
+                    require(seconds > 0 and low - SECONDS_MARGIN <= before[key]['seconds'] - seconds
+                            <= high + SECONDS_MARGIN, 'homework-game:elapsed-balance-after-refusal')
+        if self.plan.screen_tags.get(stage) == 'ui:child-countdown-present':
+            self.check_panel(stage, observed)
         if stage == 'desktop':
             observed['calendar'] = self.check_calendar(lambda: self.context.lease.guard())
-        if stage.endswith('-visit-countdown'):
-            sample = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'],
-                                             child='existing-fixture-child')
-            require(countdown_seconds(sample.countdown.text)[0] >= 300, 'homework-game:visit-margin')
-            self.expiry_countdowns[stage[:7]] = sample
         if stage.endswith('-time-denied'):
             require(observed['ui']['lock']['surface_id'] == self.expiry_results[stage[:7]]['lock']['surface_id'],
                     'homework-game:original-natural-lock')
+
+    def check_panel(self, stage, observed):
+        current = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'],
+                                          child='existing-fixture-child')
+        self.samples[stage] = current
+        actual, timestamp = current.countdown.seconds, current.countdown.observed_monotonic_ns
+        margin = 300 if stage.endswith('-visit-countdown') else MINIMUM_RUNNING_SECONDS
+        require(actual >= margin, 'homework-game:countdown-margin')
+        root = stage[:7]
+        if stage.endswith('-refused-return-countdown'):
+            before = self.samples[root + '-refused-before'].countdown
+            expected, start = before.seconds, before.observed_monotonic_ns
+        elif stage.endswith('-countdown'):
+            prefix = stage.removesuffix('-countdown')
+            expected, start = self.estimates[prefix]
+            _surface, (_, _, requested, soft) = self.request_bindings[prefix]
+            if prefix.endswith(('-more', '-home')):
+                prior = root + ('-earn-countdown' if prefix.endswith('-more') else '-more-countdown')
+                before = self.samples[prior].countdown
+                expected = before.seconds + (requested if soft else 0)
+                start = before.observed_monotonic_ns
+            elif soft:
+                expected = requested
+        else:
+            return
+        elapsed = (timestamp - start) / 1e9
+        require(0 < elapsed <= 600 and expected - elapsed - SECONDS_MARGIN <= actual
+                <= expected + SECONDS_MARGIN, 'homework-game:time-to-lock')
 
     def check_request(self, stage, observed):
         super().check_request(stage, observed)
@@ -405,40 +422,40 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
         choice = observed['ui']['valid_choice']
         requested = bound[2]
         require(choice['estimate']['kind'] == 'fixed', 'homework-game:fixed-estimate')
+        actual = choice['estimate']['seconds']
+        start, end = _estimate_read_bounds(choice, 'homework-game:estimate-read-bounds')
         if prefix.endswith(('-visit', '-recovery')):
-            require(choice['estimate']['seconds'] == requested, 'homework-game:replacement-time')
+            require(actual == requested, 'homework-game:replacement-time')
         else:
-            before = self.before_requests[prefix]
-            elapsed = (choice['observed_monotonic_ns'] - before['observed_monotonic_ns']) / 1e9
-            require(0 <= elapsed <= 600 and before['seconds'] >= 300, 'homework-game:request-margin')
-            start, end = _estimate_read_bounds(choice, 'homework-game:estimate-read-bounds')
-            require(before['observed_monotonic_ns'] <= start <= end,
-                    'homework-game:request-margin')
-            if _surface == 'overlay':
-                # The public refresh calculates inside this guest-clock
-                # bracket, before its final label and choice reads finish.
-                low = before['seconds'] - elapsed
-                high = before['seconds'] - (start - before['observed_monotonic_ns']) / 1e9
-                margin = 2
+            if prefix.endswith('-earn'):
+                before = self.samples[prefix + '-before'].countdown
+                prior, earliest, latest = before.seconds, before.observed_monotonic_ns, before.observed_monotonic_ns
+                floor = 0
+            elif prefix.endswith('-home'):
+                # The panel is showing game time. Use the preceding total
+                # estimate for the usable-time calculation on this form.
+                prior, earliest = self.estimates[prefix[:7] + '-more']
+                latest = earliest
+                floor = 0
             else:
                 balance = self.request_balances[prefix]
-                earliest = (start - balance['observed_monotonic_ns']) / 1e9
-                latest = (end - balance['read_started_ns']) / 1e9
-                require(0 <= earliest <= latest <= 300, 'homework-game:request-balance-age')
-                daily, total = (balance[key]['seconds'] for key in ('daily', 'total'))
-                low = max(daily, total - latest)
-                high = max(daily, total - earliest)
-                margin = max(balance[key]['precision_seconds'] for key in ('daily', 'total')) + 2
-            require(high - low + 2 * margin < requested
-                    and low + requested - margin <= choice['estimate']['seconds']
-                        <= high + requested + margin, 'homework-game:request-increment')
+                prior, floor = (balance[key]['seconds'] for key in ('total', 'daily'))
+                earliest, latest = balance['read_started_ns'], balance['observed_monotonic_ns']
+            low, high = (start - latest) / 1e9, (end - earliest) / 1e9
+            require(0 <= low <= high <= 600 and high - low + 2 * SECONDS_MARGIN < requested,
+                    'homework-game:request-balance-age')
+            require(max(floor, prior - high) + requested - SECONDS_MARGIN <= actual
+                    <= max(floor, prior - low) + requested + SECONDS_MARGIN,
+                    'homework-game:request-increment')
+        self.estimates[prefix] = actual, end
         observed.setdefault('comparison', {})['requested_time_added_to_current_balance'] = True
 
     def check_activity(self, stage, observed):
         super().check_activity(stage, observed)
-        if self.fresh and stage.endswith('-more-new-game-capture'):
+        if self.fresh and stage.endswith(('-more-new-game-capture', '-refused-new-game-capture')):
             current = self.activity_observations[stage]
-            earlier = self.activity_observations[stage[:7] + '-first-game-capture']
+            prior = '-first-game-capture' if stage.endswith('-more-new-game-capture') else '-break-game-capture'
+            earlier = self.activity_observations[stage[:7] + prior]
             # Logout ends the old session. This case requires the same child
             # playing in a new session/window, unlike a same-session relaunch.
             require(current.owner is not None and earlier.owner is not None
@@ -465,9 +482,19 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
     @staticmethod
     def natural_expiry(journey, guard):
         cycle = 'cycle-' + str(len(journey.expiry_results) + 1)
-        result = await_natural_expiry(journey, guard, journey.expiry_countdowns[cycle],
+        result = await_natural_expiry(journey, guard, journey.samples[cycle + '-visit-countdown'],
             journey.activity_observations[cycle + '-visit-work-capture'], maximum_seconds=600, child='existing')
         journey.expiry_results[cycle] = result
+        return result
+
+    @staticmethod
+    def soft_expiry(journey, guard):
+        cycle = f'cycle-{journey.soft_expiries + 1}'
+        result = await_natural_expiry(journey, guard, journey.samples[cycle + '-home-countdown'],
+            journey.activity_observations[journey.plan.activity_entries[cycle + '-soft-expiry']],
+            maximum_seconds=1500, child='existing',
+            early_seconds=SECONDS_MARGIN, late_seconds=SECONDS_MARGIN)
+        journey.soft_expiries += 1
         return result
 
 

@@ -259,7 +259,7 @@ GAME_OPERATIONS = frozenset('game-' + action for action in (
     'wrong-window', 'windowed-level', 'fullscreen-command', 'fullscreen-level', 'resumed-activity',
     'fullscreen-activity', 'resumed-close', 'command-blocked', 'fullscreen-command-blocked',
     'policy-activity', 'policy-closed', 'secondary-command-blocked',
-    'fullscreen-secondary-command-blocked', 'continue', 'continued-activity'))
+    'fullscreen-secondary-command-blocked'))
 OPERATIONS |= GAME_OPERATIONS
 STANDARD_OPERATIONS |= GAME_OPERATIONS
 NATIVE_DESKTOP_OPERATIONS = frozenset(('native-desktop-launch',))
@@ -15869,10 +15869,10 @@ class AccessibleUI:
                 require(False, 'ui:game-wrong-window-accepted')
             return None
         if operation in ('game-opened', 'game-moved', 'game-resumed', 'game-activity',
-                         'game-resumed-activity', 'game-continued-activity'):
+                         'game-resumed-activity'):
             return self.wait(lambda: snapshot(
-                0 if operation == 'game-opened' else 3 if operation == 'game-continued-activity'
-                else 2 if operation.startswith('game-resumed') else 1, pending=True,
+                0 if operation == 'game-opened' else 2 if operation.startswith('game-resumed') else 1,
+                pending=True,
                 with_window=operation.endswith('activity')), 'game-progress')
         if operation == 'game-closed':
             self.wait(lambda: self.native_app_closed(kind='game'), 'game-closed')
@@ -15881,11 +15881,11 @@ class AccessibleUI:
         # Providers can disappear between enumeration and the read. Reacquire
         # only this preflight, as for native Submit; never replay game input.
         self.wait(lambda: snapshot(0 if operation == 'game-move' else
-                                  2 if operation in ('game-resumed-close', 'game-continue') else 1),
+                                  2 if operation == 'game-resumed-close' else 1),
                   'game-action-ready', prompt_in_predicate=True)
         from fixture_ui import FixtureUI
         fixture = FixtureUI(self, 'game', require=require)
-        if operation in ('game-move', 'game-resume', 'game-continue'):
+        if operation in ('game-move', 'game-resume'):
             fixture.move()
         else:
             self.activate_id(fixture.target_id('close'))

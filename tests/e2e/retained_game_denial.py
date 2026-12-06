@@ -1,23 +1,21 @@
-"""289b: allowance saves keep Jordan's game but deny a second instance."""
-from copy import deepcopy
-
+"""289b: Turning control off keeps Jordan's game and denies a second instance."""
 from accessible_ui import (MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS,
                            OVERLAY_BOUND_OPERATIONS)
 from feedback_composition import text_fragment
 from game_permission import APPS
 from installed_journey import JourneyPlan
-from journey_blocks import (allowance_selection, app_policy_entry, desktop_entry,
-                            game_usable_app, overlay_entry, prefixed_stages)
+from journey_blocks import (app_policy_entry, desktop_entry, game_usable_app, overlay_entry,
+                            prefixed_stages)
 from named_app_set import saved_rows
 from native_fixtures import fixture_actions
 from policy_edits import AppPolicyJourney, policy_edit
 from private_artifacts import require
 from request_flow import approval_and_return
 from synthetic_files import work_document_actions
-from time_profiles_dominant import DailyDominantProfileJourney
 from ui_observations import SettingsObservation
 
 
+SOFT_SECONDS = 900
 SCREENS = app_policy_entry(child='existing', allowance='time-explanation-setup-thirty-read',
                            initial_rows=False)
 for index, (app, draft, access) in enumerate(APPS):
@@ -46,15 +44,12 @@ def entry(prefix, account, retained=False):
 
 for mode in ('windowed', 'fullscreen'):
     if mode == 'fullscreen':
-        # Independent fresh child entry: explicitly clear the first slice's
-        # remaining grant and restore positive daily time through Parent.
+        # The first slice leaves the saved 30 minutes intact with control off.
+        # Re-enable control before the second slice's fresh child entry.
         SCREENS.update({**entry('reset-parent', 'parent', True),
             'reset-retained': 'ui:retained-parent-read',
-            **{'reset-' + action: 'ui:revoke-' + operation for action, operation in (
-                ('open', 'open'), ('warning', 'warning'), ('confirm', 'confirm'),
-                ('cleared', 'cleared-balances'))},
-            **allowance_selection('reset-daily', (30,)),
-            'reset-settings': 'ui:existing-returned', 'reset-balance': 'ui:time-explanation-reach-read',
+            'reset-enable': 'ui:parent-toggle-enabled',
+            'reset-settings': 'ui:existing-returned', 'reset-balance': 'ui:time-explanation-refresh-read',
             'reset-desktop': 'ui:desktop', 'reset-switch': 'system:parent-switch-user',
             'reset-gdm': 'ui:gdm-returned'})
         SETTINGS['reset-settings'] = SettingsObservation('existing-fixture-child', True, ('30 minutes',))
@@ -62,44 +57,37 @@ for mode in ('windowed', 'fullscreen'):
         **prefixed_stages(mode + '-work', {action: 'ui:work-jordan-' + action for action in (
             'open', 'opened', *(('edit', 'save', 'saved') if mode == 'windowed' else ()),
             'submit', 'submitted', 'activity')})}
-    prefix = mode + '-first'
+    prefix = mode + '-grant'
     flow = {**overlay_entry('request', 'panel', form_operation='request-overlay-jordan-ready'),
             **approval_and_return(prefix='new', entry='open', surface='overlay',
                 child='existing-fixture-child', approver='fixture-parent',
-                duration_seconds=900, allow_soft=True)}
+                duration_seconds=SOFT_SECONDS, allow_soft=True)}
     del flow['countdown']
-    OVERLAYS.update({prefix + '-' + stage: ('other-child', 'parent', 900, True)
+    OVERLAYS.update({prefix + '-' + stage: ('other-child', 'parent', SOFT_SECONDS, True)
                     for stage, tag in flow.items()
                     if tag.removeprefix('ui:') in OVERLAY_BOUND_OPERATIONS})
     screens.update({**prefixed_stages(prefix, flow),
         **prefixed_stages(mode + '-play', {**game_usable_app(level=1, mode=mode),
                                           'capture': 'ui:game-activity'})})
-    for name, minutes, activity, capture, action, played in (
-        ('positive', 45, 'game-activity', mode + '-play-capture', 'game-resume', 'game-resumed-activity'),
-        ('zero', 0, 'game-resumed-activity', mode + '-positive-played', 'game-continue', 'game-continued-activity')):
-        prefix = mode + '-' + name
-        screens.update({prefix + '-leave': 'system:standard-desktop-identity',
-            prefix + '-switch': 'system:standard-switch-user', prefix + '-gdm': 'ui:gdm-returned',
-            **entry(prefix + '-parent', 'parent', True), prefix + '-retained': 'ui:retained-parent-read',
-            # Deadline comparisons need a newly loaded status inside each read
-            # bracket; merely expanding Parent can return its 30-second cache.
-            **({mode + '-original-grant': 'ui:time-explanation-refresh-read'} if name == 'positive' else {}),
-            **allowance_selection(prefix + '-daily', (minutes,)),
-            prefix + '-settings': 'ui:existing-returned', prefix + '-balance': 'ui:time-explanation-refresh-read',
-            prefix + '-parent-leave': 'ui:desktop', prefix + '-parent-switch': 'system:parent-switch-user',
-            prefix + '-parent-gdm': 'ui:gdm-returned', **entry(prefix + '-child', 'other-child', True),
-            prefix + '-game-before': 'ui:' + activity, prefix + '-work-before': 'ui:work-jordan-activity',
-            prefix + '-denied': 'ui:game-' + ('fullscreen-' if mode == 'fullscreen' else '') + 'secondary-command-blocked',
-            prefix + '-game-after': 'ui:' + activity, prefix + '-continue': 'ui:' + action,
-            prefix + '-played': 'ui:' + played, prefix + '-hard': 'ui:native-hard-command-blocked',
-            prefix + '-submit': 'ui:work-jordan-resubmit', prefix + '-submitted': 'ui:work-jordan-submitted',
-            prefix + '-work-after': 'ui:work-jordan-activity'})
-        SETTINGS[prefix + '-settings'] = SettingsObservation(
-            'existing-fixture-child', True, (str(minutes) + ' minutes',))
-        ENTRIES[prefix + '-child-entry-guard'] = capture
-        for side in ('before', 'after'):
-            ACTIVITIES[prefix + '-game-' + side] = (capture, 'same')
-            ACTIVITIES[prefix + '-work-' + side] = (mode + '-work-activity', 'same')
+    prefix = mode + '-off'
+    capture = mode + '-play-capture'
+    screens.update({prefix + '-leave': 'system:standard-desktop-identity',
+        prefix + '-switch': 'system:standard-switch-user', prefix + '-gdm': 'ui:gdm-returned',
+        **entry(prefix + '-parent', 'parent', True), prefix + '-retained': 'ui:retained-parent-read',
+        prefix + '-toggle': 'ui:parent-toggle-disabled', prefix + '-settings': 'ui:existing-returned',
+        prefix + '-parent-leave': 'ui:desktop', prefix + '-parent-switch': 'system:parent-switch-user',
+        prefix + '-parent-gdm': 'ui:gdm-returned', **entry(prefix + '-child', 'other-child', True),
+        prefix + '-game-before': 'ui:game-activity', prefix + '-work-before': 'ui:work-jordan-activity',
+        prefix + '-denied': 'ui:game-' + ('fullscreen-' if mode == 'fullscreen' else '') + 'secondary-command-blocked',
+        prefix + '-game-after': 'ui:game-activity', prefix + '-continue': 'ui:game-resume',
+        prefix + '-played': 'ui:game-resumed-activity', prefix + '-hard': 'ui:native-hard-command-blocked',
+        prefix + '-submit': 'ui:work-jordan-resubmit', prefix + '-submitted': 'ui:work-jordan-submitted',
+        prefix + '-work-after': 'ui:work-jordan-activity'})
+    SETTINGS[prefix + '-settings'] = SettingsObservation('existing-fixture-child', False, ('30 minutes',))
+    ENTRIES[prefix + '-child-entry-guard'] = capture
+    for side in ('before', 'after'):
+        ACTIVITIES[prefix + '-game-' + side] = (capture, 'same')
+        ACTIVITIES[prefix + '-work-' + side] = (mode + '-work-activity', 'same')
     screens.update({mode + '-work-close': 'ui:work-jordan-close',
                     mode + '-work-closed': 'ui:work-jordan-closed',
                     mode + '-logout': 'system:standard-logout', mode + '-logged-out': 'ui:gdm-returned'})
@@ -122,7 +110,7 @@ PLAN = JourneyPlan(
     invocations=tuple(stage for stage in SCREENS if stage in LOGINS and not stage.endswith('entry-guard')
         or stage.endswith(('request-panel', 'request-launch', 'request-form'))),
     challenges=CHALLENGES, activity_checks=ACTIVITIES, activity_entries=ENTRIES,
-    overlay_request=('other-child', 'parent', 900, True), overlay_requests=OVERLAYS,
+    overlay_request=('other-child', 'parent', SOFT_SECONDS, True), overlay_requests=OVERLAYS,
 )
 
 
@@ -132,41 +120,25 @@ class RetainedGameDenialJourney(AppPolicyJourney):
         super().__init__(context, progress, PLAN, actions={
             **fixture_actions(include_refusal=False, profile='game'),
             **{name: work[name] for name in ('work-prepare', 'work-jordan-saved', 'work-cleanup')}})
-        self.original_grants = {}
+        self.approval_starts = {}
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         if stage == 'reset-balance':
             require(observed['ui']['time_explanation']['one_time']['seconds'] == 0,
                     'retained-game-denial:reset-grant')
-        for mode in ('windowed', 'fullscreen'):
-            if stage == mode + '-original-grant':
-                balance = observed['ui']['time_explanation']
-                require(balance['child'] == 'existing-fixture-child'
-                        and balance['one_time']['seconds'] >= 900,
-                        'retained-game-denial:original-grant')
-                self.original_grants[mode] = (deepcopy(balance), tuple(self.ui.read_bounds))
-            if stage not in (mode + '-positive-balance', mode + '-zero-balance'):
-                continue
-            before, bounds = self.original_grants[mode]
-            balance = observed['ui']['time_explanation']
-            low, high = DailyDominantProfileJourney.elapsed(bounds, tuple(self.ui.read_bounds))
-            daily, grant, total = (balance[key]['seconds'] for key in ('daily', 'one_time', 'total'))
-            precision = max(balance[key]['precision_seconds'] for key in ('daily', 'one_time', 'total'))
-            margin = precision + before['one_time']['precision_seconds'] + 2
-            require(balance['child'] == before['child'] == 'existing-fixture-child'
-                    and before['one_time']['seconds'] - high - margin <= grant
-                        <= before['one_time']['seconds'] - low + margin
-                    and grant - precision >= 300
-                    and (daily == 0 if '-zero-' in stage else 0 < daily <= 2700)
-                    and abs(total - max(daily, grant)) <= precision,
-                    'retained-game-denial:original-grant-preserved')
-            observed['comparison'] = {'original_grant_preserved': True,
-                'elapsed_interval_seconds': [low, high], 'rounding_margin_seconds': margin}
+        mode = stage.split('-', 1)[0]
+        if stage.endswith('-approval-submit-ready'):
+            self.approval_starts[mode] = self.ui.read_bounds[0]
+        if stage.endswith('-off-settings'):
+            # Bracket the transition from before approval input through saved readback.
+            elapsed = self.ui.read_bounds[1] - self.approval_starts[mode]
+            require(0 < elapsed < SOFT_SECONDS * 1_000_000_000,
+                    'retained-game-denial:control-off-after-soft-time')
 
     def check_activity(self, stage, observed):
         super().check_activity(stage, observed)
-        if stage.endswith(('-positive-played', '-zero-played')):
+        if stage.endswith('-off-played'):
             mode = stage.split('-', 1)[0]
             original = self.activity_observations[mode + '-play-capture']
             current = self.activity_observations[stage]

@@ -37,7 +37,6 @@ ACTIVITY_BINDINGS = {
     'game-activity': ('game-primary', False),
     'game-fullscreen-activity': ('game-primary', False),
     'game-resumed-activity': ('game-primary', False),
-    'game-continued-activity': ('game-primary', False),
     'game-policy-activity': ('game-primary', False),
     'game-policy-closed': ('game-primary', True),
     **{operation: ('native-' + instance, False)
@@ -728,8 +727,7 @@ class InstalledJourney:
         current = AppActivityObservation.from_value(observed.get('ui', {}).get('activity'),
             closed=closed, binding=endpoint,
             work_text=self.plan.work_texts.get(stage, (None,))[0],
-            moves=3 if operation == 'game-continued-activity' else
-                  2 if operation == 'game-resumed-activity' else 1)
+            moves=2 if operation == 'game-resumed-activity' else 1)
         binding = self.plan.activity_checks.get(stage)
         if binding is not None:
             earlier, result = binding

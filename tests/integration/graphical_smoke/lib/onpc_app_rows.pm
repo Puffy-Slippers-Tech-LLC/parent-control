@@ -1593,10 +1593,9 @@ sub game_permission {
 }
 
 sub retained_game_denial {
-    onpc_progress::operation('Keeping the original game and homework while blocking another game launch');
+    onpc_progress::operation('Turning control off while keeping the original game and homework');
     my ($exchange, $declared, $challenges) = @_;
     die 'retained-game-denial:arguments' unless @_ == 3;
-    require onpc_allowance_selection;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'retained-game-denial', review => 0);
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
@@ -1616,16 +1615,15 @@ sub retained_game_denial {
     for my $mode ('windowed', 'fullscreen') {
         if ($mode eq 'fullscreen') {
             onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'reset-parent');
-            $journey->seen($_) for qw(reset-retained reset-open reset-warning reset-confirm reset-cleared);
-            onpc_allowance_selection::select($journey, 'reset-daily', [30], 'confirm');
-            $journey->seen($_) for qw(reset-settings reset-balance reset-desktop reset-switch reset-gdm);
+            $journey->seen($_) for qw(reset-retained reset-enable reset-settings reset-balance
+                                     reset-desktop reset-switch reset-gdm);
         }
         onpc_desktop_session::enter_desktop($journey, 'gdm', 'other-child', 'fresh', 'success', "$mode-entry");
         my $slice = $journey->scope($mode);
         my $work = $slice->scope('work');
         $work->seen($_) for ('open', 'opened', ($mode eq 'windowed' ? ('edit', 'save', 'saved') : ()),
                              'submit', 'submitted', 'activity');
-        my $request = $slice->scope('first');
+        my $request = $slice->scope('grant');
         $request->{overlay_request} = ['other-child', 'parent', 900, 1];
         onpc_request_flow::overlay_entry($request, 'request', 'panel');
         onpc_request_flow::prepare($request, 'new', 'open', 'observed',
@@ -1634,19 +1632,14 @@ sub retained_game_denial {
         my $play = $slice->scope('play');
         game_usable_app($play, $mode);
         native_read_activity($play, 'capture');
-        for my $name ('positive', 'zero') {
-            my $edit = $slice->scope($name);
-            $edit->seen($_) for qw(leave switch gdm);
-            onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained',
-                                               'success', "$mode-$name-parent");
-            $edit->seen('retained');
-            $slice->seen('original-grant') if $name eq 'positive';
-            onpc_allowance_selection::select($edit, 'daily', [$name eq 'positive' ? 45 : 0], 'confirm');
-            $edit->seen($_) for qw(settings balance parent-leave parent-switch parent-gdm);
-            onpc_desktop_session::enter_desktop($journey, 'gdm', 'other-child', 'retained',
-                                               'success', "$mode-$name-child");
-            $edit->seen($_) for qw(game-before work-before denied game-after continue played hard submit submitted work-after);
-        }
+        my $off = $slice->scope('off');
+        $off->seen($_) for qw(leave switch gdm);
+        onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained',
+                                           'success', "$mode-off-parent");
+        $off->seen($_) for qw(retained toggle settings parent-leave parent-switch parent-gdm);
+        onpc_desktop_session::enter_desktop($journey, 'gdm', 'other-child', 'retained',
+                                           'success', "$mode-off-child");
+        $off->seen($_) for qw(game-before work-before denied game-after continue played hard submit submitted work-after);
         $slice->seen($_) for qw(work-close work-closed logout logged-out);
     }
     $journey->seen('cleanup');

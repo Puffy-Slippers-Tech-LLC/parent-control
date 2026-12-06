@@ -6,15 +6,19 @@
     tools/screenshot --features menu,about  # Only the menu and About views
 
 Repeat --resolution or --scale to choose several settings. Scales unavailable
-for a resolution are skipped silently. Run ./setup.sh --server on an SSH host, or
-./setup.sh on a desktop, to install development prerequisites.
+for a resolution are skipped silently. Each run clears prior screenshots from
+the destination and exports at native monitor pixel dimensions.
+Run ./setup.sh --server on an SSH host, or ./setup.sh on a desktop, to install
+development prerequisites.
 """
 
 import argparse
 from collections import deque
+import fcntl
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -40,12 +44,20 @@ def feature_list(value):
     return features
 
 
-def complete_png(path):
-    if not path.is_file() or path.stat().st_size < 32:
-        return False
-    with path.open('rb') as image:
-        image.seek(-12, os.SEEK_END)
-        return image.read() == b'\0\0\0\0IEND\xaeB`\x82'
+def screenshot_name(resolution, percent, feature):
+    return f'{resolution}_{percent}_{feature}.png'
+
+
+def clear_screenshots(directory, resolutions, scales):
+    names = {screenshot_name(resolution, percent, feature)
+             for resolution in resolutions for percent in scales for feature in FEATURES}
+    existing = names.intersection(os.listdir(directory))
+    for name in existing:
+        info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            raise OSError(f'Cannot clear screenshot {name}: expected a caller-owned regular file')
+    for name in existing:
+        os.unlink(name, dir_fd=directory)
 
 
 def report_progress(status, message=''):
@@ -143,7 +155,7 @@ def test_capture_request_layout(hermetic_ui_session, launch_ui, automation,
 
     class ScreenshotCapture(Capture):
         # Keep the owner checks and stream lifecycle in the existing collector.
-        # Use full-resolution frames here, outside the bounded Watch transport.
+        # Capture the monitor's physical pixels before any viewer zoom.
         def stream_added(self, _connection, _sender, _path, _interface, _signal, parameters):
             try:
                 node, = parameters.unpack()
@@ -153,7 +165,7 @@ def test_capture_request_layout(hermetic_ui_session, launch_ui, automation,
                                   if item['id'] == node and item['type'] == 'PipeWire:Interface:Node'))
                 self.pipeline = self.Gst.parse_launch(
                     f'pipewiresrc target-object={serial} use-bufferpool=false on-disconnect=error ! '
-                    'videoconvert ! videoscale ! '
+                    'videoconvert ! '
                     f'video/x-raw,format=BGRx,width={width},height={height},pixel-aspect-ratio=1/1 ! '
                     'appsink name=frames sync=false max-buffers=1 drop=true enable-last-sample=false')
                 self.sink = self.pipeline.get_by_name('frames')
@@ -182,13 +194,8 @@ def test_capture_request_layout(hermetic_ui_session, launch_ui, automation,
     )
     frames = Frames()
 
-    def path_for(feature):
-        return directory / f'{ui_monitor_size}_{percent}_{feature}.png'
-
     def export(feature):
-        path = path_for(feature)
-        if not REVIEW['refresh'] and complete_png(path):
-            return
+        path = directory / screenshot_name(ui_monitor_size, percent, feature)
         time.sleep(.30)
         after = time.monotonic_ns()
         deadline = time.monotonic() + 10
@@ -230,9 +237,6 @@ def test_capture_request_layout(hermetic_ui_session, launch_ui, automation,
                     raise
                 continue
             screen = f'{ui_monitor_size} at {percent}%'
-            if not REVIEW['refresh'] and all(complete_png(path_for(feature)) for feature in features):
-                report_progress('line', f'{screen} already captured')
-                continue
             report_progress('start', f'Taking screenshots for {screen}...')
             frames.sample = None
             capture = ScreenshotCapture(SimpleNamespace(frames=frames))
@@ -263,8 +267,6 @@ def run_capture(launcher, checkout, selector):
                 elif status == 'done':
                     print(' done', flush=True)
                     taking = False
-                elif status == 'line':
-                    print(message, flush=True)
     finally:
         if taking:
             print(' incomplete', flush=True)
@@ -288,7 +290,7 @@ def main():
                         help='Limit to selected scales (default: all supported scales per resolution)')
     parser.add_argument('--features', type=feature_list, default=FEATURES, metavar='NAME[,NAME...]',
                         help='Comma-separated views to capture (default: all views)')
-    parser.add_argument('--refresh', action='store_true', help='Replace existing PNGs')
+    parser.add_argument('--refresh', action='store_true', help='Clear prior screenshots (now the default)')
     parser.add_argument('--background', action='store_true', help='Detach and write progress to a log')
     args = parser.parse_args()
     checkout = args.checkout.resolve()
@@ -317,13 +319,20 @@ def main():
                                      stderr=subprocess.STDOUT, start_new_session=True)
             print(f'Capture started as process {child.pid}. Log: {log.name}')
         return 0
+    directory = None
     try:
+        directory = os.open(destination, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise OSError(f'Another capture is using {destination}') from None
         source = Path(__file__).read_text(encoding='utf-8')
+        clear_screenshots(directory, resolutions, SCALES)
         scales = tuple(dict.fromkeys(args.scale or SCALES))
         failed = []
         for resolution in dict.fromkeys(args.resolution or resolutions):
             review = dict(resolution=resolution, scales=scales,
-                          output=str(destination), features=args.features, refresh=args.refresh)
+                          output=str(destination), features=args.features)
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=checkout / 'tests' / 'ui',
                                              prefix='test_capture_layout_', suffix='.py') as fixture:
                 fixture.write(f'{source}\n\nREVIEW = {review!r}\n')
@@ -334,10 +343,15 @@ def main():
         if failed:
             print('Capture failed for ' + ', '.join(failed), file=sys.stderr, flush=True)
         return int(bool(failed))
+    except OSError as error:
+        print(f'Capture failed: {error}', file=sys.stderr, flush=True)
+        return 1
     except KeyboardInterrupt:
         print('Capture interrupted', file=sys.stderr, flush=True)
         return 130
     finally:
+        if directory is not None:
+            os.close(directory)
         print(f'Screenshots in {destination}', flush=True)
 
 

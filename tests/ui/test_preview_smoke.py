@@ -983,7 +983,7 @@ def test_parent_app_search_rule_edit_and_revocation_confirmation(
 def test_shared_request_preview_smoke(
         launch_ui, automation, wait_for_accessible_state, overlay):
     launcher = "child_overlay_preview" if overlay else "kiosk_preview"
-    launch_ui(launcher, wait_for_application=False)
+    launch_ui(launcher, wait_for_application=False, complete_language_setup=False)
     ui = automation
     wait_for_accessible_state(lambda: ui.find("kiosk-request-window") is not None,
                               "request preview publishes IDs")
@@ -997,6 +997,9 @@ def test_shared_request_preview_smoke(
                               and ui.getText("kiosk-approved-running-status") == "Timer running"
                               and ui.state("kiosk-approved-pause", ui.api.StateType.SENSITIVE),
                               "preview shows a running timer")
+    assert ui.absent("language-dialog", within="kiosk-request-window")
+    ui.reader.open_language_preferences("kiosk")
+    ui.reader.cancel_language("kiosk")
 
 
 @pytest.mark.parametrize("scenario, daily, grant, total, state", (

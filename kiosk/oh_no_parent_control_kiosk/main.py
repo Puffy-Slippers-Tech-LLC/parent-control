@@ -1454,7 +1454,9 @@ class RequestWindow(Adw.ApplicationWindow):
                         language = Path(path).read_text(encoding="utf-8")
                     except FileNotFoundError:
                         language = ""
-                self._language_loaded(language)
+                self._language_loaded(
+                    language, prompt_for_setup=self._applied_language is not None,
+                )
             except (OSError, ValueError) as error:
                 self._language_failed(error)
         else:
@@ -1483,7 +1485,7 @@ class RequestWindow(Adw.ApplicationWindow):
         else:
             self._language_loaded(language)
 
-    def _language_loaded(self, language):
+    def _language_loaded(self, language, *, prompt_for_setup=True):
         self._language_loading = False
         if self._estimate_closed:
             return
@@ -1499,7 +1501,7 @@ class RequestWindow(Adw.ApplicationWindow):
             self._language_load_failed = False
             self._stack.set_visible_child_name("request")
             self._refresh_time_estimate()
-        if not language or self._language_requested:
+        if self._language_requested or (not language and prompt_for_setup):
             self._open_language_dialog()
         else:
             self._language_saved(language)

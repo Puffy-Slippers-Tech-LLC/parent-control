@@ -364,6 +364,7 @@ class ParentAccountSelector(Gtk.MenuButton):
 class ParentWindow(Adw.ApplicationWindow):
     def __init__(self, application, *, client_factory=BrokerClient, defer_startup=False):
         super().__init__(application=application, title=app_name())
+        self._preview = getattr(application, "_preview", False)
         set_automation_id(self, "parent-window")
         # The application ID ends in ``.Parent``, but the shared installed
         # desktop icon uses the product-wide name.
@@ -576,7 +577,7 @@ class ParentWindow(Adw.ApplicationWindow):
             ("whats-new", m.WHATS_NEW, self._show_whats_new),
             ("about", m.ABOUT, self._show_about),
         ]
-        if getattr(self.get_application(), "_preview", False):
+        if self._preview:
             menu_commands.append((
                 "send-error-report", m.SEND_ERROR_REPORT,
                 lambda: self._show_error(RuntimeError()),
@@ -1636,7 +1637,7 @@ class ParentWindow(Adw.ApplicationWindow):
             self._finish_startup()
             self._language_shade.set_reveal_child(False)
             return
-        if not language or self._language_requested:
+        if self._language_requested or (not language and not self._preview):
             self._open_language_dialog()
         else:
             self._finish_startup()

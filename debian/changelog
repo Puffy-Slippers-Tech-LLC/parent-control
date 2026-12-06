@@ -23,6 +23,8 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
   UI Improvements
   * Kiosk: Neater look! Kiosk session now automatically synchronizes with the
     selected child's screen layout (resolution, scale etc.).
+  * Kiosk: Improved rendering on various screen resolutions and scales,
+    especially low resolution or high scaling.
   * Kiosk: Bundle locale-specific pixel fonts for Simplified Chinese,
     Traditional Chinese, Japanese, and Korean in kiosk and child requests,
     with GTK fallback for missing glyphs.
@@ -34,7 +36,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     timer is briefly busy, so active use is not lost from the child's
     countdown.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sat, 05 Dec 2026 18:31:23 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sun, 06 Dec 2026 21:39:07 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

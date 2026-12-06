@@ -6,15 +6,6 @@ Read this for how long **Allow soft blocked apps** lasts, what happens when it
 ends, and what the child and the parent see. This document owns soft-app time:
 its amounts, its end, its part in Pause timer and the broker design behind it.
 
-Status: approved. The broker keeps soft-app time on the grant record, in
-approvals, Pause timer, saved-time starts, `GetGrantStatus`, the settings guard
-and desktop entry, and locks at every soft-app end. The panel and the reminders
-count soft-app time while any is left and hold at zero until the lock.
-Approved time shows soft-app time and a game still open, and the parent prompt
-shows the soft-app time that results. The hints on Approved time say that
-the screen will lock when game time ends. An approval with soft apps blocked
-keeps the soft-app time left, and its parent prompt says how long.
-
 Related owners:
 
 - The [specification](../Specification.md#application-access) owns expected
@@ -92,7 +83,7 @@ time.
 | Fixed minutes, soft apps allowed | Adds the approved minutes to the soft-app time that is left, running or saved. One-time grant time from earlier approvals gains none. |
 | Fixed minutes, soft apps blocked | Adds none and keeps what is left, running or saved. With none left, matching apps close under the [approval rule](../Specification.md#requesting-and-approving-access), and no lock follows before the total runs out. |
 | **Rest of the day**, soft apps allowed | Until midnight. The desktop then locks at midnight, although the new day's allowance has started. |
-| **Rest of the day**, soft apps blocked | Adds none and keeps what is left, running or saved. |
+| **Rest of the day**, soft apps blocked | Adds none and keeps what is left, running or saved, up to midnight. |
 | **Request & Use Later** | The same amounts, kept with the saved grant until it starts. |
 | A native timer from outside the product | None. |
 
@@ -109,7 +100,8 @@ then too.
   then the desktop locks. After the unlock the game closes and the 30 minutes
   continue with normal app limits.
 - A parent who wants soft-app time to end early uses Pause timer or Revoke.
-  An approval never shortens it.
+  A new **Rest of the day** grant can also cap existing soft-app time at
+  midnight when the grant it replaces would have lasted longer.
 
 During **Rest of the day** the
 [app-choice exception](Approved-Time-States.md#rest-of-the-day-cannot-be-extended-or-saved)
@@ -262,9 +254,8 @@ stay allowed after an approval exactly when soft-app time is left, and only
 an approval that leaves none closes matching apps. An end time that has passed
 stays on the record while its grant runs, and tells desktop entry to close
 apps. Soft apps are allowed while soft-app time is left on the running grant.
-The settings guard uses that one test. The grant record first ships in v2.1
-with soft-app time, so there is no earlier record to convert and no migration
-step.
+The settings guard uses that one test. [Package migration](Data-Migration.md#package-lifecycle)
+converts a stored soft-app choice to explicit soft-app time.
 
 **Soft-app end.** The broker's
 [30-second pass](Applications.md#soft-app-end) applies soft-app end times. It wakes early for the next one, and whenever a

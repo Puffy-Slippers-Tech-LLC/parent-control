@@ -502,11 +502,9 @@ executable path inside a mounted Snap revision. Flatpak instances are
 enumerated and killed by instance ID using the child's
 UID, primary GID, empty supplementary groups, and runtime directory. Every live
 session for that UID is in scope; another user's process is never signalled.
-When soft blocked apps are allowed, the broker installs the hard-only filter and
-does not terminate any open process, including an already-open hard-blocked app.
-The grant record keeps the resulting
-[soft-app time](Soft-App-Time.md#approvals); keeping soft blocks enabled ends
-any that is left.
+When an approval leaves [soft-app time](Soft-App-Time.md#approvals) on the grant
+record, the broker installs the hard-only filter and preserves all open apps,
+including already-open hard-blocked apps.
 
 Parent revocation uses the same process-ownership boundary. It restores and
 verifies the complete filter, terminates matching apps for the selected child,

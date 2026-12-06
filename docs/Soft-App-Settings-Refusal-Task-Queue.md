@@ -28,4 +28,4 @@
 | [x] | 006 | Clear Riley's grant before changing the allowance in the family routine | 013, 019 | E2E-051 case 251 | Case 251 passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
 | [x] | 007 | Change the daily allowance after the away grant has run out | 013, 019 | E2E-025 cases 133–135 | Cases 133–135 passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
 | [x] | 017 | Check the installed cases affected by game time | 001, 002, 003, 004, 005, 006, 007, 014, 015, 016, 024 | 14 installed cases covering countdown, approvals and affected app behavior | All 14 passed on Ubuntu 26.04, Fedora 44 and Fedora 45 |
-| [ ] | 008 | [Finish the documentation](Soft-App-Settings-Refusal-Tasks/008.md) | 017 | Requirement links, coverage, design status, plan removal check | 45 min |
+| [x] | 008 | Finish the documentation | 017 | Requirement links, coverage, design status, plan removal check | Done: documentation and coverage review passed |

@@ -42,12 +42,10 @@ time. It takes precedence over the shorter allowances in other cases.
 - Choose amounts so that the wrong outcome differs by at least four minutes.
   Grants and daily allowance are at least five minutes and all different.
 - Start each step with at least three minutes left on each balance it needs,
-  including soft-app time. The desktop locks when soft-app time ends while
-  total time is left, with or without a soft-blocked app open. Approve with
-  soft apps off when the case uses none. Otherwise allow enough soft-app time
-  for every step on the child's desktop that follows the approval. If the
-  case exercises the end of soft-app time, let it run out and observe the
-  desktop lock.
+  including soft-app time. Approve with soft apps off when the case uses none.
+  Otherwise allow enough soft-app time for every step on the child's desktop
+  that follows the approval. When testing the [soft-app end](../SystemDesign/Soft-App-Time.md#when-soft-app-time-ends),
+  let it run out and observe the desktop lock.
 - Prove running or paused with the caption and the button. A one-time grant saved
   has no clock, so two readings of it must be equal.
 - The product's own limits keep their values, such as the five-second cutover.
@@ -221,9 +219,9 @@ less the interval since redemption. Use the same open app again.
 Observe the natural lock when the game time ends. Return to the station, where
 the rest of the grant is still running and the capsule says that soft blocked
 apps are not allowed. Pause, then use the saved time and unlock the same session.
-The overlay still shows that soft blocked apps are not allowed and no game time
-lock warning. Verify that ordinary app limits block a new launch. Restore the
-owned baseline.
+Verify that the original game has closed and ordinary app limits block a new
+launch. The overlay still shows that soft blocked apps are not allowed and the
+game time lock warning is gone. Restore the owned baseline.
 
 ## Save approved time while daily time runs, and start it by entering the desktop
 
@@ -1898,13 +1896,9 @@ contribution and daily time exceeding it by more than 90 seconds. Case 131
 requires at least 300 seconds of daily time and a live timer exceeding it by
 more than 90 seconds. Use the request's calculation bracket to account for
 elapsed time before comparing the requested addition and resulting countdown.
-Both cases retain actual
-gameplay through extended natural expiry.
-Reuse the existing explicit request arguments; choosing the finite request data
-does not qualify the new gameplay composition. During implementation reconcile
-the pending inventory's stale panel-reveal wording and 1800-second case budget
-with this recipe's public API launch and the briefs' 40–60-minute continuous
-natural-expiry budget before registering either complete executable.
+Both cases retain actual gameplay through extended natural expiry. The
+[scenario inventory](../../tests/e2e/scenarios.json) owns the registered
+bindings and their current readiness.
 
 ### E2E-025
 
@@ -2632,11 +2626,12 @@ binding, with the request surface explicit; the command binding selects
 `route=command` in that same worker. Station approvals return to the
 retained child through the enclosing journey's declared sign-in challenges and
 compare its original Allowed activity before the next app checks.
-Each binding's three 30-second requests bind Jordan and each selected approver through the
-same guarded approval operations. Native grid/command H/S launchers use the secondary fixture
-window so the original Allowed work remains independently observable. Blocked
-native grid entries either use the exact visible launcher or record attributed
-command denial after GNOME completes the exact search with `No results`.
+Each binding uses the same guarded approval operations for Jordan and the
+selected approver. The three durations are listed below. Native grid/command
+H/S launchers use the secondary fixture window so the original Allowed work
+remains independently observable. Blocked native grid entries either use the
+exact visible launcher or record attributed command denial after GNOME completes
+the exact search with `No results`.
 
 The Flatpak command/station binding uses `flatpak_temporary_access.PLAN` /
 `TemporaryAccessJourney` and `onpc_request_flow::flatpak_temporary_access`.
@@ -2645,7 +2640,7 @@ the same worker with `route=grid`. Its per-stage overlay bindings keep each
 request's selected approver, duration and Soft choice fixed through authentication.
 It composes the shared allowance, app, station and approval operations below.
 `JourneyPlan.kiosk_requests` binds each request's stages to its declared parent,
-five-minute duration and Soft choice while retaining the same child. The shared
+duration and Soft choice while retaining the same child. The shared
 observer refuses a changed request during authentication; the password owner
 admits only the exact scoped request and consumes two fresh recipient proofs.
 Both Flatpak routes bind A/H/S to distinct `primary`/`hard`/`soft` fixture
@@ -2655,11 +2650,10 @@ Runtime readiness and executable bindings remain in the inventory.
 
 Snap cases 239/242 are deferred from active scheduling under the
 [shared Snap boundary](../Snap_Limitation.md#e2e-scope-decision).
-Their denial, alternating Soft permission and closure steps below are future
-remediation targets, not today's accepted behavior. Keep their IDs pending
-without executables or passing credit; no active task depends on their repair
-or another product decision. The six native/Flatpak cases cover both request
-forms across the six launch routes.
+Their denial and temporary permission results below are future remediation
+targets. Keep their IDs pending without executables or passing credit.
+The six native and Flatpak cases cover both request forms across six launch
+routes.
 
 **Change temporary app permission on every supported launch route.** Cases
 231, 233, 236, 238, 239, 242, 243 and 246.
@@ -2717,14 +2711,10 @@ Retired IDs 232, 234, 235, 237, 240, 241, 244 and 245 remain reserved.
  must not rewrite the parent's access selections. Finish after the third
  row's result; no natural wait for the game time or the long combined grant.
 
-This covers all eight launch routes with both request screens for the ordinary
-app menu and one screen for each other route, spread across desktop and station.
-Both approvers and all three permission results remain inside each case;
-the other route/screen pairings are no longer scheduled. Approver identity does not
-multiply the soft-choice sequence. Retained baseline rule permutations remain in [E2E-019](#e2e-019);
-this family owns alternating **temporary** permission, existing-window effects
-and fresh launches on that route. Do not reproduce every allowance boundary or
-game-display mode here.
+Both approvers and all three permission results remain inside each case.
+Retained baseline rule permutations remain in [E2E-019](#e2e-019). This family
+owns temporary permission, existing-window effects and fresh launches on the
+declared route.
 
 ### E2E-050
 

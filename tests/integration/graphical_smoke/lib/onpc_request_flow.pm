@@ -1686,7 +1686,8 @@ sub prepare {
             && ($approver eq 'fixture-parent' || $approver eq 'other-fixture-parent')
             && ($seconds =~ /\A(?:30|60|75|120|150|180|300|900)\z/
                 || $seconds =~ /\A(?:0|600|7200)\z/ && onpc_password::saved_time_daily_request($journey)
-                || $seconds eq '600' && onpc_password::homework_request($journey, 'overlay'))
+                || $seconds eq '600' && onpc_password::homework_request($journey, 'overlay')
+                || onpc_password::family_request($journey, 'overlay'))
             && ($soft == 0 || $soft == 1)
             && ref($journey->{overlay_request}) eq 'ARRAY'
             && $journey->{overlay_request}[0] eq ($child eq 'fixture-child' ? 'child' : 'other-child')

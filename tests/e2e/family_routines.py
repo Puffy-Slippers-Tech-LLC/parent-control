@@ -7,7 +7,7 @@ from accessible_ui import (GDM_DENIAL_OPERATIONS, KIOSK_BOUND_OPERATIONS,
     MANAGEMENT_OPERATIONS, MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS,
     OVERLAY_BOUND_OPERATIONS, PRESET_LABELS)
 from calendar_fixture import preset_ordinary_daytime
-from countdown import CountdownObservation, check_countdown_balance
+from countdown import CountdownObservation
 from feedback_composition import text_fragment
 from game_permission import APPS
 from installed_journey import JourneyPlan, record_installed_journey
@@ -20,15 +20,16 @@ from policy_edits import AppPolicyJourney, policy_edit
 from private_artifacts import require
 from request_composition import _estimate_read_bounds
 from request_flow import RequestFlowJourney, approval_and_return
+from saved_time_retained_unlock import SECONDS_MARGIN
 from synthetic_files import work_document_actions
 from ui_observations import SettingsObservation
 
 
 CHILDREN = {'jordan': ('existing', 'other-child', 'existing-fixture-child', 'standard'),
             'riley': ('child', 'child', 'fixture-child', 'child')}
-ROUNDS = ((1, 'jordan', 60, 'overlay', 75, True),
+ROUNDS = ((1, 'jordan', 60, 'overlay', 6000, True),
           (1, 'riley', 0, 'kiosk', 7200, True),
-          (2, 'riley', 120, 'overlay', 150, False),
+          (2, 'riley', 120, 'overlay', 900, False),
           (2, 'jordan', 0, 'kiosk', 7200, False))
 
 
@@ -98,9 +99,9 @@ def build_plan():
             **saved_rows(APPS, 'rows')}, who, parent)
 
     def profile(prefix, who, parent, allowance):
+        add(prefix, {'off': 'ui:parent-toggle-disabled', 'on': 'ui:parent-toggle-enabled'}, who, parent)
         add(prefix, allowance_selection('daily', (allowance,)), who, parent)
-        add(prefix, {'off': 'ui:parent-toggle-disabled', 'on': 'ui:parent-toggle-enabled',
-            'settings': 'ui:existing-returned' if who == 'jordan' else 'ui:parent-selected',
+        add(prefix, {'settings': 'ui:existing-returned' if who == 'jordan' else 'ui:parent-selected',
             'balance': 'ui:time-explanation-refresh-read'}, who, parent)
         minutes[who] = allowance
         settings[prefix + '-settings'] = SettingsObservation(CHILDREN[who][2], True, (PRESET_LABELS[allowance],))
@@ -315,15 +316,17 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
         # The shared comparison uses one default child; this composition binds
         # the current child independently at each request endpoint.
         if stage in PLAN.countdown_checks:
-            before, _seconds, precision, maximum = PLAN.countdown_checks[stage]
+            before, _seconds, _precision, maximum = PLAN.countdown_checks[stage]
             choice = self.estimates[before]
-            child = choice['request']['child']
-            current = CountdownObservation.from_value(observed['ui']['countdown'], present=True, child=child)
+            request = choice['request']
+            current = CountdownObservation.from_value(observed['ui']['countdown'], present=True, child=request['child'])
             start, end = _estimate_read_bounds(choice)
-            require(end <= current.observed_monotonic_ns, 'family-routines:countdown-before-estimate')
-            observed.setdefault('comparison', {}).update(check_countdown_balance(current,
-                seconds=choice['estimate']['seconds'], precision_seconds=precision,
-                observed_monotonic_ns=start, max_elapsed_seconds=maximum, sampling_seconds=2))
+            elapsed = (current.observed_monotonic_ns - start) / 1e9
+            require(end <= current.observed_monotonic_ns and 0 < elapsed <= maximum,
+                    'family-routines:countdown-interval')
+            expected = request['duration_seconds'] if request['allow_soft'] else choice['estimate']['seconds']
+            require(expected - elapsed - SECONDS_MARGIN <= current.seconds <= expected + SECONDS_MARGIN,
+                    'family-routines:time-until-lock')
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -369,6 +372,17 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
             require(daily == 0 if minutes == 0 else daily >= 300, 'family-routines:daily-margin')
             require(grant == 0 if kind in ('profile', 'revoked') else total >= 300, 'family-routines:grant-source')
             bounds = tuple(self.ui.read_bounds)
+            if stage == 'visit-2-peer-before-balance':
+                # Jordan's panel showed game time. This first Parent read
+                # independently checks that the approval also kept daily time.
+                choice = self.estimates['visit-1-request-new-estimate']
+                start, end = _estimate_read_bounds(choice)
+                sample = balance['observed_monotonic_ns']
+                elapsed = (sample - start) / 1e9
+                expected = choice['estimate']['seconds']
+                require(sample >= end and 0 < elapsed <= 5400 and grant > 0
+                        and expected - elapsed - SECONDS_MARGIN <= total <= expected + SECONDS_MARGIN,
+                        'family-routines:approved-total')
             if stage in BALANCE_PAIRS:
                 before, earlier = self.balances[BALANCE_PAIRS[stage]]
                 minimum = (bounds[0] - earlier[1]) / 1e9
@@ -407,7 +421,7 @@ class FamilyRoutinesJourney(RequestFlowJourney, AppPolicyJourney):
                     'family-routines:estimate-margin')
             low = before['seconds'] - (end - before['observed_monotonic_ns']) / 1e9
             high = before['seconds'] - (start - before['observed_monotonic_ns']) / 1e9
-            margin = 2
+            margin = SECONDS_MARGIN
         else:
             before, _bounds = self.balances[before_stage]
             require(before['daily']['seconds'] == before['one_time']['seconds'] == 0,

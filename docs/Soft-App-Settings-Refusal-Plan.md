@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **006 — [Clear Riley's grant before changing the allowance in the family routine](Soft-App-Settings-Refusal-Tasks/006.md)**.
+Next task: **007 — [Change the daily allowance after the away grant has run out](Soft-App-Settings-Refusal-Tasks/007.md)**.
 
 ## Baseline
 

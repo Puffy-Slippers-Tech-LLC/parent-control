@@ -585,6 +585,15 @@ sub login_standard_functional {
     return sign_in($journey, 'other-child', 'success');
 }
 
+# Read and dismiss the fixed-grant save refusal for the caller's selected child.
+sub dismiss_save_refusal {
+    onpc_progress::operation('Reading why the parent’s change has to wait');
+    my ($journey, $stage) = @_;
+    die 'parent:save-refusal-binding' unless @_ == 2 && ref($journey) eq 'onpc_journey'
+        && defined($stage) && $stage =~ /\A[a-z][a-z0-9-]*\z/;
+    return $journey->consume_observation($stage, $journey->seen($stage));
+}
+
 # Legacy appearance-based entry stays refused. Shared direct entry above
 # requires two fresh recipient proofs before password input.
 sub login {

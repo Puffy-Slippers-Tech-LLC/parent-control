@@ -22,7 +22,7 @@ ROUNDS = (('allowed-soft', 'conditional'), ('soft-hard', 'permanent'),
           ('hard-soft', 'conditional'), ('soft-allowed', 'allowed'),
           ('allowed-hard', 'permanent'), ('hard-allowed', 'allowed'))
 CHOICES = dict(child='existing-fixture-child', approver='fixture-parent',
-               duration_seconds=75, allow_soft=True)
+               duration_seconds=900, allow_soft=True)
 USERS = (('riley', 'child', 'fresh'),)
 SCREENS = app_policy_entry(child='existing', allowance='time-explanation-setup-thirty-read')
 SCREENS.update(named_app_set(source='desktop', entry='same-user', window='retained',
@@ -41,6 +41,22 @@ def entry(prefix, account, *, source, source_account=None, fresh=False):
                             source_account=source_account)
     ENTRIES[prefix] = (account, screens)
     return prefixed_stages(prefix, screens)
+
+
+def login_stages(entries):
+    return {prefix + '-' + stage for prefix, (_account, screens) in entries.items()
+            for stage in screens if stage in {
+                'installed-greeter', 'parent-focused', 'child-focused', 'standard-focused',
+                'recipient-qualified', 'recipient-rechecked', 'child-recipient-qualified',
+                'child-recipient-rechecked', 'standard-recipient-qualified',
+                'standard-recipient-rechecked', 'desktop'}}
+
+
+def challenges(entries):
+    return {prefix: (account, prefix + '-' + role + 'qualified', prefix + '-' + role + 'rechecked')
+            for prefix, (account, _screens) in entries.items()
+            for role in ({'parent': 'recipient-', 'child': 'child-recipient-',
+                          'other-child': 'standard-recipient-'}[account],)}
 
 
 def riley_visit(name, source_account):
@@ -71,8 +87,7 @@ for name, access in ROUNDS:
     group = {}
     carry_matching = name == 'soft-allowed'
     if name == 'soft-hard':
-        # Read the actual remaining daily margin before a real 75-second
-        # soft-included approval. No synthetic grant or revoke-first setup.
+        # Read actual remaining daily time before starting a real game grant.
         group.update({
             'soft-opening-balance': 'ui:time-explanation-refresh-read',
             'soft-opening-desktop': 'ui:desktop',
@@ -141,13 +156,8 @@ SCREENS.update(FINAL)
 PHASES.update({stage: 'step-3' for stage in FINAL})
 MATCHES['final-match'] = (MATCH_APPS['A'], MATCH_RULES[0])
 ACCESSES['final-access'] = (MATCH_APPS['A'], 'allowed')
-LOGIN_STAGES = {prefix + '-' + stage for prefix, (_account, screens) in ENTRIES.items()
-                for stage in screens if stage in {
-                    'installed-greeter', 'parent-focused', 'child-focused', 'standard-focused',
-                    'recipient-qualified', 'recipient-rechecked', 'child-recipient-qualified',
-                    'child-recipient-rechecked', 'standard-recipient-qualified',
-                    'standard-recipient-rechecked', 'desktop'}}
-PLAN = JourneyPlan(
+LOGIN_STAGES = login_stages(ENTRIES)
+BASE_PLAN = JourneyPlan(
     prefix='app-rule-changes', worker_mode='app_rule_changes_case', screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup', **PHASES, 'installed-greeter': 'start'},
     advance_after={'installed-greeter': 'step-1', 'prepared-apps': 'step-2',
@@ -163,12 +173,8 @@ PLAN = JourneyPlan(
     match_checks=MATCHES, access_checks=ACCESSES,
     activity_checks=ACTIVITIES, activity_entries=ACTIVITY_ENTRIES,
     invocations=tuple(stage for stage in SCREENS if stage in LOGIN_STAGES),
-    challenges={prefix: (account, prefix + '-' + recipient + 'qualified',
-                        prefix + '-' + recipient + 'rechecked')
-                for prefix, (account, _screens) in ENTRIES.items()
-                for recipient in ({'parent': 'recipient-', 'child': 'child-recipient-',
-                                    'other-child': 'standard-recipient-'}[account],)},
-    kiosk_request=('other-child', 'parent', 75, True),
+    challenges=challenges(ENTRIES),
+    kiosk_request=('other-child', 'parent', CHOICES['duration_seconds'], True),
 )
 
 
@@ -207,12 +213,6 @@ def limits_off_pattern_plan(base):
         screens[stage] = tag.replace('ui:text-match-precise-', 'ui:text-match-wildcard-appimages-')
         screens.update(additions.get(stage, {}))
         phases.update({extra: base.phases[stage] for extra in additions.get(stage, {})})
-    extra_login = {prefix + '-' + stage for prefix, (_account, group) in extra_entries.items()
-                   for stage in group if stage in {
-                       'installed-greeter', 'parent-focused', 'child-focused', 'standard-focused',
-                       'recipient-qualified', 'recipient-rechecked', 'child-recipient-qualified',
-                       'child-recipient-rechecked', 'standard-recipient-qualified',
-                       'standard-recipient-rechecked', 'desktop'}}
     settings = dict(base.settings_checks)
     for stage in ('limits-off-settings', 'soft-opening-settings', 'final-child-parent-selected',
                   *(name + '-settings' for name, _access in ROUNDS)):
@@ -226,11 +226,8 @@ def limits_off_pattern_plan(base):
                       for stage, (app, rule) in base.match_checks.items()},
         child_bindings={stage: 'existing' for stage, tag in screens.items()
                         if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
-        invocations=tuple(stage for stage in screens if stage in LOGIN_STAGES | extra_login),
-        challenges={**base.challenges,
-            **{prefix: (account, prefix + '-' + role + '-qualified', prefix + '-' + role + '-rechecked')
-               for prefix, (account, _group) in extra_entries.items()
-               for role in ({'parent': 'recipient', 'other-child': 'standard-recipient'}[account],)}},
+        invocations=tuple(stage for stage in screens if stage in LOGIN_STAGES | login_stages(extra_entries)),
+        challenges={**base.challenges, **challenges(extra_entries)},
         activity_checks={**ACTIVITIES, 'soft-opening-preserved': ('soft-hard-opening-capture', 'same')},
         activity_entries={**ACTIVITY_ENTRIES,
             'soft-opening-disabled-child-source-desktop': 'allowed-soft-nonmatching-new-capture',
@@ -238,7 +235,64 @@ def limits_off_pattern_plan(base):
     )
 
 
-DISABLED_PATTERN_PLAN = limits_off_pattern_plan(PLAN)
+def enabled_refusal_plan(base):
+    """Check refusal, retained use, and revoke closure before the Hard save."""
+    entries = {}
+    for name, account, source in (
+            ('soft-hard-refused-child', 'other-child', 'parent'),
+            ('soft-hard-revoke-parent', 'parent', 'other-child'),
+            ('soft-hard-revoked-child', 'other-child', 'parent'),
+            ('soft-hard-retry-parent', 'parent', 'other-child')):
+        entries[name] = (account, desktop_entry(account, source='desktop', entry='retained',
+                                                source_account=source))
+    visits = {name: prefixed_stages(name, group) for name, (_account, group) in entries.items()}
+    refusal = {
+        'soft-hard-attempt': 'ui:access-permanent-attempt',
+        'soft-hard-refusal': 'ui:parent-save-refused-dismiss',
+        'soft-hard-restored-access': 'ui:access-row',
+        'soft-hard-restored-match': 'ui:match-row',
+        **visits['soft-hard-refused-child'],
+        'soft-hard-preserved': 'ui:native-policy-activity',
+        'soft-hard-resubmit': 'ui:native-resubmit',
+        'soft-hard-submitted': 'ui:native-submitted',
+        **visits['soft-hard-revoke-parent'],
+        'soft-hard-revoke-screen': 'ui:discovery-ready',
+        'soft-hard-revoke-open': 'ui:revoke-open',
+        'soft-hard-revoke-confirm': 'ui:revoke-confirm',
+        'soft-hard-revoke-cleared': 'ui:revoke-balances',
+        **visits['soft-hard-revoked-child'],
+        'soft-hard-closed': base.screen_tags['soft-hard-closed'],
+        **visits['soft-hard-retry-parent'],
+        'soft-hard-retry-apps': 'ui:existing-apps',
+    }
+    screens = {}
+    for stage, tag in base.screen_tags.items():
+        if stage == 'soft-hard-save':
+            screens.update(refusal)
+        if stage != 'soft-hard-closed':
+            screens[stage] = tag
+    return replace(
+        base, screen_tags=screens, phases={**base.phases, **dict.fromkeys(refusal, 'step-2')},
+        child_bindings={**base.child_bindings, **{stage: 'existing' for stage, tag in refusal.items()
+                                               if tag[3:] in NAMED_CHILD_OPERATIONS}},
+        access_checks={**base.access_checks,
+                       'soft-hard-restored-access': (MATCH_APPS['A'], 'conditional')},
+        match_checks={**base.match_checks, 'soft-hard-restored-match': (MATCH_APPS['A'], MATCH_RULES[0])},
+        activity_checks={**base.activity_checks,
+                         'soft-hard-preserved': ('soft-hard-opening-capture', 'same')},
+        activity_entries={**base.activity_entries,
+            **dict.fromkeys(('soft-hard-refused-child-source-desktop',
+                             'soft-hard-revoked-child-source-desktop',
+                             'soft-hard-retry-parent-source-desktop'),
+                            'allowed-soft-nonmatching-new-capture'),
+            'soft-hard-revoke-parent-source-desktop': 'soft-hard-preserved'},
+        invocations=tuple(stage for stage in screens if stage in LOGIN_STAGES | login_stages(entries)),
+        challenges={**base.challenges, **challenges(entries)},
+    )
+
+
+PLAN = enabled_refusal_plan(BASE_PLAN)
+DISABLED_PATTERN_PLAN = limits_off_pattern_plan(BASE_PLAN)
 
 
 class AppRuleChangesJourney(RetainedDesktopJourney, NativePolicyJourney, KioskRequestJourney):
@@ -247,7 +301,10 @@ class AppRuleChangesJourney(RetainedDesktopJourney, NativePolicyJourney, KioskRe
                          parent_expected={}, parent_checks={}, window_checks={},
                          session_checks={**SESSION_CHECKS, **({
                              'soft-opening-disabled-child-entry-guard': 'jordan-session',
-                         } if 'soft-opening-preserved' in plan.activity_checks else {})})
+                         } if 'soft-opening-preserved' in plan.activity_checks else {
+                             'soft-hard-refused-child-entry-guard': 'jordan-session',
+                             'soft-hard-revoked-child-entry-guard': 'jordan-session',
+                         })})
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -259,6 +316,11 @@ class AppRuleChangesJourney(RetainedDesktopJourney, NativePolicyJourney, KioskRe
                     and value['daily']['seconds'] - value['daily']['precision_seconds'] >= 900,
                     'app-transitions:soft-opening-daily-margin')
             observed.setdefault('comparison', {})['soft_opening_daily_margin'] = True
+        if stage == 'soft-hard-revoke-cleared':
+            balances = observed['ui']['revoke_cancel']['balances']
+            require(balances['one_time']['seconds'] == 0 and balances['daily']['seconds'] > 0,
+                    'app-transitions:revocation-must-clear-only-grant')
+            del balances['observed_monotonic_ns'], balances['read_started_ns']
         if stage in ('allowance-configured', 'soft-opening-balance'):
             # Keep the checked balances. The raw guest clock is only used by
             # the live observer and can contain coincidental credential digits.

@@ -16,7 +16,7 @@ sub run {
     my ($exchange, $declared, $challenges, $request, $disabled) = @_;
     die 'app-transitions:binding' unless @_ == 5 && ref($exchange) eq 'CODE'
         && ($disabled eq '0' || $disabled eq '1')
-        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,75,1';
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,900,1';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'app-rule-changes', review => 0);
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
@@ -53,7 +53,7 @@ sub run {
             my $approval = $journey->scope('soft-opening');
             $approval->{kiosk_request} = $request;
             onpc_request_flow::obtain_time($approval, 'observed',
-                'existing-fixture-child', 'fixture-parent', 75, 1, 'automatic');
+                'existing-fixture-child', 'fixture-parent', $request->[2], 1, 'automatic');
             onpc_desktop_session::enter_desktop($journey, 'gdm', 'other-child', 'retained', 'success',
                                               $name . '-prepare');
             onpc_app_rows::native_activity_entry($journey, $name . '-opening', 'command', 'other-child', 1, 'policy');
@@ -69,6 +69,8 @@ sub run {
             }
         }
         $journey->seen($name . '-' . $_) for qw(settings apps);
+        my $check_refusal = $name eq 'soft-hard' && !$disabled;
+        refused_app_save($journey) if $check_refusal;
         onpc_app_rows::access_choice($journey, $name . '-save', $name . '-access');
         $journey->seen($name . '-match');
         visit_riley($journey, $name, 'parent') if $carry_matching;
@@ -76,7 +78,7 @@ sub run {
                                           $name . '-result', $carry_matching ? 'child' : 'parent');
         my $matching = $journey->scope($name . '-matching');
         if ($access ne 'allowed') {
-            onpc_app_rows::native_read_activity($journey, $name . '-closed');
+            onpc_app_rows::native_read_activity($journey, $name . '-closed') unless $check_refusal;
             onpc_app_rows::native_blocked_app($matching, 'A');
         } elsif ($carry_matching) {
             onpc_app_rows::native_activity_entry($journey, $name . '-matching', 'command', 'other-child', 1, 'policy');
@@ -101,6 +103,27 @@ sub run {
         'child-picker-opened', 'child-choice-highlighted', 'parent-selected'));
     $journey->seen($_) for qw(final-apps final-match final-access);
     $journey->finish();
+}
+
+sub refused_app_save {
+    my ($journey) = @_;
+    $journey->seen('soft-hard-attempt');
+    onpc_parent::dismiss_save_refusal($journey, 'soft-hard-refusal');
+    $journey->seen($_) for qw(soft-hard-restored-access soft-hard-restored-match);
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'other-child', 'retained', 'success',
+                                      'soft-hard-refused-child', 'parent');
+    onpc_app_rows::native_read_activity($journey, 'soft-hard-preserved');
+    $journey->seen($_) for qw(soft-hard-resubmit soft-hard-submitted);
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'parent', 'retained', 'success',
+                                      'soft-hard-revoke-parent', 'other-child');
+    $journey->seen($_) for qw(soft-hard-revoke-screen soft-hard-revoke-open soft-hard-revoke-confirm
+                             soft-hard-revoke-cleared);
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'other-child', 'retained', 'success',
+                                      'soft-hard-revoked-child', 'parent');
+    onpc_app_rows::native_read_activity($journey, 'soft-hard-closed');
+    onpc_desktop_session::enter_desktop($journey, 'desktop', 'parent', 'retained', 'success',
+                                      'soft-hard-retry-parent', 'other-child');
+    $journey->seen('soft-hard-retry-apps');
 }
 
 sub visit_riley {

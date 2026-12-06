@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **003 — [Show why an app rule change waits during a game grant](Soft-App-Settings-Refusal-Tasks/003.md)**.
+Next task: **004 — [Show why an allowance change waits during a game break](Soft-App-Settings-Refusal-Tasks/004.md)**.
 
 ## Baseline
 

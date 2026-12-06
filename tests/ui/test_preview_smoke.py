@@ -147,14 +147,21 @@ def test_parent_child_account_info_bubble(
 def test_parent_daily_allowance_custom_then_preset_saves(
         launch_ui, automation, wait_for_accessible_state, tmp_path):
     events = tmp_path / "allowance-events.jsonl"
+
+    def saved_allowances():
+        return [record["daily_limit_minutes"] for record in read_events(events)
+                if record["event"] == "set_parent_control"]
+
     ui = start_parent(launch_ui, automation, wait_for_accessible_state, events_path=events)
     wait_parent_ready(ui, wait_for_accessible_state)
     select_allowance(ui, ('custom',))
     ui.setText("parent-custom-daily-limit", "91")
+    # The controls can still be ready while the custom autosave is debouncing.
+    wait_for_accessible_state(lambda: 91 in saved_allowances(), "custom allowance saves")
     wait_parent_ready(ui, wait_for_accessible_state)
     select_allowance(ui, (45,))
-    assert [record["daily_limit_minutes"] for record in read_events(events)
-            if record["event"] == "set_parent_control"][-2:] == [91, 45]
+    wait_for_accessible_state(lambda: 45 in saved_allowances(), "preset allowance saves")
+    assert saved_allowances()[-2:] == [91, 45]
 
 
 @pytest.mark.parametrize("scenario", ("denied", "unavailable"))

@@ -257,20 +257,17 @@ sub expired_daily_replacement {
     my $soft = $journey->scope('original-soft');
     onpc_app_rows::native_usable_app($soft, 'command', $soft->seen('desktop'), 'child', 'S');
     onpc_app_rows::native_read_activity($journey, 'original-capture');
-    $leave->('original-leave');
-    $enter->('daily-parent', 'parent', 'retained');
-    $journey->seen('daily-page');
-    onpc_allowance_boundaries::custom_value($journey, 'daily', 30);
-    $journey->seen('before-departure');
-    $leave->('daily-parent-leave');
-    $journey->seen('original-session') if $retained;
-    unless ($retained) {
-        $enter->('departure-child', 'child', 'retained');
-        my $departure = $journey->scope('departure');
+    if ($retained) {
+        $leave->('original-leave');
+        $journey->seen('original-session');
+    } else {
+        my $departure = $journey->scope('original-leave');
         onpc_desktop_session::log_out($departure, $departure->seen('desktop'));
     }
     $journey->seen($_) for qw(expiry-wait-first expiry-wait-last);
     $enter->('expired-parent', 'parent', 'retained');
+    $journey->seen('expired-daily-page');
+    onpc_allowance_boundaries::custom_value($journey, 'expired-daily', 30);
     $journey->seen('expired-balances');
     $leave->('expired-parent-leave');
     $journey->{kiosk_request} = [@$request];

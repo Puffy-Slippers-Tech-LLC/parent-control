@@ -60,11 +60,11 @@ the real GNOME, GDM and Malcontent.
 
 | Part of the design | Case |
 | --- | --- |
-| Nothing left; one-time grant saved or running with daily allowance used up; Use saved time, refused unlock, end time passes | 267 |
-| The same with a fresh sign-in, a second approval added to a saved one, refused sign-in | 268 |
-| Station Pause timer with daily allowance used up; Request more time; Rest of the day and its explanation | 269 |
-| Overlay Pause timer with daily allowance used up: confirm, lock, refused unlock | 270 |
-| Daily allowance running alone and with a one-time grant waiting; Request & Use Later during play explained; sign-out from both; entering starts the saved grant; requests during Rest of the day, and its other app choice | 271 |
+| Nothing left; station Pause timer saves the game balance and warning; Use saved time restores access to the same open game; refused unlock and natural expiry | 267 |
+| Saved game time stays fixed across reboot and a refused sign-in, adds to an existing approval, and comes back at fresh sign-in | 268 |
+| Station Pause timer with daily allowance used up, with game time off; Request more time; Rest of the day and its explanation | 269 |
+| Overlay Pause timer saves unused game time and locks the desktop; the saved capsule stays fixed and the same open game works after unlock; after game time ends, pause and resume the remaining grant with ordinary app limits | 270 |
+| Daily allowance running alone and with a one-time grant waiting; Request & Use Later during play explained; sign-out from both; entering starts the saved grant and game clock; requests during Rest of the day keep or extend existing game time | 271 |
 | Daily allowance paused alone, with a one-time grant saved and with one running; SIGN IN NOW and Pause timer at the station; leaving without Pause timer; a grant that adds nothing; a key press on the lock screen; a wrong password | 272 |
 | Daily allowance runs out alone and with a one-time grant waiting; a grant saved from Nothing left, refused sign-in and Use saved time; a parent changes the daily limit | 273 |
 | Daily allowance runs out with a one-time grant saved, which needs a key press on the lock screen | Host test |
@@ -78,7 +78,7 @@ branch of [Scenario 1](../Request-and-Use-Later-Design.md#scenario-1-approve-in-
 
 Prepare Riley's allowed and soft-blocked native activities and Jamie's normal
 approval route before starting the short grant. Enable screen-time control and
-verify zero daily and granted time in Parent. Jamie approves a real ten-minute
+verify zero daily and granted time in Parent. Jamie approves a real twenty-minute
 fixed grant with soft apps included. Riley signs in, submits recognizable work,
 opens the soft-blocked activity, and leaves both open. Lock Riley's desktop and
 switch through sign-in to the kiosk. Sample the running approved seconds twice.
@@ -92,7 +92,9 @@ and require that no parent prompt appears and that Approved time opens. Check th
 the same timer has only counted down by the elapsed time. Press Pause timer and
 compare the saved seconds with the last running reading, less the bracketed
 pause interval and the [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers).
-Use the [time allowance](#time-allowance-in-the-approved-time-cases). Return to
+Use the [time allowance](#time-allowance-in-the-approved-time-cases). Read the
+saved game capsule twice before the next approval. Both readings must show
+the same canonical seconds and the screen lock warning. Return to
 Request time, select the same request and authenticate Jamie once in deferred
 mode. Require that the saved balance grows by exactly 300 seconds, with zero
 running and daily time. Cancel
@@ -123,7 +125,7 @@ seconds less the bracketed elapsed time, with zero saved seconds. Measure its
 decrease before the transfer.
 
 Follow the retained branch's five-minute request, pause-first explanation,
-running reread and measured pause. Authenticate Jamie for the same request
+running reread, measured pause and two equal saved game readings. Authenticate Jamie for the same request
 after pausing and require exactly 300 seconds added to the saved balance.
 After normal kiosk exit, request
 one ordinary reboot using the [customer reboot route](../../tests/e2e/README.md#customer-reboot-observation-boundary).
@@ -148,8 +150,9 @@ It composes `saved_time_kiosk_pause_reuse.PLAN` and
 `onpc_request_flow::saved_time_kiosk_pause_reuse`.
 
 Enable screen-time control with zero daily time and verify a zero grant in
-Parent. Jamie approves a real twenty-minute fixed grant at the kiosk. Riley signs
-in and switches through sign-in to the kiosk, keeping the locked desktop. Read
+Parent. Jamie approves a real twenty-minute fixed grant at the kiosk with soft
+apps off. Riley signs in and switches through sign-in to the kiosk, keeping the
+locked desktop. Read
 the running seconds twice, two seconds apart, and require a decrease consistent
 with elapsed time. Click Pause timer. No parent prompt may appear. Compare the
 saved seconds with the last running reading less the bracketed pause interval
@@ -192,12 +195,14 @@ It composes `saved_time_overlay_pause.PLAN` and
 [daily-time variant](#save-approved-time-while-daily-time-runs-and-start-it-by-entering-the-desktop).
 
 Enable screen-time control with zero daily time and verify a zero grant in
-Parent. Jamie approves a real eight-minute fixed grant at the kiosk so Riley can
-sign in. In Riley's desktop, open the overlay by command and have Jamie approve
-five more minutes, soft apps excluded, through the trusted Shell prompt. Require
-the automatic return and a countdown above 300 and at most 780 seconds.
+Parent. Set a native app to Soft. Jamie approves a real twenty-minute fixed grant
+at the kiosk with soft apps off so Riley can sign in. In Riley's desktop, open
+the overlay and have Jamie approve fifteen more minutes with soft apps allowed
+through the trusted Shell prompt. Require automatic return, a countdown of the
+game time, and usable work in the app.
 
-Reopen the overlay, select Approved time and read the running seconds. Click
+Reopen the overlay, select Approved time and read the total, running game
+seconds and the screen lock warning. Click
 Pause timer and Cancel the [lock confirmation](../Request-and-Use-Later-Design.md#overlay-lock-confirmation).
 Require nothing saved, the same unlocked session and a decrease consistent with
 the bracketed elapsed time. Click Pause timer again and choose **PAUSE & LOCK**.
@@ -207,11 +212,18 @@ shield instead of password entry. Return to sign-in and keep the locked session.
 At the kiosk, select Riley and Approved time. Compare the saved seconds with the
 last running reading less the bracketed confirmation interval and the
 [five-second transfer window](../SystemDesign/Screen-Time.md#saved-time-transfers), with the
-[time allowance](#time-allowance-in-the-approved-time-cases). Require zero running and daily time. Use saved
-time once and observe the return to sign-in. Unlock Riley's same session with
-the ordinary password and compare the panel countdown with the saved seconds
-less the interval since redemption. The 2,700-second attempt budget includes
-preparation and cleanup. End by restoring the owned baseline.
+[time allowance](#time-allowance-in-the-approved-time-cases). Require zero running
+and daily time, two equal saved game readings and the screen lock warning. Use
+saved time and observe the return to sign-in. Unlock Riley's same session with
+the ordinary password and compare the panel countdown with the saved game seconds
+less the interval since redemption. Use the same open app again.
+
+Observe the natural lock when the game time ends. Return to the station, where
+the rest of the grant is still running and the capsule says that soft blocked
+apps are not allowed. Pause, then use the saved time and unlock the same session.
+The overlay still shows that soft blocked apps are not allowed and no game time
+lock warning. Verify that ordinary app limits block a new launch. Restore the
+owned baseline.
 
 ## Save approved time while daily time runs, and start it by entering the desktop
 
@@ -234,28 +246,36 @@ require that no parent prompt appears. Approved time has only counted down. Clic
 Pause timer and confirm sign-out. At the station, require Timer paused, **SIGN IN NOW**
 and the same total. Jamie saves the 15 minutes there, soft apps
 included. Require **SIGN IN NOW** and exactly 900 saved seconds beside
-unchanged daily time.
+unchanged daily time. The soft-blocks capsule shows the same 900 game seconds
+and the footer warns that the screen will lock when game time ends.
 
-Jamie unlocks the retained Parent window and hardens H, leaving S Soft. Riley
+S was blocked before any game approval. Jamie then unlocks the retained Parent
+window and hardens H while the grant is saved, leaving S Soft. Riley
 signs in with one password entry and a fresh session identity. Entering starts
-the saved grant: the countdown equals the station's total less the time that
-could have elapsed. S opens and H stays blocked through the normal command routes.
+the saved grant. Use the final sign-in recipient check and the first usable
+desktop reading to bound when both clocks resume. The panel counts down the
+saved game seconds less the elapsed use. S opens and H stays blocked through
+the normal command routes.
 
 With that grant waiting behind daily allowance, Approved time shows Timer running
 and Pause timer. Choose ten custom minutes and repeat the pause-first explanation
 and the confirmed sign-out. At the station, require Timer paused, **SIGN IN NOW**
-and the same grant: it was saved before the sign-out. Jamie saves the ten minutes
-there, and exactly 600 seconds are added. Riley signs in with a fresh session
-identity. Compare the countdown with the station's total.
+and the same grant: it was saved before the sign-out. The game balance has only
+counted down until the pause. Jamie saves the ten minutes there, and exactly
+600 seconds are added to both the grant and the saved game balance. Riley
+signs in with a fresh session identity. Compare the countdown with the saved
+game balance.
 
-Approve Rest of the day from the overlay, soft apps excluded. The countdown ends
-at midnight and S is blocked. Reopen Approved time and open the midnight
+Approve Rest of the day from the overlay, soft apps excluded. Approved time
+ends at midnight, the panel still counts down the game time already left, and
+S still opens. Reopen Approved time and open the midnight
 explanation through Pause timer. Keep Rest of the day with the same app choice,
 and open the same explanation through Request & Use Later and Request & use now.
 Dismiss each with Got it, require that no parent prompt appears, and read the same
 midnight deadline. Choose Rest of the day with soft apps included and press
 Request & use now. Jamie approves it in the trusted Shell prompt. The session is
-the same, S opens, and the countdown and Approved time still end at midnight.
+the same and S opens. The capsule, the panel countdown and Approved time now
+all end at midnight.
 
 Use the [time allowance](#time-allowance-in-the-approved-time-cases) for every
 comparison. The 3,600-second budget includes preparation and cleanup. Restore the

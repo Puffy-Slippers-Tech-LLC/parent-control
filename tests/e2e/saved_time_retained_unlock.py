@@ -15,7 +15,7 @@ from private_artifacts import require
 from real_interval import interval_action
 
 
-INITIAL_SECONDS = 600
+INITIAL_SECONDS = 1200
 DEFERRED_SECONDS = 300
 # Time allowance in the approved-time cases: E2E-Scenario-Recipes.md.
 SECONDS_MARGIN = 90
@@ -69,6 +69,7 @@ PAUSE_BEFORE_APPROVAL = {
     'blocked-approved-tab': 'ui:kiosk-saved-tab-approved',
     'running-after-explanation': 'ui:kiosk-saved-read',
     'pause-to-save': 'ui:kiosk-saved-pause',
+    'paused-reread': 'ui:kiosk-saved-read',
 }
 SAVE = {
     **PAUSE_BEFORE_APPROVAL,
@@ -121,6 +122,7 @@ PLAN = JourneyPlan(
     advance_after={'running-reread': 'step-2', 'reuse-read': 'step-3',
                    'soft-retained': 'step-4'},
     stage_actions={'desktop': 'native-verify', 'running-read': 'real-interval',
+                   'pause-to-save': 'real-interval',
                    'natural-expiry': 'natural-expiry'},
     child_bindings={stage: 'child' for stage, tag in SCREENS.items()
                     if tag.removeprefix('ui:') in NAMED_CHILD_OPERATIONS},
@@ -156,6 +158,42 @@ def elapsed_result(low, high):
     return [round(low, 3), round(high, 3)]
 
 
+def check_game_time(value, *, control, wording):
+    """Check the public soft-app capsule and footer together."""
+    hint = None if control is None and wording is None else {'control': control, 'wording': wording}
+    require(value['hint'] == hint, 'saved-time:game-hint')
+    capsule = value['soft_apps']
+    if value['state'] == 'empty' and hint is None:
+        require(capsule is None, 'saved-time:empty-game-capsule')
+        return 0
+    allowed = wording == 'screen-lock'
+    require(capsule is not None and capsule['allowed'] is allowed
+            and type(capsule['seconds']) is int
+            and (capsule['seconds'] > 0 if allowed else capsule['seconds'] == 0),
+            'saved-time:game-capsule')
+    return capsule['seconds']
+
+
+def check_running_game_time(value):
+    seconds = check_game_time(value, control='pause', wording='screen-lock')
+    require(MINIMUM_RUNNING_SECONDS <= seconds <= value['remaining_seconds']
+            and value['remaining_seconds'] - seconds <= SECONDS_MARGIN,
+            'saved-time:running-game-balance')
+    return seconds
+
+
+def check_paused_game_time(running, value, read_bounds):
+    before, bounds = running
+    low, high = elapsed_interval(bounds, read_bounds)
+    saved = check_game_time(value, control='saved', wording='screen-lock')
+    deduction = before - saved
+    require(MINIMUM_RUNNING_SECONDS <= saved <= value['remaining_seconds']
+            and low + TRANSFER_LEAD_SECONDS - SECONDS_MARGIN <= deduction
+            <= high + TRANSFER_LEAD_SECONDS + SECONDS_MARGIN,
+            'saved-time:paused-game-balance')
+    return saved
+
+
 def check_running_decrease(running, seconds, read_bounds):
     before, bounds = running
     low, high = elapsed_interval(bounds, read_bounds)
@@ -182,6 +220,20 @@ def check_paused_balance(running, result, read_bounds):
             'elapsed_interval_seconds': elapsed_result(low, high)}
 
 
+def check_redemption_countdown(sample, *, total, game, redemption, maximum_seconds):
+    low, high = elapsed_interval(redemption, sample.read_bounds, maximum_seconds=maximum_seconds)
+    seconds = sample.countdown.seconds
+    deduction = total - seconds
+    require(0 < seconds and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
+            'saved-time:redemption-countdown')
+    game_deduction = game - seconds
+    require(sample.countdown.tooltip.startswith('• Game time remaining: ')
+            and low - SECONDS_MARGIN <= game_deduction <= high + SECONDS_MARGIN,
+            'saved-time:game-redemption-countdown')
+    return {'deducted_seconds': deduction, 'deducted_game_seconds': game_deduction,
+            'elapsed_interval_seconds': elapsed_result(low, high)}
+
+
 class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
     def __init__(self, context, progress, plan, *, actions=None):
         super().__init__(context, progress, plan, grant_seconds=INITIAL_SECONDS, actions={
@@ -190,8 +242,11 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
             'natural-expiry': self.natural_expiry,
         } if actions is None else actions)
         self.running = None
+        self.running_game = None
         self.paused = None
+        self.paused_game = None
         self.saved = None
+        self.saved_game = None
         self.redemption = None
         self.retained_session = None
         self.expiry_sample = None
@@ -209,7 +264,7 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
 
         value = observed.get('ui', {}).get('saved_time')
         if stage in ('running-read', 'running-reread', 'running-after-explanation',
-                     'saved-read', 'reuse-read', 'after-read'):
+                     'paused-reread', 'saved-read', 'reuse-read', 'after-read'):
             require(value['child'] == 'fixture-child', 'saved-time:wrong-child')
         if stage in ('running-read', 'running-reread', 'running-after-explanation'):
             seconds = value['remaining_seconds']
@@ -218,9 +273,13 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
                     and value['timer_state'] == 'fixed' and value['grant_seconds'] == seconds
                     and value['actions']['pause']
                     and not value['actions']['use_saved'], 'saved-time:initial-running-grant')
+            game_seconds = check_running_game_time(value)
             if stage != 'running-read':
                 observed['comparison'] = check_running_decrease(self.running, seconds, self.ui.read_bounds)
+                observed['comparison']['game'] = check_running_decrease(
+                    self.running_game, game_seconds, self.ui.read_bounds)
             self.running = (seconds, self.ui.read_bounds)
+            self.running_game = (game_seconds, self.ui.read_bounds)
         elif stage == 'profile-request-new-estimate':
             initial = observed['ui']['valid_choice']
             require(initial['request']['child'] == 'fixture-child'
@@ -238,6 +297,13 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
         elif stage == 'pause-to-save':
             observed['comparison'] = check_paused_balance(self.running, value, self.ui.read_bounds)
             self.paused = observed['comparison']['saved_seconds']
+            self.paused_game = check_paused_game_time(self.running_game, value['time'], self.ui.read_bounds)
+            observed['comparison']['saved_game_seconds'] = self.paused_game
+        elif stage == 'paused-reread':
+            game_seconds = check_game_time(value, control='saved', wording='screen-lock')
+            require(value['timer_state'] == 'saved' and value['actions']['use_saved']
+                    and value['remaining_seconds'] == self.paused and game_seconds == self.paused_game,
+                    'saved-time:changed-while-paused')
         elif stage in ('saved-read', 'reuse-read'):
             saved = value['remaining_seconds']
             require(value['state'] == 'ready' and type(saved) is int
@@ -245,30 +311,35 @@ class SavedTimeRetainedUnlockJourney(GrantOnlyProfileJourney, AppPolicyJourney):
                     and value['timer_state'] == 'saved' and value['grant_seconds'] == saved
                     and value['actions']['use_saved']
                     and not value['actions']['pause'], 'saved-time:saved-without-running-time')
+            game_seconds = check_game_time(value, control='saved', wording='screen-lock')
             if stage == 'saved-read':
                 require(saved == self.paused + DEFERRED_SECONDS, 'saved-time:deferred-approval-addition')
+                require(game_seconds == self.paused_game + DEFERRED_SECONDS <= saved,
+                        'saved-time:deferred-game-addition')
                 self.saved = saved
-                observed['comparison'] = {'added_seconds': saved - self.paused}
+                self.saved_game = game_seconds
+                observed['comparison'] = {'added_seconds': saved - self.paused,
+                                          'added_game_seconds': game_seconds - self.paused_game}
             else:
                 require(saved == self.saved, 'saved-time:changed-across-kiosk-visits')
+                require(game_seconds == self.saved_game, 'saved-time:game-changed-across-kiosk-visits')
         elif stage == 'use-saved':
             require(value['remaining_seconds'] == self.saved, 'saved-time:wrong-redemption-balance')
             self.redemption = self.ui.read_bounds
         elif stage in ('countdown', 'natural-expiry'):
             current = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
-            low, high = elapsed_interval(self.redemption, current.read_bounds)
-            seconds = current.countdown.seconds
-            deduction = self.saved - seconds
-            require(0 < seconds and low - SECONDS_MARGIN <= deduction <= high + SECONDS_MARGIN,
-                    'saved-time:redemption-countdown')
-            observed['comparison'] = {'deducted_seconds': deduction,
-                                      'elapsed_interval_seconds': elapsed_result(low, high)}
-            if stage == 'natural-expiry':
+            observed['comparison'] = check_redemption_countdown(current, total=self.saved,
+                game=self.saved_game, redemption=self.redemption, maximum_seconds=self.saved)
+            if stage == 'countdown':
+                require(current.countdown.seconds >= MINIMUM_RUNNING_SECONDS,
+                        'saved-time:resumed-game-headroom')
+            else:
                 self.expiry_sample = current
         elif stage == 'after-read':
             require(value['state'] == 'empty' and value['timer_state'] == 'none'
                     and value['remaining_seconds'] == 0 and not value['actions']['use_saved'],
                     'saved-time:spent-balance-reappeared')
+            check_game_time(value, control=None, wording=None)
 
     @staticmethod
     def natural_expiry(journey, guard):

@@ -755,7 +755,7 @@ sub pause_before_saved_approval {
     my ($journey) = @_;
     local $journey->{kiosk_request} = ['child', 'parent', 300, 1];
     $journey->seen($_) for qw(blocked-request-tab blocked-choices
-        pause-first-explanation blocked-approved-tab running-after-explanation pause-to-save);
+        pause-first-explanation blocked-approved-tab running-after-explanation pause-to-save paused-reread);
 }
 
 sub saved_time_retained_unlock {
@@ -772,7 +772,7 @@ sub saved_time_retained_unlock {
     onpc_app_rows::named_app_set($journey, 'gdm', 'fresh', 'new', 'child', [
         ['A', 'match-precise', 'allowed'], ['S', 'match-soft-wildcard', 'conditional']], 'rules');
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'setup-return');
-    onpc_parent::grant_only_time_profile($journey, 'desktop', 'same-user', 'retained', 0, 0, 600, 'default', 0);
+    onpc_parent::grant_only_time_profile($journey, 'desktop', 'same-user', 'retained', 0, 0, 1200, 'default', 0);
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
     onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child');
     my $soft = $journey->scope('soft');
@@ -902,7 +902,7 @@ sub saved_time_kiosk_pause_reuse {
         $journey->seen($_) for @stages;
     };
 
-    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 1200, 'default', 0);
+    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 1200, 'observed', 0, 0, 0);
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
     $leave_child->('first');
     $visit->('running', qw(running-child running-tab running-read running-reread pause-first
@@ -958,29 +958,49 @@ sub saved_time_overlay_pause {
     onpc_progress::operation('Pausing from the child overlay and using the saved time at the kiosk');
     my ($exchange, $declared, $challenges, $request) = @_;
     die 'saved-time-overlay-pause:binding' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,300,0';
+        && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,1';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'saved-time-overlay-pause', review => 0);
     $journey->{overlay_request} = $request;
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
 
-    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 480, 'default', 0);
+    onpc_app_rows::named_app_set($journey, 'gdm', 'fresh', 'new', 'child', [
+        ['A', 'match-precise', 'allowed'], ['S', 'match-soft-wildcard', 'conditional']], 'rules', 'parent');
+    onpc_parent::grant_only_time_profile($journey, 'desktop', 'same-user', 'retained', 0, 0, 1200, 'observed', 0, 0, 0);
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'fresh');
-    prepare($journey, 'new', 'new', 'observed', 'fixture-child', 'fixture-parent', 300, 0, 'overlay');
+    onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child');
+    prepare($journey, 'new', 'new', 'observed', 'fixture-child', 'fixture-parent', 900, 1, 'overlay');
     overlay_approve($journey, 'automatic');
     $journey->seen('countdown');
 
+    my $soft = $journey->scope('soft');
+    onpc_app_rows::native_usable_app($soft, 'command', $soft->seen('desktop'), 'child', 'S');
+    onpc_app_rows::native_read_activity($journey, 'soft-capture');
     overlay_entry($journey, 'saved', 'command');
     $journey->seen($_) for qw(approved-tab running-read pause-open pause-cancelled cancel-unlocked
                               pause-reopen pause-confirmed);
     onpc_desktop_session::enter_desktop($journey, 'locked', 'child', 'lock', 'time-denied', 'shield');
     $journey->seen($_) for qw(shield-return-greeter shield-returned shield-retained-locked);
     onpc_gdm::enter_station($journey->scope('station'), '');
-    $journey->seen($_) for qw(station-child station-tab station-read use-saved use-returned);
+    $journey->seen($_) for qw(station-child station-tab station-read station-reread use-saved use-returned);
 
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'retained');
     $journey->seen($_) for qw(redeemed-countdown redeemed-identity);
+    onpc_app_rows::native_activity_resume($journey, 'resume-soft');
+    onpc_app_rows::native_read_activity($journey, 'soft-retained');
+    $journey->invoke('natural-expiry');
+    onpc_desktop_session::verify_locked_input($journey, 'lock-input-ready', 'lock-result');
+    $journey->seen($_) for qw(expired-return-greeter expired-returned expired-retained-locked);
+    onpc_gdm::enter_station($journey->scope('expired'), '');
+    $journey->seen($_) for qw(expired-child expired-tab expired-read pause-expired use-expired use-expired-returned);
+
+    onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'normal');
+    $journey->seen('normal-identity');
+    onpc_app_rows::native_read_activity($journey, 'soft-closed');
+    onpc_app_rows::native_blocked_app($journey->scope('blocked-soft'), 'S');
+    overlay_entry($journey, 'normal', 'command');
+    $journey->seen($_) for qw(normal-approved-tab normal-read normal-cancel normal-returned);
     $journey->finish();
 }
 
@@ -1037,6 +1057,7 @@ sub saved_time_overlay_daily {
     my $apps = [['H', 'match-hard-precise', 'conditional'], ['S', 'match-soft-wildcard', 'conditional']];
     onpc_app_rows::named_app_set($journey, 'desktop', 'same-user', 'retained', 'child', $apps, 'rules');
     $sign_in->('fresh');
+    onpc_app_rows::native_blocked_app($journey->scope('excluded'), 'S');
     $pause_first->('initial');
     save_at_station($journey, 'save', 900, 1, qw(cancel returned));
 
@@ -1058,7 +1079,7 @@ sub saved_time_overlay_daily {
 
     overlay_entry($journey, 'reopen', 'command');
     $approve->('deadline', 0);
-    onpc_app_rows::native_blocked_app($journey->scope('excluded'), 'S');
+    $soft->('kept');
     overlay_entry($journey, 'rest', 'command');
     $journey->seen("rest-$_") for qw(tab read explanation choices later now approved-tab reread);
     $approve->('choice', 1);
@@ -1393,7 +1414,7 @@ sub shell_approve {
             || ($journey->{prefix} // '') eq 'saved-time-overlay-pause'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($journey->{overlay_request}) eq 'ARRAY'
-                && join(',', @{$journey->{overlay_request}}) eq 'child,parent,300,0'
+                && join(',', @{$journey->{overlay_request}}) eq 'child,parent,900,1'
                 && $exit eq 'automatic'
             || onpc_password::game_permission_request($journey, 'overlay') && $exit eq 'automatic'
             || onpc_password::saved_time_daily_request($journey) && $exit eq 'automatic'

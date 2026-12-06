@@ -1,6 +1,6 @@
 """Case 269: pause and reuse a running grant at the kiosk without losing seconds."""
 
-from accessible_ui import NAMED_CHILD_OPERATIONS
+from accessible_ui import KIOSK_BOUND_OPERATIONS, NAMED_CHILD_OPERATIONS
 from countdown import CountdownSample
 from grant_only_profile import GrantOnlyProfileJourney
 from installed_journey import JourneyPlan, record_installed_journey
@@ -10,10 +10,11 @@ from kiosk_approved_flow import approved_request
 from private_artifacts import require
 from real_interval import interval_action
 from saved_time_retained_unlock import (MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN, TRANSFER_LEAD_SECONDS,
-                                       elapsed_interval, elapsed_result)
+                                       check_game_time, elapsed_interval, elapsed_result)
 
 
 GRANT_SECONDS = 1200
+INITIAL_REQUEST = ('child', 'parent', GRANT_SECONDS, False)
 STABLE_WAIT_SECONDS = 15
 REST_OF_DAY = ('child', 'parent', 0, False)
 DEADLINE_SAVED_SECONDS = 300
@@ -40,7 +41,7 @@ def leave_child(prefix):
 FIRST_PAUSE = {
     **grant_only_time_profile(source='gdm', entry='fresh', window='new',
         initial_enabled=False, revoke_first=False, duration_seconds=GRANT_SECONDS,
-        request_initial='default', balance_readback=False),
+        request_initial='observed', balance_readback=False, allow_soft=False),
     **prefixed_stages('fresh', desktop_entry('child', source='gdm', entry='fresh')),
     **leave_child('first'),
     **approved_time('running'),
@@ -143,6 +144,8 @@ PLAN = JourneyPlan(
                                   'revoke-parent-recipient-rechecked')},
     kiosk_request=REST_OF_DAY,
     kiosk_requests={
+        **{stage: INITIAL_REQUEST for stage, tag in FIRST_PAUSE.items()
+           if stage.startswith('profile-request-') and tag.removeprefix('ui:') in KIOSK_BOUND_OPERATIONS},
         **{stage: SAVE_BEFORE_DEADLINE for stage in DEADLINE if stage.startswith('save-')},
         **dict.fromkeys(('deadline-new-choices', 'deadline-new-read', 'deadline-explanation-later',
                          'deadline-explanation-now'), REQUEST_DURING_DEADLINE),
@@ -187,6 +190,10 @@ class SavedTimeKioskPauseReuseJourney(GrantOnlyProfileJourney):
                 and value['actions']['use_saved'] is (timer == 'saved')
                 and value['actions']['pause'] is (timer in ('fixed', 'deadline')),
                 'saved-time:pause-reuse-balance')
+        if timer in ('fixed', 'saved'):
+            check_game_time(value, control='pause' if timer == 'fixed' else 'saved', wording='ordinary')
+        else:
+            check_game_time(value, control=None, wording=None)
 
     def redeemed(self, seconds, bounds):
         """Compare a later reading of a redeemed grant with its elapsed interval."""

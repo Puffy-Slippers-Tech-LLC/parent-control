@@ -9795,32 +9795,45 @@ class AccessibleUI:
             raise
         controls = self.snapshot_scope(nodes, edges, window)
         require(all(node.get_process_id() == pid for node in controls), 'ui:lock-owner')
+        focused = [node for node in controls if facts[node]['showing']
+                   and self.has_state(node, self.api.StateType.FOCUSED)]
         # The focused recipient and all authentication controls must belong to
         # this lock window. A hidden desktop or an unrelated modal cannot guard input.
         # Product API visibility/modality describes the app's own windows, even
         # behind Shell's verified lock. It is not native keyboard-recipient proof.
-        # Keep every outside focus refusal and all external-provider checks.
         other_surfaces = [node for node in nodes if facts[node]['showing'] and node not in controls and (
             self.has_state(node, self.api.StateType.FOCUSED)
             or not hasattr(node, 'ui_element') and (
                 facts[node]['role'] in ('password text', 'dialog', 'alert')
                 or facts[node]['modal']))]
+        lock_focus = (focused == [window] if entry == 'curtain' else
+                      entry == 'challenge' and len(focused) == 1
+                      and facts[focused[0]]['role'] == 'password text')
+        if self.lock_role == 'child' and lock_focus and len(other_surfaces) == 1:
+            wrapper = other_surfaces[0]
+            # Shell 51.1 can mark the top-level containing window focused too.
+            # Require the actual curtain or password field to own focus inside
+            # the lock. The container must be a verified marker-free ancestor.
+            if (wrapper in windows and wrapper in edges[owner] and not facts[wrapper]['modal']
+                    and session_control.installed_package_version('gnome-shell').startswith('0:51.1-')):
+                other_surfaces.clear()
         if other_surfaces:
             # Failure-only protected structural facts; never UI text or input.
             try:
                 print(json.dumps({'event': 'ui-lock-other-surface',
-                    'count': len(other_surfaces), 'nodes': [{
+                    'count': len(other_surfaces),
+                    'lock_focus_roles': [facts[node]['role'] for node in focused[:16]],
+                    'nodes': [{
                         'role': facts[node]['role'],
                         'focused': self.has_state(node, self.api.StateType.FOCUSED),
                         'modal': facts[node]['modal'],
+                        'shell_container': node in windows and node in edges[owner],
                         'same_shell_process': node.get_process_id() == pid,
                     } for node in other_surfaces[:16]]}, sort_keys=True),
                     file=sys.stderr, flush=True)
             except Exception:
                 pass  # Preserve the original surface refusal.
         require(not other_surfaces, 'ui:lock-other-surface')
-        focused = [node for node in controls if facts[node]['showing']
-                   and self.has_state(node, self.api.StateType.FOCUSED)]
         require(len(focused) <= 1, 'ui:lock-focus-ambiguous')
         if not focused and entry != 'restriction':
             return None

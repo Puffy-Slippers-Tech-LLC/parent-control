@@ -16,7 +16,7 @@ from saved_time_away_daily import CLOSE, check_decrease, station
 from saved_time_kiosk_pause_reuse import leave_child
 from saved_time_overlay_daily import approved_time, overlay_request, save_at_station
 from saved_time_retained_unlock import (EXPIRY_OPTIONS, MINIMUM_RUNNING_SECONDS, SECONDS_MARGIN,
-                                       elapsed_interval, elapsed_result)
+                                       check_game_time, elapsed_interval, elapsed_result)
 
 
 # Daily minutes and the one request of each history.
@@ -208,6 +208,12 @@ class SavedTimeMidnightJourney(InstalledJourney):
             require(value['child'] == 'fixture-child' and value['timer_state'] == timer
                     and [name for name, offered in value['actions'].items() if offered] == [action],
                     'midnight:approved-time-state')
+            if stage == 'save-renewed-read':
+                check_game_time(value, control='saved', wording='ordinary')
+            elif self.history == 'running' and stage == 'after-read':
+                check_game_time(value, control='pause', wording='ordinary')
+            elif timer == 'deadline':
+                check_game_time(value, control=None, wording=None)
             check = self.check_saved_card if self.history == 'saved' else self.check_playing_card
             check(stage, value['remaining_seconds'], value['grant_seconds'], observed)
 

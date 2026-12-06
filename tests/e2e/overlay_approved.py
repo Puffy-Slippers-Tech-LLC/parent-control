@@ -2,9 +2,9 @@
 
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (fresh_desktop, parent_management, native_activity_entry,
-                            native_activity_resume, overlay_entry, prefixed_stages)
+                            native_activity_resume, prefixed_stages)
 from native_fixtures import fixture_actions
-from request_flow import CHOICES, prepared_request, overlay_approved_request
+from request_flow import CHOICES, prepared_request, overlay_approved_request, overlay_choices
 from request_composition import KioskRequestJourney
 
 
@@ -17,10 +17,19 @@ RETURN_SCREENS = {
     'activity-closed': 'ui:overlay-native-closed',
 }
 EXIT_SCREENS = {}
-REMEMBERED_REQUEST = overlay_entry('open-entry', 'command', form_operation='overlay-valid-fraction-soft-read')
+REQUEST_ENTRY = {
+    'open-entry-launch': 'ui:child-command-launch',
+    'open-entry-tab': 'ui:overlay-saved-tab-request',
+}
+REMEMBERED_REQUEST = {
+    **REQUEST_ENTRY,
+    'open-entry-form': 'ui:overlay-valid-fraction-soft-read',
+}
+APPROVAL_CHOICES = {**CHOICES, 'allow_soft': False}
 for prefix, request, exit_stages in (
-        ('cancel-exit', prepared_request(prefix='open', entry='new', initial='default',
-                                         surface='overlay', **CHOICES),
+        ('cancel-exit', {**REQUEST_ENTRY, 'open-entry-form': 'ui:overlay-request-form',
+                         **prepared_request(prefix='open', entry='open', initial='default',
+                                            surface='overlay', **CHOICES)},
          {'cancel': 'ui:overlay-request-cancel', 'cancel-returned': 'ui:overlay-desktop'}),
         ('close-exit', REMEMBERED_REQUEST,
          {'escape-ready': 'ui:overlay-request-escape-ready', 'escape-returned': 'ui:overlay-desktop'})):
@@ -38,11 +47,13 @@ SCREENS = {
     **native_activity_entry('activity'),
     **EXIT_SCREENS,
     **REMEMBERED_REQUEST,
-    **overlay_approved_request(exit='immediate', **CHOICES),
+    'open-exclude-soft': 'ui:overlay-valid-fraction-excluded-select',
+    'open-estimate': 'ui:overlay-request-estimate',
+    **overlay_approved_request(exit='immediate', **APPROVAL_CHOICES),
     **RETURN_SCREENS,
 }
 PLAN = JourneyPlan(
-    prefix='overlay-approved-exit', worker_mode='overlay_approved', screen_tags=SCREENS,
+    prefix='overlay-request-exit-case', worker_mode='overlay_approved', screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: 'step-1' for stage in SCREENS}, 'installed-greeter': 'start',
             **{stage: 'step-4' for stage in SCREENS
@@ -57,15 +68,16 @@ PLAN = JourneyPlan(
     invocations=(*fresh_desktop('parent'),
                  *tuple('fresh-' + stage for stage in fresh_desktop('child')),
                  *(stage for stage in SCREENS
-                   if stage.endswith(('open-entry-launch', 'open-entry-form')))),
+                   if stage.endswith(('open-entry-launch', 'open-entry-tab', 'open-entry-form')))),
     challenges={
         'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked'),
         'child-login': ('child', 'fresh-child-recipient-qualified', 'fresh-child-recipient-rechecked'),
     },
+    overlay_request=overlay_choices(**APPROVAL_CHOICES),
     balance_checks={'allowance-configured': 900},
     activity_checks={stage: ('activity-capture', 'same') for stage in (
         'cancel-exit-resumed-opened', 'close-exit-resumed-opened', 'resumed-opened')},
-    countdown_checks={'countdown': ('open-entry-form', 'estimate', 1, 180)},
+    countdown_checks={'countdown': ('open-estimate', 'estimate', 1, 180)},
     assertions_after={'cancel-exit-resumed-submitted': 'cancel-result',
                       'close-exit-resumed-submitted': 'close-result',
                       'countdown': 'visible-result'},

@@ -460,7 +460,7 @@ sub countdown_daily {
     onpc_gdm::sign_in_challenge($journey, 'parent-login',
         'installed-greeter', 'parent-focused', 'desktop');
     onpc_parent::daily_time_profile($journey, 'desktop', 'parent', 'same-user', 'new', 'child', 0, 6);
-    countdown_activity($journey, 1);
+    countdown_activity($journey);
 }
 
 sub countdown_grant {
@@ -474,23 +474,23 @@ sub countdown_grant {
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, $seconds, 'default', 0, $daily);
+    my $allow_soft = $profile eq 'grant' ? 1 : 0;
+    onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, $seconds,
+        $allow_soft ? 'default' : 'observed', 0, $daily, $allow_soft);
     # Read the retained Parent window through its public API while GDM stays
     # active. An extra Parent login would spend the child's wall-clock grant.
     $journey->seen('profile-balance');
-    countdown_activity($journey, 1, 0);
+    countdown_activity($journey, 0);
 }
 
 sub countdown_activity {
-    my ($journey, $minute_edges, $desktop_observation) = @_;
-    $desktop_observation = 1 if @_ == 2;
-    die 'countdown:activity-binding' unless (@_ == 2 || @_ == 3) && ref($journey) eq 'onpc_journey'
-        && defined($minute_edges) && $minute_edges =~ /\A[01]\z/
+    my ($journey, $desktop_observation) = @_;
+    $desktop_observation = 1 if @_ == 1;
+    die 'countdown:activity-binding' unless (@_ == 1 || @_ == 2) && ref($journey) eq 'onpc_journey'
         && defined($desktop_observation) && $desktop_observation =~ /\A[01]\z/;
     onpc_gdm::sign_in_challenge($journey, 'child-login',
-        'fresh-installed-greeter', 'fresh-child-focused',
-        $desktop_observation ? 'fresh-desktop' : 'initial-countdown');
-    $journey->invoke('initial-countdown') if $desktop_observation;
+        'fresh-installed-greeter', 'fresh-child-focused', 'fresh-desktop');
+    $journey->invoke('initial-countdown');
     onpc_app_rows::native_activity_entry($journey, 'activity', 'command', 'child', $desktop_observation);
     onpc_desktop_session::lock($journey, $journey->seen('lock-ready'), 'lock-ready');
     onpc_desktop_session::unlock_success($journey);
@@ -498,9 +498,8 @@ sub countdown_activity {
     onpc_app_rows::native_read_activity($journey, 'returned-activity');
     onpc_app_rows::native_activity_resume($journey, 'resume');
     onpc_app_rows::native_read_activity($journey, 'usable-activity');
-    $journey->invoke('minute-progression') if $minute_edges;
-    $journey->invoke($_) for qw(final-second-transition second-progression
-        independent-second-progression natural-expiry);
+    $journey->invoke('minute-progression');
+    $journey->invoke('final-countdown-lock');
     onpc_desktop_session::verify_locked_input($journey, 'lock-input-ready', 'lock-result');
     $journey->finish();
 }

@@ -124,7 +124,7 @@ def await_natural_expiry(journey, guard, previous, activity, *, maximum_seconds=
             and activity.state[1] in work_saved_texts(
                 activity.binding.removeprefix('work-'))),
             'natural-expiry:submitted-work')
-    original_start, original_end = previous.guest_read_bounds
+    original_start = previous.guest_read_bounds[0]
     with watch_activity.operation('Observing natural lock after the child’s submitted work'):
         attempt_deadline = guard()
         require(journey.ui.boot_proof == previous.boot_sha256, 'natural-expiry:wrong-boot')
@@ -136,10 +136,18 @@ def await_natural_expiry(journey, guard, previous, activity, *, maximum_seconds=
         attempt_deadline = guard()
         require(journey.ui.boot_proof == previous.boot_sha256, 'natural-expiry:wrong-boot')
         require(time.monotonic() < attempt_deadline, 'natural-expiry:deadline')
-        elapsed = [(value['lock_read_bounds'][0] - original_end) / 1e9,
-                   (value['lock_read_bounds'][1] - original_start) / 1e9]
-        require(elapsed[1] >= low - early_seconds, 'natural-expiry:premature-lock')
-        require(0 <= elapsed[0] <= elapsed[1] < high + late_seconds, 'natural-expiry:deadline')
-        return {'initial_countdown': asdict(previous), 'lock': value['lock'],
-                'lock_read_bounds': value['lock_read_bounds'],
-                'elapsed_interval_seconds': elapsed, 'activity_before_wait': asdict(activity)}
+        return {**check_natural_lock(previous, value, early_seconds=early_seconds,
+                                    late_seconds=late_seconds),
+                'activity_before_wait': asdict(activity)}
+
+
+def check_natural_lock(previous, value, *, early_seconds=2, late_seconds=LOCK_OBSERVATION_SECONDS):
+    """Compare the qualified lock with the immutable countdown on the guest clock."""
+    low, high = countdown_seconds(previous.countdown.text)
+    original_start, original_end = previous.guest_read_bounds
+    elapsed = [(value['lock_read_bounds'][0] - original_end) / 1e9,
+               (value['lock_read_bounds'][1] - original_start) / 1e9]
+    require(elapsed[1] >= low - early_seconds, 'natural-expiry:premature-lock')
+    require(0 <= elapsed[0] <= elapsed[1] < high + late_seconds, 'natural-expiry:deadline')
+    return {'initial_countdown': asdict(previous), 'lock': value['lock'],
+            'lock_read_bounds': value['lock_read_bounds'], 'elapsed_interval_seconds': elapsed}

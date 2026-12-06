@@ -202,6 +202,26 @@ sub game_permission_request {
          . ',parent,900,' . ($row eq 'excluded' ? '0' : '1'));
 }
 
+sub request_exit_approval {
+    my ($journey, $surface) = @_;
+    return 0 unless @_ == 2 && ref($journey) eq 'onpc_journey' && defined($surface)
+        && ($surface eq 'kiosk' || $surface eq 'overlay')
+        && ($journey->{prefix} // '') eq "${surface}-request-exit-case"
+        && ($journey->{stage_prefix} // '') eq '';
+    my $request = $journey->{"${surface}_request"};
+    return ref($request) eq 'ARRAY' && @$request == 4 && join(',', @$request) eq 'child,parent,75,0';
+}
+
+sub overlay_recovery_request {
+    my ($journey) = @_;
+    return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey'
+        && ($journey->{stage_prefix} // '') eq ''
+        && ($journey->{prefix} // '') =~ /\Aoverlay-(?:lock|switch|signout|close)-case\z/;
+    my $request = $journey->{overlay_request};
+    return ref($request) eq 'ARRAY' && @$request == 4
+        && join(',', @$request) eq 'child,parent,900,1';
+}
+
 sub enter_kiosk_mate_password {
     onpc_progress::operation('Qualifying the kiosk approval password recipient');
     my ($journey, $wrong) = @_;
@@ -211,7 +231,7 @@ sub enter_kiosk_mate_password {
         my $chinese = @_ == 2 && defined($wrong) && $wrong =~ /\Achinese-(?:first|second)\z/;
         my $long_request = @_ == 2 && defined($wrong) && $wrong eq 'long-request';
         my $profile_480 = ($journey->{prefix} // '') =~
-                /\A(?:game-time-extension|daily-soft-profile|reminder-notifications)-profile-request\z/
+                /\A(?:daily-soft-profile|reminder-notifications)-profile-request\z/
             && ($journey->{stage_prefix} // '') eq 'profile-request-';
         my $profile_request = @_ == 2 && defined($wrong)
             && ($wrong =~ /\Arequest-(?:120|180|240|1200)\z/
@@ -268,10 +288,13 @@ sub enter_kiosk_mate_password {
                 && ref($request) eq 'ARRAY' && join(',', @$request) =~ /\Achild,parent,1200,[01]\z/;
             my $offline = ($journey->{prefix} // '') eq 'offline-approvals-station'
                 && ($journey->{stage_prefix} // '') eq 'station-'
-                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,180,1';
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,1';
             my $station_close = ($journey->{prefix} // '') eq 'station-close-case'
                 && ($journey->{stage_prefix} // '') eq ''
-                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,75,1';
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,1';
+            my $combined_countdown = ($journey->{prefix} // '') eq 'countdown-combined-profile-request'
+                && ($journey->{stage_prefix} // '') eq 'profile-request-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,240,0';
             my $calendar = ($journey->{prefix} // '') eq 'ordinary-rest-of-day-request'
                 && ($journey->{stage_prefix} // '') eq 'request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,0,0';
@@ -296,6 +319,9 @@ sub enter_kiosk_mate_password {
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
                     ($1 eq 'request' ? 'other-child,parent,600,1' : 'other-child,parent,1200,1');
+            $game ||= ($journey->{prefix} // '') eq 'game-time-extension-profile-request'
+                && ($journey->{stage_prefix} // '') eq 'profile-request-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,480,0';
             my $saved_work = ($journey->{prefix} // '') =~ /\Arepeated-saved-work-(request|recovery)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq
@@ -329,14 +355,14 @@ sub enter_kiosk_mate_password {
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
-            die 'secret:challenge' unless (family_request($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $calendar || $game || $reminders || $saved_work || $saved_time ||
+            die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
                     ($journey->{prefix} // '') =~ /\Akiosk-(?:fresh|retained)-return\z/
                     && ($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/
                 && $request->[1] =~ /\A(?:parent|other-parent)\z/
                 && ($request->[2] =~ /\A(?:30|60|75|120|150|180|240|300|600|900|1200|7200)\z/
-                    || ($homework || $reminders || $saved_time) && $request->[2] == 480
+                    || ($homework || $reminders || $saved_time || $game) && $request->[2] == 480
                     || $calendar && $request->[2] == 0)
                 && ($request->[3] == 0 || $request->[3] == 1);
             $role = $request->[1];
@@ -378,15 +404,11 @@ sub enter_kiosk_mate_password {
                 || ($journey->{prefix} // '') eq 'saved-time-retained-unlock-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && defined($wrong) && $wrong eq 'request-1200'
-                || ($journey->{prefix} // '') eq 'countdown-combined-profile-request'
-                && ($journey->{stage_prefix} // '') eq 'profile-request-'
-                && defined($wrong) && $wrong eq 'request-240'
                 || ($journey->{prefix} // '') eq 'time-profiles-grant-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && defined($wrong) && $wrong eq 'request-1200'
                 || $profile_480
-                && ($profile_request && $wrong eq 'request-480'
-                    || $long_request && ($journey->{prefix} // '') ne 'game-time-extension-profile-request')
+                && ($profile_request && $wrong eq 'request-480' || $long_request)
                 || ($journey->{prefix} // '') eq 'panel-request-case-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && defined($wrong) && $wrong eq 'request-1200'
@@ -462,10 +484,6 @@ sub enter_overlay_shell_password {
             && ($journey->{stage_prefix} // '') eq ''
             && ref($journey->{overlay_request}) eq 'ARRAY'
             && join(',', @{$journey->{overlay_request}}) =~ /\Achild,(?:parent,300,0|other-parent,300,1)\z/;
-        my $lock_recovery = ($journey->{prefix} // '') =~ /\Aoverlay-(?:lock|switch|signout|close)-case\z/
-            && ($journey->{stage_prefix} // '') eq ''
-            && ref($journey->{overlay_request}) eq 'ARRAY'
-            && join(',', @{$journey->{overlay_request}}) eq 'child,parent,75,1';
         my $temporary_access = ($journey->{prefix} // '') =~ /\A(flatpak-grid|native-(?:grid|desktop))-temporary-access-(first|included|replacement)\z/;
         if ($temporary_access) {
             my ($kind, $row) = ($1, $2);
@@ -478,7 +496,7 @@ sub enter_overlay_shell_password {
         my $offline = ($journey->{prefix} // '') eq 'offline-approvals-overlay'
             && ($journey->{stage_prefix} // '') eq 'overlay-'
             && ref($journey->{overlay_request}) eq 'ARRAY'
-            && join(',', @{$journey->{overlay_request}}) eq 'child,parent,180,1';
+            && join(',', @{$journey->{overlay_request}}) eq 'child,parent,900,1';
         my $game = ($journey->{prefix} // '') eq 'game-time-extension'
             && ($journey->{stage_prefix} // '') eq ''
             && ref($journey->{overlay_request}) eq 'ARRAY'
@@ -494,7 +512,8 @@ sub enter_overlay_shell_password {
         my $family = family_request($journey, 'overlay');
         my $saved_daily = saved_time_daily_request($journey);
         my $composed = (($journey->{prefix} // '') eq 'overlay-approval-return'
-            || $delayed || $panel || $lock_recovery || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily) && !$reject;
+            || request_exit_approval($journey, 'overlay') || overlay_recovery_request($journey)
+            || $delayed || $panel || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily) && !$reject;
         my $role = 'parent';
         if ($composed) {
             my $binding = $journey->{overlay_request};

@@ -1,37 +1,45 @@
 """Case 49: Cancel, surface close and approved exit return to usable GDM."""
 
 from installed_journey import JourneyPlan, record_installed_journey
-from journey_blocks import fresh_desktop, parent_management, prefixed_stages
+from journey_blocks import fresh_desktop, parent_management, prefixed_stages, station_entry
 from request_composition import KioskRequestJourney
-from request_flow import CHOICES, prepared_request, daily_station_entry
+from request_flow import CHOICES, prepared_request, daily_station_entry, kiosk_choices
 from kiosk_approved_flow import approved_request
 
 
 CHILD_SCREENS = {'fresh-' + stage: operation
                  for stage, operation in fresh_desktop('child').items()}
-EXIT_SCREENS = {}
-for prefix, entry, initial, exit_stages in (
-        ('cancel-exit', 'open', 'default', {'cancel-action': 'ui:kiosk-request-cancel',
-                                          'cancel-returned': 'ui:gdm-station-returned'}),
-        ('close-exit', 'new', 'selected', {'escape-ready': 'ui:kiosk-request-escape-ready',
-                                         'escape-returned': 'ui:gdm-station-returned'})):
-    EXIT_SCREENS.update(prefixed_stages(prefix, {
-        **prepared_request(prefix='open', entry=entry, initial=initial,
-                           compact=True, **CHOICES),
-        **exit_stages,
-    }))
+REMEMBERED_REQUEST = {
+    **station_entry('cancel-'),
+    'open-request-tab': 'ui:kiosk-saved-tab-request',
+    'open-remembered': 'ui:kiosk-valid-fraction-soft-read',
+}
+APPROVAL_CHOICES = {**CHOICES, 'allow_soft': False}
+EXIT_SCREENS = {
+    **prefixed_stages('cancel-exit', {
+        **prepared_request(prefix='open', entry='open', initial='default', compact=True, **CHOICES),
+        'cancel-action': 'ui:kiosk-request-cancel',
+        'cancel-returned': 'ui:gdm-station-returned',
+    }),
+    **prefixed_stages('close-exit', {
+        **REMEMBERED_REQUEST,
+        'escape-ready': 'ui:kiosk-request-escape-ready',
+        'escape-returned': 'ui:gdm-station-returned',
+    }),
+}
 SCREENS = {
     **fresh_desktop('parent'), **parent_management(),
     **daily_station_entry(),
     **EXIT_SCREENS,
-    **prepared_request(prefix='open', entry='new', initial='selected',
-                       compact=True, **CHOICES),
-    **approved_request(exit='immediate', **CHOICES),
+    **REMEMBERED_REQUEST,
+    'open-exclude-soft': 'ui:kiosk-valid-fraction-excluded-select',
+    'open-estimate': 'ui:kiosk-request-estimate',
+    **approved_request(exit='immediate', explicit=True, **APPROVAL_CHOICES),
     **CHILD_SCREENS,
     'countdown': 'ui:child-countdown-present',
 }
 PLAN = JourneyPlan(
-    prefix='kiosk-approval', worker_mode='kiosk_approved', screen_tags=SCREENS,
+    prefix='kiosk-request-exit-case', worker_mode='kiosk_approved', screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: 'step-1' for stage in SCREENS}, 'installed-greeter': 'start',
             **{stage: 'step-4' for stage in SCREENS
@@ -43,6 +51,7 @@ PLAN = JourneyPlan(
                    'cancel-exit-cancel-returned': 'step-3',
                    'close-exit-escape-returned': 'step-4'},
     balance_checks={'time-explanation-read': 900},
+    kiosk_request=kiosk_choices(**APPROVAL_CHOICES),
     countdown_checks={'countdown': ('open-estimate', 975, 1, 180)},
     invocations=tuple(CHILD_SCREENS),
     challenges={'child-login': ('child', 'fresh-child-recipient-qualified',

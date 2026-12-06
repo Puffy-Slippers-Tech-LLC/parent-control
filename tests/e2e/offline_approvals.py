@@ -2,9 +2,9 @@
 from copy import deepcopy
 
 from access_choices import AccessChoiceJourney
-from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
+from accessible_ui import KIOSK_BOUND_OPERATIONS, MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
 from calendar_fixture import preset_ordinary_daytime
-from countdown import CountdownSample, await_countdown_progress, check_countdown_balance
+from countdown import CountdownSample, await_countdown_progress
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_usable_app,
                             parent_management, prefixed_stages, retained_parent_entry)
@@ -18,8 +18,12 @@ from vm_internet import InternetIsolation, internet_result, restore
 from watch_activity import operation
 
 
-CHOICES = dict(child='fixture-child', approver='fixture-parent',
-               duration_seconds=180, allow_soft=True)
+OVERLAY_SECONDS = 900
+STATION_SECONDS = 1200
+SECOND_NS = 1_000_000_000
+CHOICES = dict(child='fixture-child', approver='fixture-parent', allow_soft=True)
+OVERLAY_REQUEST = ('child', 'parent', OVERLAY_SECONDS, True)
+STATION_REQUEST = ('child', 'parent', STATION_SECONDS, True)
 PREPARATION = {
     **fresh_desktop('parent'), **parent_management(),
     'offline-enter': 'ui:parent-window',
@@ -51,7 +55,8 @@ OVERLAY = {
     **prefixed_stages('child', desktop_entry('child', source='gdm', entry='fresh')),
     'before-countdown': 'ui:child-countdown-present',
     'overlay-launch': 'ui:child-command-launch',
-    **prefixed_stages('overlay', approval_and_return(prefix='open', entry='open', **CHOICES)),
+    **prefixed_stages('overlay', approval_and_return(prefix='open', entry='open',
+        duration_seconds=OVERLAY_SECONDS, **CHOICES)),
     **app_results('first', retained=False),
 }
 STATION = {
@@ -61,7 +66,7 @@ STATION = {
     'station-before-approval': 'ui:revoke-balances',
     **desktop_return('station-parent-leave', account='parent'),
     **prefixed_stages('station', approval_and_return(prefix='open', entry='new',
-        surface='kiosk', child_entry='fresh', **CHOICES)),
+        surface='kiosk', child_entry='fresh', duration_seconds=STATION_SECONDS, **CHOICES)),
     **app_results('second', retained=True),
 }
 REVOCATION = {
@@ -114,7 +119,10 @@ PLAN = JourneyPlan(
                   for role, rule in (('A', MATCH_RULES[0]), ('H', MATCH_RULES[3]), ('S', MATCH_RULES[4]))},
     access_checks={'rules-saved-' + role.lower() + '-access': (MATCH_APPS[role], access)
                    for role, access in (('A', 'allowed'), ('H', 'permanent'), ('S', 'conditional'))},
-    overlay_request=('child', 'parent', 180, True), kiosk_request=('child', 'parent', 180, True),
+    # The two surface defaults match. Only the station operations use the second amount.
+    overlay_request=OVERLAY_REQUEST, kiosk_request=OVERLAY_REQUEST,
+    kiosk_requests={stage: STATION_REQUEST for stage, tag in STATION.items()
+                    if tag.startswith('ui:') and tag[3:] in KIOSK_BOUND_OPERATIONS},
     activity_checks={'soft-closed': ('second-soft-capture', 'closed'),
                      'allowed-retained': ('second-allowed-capture', 'same')},
     assertions_after={'first-soft-closed': 'overlay-result',
@@ -166,10 +174,11 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
         super().__init__(context, progress, plan, actions=actions)
         self.estimates = {}
+        self.approvals = {}
+        self.before_countdown = None
         self.latest_countdown = None
         self.saved_policy = None
         self.station_balance = None
-        self.station_approval = None
         self.revoke_read_started_ns = None
 
     def check_estimate(self, observed):
@@ -185,14 +194,39 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
         start, end = _estimate_read_bounds(choice)
         least_elapsed = (start - read_end) / 1e9
         most_elapsed = (end - read_start) / 1e9
-        base = choice['estimate']['seconds'] - CHOICES['duration_seconds']
+        base = choice['estimate']['seconds'] - STATION_SECONDS
         require(0 <= least_elapsed <= most_elapsed <= 600
                 and max(daily, total - most_elapsed) - 2 <= base
                 <= max(daily, total - least_elapsed) + 2, 'offline-approvals:estimate-increment')
 
+    def check_overlay_grant(self, balances):
+        earlier = self.before_countdown.countdown
+        estimate = self.estimates['overlay']
+        estimate_start, estimate_end = _estimate_read_bounds(estimate)
+        _, approval_start, approval_end = self.approvals['overlay']
+        start, end = balances['read_started_ns'], balances['observed_monotonic_ns']
+        daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
+        require(earlier.observed_monotonic_ns <= estimate_start <= estimate_end
+                <= approval_start <= approval_end <= start <= end, 'offline-approvals:overlay-order')
+
+        # Before approval, daily use can consume at most the elapsed time.
+        # After approval, the running total deadline continues through sign-out.
+        added_to_daily = earlier.seconds + OVERLAY_SECONDS
+        estimated = estimate['estimate']['seconds']
+        earliest_end = max(earlier.observed_monotonic_ns + added_to_daily * SECOND_NS,
+                           estimate_start + estimated * SECOND_NS)
+        latest_end = approval_end + min(added_to_daily, estimated) * SECOND_NS
+        margin = 2 * SECOND_NS
+        require(latest_end - earliest_end + end - start + 2 * margin < OVERLAY_SECONDS * SECOND_NS,
+                'offline-approvals:overlay-addition-unobservable')
+        require(daily > 0 and grant > 0 and end + total * SECOND_NS >= earliest_end - margin
+                and start + total * SECOND_NS <= latest_end + margin,
+                'offline-approvals:first-grant-retained')
+        self.station_balance = daily, total, start, end
+
     def check_station_grant(self, balances):
         daily, total, read_start, read_end = self.station_balance
-        approval_start, approval_end = self.station_approval
+        _, approval_start, approval_end = self.approvals['station']
         # Compare expiry brackets so time spent returning to the desktop and
         # exercising apps cannot count against the granted addition.
         earliest_base_end = max(approval_start + daily * 1e9, read_start + total * 1e9)
@@ -200,7 +234,7 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
         observed_timer = balances['total']['seconds'] * 1e9
         earliest_end = self.revoke_read_started_ns + observed_timer
         latest_end = balances['observed_monotonic_ns'] + observed_timer
-        added = CHOICES['duration_seconds'] * 1e9
+        added = STATION_SECONDS * SECOND_NS
         margin = 2_000_000_000  # Whole-second balances and grant issuance.
         require(0 < read_end <= approval_start <= approval_end <= self.revoke_read_started_ns
                 <= balances['observed_monotonic_ns'], 'offline-approvals:station-order')
@@ -209,6 +243,34 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
         require(earliest_end <= latest_base_end + added + margin
                 and latest_end >= earliest_base_end + added - margin,
                 'offline-approvals:station-added-time')
+
+    def check_game_countdown(self, surface, current):
+        estimate_start, estimate_end = _estimate_read_bounds(self.estimates[surface])
+        prompt_seconds, approval_start, approval_end = self.approvals[surface]
+        sample = current.countdown
+        now = sample.observed_monotonic_ns
+        require(estimate_end <= approval_start <= approval_end <= current.guest_read_bounds[0]
+                and 0 < now - estimate_start <= 300 * SECOND_NS,
+                'offline-approvals:countdown-order')
+        if surface == 'overlay':
+            require(0 < now - self.before_countdown.countdown.observed_monotonic_ns <= 600 * SECOND_NS,
+                    'offline-approvals:overlay-elapsed')
+            # No prior game time. The prompt amount starts during approval.
+            earliest, latest, margin = approval_start, approval_end, 2
+        else:
+            # The prompt rounds existing game time to the nearest minute.
+            # It was calculated after the form estimate and before the open checkpoint returned.
+            earliest, latest, margin = estimate_end, approval_start, 32
+            earlier = self.latest_countdown.countdown
+            elapsed = (now - earlier.observed_monotonic_ns) / SECOND_NS
+            require(0 < elapsed and abs(sample.seconds - (earlier.seconds + STATION_SECONDS - elapsed)) <= 2,
+                    'offline-approvals:game-time-continued')
+        lower = prompt_seconds - (now - earliest) / SECOND_NS - margin
+        upper = prompt_seconds - (now - latest) / SECOND_NS + margin
+        require(sample.seconds > 0 and lower <= sample.seconds <= upper,
+                'offline-approvals:game-countdown-mismatch')
+        return {'prompt_soft_app_seconds': prompt_seconds,
+                'game_time_bounds_seconds': [round(lower, 3), round(upper, 3)]}
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -223,44 +285,27 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
             require(value['time_explanation']['daily']['seconds'] >= 900,
                     'offline-approvals:daily-margin')
         elif stage == 'station-before-approval':
-            balances = value['revoke_cancel']['balances']
-            daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
-            start, end = balances['read_started_ns'], balances['observed_monotonic_ns']
-            earlier = self.latest_countdown.countdown
-            require(daily > 0 and grant > 0 and earlier.observed_monotonic_ns <= start
-                    and earlier.seconds - (end - earlier.observed_monotonic_ns) / 1e9 - 2 <= total
-                    <= earlier.seconds - (start - earlier.observed_monotonic_ns) / 1e9 + 2,
-                    'offline-approvals:first-grant-retained')
-            self.station_balance = (daily, total, start, end)
-        elif stage == 'station-approval-open':
-            self.station_approval = (self.vm.local_calendar()['guest_monotonic_end_ns'],)
-        elif stage == 'station-approval-success':
-            self.station_approval += (self.vm.local_calendar()['guest_monotonic_end_ns'],)
+            self.check_overlay_grant(value['revoke_cancel']['balances'])
+            observed.setdefault('comparison', {})['overlay_added_seconds'] = OVERLAY_SECONDS
+        elif stage in ('overlay-approval-open', 'station-approval-open'):
+            surface = stage.split('-')[0]
+            seconds = value['approval']['soft_app_seconds']
+            require(seconds == OVERLAY_SECONDS if surface == 'overlay'
+                    else seconds > STATION_SECONDS and (seconds - STATION_SECONDS) % 60 == 0,
+                    'offline-approvals:prompt-game-time')
+            self.approvals[surface] = seconds, self.vm.local_calendar()['guest_monotonic_end_ns']
+        elif stage in ('overlay-approval-success', 'station-approval-success'):
+            surface = stage.split('-')[0]
+            self.approvals[surface] += (self.vm.local_calendar()['guest_monotonic_end_ns'],)
         elif stage == 'supplied-parent-retained':
             self.revoke_read_started_ns = self.vm.local_calendar()['guest_monotonic_end_ns']
         if stage in ('overlay-open-estimate', 'station-open-estimate'):
             self.estimates[stage.split('-')[0]] = deepcopy(value['valid_choice'])
-        if stage in ('before-countdown', 'overlay-countdown', 'station-countdown'):
+        if stage == 'before-countdown':
+            self.before_countdown = CountdownSample.from_ui(value, boot_sha256=self.ui.boot_proof)
+        if stage in ('overlay-countdown', 'station-countdown'):
             current = CountdownSample.from_ui(value, boot_sha256=self.ui.boot_proof)
-            if stage != 'before-countdown':
-                estimate = self.estimates[stage.split('-')[0]]
-                # The async calculation predates the final label read. Use
-                # its measured bracket, including that real countdown time.
-                start, end = _estimate_read_bounds(estimate)
-                require(current.countdown.observed_monotonic_ns >= end,
-                        'offline-approvals:countdown-before-estimate')
-                comparison = check_countdown_balance(current.countdown,
-                    seconds=estimate['estimate']['seconds'], precision_seconds=1,
-                    observed_monotonic_ns=start,
-                    max_elapsed_seconds=300, sampling_seconds=0)
-                observed.setdefault('comparison', {}).update(comparison)
-                if stage == 'overlay-countdown':
-                    earlier = self.latest_countdown.countdown
-                    elapsed = (current.countdown.observed_monotonic_ns - earlier.observed_monotonic_ns) / 1e9
-                    require(0 < elapsed <= 600 and abs(current.countdown.seconds
-                        - (earlier.seconds + CHOICES['duration_seconds'] - elapsed)) <= 2,
-                        'offline-approvals:added-time')
-                    observed['comparison']['added_seconds'] = CHOICES['duration_seconds']
+            observed.setdefault('comparison', {}).update(self.check_game_countdown(stage.split('-')[0], current))
             self.latest_countdown = current
         if stage in ('before-revoke', 'after-revoke'):
             policy = value['revoke_cancel']
@@ -271,7 +316,7 @@ class OfflineApprovalsJourney(KioskRequestJourney, AccessChoiceJourney):
             if stage == 'before-revoke':
                 require(balances['one_time']['seconds'] > 0, 'offline-approvals:grant-before-revoke')
                 self.check_station_grant(balances)
-                observed.setdefault('comparison', {})['station_added_seconds'] = CHOICES['duration_seconds']
+                observed.setdefault('comparison', {})['station_added_seconds'] = STATION_SECONDS
                 self.saved_policy = deepcopy(policy)
             else:
                 require_zero_grant(balances)

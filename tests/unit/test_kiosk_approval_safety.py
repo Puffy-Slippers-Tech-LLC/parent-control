@@ -631,9 +631,9 @@ def test_cross_surface_approval_keeps_separate_single_use_credentials(mode):
     result = run_password_guard(r'''
 my $mode = shift @ARGV;
 my $overlay = bless {prefix => 'offline-approvals-overlay', stage_prefix => 'overlay-',
-    overlay_request => ['child', 'parent', 180, 1], review => 0}, 'onpc_journey';
+    overlay_request => ['child', 'parent', 900, 1], review => 0}, 'onpc_journey';
 my $station = bless {prefix => 'offline-approvals-station', stage_prefix => 'station-',
-    kiosk_request => ['child', 'parent', 180, 1], review => 0}, 'onpc_journey';
+    kiosk_request => ['child', 'parent', 1200, 1], review => 0}, 'onpc_journey';
 $overlay->{stage_prefix} = 'station-' if $mode eq 'wrong-scope';
 my $ok = eval {
     onpc_password::enter_overlay_shell_password($overlay);
@@ -656,6 +656,7 @@ print encode_json({ok => $ok ? 1 : 0, events => \@events});
     ('excluded', 'parent'), ('included', 'other-parent'),
     ('wrong-choice', None), ('wrong-scope', None),
     ('lock-recovery', 'parent'), ('close-recovery', 'parent'), ('lock-wrong-scope', None),
+    ('signout-recovery', 'parent'), ('signout-wrong-duration', None), ('switch-recovery', 'parent'),
     ('game-extension', 'parent'), ('game-wrong-choice', None),
 ])
 def test_composed_overlay_secret_requires_fresh_proofs_and_cannot_be_replayed(mode, role):
@@ -663,9 +664,10 @@ def test_composed_overlay_secret_requires_fresh_proofs_and_cannot_be_replayed(mo
         'child', 'other-parent', 300, True]
     if mode == 'wrong-choice':
         binding[3] = False
-    lock = mode.startswith(('lock-', 'close-'))
-    if lock:
-        binding = ['child', 'parent', 75, True]
+    recovery = mode.startswith(('lock-', 'close-', 'signout-', 'switch-'))
+    if recovery:
+        duration = 75 if mode == 'signout-wrong-duration' else 900
+        binding = ['child', 'parent', duration, True]
     game = mode.startswith('game-')
     if game:
         binding = ['child', 'parent', 75, mode == 'game-wrong-choice']
@@ -676,8 +678,8 @@ $journey->{stage_prefix} = 'later-' if shift(@ARGV) eq 'wrong-scope';
 my $first = eval { onpc_password::enter_overlay_shell_password($journey); 1; };
 my $replay = eval { onpc_password::enter_overlay_shell_password($journey); 1; };
 print encode_json({first => $first ? 1 : 0, replay => $replay ? 1 : 0, events => \@events});
-''', 'game-time-extension' if game else 'overlay-close-case' if mode == 'close-recovery'
-        else 'overlay-lock-case' if lock else 'panel-request-case', json.dumps(binding),
+''', 'game-time-extension' if game else f'overlay-{mode.split("-")[0]}-case' if recovery
+        else 'panel-request-case', json.dumps(binding),
         'wrong-scope' if mode == 'lock-wrong-scope' else mode)
     if role is None:
         assert json.loads(result.stdout) == {'first': 0, 'replay': 0, 'events': []}
@@ -692,7 +694,7 @@ def test_station_close_recovery_secret_stays_on_its_fresh_request(fault):
     result = run_password_guard(r'''
 my $fault = shift @ARGV;
 my $journey = bless {prefix => 'station-close-case', stage_prefix => '',
-    kiosk_request => ['child', 'parent', 75, 1], review => 0}, 'onpc_journey';
+    kiosk_request => ['child', 'parent', 900, 1], review => 0}, 'onpc_journey';
 $journey->{stage_prefix} = 'interruption-' if $fault eq 'scope';
 $journey->{kiosk_request}[0] = 'other-child' if $fault eq 'child';
 my $first = eval { onpc_password::enter_kiosk_mate_password($journey, 'bound-request'); 1; };

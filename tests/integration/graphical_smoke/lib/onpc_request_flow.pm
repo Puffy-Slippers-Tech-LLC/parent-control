@@ -184,7 +184,7 @@ sub overlay_interruption_case {
     }
     if ($action eq 'signout' || $action eq 'close') {
         $journey->seen('child-session-after');
-        overlay_entry($journey, 'reopen', 'command');
+        $journey->invoke($_) for qw(reopen-launch reopen-tab reopen-form);
     } else {
         $journey->seen('form-returned');
     }
@@ -197,7 +197,9 @@ sub overlay_interruption_case {
     for my $role ('H', 'S') {
         onpc_app_rows::native_blocked_app($journey->scope($role eq 'H' ? 'cancelled-hard' : 'cancelled-soft'), $role);
     }
-    overlay_entry($journey, 'recovery', 'command');
+    $journey->invoke($_) for qw(recovery-launch recovery-tab recovery-form);
+    $journey->{overlay_request}[2] = 900;
+    prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 1, 'overlay');
     overlay_approve($journey, 'automatic');
     $journey->seen('countdown');
     if ($activity) {
@@ -282,7 +284,7 @@ sub station_close_case {
     prepare($journey, 'open', 'open', 'observed', 'fixture-child', 'fixture-parent', 75, 1, 'kiosk');
     station_close($journey->scope('interruption'));
     onpc_gdm::enter_station($journey, 'cancel-');
-    $journey->seen($_) for qw(reopened-form peer-choices-returned selected-restored cancel cancel-returned);
+    $journey->seen($_) for qw(reopened-request-tab reopened-form peer-choices-returned selected-restored cancel cancel-returned);
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'return');
     onpc_parent::open_for_child($journey, 'desktop', 'same-user', 'retained', 'child', 'return', 0);
     $journey->seen($_) for qw(balance-returned returned-apps);
@@ -301,8 +303,10 @@ sub station_close_case {
     $parent = $journey->scope('recovery-parent');
     onpc_desktop_session::switch_user($parent, $parent->seen('desktop'), 'desktop');
     onpc_gdm::enter_station($journey->scope('recovery'), '');
-    $journey->seen('recovery-form');
-    approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
+    $journey->seen($_) for qw(recovery-request-tab recovery-form);
+    $journey->{kiosk_request} = ['child', 'parent', 900, 1];
+    prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 1, 'kiosk');
+    approve($journey, 'fixture-child', 'fixture-parent', 900, 1, 'automatic');
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'retained', 'success', 'approved-child');
     $journey->seen('countdown');
     onpc_app_rows::native_blocked_app($journey->scope('approved-hard'), 'H');
@@ -1390,22 +1394,19 @@ sub shell_approve {
     die 'shell-approve:binding' unless (@_ == 1 || @_ == 2) && ref($journey) eq 'onpc_journey'
         && (($journey->{prefix} // '') eq 'overlay-approved-exit'
             || ($journey->{prefix} // '') eq 'overlay-approval-flow'
+            || onpc_password::request_exit_approval($journey, 'overlay') && $exit eq 'immediate'
             || ($journey->{prefix} // '') eq 'overlay-approval-return'
                 && ref($journey->{overlay_request}) eq 'ARRAY' && $exit eq 'automatic'
             || ($journey->{prefix} // '') eq 'offline-approvals-overlay'
                 && ($journey->{stage_prefix} // '') eq 'overlay-'
                 && ref($journey->{overlay_request}) eq 'ARRAY'
-                && join(',', @{$journey->{overlay_request}}) eq 'child,parent,180,1'
+                && join(',', @{$journey->{overlay_request}}) eq 'child,parent,900,1'
                 && $exit eq 'automatic'
             || ($journey->{prefix} // '') eq 'panel-request-case'
                 && ref($journey->{overlay_request}) eq 'ARRAY'
                 && join(',', @{$journey->{overlay_request}}) =~ /\Achild,(?:parent,300,0|other-parent,300,1)\z/
                 && $exit eq 'automatic'
-            || ($journey->{prefix} // '') =~ /\Aoverlay-(?:lock|switch|signout|close)-case\z/
-                && ($journey->{stage_prefix} // '') eq ''
-                && ref($journey->{overlay_request}) eq 'ARRAY'
-                && join(',', @{$journey->{overlay_request}}) eq 'child,parent,75,1'
-                && $exit eq 'automatic'
+            || onpc_password::overlay_recovery_request($journey) && $exit eq 'automatic'
             || ($journey->{prefix} // '') eq 'game-time-extension'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($journey->{overlay_request}) eq 'ARRAY'
@@ -1823,7 +1824,8 @@ sub approve {
     onpc_progress::operation('Approving the prepared kiosk request and observing return');
     my ($journey, $child, $approver, $seconds, $soft, $exit) = @_;
     if (@_ == 6 && ref($journey) eq 'onpc_journey' && ref($journey->{kiosk_request}) eq 'ARRAY') {
-        die 'approved-flow:binding' unless $exit eq 'automatic'
+        die 'approved-flow:binding' unless ($exit eq 'automatic'
+                || $exit eq 'immediate' && onpc_password::request_exit_approval($journey, 'kiosk'))
             && ($child eq 'fixture-child' || $child eq 'existing-fixture-child')
             && ($approver eq 'fixture-parent' || $approver eq 'other-fixture-parent')
             && join(',', @{$journey->{kiosk_request}}) eq join(',',

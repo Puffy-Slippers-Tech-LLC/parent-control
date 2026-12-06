@@ -2050,12 +2050,11 @@ It supplies diagnostic evidence only; finish with `tools/test-vm --vm NAME stop`
 
 `tools/test-vm --vm NAME reproduce-countdown-grant` retains case 28's original
 ten-minute station approval, fresh child entry, original work, legitimate
-unlock, bounded minute-edge progression, minute-to-seconds comparison and both
-exact-second decreases at
-`natural-expiry`, before natural lock.
+unlock and bounded minute-edge progression. It records the guest observer's
+minute-to-seconds transition, both exact-second decreases and natural lock in
+`observations.jsonl`, then stops at `lock-input-ready` before input.
 It uses `CountdownGrantJourney` / `PLAN`,
-the same VM-bound activity fixtures and the existing maintenance envelope, and
-records a public countdown in `boundary-observation.json`. Inspect the retained
+the same VM-bound activity fixtures and the existing maintenance envelope. Inspect the retained
 guest through guarded `exec`, then finish with `tools/test-vm stop`. This supplies
 diagnostic evidence only. Missing named package inputs use the printed
 `tools/run-tests artifacts prepare --for-vm --vm NAME --output PATH` command.

@@ -94,6 +94,7 @@ print(json.dumps({'event': 'ui-snap-startup-journal', 'markers': events}))
 # Collection replies need room for their full bounded semantic projection.
 # App rows still validate at most 256 fixed-format ID/access/match triples.
 RESPONSE_BYTE_LIMITS = {
+    'child-countdown-final-lock': 4096,
     'kiosk-whats-new-read': 262144,
     'revoke-saved-balances': 327680,
     'revoke-cleared-balances': 327680,
@@ -184,6 +185,7 @@ OPERATION_LABELS = {
     'gdm-station-full-desktop': 'Checking the station full desktop public controls',
     'child-natural-expiry-observe': 'Observing the active child app or its naturally owned lock',
     'child-natural-expiry-wait-lock': 'Waiting for the child’s natural lock after submitted work',
+    'child-countdown-final-lock': 'Observing the final countdown and natural lock together',
     'child-natural-expiry-wrong-account-refused': 'Refusing natural-expiry work on the Parent account',
     'child-natural-expiry-activity': 'Using the owned child app while usable time remains',
     'child-natural-expiry-lock-ready': 'Checking the naturally locked input recipient',
@@ -816,7 +818,7 @@ class RequestObservation:
                 'ui:request')
             return observation
         invalid = accessible_ui.INVALID_REQUEST_OPERATIONS.get(operation)
-        issued_seconds = accessible_ui.OVERLAY_GRANT_FORM_SECONDS.get(operation)
+        issued_seconds, issued_allow_soft = accessible_ui.OVERLAY_GRANT_FORMS.get(operation, (None, False))
         require(type(observation.surface) is str and type(observation.form_count) is int
                 and type(observation.child) is str and type(observation.approver) is str
                 and (type(observation.duration_seconds) is int or (
@@ -878,7 +880,7 @@ class RequestObservation:
                 approver=observation.approver if issued else 'other-fixture-parent',
                 duration_seconds=issued_seconds if issued else 1800,
                 custom_text=str(issued_seconds // 60) if issued else None,
-                allow_soft=issued, child_selector_enabled=False,
+                allow_soft=issued_allow_soft, child_selector_enabled=False,
                 approver_selector_enabled=True, duration_enabled=True,
                 soft_choice_enabled=True, request_enabled=True, cancel_enabled=True,
                 message='', mute=None), 'ui:request')
@@ -1333,7 +1335,7 @@ class UiObservations:
                             or operation in accessible_ui.LANGUAGE_HISTORY_REQUESTS
                             or operation in accessible_ui.TRANSFER_OPERATIONS
                             or operation in accessible_ui.APPROVER_CHANGE_OPERATIONS
-                            or operation in accessible_ui.OVERLAY_GRANT_FORM_SECONDS
+                            or operation in accessible_ui.OVERLAY_GRANT_FORMS
                             or operation in accessible_ui.SAVED_TIME_OPERATIONS
                             or operation in ('overlay-request-form',
                                              'overlay-request-read',
@@ -1359,6 +1361,9 @@ class UiObservations:
             # Up to 25 real minutes, original lock allowance, three minutes
             # for delayed reply delivery, then transport margin; worker: 1800s.
             timeout = 1710
+        if operation == accessible_ui.COUNTDOWN_FINAL_LOCK_OPERATION:
+            # Final transition, two decreases and natural lock occur in one guest call.
+            timeout = 225
         event_trace = operation in ('parent-checked-events', 'parent-save-events', 'parent-custom-events')
         if (self.system_prompt is None and not form_diagnostics and not event_trace
                 and self.accessibility_trace is None):
@@ -1644,16 +1649,16 @@ class UiObservations:
                     # Keep the used challenge set; this grants no recipient proof.
                     shell_index = 0
                     self.shell_returned = False
+                request_read = previous_operation in ('overlay-valid-fraction-soft-read',
+                                                      'overlay-fraction-estimate-refresh',
+                                                      'overlay-request-estimate')
                 if operation == 'overlay-shell-open' and getattr(self, 'shell_cancel_active', False):
-                    require(getattr(self, 'shell_dismissed', False)
-                            and previous_operation in ('overlay-valid-fraction-soft-read',
-                                                       'overlay-fraction-estimate-refresh'),
+                    require(getattr(self, 'shell_dismissed', False) and request_read,
                             'ui:shell-retry-entry')
                     self.shell_cancel_active = False
                 if (operation == 'overlay-shell-open'
                         and getattr(self, 'shell_dismissed', False)
-                        and previous_operation in ('overlay-valid-fraction-soft-read',
-                                                   'overlay-fraction-estimate-refresh')
+                        and request_read
                         and (shell_index == 0 or getattr(self, 'shell_rejection', False)
                              and shell_index == len(accessible_ui.SHELL_REJECTION_ORDER))):
                     # A deliberate retry starts only after independently proved
@@ -1748,7 +1753,9 @@ class UiObservations:
                         order = accessible_ui.PAUSE_MATE_ORDER
                     if self.mate_rejection:
                         order = accessible_ui.MATE_REJECTION_ORDER
-                    elif operation == 'kiosk-mate-submit-immediate':
+                    elif (operation == 'kiosk-mate-submit-immediate' and not self.mate_bound
+                          or operation == accessible_ui.BOUND_MATE_IMMEDIATE
+                          and self.mate_bound and not self.mate_saved):
                         order = (*order[:3], operation)
                     require(index < len(order) and operation == order[index], 'ui:mate-order')
                     if index:
@@ -2003,6 +2010,10 @@ class UiObservations:
             deadline = getattr(self, 'natural_expiry_deadline_ns', None)
             require(type(deadline) is int and deadline > 0, 'ui:natural-expiry-deadline')
             binding = [self.boot_guard or '', str(deadline)]
+        if operation == accessible_ui.COUNTDOWN_FINAL_LOCK_OPERATION:
+            deadline = self.__dict__.pop('countdown_final_transition_deadline_ns', None)
+            require(type(deadline) is int and deadline > 0, 'ui:countdown-final-deadline')
+            binding = [self.boot_guard or '', str(deadline)]
         if operation in accessible_ui.COUNTDOWN_SESSION_OPERATIONS - {'child-countdown-session-pin'}:
             source = getattr(self, 'countdown_session_source', None)
             require(type(source) is str and re.fullmatch(r'[0-9a-f]{64}', source),
@@ -2250,10 +2261,29 @@ class UiObservations:
         if operation == 'child-natural-expiry-wrong-account-refused':
             require(result.get('natural_expiry_refused') is True, 'ui:natural-expiry-refusal')
             expected['natural_expiry_refused'] = True
-        if operation in accessible_ui.NATURAL_EXPIRY_OPERATIONS:
+        final_countdown = operation == accessible_ui.COUNTDOWN_FINAL_LOCK_OPERATION
+        if operation in accessible_ui.NATURAL_EXPIRY_OPERATIONS or final_countdown:
             engineering = operation in accessible_ui.ENGINEERING_EXPIRY_OPERATIONS
-            waiting = operation == 'child-natural-expiry-wait-lock'
+            waiting = final_countdown or operation == 'child-natural-expiry-wait-lock'
             value = result.get('natural_expiry')
+            if final_countdown:
+                history = result.get('countdown_final_lock')
+                require(type(history) is dict and set(history) == {'samples', 'lock'}
+                        and type(history['samples']) is list and len(history['samples']) == 3,
+                        'ui:countdown-final-response')
+                for sample in history['samples']:
+                    require(type(sample) is dict and set(sample) == {'countdown', 'guest_read_bounds'},
+                            'ui:countdown-final-response')
+                    reading = accessible_ui.validate_countdown(sample['countdown'], True)
+                    bounds = sample['guest_read_bounds']
+                    require(type(bounds) is list and len(bounds) == 2
+                            and all(type(item) is int and item > 0 for item in bounds)
+                            and bounds[0] <= reading['observed_monotonic_ns'] <= bounds[1],
+                            'ui:countdown-final-read-bounds')
+                    low, high = accessible_ui.countdown_seconds(reading['text'])
+                    require(0 < low == high <= 60, 'ui:countdown-final-seconds')
+                self.natural_expiry_deadline_ns = bounds[0] + (high + 15) * 1_000_000_000
+                value = history['lock']
             require(type(value) is dict and set(value) == ({
                 'state', 'session_sha256', 'source', 'activity', 'seconds', 'lock', 'acted'}
                 | ({'lock_read_bounds'} if waiting else set()))
@@ -2303,7 +2333,10 @@ class UiObservations:
                         'ui:natural-expiry-lock-changed')
                 self.natural_expiry_lock = lock['surface_id']
             self.natural_expiry_session = value['session_sha256']
-            expected['natural_expiry'] = value
+            if final_countdown:
+                expected['countdown_final_lock'] = history
+            else:
+                expected['natural_expiry'] = value
         if operation in accessible_ui.LOCK_SURFACE_OPERATIONS:
             value = result.get('lock')
             lock_operation = operation.replace('child-', 'parent-', 1)
@@ -2886,6 +2919,7 @@ class UiObservations:
             elif operation in ('kiosk-mate-submit-success', 'kiosk-mate-submit-immediate',
                                'chinese-mate-submit-success', 'kiosk-long-mate-submit-success',
                                'jordan-mate-submit-success', 'kiosk-bound-mate-submit-success',
+                               accessible_ui.BOUND_MATE_IMMEDIATE,
                                'kiosk-pause-mate-submit-success') or (
                                    operation in accessible_ui.PROFILE_MATE_REQUESTS
                                    and operation.endswith('-submit-success')):
@@ -3577,7 +3611,7 @@ class UiObservations:
                 or operation in accessible_ui.BINDING_REMINDER_SELECTIONS
                 or operation in accessible_ui.KIOSK_DISABLED_REQUESTS
                 or operation in accessible_ui.TRANSFER_REQUESTS
-                or operation in accessible_ui.OVERLAY_GRANT_FORM_SECONDS
+                or operation in accessible_ui.OVERLAY_GRANT_FORMS
                 or operation in ('overlay-request-form',
                                  'overlay-request-read', 'kiosk-request-read')):
             require(type(result) is dict and set(result) == {*expected, 'request'}, 'ui:response')

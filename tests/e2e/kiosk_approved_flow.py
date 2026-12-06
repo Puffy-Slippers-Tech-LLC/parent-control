@@ -9,12 +9,14 @@ def approved_request(*, child, approver, duration_seconds, allow_soft, exit, exp
     """FLOW05 from the independently prepared form; one invocation per attempt."""
     require(type(explicit) is bool, 'approved-flow:binding')
     if explicit:
+        from accessible_ui import BOUND_MATE_IMMEDIATE, BOUND_MATE_ORDER
         from request_flow import kiosk_choices
-        kiosk_choices(child, approver, duration_seconds, allow_soft)
-        require(exit == 'automatic', 'approved-flow:exit')
-        return {**{'approval-' + suffix: 'ui:kiosk-bound-mate-' + operation
-                   for suffix, operation in (('open', 'open'), ('qualified', 'qualified'),
-                                             ('rechecked', 'rechecked'), ('success', 'submit-success'))},
+        binding = kiosk_choices(child, approver, duration_seconds, allow_soft)
+        require(exit == 'automatic' or exit == 'immediate' and binding == ('child', 'parent', 75, False),
+                'approved-flow:exit')
+        order = BOUND_MATE_ORDER if exit == 'automatic' else (*BOUND_MATE_ORDER[:-1], BOUND_MATE_IMMEDIATE)
+        return {**{'approval-' + stage: 'ui:' + operation for stage, operation in
+                   zip(('open', 'qualified', 'rechecked', 'success'), order, strict=True)},
                 'new-returned': 'ui:gdm-station-returned'}
     require(dict(child=child, approver=approver, duration_seconds=duration_seconds,
                  allow_soft=allow_soft) == {**CHOICES, 'duration_seconds': duration_seconds}

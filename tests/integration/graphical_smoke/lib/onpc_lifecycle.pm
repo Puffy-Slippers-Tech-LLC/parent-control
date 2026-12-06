@@ -436,7 +436,9 @@ sub run_removal {
     onpc_gdm::named_login($journey, 'restricted-child', 'child');
     $journey->seen($_) for qw(blocked-before-remove overlay-launch overlay-approver
         overlay-choices overlay-cancel restricted-logout);
-    onpc_request_flow::obtain_time($journey, 'selected', 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
+    onpc_gdm::enter_station($journey, 'cancel-');
+    $journey->seen($_) for qw(new-request-tab new-estimate);
+    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
     onpc_gdm::named_login($journey, 'remove-parent', 'parent');
     onpc_parent::named_management($journey, 'before-remove', 'child');
     $journey->seen('active-grant');

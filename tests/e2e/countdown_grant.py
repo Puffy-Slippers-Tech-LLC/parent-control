@@ -9,22 +9,22 @@ from journey_checks import CountdownActivityJourney
 from private_artifacts import require
 
 
-TIME_STAGES = ('initial-countdown', 'returned-countdown', 'minute-progression', 'final-second-transition',
-               'second-progression', 'independent-second-progression', 'natural-expiry')
+TIME_STAGES = ('initial-countdown', 'returned-countdown', 'minute-progression')
 LOGIN_PREFIXES = {'': 'parent-login', 'fresh-': 'child-login'}
 LOGIN_STAGES = {prefix + stage for prefix in LOGIN_PREFIXES
                 for stage in fresh_desktop('child' if prefix == 'fresh-' else 'parent')}
 
 
 def grant_countdown_plan(profile, *, grant_seconds, daily_minutes):
+    allow_soft = profile == 'grant'
     screens = {
         **grant_only_time_profile(source='gdm', entry='fresh', window='new',
             initial_enabled=False, revoke_first=False, duration_seconds=grant_seconds,
-            request_initial='default', balance_readback=False, daily_minutes=daily_minutes),
+            request_initial='default' if allow_soft else 'observed', balance_readback=False,
+            daily_minutes=daily_minutes, allow_soft=allow_soft),
         'profile-balance': 'ui:revoke-balances',
         **{stage: ('ui:overlay-native-activity' if stage in ('lock-ready', 'unlock-desktop') else tag)
-           for stage, tag in countdown_activity(TIME_STAGES[2:]).items()
-           if stage not in ('fresh-desktop', 'activity-desktop')},
+           for stage, tag in countdown_activity().items() if stage != 'activity-desktop'},
     }
     stages = tuple(screens)
     return JourneyPlan(
@@ -36,23 +36,20 @@ def grant_countdown_plan(profile, *, grant_seconds, daily_minutes):
         advance_after={'activity-capture': 'step-2', 'usable-activity': 'step-3'},
         invocations=tuple(stage for stage in screens
                           if stage in LOGIN_STAGES or stage in TIME_STAGES
-                          or stage in ('lock-input-ready', 'lock-result')),
+                          or stage in ('final-countdown-lock', 'lock-input-ready', 'lock-result')),
         challenges={identity: ('child' if prefix == 'fresh-' else 'parent',
             prefix + ('child-' if prefix == 'fresh-' else '') + 'recipient-qualified',
             prefix + ('child-' if prefix == 'fresh-' else '') + 'recipient-rechecked')
             for prefix, identity in LOGIN_PREFIXES.items()},
-        stage_actions={'desktop': 'native-verify', 'minute-progression': 'minute-progress',
-                       'final-second-transition': 'final-transition',
-                       'second-progression': 'second-progress',
-                       'independent-second-progression': 'second-progress',
-                       'natural-expiry': 'natural-expiry'},
-        activity_entries={'natural-expiry': 'activity-capture'},
+        kiosk_request=('child', 'parent', grant_seconds, False) if not allow_soft else None,
+        stage_actions={'desktop': 'native-verify', 'minute-progression': 'minute-progress'},
+        activity_entries={'final-countdown-lock': 'activity-capture'},
         activity_checks={stage: ('activity-capture', 'same') for stage in (
             'returned-activity', 'resume-opened', 'usable-activity', 'lock-ready', 'unlock-desktop')},
         assertions_after={'activity-capture': 'usable-child-activity',
                           'returned-countdown': 'resumed-time', 'usable-activity': 'retained-work',
                           'minute-progression': 'minute-progression',
-                          'independent-second-progression': 'second-progression',
+                          'final-countdown-lock': 'second-progression',
                           'lock-result': 'visible-result'},
     )
 

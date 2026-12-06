@@ -107,13 +107,15 @@ class CountdownSample:
     def precision_seconds(self):
         return 60 if ':' in self.countdown.text else 1
 
-    def elapsed_since(self, previous, *, max_elapsed_seconds):
+    def elapsed_since(self, previous, *, max_elapsed_seconds, guest_timing=False):
         require(type(previous) is CountdownSample, 'countdown:sample-required')
         require(self.boot_sha256 == previous.boot_sha256, 'countdown:wrong-owner')
+        before = previous.guest_read_bounds if guest_timing else previous.read_bounds
+        after = self.guest_read_bounds if guest_timing else self.read_bounds
         require(self.countdown.observed_monotonic_ns > previous.countdown.observed_monotonic_ns
-                and self.read_bounds[0] > previous.read_bounds[1], 'countdown:stale-sample')
-        low = (self.read_bounds[0] - previous.read_bounds[1]) / 1_000_000_000
-        high = (self.read_bounds[1] - previous.read_bounds[0]) / 1_000_000_000
+                and after[0] > before[1], 'countdown:stale-sample')
+        low = (after[0] - before[1]) / 1_000_000_000
+        high = (after[1] - before[0]) / 1_000_000_000
         require(0 < low <= high <= max_elapsed_seconds, 'countdown:progress-bound')
         return low, high
 
@@ -137,7 +139,7 @@ def _require_precision(sample, precision_seconds):
 
 
 def check_countdown_progress(current, previous, *, precision_seconds, tolerance_seconds,
-                             max_elapsed_seconds, previous_precision_seconds=None):
+                             max_elapsed_seconds, previous_precision_seconds=None, guest_timing=False):
     """Require progress at the declared precision, including a minute→seconds edge.
 
     Each display supplies an interval. Their possible decrease must intersect
@@ -150,7 +152,7 @@ def check_countdown_progress(current, previous, *, precision_seconds, tolerance_
     previous_precision_seconds = _progress_binding(precision_seconds, previous_precision_seconds,
                                                    tolerance_seconds, max_elapsed_seconds)
     elapsed_low, elapsed_high = current.elapsed_since(previous,
-        max_elapsed_seconds=max_elapsed_seconds)
+        max_elapsed_seconds=max_elapsed_seconds, guest_timing=guest_timing)
     _require_precision(previous, previous_precision_seconds)
     _require_precision(current, precision_seconds)
     before = countdown_seconds(previous.countdown.text)

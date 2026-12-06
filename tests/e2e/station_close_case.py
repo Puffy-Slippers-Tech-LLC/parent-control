@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from access_choices import AccessChoiceJourney
-from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
+from accessible_ui import BOUND_MATE_ORDER, MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop,
                             native_blocked_app, native_usable_app, parent_management,
@@ -12,8 +12,8 @@ from kiosk_approved_flow import approved_request
 from named_app_set import APPS, named_app_set, saved_rows
 from native_fixtures import fixture_actions
 from private_artifacts import require
-from request_composition import CancelledRequestJourney
-from request_flow import CHOICES, prepared_request
+from request_composition import CancelledRequestJourney, _estimate_read_bounds
+from request_flow import CHOICES, kiosk_choices, prepared_request
 
 
 def peer_read(prefix):
@@ -26,6 +26,12 @@ def peer_read(prefix):
 
 RETURN = {**desktop_entry('parent', source='gdm', entry='retained'),
           **retained_parent_entry(source='same-user', desktop_observation=False)}
+RECOVERY_CHOICES = {**CHOICES, 'duration_seconds': 900}
+RECOVERY_SCREENS = {
+    **prepared_request(prefix='new', entry='open', initial='observed', **RECOVERY_CHOICES),
+    **{'approval-' + stage: 'ui:' + operation for stage, operation in
+       zip(('open', 'qualified', 'rechecked', 'success'), BOUND_MATE_ORDER, strict=True)},
+}
 SCREENS = {
     **fresh_desktop('parent'), **parent_management(child='existing'),
     'peer-allowance': 'ui:time-explanation-setup-thirty-read',
@@ -40,6 +46,7 @@ SCREENS = {
     **prepared_request(prefix='open', entry='open', initial='observed', **CHOICES),
     **prefixed_stages('interruption', approved_request(**CHOICES, exit='close')),
     **station_entry('cancel-'),
+    'reopened-request-tab': 'ui:kiosk-saved-tab-request',
     'reopened-form': 'ui:kiosk-valid-fraction-soft-read',
     'peer-choices-returned': 'ui:remembered-kiosk-jordan-retained-approver-default',
     'selected-restored': 'ui:kiosk-flow-child-select',
@@ -57,8 +64,10 @@ SCREENS = {
     'preapproval-balance': 'ui:time-explanation-refresh-read',
     **desktop_return('recovery-parent', account='parent'),
     **prefixed_stages('recovery', station_entry()),
-    'recovery-form': 'ui:kiosk-request-estimate',
-    **approved_request(**CHOICES, exit='automatic', explicit=True),
+    'recovery-request-tab': 'ui:kiosk-saved-tab-request',
+    'recovery-form': 'ui:kiosk-valid-fraction-soft-read',
+    **RECOVERY_SCREENS,
+    'new-returned': 'ui:gdm-station-returned',
     **prefixed_stages('approved-child', desktop_entry('child', source='gdm', entry='retained')),
     'countdown': 'ui:child-countdown-present',
     **prefixed_stages('approved-hard', native_blocked_app('H', child='child')),
@@ -98,10 +107,12 @@ PLAN = JourneyPlan(
     access_checks={prefix + '-' + role.lower() + '-access': (MATCH_APPS[role], choice)
                    for prefix in ('rules-saved', 'returned')
                    for role, choice in (('A', 'allowed'), ('H', 'permanent'), ('S', 'conditional'))},
-    kiosk_request=('child', 'parent', 75, True),
+    kiosk_request=kiosk_choices(**CHOICES),
+    kiosk_requests={stage: kiosk_choices(**RECOVERY_CHOICES)
+                    for stage in (*RECOVERY_SCREENS, 'countdown')},
     request_checks={stage: ('open-estimate', 'station-close:choices-changed', 'preserved_cancelled_choices')
                     for stage in ('reopened-form', 'recovery-form')},
-    countdown_checks={'countdown': ('recovery-form', 'estimate', 1, 300)},
+    countdown_checks={'countdown': ('new-estimate', 'estimate', 1, 300)},
     assertions_after={'peer-final-apps': 'visible-result'},
 )
 
@@ -112,6 +123,11 @@ class StationCloseCaseJourney(CancelledRequestJourney, AccessChoiceJourney):
                          balance_check=('allowance-configured', 'balance-returned', 1200))
         self.peer = {}
         self.approval_estimate = None
+        self.prompt_soft_app_seconds = None
+
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        require(self.prompt_soft_app_seconds is not None, 'station-close:missing-prompt-time')
+        return self.prompt_soft_app_seconds
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
@@ -146,18 +162,34 @@ class StationCloseCaseJourney(CancelledRequestJourney, AccessChoiceJourney):
             else:
                 require(choice == self.peer['request'], 'station-close:peer-choices')
                 observed.setdefault('comparison', {})['preserved_peer_choices'] = True
-        if stage == 'recovery-form':
+        if stage == 'preapproval-balance':
+            require(ui['time_explanation']['one_time']['seconds'] == 0,
+                    'station-close:unexpected-grant')
+        if stage == 'new-estimate':
+            _estimate_read_bounds(ui['valid_choice'], 'station-close:approval-read-bounds')
             self.approval_estimate = deepcopy(ui['valid_choice'])
+        if stage == 'approval-open':
+            seconds = ui['approval']['soft_app_seconds']
+            require(seconds == RECOVERY_CHOICES['duration_seconds'], 'station-close:prompt-game-time')
+            self.prompt_soft_app_seconds = seconds
         if stage == 'approved-balance':
             before, after = self.approval_estimate, ui['time_explanation']
             require(before is not None and after['child'] == before['request']['child'],
                     'station-close:approval-owner')
-            elapsed = (after['observed_monotonic_ns'] - before['observed_monotonic_ns']) / 1e9
-            precision = after['one_time']['precision_seconds'] + before['estimate']['precision_seconds']
-            require(0 <= elapsed <= 600 and after['one_time']['seconds'] > 0
-                    and before['estimate']['seconds'] - elapsed - precision
-                    <= after['one_time']['seconds'] <= before['estimate']['seconds'] + precision,
+            start, end = _estimate_read_bounds(before, 'station-close:approval-read-bounds')
+            elapsed = (after['observed_monotonic_ns'] - start) / 1e9
+            requested = before['request']['duration_seconds']
+            grant = after['one_time']
+            precision = grant['precision_seconds']
+            require(after['observed_monotonic_ns'] >= end and 0 <= elapsed <= 600
+                    and grant['seconds'] > 0
+                    and requested - elapsed - precision <= grant['seconds'] <= requested + precision,
                     'station-close:actual-time-addition')
+            total, estimate = after['total'], before['estimate']
+            precision = total['precision_seconds'] + estimate['precision_seconds']
+            require(estimate['seconds'] - elapsed - precision
+                    <= total['seconds'] <= estimate['seconds'] + precision,
+                    'station-close:approved-total-balance')
             observed.setdefault('comparison', {})['fresh_approval_added_time'] = True
 
 

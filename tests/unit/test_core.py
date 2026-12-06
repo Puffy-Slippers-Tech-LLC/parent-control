@@ -3677,12 +3677,36 @@ def test_soft_app_end_restores_blocks_and_locks_the_desktop(pause_transaction, s
                       ("core.soft-app-end", {"outcome": "locked"}))
 
 
-@pytest.mark.parametrize("failure, closed", (("request-failed", 1), ("lock-unconfirmed", 1), ("lock-unconfirmed", 0)))
+def test_soft_app_end_skips_a_signed_out_desktop_before_locking_the_fresh_sign_in(pause_transaction):
+    state = pause_transaction
+    state.child = replace(state.child, started_monotonic=2)
+    state.overlay_lock()
+    closing = local_session("previous", state.child.uid, active=False, state="closing")
+    state.sessions.for_user.side_effect = None
+    state.sessions.for_user.return_value = (closing, state.child)
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+
+    assert state.broker.apply_soft_app_ends() is None
+    assert state.accounts.filter == (False, STRICT)
+    state.sessions.lock.assert_called_once()
+    assert state.sessions.lock.call_args.args == (state.child.session_id,)
+    assert state.sessions.resolve.return_value.locked
+    assert state.running_apps.calls == []
+
+
+@pytest.mark.parametrize("failure, closed", (("request-failed", 1), ("lock-unconfirmed", 1),
+                                              ("lock-unconfirmed", 0), ("replacement", 1)))
 def test_soft_app_end_closes_the_apps_when_the_lock_is_not_confirmed(
         pause_transaction, saved_time_events, failure, closed):
     state = pause_transaction
     state.overlay_lock()
-    state.sessions.lock.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT) if failure == "request-failed" else None
+    if failure == "request-failed":
+        state.sessions.lock.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+    elif failure == "replacement":
+        state.sessions.get.side_effect = None
+        state.sessions.get.return_value = replace(state.child, started_monotonic=2, locked=True)
+    else:
+        state.sessions.lock.side_effect = None
     state.running_apps.terminated = closed  # With no app open there is nothing to close.
     seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
 
@@ -3694,7 +3718,8 @@ def test_soft_app_end_closes_the_apps_when_the_lock_is_not_confirmed(
 
     assert state.accounts.filter == (False, STRICT)
     assert state.running_apps.calls == [("terminate", 1001, STRICT, ())]
-    saved_time_events(("grant.lock", {"operation": "soft-app-end", "surface": "other", "outcome": failure}),
+    outcome = "request-failed" if failure == "request-failed" else "lock-unconfirmed"
+    saved_time_events(("grant.lock", {"operation": "soft-app-end", "surface": "other", "outcome": outcome}),
                       ("core.soft-app-end", {"outcome": "closed"}))
 
 

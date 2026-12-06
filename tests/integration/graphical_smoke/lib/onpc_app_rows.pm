@@ -904,6 +904,11 @@ sub lunar_access {
         $journey->seen("$prefix-lunar-$_") for qw(launch opened quit closed);
         launch_and_stop_minecraft($journey->scope("$prefix-minecraft"));
     };
+    my $autostart = sub {
+        my ($prefix) = @_;
+        # Stop the observed sign-in instance before testing the normal command.
+        $journey->seen("$prefix-$_") for qw(observer-ready present quit closed);
+    };
     my $blocked = sub {
         my ($prefix) = @_;
         $journey->seen("$prefix-$_") for qw(observer-ready lunar-before lunar-denied lunar-absent
@@ -935,8 +940,7 @@ sub lunar_access {
     $choices->('allowed');
     $leave->('allowed-parent-leave');
     $enter->('initial-child', 'other-child', 'fresh');
-    # The supplied login autostart must stop before testing the normal command.
-    $journey->seen("initial-hidden-$_") for qw(observer-ready present quit closed);
+    $autostart->('initial-hidden');
     $journey->seen('minecraft-observer');
     $launchers->('allowed');
     $visit->('soft', 'retained');
@@ -950,7 +954,13 @@ sub lunar_access {
         $journey->seen("$prefix-before-balance");
         $return->("$prefix-before");
         $reboot->($prefix);
-        $blocked->($prefix);
+        if ($prefix eq 'time-only') {
+            $blocked->($prefix);
+        } else {
+            $autostart->("$prefix-autostart");
+            $journey->seen("$prefix-minecraft-observer");
+            $launchers->($prefix);
+        }
         $visit->("$prefix-after", 'fresh');
         $journey->seen("$prefix-after-policy");
         $return->("$prefix-after");
@@ -1659,7 +1669,7 @@ sub game_time_extension {
     $journey->{overlay_request} = $request;
     onpc_gdm::reattach_functional();
     if ($mode eq 'fullscreen') {
-        onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 480, 'default', 0, 10);
+        onpc_parent::grant_only_time_profile($journey, 'gdm', 'fresh', 'new', 0, 0, 480, 'observed', 0, 10, 0);
         onpc_gdm::sign_in_challenge($journey, 'profile-return',
             'profile-return-installed-greeter', 'profile-return-parent-focused', 'profile-return-desktop');
         $journey->consume_observation('profile-result-parent-retained',

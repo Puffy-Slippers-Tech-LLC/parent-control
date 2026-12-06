@@ -405,7 +405,8 @@ sub run {
     if ($ready->{overlay_approved}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_request_exit_cases::run_overlay(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_request_exit_cases::run_overlay(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{overlay_request});
         return;
     }
     if ($ready->{remembered_return_entry_diagnosis}) {
@@ -1376,7 +1377,8 @@ sub run {
     if ($ready->{kiosk_approved}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_request_exit_cases::run_kiosk(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_request_exit_cases::run_kiosk(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
         return;
     }
     if ($ready->{kiosk_rejection}) {

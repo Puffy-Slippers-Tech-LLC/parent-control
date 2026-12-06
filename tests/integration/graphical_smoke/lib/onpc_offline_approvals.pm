@@ -31,8 +31,8 @@ sub run {
     my ($exchange, $invocations, $challenges, $overlay_request, $kiosk_request) = @_;
     die 'offline-approvals:binding' unless @_ == 5 && ref($exchange) eq 'CODE'
         && ref($overlay_request) eq 'ARRAY' && ref($kiosk_request) eq 'ARRAY'
-        && join(',', @$overlay_request) eq 'child,parent,180,1'
-        && join(',', @$kiosk_request) eq 'child,parent,180,1';
+        && join(',', @$overlay_request) eq 'child,parent,900,1'
+        && join(',', @$kiosk_request) eq 'child,parent,900,1';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'offline-approvals', review => 0);
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
@@ -53,7 +53,7 @@ sub run {
     my $overlay = $journey->scope('overlay');
     $overlay->{overlay_request} = $overlay_request;
     onpc_request_flow::prepare($overlay, 'open', 'open', 'observed',
-        'fixture-child', 'fixture-parent', 180, 1, 'overlay');
+        'fixture-child', 'fixture-parent', $overlay_request->[2], 1, 'overlay');
     onpc_request_flow::overlay_approve($overlay, 'automatic');
     $overlay->seen('countdown');
     app_results($journey, 'first', 0);
@@ -67,10 +67,11 @@ sub run {
     my $leave = $journey->scope('station-parent-leave');
     onpc_desktop_session::switch_user($leave, $leave->seen('desktop'));
     my $station = $journey->scope('station');
-    $station->{kiosk_request} = $kiosk_request;
+    # The ready reply carries the shared default. The station has a scoped request.
+    $station->{kiosk_request} = ['child', 'parent', 1200, 1];
     onpc_request_flow::prepare($station, 'open', 'new', 'observed',
-        'fixture-child', 'fixture-parent', 180, 1, 'kiosk');
-    onpc_request_flow::approve($station, 'fixture-child', 'fixture-parent', 180, 1, 'automatic');
+        'fixture-child', 'fixture-parent', $station->{kiosk_request}[2], 1, 'kiosk');
+    onpc_request_flow::approve($station, 'fixture-child', 'fixture-parent', $station->{kiosk_request}[2], 1, 'automatic');
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'station-fresh');
     $station->seen('countdown');
     app_results($journey, 'second', 1);

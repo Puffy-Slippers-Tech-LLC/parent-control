@@ -866,7 +866,7 @@ def reproduce_natural_access(lease, fixture_selection):
 
 
 def reproduce_countdown_grant(lease, fixture_selection):
-    """Retain the original grant after unlock and both exact-second decreases."""
+    """Retain the natural lock after the original grant and final countdown."""
     sys.path.insert(0, str(system.ROOT / 'tests/e2e'))
     from countdown_grant import CountdownGrantJourney, PLAN
     from tools.test_storage import named_input
@@ -878,8 +878,8 @@ def reproduce_countdown_grant(lease, fixture_selection):
               file=sys.stderr, flush=True)
     system.require(assets.is_dir(), 'diagnosis:fixture-inputs-required')
     return reproduce_denial(lease, CountdownGrantJourney, PLAN,
-        'natural-expiry', 'countdown-grant', assets=assets,
-        boundary_operation='child-countdown-present', fixture_selection=selection, timeout=1800)
+        'lock-input-ready', 'countdown-grant', assets=assets,
+        fixture_selection=selection, timeout=1800)
 
 
 def reproduce_suspend_active_grant(lease, fixture_selection):
@@ -2027,7 +2027,7 @@ def reproduce_denial(lease, journey_type, plan, boundary, surface, *, boundary_o
             and boundary == 'switch-user' and boundary_operation is None)
         countdown_grant = (surface == 'countdown-grant'
             and journey_type is CountdownGrantJourney and plan is COUNTDOWN_GRANT_PLAN
-            and boundary == 'natural-expiry' and boundary_operation == 'child-countdown-present')
+            and boundary == 'lock-input-ready' and boundary_operation is None)
         natural_expiry = (surface == 'natural-expiry'
             and journey_type is NaturalExpiryJourney and plan is NATURAL_EXPIRY_PLAN
             and boundary == 'natural-expiry' and boundary_operation is None)

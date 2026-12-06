@@ -15,8 +15,8 @@ def prefixed_stages(prefix, screens):
     return {prefix + '-' + stage: tag for stage, tag in screens.items()}
 
 
-def countdown_activity(time_stages):
-    """Child work, retained unlock and caller-declared countdown observations."""
+def countdown_activity():
+    """Child work, retained unlock, countdown progression and observed lock."""
     return {
         **prefixed_stages('fresh', fresh_desktop('child')),
         'initial-countdown': 'ui:child-countdown-present',
@@ -28,7 +28,8 @@ def countdown_activity(time_stages):
         'returned-activity': 'ui:overlay-native-activity',
         **native_activity_resume('resume', child='child'),
         'usable-activity': 'ui:overlay-native-activity',
-        **{stage: 'ui:child-countdown-present' for stage in time_stages},
+        'minute-progression': 'ui:child-countdown-present',
+        'final-countdown-lock': 'ui:child-countdown-final-lock',
         'lock-input-ready': 'ui:child-natural-expiry-lock-ready',
         'lock-result': 'ui:child-natural-expiry-lock-result',
     }
@@ -792,8 +793,8 @@ def overlay_entry(prefix, route, *, form_operation='overlay-request-form'):
     import re
     require(type(prefix) is str and re.fullmatch(r'[a-z][a-z0-9-]*', prefix)
             and route in ('command', 'panel', 'panel-reopen'), 'journey:overlay-binding')
-    from accessible_ui import OVERLAY_GRANT_FORM_SECONDS
-    require(form_operation in ('overlay-request-form', *OVERLAY_GRANT_FORM_SECONDS, 'overlay-valid-excluded-read',
+    from accessible_ui import OVERLAY_GRANT_FORMS
+    require(form_operation in ('overlay-request-form', *OVERLAY_GRANT_FORMS, 'overlay-valid-excluded-read',
                                'request-overlay-jordan-ready', 'request-overlay-riley-ready',
                                'overlay-valid-fraction-soft-read', 'overlay-fraction-estimate-refresh',
                                'overlay-language-initial',

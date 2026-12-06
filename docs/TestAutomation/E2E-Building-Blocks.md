@@ -2708,10 +2708,16 @@ ownership. Collection, worker shutdown, recording, owned cleanup and baseline
 restoration passed. That historical minute-edge comparison retained three edges
 for daily-only and permitted five for combined; affected case 27 passed separately with the same complete cleanup.
 The current declarations use six daily minutes for case 27, a 600-second
-grant for case 28, and four daily minutes plus a 240-second addition for case 29.
+grant for case 28, and four daily minutes plus a 240-second addition excluding
+soft apps for case 29.
 Their minute progression allows at most five, nine and seven real minute edges
-respectively, each within 90 seconds, before the unchanged final-second checks
-and actual natural lock. Current grant-only case 28 passed on Ubuntu 26.04; combined case 29 passed. Both preserved original work, refreshed countdown
+respectively, each within 90 seconds. After `00:01`, one guest observer captures
+the transition and two successive exact-second decreases. It observes the natural
+lock on the same guest clock without further app input. The controller checks
+each measured interval and verifies the same lock owns input after harmless Shift.
+All three current bindings passed on Ubuntu 26.04, Fedora 44 and Fedora 45,
+including worker cleanup and baseline restoration.
+Earlier grant-only case 28 and combined case 29 passed on Ubuntu 26.04. Both preserved original work, refreshed countdown
 arithmetic, minute progression, the final transition, two exact-second decreases
 and natural lock. Collection, owned cleanup, baseline restoration and recording
 finalization passed. These representative affected checks cover the shared

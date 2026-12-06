@@ -6,14 +6,12 @@ from journey_checks import CountdownActivityJourney, DailyTimeProfileJourney
 from ui_observations import SettingsObservation
 
 
-TIME_STAGES = ('initial-countdown', 'returned-countdown', 'minute-progression',
-               'final-second-transition', 'second-progression',
-               'independent-second-progression', 'natural-expiry')
+TIME_STAGES = ('initial-countdown', 'returned-countdown', 'minute-progression')
 SCREENS = {
     **fresh_desktop('parent'),
     **daily_time_profile(source='desktop', entry='same-user', window='new',
                          initial_enabled=False, minutes=6),
-    **countdown_activity(TIME_STAGES[2:]),
+    **countdown_activity(),
 }
 PLAN = JourneyPlan(
     prefix='countdown-daily', worker_mode='countdown_daily', screen_tags=SCREENS,
@@ -24,7 +22,7 @@ PLAN = JourneyPlan(
     advance_after={'activity-capture': 'step-2', 'usable-activity': 'step-3'},
     invocations=tuple(stage for stage in SCREENS if stage in fresh_desktop('parent')
                       or stage.startswith('fresh-') or stage in TIME_STAGES
-                      or stage in ('lock-input-ready', 'lock-result')),
+                      or stage in ('final-countdown-lock', 'lock-input-ready', 'lock-result')),
     challenges={
         'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked'),
         'child-login': ('child', 'fresh-child-recipient-qualified', 'fresh-child-recipient-rechecked'),
@@ -32,18 +30,14 @@ PLAN = JourneyPlan(
     settings_checks={'same-parent-selected': SettingsObservation('fixture-child', False, ('0 minutes',)),
                      'profile-settings': SettingsObservation('fixture-child', True, ('6 minutes',))},
     balance_checks={'profile-configured': 360},
-    stage_actions={'desktop': 'native-verify', 'minute-progression': 'minute-progress',
-                   'final-second-transition': 'final-transition',
-                   'second-progression': 'second-progress',
-                   'independent-second-progression': 'second-progress',
-                   'natural-expiry': 'natural-expiry'},
-    activity_entries={'natural-expiry': 'activity-capture'},
+    stage_actions={'desktop': 'native-verify', 'minute-progression': 'minute-progress'},
+    activity_entries={'final-countdown-lock': 'activity-capture'},
     activity_checks={stage: ('activity-capture', 'same')
                      for stage in ('returned-activity', 'resume-opened', 'usable-activity')},
     assertions_after={'activity-capture': 'usable-child-activity',
                       'returned-countdown': 'resumed-time', 'usable-activity': 'retained-work',
                       'minute-progression': 'minute-progression',
-                      'independent-second-progression': 'second-progression',
+                      'final-countdown-lock': 'second-progression',
                       'lock-result': 'visible-result'},
 )
 

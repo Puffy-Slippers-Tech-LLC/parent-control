@@ -36,6 +36,13 @@ def launchers(prefix):
     }
 
 
+def lunar_autostart(prefix):
+    return prefixed_stages(prefix, {
+        'observer-ready': 'ui:lunar-observer-ready', 'present': 'ui:lunar-snapshot',
+        'quit': 'ui:lunar-quit', 'closed': 'ui:lunar-closed',
+    })
+
+
 def denied(prefix):
     return prefixed_stages(prefix, {
         'observer-ready': 'ui:lunar-observer-ready',
@@ -104,9 +111,7 @@ PARTS = {
         'allowed-policy': 'ui:revoke-saved-balances',
         **desktop_return('allowed-parent-leave', account='parent'),
         **enter('initial-child', 'other-child', 'fresh'),
-        'initial-hidden-observer-ready': 'ui:lunar-observer-ready',
-        'initial-hidden-present': 'ui:lunar-snapshot',
-        'initial-hidden-quit': 'ui:lunar-quit', 'initial-hidden-closed': 'ui:lunar-closed',
+        **lunar_autostart('initial-hidden'),
         'minecraft-observer': 'ui:minecraft-observer-ready',
         **launchers('allowed'),
     },
@@ -132,7 +137,9 @@ PARTS = {
         **parent_visit('replacement-before', 'retained'),
         'replacement-before-balance': 'ui:revoke-balances',
         **child_return('replacement-before'), **reboot('replacement'),
-        **denied('replacement'),
+        **lunar_autostart('replacement-autostart'),
+        'replacement-minecraft-observer': 'ui:minecraft-observer-ready',
+        **launchers('replacement'),
         **parent_visit('replacement-after', 'fresh'),
         'replacement-after-policy': 'ui:revoke-saved-balances',
         **child_return('replacement-after'),
@@ -170,7 +177,7 @@ PLAN = JourneyPlan(
                       'ungranted-work-closed': 'ungranted-soft-denial',
                       'time-only-after-child-desktop': 'time-only-boot-denial',
                       'included-minecraft-minecraft-closed': 'explicit-soft-approval',
-                      'replacement-after-child-desktop': 'replacement-boot-denial'},
+                      'replacement-after-child-desktop': 'retained-soft-boot-access'},
 )
 
 
@@ -208,21 +215,24 @@ class LunarAccessJourney(MinecraftAccessJourney):
                         'lunar-access:active-grant')
                 if when == 'before':
                     require(name not in self.grants, 'lunar-access:grant-replay')
-                    self.grants[name] = (deepcopy(grant), bounds)
+                    self.grants[name] = (deepcopy(balances), bounds)
                 else:
                     before, earlier = self.grants[name]
                     low = (bounds[0] - earlier[1]) / 1e9
                     high = (bounds[1] - earlier[0]) / 1e9
-                    tolerance = before['precision_seconds'] + grant['precision_seconds'] + 2
+                    # Active daily use can account for part of the elapsed time.
+                    original_total, total = before['total'], balances['total']
+                    tolerance = original_total['precision_seconds'] + total['precision_seconds'] + 2
                     require(0 < low <= high
-                            and before['seconds'] - high - tolerance < grant['seconds']
-                            < before['seconds'] - low + tolerance,
+                            and original_total['seconds'] - high - tolerance < total['seconds']
+                            < original_total['seconds'] - low + tolerance,
                             'lunar-access:original-grant-deadline')
                     observed.setdefault('comparison', {})['original_positive_grant'] = True
         if stage in ('time-only-reboot', 'replacement-reboot'):
             before, bounds = self.grants[stage.removesuffix('-reboot')]
-            require(before['seconds'] - (time.monotonic_ns() - bounds[0]) / 1e9
-                    - before['precision_seconds'] > 600, 'lunar-access:reboot-grant-margin')
+            grant = before['one_time']
+            require(grant['seconds'] - (time.monotonic_ns() - bounds[0]) / 1e9
+                    - grant['precision_seconds'] > 600, 'lunar-access:reboot-grant-margin')
 
     def check_app_policy(self, stage, policy):
         rows = {row[0]: row[1:] for row in policy['apps']}

@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6168 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6171 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 273 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 374 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 120 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 147 | 149 | 149 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6829** | **267** | **266** | **266** |  |
+| **Total** | **6832** | **267** | **266** | **266** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -620,9 +620,9 @@ Variant: surface: child overlay
 **Steps:**
 
 - Enable a 15-minute daily allowance and read zero grant. Capture recognizable allowed work beneath the overlay, or enter the kiosk from sign-in.
-- Prepare the child, parent, 75-second and soft-app choices; Cancel with no authentication prompt open. Independently require the original usable overlay activity and retained draft submission, or usable sign-in after kiosk.
-- Reopen the form with remembered choices and take the guarded surface-close route (legacy Escape). Independently require the same original usable activity and draft submission, or usable sign-in.
-- Reopen and independently read the saved request and its estimate before requesting real parent approval. Read confirmation and invoke the offered immediate exit. Verify retained overlay work, or enter the child from sign-in; independently compare the countdown with the approved estimate.
+- Prepare the child, parent, 75-second and soft-app-included choices on Request time. Cancel with no authentication prompt open. Independently require the original usable overlay activity and retained draft submission, or usable sign-in after kiosk.
+- Reopen the form, select Request time and independently read the remembered choices before taking the guarded surface-close route (legacy Escape). Independently require the same original usable activity and draft submission, or usable sign-in.
+- Reopen, select Request time and independently read the remembered choices. Exclude soft apps and read the 75-second request and its estimate before requesting real parent approval. Read confirmation and invoke the offered immediate exit. Verify retained overlay work, or enter the child from sign-in. Independently compare the total countdown with the approved estimate.
 
 ### Scenario 49
 
@@ -635,9 +635,9 @@ Variant: surface: kiosk
 **Steps:**
 
 - Enable a 15-minute daily allowance and read zero grant. Capture recognizable allowed work beneath the overlay, or enter the kiosk from sign-in.
-- Prepare the child, parent, 75-second and soft-app choices; Cancel with no authentication prompt open. Independently require the original usable overlay activity and retained draft submission, or usable sign-in after kiosk.
-- Reopen the form with remembered choices and take the guarded surface-close route (legacy Escape). Independently require the same original usable activity and draft submission, or usable sign-in.
-- Reopen and independently read the saved request and its estimate before requesting real parent approval. Read confirmation and invoke the offered immediate exit. Verify retained overlay work, or enter the child from sign-in; independently compare the countdown with the approved estimate.
+- Prepare the child, parent, 75-second and soft-app-included choices on Request time. Cancel with no authentication prompt open. Independently require the original usable overlay activity and retained draft submission, or usable sign-in after kiosk.
+- Reopen the form, select Request time and independently read the remembered choices before taking the guarded surface-close route (legacy Escape). Independently require the same original usable activity and draft submission, or usable sign-in.
+- Reopen, select Request time and independently read the remembered choices. Exclude soft apps and read the 75-second request and its estimate before requesting real parent approval. Read confirmation and invoke the offered immediate exit. Verify retained overlay work, or enter the child from sign-in. Independently compare the total countdown with the approved estimate.
 
 ### Scenario 50
 
@@ -1782,9 +1782,9 @@ Variant: surface: both
 **Steps:**
 
 - Remove Internet access through the shared distro-independent LIFE06 VM helper, preserving test control. In Parent enable limits and save the allowance and hard/soft app rules.
-- Enter the child-overlay form, read its estimate and approve 3 minutes including soft apps through a fresh local parent's prompt. Observe success, the added time, soft app use and hard refusal before proceeding.
-- Sign out normally, enter the station form and approve another 3 minutes including soft apps through fresh local authentication. After sign-in, check the added time and countdown progression, soft app use and hard refusal. Leave allowed work open while still offline.
-- Revoke once through Parent, confirm no grant, soft-app closure/refused relaunch, retained allowed access and hard refusal, then reconnect. Use one offline policy preparation with a fresh 30-minute daily allowance and one native app per rule; no reset, revocation or reconnection between approvals.
+- Enter the child overlay, read its total estimate and approve 15 minutes including soft apps through a fresh local parent's prompt. Observe success, the game-time countdown, soft app use and hard refusal before proceeding.
+- Sign out normally and verify the overlay grant remains in Parent. Enter the station form and approve 20 more minutes including soft apps through fresh local authentication. After sign-in, check the game-time countdown and its progression, soft app use and hard refusal. Leave allowed work open while still offline.
+- Verify the station grant in Parent and revoke it once. Confirm no grant, soft-app closure and refused relaunch, retained allowed access and hard refusal, then reconnect. Use one offline policy preparation with a fresh 30-minute daily allowance and one native app per rule throughout both approvals.
 
 ### Scenario 196
 
@@ -2008,9 +2008,9 @@ Variant: route: appimagelauncher login autostart
 
 - Through Parent enable 120 daily minutes and confirm zero grant with both launchers Allowed. Switch to Jordan's fresh desktop and independently observe the owned Lunar instance started at sign-in within 180 seconds. Stop it by command and require absence. Launch both normal commands once, independently require their owned running identities, stop them and require absence.
 - Return to the retained Parent session and save Lunar Soft Blocked with its version pattern on Ubuntu or precise Flatpak identity on Fedora, and Minecraft Soft Blocked; independently read both saved choices. Return to Jordan with no grant. Invoke each same normal command once; require specific public policy denial and independent absence. Daily time and unrelated allowed N remain usable.
-- Request 15 minutes excluding soft apps and obtain real approval. Read the positive grant through Parent, return to Jordan, reboot and sign Jordan in first without changing policy or opening Parent. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward read Parent to confirm the original grant remains positive, then return to Jordan.
+- Request 15 minutes excluding soft apps and obtain real approval. Read the positive grant through Parent, return to Jordan, reboot and sign Jordan in first without changing policy or opening Parent. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward read Parent to confirm the positive grant, original running deadline and unchanged policy, then return to Jordan.
 - Request 15 minutes explicitly including soft apps and obtain real approval. Launch both same normal commands, independently require their expected owned running identities, stop them by command and require absence. No app-policy or allowance edit or game-GUI interaction.
-- Replace approval with soft apps excluded. Repeat the read-only grant visits around reboot and Jordan-first sign-in. Require Lunar absent, both same-command specific denials and independent absence, and usable N before revisiting Parent. The original grant remains positive; no policy repair or grant renewal after boot.
+- Approve 15 more minutes with soft apps excluded while step 4's game time is running. Read the positive grant in Parent, reboot and sign Jordan in first. Observe and stop the owned Lunar autostart instance and require absence. Launch both same normal commands, independently require their owned running identities, stop them and require absence. Only then revisit Parent to confirm the positive grant, original running deadline and unchanged policy.
 
 ### Scenario 254
 

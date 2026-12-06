@@ -15,7 +15,7 @@ only the order of work and what each task changes, and they are
 time" for soft-app time.
 
 Task queue: [Ordered task queue](Soft-App-Settings-Refusal-Task-Queue.md).
-Next task: **017 — [Run every other installed case and fix what game time changed](Soft-App-Settings-Refusal-Tasks/017.md)**.
+Next task: **008 — [Finish the documentation](Soft-App-Settings-Refusal-Tasks/008.md)**.
 
 ## Baseline
 
@@ -126,7 +126,7 @@ expects the game to stay open and soft launches to work until that time ends.
 | 289b `check_e2e_retained_game_denial` | Re-base it on turning control off, which still keeps the running game and denies a second copy. E2E-050 still uses that operation. | 005 |
 | E2E-051 case 251 | Turn control off and on before saving the allowance. Control off withdraws Riley's grant and its soft-app time. | 006 |
 | E2E-025 cases 133–135 | Save the daily allowance after the away grant has expired, not while it runs. | 007 |
-| Every other executable case | Run it, and apply the rules above where soft-app time changed the outcome. | 017 |
+| Installed cases affected by game time | Check the countdown and the existing cases repaired for the change. General regression testing runs independently of this plan. | 017 |
 
 ## Boundaries
 

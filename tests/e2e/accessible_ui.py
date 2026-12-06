@@ -350,6 +350,7 @@ PARENT_NATIVE_OPERATIONS = frozenset('parent-native-' + suffix for suffix in (
     'desktop', 'command-launch', 'activity-launch', 'opened', 'submit', 'resubmit', 'submitted', 'activity', 'close', 'closed'))
 OPERATIONS |= PARENT_NATIVE_OPERATIONS
 COUNTDOWN_OPERATIONS = frozenset({'child-countdown-present', 'child-countdown-absent'})
+COUNTDOWN_FINAL_LOCK_OPERATION = 'child-countdown-final-lock'
 COUNTDOWN_SESSION_OPERATIONS = frozenset('child-countdown-session-' + state
     for state in ('pin', 'locked', 'greeter', 'restored'))
 OPERATIONS |= COUNTDOWN_SESSION_OPERATIONS
@@ -365,9 +366,10 @@ OPERATIONS |= {'child-natural-expiry-wrong-account-refused'}
 PANEL_ANIMATION_OPERATIONS = frozenset({'child-countdown-animation-read',
     'child-countdown-animation-on', 'child-countdown-animation-off'})
 CHILD_DESKTOP_OPERATIONS = (frozenset({'fresh-child-desktop', 'child-retained-unlock-diagnostic'}) | COUNTDOWN_OPERATIONS
-                            | PANEL_ANIMATION_OPERATIONS | COUNTDOWN_SESSION_OPERATIONS)
-OVERLAY_GRANT_FORM_SECONDS = {'overlay-grant-form': 600, 'overlay-grant-480-form': 480}
-OVERLAY_OPERATIONS = frozenset({'overlay-request-form', *OVERLAY_GRANT_FORM_SECONDS, 'overlay-panel-ready',
+                            | PANEL_ANIMATION_OPERATIONS | COUNTDOWN_SESSION_OPERATIONS
+                            | {COUNTDOWN_FINAL_LOCK_OPERATION})
+OVERLAY_GRANT_FORMS = {'overlay-grant-form': (600, True), 'overlay-grant-480-form': (480, False)}
+OVERLAY_OPERATIONS = frozenset({'overlay-request-form', *OVERLAY_GRANT_FORMS, 'overlay-panel-ready',
     'overlay-panel-launch', 'overlay-panel-launch-fresh', 'overlay-panel-reveal-ready', 'overlay-panel-overview',
     'overlay-qualification-cancel', 'overlay-desktop', 'overlay-closed'})
 OPERATIONS |= {'overlay-closed'}
@@ -1236,6 +1238,7 @@ KIOSK_VALID_REQUESTS = {
 }
 KIOSK_VALID_REQUESTS.update({f'kiosk-valid-fraction-soft-{action}': (75, '1.25', True)
                              for action in ('select', 'read')})
+KIOSK_VALID_REQUESTS['kiosk-valid-fraction-excluded-select'] = (75, '1.25', False)
 KIOSK_VALID_REQUESTS.update({f'kiosk-flow-{field}-select': (75, '1.25', True)
                              for field in ('child', 'approver')})
 KIOSK_VALID_REQUESTS['kiosk-restored-accounts-select'] = (75, '1.25', True)
@@ -1432,7 +1435,7 @@ OVERLAY_REQUEST_DURATIONS = {0: 'Rest of the day', 30: '30 seconds', 60: '1 minu
                             6000: '1 hour, 40 minutes', 7200: '2 hours'}
 OVERLAY_BOUND_OPERATIONS = frozenset({*SHELL_APPROVAL_ORDER, *OVERLAY_NATIVE_OPERATIONS, *OVERLAY_OPERATIONS,
     *SHELL_PROMPT_OPERATIONS, 'overlay-shell-dismissed', 'overlay-pending-close',
-    'child-command-launch', 'overlay-request-select', 'overlay-request-estimate',
+    'child-command-launch', 'overlay-request-select', 'overlay-request-estimate', 'overlay-approval-immediate',
     'overlay-desktop', 'overlay-closed', 'overlay-request-cancel', 'child-countdown-present', 'overlay-request-read'})
 OPERATIONS |= {'overlay-request-select', 'overlay-request-estimate', 'overlay-request-read'}
 CHILD_DESKTOP_OPERATIONS |= {'overlay-request-select', 'overlay-request-estimate', 'overlay-request-read'}
@@ -1458,10 +1461,12 @@ KIOSK_REQUEST_MINUTES = {**OVERLAY_REQUEST_MINUTES, 0: None, 6: '0.1', 240: '4',
                          1200: '20'}
 BOUND_MATE_ORDER = tuple('kiosk-bound-mate-' + suffix for suffix in
                         ('open', 'qualified', 'rechecked', 'submit-success'))
-KIOSK_BOUND_OPERATIONS = frozenset({*BOUND_MATE_ORDER, 'kiosk-request-select',
+BOUND_MATE_IMMEDIATE = 'kiosk-bound-mate-submit-immediate'
+BOUND_MATE_OPERATIONS = frozenset({*BOUND_MATE_ORDER, BOUND_MATE_IMMEDIATE})
+KIOSK_BOUND_OPERATIONS = frozenset({*BOUND_MATE_OPERATIONS, 'kiosk-request-select',
                                   'kiosk-request-child', 'kiosk-request-read',
                                   'kiosk-request-estimate', 'child-countdown-present'})
-MATE_APPROVAL_OPERATIONS |= frozenset(BOUND_MATE_ORDER)
+MATE_APPROVAL_OPERATIONS |= BOUND_MATE_OPERATIONS
 KIOSK_VALID_OPERATIONS |= {'kiosk-request-estimate'}
 # Saved-time controls on the shared form. The bound request supplies the
 # child; deferred approval submits through the split menu's save action.
@@ -9092,6 +9097,91 @@ class AccessibleUI:
         require_active_launch_session()
         return result
 
+    def child_countdown_final_lock(self, *, child=CHILD):
+        """Capture three positive second readings and Lock on the guest clock."""
+        from common.oh_no_parent_control_ui.application_ui_client import UIClientError, UIElement
+
+        deadline = getattr(self, 'countdown_final_transition_deadline_ns', None)
+        require(child == CHILD and type(deadline) is int and deadline > 0,
+                'ui:countdown-final-deadline')
+        require(not self.input_uncertain, 'ui:uncertain-input')
+        remaining_ns = deadline - time.monotonic_ns()
+        require(remaining_ns <= 90_000_000_000, 'ui:countdown-final-deadline')
+        require(remaining_ns > 0, 'ui:countdown-final-late-arm')
+        session, locked = self.natural_expiry_session(child=child)
+        require(not locked, 'ui:countdown-final-late-arm')
+        require(self.application_ui is not None, 'ui:countdown-final-panel-owner')
+        clients = self.application_ui.owned_clients(
+            owner_pids=self.owner_pids, application_owners=self.application_owners,
+            application_ids=(CHILD_PANEL_APPLICATION,))
+        require(len(clients) == 1, 'ui:countdown-final-panel-owner')
+        panel = 'child-screen-time-indicator'
+        remaining, request, tooltip = (UIElement(clients[0], panel, identity) for identity in (
+            'child-remaining-time', 'child-request-button', 'child-request-tooltip'))
+
+        samples = []
+        previous = 61  # The lower bound of the controller's last `00:01` reading.
+        last_read_end = None
+        while len(samples) < 3:
+            loss = ('ui:countdown-final-late-arm' if last_read_end is None
+                    else 'ui:countdown-final-readable-window-lost')
+            try:
+                started = time.monotonic_ns()
+                current = remaining.snapshot()
+                ended = time.monotonic_ns()
+            except UIClientError as error:
+                if error.code == 'Unavailable':
+                    raise UiError(loss) from error
+                if error.code in ('Timeout', 'Transport'):
+                    raise UiError('ui:countdown-final-observation-gap') from error
+                raise
+            require(current.get('visible') is True, loss)
+            low, high = countdown_seconds(current.get('text'))
+            require(low <= previous, 'ui:countdown-final-rise')
+            require(low > 0 and (samples or low >= 3), loss)
+            progressed = low == high and low < previous
+            if ended > deadline:
+                require(last_read_end is not None and not progressed
+                        and ended - last_read_end <= 15_000_000_000,
+                        'ui:countdown-final-observation-gap')
+                raise UiError('ui:countdown-final-no-progress')
+            last_read_end = ended
+            if progressed:
+                # The scoped snapshot supplies text and canonical seconds in
+                # one exchange. Ancillary text and logind checks are outside
+                # the countdown bracket and each captured read is independent.
+                try:
+                    action, hint = request.snapshot(), tooltip.snapshot()
+                except UIClientError as error:
+                    if error.code == 'Unavailable':
+                        raise UiError('ui:countdown-final-readable-window-lost') from error
+                    if error.code in ('Timeout', 'Transport'):
+                        raise UiError('ui:countdown-final-observation-gap') from error
+                    raise
+                require(action.get('visible') is hint.get('visible') is True,
+                        'ui:countdown-final-readable-window-lost')
+                identity, locked = self.natural_expiry_session(child=child)
+                require(identity == session, 'ui:countdown-final-session-changed')
+                require(not locked or len(samples) == 2,
+                        'ui:countdown-final-readable-window-lost')
+                reading = validate_countdown({'child': CHILD_IDENTITIES[child], 'surface': 'desktop',
+                    'present': True, 'text': current['text'], 'seconds': current.get('value'),
+                    'request_text': action.get('text'), 'tooltip': hint.get('text'),
+                    'observed_monotonic_ns': ended, 'stable_ms': 0}, True)
+                samples.append({'countdown': reading, 'guest_read_bounds': [started, ended]})
+                previous = low
+                deadline = started + 15_000_000_000
+            if len(samples) < 3:
+                time.sleep(min(.4, max(0, (deadline - time.monotonic_ns()) / 1e9)))
+
+        self.natural_expiry_deadline_ns = started + (previous + 15) * 1_000_000_000
+        lock = self.natural_expiry('child-natural-expiry-wait-lock', child=child)
+        require(lock['session_sha256'] == session, 'ui:countdown-final-session-changed')
+        require(lock['lock_read_bounds'][0] >= ended
+                and lock['lock_read_bounds'][1] >= started + (previous - 2) * 1_000_000_000,
+                'ui:natural-expiry-premature-lock')
+        return {'samples': samples, 'lock': lock}
+
     def child_countdown_session(self, state, source=None):
         """Observe the retained child's complete API inventory, even at GDM.
 
@@ -13136,8 +13226,8 @@ class AccessibleUI:
     def select_request_tab(self, name, *, overlay, child=None):
         """Select either shared-form tab through its normal tab handler."""
         require(name in ('request', 'approved'), 'ui:saved-time-tab')
-        if not overlay:
-            # Selecting another child can open a language dialog that blocks form input.
+        if not overlay or name == 'request':
+            # First entry or a child change can leave startup dialogs blocking the form.
             self.complete_request_language_setup()
         identity = 'kiosk-tab-' + name
 
@@ -13505,7 +13595,7 @@ class AccessibleUI:
         jordan = operation in JORDAN_MATE_ORDER or operation == JORDAN_MATE_REFUSAL
         paused = operation in PAUSE_MATE_ORDER
         saved = operation in SAVED_MATE_ORDER
-        bound = operation in BOUND_MATE_ORDER or saved
+        bound = operation in BOUND_MATE_OPERATIONS or saved
         bound_request = kiosk_request_facts(self.kiosk_request) if bound else None
         language = ('zh-Hans' if chinese else
                     self.bound_request_language(approval=True) if bound else 'en')
@@ -13574,7 +13664,7 @@ class AccessibleUI:
                     self.input_uncertain = True
                     return {'refused': True, 'error_shown': True, 'exit_initiated': True}
                 result = (self.kiosk_saved_success() if saved else
-                          self.kiosk_approval_success(immediate=operation == 'kiosk-mate-submit-immediate',
+                          self.kiosk_approval_success(immediate=action == 'kiosk-mate-submit-immediate',
                               **({'language': language} if chinese or bound else {})))
                 self.input_uncertain = True  # This one submission is consumed even on success.
                 return result
@@ -16950,6 +17040,8 @@ class AccessibleUI:
         elif operation in COUNTDOWN_SESSION_OPERATIONS:
             result['session_countdown'] = self.child_countdown_session(
                 operation.removeprefix('child-countdown-session-'), self.expected_countdown_source)
+        elif operation == COUNTDOWN_FINAL_LOCK_OPERATION:
+            result['countdown_final_lock'] = self.child_countdown_final_lock(child=child)
         elif operation in COUNTDOWN_OPERATIONS:
             result['countdown'] = self.child_countdown(operation == 'child-countdown-present',
                 child=bound_child if getattr(self, 'kiosk_request', None) is not None
@@ -17045,8 +17137,8 @@ class AccessibleUI:
             self.require_child_overlay_session(bound_child)
             self.open_request_time()
             result['request'] = self.kiosk_request_form(enabled=True, overlay=True, overlay_child=bound_child)
-        elif operation in OVERLAY_GRANT_FORM_SECONDS:
-            seconds = OVERLAY_GRANT_FORM_SECONDS[operation]
+        elif operation in OVERLAY_GRANT_FORMS:
+            seconds, _allow_soft = OVERLAY_GRANT_FORMS[operation]
             self.require_child_overlay_session(bound_child)
             self.open_request_time()
             result['request'] = self.kiosk_request_form(enabled=True, overlay=True,
@@ -18459,6 +18551,12 @@ def main():
     child = sys.argv[5] if len(sys.argv) == 6 else None
     require(child is None or (child in NAMED_CUSTOM_CHILDREN and
             sys.argv[1] in NAMED_CHILD_OPERATIONS), 'ui:custom-child-binding')
+    countdown_final_lock = sys.argv[1] == COUNTDOWN_FINAL_LOCK_OPERATION
+    countdown_final_deadline_ns = None
+    if countdown_final_lock:
+        require(len(sys.argv) == 5 and re.fullmatch(r'[1-9][0-9]{0,19}', sys.argv[4]),
+                'ui:countdown-final-deadline')
+        countdown_final_deadline_ns = int(sys.argv[4])
     overlay_reminder_binding = sys.argv[1] in OVERLAY_REMINDER_MUTATIONS
     natural_reminder_record = (json.loads(sys.argv[4]) if len(sys.argv) == 5
                               and sys.argv[1] in NATURAL_REMINDER_OPERATIONS else None)
@@ -18579,6 +18677,7 @@ def main():
     ui.overlay_request = overlay_request
     ui.kiosk_request = kiosk_request
     ui.natural_reminder_record = natural_reminder_record
+    ui.countdown_final_transition_deadline_ns = countdown_final_deadline_ns
     if sys.argv[1] in ('overlay-native-opened', 'snap-allowed-opened', 'overlay-snap-allowed-opened'):
         ui.native_open_diagnostic = {'event': 'ui-native-public-observation', 'complete_reads': 0}
     trace_argument = (sys.argv[1] in ACCESSIBILITY_TRACE_OPERATIONS or
@@ -18614,7 +18713,7 @@ def main():
     ui.expected_mate_challenge = (sys.argv[4] if len(sys.argv) == 5 and not trace_argument
         and not diagnostic_binding and not reminder_binding and not overlay_reminder_binding
         and not binding_reminder_binding and not natural_expiry_binding
-        and not countdown_session_binding and native_ignore_binding is None
+        and not countdown_session_binding and not countdown_final_lock and native_ignore_binding is None
         and sys.argv[1] not in NATURAL_REMINDER_OPERATIONS else None)
     require(ui.expected_mate_challenge is None or (
         sys.argv[1] in MATE_APPROVAL_OPERATIONS | SHELL_APPROVAL_OPERATIONS | {'overlay-pending-close', 'kiosk-pending-close'} and

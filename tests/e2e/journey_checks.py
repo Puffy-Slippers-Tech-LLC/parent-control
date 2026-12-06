@@ -6,7 +6,7 @@ from functools import partial
 from accessible_ui import countdown_seconds
 from countdown import (CountdownSample, await_countdown_progress,
                        check_countdown_balance, check_countdown_progress)
-from natural_expiry_observation import await_natural_expiry
+from natural_expiry_observation import await_natural_expiry, check_natural_lock
 from private_artifacts import require
 from ui_observations import AppActivityObservation, AppRowsObservation, compare_app_activity
 from installed_journey import InstalledJourney
@@ -69,10 +69,9 @@ class CountdownActivityJourney:
     def __init__(self, context, progress, plan, *, time_stages, actions=None, **kwargs):
         if actions is None:
             from native_fixtures import fixture_actions
-            available = {
-                **fixture_actions(include_refusal=False), 'minute-progress': self.minutes,
-                'final-transition': self.transition, 'second-progress': self.seconds,
-                'natural-expiry': self.expiry}
+            available = {**fixture_actions(include_refusal=False), 'minute-progress': self.minutes,
+                         'final-transition': self.transition, 'second-progress': self.seconds,
+                         'natural-expiry': self.expiry}
             actions = {name: action for name, action in available.items()
                        if name in plan.stage_actions.values()}
         super().__init__(context, progress, plan, **kwargs,
@@ -88,6 +87,8 @@ class CountdownActivityJourney:
             value = observed['ui']['time_explanation']
             self.balance = (value['total']['seconds'], value['total']['precision_seconds'],
                             value['observed_monotonic_ns'])
+        if stage == 'final-countdown-lock':
+            self.check_final_countdown_lock(observed)
         if stage not in self.time_stages:
             return
         current = CountdownSample.from_ui(observed['ui'], boot_sha256=observed['boot_sha256'])
@@ -119,6 +120,24 @@ class CountdownActivityJourney:
                     precision_seconds=1, tolerance_seconds=2, max_elapsed_seconds=15)
         self.samples[stage] = current
 
+    def check_final_countdown_lock(self, observed):
+        previous = self.last_progress
+        require(previous is not None and previous.countdown.text == '00:01',
+                'countdown:missing-final-minute')
+        history = observed['ui']['countdown_final_lock']
+        progressions = []
+        for index, reading in enumerate(history['samples']):
+            current = CountdownSample.from_ui({
+                'countdown': reading['countdown'], 'countdown_read_bounds': self.ui.read_bounds,
+                'countdown_guest_read_bounds': reading['guest_read_bounds'],
+            }, boot_sha256=observed['boot_sha256'])
+            progressions.append(check_countdown_progress(current, previous, precision_seconds=1,
+                previous_precision_seconds=60 if index == 0 else 1, tolerance_seconds=2,
+                max_elapsed_seconds=90 if index == 0 else 15, guest_timing=True))
+            previous = current
+        observed['comparison'] = {'progressions': progressions,
+                                  'natural_lock': check_natural_lock(previous, history['lock'])}
+
     @staticmethod
     def minutes(journey, guard):
         current = journey.samples['minute-progression']
@@ -131,6 +150,7 @@ class CountdownActivityJourney:
         require(value['state'] == 'desktop', 'countdown-daily:early-lock')
         compare_app_activity(AppActivityObservation.from_value(value['activity']), activity)
         progressions, activities = [], []
+        observes_final_in_guest = 'final-countdown-lock' in journey.plan.screen_tags
         # Each profile declares its finite number of minute edges. Every edge
         # keeps its 90-second bound; ordinary app use resumes between them.
         while current.countdown.text != '00:01':
@@ -138,6 +158,8 @@ class CountdownActivityJourney:
             current, comparison = await_countdown_progress(journey, guard, current,
                 precision_seconds=60, tolerance_seconds=2, max_elapsed_seconds=90)
             progressions.append(comparison)
+            if observes_final_in_guest and current.countdown.text == '00:01':
+                break
             guard()
             value = journey.ui.observe('child-natural-expiry-activity')['natural_expiry']
             guard()
@@ -145,6 +167,8 @@ class CountdownActivityJourney:
             compare_app_activity(AppActivityObservation.from_value(value['activity']), activity)
             activities.append(value)
         journey.last_progress = current
+        if observes_final_in_guest:
+            journey.ui.countdown_final_transition_deadline_ns = current.guest_read_bounds[0] + 90_000_000_000
         return {'progressions': progressions, 'activities': activities}
 
     @staticmethod

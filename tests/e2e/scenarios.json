@@ -1381,9 +1381,9 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Enable a 15-minute daily allowance and read zero grant. Capture recognizable allowed work beneath the overlay, or enter the kiosk from sign-in."},
-          {"id": "step-2", "operation": "ui", "description": "Prepare the child, parent, 75-second and soft-app choices; Cancel with no authentication prompt open. Independently require the original usable overlay activity and retained draft submission, or usable sign-in after kiosk."},
-          {"id": "step-3", "operation": "ui", "description": "Reopen the form with remembered choices and take the guarded surface-close route (legacy Escape). Independently require the same original usable activity and draft submission, or usable sign-in."},
-          {"id": "step-4", "operation": "ui", "description": "Reopen and independently read the saved request and its estimate before requesting real parent approval. Read confirmation and invoke the offered immediate exit. Verify retained overlay work, or enter the child from sign-in; independently compare the countdown with the approved estimate."}
+          {"id": "step-2", "operation": "ui", "description": "Prepare the child, parent, 75-second and soft-app-included choices on Request time. Cancel with no authentication prompt open. Independently require the original usable overlay activity and retained draft submission, or usable sign-in after kiosk."},
+          {"id": "step-3", "operation": "ui", "description": "Reopen the form, select Request time and independently read the remembered choices before taking the guarded surface-close route (legacy Escape). Independently require the same original usable activity and draft submission, or usable sign-in."},
+          {"id": "step-4", "operation": "ui", "description": "Reopen, select Request time and independently read the remembered choices. Exclude soft apps and read the 75-second request and its estimate before requesting real parent approval. Read confirmation and invoke the offered immediate exit. Verify retained overlay work, or enter the child from sign-in. Independently compare the total countdown with the approved estimate."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -2674,9 +2674,9 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Remove Internet access through the shared distro-independent LIFE06 VM helper, preserving test control. In Parent enable limits and save the allowance and hard/soft app rules."},
-          {"id": "step-2", "operation": "ui", "description": "Enter the child-overlay form, read its estimate and approve 3 minutes including soft apps through a fresh local parent's prompt. Observe success, the added time, soft app use and hard refusal before proceeding."},
-          {"id": "step-3", "operation": "ui", "description": "Sign out normally, enter the station form and approve another 3 minutes including soft apps through fresh local authentication. After sign-in, check the added time and countdown progression, soft app use and hard refusal. Leave allowed work open while still offline."},
-          {"id": "step-4", "operation": "ui", "description": "Revoke once through Parent, confirm no grant, soft-app closure/refused relaunch, retained allowed access and hard refusal, then reconnect. Use one offline policy preparation with a fresh 30-minute daily allowance and one native app per rule; no reset, revocation or reconnection between approvals."}
+          {"id": "step-2", "operation": "ui", "description": "Enter the child overlay, read its total estimate and approve 15 minutes including soft apps through a fresh local parent's prompt. Observe success, the game-time countdown, soft app use and hard refusal before proceeding."},
+          {"id": "step-3", "operation": "ui", "description": "Sign out normally and verify the overlay grant remains in Parent. Enter the station form and approve 20 more minutes including soft apps through fresh local authentication. After sign-in, check the game-time countdown and its progression, soft app use and hard refusal. Leave allowed work open while still offline."},
+          {"id": "step-4", "operation": "ui", "description": "Verify the station grant in Parent and revoke it once. Confirm no grant, soft-app closure and refused relaunch, retained allowed access and hard refusal, then reconnect. Use one offline policy preparation with a fresh 30-minute daily allowance and one native app per rule throughout both approvals."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -2689,7 +2689,7 @@
       "assertions": {
         "visible": [
           {"id": "overlay-result", "step_id": "step-2", "description": "The desktop estimate and genuine local approval add the expected time. The soft app works and the hard app is refused while offline."},
-          {"id": "kiosk-result", "step_id": "step-3", "description": "The station estimate and second genuine local approval add three minutes to the continuing usable balance, accounting for elapsed time. Child access, allowed and soft app use, hard refusal and ticking time work while offline."},
+          {"id": "kiosk-result", "step_id": "step-3", "description": "The station estimate and second genuine local approval add 20 minutes to the continuing usable balance, accounting for elapsed time. Child access, allowed and soft app use, hard refusal and the game-time countdown work while offline."},
           {"id": "visible-result", "step_id": "step-4", "description": "Offline policy editing and one final revocation work locally; the grant is gone, soft apps close and cannot relaunch, allowed access remains and hard apps stay denied before reconnection."}
         ],
         "backend": [],
@@ -3665,9 +3665,9 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Through Parent enable 120 daily minutes and confirm zero grant with both launchers Allowed. Switch to Jordan's fresh desktop and independently observe the owned Lunar instance started at sign-in within 180 seconds. Stop it by command and require absence. Launch both normal commands once, independently require their owned running identities, stop them and require absence."},
           {"id": "step-2", "operation": "ui", "description": "Return to the retained Parent session and save Lunar Soft Blocked with its version pattern on Ubuntu or precise Flatpak identity on Fedora, and Minecraft Soft Blocked; independently read both saved choices. Return to Jordan with no grant. Invoke each same normal command once; require specific public policy denial and independent absence. Daily time and unrelated allowed N remain usable."},
-          {"id": "step-3", "operation": "ui", "description": "Request 15 minutes excluding soft apps and obtain real approval. Read the positive grant through Parent, return to Jordan, reboot and sign Jordan in first without changing policy or opening Parent. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward read Parent to confirm the original grant remains positive, then return to Jordan."},
+          {"id": "step-3", "operation": "ui", "description": "Request 15 minutes excluding soft apps and obtain real approval. Read the positive grant through Parent, return to Jordan, reboot and sign Jordan in first without changing policy or opening Parent. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward read Parent to confirm the positive grant, original running deadline and unchanged policy, then return to Jordan."},
           {"id": "step-4", "operation": "ui", "description": "Request 15 minutes explicitly including soft apps and obtain real approval. Launch both same normal commands, independently require their expected owned running identities, stop them by command and require absence. No app-policy or allowance edit or game-GUI interaction."},
-          {"id": "step-5", "operation": "ui", "description": "Replace approval with soft apps excluded. Repeat the read-only grant visits around reboot and Jordan-first sign-in. Require Lunar absent, both same-command specific denials and independent absence, and usable N before revisiting Parent. The original grant remains positive; no policy repair or grant renewal after boot."}
+          {"id": "step-5", "operation": "ui", "description": "Approve 15 more minutes with soft apps excluded while step 4's game time is running. Read the positive grant in Parent, reboot and sign Jordan in first. Observe and stop the owned Lunar autostart instance and require absence. Launch both same normal commands, independently require their owned running identities, stop them and require absence. Only then revisit Parent to confirm the positive grant, original running deadline and unchanged policy."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "Reconcile each allowed/denied checkpoint, public sign-in observations and boot continuity; collect private secret-excluding evidence and separate product, infrastructure, collection and cleanup outcomes. Preserve the first failure."}
@@ -3683,7 +3683,7 @@
           {"id": "ungranted-soft-denial", "step_id": "step-2", "description": "Both saved soft blocks specifically deny the same normal commands with no grant. Independently observed launcher absence accompanies each denial while daily time and unrelated allowed N remain usable."},
           {"id": "time-only-boot-denial", "step_id": "step-3", "description": "A still-active time-only grant does not unlock either launcher after reboot and normal child sign-in. Each same normal command receives its specific policy denial and independent absence while unrelated allowed activity stays usable."},
           {"id": "explicit-soft-approval", "step_id": "step-4", "description": "Explicit soft-app approval restores both same-command running identities. Command stop and independent absence complete each control, distinguishing enforcement from broken preparation."},
-          {"id": "replacement-boot-denial", "step_id": "step-5", "description": "Replacement approval excluding soft apps restores both blocks across reboot and child-first sign-in despite positive grant time. Both same commands are specifically denied, launchers remain absent and unrelated allowed activity works."}
+          {"id": "retained-soft-boot-access", "step_id": "step-5", "description": "An approval excluding soft apps keeps existing game time across reboot and child-first sign-in. The owned Lunar autostart and both normal command launches are independently usable and stop with confirmed absence. The one-time contribution remains positive, the displayed total follows the original running deadline and saved app policy is unchanged."}
         ],
         "backend": [],
         "other_user": []
@@ -3695,7 +3695,7 @@
           "route": ["appimagelauncher-login-autostart"]
         },
         "full_combinations": [],
-        "rationale": "One complete app-access regression: allowed startup, ungranted denial, active time-only reboot denial, explicit soft approval and replacement exclusion. Generic native routes, wildcard updates and general lifecycle persistence retain their existing owners. Launcher features, gameplay and a new continuous game-specific observer are outside scope."
+        "rationale": "One complete app-access regression: allowed startup, ungranted denial, active time-only reboot denial, explicit soft approval and retained game time after approval excluding soft apps and reboot. Generic native routes, wildcard updates and general lifecycle persistence retain their existing owners. Launcher features, gameplay and a new continuous game-specific observer are outside scope."
       },
       "variants": [
         {"coverage_id": 253, "id": "appimagelauncher-login-autostart", "owner": "application-access", "parameters": {"route": "appimagelauncher-login-autostart"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/lunar_access_case.py", "test_id": "appimagelauncher-login-autostart"}}

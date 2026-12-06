@@ -4,18 +4,34 @@ use warnings;
 use onpc_progress ();
 use onpc_gdm ();
 use onpc_parent ();
+use onpc_password ();
 use onpc_desktop_session ();
 use onpc_app_rows ();
 use onpc_request_flow ();
 use onpc_request_exit ();
 use onpc_journey ();
 
+sub _reopen_kiosk_request {
+    my ($journey) = @_;
+    onpc_gdm::enter_station($journey, 'cancel-');
+    for my $stage (qw(open-request-tab open-remembered)) {
+        $journey->consume_observation($stage, $journey->seen($stage));
+    }
+}
+
+sub _open_overlay_request {
+    my ($journey) = @_;
+    $journey->invoke($_) for qw(open-entry-launch open-entry-tab open-entry-form);
+}
+
 sub run_kiosk {
     onpc_progress::operation('Preparing a kiosk request and taking its declared exit');
-    my ($exchange, $declared, $challenges) = @_;
-    die 'kiosk-exit:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
+    my ($exchange, $declared, $challenges, $request) = @_;
+    die 'kiosk-exit:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
         && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'kiosk-approval', review => 0);
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'kiosk-request-exit-case', review => 0);
+    $journey->{kiosk_request} = $request;
+    die 'kiosk-exit:request' unless onpc_password::request_exit_approval($journey, 'kiosk');
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
@@ -27,12 +43,13 @@ sub run_kiosk {
         'fixture-child', 'fixture-parent', 75, 1, 'compact');
     $cancel->seen($_) for qw(cancel-action cancel-returned);
     my $close = $journey->scope('close-exit');
-    onpc_request_flow::prepare($close, 'open', 'new', 'selected',
-        'fixture-child', 'fixture-parent', 75, 1, 'compact');
+    _reopen_kiosk_request($close);
     onpc_request_exit::escape($close);
-    onpc_request_flow::prepare($journey, 'open', 'new', 'selected',
-        'fixture-child', 'fixture-parent', 75, 1, 'compact');
-    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'immediate');
+    _reopen_kiosk_request($journey);
+    for my $stage (qw(open-exclude-soft open-estimate)) {
+        $journey->consume_observation($stage, $journey->seen($stage));
+    }
+    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 0, 'immediate');
     onpc_gdm::sign_in_challenge($journey, 'child-login',
         'fresh-installed-greeter', 'fresh-child-focused', 'fresh-desktop');
     $journey->consume_observation('countdown', $journey->seen('countdown'));
@@ -41,10 +58,12 @@ sub run_kiosk {
 
 sub run_overlay {
     onpc_progress::operation('Exiting the child overlay and resuming the original activity');
-    my ($exchange, $declared, $challenges) = @_;
-    die 'overlay-exit:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
+    my ($exchange, $declared, $challenges, $request) = @_;
+    die 'overlay-exit:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
         && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'overlay-approved-exit', review => 0);
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'overlay-request-exit-case', review => 0);
+    $journey->{overlay_request} = $request;
+    die 'overlay-exit:request' unless onpc_password::request_exit_approval($journey, 'overlay');
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
@@ -60,15 +79,19 @@ sub run_overlay {
         'fresh-installed-greeter', 'fresh-child-focused', 'fresh-desktop');
     my $activity = onpc_app_rows::native_activity_entry($journey, 'activity', 'command');
     my $cancel = $journey->scope('cancel-exit');
-    onpc_request_flow::prepare($cancel, 'open', 'new', 'default',
+    _open_overlay_request($cancel);
+    onpc_request_flow::prepare($cancel, 'open', 'open', 'default',
         'fixture-child', 'fixture-parent', 75, 1, 'overlay');
     $cancel->seen($_) for qw(cancel cancel-returned);
     onpc_app_rows::native_activity_resume($cancel, 'resumed');
     my $close = $journey->scope('close-exit');
-    onpc_request_flow::overlay_entry($close, 'open-entry', 'command');
+    _open_overlay_request($close);
     onpc_request_exit::escape($close);
     onpc_app_rows::native_activity_resume($close, 'resumed');
-    onpc_request_flow::overlay_entry($journey, 'open-entry', 'command');
+    _open_overlay_request($journey);
+    for my $stage (qw(open-exclude-soft open-estimate)) {
+        $journey->consume_observation($stage, $journey->seen($stage));
+    }
     onpc_request_flow::overlay_approve($journey, 'immediate');
     onpc_app_rows::native_activity_resume($journey, 'resumed');
     $journey->seen('countdown');

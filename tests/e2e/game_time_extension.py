@@ -157,8 +157,8 @@ class GameTimeExtensionJourney(GameTimeExtensionChecks, DailyDominantProfileJour
 FULLSCREEN_PROFILE = {
     **{stage: operation for stage, operation in grant_only_time_profile(
         source='gdm', entry='fresh', window='new', initial_enabled=False, revoke_first=False,
-        duration_seconds=FULLSCREEN_INITIAL_GRANT_SECONDS, request_initial='default',
-        daily_minutes=FULLSCREEN_DAILY_MINUTES).items()
+        duration_seconds=FULLSCREEN_INITIAL_GRANT_SECONDS, request_initial='observed',
+        daily_minutes=FULLSCREEN_DAILY_MINUTES, allow_soft=False).items()
        if stage not in ('profile-final-switch', 'profile-final-gdm')},
     'game-apps': 'ui:parent-apps-page', 'game-policy': 'ui:parent-app-rows',
     'profile-final-switch': 'system:parent-switch-user', 'profile-final-gdm': 'ui:gdm-returned',
@@ -188,7 +188,7 @@ FULLSCREEN_PLAN = replace(PLAN, worker_mode='game_time_extension_fullscreen',
         or stage in ('new-panel', 'new-launch', 'new-form',
                      'natural-expiry', 'lock-input-ready', 'lock-result')),
     settings_checks={},
-    kiosk_request=None, kiosk_requests={},
+    kiosk_requests=profile_kiosk_requests(FULLSCREEN_PROFILE, FULLSCREEN_INITIAL_GRANT_SECONDS),
     child_bindings={stage: 'child' for stage, tag in FULLSCREEN_SCREENS.items()
                     if tag.removeprefix('ui:') in GAME_OPERATIONS})
 

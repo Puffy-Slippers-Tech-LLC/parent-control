@@ -44,7 +44,9 @@ CONFIGURE = {
     'overlay-approver': 'ui:overlay-flow-approver-select',
     'overlay-choices': 'ui:overlay-valid-fraction-soft-read',
     'overlay-cancel': 'ui:overlay-request-cancel', 'restricted-logout': 'system:child-logout',
-    **prepared_request(prefix='new', entry='new', initial='selected', **CHOICES),
+    **station_entry('cancel-'),
+    'new-request-tab': 'ui:kiosk-saved-tab-request',
+    'new-estimate': 'ui:kiosk-valid-fraction-soft-read',
     'approval-open': 'ui:kiosk-mate-open', 'approval-qualified': 'ui:kiosk-mate-qualified',
     'approval-rechecked': 'ui:kiosk-mate-rechecked', 'approval-success': 'ui:kiosk-mate-submit-success',
     'new-returned': 'ui:gdm-station-returned',
@@ -111,6 +113,7 @@ PLAN = JourneyPlan(prefix='package-removal', worker_mode='package_removal', scre
     challenges={prefix: (role, prefix + ('-recipient-qualified' if role == 'parent' else
                     '-child-recipient-qualified'), prefix + ('-recipient-rechecked' if role == 'parent'
                     else '-child-recipient-rechecked')) for prefix, role in ROLES.items()},
+    kiosk_request=('child', 'parent', 75, True),
     reboot_transition=REBOOTS[0], additional_reboot_transitions=REBOOTS[1:],
     settings_checks={'initial-parent-selected': SettingsObservation('fixture-child', False, ('0 minutes',)),
         'retained-parent-selected': SettingsObservation('fixture-child', True, ('4 minutes',)),

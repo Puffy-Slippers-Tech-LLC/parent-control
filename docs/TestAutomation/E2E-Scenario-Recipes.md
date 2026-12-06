@@ -1283,12 +1283,11 @@ history does not supply this family's expiry or complete-case acceptance.
 
 ### E2E-011
 
-Implementation status: Daily-only case 27, grant-only case 28 and combined case
-29 passed on the selected Ubuntu 26.04 VM.
-
 **Plan child activity with the remaining-time countdown.** Cases 27, 28, 29.
 
 Bindings: time = daily-only / grant-only / combined.
+
+All three current bindings passed on Ubuntu 26.04, Fedora 44 and Fedora 45.
 
 1. FLOW13(profile) → P → PARENT09 → C(fresh) → TIME01 → FLOW08(allowed activity) → APP04.
 2. DESK05 → DESK08(success) → TIME01 → APP04(compare retained activity). Compare the updated countdown against the earlier balance and actual elapsed time; return cannot reset the usable interval.
@@ -1299,42 +1298,44 @@ zero grant, fresh Riley entry and the original native activity window/draft.
 Capture the countdown before activity and compare it after legitimate same-child
 unlock within 300 seconds, rejecting an increased display. Compare the original
 window/draft before resuming Submit and independently reread its usable result.
-Require at least two displayed minutes before progression; observe at most five
-minute edges within 90 seconds each and resume normal Submit between edges until `00:01`.
-Allow 90 seconds for the transition into positive final seconds, then require two
-successive decreases within 15 seconds each. All progression comparisons use
-controller read brackets, declared display precision and two-second tolerance.
-TIME04 uses the last immutable seconds sample's upper bound plus 15 seconds,
-reuses the already submitted and independently captured work, then waits without
-further app input or panel reads. Same-boot guest timestamps measure the complete
-native/public lock observation; delayed reply delivery cannot extend that bound.
+Require at least two displayed minutes before progression, observe at most five
+minute edges within 90 seconds each and resume normal Submit between edges until
+`00:01`. After that reading, one observer in the guest reads the transition into
+positive final seconds within 90 seconds and two successive decreases within
+15 seconds each. It then observes the natural lock with no further app input.
+Use guest monotonic read bounds and the two-second countdown tolerance. The last
+positive exact-second reading predicts the lock with its upper bound plus 15
+seconds. A missed sampling window is distinct from a stalled countdown or a late
+lock. The observer returns the same-session lock and its measured read bounds.
 The natural lock must retain input ownership after harmless Shift. No clock or
 usage manipulation is allowed.
 
 Case 28 uses `countdown_grant.PLAN` / `CountdownGrantJourney`: enabled zero
 daily minutes and one real ten-minute station approval, with independent Parent
 D=0/G>0/total=G readback before fresh Riley entry. After the station's automatic
-GDM return, read the retained Parent window through its public Application UI
-API; no extra Parent sign-in or desktop tour is needed for this balance result.
-The first public countdown also proves fresh child entry; normal app launch
-guards its active session. Capture the same native activity, then lock and
-legitimately unlock it. At those boundaries, directly compare the original
+GDM return, read the retained Parent window through its public Application UI API
+without a second Parent sign-in or desktop tour.
+After Riley submits the password, observe the usable child desktop through
+`fresh-child-desktop` before reading the initial countdown. Launch and capture
+the same native activity through the guarded command, then lock and legitimately
+unlock the child session. At those boundaries, directly compare the original
 public app window/draft instead of repeating unrelated Shell desktop tours.
 Require at least 180 seconds initially and 120 seconds after unlock for resumed
 work and progression. A missed margin fails preparation without
 replacing the grant. Compare returned time and the original usable window/draft
 as above. After resumed usable work, observe at most nine minute edges, each
 within 90 seconds, using the same public sample/elapsed bounds until `00:01`.
-Then observe the transition to positive final seconds within 90 seconds,
-preserving the immutable sample deadline and two-second tolerance. Reuse the two successive
-15-second exact-second comparisons and TIME04 natural-lock/input-ownership
-result above. Keep this complete history and the original grant in one attempt.
+Reuse case 27's guest observer for the final-second transition, two decreases and
+natural lock. Keep this complete history and the original grant in one attempt.
 
 Case 29 uses `countdown_grant.COMBINED_PLAN` / `CountdownCombinedJourney`: four daily
-minutes and a real four-minute addition through the same combined FLOW13 binding.
-Retain the actual pre-approval daily balance and require Parent G>D>0 and
-total=max(D,G) before fresh child entry. Read the retained Parent window through
-the public API after the station's automatic GDM return, without another sign-in.
+minutes and a real four-minute addition excluding soft apps. The countdown measures
+the combined total through natural exhaustion.
+Retain the actual pre-approval daily balance. Before fresh child entry, require
+positive daily and one-time contributions and a total equal to their sum. Read
+the retained Parent window through the public API after the station's automatic
+GDM return, without another sign-in.
+Wait for the active child desktop after authentication before reading the countdown.
 Require at least three displayed minutes initially and two after legitimate
 same-child unlock; compare the original native window/draft before resuming work.
 Reuse case 27's minute progression with at most seven edges for the combined
@@ -1434,17 +1435,19 @@ Current executable histories are case 46, `overlay_approved.PLAN` /
 `kiosk_approved.PLAN` / `onpc_request_exit_cases::run_kiosk`.
 Each independently checks Cancel, guarded surface close (legacy Escape), then
 immediate approved exit, sharing one installed preparation and worker lifetime.
+Both cases passed on Ubuntu 26.04, Fedora 44 and Fedora 45.
 Cases 44/45 and 47/48 are retired. Their coverage belongs to cases 46 and 49
 respectively.
 Prepare Riley's enabled 15-minute daily allowance through Parent and independently
 read 900 daily seconds with zero grant before fresh child sign-in. Verify the
 baseline native fixtures through `fixture_actions(include_refusal=False)`, then
 launch/use the native Allowed app by command and capture its immutable public
-window/draft. Open the overlay and prepare the qualified Jamie/custom
-75-second/soft-included choices with `entry=new, initial=default`; independently
-bound the estimate by the earlier balance and elapsed time. Invoke Cancel once;
-require absent form and the original usable child desktop, compare the exact
-window/draft with the capture and submit the same draft again. Reopen,
+window/draft. On each new overlay entry with the positive allowance, select
+**Request time** before reading its choices. Prepare the qualified Jamie/custom
+75-second/soft-included choices on the open default form and independently
+bound the estimate by the earlier balance and elapsed time.
+Invoke Cancel once and require absent form and the original usable child desktop.
+Compare the exact window/draft with the capture and submit the same draft again. Reopen,
 independently read the remembered request and invoke the
 owned request-surface API `close` through `onpc_request_exit::escape`. Repeat
 the independent destination, original-window/draft and usable submission checks
@@ -1476,32 +1479,36 @@ form open. A subsequent FLOW05 requires a new challenge. See the
 Consumers compose these shared declarations/workers and activity comparisons;
 the qualification plans supply no complete-case acceptance. After the two
 unapproved exits, case 46 reopens and independently reads the saved choices:
-take the immediate action after explicit success, independently compare the
-same usable child activity, submit the retained draft again and read the approved
-time through TIME01 before closing the app. `KioskRequestJourney` binds the
-countdown to the immutable public estimate at `open-entry-form`, bounded by the earlier
+it then excludes soft apps and reads the Riley/Jamie, 75-second request and
+its fresh estimate before a single approval. Take the immediate action after
+explicit success, independently compare the same usable child activity, submit
+the retained draft again and read the approved time through TIME01 before
+closing the app. `KioskRequestJourney` binds the countdown to the immutable
+public estimate at `open-estimate`, bounded by the earlier
 900-second daily/no-grant balance, real elapsed child usage and the 75-second
 request. Its `estimate` binding retains one-second public precision, minute
 flooring and the shared [sampling tolerance](E2E-Building-Blocks.md#child-desktop-countdown-qualification)
 within 180 real elapsed seconds.
 
 Case 49 uses `kiosk_approved.PLAN` / `onpc_request_exit_cases::run_kiosk`, the shared
-`approved_request(exit='immediate')` declaration and
-`onpc_request_flow::approve` with the qualified immediate-success/exit leaf.
+`approved_request(exit='immediate', explicit=True)` declaration and
+`onpc_request_flow::approve` with a bound challenge and the immediate-success/exit leaf.
 Prepare and independently read 900 daily seconds and zero grant through Parent;
-the child has not yet entered. Prepare the same 75-second, soft-app-included
+the child has not yet entered. The first station entry uses the default form.
+Prepare the same 75-second, soft-app-included
 choices, Cancel and independently require absent form and usable GDM. Reenter
-and read the remembered request, invoke one
+and select **Request time** before reading the remembered request. Invoke one
 guarded surface close and independently require absent form and usable GDM again.
-Reenter and read the final request. Capture the 975-second estimate
-and its guest monotonic timestamp before submitting. Observe explicit approval
+Reenter, select **Request time** and independently read the remembered choices,
+then exclude soft apps.
+Read the resulting 75-second request and capture its 975-second estimate and
+guest monotonic timestamp before submitting. Observe explicit approval
 and invoke the offered immediate action once, then independently require absent
 form and usable GDM. Freshly sign in as the intended child and require its usable
 desktop before TIME01. `KioskRequestJourney` compares an immutable countdown
 with the explicit 975-second approved balance, one-second public precision,
 minute flooring and the shared [sampling tolerance](E2E-Building-Blocks.md#child-desktop-countdown-qualification)
-within 180 real elapsed
-seconds of the estimate; no grant, clock or private-state probe supplies it.
+within 180 real elapsed seconds of the estimate.
 
 **Request surface exit behavior.** Executable cases 46 and 49 cover the outcomes
 formerly scheduled separately as cases 44–49.
@@ -1509,16 +1516,18 @@ formerly scheduled separately as cases 44–49.
 Bindings: surface = child-overlay / kiosk; exit = cancel / escape / approved.
 
 1. FLOW16 → C if overlay → FLOW08(allowed) → APP04; kiosk uses G.
-2. FLOW04 → REQUEST12(cancel). Overlay APP04(compare) → APP03; kiosk GDM01.
-3. Reenter → REQUEST03(remembered choices and estimate) → REQUEST12(escape). Repeat the independent destination and activity checks.
-4. Reenter → REQUEST03(remembered choices and estimate) → REQUEST09 → AUTH02(correct) → REQUEST11 → REQUEST12(approved-immediate). Overlay APP04(compare) → APP03; kiosk GDM01 → child entry. TIME01 verifies approved time.
+2. Select **Request time** on overlay entry → FLOW04 → REQUEST12(cancel). Overlay APP04(compare) → APP03; kiosk GDM01.
+3. Reenter → **Request time** → REQUEST03(remembered choices and estimate) → REQUEST12(escape). Repeat the independent destination and activity checks.
+4. Reenter → **Request time** → REQUEST03(remembered choices and estimate) → exclude soft apps → REQUEST03(75 seconds and estimate) → REQUEST09 → AUTH02(correct) → REQUEST11 → REQUEST12(approved-immediate). Overlay APP04(compare) → APP03; kiosk GDM01 → child entry. TIME01 verifies approved time.
 
 Case 49 prepares an enabled 15-minute daily allowance through Parent and reads
 the public balance before switching to GDM, using the shared
 `daily_station_entry` declaration/worker fragment. Initially enter the station, then use
 FLOW04 with `entry=open`, `initial=default`, explicit fixture child/parent,
-custom `1.25` minutes and soft apps included. Independently compare the estimate
-with that balance before each exit. The two unapproved exits precede approval
+custom `1.25` minutes and soft apps included. The final approval adds 75 seconds
+to total time, with soft apps excluded because this history uses only allowed
+work. Independently compare the estimate with the earlier balance before each
+exit. The two unapproved exits precede approval
 and never reset the VM, policy, child usage or original work within the history.
 
 ### E2E-016
@@ -1878,10 +1887,13 @@ required, with unchanged game progress through the extended natural expiry.
 3. DESK10(game) → APP04(compare) → APP03 → TIME04(extended natural expiry).
 
 Resolve game assets/mode and arm observers before issuance. Case 131 uses the
-finite daily-10/addition-8 grant-dominant profile. Case 128 approves ten minutes
-with soft apps blocked, then saves a fifteen-minute daily allowance. The game
-is Always Allowed. Read Parent's daily time, one-time contribution and total
-before the child visit. Case 128 requires at least 300 seconds of retained grant
+finite daily-10/addition-8 grant-dominant profile and approves the eight minutes
+with soft apps blocked. The fullscreen overlay reads back that duration and
+soft-app choice before preparing the 75-second request. Case 128 approves ten
+minutes with soft apps blocked, then saves a fifteen-minute daily allowance.
+The game is Always Allowed, and both cases read the countdown for total usable
+time. Read Parent's daily time, one-time contribution and total before the child
+visit. Case 128 requires at least 300 seconds of retained grant
 contribution and daily time exceeding it by more than 90 seconds. Case 131
 requires at least 300 seconds of daily time and a live timer exceeding it by
 more than 90 seconds. Use the request's calculation bracket to account for
@@ -1960,7 +1972,7 @@ saved-value comparisons and usable/denied app outcomes above in each journey.
 
 ### E2E-027
 
-Implementation status: All cases pending.
+Implementation status: Case 139 passed on Ubuntu 26.04, Fedora 44 and Fedora 45.
 
 **Install through remove, reinstall and purge.** Cases 139.
 
@@ -1969,8 +1981,7 @@ Bindings: lifecycle = continuous.
 Case 139 is implemented in
 [removal_journey.py](../../tests/e2e/removal_journey.py), sharing the finite
 [package lifecycle](../../tests/e2e/package_lifecycle.py) and installed journey
-envelope. Its runnable registration does not establish live acceptance on either
-platform. The qualified 75-second approval occurs after the child block/form
+envelope. The qualified 75-second approval occurs after the child block/form
 observations and immediately before the positive-grant read and removal; expiry
 cannot substitute for clearing a positive grant. Retained/default assertions and
 the four-minute → five-minute reapplication binding below remain independent.
@@ -1978,6 +1989,9 @@ Before comparing the overlay's saved request choices, select Jamie through its
 local approver selector. Kiosk and overlay approver defaults have separate
 [OS-user ownership](../SystemDesign/Frontends.md#request-selector-state); this
 selection must preserve the shared 75-second custom duration and soft-app choice.
+After the child signs out and returns to the station, open **Request time**
+explicitly. With daily time left, the station can open on **Approved time**.
+Read the same saved request choices before approving without editing them.
 After remove or purge, graphical entry uses the product-free Parent/child
 binding and proves the station is absent. After reinstall, entry again requires
 the installed station; absence must never be accepted for an installed stage.
@@ -2219,8 +2233,8 @@ fixture account sign-in, and the
 
 ### E2E-039
 
-The `overlay-lock`, `overlay-switch` and `overlay-signout` compositions use
-`overlay_lock_case.OverlayLockCaseJourney` and
+The `overlay-lock`, `overlay-switch`, `overlay-signout` and `overlay-close`
+compositions use `overlay_lock_case.OverlayLockCaseJourney` and
 `onpc_request_flow::overlay_interruption_case`. Runtime bindings belong to the
 [inventory](../../tests/e2e/scenarios.json).
 
@@ -2228,13 +2242,20 @@ The `kiosk-close` composition uses `station_close_case.StationCloseCaseJourney`
 and `onpc_request_flow::station_close_case`. Both children have 30-minute daily
 allowances; Riley has the named A/H/S rules and requests Custom 1.25 minutes
 with Soft apps included from Jamie. Normal Close under the real pending prompt
-returns to GDM. Fresh station entry reads Riley's unchanged choices and Jordan's
-untouched default choices before any request edit. Parent independently compares
-both balances and saved policy; Riley's H/S command launches remain denied.
-After a fresh balance read, a new station request requires new authentication,
-actual added time and usable GDM. Legitimate retained Riley entry must show a
-running countdown, Hard denial and usable Soft work. Final Parent readback checks
-Riley's actual grant and Jordan's unchanged settings, app rules and zero grant.
+returns to GDM. On station reentry with daily time left, open Request time and
+read Riley's unchanged child, approver, duration and soft-app choice before
+changing the selected child. Check Jordan's untouched default choices as well.
+Parent independently compares both balances and saved policy. Riley's H/S command
+launches remain denied. After a fresh zero-grant balance read, reenter the station,
+open Request time and compare Riley's remembered choices before editing the
+request. Request 15 minutes with soft apps included from Jamie, authenticate in a
+fresh prompt and verify usable GDM. On retained Riley entry, compare the panel
+countdown with the game time shown in the prompt. Verify Hard denial and usable
+Soft work independently. Final Parent readback checks Riley's positive one-time
+grant against the approved duration and the total against the refreshed request
+estimate, allowing for elapsed time and display precision. Check Jordan's
+unchanged settings, app rules and zero grant. Case 175 passed on Ubuntu 26.04,
+Fedora 44 and Fedora 45.
 
 **Leave a pending approval and request again.** Cases 171, 172, 173, 174, 175.
 
@@ -2244,6 +2265,20 @@ Bindings: flow = overlay-lock / overlay-switch / overlay-signout / overlay-close
 2. FLOW17(declared route). Return normally and require the old prompt to be absent.
 3. Before new approval, compare Parent balances via PARENT09, saved request choices via REQUEST03/UI12 and child app results via APP02/FLOW08. Allow ordinary elapsed time, but no extra grant or relaxed app access from the cancelled request. At the station compare both children.
 4. FLOW05(new authentication). Check successful time and hard/soft app results independently.
+
+For cases 171–174, the cancelled overlay request is Custom 1.25 minutes with
+soft apps included. Reopening the overlay with daily time left starts on Approved
+time. Open Request time and compare the full remembered request before making any
+edits. Case 172 resumes the original app and draft after Switch User. Case 173
+requires a new desktop session after sign-out and keeps it on retained return.
+Case 174 reopens the overlay in the same desktop session. Request 15 minutes
+with soft apps included from the same parent so game time covers the remaining
+child steps. Check the panel countdown against the game time shown by the fresh
+approval prompt. Verify the hard app stays blocked and the soft app works.
+In Parent, compare the one-time grant with the approved duration and the total
+with the refreshed request estimate, accounting for elapsed time and display
+precision under the [time allowance](#time-allowance-in-the-approved-time-cases).
+Cases 171–174 passed on Ubuntu 26.04, Fedora 44 and Fedora 45.
 
 Historical cooldown cases 176/178 remain pending and excluded from scheduling
 with no executables because successful requests no longer impose a waiting
@@ -2431,9 +2466,9 @@ results, never raw command text. The complete consumer is `command_help::execute
 ### E2E-043
 
 Implementation: case 194 uses `offline_approvals.PLAN` /
-`OfflineApprovalsJourney` and `onpc_offline_approvals::run`. The complete
-both-screen journey previously passed on Ubuntu 26.04, including collection,
-owned cleanup and baseline restoration. The shortened history awaits live acceptance.
+`OfflineApprovalsJourney` and `onpc_offline_approvals::run`. The current
+both-screen journey passed on Ubuntu 26.04, Fedora 44 and Fedora 45, including
+collection, owned cleanup and baseline restoration.
 
 **Use local controls and approvals while offline.** Case 194.
 
@@ -2442,7 +2477,7 @@ journey; case ID 195 must not be reused.
 
 1. P → LIFE06(disconnect) → FLOW16 → FLOW03(hard/soft/allowed).
 2. request-entry(child-overlay) → FLOW04(entry=open, including estimate read) → FLOW05(soft included) → TIME01 → FLOW08(soft usable, hard denied).
-3. DESK04(normal child sign-out) → P(retained) → PARENT09(current daily and grant) → G → request-entry(kiosk) → FLOW04(entry=open, including estimate read) → FLOW05(soft included) → C(fresh) → FLOW08(allowed/soft usable,hard denied) → TIME02.
+3. DESK04(normal child sign-out) → P(retained) → PARENT09(current daily and grant) → G → request-entry(kiosk) → FLOW04(entry=open, including estimate read) → FLOW05(soft included) → C(fresh) → TIME01 → TIME02 → FLOW08(allowed/soft usable, hard denied).
 4. P → PARENT09(verify station grant) → PARENT17 → PARENT18(confirm) → PARENT09(no grant) → C → FLOW08(allowed usable,soft/hard denied) → LIFE06(reconnect).
 
 Use one child, one parent and one ordinary native app per rule. Save a
@@ -2451,20 +2486,22 @@ and save the three app rules once while offline.
 Use [pre-test daytime clock preparation](#pre-test-clock-preparation) before
 customer input so the desktop's midnight cutoff cannot shorten the daily
 balance used for the comparison across request surfaces.
-Start with no grant. Request 3 minutes with soft apps included on each screen;
-read the estimate before each fresh local authentication and observe success
-before the form exits. On the child desktop after each approval, independently
-check the added time against the earlier public balance and elapsed time, use
-the soft app and require hard-app refusal. After the station approval, observe
-countdown progression and retain the allowed app's work for the later
-revocation check. Check the overlay result before normal sign-out to the station.
-Date each asynchronous estimate by its recorded calculation bracket when
-comparing it with the later countdown, including time before the label read.
-After sign-out, use Parent's refreshed daily balance and one-time contribution
-to project the usable total through the station's estimate calculation bracket.
-Keep daily time as the floor as the fixed timer elapses. Use the approval and
-Parent's total read brackets to verify that the station approval added 180
-seconds before revoking it.
+Start with no grant. Request 15 minutes from the overlay and 20 minutes from
+the station, both with soft apps included. Read each combined-time estimate
+before fresh local authentication and observe success before the form exits.
+On each child return, check positive game time against the approval prompt's
+soft-app time and the guest clock, use the soft app and require hard-app
+refusal. The station approval adds its 20 minutes to the game time still
+running from the overlay approval, including time spent signed out in the
+elapsed interval. Observe countdown progression after the station approval and
+retain the allowed app's work for the later revocation check.
+After normal sign-out, verify the overlay's addition and the continuing first
+grant against the earlier public balances and the overlay estimate's calculation
+bracket. Use Parent's refreshed daily balance and one-time contribution to
+project the usable total through the station's estimate calculation bracket.
+Keep daily time as the floor as the fixed timer elapses. Use the station
+approval and Parent's total read brackets to verify the second addition before
+revoking it.
 Do not reset, revoke or reconnect between approvals. The positive daily
 allowance keeps the final desktop usable after the single revocation, so prove
 soft-app closure/refused relaunch, retained allowed access and hard refusal
@@ -2854,7 +2891,7 @@ parents' returns.
 **Implementation:** `tests/e2e/lunar_access_case.py` / `onpc_app_rows::lunar_access`;
 case 253, historical selector `appimagelauncher-login-autostart`, one independent
 1800-second attempt. The same case uses OS-specific supplied packages and shared
-command-only game operations.
+command-only game operations. Qualified on Ubuntu 26.04, Fedora 44 and Fedora 45.
 
 Use Jamie/Jordan fixture roles after ordinary installed-snapshot restore.
 Ubuntu retains the original Lunar AppImage, AppImageLauncher integration,
@@ -2887,7 +2924,7 @@ native fixture with its existing normal input/result.
 | 2 — soft, no grant | G → P(retained) → FLOW03(Lunar,version pattern on Ubuntu or precise Flatpak identity on Fedora,Soft) and FLOW03(Minecraft,Soft). One saved-policy and balance read confirms both Soft and zero grant. G → C(retained). Invoke each same command once; require specific public policy denial and independent absence. FLOW08(N,usable); daily time keeps the desktop usable. |
 | 3 — active time-only reboot | FLOW20(overlay,Jordan,Jamie,15,exclude,same child). Visit Parent read-only to establish the positive grant, return to Jordan and reboot through LIFE02. Jordan signs in first, without opening Parent or changing policy. Require Lunar absent, both same-command specific denials and independent absence, then usable N. Only afterward visit Parent read-only to confirm the original grant remains positive, then return to Jordan. |
 | 4 — explicit soft permission | FLOW20(overlay,Jordan,Jamie,15,include,same child). Invoke both same normal commands; independently require their expected running identities. Stop them by command and require absence. No app-policy or allowance edit. |
-| 5 — replacement exclusion | FLOW20(overlay,Jordan,Jamie,15,exclude,same child). Repeat step 3's read-only balance visits, reboot, child-first normal sign-in, Lunar absence, both specific denials and usable N before revisiting Parent. The original grant remains positive. |
+| 5 — retained soft-app access | While step 4's game time is still running, FLOW20(overlay,Jordan,Jamie,15,exclude,same child) adds total time and keeps the game time left. Repeat step 3's read-only balance visits, reboot and child-first normal sign-in. Observe and stop the owned Lunar autostart instance and require absence before launching either normal command. Independently observe, stop and require absence of each normal launcher instance before revisiting Parent. |
 
 Ubuntu denial is EACCES/EPERM for the exact original AppImage through
 AppImageLauncher. Flatpak denial is its explicit administrator-policy message,
@@ -2895,14 +2932,16 @@ with a failing command result. Neither generic startup failure nor an absent
 instance alone proves enforcement. Preserve the working Allowed/autostart and
 explicit-soft-approval controls so missing inputs cannot masquerade as denial.
 
-Before each denied reboot, read the fresh balances in the retained Parent
-window and require more than 600 actual grant seconds for slow reboot,
-authentication and both checks. Preserve the original deadline. Read the grant
-balance and compare the full saved app policy after the blocked results.
-Requests can add to a
-larger balance, so do not assert a 15-minute total or renew the grant after boot.
-Do not open Parent, resave policy, toggle limits or issue approval between reboot
-and the blocked checks. No private product probe, synthetic grant, mid-journey
+Before each reboot, read the fresh balances in the retained Parent window and
+require more than 600 actual grant seconds at reboot for slow boot,
+authentication and both launcher checks. After the child results, require a
+positive one-time contribution and compare the full saved app policy. Verify the
+original running deadline by comparing the displayed total across the reboot
+using the elapsed read bounds and display precision. Daily use can consume part
+of the elapsed time shown in that total. Proceed directly from step 4 to step 5
+so the 15 minutes of game time cover both rounds of child checks. Leave Parent
+closed until the child checks finish and keep the policy and grant untouched
+throughout that interval. No private product probe, synthetic grant, mid-journey
 clock change or service restart supplies acceptance. Reuse ordinary account
 readiness, fresh credential proofs, watch and owned cleanup.
 

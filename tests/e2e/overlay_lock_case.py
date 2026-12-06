@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from access_choices import AccessChoiceJourney
 from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
+from daily_soft_profile import SECONDS_MARGIN
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, fresh_desktop, native_blocked_app,
                             native_usable_app, native_activity_entry, native_activity_resume,
@@ -13,9 +14,17 @@ from named_app_set import APPS, named_app_set, saved_rows
 from native_fixtures import fixture_actions
 from request_composition import CancelledRequestJourney, _estimate_read_bounds
 from private_artifacts import require
-from request_flow import CHOICES, overlay_authentication, overlay_approved_request, prepared_request
+from request_flow import (CHOICES, overlay_authentication, overlay_approved_request,
+                          overlay_choices, prepared_request)
 
 
+RECOVERY_CHOICES = {**CHOICES, 'duration_seconds': 900}
+RECOVERY_REQUEST = prepared_request(prefix='new', entry='open', initial='observed',
+                                    surface='overlay', **RECOVERY_CHOICES)
+RECOVERY_APPROVAL = overlay_approved_request(exit='automatic', **RECOVERY_CHOICES)
+REOPEN = {'child-session-after': 'system:child-desktop-identity',
+          'reopen-launch': 'ui:child-command-launch', 'reopen-tab': 'ui:overlay-saved-tab-request',
+          'reopen-form': 'ui:overlay-valid-fraction-soft-read'}
 SCREENS = {
     **fresh_desktop('parent'), **parent_management(),
     'allowance-configured': 'ui:time-explanation-setup-thirty-read',
@@ -38,8 +47,10 @@ SCREENS = {
     'child-session-returned': 'system:child-desktop-identity',
     **prefixed_stages('cancelled-hard', native_blocked_app('H', child='child')),
     **prefixed_stages('cancelled-soft', native_blocked_app('S', child='child')),
-    **overlay_entry('recovery', 'command', form_operation='overlay-fraction-estimate-refresh'),
-    **overlay_approved_request(exit='automatic', **CHOICES),
+    'recovery-launch': 'ui:child-command-launch', 'recovery-tab': 'ui:overlay-saved-tab-request',
+    'recovery-form': 'ui:overlay-valid-fraction-soft-read',
+    **RECOVERY_REQUEST,
+    **RECOVERY_APPROVAL,
     'countdown': 'ui:child-countdown-present',
     **prefixed_stages('approved-hard', native_blocked_app('H', child='child')),
     **prefixed_stages('approved-soft', native_usable_app('command', child='child', role='S')),
@@ -60,7 +71,8 @@ PLAN = JourneyPlan(
                for index, stage in enumerate(SCREENS)}, 'installed-greeter': 'start'},
     advance_after={'open-estimate': 'step-2', 'interruption-dismissed': 'step-3'},
     invocations=tuple(stage for stage in SCREENS if stage in LOGIN_STAGES
-                     or stage in ('direct-launch', 'direct-form', 'recovery-launch', 'recovery-form')),
+                     or stage in ('direct-launch', 'direct-form', 'recovery-launch', 'recovery-tab',
+                                  'recovery-form')),
     challenges={'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked'),
         **{name: (account, prefix + ('child-recipient-qualified' if account == 'child' else 'recipient-qualified'),
                   prefix + ('child-recipient-rechecked' if account == 'child' else 'recipient-rechecked'))
@@ -76,9 +88,11 @@ PLAN = JourneyPlan(
                    for prefix in ('rules-saved', 'returned')
                    for role, choice in (('A', 'allowed'), ('H', 'permanent'), ('S', 'conditional'))},
     overlay_request=('child', 'parent', 75, True),
+    overlay_requests=dict.fromkeys((*RECOVERY_REQUEST, *RECOVERY_APPROVAL),
+                                  overlay_choices(**RECOVERY_CHOICES)),
     request_checks={stage: ('open-estimate', 'overlay-lock:choices-changed', 'preserved_cancelled_choices')
                     for stage in ('form-returned', 'recovery-form')},
-    countdown_checks={'countdown': ('recovery-form', 'estimate', 1, 300)},
+    countdown_checks={'countdown': ('new-estimate', 'estimate', 1, 300)},
     assertions_after={'approved-balance': 'visible-result'},
 )
 
@@ -122,9 +136,7 @@ for stage, operation in SCREENS.items():
     if stage.startswith('interruption-'):
         continue
     if stage == 'form-returned':
-        SIGNOUT_SCREENS['child-session-after'] = 'system:child-desktop-identity'
-        SIGNOUT_SCREENS.update(overlay_entry('reopen', 'command',
-            form_operation='overlay-valid-fraction-soft-read'))
+        SIGNOUT_SCREENS.update(REOPEN)
         continue
     SIGNOUT_SCREENS[stage] = operation
 SIGNOUT_STEP2 = tuple(SIGNOUT_SCREENS).index('interruption-pending-approval')
@@ -137,7 +149,7 @@ SIGNOUT_PLAN = replace(PLAN, prefix='overlay-signout-case', worker_mode='overlay
     invocations=tuple(stage for stage in SIGNOUT_SCREENS
                       if stage in PLAN.invocations
                       or stage in prefixed_stages('interruption', fresh_desktop('child'))
-                      or stage in overlay_entry('reopen', 'command')),
+                      or stage.startswith('reopen-')),
     challenges={**PLAN.challenges, 'interruption': ('child', 'interruption-child-recipient-qualified',
                                                    'interruption-child-recipient-rechecked')},
     child_bindings={stage: 'child' for stage, tag in SIGNOUT_SCREENS.items()
@@ -153,9 +165,7 @@ for stage, operation in SCREENS.items():
     if stage.startswith('interruption-'):
         continue
     if stage == 'form-returned':
-        CLOSE_SCREENS['child-session-after'] = 'system:child-desktop-identity'
-        CLOSE_SCREENS.update(overlay_entry('reopen', 'command',
-            form_operation='overlay-valid-fraction-soft-read'))
+        CLOSE_SCREENS.update(REOPEN)
         continue
     CLOSE_SCREENS[stage] = operation
 CLOSE_STEP2 = tuple(CLOSE_SCREENS).index('interruption-pending-approval')
@@ -167,8 +177,7 @@ CLOSE_PLAN = replace(PLAN, prefix='overlay-close-case', worker_mode='overlay_clo
                for index, stage in enumerate(CLOSE_SCREENS)}, 'installed-greeter': 'start'},
     advance_after={'open-estimate': 'step-2', 'interruption-closed': 'step-3'},
     invocations=tuple(stage for stage in CLOSE_SCREENS
-                      if stage in PLAN.invocations
-                      or stage in overlay_entry('reopen', 'command')),
+                      if stage in PLAN.invocations or stage.startswith('reopen-')),
     child_bindings={stage: 'child' for stage, tag in CLOSE_SCREENS.items()
                     if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
     request_checks={stage: ('open-estimate', 'overlay-close:choices-changed', 'preserved_cancelled_choices')
@@ -187,15 +196,24 @@ class OverlayLockCaseJourney(CancelledRequestJourney, AccessChoiceJourney):
             fresh_session=signed_out,
             balance_check=('allowance-configured', 'balance-returned', 1200))
         self.approval_estimate = None
+        self.prompt_soft_app_seconds = None
+
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        require(self.prompt_soft_app_seconds is not None, 'overlay-lock:missing-prompt-time')
+        return self.prompt_soft_app_seconds
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         if stage == 'child-session-returned' and self.fresh_session:
             require(self.session_captures[stage] == self.session_captures['child-session-after'],
                     'overlay-signout:replacement-session-changed')
-        if stage == 'recovery-form':
+        if stage == 'new-estimate':
             _estimate_read_bounds(observed['ui']['valid_choice'], 'overlay-lock:approval-read-bounds')
             self.approval_estimate = deepcopy(observed['ui']['valid_choice'])
+        if stage == 'approval-open':
+            seconds = observed['ui']['approval']['soft_app_seconds']
+            require(seconds == RECOVERY_CHOICES['duration_seconds'], 'overlay-lock:prompt-game-time')
+            self.prompt_soft_app_seconds = seconds
         if stage == 'approved-balance':
             after = observed['ui']['time_explanation']
             before = self.approval_estimate
@@ -204,10 +222,12 @@ class OverlayLockCaseJourney(CancelledRequestJourney, AccessChoiceJourney):
             start, end = _estimate_read_bounds(before, 'overlay-lock:approval-read-bounds')
             elapsed = (after['observed_monotonic_ns'] - start) / 1e9
             grant = after['one_time']['seconds']
-            precision = after['one_time']['precision_seconds'] + before['estimate']['precision_seconds']
+            expected_grant = before['request']['duration_seconds']
+            total, estimate = after['total']['seconds'], before['estimate']['seconds']
+            require(estimate - elapsed - SECONDS_MARGIN <= total <= estimate + SECONDS_MARGIN,
+                    'overlay-lock:approved-total-balance')
             require(after['observed_monotonic_ns'] >= end and 0 <= elapsed <= 600 and grant > 0
-                    and before['estimate']['seconds'] - elapsed - precision <= grant
-                    <= before['estimate']['seconds'] + precision,
+                    and expected_grant - elapsed - SECONDS_MARGIN <= grant <= expected_grant + SECONDS_MARGIN,
                     'overlay-lock:approved-time-addition')
             observed.setdefault('comparison', {})['fresh_approval_added_time'] = True
 

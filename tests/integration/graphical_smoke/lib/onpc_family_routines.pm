@@ -61,8 +61,9 @@ sub peer_parent {
 
 sub profile {
     my ($journey, $prefix, $minutes) = @_;
+    $journey->seen("$prefix-$_") for qw(off on);
     onpc_allowance_selection::select($journey, "$prefix-daily", [$minutes], 'confirm');
-    $journey->seen("$prefix-$_") for qw(off on settings balance);
+    $journey->seen("$prefix-$_") for qw(settings balance);
 }
 
 sub work {
@@ -140,8 +141,8 @@ sub run {
         onpc_gdm::enter_station($journey->scope("seed-$who"), '');
         $journey->seen("seed-$who-$_") for qw(select read cancel returned);
     }
-    my @visits = (['jordan', 60, 'overlay', 75, 1], ['riley', 0, 'kiosk', 7200, 1],
-                  ['riley', 120, 'overlay', 150, 0], ['jordan', 0, 'kiosk', 7200, 0]);
+    my @visits = (['jordan', 60, 'overlay', 6000, 1], ['riley', 0, 'kiosk', 7200, 1],
+                  ['riley', 120, 'overlay', 900, 0], ['jordan', 0, 'kiosk', 7200, 0]);
     for my $index (0 .. $#visits) {
         my ($who, $minutes, $surface, $seconds, $soft) = @{$visits[$index]};
         my $root = 'visit-' . ($index + 1);

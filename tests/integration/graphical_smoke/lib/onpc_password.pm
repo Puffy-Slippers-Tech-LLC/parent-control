@@ -139,9 +139,9 @@ sub family_request {
         && $surface =~ /\A(?:kiosk|overlay)\z/;
     my ($visit) = ($journey->{prefix} // '') =~ /\Afamily-routines-visit-([1-4])-request\z/;
     return 0 unless defined($visit) && ($journey->{stage_prefix} // '') eq "visit-$visit-request-";
-    my @rows = (['overlay', 'other-child', 'other-parent', 75, 1],
+    my @rows = (['overlay', 'other-child', 'other-parent', 6000, 1],
                 ['kiosk', 'child', 'parent', 7200, 1],
-                ['overlay', 'child', 'other-parent', 150, 0],
+                ['overlay', 'child', 'other-parent', 900, 0],
                 ['kiosk', 'other-child', 'parent', 7200, 0]);
     my ($expected_surface, @binding) = @{$rows[$visit - 1]};
     my $request = $journey->{$surface . '_request'};
@@ -503,7 +503,8 @@ sub enter_overlay_shell_password {
                 && $binding->[1] =~ /\A(?:parent|other-parent)\z/
                 && ($binding->[2] =~ /\A(?:30|60|75|120|150|180|300|900)\z/
                     || $saved_daily && $binding->[2] =~ /\A(?:0|600|7200)\z/
-                    || $homework && $binding->[2] == 600)
+                    || $homework && $binding->[2] == 600
+                    || $family)
                 && ($binding->[3] == 0 || $binding->[3] == 1);
             $role = $binding->[1];
         }

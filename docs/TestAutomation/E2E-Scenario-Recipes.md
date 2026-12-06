@@ -2798,8 +2798,9 @@ to FLOW20; no remembered selection is silently substituted.
  saving. These observations are the independent comparison inputs after the
  selected child's changes. Then, for the selected child:
  P → PARENT03/PARENT09/PARENT12(capture both children separately) →
- FLOW16(selected allowance,final off) → UI17(on) → PARENT08/PARENT09.
- This explicit off/on change clears that child's prior grant. Follow the
+ UI17(off) → UI17(on) → PARENT05(selected allowance) → PARENT08/PARENT09.
+ Turning control off clears that child's prior grant and game time before the
+ allowance save. Follow the
  table's time/permission route, then FILE09(own W,`child role round N`,Save)
  → APP04 → FLOW08(S expected,H denied); when included, APP05(windowed,level 1)
  → APP03 → APP04 records playable game progress. Return to Parent, select the peer,
@@ -2816,8 +2817,8 @@ to FLOW20; no remembered selection is silently substituted.
 
 | Round | Jordan | Riley |
 | --- | --- | --- |
-| 1 | Daily 60; overlay request 1.25,include: game. | Daily 0; kiosk request 120,include: game. |
-| 2 | Daily 0; kiosk request 120,exclude: homework. | Daily 120; overlay request 2.5,exclude: homework. |
+| 1 | Daily 60; overlay request 100,include: game. | Daily 0; kiosk request 120,include: game. |
+| 2 | Daily 0; kiosk request 120,exclude: homework. | Daily 120; overlay request 15,exclude: homework. |
 
 These are deliberately recomposed rounds: each child uses both forms, daily and
 grant-only time, and opposite temporary-app choices. Across the children, daily
@@ -2826,9 +2827,10 @@ transition supplies the daily-only finish without a third round or approval.
 
 Use FLOW20 for each actual approval, then explicitly save the child's preferred
 custom value (1.25 or 2.5) and the row's soft choice with FLOW04/REQUEST12 without
-another approval. This separates a 120-minute grant from remembered custom text.
-These generous finite sources cover the 90-minute attempt without an expiry
-wait; explicit off/on and revocation still own the intended source changes.
+another approval. These values identify each child's remembered choice
+independently of the approved duration. Jordan's 100 minutes of game time cover
+the 90-minute attempt, including the later peer visits before round two clears
+Jordan's grant. Riley's 120-minute game grant runs until visit 3 clears it.
 Before peer-comparison visits require its usable balance to exceed 300 seconds;
 allow only elapsed-time reduction of its grant and measured active daily use.
 No unexpected allowance, app-rule or request-choice change is tolerated. If a
@@ -2836,8 +2838,11 @@ peer naturally expires before this check, that is a failed preparation margin,
 not evidence of cross-child interference and not an invitation to grant time
 silently. Work/game names describe activities, not nonexistent product modes.
 
-Use each request's guest calculation bracket to compare that child's approved
-countdown within elapsed bounds. Peer checks use the refreshed Parent total
+Use each request's guest calculation bracket to compare that child's countdown
+within elapsed bounds. The panel shows game time during an included grant and
+total time for the excluded grants in this case. On the next Parent visit, read
+Jordan's approved total to check that the game grant kept the daily time.
+Peer checks use the refreshed Parent total
 for the running timer while the contribution is positive. Compare daily time
 using the peer's measured active-session intervals.
 Await the selected child's saved-state result before changing account or

@@ -54,6 +54,7 @@ test('preparation diagnostics connect failure and later success without changing
         logInfo: (event, fields) => logs.push(JSON.parse(diagnosticEnvelope(
             catalog, event, JSON.parse(JSON.stringify(fields))))),
     });
+    indicator._brokerOwner = ':1.42';
     indicator._onError = error => { assert.equal(error, failure); reports++; };
     await indicator._prepareSession();
     assert.equal(reports, 1);

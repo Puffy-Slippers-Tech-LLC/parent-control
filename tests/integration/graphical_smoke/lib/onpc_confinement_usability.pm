@@ -15,6 +15,12 @@ sub parent_return {
         $journey, 'desktop', 'same-user', 'retained', 'child', "$prefix-supplied", 0));
 }
 
+sub read_remembered_request {
+    my ($journey, $prefix) = @_;
+    onpc_gdm::enter_station($journey, 'cancel-');
+    $journey->seen("$prefix-$_") for qw(request-tab estimate);
+}
+
 sub run {
     onpc_progress::operation('Checking passwordless requests, denial, approval and fresh reentry');
     my ($exchange, $declared, $challenges) = @_;
@@ -29,19 +35,22 @@ sub run {
     onpc_request_flow::daily_station_entry($journey);
     for my $outcome ('rejection', 'cancel') {
         my $request = $journey->scope($outcome);
-        onpc_request_flow::prepare($request, 'open', $outcome eq 'rejection' ? 'open' : 'new',
-            $outcome eq 'rejection' ? 'default' : 'selected', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
+        if ($outcome eq 'rejection') {
+            onpc_request_flow::prepare($request, 'open', 'open', 'default', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
+        } else {
+            read_remembered_request($request, 'open');
+        }
         onpc_request_flow::reject($request, $outcome, 'fixture-child', 'fixture-parent', 75, 1);
         $request->seen($_) for qw(exit returned);
         parent_return($journey, $outcome);
         $journey->seen("$outcome-$_") for qw(balance switch greeter);
     }
-    onpc_request_flow::prepare($journey, 'new', 'new', 'selected', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
+    read_remembered_request($journey, 'new');
     onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
     parent_return($journey, 'approved');
     $journey->seen($_) for qw(approved-balance approved-switch approved-greeter);
     my $reentry = $journey->scope('reentry');
-    onpc_request_flow::prepare($reentry, 'open', 'new', 'selected', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
+    read_remembered_request($reentry, 'open');
     $reentry->seen($_) for qw(exit returned);
     parent_return($journey, 'restore');
     $journey->seen($_) for qw(revoke-open revoke-warning revoke-confirm revoked-balance

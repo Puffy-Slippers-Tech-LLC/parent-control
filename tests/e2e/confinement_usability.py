@@ -2,11 +2,11 @@
 from approval_flow import rejected_request
 from installed_journey import JourneyPlan
 from journey_blocks import (desktop_entry, fresh_desktop, parent_management,
-                            prefixed_stages, retained_parent_entry)
+                            prefixed_stages, retained_parent_entry, station_entry)
 from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
 from private_artifacts import require
-from request_flow import CHOICES, daily_station_entry, prepared_request
+from request_flow import CHOICES, daily_station_entry, kiosk_choices, prepared_request
 from ui_observations import SettingsObservation
 
 
@@ -14,12 +14,21 @@ ENTRIES = {prefix: prefixed_stages(prefix, desktop_entry(
     'parent', source='gdm', entry='retained'))
     for prefix in ('rejection-parent', 'cancel-parent', 'approved-parent', 'restore-parent')}
 
+
+def remembered_request(prefix):
+    # A positive balance opens Approved time on fresh entry. Switch tabs
+    # before reading the remembered choices and their estimate.
+    return {**station_entry('cancel-'),
+            prefix + '-request-tab': 'ui:kiosk-saved-tab-request',
+            prefix + '-estimate': 'ui:kiosk-valid-fraction-soft-read'}
+
+
 SCREENS = {**fresh_desktop('parent'), **parent_management(), **daily_station_entry()}
 for outcome in ('rejection', 'cancel'):
+    request = (prepared_request(prefix='open', entry='open', initial='default', compact=True, **CHOICES)
+               if outcome == 'rejection' else remembered_request('open'))
     SCREENS.update(prefixed_stages(outcome, {
-        **prepared_request(prefix='open', entry='open' if outcome == 'rejection' else 'new',
-                           initial='default' if outcome == 'rejection' else 'selected',
-                           compact=True, **CHOICES),
+        **request,
         **rejected_request(outcome=outcome, **CHOICES),
         'exit': 'ui:kiosk-request-cancel', 'returned': 'ui:gdm-station-returned'}))
     SCREENS.update(ENTRIES[outcome + '-parent'])
@@ -29,7 +38,7 @@ for outcome in ('rejection', 'cancel'):
                     outcome + '-switch': 'system:parent-switch-user',
                     outcome + '-greeter': 'ui:gdm-returned'})
 SCREENS.update({
-    **prepared_request(prefix='new', entry='new', initial='selected', compact=True, **CHOICES),
+    **remembered_request('new'),
     **approved_request(**CHOICES, exit='automatic'),
     **ENTRIES['approved-parent'],
     **prefixed_stages('approved-supplied', retained_parent_entry(
@@ -37,8 +46,7 @@ SCREENS.update({
     # Reload through the public selector; retained Parent may still show G=0.
     'approved-balance': 'ui:time-explanation-refresh-read',
     'approved-switch': 'system:parent-switch-user', 'approved-greeter': 'ui:gdm-returned',
-    **prefixed_stages('reentry', prepared_request(
-        prefix='open', entry='new', initial='selected', compact=True, **CHOICES)),
+    **prefixed_stages('reentry', remembered_request('open')),
     'reentry-exit': 'ui:kiosk-request-cancel', 'reentry-returned': 'ui:gdm-station-returned',
     **ENTRIES['restore-parent'],
     **prefixed_stages('restore-supplied', retained_parent_entry(
@@ -53,6 +61,7 @@ SCREENS.update({
 _entry_stages = {stage for fragment in ENTRIES.values() for stage in fragment}
 PLAN = JourneyPlan(
     prefix='confinement-usability', worker_mode='confinement_usability', screen_tags=SCREENS,
+    kiosk_request=kiosk_choices(**CHOICES),
     phases={'ready': 'setup', 'setup-detached': 'setup', 'installed-greeter': 'start',
             **{stage: 'step-1' for stage in SCREENS if stage != 'installed-greeter'}},
     invocations=tuple(stage for stage in SCREENS

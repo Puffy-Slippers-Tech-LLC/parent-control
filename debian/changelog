@@ -15,6 +15,8 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     using approved time.
   * Parent App: Fixed routine "busy, try again" answers being recorded as
     errors in the diagnostic logs.
+  * Parent App: Fixed the missing hourglass icon for “Today’s Remaining Time”
+    on Fedora 44 and 45.
   * Broker: Fixed a false "unexpected time increase" incident in the
     diagnostic logs after the broker restarts.
   * Diagnostics: Fixed folders in the downloaded log ZIP that could not be
@@ -36,7 +38,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     timer is briefly busy, so active use is not lost from the child's
     countdown.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sun, 06 Dec 2026 21:39:07 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Mon, 07 Dec 2026 04:35:34 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

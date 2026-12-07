@@ -2156,6 +2156,8 @@
     }
     new ResizeObserver(() => requestAnimationFrame(layoutResources)).observe(resources);
 
+    const updateAutoFooter = new WeakMap();
+
     function resourceCharts(snapshot) {
         const ids = new Set(snapshot.hosts.map(host => host.id));
         for (const node of Array.from(resources.children)) {
@@ -2169,7 +2171,8 @@
                 row = element('span', 'host-resources', resources);
                 row.dataset.source = host.id;
                 row.dataset.footerMode = mode;
-                const status = element(mode === 'auto' ? 'span' : 'button', 'host-status', row);
+                const status = element('button', 'host-status', row);
+                status.type = 'button';
                 const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                 icon.setAttribute('viewBox', '0 0 20 20');
                 icon.setAttribute('aria-hidden', 'true');
@@ -2177,24 +2180,41 @@
                 icon.append(outline);
                 status.append(icon);
                 element('strong', 'host-name', status);
-                if (mode !== 'auto') {
-                    status.type = 'button';
-                    const indicator = element('span', '', status);
-                    indicator.setAttribute('aria-hidden', 'true');
-                    const setExpanded = expanded => {
-                        row.classList.toggle('collapsed', !expanded);
-                        status.setAttribute('aria-expanded', String(expanded));
-                        indicator.textContent = expanded ? '<<' : '>>';
-                    };
+                const indicator = element('span', '', status);
+                indicator.setAttribute('aria-hidden', 'true');
+                const setExpanded = expanded => {
+                    const ariaExpanded = String(expanded);
+                    if (status.getAttribute('aria-expanded') === ariaExpanded) return;
+                    row.classList.toggle('collapsed', !expanded);
+                    status.setAttribute('aria-expanded', ariaExpanded);
+                    indicator.textContent = expanded ? '<<' : '>>';
+                };
+                let autoExpanded = host.vmsRunning;
+                let overrideTimer;
+                if (mode === 'auto') {
+                    updateAutoFooter.set(row, expanded => {
+                        autoExpanded = expanded;
+                        if (overrideTimer === undefined) setExpanded(autoExpanded);
+                    });
+                } else {
                     setExpanded(mode === 'expanded');
-                    status.onclick = () => {
-                        setExpanded(row.classList.contains('collapsed'));
-                        layoutResources();
-                    };
                 }
+                status.onclick = () => {
+                    setExpanded(row.classList.contains('collapsed'));
+                    if (mode === 'auto') {
+                        clearTimeout(overrideTimer);
+                        overrideTimer = setTimeout(() => {
+                            overrideTimer = undefined;
+                            if (!row.isConnected) return;
+                            setExpanded(autoExpanded);
+                            layoutResources();
+                        }, 10_000);
+                    }
+                    layoutResources();
+                };
             }
             if (resources.children[index] !== row) resources.insertBefore(row, resources.children[index] || null);
-            if (mode === 'auto') row.classList.toggle('collapsed', !host.vmsRunning);
+            updateAutoFooter.get(row)?.(host.vmsRunning);
             const signature = JSON.stringify([host.sample, host.status, host.label, host.transport]);
             if (row.dataset.sampleSignature === signature) continue;
             row.dataset.sampleSignature = signature;

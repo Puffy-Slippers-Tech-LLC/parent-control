@@ -7275,7 +7275,7 @@ class AccessibleUI:
             # Both endpoints must use the guest clock for later comparisons.
             started = time.monotonic_ns()
             settings = self.reload_revoke_settings(child)
-            balances = self.reach_time_explanation(child)
+            balances = self.reach_time_explanation(child, wait_for_status=True)
             return {'settings': settings,
                     'balances': {**balances, 'read_started_ns': started}}
         if operation in ('revoke-wrong-child', 'revoke-wrong-confirmation'):

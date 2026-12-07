@@ -20,7 +20,7 @@ SHELL_FILES = [
 def main():
     shellcheck = shutil.which("shellcheck")
     if shellcheck is None:
-        print("ShellCheck is required for make check-static; run ./setup.sh --dependencies-only.", file=sys.stderr)
+        print("ShellCheck is required for make check-static; run ./setup.sh.", file=sys.stderr)
         return 2
     files = [path for path in SHELL_FILES if path.is_file()]
     return subprocess.run(

@@ -385,13 +385,11 @@ To revoke headless access and permit a later explicit bootstrap, an administrato
 removes both managed files. Their absence restores the ordinary desktop policy.
 
 `--vm-host-only` adds libvirt/QEMU and installed-test host prerequisites and
-refreshes helpers/policies without preparing or starting a VM. On Ubuntu, full
-setup and `--dependencies-only` also prepare the caller-owned Fedora 44 RPM build
-image. Fedora installs native RPM build prerequisites and prepares a caller-owned
-Ubuntu 26.04 DEB build image. Both hosts default to both package formats.
-`--rpm-build-tools` selects just that host's RPM route; PPA tools are
-Ubuntu/Debian-only. Refresh an older installed setup helper with
-`--test-tools-only` before using a new mode. Builds never install prerequisites.
+refreshes helpers/policies without preparing or starting a VM. Full and package
+setup install native build prerequisites and prepare caller-owned container images
+for the configured non-native build targets. Full setup on Ubuntu includes clean
+PPA validation tools. Builds require these prerequisites to be installed ahead
+of time.
 Explicit baseline preparation is
 `tools/prepare-vm --vm NAME --mode auto|manual [--y]`; launcher/session
 work includes `--y`, while manual work omits it to retain confirmation. See
@@ -535,11 +533,33 @@ restart; it supplies no customer-acceptance credit.
 Graphical AppArmor policies are refreshed by full `./setup.sh`, `--server`,
 `--vm-host-only` and `--test-tools-only` when libvirt's AppArmor profiles exist. Hosts without
 libvirt skip this stage; Fedora retains SELinux and receives no AppArmor changes.
-Development package dependencies belong to full setup or `--dependencies-only`;
-VM dependencies belong to `--server` or `--vm-host-only`. Codex setup also installs its maintained machine-wide
+Full setup installs development dependencies. Use `--server` or `--vm-host-only`
+for VM dependencies. Codex setup also installs its maintained machine-wide
 `pwd`, `git status`, `rg -n`, `rg --files` and `sed -n` rules in `/etc/codex/rules/onpc-read-only.rules`, without
 changing unrelated system/user rules. These reads cover any working directory
 or repository; select a repository with the command tool's working directory.
+
+### Package setup
+
+From a checkout on a configured native build target (Ubuntu 26.04 or Fedora
+44/45 on x86_64), run `./setup.sh --package` as the user who will run
+`make build` and `make install`. The mode uses that user's existing `sudo`
+access for system package operations. It installs `make`, the native build
+prerequisites and rootless Podman, then prepares the configured non-native
+builders as the caller. It needs no ONPC setup grant, test tooling, or UI test
+environment. Run `make install` separately to install the product.
+
+### Maintenance modes
+
+| Task | Command |
+| --- | --- |
+| Verify SSH to the configured servers and install Watch | `./setup.sh --connect-server` |
+| Add VM host dependencies and refresh the host policies | `./setup.sh --vm-host-only` |
+| Refresh host test helpers and policies | `./setup.sh --test-tools-only` |
+| Refresh a registered host's helpers from this checkout | `./setup.sh --test-tools-only --vmhost HOST` |
+| Prepare an additional worktree's UI test environment | `./setup.sh --ui-tests-only` |
+| Establish or repair setup authorization | `./setup.sh --bootstrap-tools` |
+| Recover an explicitly deleted baseline from a prepared, powered-off VM | `./setup.sh --replace-missing-baseline --vm NAME` |
 
 ## Git development
 
@@ -863,7 +883,7 @@ supported recovery actions.
 
 Setup authorization is separate from runtime test authorization. The installed
 `/usr/local/libexec/onpc-setup` accepts exactly one of `dependencies`,
-`codex-rules`, `test-tools`, `graphical-policy`, `ppa-build-tools`, `rpm-build-tools`, `vm-host`,
+`codex-rules`, `test-tools`, `graphical-policy`, `vm-host`,
 `headless-dependencies`, `headless-tools`, `replace-missing-baseline`, `prepare-vm`,
 `backupvm` or `restorevm`. The two headless operations select only the existing
 dependency/helper installers with the fixed internal `--headless` argument.

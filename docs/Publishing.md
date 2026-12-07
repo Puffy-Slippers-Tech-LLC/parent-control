@@ -18,9 +18,8 @@ formats share one frozen source snapshot when built together. For product 1.3, t
 (default `0.1.dev`). Outputs are in `output/FORMAT/BUILD_TARGET/ARCHITECTURE/`.
 The selected builders' prerequisites must already be installed; a failure in either
 fails the command and retains successful artifacts. Metadata remains prepared
-if a build fails. Development setup uses `./setup.sh --dependencies-only` for
-the host's build prerequisites and `./setup.sh --rpm-build-tools` for just its RPM route;
-builds do not install them. Fix the prerequisite or build failure and rerun the command.
+if a build fails. Run `./setup.sh --package` to install the host's build
+prerequisites before retrying a build that failed for lack of those tools.
 Repeated runs rebuild the same product version, refresh changed private release
 notes, and do not duplicate unchanged changelog entries. An already prepared
 official version keeps its existing Debian revision. Older history versions
@@ -315,8 +314,8 @@ the sandbox at launch if the platform requires approval. Its child commands do
 not request additional approvals. This does not override an organization deny
 rule or other platform policy. Local test permissions do not grant publication.
 
-One-time prerequisites belong to `./setup.sh --dependencies-only`; the focused
-`./setup.sh --ppa-build-tools` mode installs the clean builder. Use the recorded
+Full `./setup.sh` on Ubuntu installs the clean builder and the other one-time
+prerequisites. Use the recorded
 publisher key, configure GitHub SSH authentication and its known host key, and
 set the signing passphrase as a literal assignment in the user's private
 `~/.onpc-config/.envrc`, as described under [Noninteractive signing](#noninteractive-signing).
@@ -380,7 +379,7 @@ empty disposable root without installing the product or running scriptlets.
 Missing dependencies, failed builds, lint errors and missing artifacts fail the
 publishing category. Logs, source artifacts and RPMs use the same retained run;
 the attempt's temporary builder image is removed by its exact image ID.
-This requires rootless Podman (`./setup.sh --rpm-build-tools`) and network access
+This requires rootless Podman (`./setup.sh --package`) and network access
 for Fedora images and dependency resolution. The prepared development builder
 is not used, so its installed packages cannot mask missing build dependencies.
 COPR uses Mock and may generate sources on a newer Fedora builder host; this

@@ -47,7 +47,7 @@ def test_missing_tools_stop_before_creating_attempt(release, monkeypatch):
     root, _ = release
     monkeypatch.setattr(ppa_build.shutil, 'which', lambda *a, **kw: None)
     monkeypatch.setattr(ppa_build.tempfile, 'mkdtemp', lambda **kw: pytest.fail('attempt created'))
-    with pytest.raises(ValueError, match='setup.sh --ppa-build-tools'):
+    with pytest.raises(ValueError, match=r'\./setup\.sh$'):
         ppa_build.check_build(root)
 
 

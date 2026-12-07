@@ -15,12 +15,11 @@ staging tools must be declared in `Build-Depends`.
 If build prerequisites are missing, install them through:
 
 ```sh
-./setup.sh --ppa-build-tools
+./setup.sh
 ```
 
-Full `./setup.sh` also installs these prerequisites on a clean machine. The
-focused mode installs `sbuild`, `mmdebstrap`, `uidmap` and Ubuntu archive keys,
-preserves unrelated configuration and the test VM, and can be safely repeated.
+Full Ubuntu setup installs `sbuild`, `mmdebstrap`, `uidmap` and Ubuntu archive
+keys, preserves unrelated configuration and the test VM, and can be safely repeated.
 Use standard packaged namespace support; never disable host security restrictions
 to make the builder run. The test module reports missing prerequisites without
 installing anything.

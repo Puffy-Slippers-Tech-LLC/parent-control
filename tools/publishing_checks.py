@@ -80,7 +80,7 @@ def run(root=ROOT, *, package_format, build_target=None, architecture='x86_64'):
         rpm.prerequisites()
     for tool in tools:
         if shutil.which(tool, path='/usr/sbin:/usr/bin:/sbin:/bin') is None:
-            raise ValueError('missing publishing test tools; use ./setup.sh --dependencies-only')
+            raise ValueError('missing publishing test tools; use ./setup.sh')
     directory = Path(test_retention.allocate(tempfile.mkdtemp, prefix=f'onpc-test-publish-{package_format}-'))
     checkout, log = directory / 'source', directory / 'test.log'
     report = dict(status='running', directory=str(directory), package_format=package_format,

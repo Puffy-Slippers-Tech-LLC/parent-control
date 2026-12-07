@@ -26,7 +26,7 @@ Ordinary setup prepares builds and local checks without requiring VMs. To add
 libvirt/QEMU and installed-test dependencies later, run `./setup.sh --vm-host-only`.
 This installs host tools; baseline preparation remains a separate explicit action.
 
-Full setup and `--dependencies-only` include the offline GUI-fixture build
+Full setup includes the offline GUI-fixture build
 prerequisites: Flatpak, Snap packaging, SquashFS, Python/GTK introspection,
 DejaVu fonts and XKB keyboard data. Tests report missing prerequisites and do
 not install them. Fixture builds produce temporary payloads; they do not install
@@ -92,13 +92,13 @@ version control.
 
 | Task | Command |
 | --- | --- |
-| Refresh dependencies | `./setup.sh --dependencies-only` |
-| Install clean PPA build tools on Ubuntu | `./setup.sh --ppa-build-tools` |
-| Prepare native Fedora RPM tools or Ubuntu's RPM builder | `./setup.sh --rpm-build-tools` |
-| Add optional VM host tools and policies | `./setup.sh --vm-host-only` |
-| Refresh test helpers and policies | `./setup.sh --test-tools-only` |
-| Prepare UI tests in another worktree | `./setup.sh --ui-tests-only` |
-| Show all setup modes | `./setup.sh --help` |
+| Set up or refresh a development machine | `./setup.sh` |
+| Set up an Ubuntu automation server | `./setup.sh --server` |
+| Set up for local package builds and installation | `./setup.sh --package` |
+| Install or update ONPC Watch | `./setup.sh --watch` |
+
+See [maintenance modes](docs/Approval-Tools.md#maintenance-modes) for targeted
+setup and recovery commands.
 
 Open **ONPC: Watch** from the VS Code Command Palette to view run status,
 host UI workers and registered VMs across worktrees. Install or update the
@@ -150,6 +150,19 @@ or Git configuration. Missing system prerequisites still require normal setup.
 
 ## Build and install locally
 
+On a machine dedicated to building and installing packages, use an administrator
+account and run the following from the checkout. Setup uses `sudo` for host
+packages, including `make`, and prepares the required DEB and RPM builders for
+your user. See [package setup](docs/Approval-Tools.md#package-setup).
+
+```sh
+./setup.sh --package
+make build
+make install
+```
+
+To update the source version before a build, run:
+
 ```sh
 make updateversion
 ```
@@ -180,7 +193,7 @@ local VM qualification and the COPR publishing channel.
 | Install the built package on a test machine | `make install` |
 | Remove the installed package | `make uninstalldeb` |
 | Package the child extension separately | `make pack-extension` |
-| Install the development extension for the current user | `./setup.sh --install-extension` |
+| Install the development extension for the current user | `make install-extension` |
 
 Follow package reboot notices. Sign out of the kiosk session before removal; removal retains saved data and logs.
 

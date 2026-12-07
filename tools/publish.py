@@ -304,7 +304,7 @@ def preflight(root, log, branch):
     required = ('git', 'gpg', 'dpkg-buildpackage', 'dpkg-parsechangelog',
                 'dpkg', 'debsign', 'dput')
     if any(shutil.which(tool, path='/usr/sbin:/usr/bin:/sbin:/bin') is None for tool in required):
-        raise ValueError('missing prerequisites; use ./setup.sh --dependencies-only')
+        raise ValueError('missing prerequisites; use ./setup.sh')
     if command('dpkg', '--print-architecture', cwd=root) != 'amd64':
         raise ValueError('publishing requires an amd64 development host')
     archive_preflight()

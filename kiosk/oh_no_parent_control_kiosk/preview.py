@@ -159,7 +159,7 @@ class PreviewSession:
             self.resources.callback(self.connection.close_sync, None)
             registry = next((path for path in REGISTRY_PATHS if Path(path).is_file()), None)
             if registry is None:
-                raise RuntimeError("AT-SPI registry is required. Run ./setup.sh --dependencies-only.")
+                raise RuntimeError("AT-SPI registry is required. Run ./setup.sh.")
             self.start([registry])
             pipewire = self.start(["pipewire"])
             wait_until(lambda: (self.root / "runtime/pipewire-0").is_socket(),
@@ -270,7 +270,7 @@ def main(argv=None, *, session_factory=PreviewSession):
     screen = Screen.decode(args.screen)
     for program in ("mutter", "dbus-daemon", "pipewire", "wireplumber", "pw-dump"):
         if not shutil.which(program):
-            parser.error(f"{program} is required. Run ./setup.sh --dependencies-only.")
+            parser.error(f"{program} is required. Run ./setup.sh.")
     version = subprocess.run(["mutter", "--version"], capture_output=True, text=True,
                              check=True, timeout=5).stdout.strip()
     if not version.startswith("mutter 50."):

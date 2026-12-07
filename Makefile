@@ -247,7 +247,7 @@ _build-package:
 	@set -e; \
 	step='checking build prerequisites'; \
 	trap 'status=$$?; if [ "$$status" -ne 0 ]; then printf "FAIL: build: %s (exit %s)\n" "$$step" "$$status" >&2; fi; exit "$$status"' 0; \
-	dpkg-checkbuilddeps || (echo 'Run ./setup.sh --dependencies-only to install build prerequisites' >&2; exit 1); \
+	dpkg-checkbuilddeps || (echo 'Run ./setup.sh --package to install build prerequisites' >&2; exit 1); \
 	step='building package'; \
 	DEB_BUILD_OPTIONS="$(strip $(DEB_BUILD_OPTIONS) nocheck)" dpkg-buildpackage --build=binary --no-sign -a$(DEB_HOST_ARCH); \
 	step='reading package version'; \
@@ -297,7 +297,7 @@ define installdeb
 		[ "$$identity" = oh-no-parent-control ] || { echo 'Unexpected package identity' >&2; exit 1; }; \
 	else \
 		if ! command -v dpkg-parsechangelog >/dev/null 2>&1 || ! command -v dpkg-architecture >/dev/null 2>&1; then \
-			echo "Run ./setup.sh --dependencies-only to install dpkg-dev" >&2; \
+			echo "Run ./setup.sh --package to install dpkg-dev" >&2; \
 			exit 1; \
 		fi; \
 		step='reading package version'; \

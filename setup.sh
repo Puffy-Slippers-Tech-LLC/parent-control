@@ -7,28 +7,15 @@ readonly script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
     cat <<'USAGE'
-Usage: ./setup.sh [MODE] [--vm NAME | --vmhost NAME]
+Usage: ./setup.sh [--watch | --package | --server]
   (no mode)             Set up/refresh an Ubuntu or Fedora 44/45 development machine (no VMs needed)
+  --watch               Install/update the ONPC Watch VS Code editor extension
+  --package             Install make and prepare the builders for make build and make install
   --server              Set up an Ubuntu 26.04+ SSH automation and VM host; disable sleep
                        Includes libvirt/QEMU and configured KVM halt polling; no coding-agent CLI installation
-  --connect-server      Verify SSH access to all configured servers and install Watch for local checkouts
-  --dependencies-only   Install development, build and UI/GUI-fixture dependencies
-  --vm-host-only        Add VM host dependencies and refresh development helpers/policies
-  --ppa-build-tools     Install clean local PPA build prerequisites
-  --rpm-build-tools     Install RPM tools and prepare configured Fedora target builders
-  --test-tools-only     Refresh test helpers/policies/rules, viewer icon and old bytecode ownership
-                       Includes guarded root guest commands through tools/test-vm exec
-                       Add --vmhost NAME to refresh a registered host using this checkout's current source
-  --ui-tests-only       Prepare this checkout's UI test environment using installed host packages
-  --watch               Install/update only the ONPC Watch VS Code editor extension
-  --bootstrap-tools     Install setup authorization once, or refresh its existing grant
-  --replace-missing-baseline  Replace an explicitly deleted baseline from a prepared, off VM
-                             Requires --vm NAME or ID from config/environment.json
-  --install-extension   Install the development extension for the current user
   -h, --help            Show this help
 
-All modes are repeatable. Ordinary host setup preserves the VM. Explicit baseline
-replacement is tools/prepare-vm. See tests/integration/Environment.md.
+For maintenance commands, see docs/Approval-Tools.md#maintenance-modes.
 USAGE
 }
 
@@ -42,7 +29,8 @@ fi
 readonly mode="${1-}"
 readonly vm_name="${3-}"
 case "$mode" in
-    ''|--server|--connect-server|--dependencies-only|--vm-host-only|--ppa-build-tools|--rpm-build-tools|--test-tools-only|--ui-tests-only|--watch|--bootstrap-tools|--replace-missing-baseline|--install-extension) ;;
+    ''|--watch|--package|--server) ;;
+    --connect-server|--vm-host-only|--test-tools-only|--ui-tests-only|--bootstrap-tools|--replace-missing-baseline|--install-extension) ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
@@ -64,18 +52,9 @@ if [[ $mode == --server ]]; then
     fi
 fi
 
-if [[ $mode == --ppa-build-tools && $setup_platform == fedora ]]; then
-    echo 'setup: PPA build tools require an Ubuntu/Debian host; use --rpm-build-tools on Fedora' >&2
-    exit 2
-fi
-
-prepare_rpm_builder() {
-    /usr/bin/python3 -B "$script_dir/tools/rpm_builder.py"
-}
-
 prepare_package_builders() {
     /usr/bin/python3 -B "$script_dir/tools/deb_builder.py"
-    prepare_rpm_builder
+    /usr/bin/python3 -B "$script_dir/tools/rpm_builder.py"
 }
 
 run_root() {
@@ -161,14 +140,14 @@ case "$mode" in
     --ui-tests-only)
         /bin/bash "$script_dir/tools/setup_checkout.sh" --ui-tests-only
         ;;
-    --ppa-build-tools)
-        echo 'setup: [stage:ppa-build-tools]'
-        run_root ppa-build-tools /bin/bash "$script_dir/tools/setup_dependencies.sh" --ppa-build-tools
-        ;;
-    --rpm-build-tools)
-        echo 'setup: [stage:rpm-build-tools]'
-        run_root rpm-build-tools /bin/bash "$script_dir/tools/setup_dependencies.sh" --rpm-build-tools
-        prepare_rpm_builder
+    --package)
+        if (( EUID == 0 )); then
+            echo 'setup: run --package without sudo so builder images belong to your user' >&2
+            exit 2
+        fi
+        echo 'setup: [stage:package-dependencies]'
+        /bin/bash "$script_dir/tools/setup_dependencies.sh" --package
+        prepare_package_builders
         ;;
     --vm-host-only)
         run_root vm-host /bin/bash "$script_dir/tools/setup_dependencies.sh" --vm-host-only
@@ -196,10 +175,10 @@ case "$mode" in
         # Pin the accepted UUID only after successful baseline reconciliation.
         install_test_tools
         ;;
-    ''|--dependencies-only)
+    '')
         # Establish the grant before installing host dependencies. All later
         # privileged stages reuse it, including repeated bootstrap requests.
-        if [[ -z "$mode" && ! -e "/usr/local/libexec/onpc-setup" && ! -L "/usr/local/libexec/onpc-setup" ]]; then
+        if [[ ! -e "/usr/local/libexec/onpc-setup" && ! -L "/usr/local/libexec/onpc-setup" ]]; then
             bootstrap_tools
         fi
         echo 'setup: [stage:dependencies]'
@@ -207,13 +186,11 @@ case "$mode" in
         prepare_package_builders
         echo 'setup: [stage:checkout]'
         /bin/bash "$script_dir/tools/setup_checkout.sh"
-        if [[ -z "$mode" ]]; then
-            install_test_tools
-        fi
+        install_test_tools
         ;;
 esac
 case "$mode" in
-    ''|--server|--dependencies-only|--vm-host-only|--test-tools-only|--bootstrap-tools)
+    ''|--server|--vm-host-only|--test-tools-only|--bootstrap-tools)
         /usr/bin/python3 -IB "$script_dir/tools/agent_adapter.py" --readiness
         ;;
 esac

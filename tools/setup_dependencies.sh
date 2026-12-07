@@ -1,34 +1,39 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Host package module; setup.sh supplies the scoped privilege authorization.
+# Host package module. Package-only setup uses sudo for the package manager.
 readonly script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly apt_lock_timeout_seconds=300
-if (( EUID != 0 || $# > 1 )) || { (( $# == 1 )) && [[ "$1" != '--headless' && "$1" != '--ppa-build-tools' && "$1" != '--rpm-build-tools' && "$1" != '--vm-host-only' ]]; }; then
+readonly mode="${1-}"
+if (( $# > 1 )) || { (( EUID != 0 )) && [[ $mode != --package ]]; }; then
     echo 'setup-dependencies: use ./setup.sh with installed setup authorization' >&2
     exit 2
 fi
+case "$mode" in
+    ''|--headless|--package|--vm-host-only) ;;
+    *) echo 'setup-dependencies: use ./setup.sh' >&2; exit 2 ;;
+esac
 source "$script_dir/tools/setup_platform.sh"
-if [[ ${1-} == --headless ]]; then
+package_admin=()
+if [[ $mode == --package ]]; then
+    package_admin=(/usr/bin/sudo --)
+fi
+if [[ $mode == --headless ]]; then
     require_headless_platform
 fi
 
 if [[ $setup_platform == fedora ]]; then
-    if [[ ${1-} == --ppa-build-tools ]]; then
-        echo 'setup: PPA build tools require an Ubuntu/Debian host' >&2
-        exit 2
-    fi
     # Keep this inventory aligned with rpm/oh-no-parent-control.spec.in.
     # Development RPM builds stay native; clean publishing checks use Podman.
     # Full setup also adds the Ubuntu DEB builder.
     rpm_packages=(rpm-build gcc gettext make pam-devel glib2 nodejs python3
                   redhat-rpm-config systemd-rpm-macros tar xz)
-    if [[ ${1-} == --rpm-build-tools ]]; then
-        dnf -y install "${rpm_packages[@]}" podman shadow-utils-subid \
-            passt slirp4netns fuse-overlayfs
+    podman_packages=(podman shadow-utils-subid passt slirp4netns fuse-overlayfs)
+    if [[ $mode == --package ]]; then
+        "${package_admin[@]}" /usr/bin/dnf -y install "${rpm_packages[@]}" "${podman_packages[@]}" git
         exit 0
     fi
-    if [[ ${1-} == --vm-host-only ]]; then
+    if [[ $mode == --vm-host-only ]]; then
         dnf -y install libvirt-daemon-kvm libvirt-client qemu-kvm qemu-img \
             guestfs-tools python3-libvirt python3-libguestfs os-autoinst \
             perl-Feature-Compat-Try util-linux iproute ffmpeg-free xorriso openssl
@@ -47,14 +52,13 @@ if [[ $setup_platform == fedora ]]; then
         python3-pytest python3-pytest-cov python3-requests python3-rich \
         python3-pip curl ripgrep ShellCheck polkit util-linux iproute ffmpeg-free \
         bubblewrap socat \
-        debhelper dpkg-dev perl-Feature-Compat-Try podman shadow-utils-subid \
-        passt slirp4netns fuse-overlayfs
+        debhelper dpkg-dev perl-Feature-Compat-Try "${podman_packages[@]}"
     exit 0
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-apt_get=(apt-get -o "DPkg::Lock::Timeout=$apt_lock_timeout_seconds")
-if [[ ${1-} == --headless ]]; then
+apt_get=("${package_admin[@]}" /usr/bin/apt-get -o "DPkg::Lock::Timeout=$apt_lock_timeout_seconds")
+if [[ $mode == --headless ]]; then
     # Retain GUI test libraries without pulling in a desktop through recommends.
     apt_get+=(--no-install-recommends)
 fi
@@ -67,8 +71,25 @@ install_rpm_build_tools() {
     "${apt_get[@]}" install -y --no-install-recommends rpm podman uidmap passt slirp4netns fuse-overlayfs
 }
 
+enable_universe() {
+    if ! command -v add-apt-repository >/dev/null 2>&1; then
+        "${apt_get[@]}" install -y software-properties-common
+    fi
+    "${package_admin[@]}" /usr/bin/add-apt-repository -y universe
+    "${apt_get[@]}" update
+}
+
 "${apt_get[@]}" update
-if [[ ${1-} == --headless ]]; then
+if [[ $mode == --package ]]; then
+    if [[ $ID == ubuntu ]]; then
+        enable_universe
+    fi
+    "${apt_get[@]}" install -y --no-install-recommends build-essential dpkg-dev git make python3
+    "${apt_get[@]}" build-dep -y --no-install-recommends "$script_dir"
+    install_rpm_build_tools
+    exit 0
+fi
+if [[ $mode == --headless ]]; then
     echo 'setup: [stage:remote-access]'
     "${apt_get[@]}" install -y openssh-server
     # Keep existing authentication policy and host keys. Validate before enabling
@@ -105,15 +126,7 @@ if [[ ${1-} == --headless ]]; then
         ssh-keygen -lf "$host_key"
     done
 fi
-if [[ "${1-}" == '--ppa-build-tools' ]]; then
-    install_ppa_build_tools
-    exit 0
-fi
-if [[ "${1-}" == '--rpm-build-tools' ]]; then
-    install_rpm_build_tools
-    exit 0
-fi
-if [[ "${1-}" == '--vm-host-only' ]]; then
+if [[ $mode == --vm-host-only ]]; then
     "${apt_get[@]}" install -y --no-install-recommends \
         apparmor libvirt-daemon-system libvirt-clients qemu-system-x86 \
         qemu-system-modules-opengl qemu-utils libguestfs-tools \
@@ -121,11 +134,7 @@ if [[ "${1-}" == '--vm-host-only' ]]; then
         util-linux iproute2 ffmpeg xorriso openssl
     exit 0
 fi
-if ! command -v add-apt-repository >/dev/null 2>&1; then
-    "${apt_get[@]}" install -y software-properties-common
-fi
-add-apt-repository -y universe
-"${apt_get[@]}" update
+enable_universe
 # Use repository candidates: exact distro revisions can disappear as updates
 # supersede them, and related packages must be resolved together by APT.
 "${apt_get[@]}" install -y \

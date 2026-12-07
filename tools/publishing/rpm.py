@@ -77,7 +77,7 @@ def prerequisites():
     if os.geteuid() == 0 or platform.machine() != 'x86_64':
         raise ValueError('local COPR validation requires an unprivileged x86_64 host')
     if shutil.which('podman') is None:
-        raise ValueError('missing COPR validation tools; run ./setup.sh --rpm-build-tools')
+        raise ValueError('missing COPR validation tools; run ./setup.sh --package')
 
 
 def check_build(root, checkout, directory, *, target='fedora44', architecture='x86_64'):

@@ -41,7 +41,7 @@ def inputs(root: Path, *, target=DEFAULT_TARGET):
 
 def require_image(root: Path, *, target=DEFAULT_TARGET) -> str:
     image = inputs(root, target=target)[2]
-    guidance = 'run ./setup.sh --dependencies-only'
+    guidance = 'run ./setup.sh --package'
     if shutil.which('podman') is None:
         raise ValueError(f'{target} DEB builder is missing; {guidance}')
     result = subprocess.run(['podman', 'image', 'exists', image], check=False,
@@ -53,7 +53,7 @@ def require_image(root: Path, *, target=DEFAULT_TARGET) -> str:
 
 def setup(root: Path, *, target=DEFAULT_TARGET) -> None:
     if shutil.which('podman') is None:
-        raise ValueError('podman is missing; run ./setup.sh --dependencies-only')
+        raise ValueError('podman is missing; run ./setup.sh --package')
     recipe, control, image = inputs(root, target=target)
     with tempfile.TemporaryDirectory(prefix='onpc-deb-builder-', dir=scratch_directory()) as temporary:
         context = Path(temporary)

@@ -7,6 +7,7 @@
 - **Error Reports:** Fixed "Logs could not be prepared" in reports opened during an update; logs are now collected automatically once the update finishes.
 - **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.
 - **Parent App:** Fixed routine "busy, try again" answers being recorded as errors in the diagnostic logs.
+- **Parent App:** Fixed the missing hourglass icon for “Today’s Remaining Time” on Fedora 44 and 45.
 - **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
 - **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
 

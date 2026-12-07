@@ -255,14 +255,12 @@ def test_parent_time_status_retries(
 ))
 def test_parent_time_status_reports_unavailable_and_can_retry(
         launch_ui, automation, wait_for_accessible_state, tmp_path, scenario, detail, can_revoke):
-    path = tmp_path / "status-events.jsonl"
     release = tmp_path / "status-release"
     ui = start_parent(launch_ui, automation, wait_for_accessible_state,
-                      scenario=scenario, events_path=path, loading_release=release)
-    # The first read and its retries after 1, 2, 4 and 8 seconds all fail.
+                      scenario=scenario, loading_release=release)
+    # Window activation can start another read. The unit tests check the backoff.
     wait_for_accessible_state(
-        lambda: ui.showing("parent-time-retry") and
-        sum(event["event"] == "get_screen_time_status" for event in read_events(path)) == 5,
+        lambda: ui.showing("parent-time-retry"),
         "remaining time can be retried after bounded automatic attempts",
     )
     assert ui.text("parent-time-remaining") == "Unavailable"

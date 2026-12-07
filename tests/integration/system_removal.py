@@ -1656,6 +1656,8 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
         record, variant, 'identity_filesystem_retry')
     child = state['accounts']['child']
     fedora = guest.package_path().suffix == '.rpm'
+    state_root_conflict = variant in ('state-owner', 'state-link')
+    defer_pam_verification = fedora and state_root_conflict
     check_remove_preflight()
     guards = ('/var/lib/oh-no-parent-control/kiosk-confinement-removing',
               '/var/lib/oh-no-parent-control/uninstall-enforcement.json',
@@ -1678,7 +1680,7 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
                                     merge_stderr=True)
         status = guest.commands.last_returncode
         record('onpc.identity-filesystem.native-status', str(status))
-        if variant in ('state-owner', 'state-link'):
+        if state_root_conflict:
             # Snapshot refusal reports catalogued fields and cause provenance;
             # exception messages are excluded by the diagnostics contract.
             # DNF5 prefixes RPM scriptlet output; retain exact diagnostic
@@ -1717,7 +1719,8 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
                           not os.path.lexists(guards[0]) and not os.path.lexists(guards[1]) and
                           not os.path.lexists('/var/lib/oh-no-parent-control/kiosk-configuration-account.json'),
                           'identity-filesystem:refusal-guards-not-retained')
-            verify_loaded_confinement()
+            if not defer_pam_verification:
+                verify_loaded_confinement()
             observe_launch(child, False, variant=state.get('native_variant', 'command'))
             terminal_admission_probes('identity-filesystem.refused', record,
                                       early_refusal=True, refused=True)
@@ -1758,6 +1761,10 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
         record('onpc.identity-filesystem.refused', variant +
                '; exact-conflict-and-foreign-state-preserved; recovery-records-retained; ordinary-users-allowed; kiosk-admission-denied')
     # Restore only the attempt's conflict before invoking any recovery callback.
+    # Fedora's PAM verifier needs a trusted state root to read its SELinux receipt.
+    # The active conflict was checked above. Verify readiness before the package retry.
+    if defer_pam_verification:
+        verify_loaded_confinement()
     verify_surviving_identity(state, recovery, record)
     if not conflict.preflight and not fedora:
         guest.commands.run(removal_command(), timeout=1800, merge_stderr=True)

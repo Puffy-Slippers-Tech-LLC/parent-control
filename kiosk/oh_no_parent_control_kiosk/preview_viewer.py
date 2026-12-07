@@ -210,7 +210,7 @@ class Viewer(Gtk.Application):
             Gst.init(None)
             for factory in ("pipewiresrc", "gtk4paintablesink"):
                 if not Gst.ElementFactory.find(factory):
-                    raise RuntimeError(f"{factory} is required. Run ./setup.sh --dependencies-only.")
+                    raise RuntimeError(f"{factory} is required. Run ./setup.sh.")
             self.window = Gtk.ApplicationWindow(application=self, title="Screen Preview")
             set_automation_id(self.window, "preview-viewer-window")
             header = Gtk.HeaderBar()

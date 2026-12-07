@@ -116,13 +116,13 @@ def build(root: Path, output: Path, *, release='0.1.dev', mode='rpm',
                 raise ValueError('RPM container backend changed during preparation')
             if container:
                 if shutil.which('podman') is None:
-                    raise ValueError(f'rpmbuild or {target} builder is missing; sources retained in {output}; run ./setup.sh --rpm-build-tools')
+                    raise ValueError(f'rpmbuild or {target} builder is missing; sources retained in {output}; run ./setup.sh --package')
                 arguments = rpm_builder.command(root, top, mode, epoch=epoch,
                                                 target=target, architecture=architecture,
                                                 container_image=container_image, environment=environment)
             else:
                 if shutil.which('rpmbuild') is None:
-                    raise ValueError('rpmbuild is missing; run ./setup.sh --rpm-build-tools')
+                    raise ValueError('rpmbuild is missing; run ./setup.sh --package')
                 arguments = ['rpmbuild', '--define', f'_topdir {top}', '--define', 'dist ' + selected.dist,
                              '-ba' if native else '-bs', str(spec)]
             log = top / 'build.log'

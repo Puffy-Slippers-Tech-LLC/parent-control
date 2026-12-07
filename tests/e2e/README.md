@@ -359,7 +359,7 @@ the next attempt. These are bounded failure paths, not a claim of zero CPU,
 memory or scheduling overhead: the collector runs even with no open viewer,
 and drawing consumes additional resources while viewing.
 
-Host dependencies come from `./setup.sh --dependencies-only`, including
+Host dependencies come from full `./setup.sh`, including
 `qemu-system-modules-opengl` (the package containing `ui-dbus.so`), Python GI and
 GTK4. Refresh test tools/rules through `./setup.sh --test-tools-only`.
 This is development test infrastructure with package-update activation `none`;

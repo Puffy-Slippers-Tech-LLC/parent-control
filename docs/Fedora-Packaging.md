@@ -79,17 +79,15 @@ contains its package, metadata and build diagnostics. A failed
 backend makes the command fail after all workers finish; successful artifacts
 from the other backend remain.
 
-Full `./setup.sh` and `./setup.sh --dependencies-only` install development and
-local-check prerequisites without requiring VMs. Fedora receives native RPM
-build dependencies from the spec's inventory, Debian archive helpers used by
-local regression fixtures and rootless Podman, then prepares a caller-owned
+Both `./setup.sh` and `./setup.sh --package` prepare local builds without requiring
+VMs. Fedora receives native RPM build dependencies from the spec's inventory
+and rootless Podman, then prepares a caller-owned
 Ubuntu 26.04 build image and any other configured Fedora target image. DEB
 product binaries use Ubuntu libraries inside that image. Ubuntu receives DEB
 prerequisites, RPM tools and rootless Podman, then prepares caller-owned images
 for both Fedora targets. Exact native targets need no container image.
-An existing development host can prepare just its RPM path with
-`./setup.sh --rpm-build-tools`. Refresh installed setup helpers first with
-`./setup.sh --test-tools-only` when upgrading a checkout that predates this mode.
+Full setup also installs the Debian archive helpers and other tools used for
+local regression fixtures.
 
 The [container recipe](../rpm/Containerfile) selects Fedora's official image for the target and
 installs the spec's `BuildRequires` through
@@ -102,7 +100,7 @@ Setup reports missing host prerequisites and preserves unrelated configuration.
 The [Ubuntu container recipe](../debian/Containerfile) installs build dependencies
 from the source paragraph of [Debian control](../debian/control). Its local tag
 fingerprints the recipe and build requirements; changes require repeating
-`./setup.sh --dependencies-only`. Setup passes only package metadata into the
+`./setup.sh --package`. Setup passes only package metadata into the
 image build. DEB builds mount only their private workspace, with a private
 SELinux label on Fedora, and run without networking or image pulls, with dropped
 capabilities. Missing or outdated images fail with setup guidance.

@@ -143,7 +143,7 @@ def test_capture_request_layout(hermetic_ui_session, launch_ui, automation,
         if error.name != 'PIL':
             raise
         pytest.fail('Pillow is required for screenshot export. Run ./setup.sh --server '
-                    'on an SSH host or ./setup.sh --dependencies-only on a desktop.', pytrace=False)
+                    'on an SSH host or ./setup.sh on a desktop.', pytrace=False)
     from kiosk.oh_no_parent_control_kiosk.preview import apply_screen
     from kiosk.oh_no_parent_control_kiosk.preview_screen import Screen
     from tests.support.paths import ROOT

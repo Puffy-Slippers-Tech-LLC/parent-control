@@ -437,7 +437,7 @@ def build(output: Path) -> None:
     missing = [name for name in required if shutil.which(name) is None]
     if missing:
         raise FixtureError('missing GUI fixture prerequisites: ' + ', '.join(missing)
-                           + '; run ./setup.sh --dependencies-only')
+                           + '; run ./setup.sh')
     output = _require_empty_output(output)
     _log("build", "started")
     native = _compile_native(output)
@@ -457,7 +457,7 @@ def build(output: Path) -> None:
         _build_flatpak(output, _compile_native(output, kind='flatpak'))
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         raise FixtureError(f'GUI fixture runtime build failed: {error}; '
-                           'missing prerequisites are provided by ./setup.sh --dependencies-only') from error
+                           'missing prerequisites are provided by ./setup.sh') from error
     # Build-only trees are not runtime inputs. The exported repository and Snap
     # contain the attested runtime; never duplicate unpacked copies per attempt.
     for name in ('flatpak-runtime-build', 'flatpak-app-build', 'snap-build', 'flatpak-home'):

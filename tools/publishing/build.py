@@ -72,7 +72,7 @@ def command(dsc, output):
 def check_prerequisites():
     for tool in ('sbuild', 'mmdebstrap', 'newuidmap', 'newgidmap'):
         if not shutil.which(tool, path='/usr/bin:/bin'):
-            raise ValueError('missing local build tools; run ./setup.sh --ppa-build-tools')
+            raise ValueError('missing local build tools; run ./setup.sh')
     if subprocess.check_output(['/usr/bin/dpkg', '--print-architecture'], text=True).strip() != 'amd64':
         raise ValueError('local PPA validation currently supports an amd64 host only')
     # Additional system configuration can introduce host hooks or extra packages

@@ -185,7 +185,7 @@ def test_deb_on_fedora_uses_prepared_ubuntu_image_and_exports_artifacts(tmp_path
             build_package.build(checkout, 'amd64', target='ubuntu26.10', destination=destination,
                                 builder_root=ROOT, package_command=package_command, environment=environment)
         if failure != 'build':
-            assert './setup.sh --dependencies-only' in str(error.value)
+            assert './setup.sh --package' in str(error.value)
         assert not destination.exists()
     else:
         build_package.build(checkout, 'amd64', target='ubuntu26.10', destination=destination,

@@ -39,9 +39,9 @@ def image_id(root: Path, *, target='fedora44', architecture='x86_64', environmen
                                 env=environment, check=False, capture_output=True, text=True,
                                 pass_fds=scratch_descriptors())
     except FileNotFoundError as error:
-        raise ValueError(f'{target} RPM builder is missing; run ./setup.sh --rpm-build-tools') from error
+        raise ValueError(f'{target} RPM builder is missing; run ./setup.sh --package') from error
     if result.returncode != 0:
-        raise ValueError(f'{target} RPM builder is unavailable or outdated; run ./setup.sh --rpm-build-tools')
+        raise ValueError(f'{target} RPM builder is unavailable or outdated; run ./setup.sh --package')
     identity = result.stdout.strip().removeprefix('sha256:')
     if _IMAGE_ID.fullmatch(identity) is None:
         raise ValueError(f'{target} RPM builder image identity is invalid')
@@ -50,7 +50,7 @@ def image_id(root: Path, *, target='fedora44', architecture='x86_64', environmen
 
 def setup(root: Path, *, target='fedora44', architecture='x86_64') -> None:
     if shutil.which('podman') is None:
-        raise ValueError('podman is missing; run ./setup.sh --rpm-build-tools')
+        raise ValueError('podman is missing; run ./setup.sh --package')
     recipe, spec, image = inputs(root, target=target, architecture=architecture)
     with tempfile.TemporaryDirectory(prefix='onpc-rpm-builder-', dir=scratch_directory()) as temporary:
         context = Path(temporary)

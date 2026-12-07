@@ -611,9 +611,11 @@ class KioskRenderingTests(unittest.TestCase):
         self.assertNotIn("Gdk.cairo_set_source_texture", source)
 
     def test_request_form_matches_the_gateway_perspective(self):
+        from oh_no_parent_control_kiosk.main import GatewayAlignedRequest, Gtk
+
         source = KIOSK_MAIN.read_text(encoding="utf-8")
 
-        self.assertIn("class GatewayAlignedRequest(Gtk.Widget):", source)
+        self.assertTrue(issubclass(GatewayAlignedRequest, Gtk.Widget))
         self.assertIn("GATEWAY_FORM_YAW_DEGREES = 10.0", source)
         self.assertIn("GATEWAY_FORM_PERSPECTIVE_DEPTH = 1_200.0", source)
         self.assertIn("corners = _gateway_inner_corners(width, height)", source)

@@ -118,6 +118,7 @@ GATEWAY_INNER_CORNERS = (
 # descend to the right while its lower edges rise to the right.
 GATEWAY_FORM_YAW_DEGREES = 10.0
 GATEWAY_FORM_PERSPECTIVE_DEPTH = 1_200.0
+GATEWAY_MIN_BOARD_WIDTH = 384
 PREVIEW_DEFAULT_WIDTH = 1918
 PREVIEW_DEFAULT_HEIGHT = 1443
 LOG = get_logger("kiosk")
@@ -505,19 +506,8 @@ class HudMenuLayout(Gtk.LayoutManager):
         )
 
 
-class ResponsiveHud(Gtk.Widget):
-    """Fit the corner controls and native popover at the same visual scale."""
-
-    def __init__(self, child, popover, menu):
-        super().__init__(hexpand=True, vexpand=True)
-        self._child = child
-        child.set_parent(self)
-        self._menu = menu
-        self._menu_layout = HudMenuLayout()
-        content = Gtk.Box()
-        content.set_layout_manager(self._menu_layout)
-        content.append(menu)
-        popover.set_child(content)
+class SurfaceScaledWidget(Gtk.Widget):
+    """Recalculate the layout even when only the fractional surface scale changes."""
 
     def do_realize(self):
         Gtk.Widget.do_realize(self)
@@ -531,7 +521,23 @@ class ResponsiveHud(Gtk.Widget):
         Gtk.Widget.do_unrealize(self)
 
     def do_measure(self, orientation, for_size):
+        # The fullscreen allocation sets the space available for these overlays.
         return (0, 0, -1, -1)
+
+
+class ResponsiveHud(SurfaceScaledWidget):
+    """Fit the corner controls and native popover at the same visual scale."""
+
+    def __init__(self, child, popover, menu):
+        super().__init__(hexpand=True, vexpand=True)
+        self._child = child
+        child.set_parent(self)
+        self._menu = menu
+        self._menu_layout = HudMenuLayout()
+        content = Gtk.Box()
+        content.set_layout_manager(self._menu_layout)
+        content.append(menu)
+        popover.set_child(content)
 
     def do_size_allocate(self, width, height, baseline):
         if width <= 0 or height <= 0:
@@ -572,7 +578,7 @@ class RequestViewport(Gtk.ScrolledWindow):
         paint_board_frame(snapshot, self.get_width(), self.get_height())
 
 
-class GatewayAlignedRequest(Gtk.Widget):
+class GatewayAlignedRequest(SurfaceScaledWidget):
     """Container that mounts the complete request form in the gateway plane."""
 
     def __init__(self, child, automation_namespace, *, flyout_layer=None):
@@ -602,11 +608,6 @@ class GatewayAlignedRequest(Gtk.Widget):
             self._viewport = flyout_layer
         self._viewport.set_parent(self)
 
-    def do_measure(self, orientation, for_size):
-        # Natural form dimensions must not force a fullscreen window beyond
-        # the monitor's bounds. The board scales to fit in either surface.
-        return (0, 0, -1, -1)
-
     def do_size_allocate(self, width, height, baseline):
         # Fit the board in GTK logical pixels, which already account for the
         # monitor scale. Every supported screen gives the opening at least the
@@ -627,8 +628,16 @@ class GatewayAlignedRequest(Gtk.Widget):
         preferred_scale = preferred_content_scale(height)
         # Leave room for the perspective's wider near edge and board shadow.
         maximum_width = max(1, available_width / 1.04)
+        # Choose the face from the physical room in the opening. Using the
+        # measured text width here would let a font change reverse the choice.
+        display_scale = surface_scale(self)
+        if min(maximum_width, available_height) * display_scale < GATEWAY_MIN_BOARD_WIDTH:
+            self.add_css_class("compact-gateway")
+        else:
+            self.remove_css_class("compact-gateway")
         # Captions and headings set the natural width; prose wraps within it.
-        child_width = max(384, self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
+        child_width = max(GATEWAY_MIN_BOARD_WIDTH,
+                          self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
         child_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
         form_scale = min(preferred_scale, maximum_width / child_width)
         # Use the width-fitted board to bound the perspective enlargement.
@@ -672,7 +681,6 @@ class GatewayAlignedRequest(Gtk.Widget):
         )
         self._viewport.allocate(child_width, child_height, baseline, transform)
         monitor_scale = self.get_scale_factor()
-        display_scale = surface_scale(self)
         layout = (width, height, child_width, child_height, form_scale,
                   monitor_scale, display_scale)
         if layout != self._last_layout:

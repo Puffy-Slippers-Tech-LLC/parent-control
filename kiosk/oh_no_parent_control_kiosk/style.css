@@ -1083,6 +1083,22 @@ window.onpc-pixel-ko text {
   font-family: "Fusion Pixel 10px Prop ko", sans-serif;
 }
 
+/* A projected pixel-font stroke can fall between device pixels on a small
+ * board. Give the form a larger base size and use the desktop's sans face. */
+.compact-gateway .oh-no-parent-control-dialog,
+.compact-gateway .oh-no-parent-control-actions {
+  font-size: 16px;
+}
+.compact-gateway button.oh-no-parent-control-choice {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+window .compact-gateway label:not(.oh-no-parent-control-approved-balance),
+window .compact-gateway text {
+  font-family: sans-serif;
+  letter-spacing: 0;
+}
+
 /* Native names mix scripts even while the chooser previews a Latin language. */
 .oh-no-parent-control-language-dialog checkbutton label {
   font-family: sans-serif;

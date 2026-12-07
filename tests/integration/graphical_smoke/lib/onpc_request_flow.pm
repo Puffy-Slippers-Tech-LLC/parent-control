@@ -2290,7 +2290,14 @@ sub run {
         $journey->finish();
         return;
     }
-    prepare($journey, 'new', 'new', 'selected', 'fixture-child', 'fixture-parent', 75, 1);
+    my $entry = 'new';
+    if (($mate // '') eq 'mate') {
+        # The remaining daily allowance opens Approved time on reentry.
+        onpc_gdm::enter_station($journey, 'cancel-');
+        $journey->seen('new-request-tab');
+        $entry = 'open';
+    }
+    prepare($journey, 'new', $entry, 'selected', 'fixture-child', 'fixture-parent', 75, 1);
     if ($mate && $mate =~ /^flow-(rejection|cancel)$/) {
         reject($journey, $1, 'fixture-child', 'fixture-parent', 75, 1);
         approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');

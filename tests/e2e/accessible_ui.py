@@ -3644,6 +3644,10 @@ class AccessibleUI:
     def open_request_time(self):
         """Navigate to Request time before using its controls."""
         self.complete_request_language_setup()
+        self.select_request_time()
+
+    def select_request_time(self):
+        """Navigate once the request surface's language is ready."""
         identity = 'kiosk-request-tabs'
 
         def ready():
@@ -17672,6 +17676,10 @@ class AccessibleUI:
                 self.open_language_preferences('kiosk')
                 self.choose_language('kiosk', 'zh-Hans')
                 self.save_language('kiosk')
+            else:
+                # A remaining grant can open the renewed station on Approved time.
+                self.language_save_completed('kiosk')
+                self.select_request_time()
             result['initial'] = self.initial_kiosk_presentation('form')
         elif operation in MATE_OPERATIONS:
             result['mate'] = self.kiosk_mate_cancel(refusals=operation == 'kiosk-mate-refusals-cancel',

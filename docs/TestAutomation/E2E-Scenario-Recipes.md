@@ -3235,7 +3235,9 @@ enable Jordan with zero daily time through Parent, and return before saving
 Chinese. After each real approval, independently read positive granted time
 bounded by that request's public estimate and unchanged saved allowance/app rows
 in Parent; sign out normally before the next kiosk entry. Checked Chinese is read
-through public Preferences on both entries. No extra reboot is performed.
+through public Preferences on both entries. On the second entry, select Request
+time before reading the persisted Chinese form because a remaining grant can
+open the station on Approved time. No extra reboot is performed.
 
 ### Chinese kiosk language lifecycle
 

@@ -152,15 +152,17 @@ REMAINING_PLAN = replace(PLAN, worker_mode='revocation_remaining_case',
                            'other-child': 'standard-recipient-'}[account],)},
 )
 
-# Case 160 clears the real grant with an off/on transition before Revoke.
+# Case 160 saves the allowance before approval, then clears the grant by
+# turning limits off and back on before Revoke.
 # Keep the captured A/S activities, without adding another child's history.
 NO_GRANT_PREPARATION = {
-    ('granted-before' if stage == 'before' else stage):
-        ('ui:native-policy-soft-activity' if stage == 'soft-capture' else tag)
-    for stage, tag in PREPARATION.items() if not stage.startswith('riley-')
+    {'enable': 'daily-balance', 'before': 'granted-before'}.get(stage, stage):
+        {'enable': 'ui:time-explanation-positive-read',
+         'soft-capture': 'ui:native-policy-soft-activity'}.get(stage, tag)
+    for stage, tag in PREPARATION.items() if not stage.startswith(('riley-', 'zero-'))
 }
 NO_GRANT_PREPARATION.update({
-    'daily-off': 'ui:time-explanation-off-read',
+    'daily-off': 'ui:parent-toggle-disabled',
     'daily-enable': 'ui:parent-toggle-enabled',
     'before': 'ui:revoke-cleared-balances',
 })
@@ -194,7 +196,7 @@ class RevocationCaseJourney(RetainedDesktopJourney, AppPolicyJourney, KioskReque
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
         self.no_grant = plan.worker_mode == 'revocation_no_grant_case'
         self.daily_minutes = 15 if self.no_grant else (30 if plan.worker_mode == 'revocation_remaining_case' else 0)
-        allowance = [str(0 if self.no_grant else self.daily_minutes) + ' minutes']
+        allowance = [str(self.daily_minutes) + ' minutes']
         super().__init__(context, progress, plan,
             actions=fixture_actions(include_refusal=False) if actions is None else actions,
             parent_expected={'rules-before': {'page': 'app-limits', 'settings': {
@@ -220,13 +222,13 @@ class RevocationCaseJourney(RetainedDesktopJourney, AppPolicyJourney, KioskReque
                         'revocation-case:zero-daily')
                 self.balance = deepcopy(balances)
             elif stage == 'daily-balance':
-                require(balances['daily']['seconds'] >= 1500,
+                require(balances['daily']['seconds'] >= (600 if self.no_grant else 1500),
                         'revocation-case:daily-preparation-margin')
                 self.balance = deepcopy(balances)
         if stage not in ('granted-before', 'before', 'cancel-balance', 'confirm-before', 'confirmed-balance'):
             return
         value = observed['ui']['revoke_cancel']
-        minutes = 0 if stage == 'granted-before' else self.daily_minutes
+        minutes = self.daily_minutes
         require(value['settings'] == {'child': CHOICES['child'], 'limit_enabled': True,
                                       'allowance': [str(minutes) + ' minutes']},
                 'revocation-case:saved-settings')

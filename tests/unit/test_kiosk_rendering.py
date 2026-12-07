@@ -103,6 +103,7 @@ def test_startup_timing_requires_settled_unblocked_request_and_actual_presentati
                               _screen_time_limit_enabled=False)
     window = SimpleNamespace(
         _startup_frame=None, _startup_clock=clock, _startup_clock_handler=42,
+        _startup=Mock(),
         _language_ready=True, _language_dialog=None,
         _whats_new=SimpleNamespace(_modal_blocked=lambda: False),
         _request_content=content, _estimate_debounce_id=0, _estimate_in_flight=False,
@@ -118,6 +119,10 @@ def test_startup_timing_requires_settled_unblocked_request_and_actual_presentati
         main.RequestWindow._startup_painted(window, clock)
         assert window._startup_frame is None
         window._stack.get_visible_child_name = lambda: 'request'
+        window._startup.get_child_revealed.return_value = False
+        main.RequestWindow._startup_painted(window, clock)
+        assert window._startup_frame is None
+        window._startup.get_child_revealed.return_value = True
         main.RequestWindow._startup_painted(window, clock)
         assert window._startup_frame[0] == 123
         timing.assert_called_once_with('form-painted')
@@ -273,8 +278,8 @@ class KioskRenderingTests(unittest.TestCase):
                         _language_loading=False, _language_requested=False,
                         _estimate_closed=False, _own_language=None,
                         _language_load_failed=False,
-                        _stack=SimpleNamespace(set_visible=lambda *_: None,
-                                               set_sensitive=lambda *_: None),
+                        _startup=Mock(get_reveal_child=Mock(return_value=True)),
+                        _stack=SimpleNamespace(set_sensitive=lambda *_: None),
                         _language_readiness=object(),
                         _whats_new=SimpleNamespace(try_auto=lambda: None),
                         _warm_authentication=lambda: None,
@@ -438,7 +443,8 @@ class KioskRenderingTests(unittest.TestCase):
         self.assertIn("self.close()", source)
         self.assertIn("application.quit()", source)
         self.assertIn("muted_for_surface", content)
-        self.assertIn("window.oh-no-parent-control-overlay", css)
+        self.assertIn('self.add_css_class("oh-no-parent-control-window")', source)
+        self.assertIn("window.oh-no-parent-control-window", css)
         self.assertIn("preview-child-overlay:", makefile)
         self.assertIn("oh_no_parent_control_kiosk.preview --child-overlay", makefile)
         self.assertIn(
@@ -563,6 +569,7 @@ class KioskRenderingTests(unittest.TestCase):
                                   can_cancel=lambda: True)
         window = SimpleNamespace(_request_content=content, _cancel=Mock(),
                                  _state=SimpleNamespace(in_flight=False),
+                                 _child_overlay=False,
                                  _stack=SimpleNamespace(get_visible_child_name=lambda: "request"))
         assert RequestWindow._escape_pressed(window, None, Gdk.KEY_Escape, 0, 0)
         window._cancel.assert_not_called()

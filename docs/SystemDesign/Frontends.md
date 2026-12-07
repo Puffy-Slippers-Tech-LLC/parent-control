@@ -61,13 +61,14 @@ selection and human password-entry time do not gate request lifetime.
 
 ### Approved time on both request surfaces
 
-Both surfaces use the same Request time and Approved time pages. The form
-shows its loading status with neither page selected while it checks the opening
-child's balance. The first ready snapshot opens Approved time if the balance
-is still positive when it arrives. Request time opens when the balance is zero,
-there is no eligible child, screen-time control is off, or the initial
-read ends with a busy or unavailable status. An explicit tab choice stays
-selected. Changing the selected child before choosing a tab opens Request time.
+Both surfaces show the same gray background while loading account details,
+preferences, and the first time status. Once the opening page is selected,
+the artwork and complete form fade in together. Initial language setup opens
+over the loaded form. During startup, Escape closes the child overlay or
+returns the kiosk to sign-in. Approved time opens if the first snapshot shows
+a positive balance. Request time opens when the balance is zero, there is no
+eligible child, screen-time control is off, or the first read ends with a busy
+or unavailable status. An explicit tab choice stays selected.
 The request split menu offers **Request & Use Later** as its only option. Both
 request actions share the footer estimate, which adds remaining daily time,
 running or saved fixed credit, and the requested duration. When **Rest of the
@@ -80,8 +81,8 @@ to the selected child and the broker revision.
 During a mutation it suspends tab and action input. Ordinary grant expiry
 returns the remaining daily balance on the first verified read. Status reads
 retry with bounded backoff during broker recovery and after a timer action.
-While the balance is being checked, Approved time shows **Loading time status…**
-and a disabled **Loading…** button. Busy and unavailable results offer
+When checking a balance after the form opens, Approved time shows **Loading
+time status…** and a disabled **Loading…** button. Busy and unavailable results offer
 **Try again**.
 
 Approved time uses the same view and timer-state projection in both forms.

@@ -306,14 +306,19 @@ def test_opening_balance_selects_first_tab(
     ui, wait = request_ui, wait_for_accessible_state
     release = tmp_path / "release-opening-balance"
     try:
-        path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario=scenario,
-                            loading_release=release, select_request=False)
+        _, path = launch_request(launch_ui, tmp_path, overlay=overlay, scenario=scenario,
+                                 loading_release=release, complete_language_setup=False,
+                                 initial_language="en")
+        wait(lambda: ui.showing("kiosk-request-window"), "request window is open")
         wait(lambda: bool(calls(path, "GetGrantStatus")), "opening balance request is pending")
-        assert ui.getValue("kiosk-request-tabs") is None
+        assert not ui.showing("kiosk-request-tabs")
+        assert not ui.showing("kiosk-request-status")
+        assert not ui.showing("kiosk-menu-button")
         assert not ui.showing("kiosk-request-submit")
     finally:
         release.touch()
-    wait(lambda: ui.getValue("kiosk-request-tabs") == opening_tab, f"opens on the {opening_tab} tab")
+    wait(lambda: ui.showing("kiosk-request-tabs"), "request tabs are revealed")
+    assert ui.getValue("kiosk-request-tabs") == opening_tab
     if opening_tab == "request":
         ready(ui, wait)
         return
@@ -1066,27 +1071,27 @@ def test_lost_redemption_reply_rereads_after_recovery_without_using_twice(
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_shared_loading_keeps_controls_disabled_until_preferences_arrive(
+def test_opening_form_stays_hidden_until_preferences_arrive(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path, overlay):
     release = tmp_path / "preferences-release"
     try:
-        path = open_request(launch_ui, tmp_path, request_ui, wait_for_accessible_state,
-                            overlay=overlay, scenario="loading", loading_release=release,
-                            select_request=False)
+        _, path = launch_request(launch_ui, tmp_path, overlay=overlay, scenario="loading",
+                                 loading_release=release, complete_language_setup=False,
+                                 initial_language="en")
+        wait_for_accessible_state(lambda: request_ui.showing("kiosk-request-window"),
+                                  "request window is open")
         wait_for_accessible_state(lambda: bool(calls(path, "GetPreferences")),
                                   "preferences request is pending")
         assert not request_ui.showing("kiosk-request-submit")
-        request_ui.activate("kiosk-tab-approved")
-        approved_status(request_ui, wait_for_accessible_state, "loading", text="Loading time status…")
-        assert not request_ui.showing("kiosk-approved-remaining")
-        request_ui.activate("kiosk-tab-request")
-        assert not request_ui.state("kiosk-request-submit", request_ui.api.StateType.SENSITIVE)
+        assert not request_ui.showing("kiosk-request-tabs")
         assert not events(path, "preferences-ready")
         assert not events(path, "preferences-release-timeout")
     finally:
         release.touch()
     wait_for_accessible_state(lambda: bool(events(path, "preferences-ready")),
                               "preferences response is delivered")
+    approved_status(request_ui, wait_for_accessible_state, "ready")
+    request_ui.activate("kiosk-tab-request")
     ready(request_ui, wait_for_accessible_state)
     status(request_ui, wait_for_accessible_state, "Estimated remaining time: 1h 17m")
     assert request_ui.getValue("kiosk-request-tabs") == "request"
@@ -1356,12 +1361,14 @@ def test_outcomes_are_actionable_and_redacted(launch_ui, request_ui,
 def test_late_saved_balance_keeps_kiosk_denial_visible(
         launch_ui, request_ui, wait_for_accessible_state, tmp_path):
     ui, wait = request_ui, wait_for_accessible_state
-    release = tmp_path / "release-opening-balance"
+    release = tmp_path / "release-updated-balance"
     try:
         path = open_request(launch_ui, tmp_path, ui, wait, overlay=False,
                             scenario="denied-with-delayed-saved-time", loading_release=release)
         ready(ui, wait)
-        wait(lambda: bool(calls(path, "GetGrantStatus")), "opening balance request is pending")
+        ui.setValue("kiosk-duration", "900")
+        wait(lambda: any(call["values"] == [1001, 900] for call in calls(path, "GetGrantStatus")),
+             "updated balance request is pending")
         ui.activate("kiosk-request-submit")
         status(ui, wait, "Request denied")
     finally:

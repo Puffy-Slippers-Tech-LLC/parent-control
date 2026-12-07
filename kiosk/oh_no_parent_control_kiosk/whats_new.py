@@ -121,7 +121,8 @@ class WhatsNewPresenter:
         if (self.closed or self.record is None or not self.record['auto_show']
                 or self.target_uid in self.attempted):
             return GLib.SOURCE_REMOVE
-        if (self._ready() and self.window._stack.get_visible_child_name() == 'request'
+        if (self._ready() and self.window._startup.get_child_revealed()
+                and self.window._stack.get_visible_child_name() == 'request'
                 and not self._modal_blocked()):
             self.show()
         else:

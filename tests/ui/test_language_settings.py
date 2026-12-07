@@ -1202,7 +1202,7 @@ def test_first_run_defaults_and_save_waits_for_commit(
                    'zh-Hans': '为 Alex Morgan'}[language]
         wait(lambda: ui.text('language-account') == account,
              'chooser identifies the child in the active language')
-        assert not ui.state('kiosk-request-submit', ui.api.StateType.SENSITIVE)
+        assert not ui.state('kiosk-request-tabs', ui.api.StateType.SENSITIVE)
     try:
         ui.activate('language-continue')
         wait(lambda: any(event['event'] == 'language-save-started'

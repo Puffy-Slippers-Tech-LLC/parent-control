@@ -1324,9 +1324,13 @@ parent policy and unchanged native enforcement. Saved request choices may change
 Restoring the same home and restarting the broker retries activation, followed
 by Jordan's fresh genuine request. It reuses the guarded approval, account
 selection and public UI operations under the existing 1800-second worker bound.
-The corrected refusal branch awaits launcher verification on Ubuntu 26.04.
-The changed history also needs renewed Fedora 44 qualification before
-claiming both-target coverage. It retains fresh usable reentry and owned cleanup.
+The history opens Request time explicitly before reading a fresh form for the
+initially selected child with a positive balance. The unavailable-child
+selection already opens that tab before reading its result.
+Parent's total is compared with the kiosk estimate, accounting for elapsed
+time, and must equal the daily allowance plus the displayed one-time grant.
+The full history passed on Ubuntu 26.04, including fresh usable reentry and
+owned cleanup. The changed history needs renewed Fedora 44 qualification.
 The restored request refreshes its estimate through
 equivalent custom values and dates the grant comparison with the captured
 calculation interval. No complete customer-case credit is supplied.

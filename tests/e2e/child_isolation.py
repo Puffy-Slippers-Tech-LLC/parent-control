@@ -5,7 +5,7 @@ from journey_blocks import (custom_child_selection, desktop_entry, fresh_desktop
                             parent_management, prefixed_stages, station_entry)
 from private_artifacts import require
 from request_composition import _estimate_read_bounds
-from request_flow import CHOICES, prepared_request
+from request_flow import CHOICES, kiosk_choices, prepared_request
 
 
 SCREENS = {**fresh_desktop('parent'), **parent_management(),
@@ -16,6 +16,9 @@ SCREENS = {**fresh_desktop('parent'), **parent_management(),
 ENTRIES = {}
 for phase, child in (('healthy', 'child'), ('unavailable', 'existing'), ('restored', 'existing')):
     request = {**station_entry()}
+    if phase != 'unavailable':
+        # The unavailable phase's child selection already opens Request time.
+        request['request-tab'] = 'ui:kiosk-saved-tab-request'
     if phase == 'healthy':
         request.update(prepared_request(prefix='new', entry='open', initial='default',
                                        compact=True, **CHOICES))
@@ -56,10 +59,12 @@ for phase, child in (('healthy', 'child'), ('unavailable', 'existing'), ('restor
     SCREENS[phase + '-switch'] = 'system:parent-switch-user'
     SCREENS[phase + '-greeter'] = 'ui:gdm-returned'
 SCREENS.update(prefixed_stages('reentry', {**station_entry(),
+    'request-tab': 'ui:kiosk-saved-tab-request',
     'usable': 'ui:jordan-fraction-soft-read', 'exit': 'ui:kiosk-request-cancel',
     'returned': 'ui:gdm-station-returned'}))
 
 PLAN = JourneyPlan(prefix='child-isolation', worker_mode='child_isolation', screen_tags=SCREENS,
+    kiosk_request=kiosk_choices('existing-fixture-child', 'fixture-parent', 75, True),
     phases={'ready': 'setup', 'setup-detached': 'setup', 'installed-greeter': 'start',
             **{stage: 'step-1' for stage in SCREENS if stage != 'installed-greeter'}},
     invocations=tuple(stage for entry in ENTRIES.values() for stage, tag in entry.items()
@@ -126,14 +131,14 @@ class ChildIsolationJourney(InstalledJourney):
                             and estimate['estimate']['precision_seconds'] == 1,
                             'child-isolation:estimate-read-bounds')
                     elapsed = (value['observed_monotonic_ns'] - start) / 1e9
-                grant = value['one_time']['seconds']
-                precision = value['one_time']['precision_seconds']
+                daily, grant, total = (value[key]['seconds'] for key in ('daily', 'one_time', 'total'))
+                precision = value['total']['precision_seconds']
                 require(0 <= elapsed <= 600 and grant > 0
-                        and estimate['estimate']['seconds'] - elapsed - precision <= grant
+                        and estimate['estimate']['seconds'] - elapsed - precision <= total
                         <= estimate['estimate']['seconds'] + precision,
                         'child-isolation:independent-grant')
-                require(abs(value['daily']['seconds'] - 900) < value['daily']['precision_seconds']
-                        and abs(value['total']['seconds'] - max(value['daily']['seconds'], grant))
+                require(abs(daily - 900) < value['daily']['precision_seconds']
+                        and abs(total - (daily + grant))
                         < max(value[key]['precision_seconds'] for key in ('total', 'daily', 'one_time')),
                         'child-isolation:independent-time-access')
                 observed.setdefault('comparison', {})['independent_genuine_time_access'] = True

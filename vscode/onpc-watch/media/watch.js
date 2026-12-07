@@ -17,6 +17,7 @@
     const grid = document.getElementById('grid');
     const viewers = document.getElementById('viewers');
     const resources = document.getElementById('resources');
+    const localConnection = document.getElementById('local-connection');
     const servers = document.getElementById('servers');
     const runs = document.getElementById('runs');
     const queueButton = document.getElementById('launcher-queue-button');
@@ -2185,7 +2186,7 @@
                 'M3 3h14v6H3z M3 11h14v6H3z M5 6h2 M5 14h2 M11 6h4 M11 14h4');
             status.querySelector('.host-name').textContent = host.label;
             status.title = `${host.label}: ${host.status}`;
-            status.classList.toggle('disconnected', !host.connected);
+            status.classList.toggle('disconnected', host.transport === 'ssh' && !host.connected);
             row.setAttribute('aria-label', `${host.label}: ${host.status}. ${host.resources}`);
             const groups = Array.from(row.querySelectorAll('.resource'));
             const colors = ['52, 140, 230', '153, 102, 217', '255, 128, 26'];
@@ -2566,6 +2567,9 @@
                 if (selected === 'all') arrangeTiles(tileLayout);
                 select(state.scope, selected);
             });
+        localConnection.hidden = snapshot.localConnected === null;
+        const localStatus = snapshot.localConnected ? 'Local Watch connected' : 'Local Watch connecting…';
+        if (localConnection.textContent !== localStatus) localConnection.textContent = localStatus;
         resourceCharts(snapshot);
         serverStatus(snapshot.servers || []);
         const entryIds = new Set(snapshot.entries.map(entry => entry.id));

@@ -164,11 +164,10 @@ function validate(snapshot) {
 }
 
 class Source {
-    constructor(config, log, changed, reportError = () => {}) {
+    constructor(config, log, changed) {
         this.config = config;
         this.log = message => log(`${new Date().toISOString()} [${config.label}/${config.reader || 'watch'}] ${message}`);
         this.changed = changed;
-        this.reportError = reportError;
         this.status = 'Connecting';
         this.authRefused = false;
         this.stderr = '';
@@ -248,12 +247,15 @@ class Source {
         if (owned) { owned.stdin.end(); owned.kill(); }
     }
 
-    fail(message, retry = true, quiet = this.config.transport === 'ssh') {
-        const detail = [message, this.stderrTruncated ?
-            '[Earlier stderr is available in the ONPC Watch Output channel.]' : '', this.stderr].filter(Boolean).join('\n\n');
-        if (this.authRefused) {
+    fail(message) {
+        const remote = this.config.transport === 'ssh';
+        const retry = !this.authRefused;
+        if (remote) {
+            this.failureDetail = [message, this.stderrTruncated ?
+                '[Earlier stderr is available in the ONPC Watch Output channel.]' : '', this.stderr].filter(Boolean).join('\n\n');
+        }
+        if (!retry) {
             message = 'SSH authentication or host-key verification refused; fix SSH access and click Reconnect.';
-            retry = false;
         }
         const pending = this.pending;
         this.fileSearch = this.fileSuggestions = undefined;
@@ -262,21 +264,19 @@ class Source {
             (retry ? ` Retry in ${this.backoff} ms.` : ' Manual reconnect required.'));
         this.stop();
         this.pending = undefined;
-        const error = Object.assign(new Error(message), { quiet });
+        const error = new Error(message);
         pending?.reject?.(error);
         this.artifactRequest?.reject(error);
         this.artifactRequest = undefined;
-        if (pending?.action) this.results.push({ id: pending.action.id, ok: false, quiet,
+        if (pending?.action) this.results.push({ id: pending.action.id, ok: false, quiet: remote,
             error: 'Connection lost; delivery is unknown. Review the session before sending again.' });
-        for (const action of this.actions.splice(0)) this.results.push({ id: action.id, ok: false, quiet, error: 'Source disconnected; input was not sent.' });
-        this.status = `Disconnected — ${message}` + (retry ? ' Retrying…' : ' Click Reconnect to try again.');
+        for (const action of this.actions.splice(0)) this.results.push({ id: action.id, ok: false, quiet: remote,
+            error: 'Source disconnected; input was not sent.' });
+        this.status = remote ?
+            `Disconnected — ${message}${retry ? ' Retrying…' : ' Click Reconnect to try again.'}` : 'Connecting';
         this.retryAt = retry ? Date.now() + this.backoff : Infinity;
         this.backoff = Math.min(15000, this.backoff * 2);
-        this.failureDetail = detail;
         this.staleFrames = new Set(this.frames.keys());
-        // Remote connection diagnostics remain on the server cloud and in Output.
-        // An unavailable server must not flash the shared infrastructure alert.
-        if (this.config.transport !== 'ssh') this.reportError(`Watch connection failed: ${this.config.label}`, detail);
         this.changed();
     }
 
@@ -290,7 +290,7 @@ class Source {
         this.pending = { ...pending, updates: request.updates === true, reset: request.reset === true,
             caseUpdates: request.case_updates === true,
             operation, started: performance.now(), bytes: 0 };
-        this.timeout = setTimeout(() => this.fail('Watch request timed out.', true, true),
+        this.timeout = setTimeout(() => this.fail('Watch request timed out.'),
             request.artifact ? 90000 : 10000);
         this.child.stdin.write(line);
     }
@@ -435,7 +435,7 @@ class Source {
 }
 
 class Bridge {
-    constructor(configs, log, changed = () => {}, resourceConfigs = configs, reportError = () => {}) {
+    constructor(configs, log, changed = () => {}, resourceConfigs = configs) {
         this.revision = 0;
         this.results = [];
         this.sources = configs.map(config => {
@@ -443,7 +443,7 @@ class Bridge {
                 this.revision++;
                 // Render on arrival, rather than adding another polling interval.
                 queueMicrotask(() => { if (!this.closed) changed(); });
-            }, reportError);
+            });
             source.results = this.results;
             return source;
         });
@@ -451,7 +451,7 @@ class Bridge {
             new Source({ ...config, reader: 'resources' }, log, () => {
                 this.revision++;
                 queueMicrotask(() => { if (!this.closed) changed(); });
-            }, reportError));
+            }));
         this.displayedFrames = new Map();
         this.displayedRuns = new Map();
         this.links = new Map();
@@ -697,10 +697,9 @@ class Bridge {
             }
             return update;
         });
-        const connections = this.sources.map(source => ({ label: source.config.label,
-            status: source.status, connected: source.status === 'Connected',
-            retrying: Number.isFinite(source.retryAt), failed: Boolean(source.failureDetail) }));
-        return { entries, runs: updates, checkouts, hosts, servers: [...servers.values()], connections, run_times: times,
+        const localSources = this.sources.filter(source => source.config.transport === 'local');
+        const localConnected = localSources.length ? localSources.every(source => source.status === 'Connected') : null;
+        return { entries, runs: updates, checkouts, hosts, servers: [...servers.values()], localConnected, run_times: times,
             launcher_queue: launcherQueue, queue_errors: queueErrors,
             scope: checkouts.some(checkout => checkout.id === request.scope) ? request.scope : 'all',
             selected,

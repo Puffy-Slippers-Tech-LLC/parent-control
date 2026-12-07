@@ -129,14 +129,11 @@ keeping the dialog open. Additional distinct errors append to the open dialog;
 identical failures do not restart flashing until the recorded errors are cleared
 or the VS Code session ends. Diagnostics also go
 to the **ONPC Watch** Output channel.
-This covers local Watch connection, rendering, clipboard, screenshot and action
-failures. Recoverable request timeouts retry for both local and remote readers.
-SSH connection failures do not trigger the flashing error icon; the failed host's footer cloud
-icon opens their details. They also appear in footer
-status tooltips and the Output channel. Launcher-owned **Error** tab contents remain separate and do not
-trigger this dialog.
-The footer omits reader connection messages; server icons retain connection
-status tooltips.
+This covers Watch setup, rendering, clipboard, screenshot and action failures.
+Local reader failures go to the **ONPC Watch** Output channel while Watch retries.
+The footer cloud for an SSH connection failure opens its details, which also
+appear in the Output channel. Launcher-owned **Error** tab contents stay with
+their launcher.
 Recovery retains panels, selected tabs, scroll positions and the last received
 frame. Retained frames remain labelled as old until fresh pixels arrive; actions
 and session input are disabled while their source is disconnected. Switching to
@@ -591,9 +588,10 @@ with the right pane and scrolls only when its title bars and footers cannot fit
 in the chosen layout. Horizontal tiles can shrink below 300 pixels wide, down
 to the space required by their controls and fixed footer content.
 
-Immediately after **Reconnect**, the footer lists configured SSH hosts and any
-additional SSH Watch source hosts, separated by `|`; local sources are omitted
-from this connection list. A green cloud icon (the same icon as the remote launcher
+Beside **Reconnect**, the footer shows **Local Watch connected** when all local
+sources are responding and **Local Watch connecting…** during startup or retries.
+The footer then lists configured SSH hosts and any additional SSH Watch source
+hosts, separated by `|`. A green cloud icon (the same icon as the remote launcher
 title bar) means connected; a red slashed cloud means disconnected or connecting.
 Hover over the name for connection status. After any connection failure, the
 slashed-cloud icon gains hover feedback; click it to open the standard Watch

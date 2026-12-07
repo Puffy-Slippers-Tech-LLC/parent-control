@@ -6,7 +6,7 @@ from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
 from kiosk_feedback_confinement import BrokerOutage
 from private_artifacts import require
-from request_flow import CHOICES, daily_station_entry
+from request_flow import CHOICES, daily_station_entry, kiosk_choices
 
 
 ENTRIES = {prefix: prefixed_stages(prefix + '-parent', desktop_entry(
@@ -32,6 +32,8 @@ SCREENS = {
     'outage-balance': 'ui:time-explanation-reach-read',
     'outage-switch': 'system:parent-switch-user', 'outage-greeter': 'ui:gdm-returned',
     **station_entry('cancel-'),
+    # The remaining daily allowance opens the station on Approved time.
+    'new-request-tab': 'ui:kiosk-saved-tab-request',
     'new-duration': 'ui:kiosk-valid-custom-open',
     **{'new-text-' + action: 'ui:text-kiosk-fraction-' + action
        for action in ('focus', 'selected', 'read')},
@@ -48,6 +50,7 @@ SCREENS = {
 _entry_stages = {stage for fragment in ENTRIES.values() for stage in fragment}
 PLAN = JourneyPlan(
     prefix='kiosk-service-recovery', worker_mode='kiosk_service_recovery', screen_tags=SCREENS,
+    kiosk_request=kiosk_choices(**CHOICES),
     phases={'ready': 'setup', 'setup-detached': 'setup', 'installed-greeter': 'start',
             **{stage: 'step-1' for stage in SCREENS if stage != 'installed-greeter'}},
     invocations=tuple(stage for stage in SCREENS

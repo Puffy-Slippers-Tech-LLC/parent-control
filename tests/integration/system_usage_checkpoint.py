@@ -199,29 +199,36 @@ def exercise(shell, child, session, active_witness, control, daemon, record):
         # to the daemon's unique name once it knows the owner, and keeps it
         # while the daemon is unchanged. The gate targets only calls to the
         # well-known name. Prove that split before arming, using GNOME's
-        # policy-change checkpoint. Let the extension's refresh for the same
-        # increase finish too, so no earlier write can enter the armed phase.
+        # policy-change checkpoint. Wait for both writers to settle before
+        # arming: the native write can contend with the extension's setup read.
         mark = len(trace.rows)
         set_daily_limit(child, 8000)
-        native = trace.until(lambda row: row['kind'] == 1 and row['sender'] in senders
-                             and row['destination'] == daemon['owner'] and row['interface'] == CHILD,
+        native = trace.until(lambda row: any(is_call(row, source, CHILD, 'RecordUsage',
+                             destination=daemon['owner']) for source in senders),
                              timeout=10, start=mark)
         guest.require(native is not None, 'checkpoint:native-proxy-owner-unproven')
 
-        def extension_saved(row):
-            return (row['kind'] == 2 and row['sender'] == daemon['owner'] and any(
-                is_call(call, row['destination'], CHILD, 'RecordUsage', serial=row['reply_serial'])
-                for call in trace.rows[mark:]))
+        def extension_settled(row):
+            if row['sender'] != daemon['owner'] or row['destination'] not in senders:
+                return False
+            sender, serial = row['destination'], row['reply_serial']
+            if row['kind'] == 2:
+                return any(is_call(request, sender, CHILD, 'RecordUsage', serial=serial)
+                           for request in trace.rows[mark:])
+            if row['error_name'] == PARENT + '.Error.Busy':
+                return any(is_call(request, sender, PARENT, 'QueryUsage', serial=serial)
+                           and values(request, '(uss)') == (child, 'login-session', '')
+                           for request in trace.rows[mark:])
+            return False
 
-        saved = trace.until(extension_saved, timeout=10, start=mark)
-        guest.require(saved is not None, 'checkpoint:pre-arm-extension-refresh-incomplete')
-        saved_call = next(row for row in trace.rows[mark:] if is_call(
-            row, saved['destination'], CHILD, 'RecordUsage', serial=saved['reply_serial']))
-        saved_end = max(end for _, end, _, _ in values(saved_call, '(a(ttss))')[0])
-        # That save covers activity up to its dispatch. Accrue genuine active
-        # time beyond the stored end so the targeted checkpoint must carry it.
+        settled = trace.until(extension_settled, timeout=10, start=mark)
+        guest.require(settled is not None, 'checkpoint:pre-arm-extension-refresh-incomplete')
+        guest.require(trace.reply(native, daemon['owner']) is not None,
+                      'checkpoint:pre-arm-native-write-incomplete')
+        # Accrue genuine active time beyond either setup write's possible end.
+        settled_at = int(time.time())
         deadline = time.monotonic() + 15
-        while int(time.time()) < saved_end + UNSAVED_SECONDS + 2:
+        while int(time.time()) < settled_at + UNSAVED_SECONDS + 2:
             guest.require(time.monotonic() < deadline, 'checkpoint:clock-not-advancing')
             time.sleep(0.2)
         guest.require(session_active(child, session), 'checkpoint:child-not-active-before-arm')

@@ -471,9 +471,12 @@ on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.
 Results share the same fitted container.
 
-Preferences and its editors, What's New and About fit their content uniformly to
-the available monitor space at GTK's actual display scale and grow on taller displays.
-Preferences also respects the gateway's vertical clearance. Lists, release notes
+Preferences, What's New and About use the request form's scale, and the
+Preferences editors use the scale of Preferences, so their text matches what is
+behind them at every resolution and display scale. They shrink further only to
+fit the monitor, never below one physical pixel per logical pixel. The Parent
+App's dialogs fit the monitor at GTK's display scale and grow on taller
+displays. Preferences also respects the gateway's vertical clearance. Lists, release notes
 and About details scroll once they run out of room at normal physical text size.
 Preferences and What's New keep their actions outside those scrolling panels,
 and About keeps its native title bar.

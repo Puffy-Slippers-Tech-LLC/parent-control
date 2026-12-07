@@ -80,7 +80,7 @@ class BrokerOutage:
 
 
 class KioskFeedbackConfinementJourney(BrokerOutage, InstalledJourney):
-    outage_roles = ('parent', 'child', 'kiosk')
+    outage_roles = ('parent', 'kiosk')
     qualify_broker_signals = True
 
     def __init__(self, context, progress):
@@ -131,5 +131,5 @@ class KioskFeedbackConfinementJourney(BrokerOutage, InstalledJourney):
 
 class UnexpectedProductReportJourney(KioskFeedbackConfinementJourney):
     # Leave the kiosk's report-triggering fault for the standalone verdict.
-    outage_roles = ('parent', 'child')
+    outage_roles = ('parent',)
     qualify_broker_signals = False

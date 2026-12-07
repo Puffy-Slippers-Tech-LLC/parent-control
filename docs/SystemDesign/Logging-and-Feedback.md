@@ -155,8 +155,11 @@ The guarded installed qualification is
 It uses healthy public actions, an owned broker outage followed by public error
 report review, repeated broker faults, a log-only reconciliation failure, and
 guest delivery probes for late and missing evidence. The outage check requires
-an independently observed outage and records from each trusted frontend.
-Operating-system error codes may change the category assigned to those records.
+an independently observed outage and trusted records from Parent and Kiosk.
+The Child App waits for the broker to return without recording a fault during
+the outage, as described under [broker restarts](Screen-Time.md#broker-restarts).
+Operating-system error codes may change the category assigned to the Parent
+and Kiosk records.
 
 ### Kiosk admission diagnostics
 

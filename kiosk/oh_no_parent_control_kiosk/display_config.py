@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ElementTree
 
-from gi.repository import Gio, GLib
+import gi
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gio, GLib, Gtk
 
 from common.oh_no_parent_control_ui.diagnostic_events import error_code, get_logger
 
@@ -142,10 +144,16 @@ def plan(text, state):
 
 
 class ChildDisplay:
-    """Apply one selected child's saved layout; newer selections supersede older."""
+    """Apply one selected child's saved layout; newer selections supersede older.
 
-    def __init__(self, broker_call):
+    Mutter can leave a shown window sized for the new screen but placed for the
+    old one. The station window is therefore hidden while its layout changes and
+    shown again afterwards, so GNOME Kiosk places it as on a fresh start.
+    """
+
+    def __init__(self, broker_call, window):
         self._broker_call = broker_call
+        self._window = window
         self._revision = 0
 
     def select(self, target_uid):
@@ -183,12 +191,20 @@ class ChildDisplay:
             if arguments is None:
                 self._report(outcome)
                 return
+            self._window.set_visible(False)
             bus.call(DISPLAY_NAME, DISPLAY_PATH, DISPLAY_NAME, 'ApplyMonitorsConfig', arguments,
                      None, Gio.DBusCallFlags.NONE, TIMEOUT_MS, None, self._applied)
         except Exception as error:
             self._report('failed', error)
 
     def _applied(self, bus, result):
+        self._window.present()
+        # A dialog left open loses its parent while the window is hidden; show it
+        # again so it is attached on top of the window.
+        for window in Gtk.Window.get_toplevels():
+            if window is not self._window and window.get_visible():
+                window.set_visible(False)
+                window.present()
         try:
             bus.call_finish(result)
         except Exception as error:

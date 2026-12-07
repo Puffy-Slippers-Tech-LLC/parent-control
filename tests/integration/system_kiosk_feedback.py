@@ -20,7 +20,7 @@ RECORD = guest.PAYLOAD / 'private/kiosk-feedback-fault.json'
 BOOT = Path('/proc/sys/kernel/random/boot_id')
 READER = guest.PAYLOAD / 'product_failure_journal.py'
 PREFERENCES = Path('/var/lib/oh-no-parent-control/preferences')
-OUTAGE_SOURCES = {('parent', 'gtk'), ('child', 'gnome-shell'), ('kiosk', 'gtk')}
+OUTAGE_SOURCES = {('parent', 'gtk'), ('kiosk', 'gtk')}
 REBOOT_PROBE = 'onpc-product-fault-qualification.service'
 
 
@@ -211,6 +211,9 @@ def outage_failures(start):
     while True:
         observation = failure_observation(start, failure_boundary(), uids)
         events = observation['events']
+        # The child extension waits for the broker's bus name to return.
+        guest.require(not any(event['component'] == 'child' for event in events),
+                      'kiosk-feedback:unexpected-child-outage-signal')
         # The owned mask and public failure establish the outage. The OS can
         # classify the failed call differently while the emitter remains visible.
         sources = {(event['component'], event['source']) for event in events}

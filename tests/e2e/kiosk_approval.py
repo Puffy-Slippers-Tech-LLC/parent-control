@@ -67,11 +67,12 @@ class KioskApprovalJourney(RequestFlowJourney):
         daily, grant, total = (value[key]['seconds'] for key in ('daily', 'one_time', 'total'))
         precision = max(value[key]['precision_seconds'] for key in ('daily', 'one_time', 'total'))
         require(abs(daily - self.daily_seconds) < value['daily']['precision_seconds'] and grant > 0
-                and abs(total - max(daily, grant)) < precision,
+                and abs(total - (daily + grant)) < precision,
                 'kiosk-approval:real-grant')
         elapsed = (value['observed_monotonic_ns'] - estimate['observed_monotonic_ns']) / 1e9
-        require(0 <= elapsed <= 600 and expected - elapsed - value['one_time']['precision_seconds']
-                <= grant <= expected + value['one_time']['precision_seconds'],
+        total_precision = value['total']['precision_seconds']
+        require(0 <= elapsed <= 600 and expected - elapsed - total_precision
+                <= total <= expected + total_precision,
                 'kiosk-approval:approved-balance')
         observed.setdefault('comparison', {}).update(
             independent_grant=True, unchanged_daily=True, approved_estimate_with_elapsed_bounds=True)

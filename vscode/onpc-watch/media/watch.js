@@ -50,7 +50,6 @@
         (title, entry) => launcherTitle(tileTitle(title, entry), entry));
     let split = Number.isFinite(saved?.split) ? saved.split : 30;
     let pending = Promise.resolve();
-    const resourceSamples = new Map();
     const actions = new Map();
     const expandedRunTimes = new Set();
     const selectedRunTimes = new Set();
@@ -2160,14 +2159,17 @@
     function resourceCharts(snapshot) {
         const ids = new Set(snapshot.hosts.map(host => host.id));
         for (const node of Array.from(resources.children)) {
-            if (!ids.has(node.dataset.source)) { node.remove(); resourceSamples.delete(node.dataset.source); }
+            if (!ids.has(node.dataset.source)) node.remove();
         }
-        for (const host of snapshot.hosts) {
+        for (const [index, host] of snapshot.hosts.entries()) {
+            const mode = host.footerMode;
             let row = Array.from(resources.children).find(node => node.dataset.source === host.id);
-            if (!row) {
+            if (!row || row.dataset.footerMode !== mode) {
+                row?.remove();
                 row = element('span', 'host-resources', resources);
                 row.dataset.source = host.id;
-                const status = element('span', 'host-status', row);
+                row.dataset.footerMode = mode;
+                const status = element(mode === 'auto' ? 'span' : 'button', 'host-status', row);
                 const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                 icon.setAttribute('viewBox', '0 0 20 20');
                 icon.setAttribute('aria-hidden', 'true');
@@ -2175,12 +2177,27 @@
                 icon.append(outline);
                 status.append(icon);
                 element('strong', 'host-name', status);
+                if (mode !== 'auto') {
+                    status.type = 'button';
+                    const indicator = element('span', '', status);
+                    indicator.setAttribute('aria-hidden', 'true');
+                    const setExpanded = expanded => {
+                        row.classList.toggle('collapsed', !expanded);
+                        status.setAttribute('aria-expanded', String(expanded));
+                        indicator.textContent = expanded ? '<<' : '>>';
+                    };
+                    setExpanded(mode === 'expanded');
+                    status.onclick = () => {
+                        setExpanded(row.classList.contains('collapsed'));
+                        layoutResources();
+                    };
+                }
             }
-            const index = snapshot.hosts.indexOf(host);
             if (resources.children[index] !== row) resources.insertBefore(row, resources.children[index] || null);
+            if (mode === 'auto') row.classList.toggle('collapsed', !host.vmsRunning);
             const signature = JSON.stringify([host.sample, host.status, host.label, host.transport]);
-            if (resourceSamples.get(host.id) === signature) continue;
-            resourceSamples.set(host.id, signature);
+            if (row.dataset.sampleSignature === signature) continue;
+            row.dataset.sampleSignature = signature;
             const status = row.querySelector('.host-status');
             status.querySelector('path').setAttribute('d', host.transport === 'ssh' ? cloudPath :
                 'M3 3h14v6H3z M3 11h14v6H3z M5 6h2 M5 14h2 M11 6h4 M11 14h4');

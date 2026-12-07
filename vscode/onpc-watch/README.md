@@ -603,8 +603,18 @@ and viewers retain their last received contents while disconnected, with actions
 disabled. Fresh snapshots update them after reconnection.
 
 The footer also shows hosts in `config/environment.json` order. Each host has a
-server icon and hostname before its CPU, VM/Host RAM and Disk readings and small
-filled history graphs. When the hosts do not fit side by side, they stack with
+server icon and hostname. Its `hosts[].watch_footer_status` sets when CPU,
+VM/Host RAM and Disk readings and history graphs appear:
+
+- `auto` expands while any libvirt QEMU VM on the host has a live scope and
+  collapses when the host is idle or its sampler is unavailable.
+- `expanded` starts with the readings visible. Click the host header with `<<`
+  to collapse it to the icon and hostname.
+- `collapsed` starts with only the host header. Click it with `>>` to expand it.
+
+The default for older configurations is `expanded`. Manual choices survive live
+refreshes. Watch continues sampling while a host is collapsed.
+When the hosts do not fit side by side, they stack with
 one complete host per row. Extremely narrow views can scroll the readings horizontally.
 Host configuration is read when Watch opens or reconnects, independently of viewer
 source settings. SSH hosts use their configured `name` as the SSH alias with existing keys

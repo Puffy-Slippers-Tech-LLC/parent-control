@@ -873,7 +873,7 @@ class ParentWindow(Adw.ApplicationWindow):
             subtitle=m.TURN_ON_OFF_SCREEN_TIME_LIMIT,
             css_classes=["screen-limit-toggle-row"],
         )
-        control_row.add_prefix(self._setting_icon("alarm-symbolic"))
+        control_row.add_prefix(self._setting_icon(Gio.ThemedIcon.new("alarm-symbolic")))
         self._enabled = Gtk.Switch(
             valign=Gtk.Align.CENTER,
             sensitive=False,
@@ -891,7 +891,7 @@ class ParentWindow(Adw.ApplicationWindow):
             title=m.DAILY_TIME_ALLOWANCE_2,
             css_classes=["daily-limit-row"],
         )
-        daily_limit_row.add_prefix(self._setting_icon("x-office-calendar-symbolic"))
+        daily_limit_row.add_prefix(self._setting_icon(Gio.ThemedIcon.new("x-office-calendar-symbolic")))
         set_automation_id(daily_limit_row, "parent-daily-limit-row")
         # Expose each choice as a named button in a Gtk.Popover. Gtk.DropDown
         # presents a combo-box role here but no AT-SPI selection or action
@@ -982,7 +982,20 @@ class ParentWindow(Adw.ApplicationWindow):
             self._time_status.set_expanded(value)
         bind_ui(self._time_status, get_value=self._time_status.get_expanded,
                 set_value=set_time_expanded)
-        self._time_status.add_prefix(self._setting_icon("hourglass-symbolic"))
+        # Desktop icon themes don't all include an hourglass.
+        hourglass_svg = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" '
+            b'viewBox="0 0 22 22" fill="#705bf1">'
+            b'<path fill-rule="evenodd" d="M7 1.5H15Q18 1.5 16.5 4.4L12.7 11'
+            b' 16.5 17.6Q18 20.5 15 20.5H7Q4 20.5 5.5 17.6L9.3 11'
+            b' 5.5 4.4Q4 1.5 7 1.5Z M7 3Q6.4 3 6.8 3.7L11 11L6.8 18.3'
+            b'Q6.4 19 7 19H15Q15.6 19 15.2 18.3L11 11L15.2 3.7'
+            b'Q15.6 3 15 3Z"/>'
+            b'<path d="M9 5.5H13L11 9Z M8.5 17.5H13.5L11 14Z" fill-opacity=".55"/>'
+            b'</svg>'
+        )
+        hourglass_icon = Gio.BytesIcon.new(GLib.Bytes.new(hourglass_svg))
+        self._time_status.add_prefix(self._setting_icon(hourglass_icon))
         self._time_status_value = localized(Gtk.Label, 
             label=m.LOADING, valign=Gtk.Align.CENTER,
             css_classes=["remaining-time-value"],
@@ -1135,13 +1148,13 @@ class ParentWindow(Adw.ApplicationWindow):
         self._update_apps_loading_ui()
 
     @staticmethod
-    def _setting_icon(icon_name):
+    def _setting_icon(icon):
         container = Gtk.CenterBox(
             valign=Gtk.Align.CENTER,
             css_classes=["setting-icon"],
         )
         container.set_center_widget(Gtk.Image(
-            icon_name=icon_name,
+            gicon=icon,
             pixel_size=22,
             valign=Gtk.Align.CENTER,
         ))

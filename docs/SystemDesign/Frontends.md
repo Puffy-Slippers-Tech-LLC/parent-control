@@ -433,6 +433,11 @@ no separate child settings window.
 ## Responsive request layout
 
 Both surfaces start with GTK monitor scaling and a 14-pixel logical base font.
+When the fitted opening has fewer than 384 physical pixels of usable width or
+height, the form uses a 16-pixel logical base and the desktop sans-serif face
+for small text. This keeps the counters in letters such as P open under the
+gateway's perspective. The large balance keeps its usual face. GTK draws the
+live widgets at every size.
 The gateway uses up to 40% of desktop width where space permits. Above 1200
 logical pixels of desktop height, the gateway and form grow together, including
 the form's text and controls. The form keeps one layout on every screen: tab

@@ -4,7 +4,8 @@ from journey_blocks import (desktop_entry, fresh_desktop, parent_management,
                             prefixed_stages, retained_parent_entry)
 from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
-from request_flow import CHOICES, daily_station_entry, prepared_request
+from request_flow import (CHOICES, daily_station_entry, kiosk_choices,
+                          prepared_request, remembered_request)
 
 
 ENTRY = prefixed_stages('approved-parent', desktop_entry(
@@ -18,12 +19,12 @@ SCREENS = {
         source='same-user', desktop_observation=False)),
     'approved-balance': 'ui:time-explanation-refresh-read',
     'approved-switch': 'system:parent-switch-user', 'approved-greeter': 'ui:gdm-returned',
-    **prefixed_stages('reentry', prepared_request(
-        prefix='open', entry='new', initial='selected', compact=True, **CHOICES)),
+    **prefixed_stages('reentry', remembered_request('open')),
     'reentry-exit': 'ui:kiosk-request-cancel', 'reentry-returned': 'ui:gdm-station-returned',
 }
 PLAN = JourneyPlan(
     prefix='kiosk-optional-artwork', worker_mode='kiosk_optional_artwork', screen_tags=SCREENS,
+    kiosk_request=kiosk_choices(**CHOICES),
     phases={'ready': 'setup', 'setup-detached': 'setup', 'installed-greeter': 'start',
             **{stage: 'step-1' for stage in SCREENS if stage != 'installed-greeter'}},
     invocations=tuple(stage for stage, operation in ENTRY.items() if operation.startswith('ui:')),

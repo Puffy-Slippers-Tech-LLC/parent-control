@@ -6334,8 +6334,10 @@ One genuine 75-second approval is independently checked in Parent against the
 975-second estimate and elapsed time. The
 [owned fault helper](../../tests/e2e/optional_artwork_fault.py) restores the exact
 image before fresh usable reentry and normal exit; the runner completes VM cleanup.
-Reentry checks the current usable form, without comparing its new estimate to a
-stale pre-approval balance. This finite engineering qualification adds no
+On fresh reentry, the remaining allowance opens Approved time. The journey opens
+Request time and independently reads the remembered choices and current estimate.
+The earlier approval check owns the comparison with the pre-approval balance.
+This finite engineering qualification adds no
 screenshot/style matrix or complete customer-case acceptance. No product change
 was needed.
 

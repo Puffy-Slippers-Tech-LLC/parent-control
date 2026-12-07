@@ -75,7 +75,7 @@ sub optional_artwork {
     parent_return($journey, 'approved');
     $journey->seen($_) for qw(approved-balance approved-switch approved-greeter);
     my $reentry = $journey->scope('reentry');
-    onpc_request_flow::prepare($reentry, 'open', 'new', 'selected', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
+    read_remembered_request($reentry, 'open');
     $reentry->seen($_) for qw(exit returned);
     $journey->finish();
 }

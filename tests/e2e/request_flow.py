@@ -57,6 +57,13 @@ def overlay_to_kiosk(prefix, *, child, choices='qualification'):
     })
 
 
+def remembered_request(prefix):
+    """Open Request time on fresh entry with a positive balance, then read saved choices."""
+    return {**station_entry('cancel-'),
+            prefix + '-request-tab': 'ui:kiosk-saved-tab-request',
+            prefix + '-estimate': 'ui:kiosk-valid-fraction-soft-read'}
+
+
 def prepared_request(*, prefix, entry, initial, child, approver, duration_seconds, allow_soft,
                      surface='kiosk', compact=False):
     """Declare custom input, optionally reusing independently read saved choices."""

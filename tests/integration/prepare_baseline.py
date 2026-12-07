@@ -541,6 +541,17 @@ def snapshot_proof(xml, layout, description):
     return {"name": root.findtext("name"), "creation_time": int(created), "storage": "internal", "state": "shutoff"}
 
 
+def ssh_host_public_key(contents):
+    fields = contents.split(maxsplit=2)
+    require(len(fields) >= 2 and fields[0] == 'ssh-ed25519' and
+            re.fullmatch(r'[A-Za-z0-9+/]{68}', fields[1]), 'guest:ssh-host-key')
+    return ' '.join(fields[:2])
+
+
+def read_ssh_host_public_key(guest):
+    return ssh_host_public_key(guest.read_file('/etc/ssh/ssh_host_ed25519_key.pub').decode('ascii'))
+
+
 def inspect_guest(guestfs, disk, script_digest):
     g = guestfs.GuestFS(python_return_dict=True)
     try:
@@ -642,6 +653,7 @@ def inspect_guest(guestfs, disk, script_digest):
             require(not g.glob_expand(pattern), "guest:residue:service-session")
         return {"preparation_record_sha256": hashlib.sha256(raw).hexdigest(),
                 "preparation_script_sha256": script_digest,
+                'ssh_host_key': read_ssh_host_public_key(g),
                 **({'snap_prepared': marker['snap_prepared']} if 'snap_prepared' in marker else {}),
                 **({'fixture_boundary': 'clean'} if clean else {}),
                 **({'ubuntu_version': version} if os_id == 'ubuntu' else {'os_id': os_id, 'version': version}),

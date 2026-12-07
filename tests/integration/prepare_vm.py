@@ -152,6 +152,7 @@ def fixture_boundary(marker, *, hostname=None):
 
 
 IDENTITIES = TEST_IDENTITIES
+DIAGNOSTIC_USER = IDENTITIES[0].username
 
 REQUIRED_CHECKOUT_ENTRIES = (
     "tests/integration/prepare_vm.py",
@@ -1050,6 +1051,13 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
     prepare_ssh(runner=runner, service='ssh.service')
 
 
+def ssh_settings(runner, username):
+    output = runner.run(['/usr/sbin/sshd', '-T', '-C', f'user={username},host=localhost,addr=127.0.0.1'])
+    # OpenSSH may print canonical mixed-case keywords. Values remain case-sensitive.
+    return {name.lower(): value for name, value in
+            (line.split(' ', 1) for line in output.stdout.splitlines() if ' ' in line)}
+
+
 def prepare_ssh(*, runner, service):
     runner.run(['ssh-keygen', '-A'])
     runner.run(['systemctl', 'enable', service])
@@ -1057,11 +1065,7 @@ def prepare_ssh(*, runner, service):
     # activation alone need not have created that directory on a fresh guest.
     runner.run(['systemctl', 'start', service])
     runner.run(['/usr/sbin/sshd', '-t'])
-    ssh = runner.run(['/usr/sbin/sshd', '-T', '-C', 'user=root,host=localhost,addr=127.0.0.1'])
-    # Newer OpenSSH prints canonical mixed-case keywords; older versions use
-    # lowercase. Keywords are case-insensitive, while values (paths) are not.
-    settings = {name.lower(): value for name, value in
-                (line.split(' ', 1) for line in ssh.stdout.splitlines() if ' ' in line)}
+    settings = ssh_settings(runner, 'root')
     invalid = [name for name, valid in (
         ('pubkeyauthentication', settings.get('pubkeyauthentication') == 'yes'),
         ('permitrootlogin', settings.get('permitrootlogin') in {
@@ -1158,6 +1162,11 @@ def main(password=None) -> int:
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
                                       version=guest.version)
         password = ""
+        ssh = ssh_settings(runner, DIAGNOSTIC_USER)
+        if (ssh.get('passwordauthentication') != 'yes'
+                or not {'any', 'password'}.intersection(ssh.get('authenticationmethods', '').split())):
+            raise PreparationError('guest-tools:ssh-configuration',
+                                   'OpenSSH must accept password login for the prepared diagnostic account')
         print("prepare-vm: [stage:record] writing verified preparation record", file=sys.stderr)
         write_marker(MARKER, marker_document(guest, accounts, digest, snap_prepared=snap_prepared))
         if guest.os_id == 'fedora':

@@ -2002,6 +2002,23 @@ regressions in `tests/unit/test_graphical_lease.py`. They cover
 VM ownership refusal and real display descriptor transfer/revocation. The
 ordinary adapter or worker changes do not automatically require these checks. The privileged
 system dispatcher executes only the requested operation.
+
+#### Inspecting a manually started VM
+
+Use `tools/test-vm --vm NAME inspect-install` on a running registered VM after
+manually restoring a prepared snapshot or installing a package. The command
+reports the installed product and systemd packages, the broker's unit state,
+and up to 80 matching system-journal entries from the last 24 hours. Each read
+includes its exit status.
+
+`prepare-vm` verifies password login is enabled for the prepared test
+administrator and records the guest's public SSH host key with the finalized
+baseline. Refresh baselines created before this check once through the normal
+preparation workflow. After a manual restore, the probe discovers the DHCP
+address from libvirt, verifies the recorded host key and uses the existing
+`TEST_ACCOUNT_PASSWORD` from `~/.onpc-config/.envrc` on the VM host. The
+caller's terminal receives the diagnostic body. Watch shows the operation and
+status.
 `graphical-worker` has non-VM fixtures that verify byte transfer,
 normal exit, controller disconnect, and forced supervisor interruption. This
 qualifies namespace containment, not the actual os-autoinst/VM integration.

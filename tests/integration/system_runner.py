@@ -2262,9 +2262,7 @@ def bootstrap(commands, lease, directory, guestfs, *, observation_only=False,
             info = g.lstatns(path)
             require(stat.S_ISREG(info['st_mode']) and stat.S_IMODE(info['st_mode']) == mode
                     and info['st_uid'] == info['st_gid'] == 0, 'bootstrap:write-permissions')
-        host_key = g.read_file('/etc/ssh/ssh_host_ed25519_key.pub').decode().split()
-        require(len(host_key) >= 2 and host_key[0] == 'ssh-ed25519', 'bootstrap:ssh-host-key')
-    return ' '.join(host_key[:2])
+        return baseline.read_ssh_host_public_key(g)
 
 
 @observed('Waiting for the VM network address')

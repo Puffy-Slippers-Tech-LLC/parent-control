@@ -106,6 +106,9 @@ def vm_tool(root, vm, tool, options, *, stdin_file=None, wait_on_cancel=False, c
             raise ValueError('vm-probe: use probe memory or probe cpu')
         return remote_inspection(root, vm, '/usr/local/libexec/onpc-test-runner',
                                  ['vm', *options])
+    if tool == 'test-vm' and options == ['--vm', vm.name, 'inspect-install']:
+        return remote_inspection(root, vm, '/usr/local/libexec/onpc-test-runner',
+                                 ['vm', *options])
     from contextlib import nullcontext
     from regression_process import Control
     from remote_sources import RemoteVM

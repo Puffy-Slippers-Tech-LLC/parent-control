@@ -204,6 +204,7 @@ def selection(root, argv, *, allow_missing_artifacts=False):
         epilog='Root guest commands: tools/test-vm --vm NAME exec '
                '[--timeout SECONDS] -- COMMAND [ARG ...]. '
                'Requires an owned running maintenance instance; never restores it. '
+               'For a manually started guest: tools/test-vm --vm NAME inspect-install. '
                'During an active run: tools/test-vm --vm NAME probe memory. '
                'Idle Ubuntu/Fedora fixture refresh: start --fixture-maintenance, then sync-fixtures '
                'to build and synchronize trusted-hard from current host sources. '
@@ -211,7 +212,7 @@ def selection(root, argv, *, allow_missing_artifacts=False):
     for category in (system, e2e, appsnapshot, vm):
         vm_config.add_host_argument(category)
         category.add_argument('--vm', help='required configured VM name or ID; optional for declaration listing')
-    vm.add_argument('action', choices=('status', 'xml', 'snapshots', 'start', 'stop', 'reboot',
+    vm.add_argument('action', choices=('status', 'xml', 'snapshots', 'inspect-install', 'start', 'stop', 'reboot',
                                       'reset', 'screenshot', 'send-key', 'recover-online', 'rename', 'rename-disk', 'exec', 'sync-fixtures',
                                       'reproduce-gdm-denial', 'reproduce-kiosk-entry', 'reproduce-kiosk-refusal', 'reproduce-kiosk-approval', 'probe-kiosk-approval',
                                       'reproduce-kiosk-preferences', 'probe-vt6-input', 'probe-vt6-reboot-input', 'probe-vt6-authentication',
@@ -729,9 +730,11 @@ def _run(root, argv, caller):
                               group=caller.pw_gid,
                               extra_groups=os.getgrouplist(caller.pw_name, caller.pw_gid),
                               pass_fds=scratch_descriptors(), check=False).returncode
-    if argv[:2] in (['vm', 'status'], ['vm', 'xml'], ['vm', 'screenshot']):
-        from test_storage import scratch_descriptors
+    if argv[:2] in (['vm', 'status'], ['vm', 'xml'], ['vm', 'screenshot'], ['vm', 'inspect-install']):
+        from test_storage import scratch_descriptors, scratch_directory
         environment['PKEXEC_UID'] = str(caller.pw_uid)
+        if argv[1] == 'inspect-install':
+            environment['TMPDIR'] = str(scratch_directory())
         return subprocess.run(command, cwd=root, env=environment,
                               pass_fds=scratch_descriptors(), check=False).returncode
     if argv[0] == 'appsnapshot' and '--probe' in argv:

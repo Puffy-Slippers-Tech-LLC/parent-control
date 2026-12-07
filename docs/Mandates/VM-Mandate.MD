@@ -278,6 +278,15 @@ arguments and root privileges apply only in the guest. Reuse its private SSH
 identity, guarded transport, exclusive lease and observation; never restore the
 guest to inspect it or adopt another controller's running instance.
 
+For a manually started guest, `tools/test-vm --vm NAME inspect-install` uses
+the VM host's [existing fixture password](../../tests/README.md#inspecting-a-manually-started-vm).
+It holds the shared VM checkout without a compute booking, refuses unfinished
+owners and publishes its intent through Watch. It uses the pinned domain's
+current DHCP lease and the public SSH host key recorded by `prepare-vm` in the
+finalized baseline. The fixed guest queries run as a prepared test administrator.
+The command opens no display connection, makes no lifecycle changes and creates
+no maintenance owner.
+
 During a test, `tools/test-vm --vm NAME probe memory` or `probe cpu` requests a
 fixed read-only sample from that VM's active owner. It acquires no checkout or controller lease,
 opens no retention session and receives no SSH credentials or reservation receipt.

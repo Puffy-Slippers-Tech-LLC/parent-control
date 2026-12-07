@@ -185,6 +185,7 @@ if __name__ == '__main__':
         if (configured.owning_branch and binding() is None
                 and not any(value in ('--help', '-h') for value in controls)
                 and args[:1] not in (['status'], ['xml'], ['snapshots'], ['screenshot'],
+                                    ['inspect-install'],
                                     ['probe'], ['stop'], ['recover-online'])):
             vm_config.require_branch(configured, vm_config.current_branch())
         from host_dispatch import artifact_reader, vm_tool

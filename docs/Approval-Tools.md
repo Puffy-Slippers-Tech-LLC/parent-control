@@ -1085,6 +1085,7 @@ replacement by name alone.
 | --- | --- |
 | `tools/test-vm --vm NAME status` / `xml` | Inspect only the pinned guest using a read-only connection |
 | `tools/test-vm --vm NAME snapshots` | Read snapshot names and saved XML for only that pinned guest; never restore or change a snapshot |
+| `tools/test-vm --vm NAME inspect-install` | Read package versions, broker state and the matching system journal from a running manual guest using the [fixture password and baseline SSH host key](../tests/README.md#inspecting-a-manually-started-vm) |
 | `tools/test-vm --vm NAME reproduce-suspend-active-grant` | Replay the shared real grant-only profile, original child activity, suspend/wake and legitimate guarded unlock, then read the child desktop through the same bound observer without advancing the journey. Close the worker and retain the owned child scene for inspection followed by `stop`; no customer acceptance credit. |
 | `tools/test-vm --vm NAME reproduce-suspend-expired-grant` | Replay the shared real grant-only profile, original child activity and sleep across the original deadline. Stop at the first post-wake lock-surface read, close the worker and retain the same locked child for guarded `exec` diagnosis followed by `stop`; no customer acceptance credit. |
 | `tools/test-vm --vm NAME exec [--timeout SECONDS] -- COMMAND [ARG ...]` | Execute as guest root in the current owned online app-snapshot maintenance instance; reuse saved private credentials, strict SSH host-key and guest identity checks, shared observation and the exclusive lease; preserve guest state and return its command status |
@@ -1222,6 +1223,7 @@ An already-running manually started VM is not adopted. Stop the maintenance
 attempt before starting installed/E2E tests. A helper failure preserves its
 record and evidence for diagnosis; unsupported interrupted phases require a
 controller fix, not deletion of journals or a raw `virsh` workaround.
+For install diagnostics on the current manual boot, use `inspect-install`.
 
 Use the installed/graphical runner for ordinary tests. These maintenance
 commands do not produce complete customer-journey evidence. The existing

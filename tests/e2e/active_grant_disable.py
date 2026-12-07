@@ -5,7 +5,7 @@ import sys
 from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS
 from feedback_composition import text_fragment
 from installed_journey import JourneyPlan
-from journey_blocks import (desktop_entry, fresh_desktop, native_activity_entry,
+from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_activity_entry,
                             native_activity_resume, parent_management,
                             prefixed_stages, retained_parent_entry)
 from kiosk_approved_flow import obtain_time
@@ -32,7 +32,11 @@ PREPARATION = {
     **POLICIES['hard'], **POLICIES['soft'],
     **text_fragment('catalogue-clear', 'setup-clear'),
     'saved-policy': 'ui:revoke-saved-balances',
+}
+PUBLIC_SETUP_RETURN = {
     'setup-switch': 'system:parent-switch-user', 'setup-greeter': 'ui:gdm-returned',
+}
+APPROVAL = {
     **obtain_time(initial='default', child='fixture-child', approver='fixture-parent',
                   duration_seconds=600, allow_soft=True, exit='automatic'),
     **ENTRIES['child-entry'],
@@ -57,7 +61,10 @@ _login = {stage for fragment in ENTRIES.values() for stage in fragment}
 def disable_plan(binding):
     require(binding in ('engineering', 'public'), 'disable:qualification-binding')
     engineering = binding == 'engineering'
-    screens = {**PREPARATION, **({} if engineering else PUBLIC_DISABLE)}
+    setup_return = (desktop_return('setup-leave', account='parent', action='logout')
+                    if engineering else PUBLIC_SETUP_RETURN)
+    screens = {**PREPARATION, **setup_return, **APPROVAL,
+               **({} if engineering else PUBLIC_DISABLE)}
     entries = ('child-entry',) if engineering else tuple(ENTRIES)
     return JourneyPlan(
         prefix='active-grant-disable-' + binding,

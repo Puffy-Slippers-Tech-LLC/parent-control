@@ -30,7 +30,14 @@ sub run {
             @$edit[1 .. 3], [], 1);
     }
     onpc_text::replace_text($journey, 'catalogue-clear', 'setup-clear');
-    $journey->seen($_) for qw(saved-policy setup-switch setup-greeter);
+    $journey->seen('saved-policy');
+    if ($binding eq 'engineering') {
+        # End Parent's background polling before the probe restarts the broker.
+        my $leave = $journey->scope('setup-leave');
+        onpc_desktop_session::log_out($leave, $leave->seen('desktop'));
+    } else {
+        $journey->seen($_) for qw(setup-switch setup-greeter);
+    }
     onpc_request_flow::obtain_time($journey, 'default', 'fixture-child', 'fixture-parent', 600, 1, 'automatic');
     onpc_desktop_session::enter_desktop($journey, 'gdm', 'child', 'fresh', 'success', 'child-entry');
     $journey->seen('child-countdown');

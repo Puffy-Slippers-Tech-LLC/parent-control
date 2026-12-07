@@ -607,13 +607,16 @@ server icon and hostname. Its `hosts[].watch_footer_status` sets when CPU,
 VM/Host RAM and Disk readings and history graphs appear:
 
 - `auto` expands while any libvirt QEMU VM on the host has a live scope and
-  collapses when the host is idle or its sampler is unavailable.
+  collapses when the host is idle or its sampler is unavailable. Click the host
+  header with `<<` or `>>` to override the layout for 10 seconds. Each click
+  restarts the timer, then the footer follows the latest automatic state.
 - `expanded` starts with the readings visible. Click the host header with `<<`
   to collapse it to the icon and hostname.
 - `collapsed` starts with only the host header. Click it with `>>` to expand it.
 
-The default for older configurations is `expanded`. Manual choices survive live
-refreshes. Watch continues sampling while a host is collapsed.
+The default for older configurations is `expanded`. In `expanded` and
+`collapsed` modes, manual choices survive live refreshes. Watch continues
+sampling while a host is collapsed.
 When the hosts do not fit side by side, they stack with
 one complete host per row. Extremely narrow views can scroll the readings horizontally.
 Host configuration is read when Watch opens or reconnects, independently of viewer

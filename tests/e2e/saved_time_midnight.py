@@ -22,7 +22,8 @@ from saved_time_retained_unlock import (EXPIRY_OPTIONS, MINIMUM_RUNNING_SECONDS,
 # Daily minutes and the one request of each history.
 SAVED_SECONDS = 900
 GRANT_SECONDS = 7200
-HISTORIES = {'saved': (10, SAVED_SECONDS), 'running': (30, GRANT_SECONDS), 'rest': (30, 0)}
+# Leave room for sign-in and approval so the midnight grant outlasts daily time.
+HISTORIES = {'saved': (10, SAVED_SECONDS), 'running': (30, GRANT_SECONDS), 'rest': (10, 0)}
 MAXIMUM_SECONDS = 3600
 # A daily allowance that did not renew differs by at least this long.
 PLAYED_SECONDS = 240

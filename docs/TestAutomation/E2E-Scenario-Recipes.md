@@ -400,10 +400,12 @@ asks Jamie for time from the overlay. Every request excludes soft apps.
   the end time in the countdown and in Approved time is the one from before, and
   Riley's original work accepts input. Daily time is 30 minutes less the time since
   midnight, so the grant part shrank by the time played before midnight.
-- **276, Rest of the day.** Riley has 30 daily minutes and Jamie approves Rest of
-  the day. Before midnight, the countdown and Approved time end at midnight. After
-  it, the same session stays unlocked, Riley's original work accepts input, and both
-  show 30 minutes less the time since midnight, without a grant part.
+- **276, Rest of the day.** Riley has 10 daily minutes and Jamie approves Rest of
+  the day. The shorter allowance leaves time for sign-in and approval while
+  keeping the grant longer than the remaining daily allowance. Before midnight,
+  the countdown and Approved time end at midnight. After it, the same session
+  stays unlocked, Riley's original work accepts input, and both show 10 minutes
+  less the time since midnight, without a grant part.
 
 Riley plays for at least four minutes before midnight in 275 and 276, so a daily
 allowance that did not renew would be visible. Use the
@@ -3177,11 +3179,12 @@ start at 23:48 and 23:45, respectively. Case 196 requires seven minutes at
 allowance readback to finish the initial child session and exhausted-balance
 checks. Case 197 requires ten minutes at allowance readback, eight minutes at
 approval and five minutes at the initial countdown. Case 198 starts at 23:42,
-leaving eight minutes for setup
-before the fixed-grant approval window opens. Cases 274–276 start at 23:30. Cases 200 and 203 use the same
-module's `preset_spring_forward` and `preset_fall_back` to start twenty elapsed
-minutes before the next real one-hour offset change. The unchanged timezone,
-transition and 23- or 25-hour day length are read back independently.
+leaving eight minutes for setup before the fixed-grant approval window opens.
+Cases 274–276 start at 23:30. Cases 200 and 203 use the same module's
+`preset_spring_forward` and `preset_fall_back` to start twenty elapsed minutes
+before the next matching one-hour offset change more than an hour away. The
+unchanged timezone, transition and 23- or 25-hour day length are read back
+independently.
 Declare and independently read back that date/window. Make no further clock adjustments:
 each case must cross its real calendar boundary at normal speed and retain
 its own elapsed-use, deadline, access and denial assertions. Case 196 must

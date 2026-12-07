@@ -28,6 +28,7 @@ sub run {
     for my $phase (qw(healthy unavailable restored)) {
         my $request = $journey->scope($phase);
         onpc_gdm::enter_station($request, '');
+        $request->seen('request-tab') unless $phase eq 'unavailable';
         if ($phase eq 'healthy') {
             onpc_request_flow::prepare($request, 'new', 'open', 'default',
                 'fixture-child', 'fixture-parent', 75, 1, 'compact');
@@ -52,7 +53,7 @@ sub run {
     }
     my $reentry = $journey->scope('reentry');
     onpc_gdm::enter_station($reentry, '');
-    $reentry->seen($_) for qw(usable exit returned);
+    $reentry->seen($_) for qw(request-tab usable exit returned);
     $journey->finish();
 }
 1;

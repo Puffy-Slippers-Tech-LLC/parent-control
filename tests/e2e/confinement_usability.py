@@ -2,25 +2,18 @@
 from approval_flow import rejected_request
 from installed_journey import JourneyPlan
 from journey_blocks import (desktop_entry, fresh_desktop, parent_management,
-                            prefixed_stages, retained_parent_entry, station_entry)
+                            prefixed_stages, retained_parent_entry)
 from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
 from private_artifacts import require
-from request_flow import CHOICES, daily_station_entry, kiosk_choices, prepared_request
+from request_flow import (CHOICES, daily_station_entry, kiosk_choices,
+                          prepared_request, remembered_request)
 from ui_observations import SettingsObservation
 
 
 ENTRIES = {prefix: prefixed_stages(prefix, desktop_entry(
     'parent', source='gdm', entry='retained'))
     for prefix in ('rejection-parent', 'cancel-parent', 'approved-parent', 'restore-parent')}
-
-
-def remembered_request(prefix):
-    # A positive balance opens Approved time on fresh entry. Switch tabs
-    # before reading the remembered choices and their estimate.
-    return {**station_entry('cancel-'),
-            prefix + '-request-tab': 'ui:kiosk-saved-tab-request',
-            prefix + '-estimate': 'ui:kiosk-valid-fraction-soft-read'}
 
 
 SCREENS = {**fresh_desktop('parent'), **parent_management(), **daily_station_entry()}

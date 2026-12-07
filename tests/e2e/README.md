@@ -2246,9 +2246,11 @@ continuity and cleanup proofs.
 The read-only return observer shares one deadline across discovery and readiness.
 Startup can remain pending while the bus socket has no listener, the new
 accessibility bus has no registry owner, or a complete read finds the greeter
-is still loading. A failure consistent with losing the bound greeter may be
-retried only after a fresh public binding check observes its disappearance or
-replacement. Terminal failures stop the return even if the binding changed.
+is still loading. An accessibility query with no reply also leaves the result
+pending and requires a fresh complete read. A failure consistent with losing
+the bound greeter may be retried only after a fresh public binding check
+observes its disappearance or replacement. Terminal failures stop the return
+even if the binding changed.
 Private command stderr retains the first pending observation, first failed
 worker result and first observed binding change without session IDs.
 

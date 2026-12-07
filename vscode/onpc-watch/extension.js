@@ -118,6 +118,7 @@ function html(webview, context) {
         <path fill="#fff" d="M8.7 10.8 8.1 5.9C8 4.9 8.7 4.5 10 4.5s2 .4 1.9 1.4l-.6 4.9c-.1.7-2.5.7-2.6 0Z"/>
         <circle cx="10" cy="14" r="1.3" fill="#fff"/></svg></button>
         <button id="restart" title="Reconnect to the watch backend">Reconnect</button>
+        <span id="local-connection" role="status" hidden></span>
         <span id="servers" aria-label="Server connection status"></span>
         <span id="resources"></span></footer>
         ${errorDialog(nonce)}
@@ -280,7 +281,7 @@ function activate(context) {
             try {
                 const values = vscode.workspace.getConfiguration('onpc.watch', vscode.Uri.file(root)).get('sources', []);
                 bridge = new Bridge(configuration(values, root), message => output.appendLine(message), publish,
-                    resourceConfiguration(root), (title, error) => errors.report(title, error));
+                    resourceConfiguration(root));
             } catch (error) { failure(error.message); return; }
             // Observation need not run at the launcher's recording cadence.
             timer = setInterval(poll, 500);

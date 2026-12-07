@@ -280,7 +280,7 @@ function activate(context) {
             try {
                 const values = vscode.workspace.getConfiguration('onpc.watch', vscode.Uri.file(root)).get('sources', []);
                 bridge = new Bridge(configuration(values, root), message => output.appendLine(message), publish,
-                    resourceConfiguration(root), (title, error) => errors.report(title, error));
+                    resourceConfiguration(root));
             } catch (error) { failure(error.message); return; }
             // Observation need not run at the launcher's recording cadence.
             timer = setInterval(poll, 500);

@@ -583,10 +583,16 @@ nav button { flex-shrink: 0; }
 .ssh-control { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 4px 8px; white-space: nowrap; }
 footer { display: flex; flex-shrink: 0; gap: 8px; align-items: center; padding: 4px 8px; border-top: 1px solid var(--vscode-panel-border); }
 #servers { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+#servers:empty { display: none; }
 .server-status { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .server-status + .server-status::before { content: '|'; margin-right: 4px; color: var(--vscode-descriptionForeground); }
 .server-status svg { width: 20px; height: 20px; fill: none; stroke: #e51400; stroke-width: 1.5; }
 .server-status.connected svg, .title > svg.online-cloud { stroke: #28a745; }
+.server-status.local-connecting svg { stroke: currentColor; stroke-linecap: round; }
+@media (prefers-reduced-motion: no-preference) {
+    .server-status.local-connecting svg { animation: watch-connecting 1s linear infinite; }
+}
+@keyframes watch-connecting { to { transform: rotate(360deg); } }
 .server-connection { display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px; background: transparent; }
 .server-connection:disabled { opacity: 1; }
 .server-connection:enabled { cursor: pointer; }
@@ -596,7 +602,10 @@ footer { display: flex; flex-shrink: 0; gap: 8px; align-items: center; padding: 
 #resources.stacked { flex-direction: column; align-items: safe flex-end; }
 .resource { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .host-resources { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px 16px; width: max-content; border-left: 1px solid var(--vscode-panel-border); padding-left: 16px; }
+.host-resources.collapsed > .resource { display: none; }
 .host-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+button.host-status { border: 0; border-radius: 3px; padding: 0; background: transparent; }
+button.host-status:hover { background: var(--vscode-toolbar-hoverBackground); }
 .host-status svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .host-status.disconnected { color: var(--vscode-errorForeground); }
 .percentage { min-width: 4ch; flex: 0 0 auto; white-space: pre; text-align: right; }

@@ -129,14 +129,11 @@ keeping the dialog open. Additional distinct errors append to the open dialog;
 identical failures do not restart flashing until the recorded errors are cleared
 or the VS Code session ends. Diagnostics also go
 to the **ONPC Watch** Output channel.
-This covers local Watch connection, rendering, clipboard, screenshot and action
-failures. Recoverable request timeouts retry for both local and remote readers.
-SSH connection failures do not trigger the flashing error icon; the failed host's footer cloud
-icon opens their details. They also appear in footer
-status tooltips and the Output channel. Launcher-owned **Error** tab contents remain separate and do not
-trigger this dialog.
-The footer omits reader connection messages; server icons retain connection
-status tooltips.
+This covers Watch setup, rendering, clipboard, screenshot and action failures.
+Local reader failures go to the **ONPC Watch** Output channel while Watch retries.
+The footer cloud for an SSH connection failure opens its details, which also
+appear in the Output channel. Launcher-owned **Error** tab contents stay with
+their launcher.
 Recovery retains panels, selected tabs, scroll positions and the last received
 frame. Retained frames remain labelled as old until fresh pixels arrive; actions
 and session input are disabled while their source is disconnected. Switching to
@@ -591,10 +588,12 @@ with the right pane and scrolls only when its title bars and footers cannot fit
 in the chosen layout. Horizontal tiles can shrink below 300 pixels wide, down
 to the space required by their controls and fixed footer content.
 
-Immediately after **Reconnect**, the footer lists configured SSH hosts and any
-additional SSH Watch source hosts, separated by `|`; local sources are omitted
-from this connection list. A green cloud icon (the same icon as the remote launcher
-title bar) means connected; a red slashed cloud means disconnected or connecting.
+Beside **Reconnect**, a connecting icon and the local hostname appear during
+local Watch startup or retries. The indicator disappears when all local readers
+are responding. The footer also lists configured SSH hosts and any additional
+SSH Watch source hosts, separated by `|`. A green cloud icon (the same icon as
+the remote launcher title bar) means connected; a red slashed cloud means
+disconnected or connecting.
 Hover over the name for connection status. After any connection failure, the
 slashed-cloud icon gains hover feedback; click it to open the standard Watch
 error dialog with the latest failure details. Failures never open it automatically.
@@ -605,8 +604,21 @@ and viewers retain their last received contents while disconnected, with actions
 disabled. Fresh snapshots update them after reconnection.
 
 The footer also shows hosts in `config/environment.json` order. Each host has a
-server icon and hostname before its CPU, VM/Host RAM and Disk readings and small
-filled history graphs. When the hosts do not fit side by side, they stack with
+server icon and hostname. Its `hosts[].watch_footer_status` sets when CPU,
+VM/Host RAM and Disk readings and history graphs appear:
+
+- `auto` expands while any libvirt QEMU VM on the host has a live scope and
+  collapses when the host is idle or its sampler is unavailable. Click the host
+  header with `<<` or `>>` to override the layout for 10 seconds. Each click
+  restarts the timer, then the footer follows the latest automatic state.
+- `expanded` starts with the readings visible. Click the host header with `<<`
+  to collapse it to the icon and hostname.
+- `collapsed` starts with only the host header. Click it with `>>` to expand it.
+
+The default for older configurations is `expanded`. In `expanded` and
+`collapsed` modes, manual choices survive live refreshes. Watch continues
+sampling while a host is collapsed.
+When the hosts do not fit side by side, they stack with
 one complete host per row. Extremely narrow views can scroll the readings horizontally.
 Host configuration is read when Watch opens or reconnects, independently of viewer
 source settings. SSH hosts use their configured `name` as the SSH alias with existing keys

@@ -40,7 +40,8 @@
       "disk_concurrency": 1,
       "host_test_concurrency": 4,
       "backup_root": "/Data/virt-manager/backups/onpc",
-      "guestvm_mounted_branch": "main"
+      "guestvm_mounted_branch": "main",
+      "watch_footer_status": "auto"
     },
     {
       "name": "myserver",
@@ -54,7 +55,8 @@
       "max_compute_unit": 40.5,
       "host_test_concurrency": 8,
       "disk_concurrency": 4,
-      "kvm_halt_poll_ns": 0
+      "kvm_halt_poll_ns": 0,
+      "watch_footer_status": "expanded"
     }
   ],
   "branches": [

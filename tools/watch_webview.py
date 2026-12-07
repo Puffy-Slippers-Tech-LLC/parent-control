@@ -979,7 +979,7 @@ class Viewer:
                     watch_ssh=watch_ssh,
                     resources=self.resources.text(enabled=request.get('resources', True)),
                     resource_sample=self.resources.last,
-                    resource_charts=self.resources.charts)
+                    resource_charts=self.resources.charts, vms_running=self.resources.vms_running)
         if file_suggestions is not None:
             response['file_suggestions'] = file_suggestions
         # Keep full state internally for input/artifact guards. Only the wire

@@ -49,7 +49,6 @@
         (title, entry) => launcherTitle(tileTitle(title, entry), entry));
     let split = Number.isFinite(saved?.split) ? saved.split : 30;
     let pending = Promise.resolve();
-    const resourceSamples = new Map();
     const actions = new Map();
     const expandedRunTimes = new Set();
     const selectedRunTimes = new Set();
@@ -2128,23 +2127,30 @@
         servers.replaceChildren();
         for (const server of values) {
             const status = element('span', 'server-status', servers);
-            status.classList.toggle('connected', server.connected);
             status.title = `${server.label}: ${server.status}`;
             status.setAttribute('aria-label', status.title);
-            const iconButton = element('button', 'server-connection', status);
-            iconButton.type = 'button';
-            iconButton.disabled = !server.failed;
-            iconButton.title = status.title;
-            iconButton.setAttribute('aria-label', server.failed ?
-                `Show connection error for ${server.label}` : status.title);
-            iconButton.onclick = () => vscode.postMessage({ type: 'serverError', server: server.id });
             const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             icon.setAttribute('viewBox', '0 0 20 20');
             icon.setAttribute('aria-hidden', 'true');
             const shape = document.createElementNS(icon.namespaceURI, 'path');
-            shape.setAttribute('d', server.connected ? cloudPath : cloudOfflinePath);
             icon.append(shape);
-            iconButton.append(icon);
+            if (server.local) {
+                status.classList.add('local-connecting');
+                status.setAttribute('role', 'status');
+                shape.setAttribute('d', 'M10 3a7 7 0 1 1-7 7');
+                status.append(icon);
+            } else {
+                status.classList.toggle('connected', server.connected);
+                shape.setAttribute('d', server.connected ? cloudPath : cloudOfflinePath);
+                const iconButton = element('button', 'server-connection', status);
+                iconButton.type = 'button';
+                iconButton.disabled = !server.failed;
+                iconButton.title = status.title;
+                iconButton.setAttribute('aria-label', server.failed ?
+                    `Show connection error for ${server.label}` : status.title);
+                iconButton.onclick = () => vscode.postMessage({ type: 'serverError', server: server.id });
+                iconButton.append(icon);
+            }
             element('span', '', status).textContent = server.label;
         }
     }
@@ -2156,17 +2162,23 @@
     }
     new ResizeObserver(() => requestAnimationFrame(layoutResources)).observe(resources);
 
+    const updateAutoFooter = new WeakMap();
+
     function resourceCharts(snapshot) {
         const ids = new Set(snapshot.hosts.map(host => host.id));
         for (const node of Array.from(resources.children)) {
-            if (!ids.has(node.dataset.source)) { node.remove(); resourceSamples.delete(node.dataset.source); }
+            if (!ids.has(node.dataset.source)) node.remove();
         }
-        for (const host of snapshot.hosts) {
+        for (const [index, host] of snapshot.hosts.entries()) {
+            const mode = host.footerMode;
             let row = Array.from(resources.children).find(node => node.dataset.source === host.id);
-            if (!row) {
+            if (!row || row.dataset.footerMode !== mode) {
+                row?.remove();
                 row = element('span', 'host-resources', resources);
                 row.dataset.source = host.id;
-                const status = element('span', 'host-status', row);
+                row.dataset.footerMode = mode;
+                const status = element('button', 'host-status', row);
+                status.type = 'button';
                 const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                 icon.setAttribute('viewBox', '0 0 20 20');
                 icon.setAttribute('aria-hidden', 'true');
@@ -2174,18 +2186,50 @@
                 icon.append(outline);
                 status.append(icon);
                 element('strong', 'host-name', status);
+                const indicator = element('span', '', status);
+                indicator.setAttribute('aria-hidden', 'true');
+                const setExpanded = expanded => {
+                    const ariaExpanded = String(expanded);
+                    if (status.getAttribute('aria-expanded') === ariaExpanded) return;
+                    row.classList.toggle('collapsed', !expanded);
+                    status.setAttribute('aria-expanded', ariaExpanded);
+                    indicator.textContent = expanded ? '<<' : '>>';
+                };
+                let autoExpanded = host.vmsRunning;
+                let overrideTimer;
+                if (mode === 'auto') {
+                    updateAutoFooter.set(row, expanded => {
+                        autoExpanded = expanded;
+                        if (overrideTimer === undefined) setExpanded(autoExpanded);
+                    });
+                } else {
+                    setExpanded(mode === 'expanded');
+                }
+                status.onclick = () => {
+                    setExpanded(row.classList.contains('collapsed'));
+                    if (mode === 'auto') {
+                        clearTimeout(overrideTimer);
+                        overrideTimer = setTimeout(() => {
+                            overrideTimer = undefined;
+                            if (!row.isConnected) return;
+                            setExpanded(autoExpanded);
+                            layoutResources();
+                        }, 10_000);
+                    }
+                    layoutResources();
+                };
             }
-            const index = snapshot.hosts.indexOf(host);
             if (resources.children[index] !== row) resources.insertBefore(row, resources.children[index] || null);
+            updateAutoFooter.get(row)?.(host.vmsRunning);
             const signature = JSON.stringify([host.sample, host.status, host.label, host.transport]);
-            if (resourceSamples.get(host.id) === signature) continue;
-            resourceSamples.set(host.id, signature);
+            if (row.dataset.sampleSignature === signature) continue;
+            row.dataset.sampleSignature = signature;
             const status = row.querySelector('.host-status');
             status.querySelector('path').setAttribute('d', host.transport === 'ssh' ? cloudPath :
                 'M3 3h14v6H3z M3 11h14v6H3z M5 6h2 M5 14h2 M11 6h4 M11 14h4');
             status.querySelector('.host-name').textContent = host.label;
             status.title = `${host.label}: ${host.status}`;
-            status.classList.toggle('disconnected', !host.connected);
+            status.classList.toggle('disconnected', host.transport === 'ssh' && !host.connected);
             row.setAttribute('aria-label', `${host.label}: ${host.status}. ${host.resources}`);
             const groups = Array.from(row.querySelectorAll('.resource'));
             const colors = ['52, 140, 230', '153, 102, 217', '255, 128, 26'];

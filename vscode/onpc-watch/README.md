@@ -588,11 +588,12 @@ with the right pane and scrolls only when its title bars and footers cannot fit
 in the chosen layout. Horizontal tiles can shrink below 300 pixels wide, down
 to the space required by their controls and fixed footer content.
 
-Beside **Reconnect**, the footer shows **Local Watch connected** when all local
-sources are responding and **Local Watch connecting…** during startup or retries.
-The footer then lists configured SSH hosts and any additional SSH Watch source
-hosts, separated by `|`. A green cloud icon (the same icon as the remote launcher
-title bar) means connected; a red slashed cloud means disconnected or connecting.
+Beside **Reconnect**, a connecting icon and the local hostname appear during
+local Watch startup or retries. The indicator disappears when all local readers
+are responding. The footer also lists configured SSH hosts and any additional
+SSH Watch source hosts, separated by `|`. A green cloud icon (the same icon as
+the remote launcher title bar) means connected; a red slashed cloud means
+disconnected or connecting.
 Hover over the name for connection status. After any connection failure, the
 slashed-cloud icon gains hover feedback; click it to open the standard Watch
 error dialog with the latest failure details. Failures never open it automatically.

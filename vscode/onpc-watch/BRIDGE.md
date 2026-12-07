@@ -42,10 +42,12 @@ reader's filesystem layout, Python modules, libvirt or Unix-socket protocol.
   reconnection after repair. SSH failures update status and Output diagnostics
   without automatically opening error dialogs. Reconnection requests a full frame reset.
   The bridge's aggregated display snapshot adds a `servers` list, grouped by
-  transport and host, for remote-only footer status; a host is connected when any
-  reader is connected and none has an outstanding failure. SSH failures use the
-  offline cloud icon. Clicking it opens the shared error dialog. Full diagnostics
-  stay in the extension host and are resolved by server ID. Failures remain
+  transport and host, for footer status. The local hostname appears with a
+  connecting icon while any local Watch reader lacks a valid current snapshot.
+  An SSH host is connected when any reader is connected and none has an
+  outstanding failure. SSH failures use the offline cloud icon. Clicking it
+  opens the shared error dialog. Full diagnostics stay in the extension host
+  and are resolved by server ID. Failures remain
   available during retries and clear on successful replies. Disconnected sources
   retain their last launchers, viewers and run time rows. Actions, input, deletion
   and artifact requests require a connected source. Retained frames stay labelled
@@ -53,10 +55,8 @@ reader's filesystem layout, Python modules, libvirt or Unix-socket protocol.
   metadata alone does not make an old frame current. Host graphs remain visible
   with unavailable current readings during retries; replacement readers start
   new sampling histories.
-  The aggregate also adds `localConnected` for the footer. It is `true` when every
-  local Watch source has a valid current snapshot, `false` during startup or retry,
-  and `null` when no local Watch sources are configured. Local reader failures go
-  to Output. Explicit actions still return their own failure details.
+  Local reader failures go to Output. Explicit actions still return their own
+  failure details.
   Timestamped Output diagnostics identify reader starts/exits, reconnect reasons,
   operation durations and response byte counts without logging request text.
 - Responses are bounded to 96 MiB per line (excluding newline) and requests to

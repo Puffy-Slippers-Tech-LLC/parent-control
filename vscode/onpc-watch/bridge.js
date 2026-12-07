@@ -4,6 +4,7 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
+const { hostname } = require('node:os');
 const { isDeepStrictEqual } = require('node:util');
 
 const VERSION = 1;
@@ -702,9 +703,11 @@ class Bridge {
             }
             return update;
         });
-        const localSources = this.sources.filter(source => source.config.transport === 'local');
-        const localConnected = localSources.length ? localSources.every(source => source.status === 'Connected') : null;
-        return { entries, runs: updates, checkouts, hosts, servers: [...servers.values()], localConnected, run_times: times,
+        const serverStatuses = [...servers.values()];
+        if (this.sources.some(source => source.config.transport === 'local' && source.status !== 'Connected')) {
+            serverStatuses.unshift({ id: 'local', label: hostname(), status: 'Connecting', local: true });
+        }
+        return { entries, runs: updates, checkouts, hosts, servers: serverStatuses, run_times: times,
             launcher_queue: launcherQueue, queue_errors: queueErrors,
             scope: checkouts.some(checkout => checkout.id === request.scope) ? request.scope : 'all',
             selected,

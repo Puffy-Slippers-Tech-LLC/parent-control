@@ -17,7 +17,6 @@
     const grid = document.getElementById('grid');
     const viewers = document.getElementById('viewers');
     const resources = document.getElementById('resources');
-    const localConnection = document.getElementById('local-connection');
     const servers = document.getElementById('servers');
     const runs = document.getElementById('runs');
     const queueButton = document.getElementById('launcher-queue-button');
@@ -2128,23 +2127,30 @@
         servers.replaceChildren();
         for (const server of values) {
             const status = element('span', 'server-status', servers);
-            status.classList.toggle('connected', server.connected);
             status.title = `${server.label}: ${server.status}`;
             status.setAttribute('aria-label', status.title);
-            const iconButton = element('button', 'server-connection', status);
-            iconButton.type = 'button';
-            iconButton.disabled = !server.failed;
-            iconButton.title = status.title;
-            iconButton.setAttribute('aria-label', server.failed ?
-                `Show connection error for ${server.label}` : status.title);
-            iconButton.onclick = () => vscode.postMessage({ type: 'serverError', server: server.id });
             const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             icon.setAttribute('viewBox', '0 0 20 20');
             icon.setAttribute('aria-hidden', 'true');
             const shape = document.createElementNS(icon.namespaceURI, 'path');
-            shape.setAttribute('d', server.connected ? cloudPath : cloudOfflinePath);
             icon.append(shape);
-            iconButton.append(icon);
+            if (server.local) {
+                status.classList.add('local-connecting');
+                status.setAttribute('role', 'status');
+                shape.setAttribute('d', 'M10 3a7 7 0 1 1-7 7');
+                status.append(icon);
+            } else {
+                status.classList.toggle('connected', server.connected);
+                shape.setAttribute('d', server.connected ? cloudPath : cloudOfflinePath);
+                const iconButton = element('button', 'server-connection', status);
+                iconButton.type = 'button';
+                iconButton.disabled = !server.failed;
+                iconButton.title = status.title;
+                iconButton.setAttribute('aria-label', server.failed ?
+                    `Show connection error for ${server.label}` : status.title);
+                iconButton.onclick = () => vscode.postMessage({ type: 'serverError', server: server.id });
+                iconButton.append(icon);
+            }
             element('span', '', status).textContent = server.label;
         }
     }
@@ -2604,9 +2610,6 @@
                 if (selected === 'all') arrangeTiles(tileLayout);
                 select(state.scope, selected);
             });
-        localConnection.hidden = snapshot.localConnected === null;
-        const localStatus = snapshot.localConnected ? 'Local Watch connected' : 'Local Watch connecting…';
-        if (localConnection.textContent !== localStatus) localConnection.textContent = localStatus;
         resourceCharts(snapshot);
         serverStatus(snapshot.servers || []);
         const entryIds = new Set(snapshot.entries.map(entry => entry.id));

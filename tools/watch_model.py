@@ -60,20 +60,21 @@ class ResourceUsage:
         self.label = ''
         self.history = deque(maxlen=60)
         self.charts = []
+        self.vms_running = False
 
-    def vm_ram(self):
+    def vm_scopes(self):
+        try:
+            return [scope for scope in (self.cgroups / 'machine.slice').iterdir()
+                    if scope.name.startswith('machine-qemu') and scope.name.endswith('.scope')]
+        except FileNotFoundError:
+            return []
+
+    def vm_ram(self, scopes):
         """VM working set: charged memory less reclaimable inactive file cache."""
         if 'memory' not in (self.cgroups / 'cgroup.controllers').read_text().split():
             raise ValueError('cgroup v2 memory accounting unavailable')
-        machines = self.cgroups / 'machine.slice'
-        try:
-            scopes = list(machines.iterdir())
-        except FileNotFoundError:
-            return 0
         total = 0
         for scope in scopes:
-            if not (scope.name.startswith('machine-qemu') and scope.name.endswith('.scope')):
-                continue
             try:
                 # Includes descendant emulator/vCPU/helper groups exactly once.
                 # Keep guest RAM (including shmem), QEMU and kernel overhead;
@@ -96,6 +97,7 @@ class ResourceUsage:
             self.label = ''
             self.history.clear()
             self.charts = []
+            self.vms_running = False
             return ''
         now = self.clock()
         if self.last is not None and now - self.last < 1:
@@ -126,9 +128,12 @@ class ResourceUsage:
                     host_memory = 100 * host_bytes / total_bytes
         except (OSError, ValueError, IndexError, KeyError):
             pass
+        self.vms_running = False
         try:
+            scopes = self.vm_scopes()
+            self.vms_running = bool(scopes)
             if total_bytes is not None:
-                vm_bytes = self.vm_ram()
+                vm_bytes = self.vm_ram(scopes)
                 memory = 100 * vm_bytes / total_bytes
         except (OSError, ValueError, IndexError, KeyError):
             pass
@@ -231,4 +236,4 @@ if __name__ == '__main__':
                               watch_launchers=[], watch_ssh=enabled,
                               capabilities=dict(sessions=False, artifacts=False),
                               resources=usage.text(enabled=enabled), resource_sample=usage.last,
-                              resource_charts=usage.charts)), flush=True)
+                              resource_charts=usage.charts, vms_running=usage.vms_running)), flush=True)

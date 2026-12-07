@@ -95,6 +95,8 @@ reader. That reader accepts
 `enabled: false`, which skips counter reads and returns empty resource fields.
 The bridge keeps this reader enabled independently of VM SSH collection,
 including before the first main snapshot arrives.
+Resource snapshots can include a boolean `vms_running` sampled from the host's
+libvirt QEMU scopes. The aggregate uses it for the host's automatic footer mode.
 
 Live launcher controls are independent of the visible Watch selection.
 `--watch-view off` stops server capture and prevents VM pixel copies, checksums

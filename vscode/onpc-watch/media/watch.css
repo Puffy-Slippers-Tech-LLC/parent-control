@@ -596,7 +596,10 @@ footer { display: flex; flex-shrink: 0; gap: 8px; align-items: center; padding: 
 #resources.stacked { flex-direction: column; align-items: safe flex-end; }
 .resource { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .host-resources { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px 16px; width: max-content; border-left: 1px solid var(--vscode-panel-border); padding-left: 16px; }
+.host-resources.collapsed > .resource { display: none; }
 .host-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+button.host-status { border: 0; border-radius: 3px; padding: 0; background: transparent; }
+button.host-status:hover { background: var(--vscode-toolbar-hoverBackground); }
 .host-status svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .host-status.disconnected { color: var(--vscode-errorForeground); }
 .percentage { min-width: 4ch; flex: 0 0 auto; white-space: pre; text-align: right; }

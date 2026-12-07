@@ -63,9 +63,11 @@ function resourceConfiguration(root) {
     const program = fs.readFileSync(path.join(root, 'tools/watch_model.py'), 'utf8');
     const names = new Set();
     return hosts.map(host => {
+        const { watch_footer_status: footerMode = 'expanded' } = host || {};
         if (!host || typeof host.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(host.name) ||
                 names.has(host.name) || !['true', 'false'].includes(host.enabled) ||
                 !['local', 'ssh'].includes(host.transport) ||
+                !['auto', 'expanded', 'collapsed'].includes(footerMode) ||
                 (host.ssh_port !== undefined && (host.transport !== 'ssh' ||
                     !Number.isInteger(host.ssh_port) || host.ssh_port < 1 || host.ssh_port > 65535))) {
             throw new Error('Invalid Watch host in config/environment.json.');
@@ -73,7 +75,7 @@ function resourceConfiguration(root) {
         names.add(host.name);
         // Scheduling availability does not control Watch connectivity.
         return { id: host.name, label: host.name, transport: host.transport,
-            host: host.name, root, command: ['/usr/bin/python3', '-u', '-B', '-c', program] };
+            host: host.name, footerMode, root, command: ['/usr/bin/python3', '-u', '-B', '-c', program] };
     });
 }
 
@@ -134,6 +136,7 @@ function validate(snapshot) {
     }
     if (!Array.isArray(snapshot.entries) || !Array.isArray(snapshot.runs) || !Array.isArray(snapshot.checkouts) ||
         !Array.isArray(snapshot.resource_charts) || !snapshot.capabilities ||
+        (snapshot.vms_running !== undefined && typeof snapshot.vms_running !== 'boolean') ||
         typeof snapshot.capabilities.sessions !== 'boolean' || typeof snapshot.capabilities.artifacts !== 'boolean' ||
         snapshot.entries.some(entry => !entry || !['ui', 'vm'].includes(entry.kind) ||
             !identifier(entry.id) || ['all', '__hidden__'].includes(entry.id) || !identifier(entry.source) ||
@@ -665,6 +668,8 @@ class Bridge {
             const connected = source.status === 'Connected';
             hosts.push({ id: source.config.id, label: source.config.label, status: source.status, connected,
                 transport: source.config.transport,
+                footerMode: source.config.footerMode ?? 'expanded',
+                vmsRunning: connected && source.snapshot?.vms_running === true,
                 resources: connected ? source.snapshot?.resources || '' : '',
                 sample: connected ? source.snapshot?.resource_sample : null,
                 charts: (source.snapshot?.resource_charts || []).map(chart => connected ? chart : { ...chart, text: '—' }) });

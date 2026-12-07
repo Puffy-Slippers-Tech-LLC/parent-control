@@ -608,11 +608,9 @@ class GatewayAlignedRequest(SurfaceScaledWidget):
             self._viewport = flyout_layer
         self._viewport.set_parent(self)
 
-    def do_size_allocate(self, width, height, baseline):
-        # Fit the board in GTK logical pixels, which already account for the
-        # monitor scale. Every supported screen gives the opening at least the
-        # physical room of a 1280x720 display at 100%, so the board keeps its
-        # natural one-line layout and scales uniformly instead of reflowing.
+    @staticmethod
+    def _opening(width, height):
+        """Return the board's room in the gateway opening of a window this size."""
         corners = _gateway_inner_corners(width, height)
         left, right = corners[0][0], corners[1][0]
         opening_top = max(corners[0][1], corners[1][1])
@@ -621,13 +619,41 @@ class GatewayAlignedRequest(SurfaceScaledWidget):
         # its projected bounds to the opening, not just to the fullscreen window.
         gap = (opening_bottom - opening_top) * 0.07
         top = max(opening_top + gap, 108 if width < 1000 else 0)
-        available_width = max(1, right - left - 8)
+        # Leave room for the perspective's wider near edge and board shadow.
+        maximum_width = max(1, (right - left - 8) / 1.04)
         available_height = max(1, opening_bottom - gap - top)
+        return (left, right, top, maximum_width, available_height,
+                opening_bottom - opening_top, gap)
+
+    def _fit(self, width, height):
+        """Return the board's natural size and its uniform scale in the opening."""
+        maximum_width, available_height = self._opening(width, height)[3:5]
+        # Captions and headings set the natural width; prose wraps within it.
+        child_width = max(GATEWAY_MIN_BOARD_WIDTH,
+                          self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
+        child_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
         # Use extra room on tall desktops to enlarge the typography and controls
         # together. GTK's monitor scale already enlarges them on HiDPI displays.
-        preferred_scale = preferred_content_scale(height)
-        # Leave room for the perspective's wider near edge and board shadow.
-        maximum_width = max(1, available_width / 1.04)
+        form_scale = min(preferred_content_scale(height), maximum_width / child_width)
+        # Use the width-fitted board to bound the perspective enlargement.
+        # Reducing the scale further to fit the height also narrows the near edge.
+        near_edge = 1 - math.sin(math.radians(GATEWAY_FORM_YAW_DEGREES)) * (
+            child_width * form_scale / 2 / GATEWAY_FORM_PERSPECTIVE_DEPTH
+        )
+        return child_width, child_height, min(
+            form_scale, available_height * near_edge / max(1, child_height))
+
+    def content_scale(self, width, height):
+        """Return the board's scale in a window this size, for dialogs to share."""
+        return self._fit(width, height)[2]
+
+    def do_size_allocate(self, width, height, baseline):
+        # Fit the board in GTK logical pixels, which already account for the
+        # monitor scale. Every supported screen gives the opening at least the
+        # physical room of a 1280x720 display at 100%, so the board keeps its
+        # natural one-line layout and scales uniformly instead of reflowing.
+        left, right, top, maximum_width, available_height, opening_height, gap = (
+            self._opening(width, height))
         # Choose the face from the physical room in the opening. Using the
         # measured text width here would let a font change reverse the choice.
         display_scale = surface_scale(self)
@@ -635,17 +661,7 @@ class GatewayAlignedRequest(SurfaceScaledWidget):
             self.add_css_class("compact-gateway")
         else:
             self.remove_css_class("compact-gateway")
-        # Captions and headings set the natural width; prose wraps within it.
-        child_width = max(GATEWAY_MIN_BOARD_WIDTH,
-                          self._child.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
-        child_height = self._child.measure(Gtk.Orientation.VERTICAL, child_width)[1]
-        form_scale = min(preferred_scale, maximum_width / child_width)
-        # Use the width-fitted board to bound the perspective enlargement.
-        # Reducing the scale further to fit the height also narrows the near edge.
-        near_edge = 1 - math.sin(math.radians(GATEWAY_FORM_YAW_DEGREES)) * (
-            child_width * form_scale / 2 / GATEWAY_FORM_PERSPECTIVE_DEPTH
-        )
-        form_scale = min(form_scale, available_height * near_edge / max(1, child_height))
+        child_width, child_height, form_scale = self._fit(width, height)
 
         projection = _gateway_form_projection(
             child_width * form_scale, child_height * form_scale,
@@ -695,7 +711,7 @@ class GatewayAlignedRequest(SurfaceScaledWidget):
                 scale_6=form_scale,
                 width_8=_gateway_artwork_geometry(width, height)[2]
                 * (GATEWAY_OUTER_BOUNDS[2] - GATEWAY_OUTER_BOUNDS[0]),
-                height=opening_bottom - opening_top,
+                height=opening_height,
                 gap=gap,
             )
             self._last_layout = layout
@@ -1115,6 +1131,13 @@ class RequestWindow(Adw.ApplicationWindow):
             30, self._refresh_time_estimate,
         )
         self._grant_tick_id = GLib.timeout_add(1000, self._tick_approved_time)
+
+    def dialog_content_scale(self):
+        """Scale dialogs with the request form so their text matches it."""
+        width, height = self.get_width(), self.get_height()
+        if width <= 0 or height <= 0:
+            return None
+        return self._request_surface.content_scale(width, height)
 
     def _on_destroy(self, *_args):
         self._estimate_closed = True

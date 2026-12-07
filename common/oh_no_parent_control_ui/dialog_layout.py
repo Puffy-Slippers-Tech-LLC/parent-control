@@ -30,6 +30,22 @@ def _owner_monitor(widget):
     return owner, monitor.get_geometry() if monitor else None
 
 
+def _preferred_scale(widget, bounds):
+    # A dialog opened from a fitted dialog keeps that dialog's scale. A window
+    # may also scale its dialogs with its own content, as the request screens
+    # do with the form.
+    root = widget.get_root()
+    owner = root.get_transient_for() if root is not None else None
+    content = owner.get_child() if owner is not None else None
+    if isinstance(content, FittedDialogContent) and content.content_scale:
+        return content.content_scale
+    shared = getattr(owner, 'dialog_content_scale', None)
+    scale = shared() if shared is not None else None
+    if scale:
+        return scale
+    return preferred_content_scale(bounds.height) if bounds else 1.0
+
+
 class _DialogLayout(Gtk.LayoutManager):
     def __init__(self, width, height, height_limit):
         super().__init__()
@@ -47,11 +63,10 @@ class _DialogLayout(Gtk.LayoutManager):
         child = widget.get_first_child()
         width, height = self._preferred_size(child)
         owner, bounds = _owner_monitor(widget)
+        preferred_scale = _preferred_scale(widget, bounds)
         if bounds is None:
-            preferred_scale = 1.0
             available_width, available_height = width, height
         else:
-            preferred_scale = preferred_content_scale(bounds.height)
             # Leave space for desktop chrome and the native title bar, if any.
             titlebar = widget.get_root().get_titlebar()
             title_height = titlebar.measure(Gtk.Orientation.VERTICAL, -1)[1] if titlebar else 0
@@ -76,20 +91,22 @@ class _DialogLayout(Gtk.LayoutManager):
         preferred_width, preferred_height = self._preferred_size(child)
         floor = 1.0 / surface_scale(widget)
         _, bounds = _owner_monitor(widget)
-        preferred_scale = preferred_content_scale(bounds.height) if bounds else 1.0
-        scale = max(floor, min(preferred_scale, width / preferred_width, height / preferred_height))
+        scale = max(floor, min(_preferred_scale(widget, bounds), width / preferred_width, height / preferred_height))
         # Scrollable panels can give up height at the readability limit. Keep
         # the fixed controls inside the window even at smaller allocations.
         min_width = child.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
         scale = min(scale, width / max(1, min_width))
         min_height = child.measure(Gtk.Orientation.VERTICAL, round(width / scale))[0]
         scale = min(scale, height / max(1, min_height))
+        widget.content_scale = scale
         transform = Gsk.Transform.new().scale(scale, scale)
         child.allocate(round(width / scale), round(height / scale), -1, transform)
 
 
 class FittedDialogContent(Gtk.Box):
     """Own a single dialog layout while keeping its normal GTK input and focus."""
+
+    content_scale = None
 
     def __init__(self, child, width, height=0, *, height_limit=None):
         super().__init__()

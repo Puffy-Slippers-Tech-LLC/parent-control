@@ -27,8 +27,13 @@ sub run {
         'child-choice-highlighted', 'parent-selected');
     $journey->consume_observation('parent-selected', $selected);
     my $no_grant = $daily == 15;
-    $journey->seen($_) for ('initial-balance', 'enable',
-        $daily == 30 ? qw(daily-ready daily-confirm daily-balance) : qw(zero-ready zero-confirm zero-balance));
+    $journey->seen('initial-balance');
+    if ($no_grant) {
+        $journey->seen('daily-balance');
+    } else {
+        $journey->seen($_) for ('enable',
+            $daily ? qw(daily-ready daily-confirm daily-balance) : qw(zero-ready zero-confirm zero-balance));
+    }
     onpc_app_rows::named_app_set($journey, 'desktop', 'same-user', 'retained', 'existing',
         [['A', 'match-precise', 'allowed'], ['H', 'match-hard-precise', 'permanent'],
          ['S', 'match-soft-precise', 'conditional']], 'rules');

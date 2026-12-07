@@ -1431,7 +1431,7 @@ Variant: balance: daily positive
 
 **Steps:**
 
-- For daily-positive, approve soft-app access, open the soft app, then toggle limits off and on with a positive allowance. Read a zero one-time contribution and a total equal to daily time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
+- For daily-positive, set a positive allowance, approve soft-app access and open the soft app. Toggle limits off and on, then read a zero one-time contribution and a total equal to daily time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
 - Case 160 cancels a revocation and checks unchanged retained activity, then confirms Revoke despite having daily time and no active grant.
 - With daily time left, revisit the child: the earlier soft app closes, blocked launches fail and allowed work remains usable. Daily time stays unchanged.
 
@@ -2915,7 +2915,7 @@ Variant: balance: zero total
 
 **Steps:**
 
-- For daily-positive, approve soft-app access, open the soft app, then toggle limits off and on with a positive allowance. Read a zero one-time contribution and a total equal to daily time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
+- For daily-positive, set a positive allowance, approve soft-app access and open the soft app. Toggle limits off and on, then read a zero one-time contribution and a total equal to daily time. The zero-total variant is excluded from E2E scheduling and owned by Parent UI.
 - Case 160 cancels a revocation and checks unchanged retained activity, then confirms Revoke despite having daily time and no active grant.
 - With daily time left, revisit the child: the earlier soft app closes, blocked launches fail and allowed work remains usable. Daily time stays unchanged.
 

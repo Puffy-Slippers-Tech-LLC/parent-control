@@ -2174,7 +2174,7 @@ revocation result below.
 
 Bindings: balance = daily-positive / zero-total.
 
-1. Case 160: FLOW13(grant-only,soft included) → C → FLOW08(soft) → APP04 → P → FLOW02(positive daily,off) → UI17(on) → PARENT08 → PARENT09(G=0).
+1. Case 160: Set a positive daily allowance before approving soft-app time. Open and capture the soft app in the child's desktop. Return to Parent, turn limits off and back on, and read the saved daily allowance with G=0 (PARENT08 → PARENT09).
 2. PARENT17 → PARENT18(cancel) → C → APP04 → P → PARENT17 → PARENT18(confirm).
 3. PARENT09(D unchanged,G=0,total=D) → C → APP02(soft closed) → FLOW08(allowed usable,soft/hard denied).
 

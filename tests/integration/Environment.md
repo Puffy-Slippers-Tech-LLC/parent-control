@@ -1014,9 +1014,12 @@ see [accepted installation receipts](../README.md#core-installation-and-runtime-
 Other PAM variants use the separate `system_pam_variants.py` histories.
 Preparation normalizes official Ubuntu archive URLs to HTTPS, verifies installed
 minimum qualified versions, accepts newer security/maintenance versions,
-generates missing SSH host keys, enables SSH and checks public-key
-authentication configuration. Repeats with matching packages skip APT refresh
-and installation. Failed prerequisites prevent a new success record.
+generates missing SSH host keys, enables SSH, and checks root public-key
+authentication and password authentication for the prepared diagnostic account.
+The offline inspection records the public SSH host key in the finalized baseline
+for the [manual install probe](../README.md#inspecting-a-manually-started-vm).
+Repeats with matching packages skip APT refresh and installation. Failed
+prerequisites prevent a new success record.
 
 Remote desktop testing is excluded from active scope. It requires no provider
 dependency or readiness workflow. Separate SSH and LDAP/NSS

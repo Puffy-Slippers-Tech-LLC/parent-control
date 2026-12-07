@@ -9,10 +9,13 @@ import argparse
 import fcntl
 import hashlib
 import importlib
+import ipaddress
 import json
 import os
 from pathlib import Path
 import re
+import shlex
+import subprocess
 import sys
 import tempfile
 import threading
@@ -162,6 +165,107 @@ def check_identity(source, expected):
     runner.require(source.connection.getURI() == 'qemu:///system' and
                    source.uuid == expected and source.domain.UUIDString() == expected and
                    source.domain.name() == runner.baseline.DOMAIN, 'vm-control:identity-mismatch')
+
+
+INSTALL_DIAGNOSTIC = '''
+[ "$(/usr/bin/id -u)" -ne 0 ] || exit 77
+export LC_ALL=C
+read_status() {
+    printf '\\n%s\\n' "$1"
+    shift
+    "$@" 2>&1
+    printf 'Exit status: %s\\n' "$?"
+}
+case "$1" in
+    rpm) read_status Packages /usr/bin/rpm -q oh-no-parent-control systemd ;;
+    deb) read_status Packages /usr/bin/dpkg-query -W \\
+        -f='${binary:Package}\\t${db:Status-Abbrev}\\t${Version}\\n' oh-no-parent-control systemd ;;
+    *) exit 78 ;;
+esac
+read_status Broker /usr/bin/systemctl --no-pager show \\
+    --property=LoadState,ActiveState,SubState oh-no-parent-control-broker.service
+read_status 'System journal' /usr/bin/journalctl --system --no-pager --since=-24h --lines=80 \\
+    --grep='oh-no-parent-control|systemd-stdio-bridge|Transport endpoint is not connected|pam_malcontent'
+'''
+
+
+def inspection_endpoint(api, domain):
+    instance = domain.ID()
+    runner.require(instance > 0 and domain.state()[0] == api.VIR_DOMAIN_RUNNING,
+                   'vm-inspect:guest-must-be-running')
+    interfaces = domain.interfaceAddresses(api.VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0)
+    addresses = [item['addr'] for interface in interfaces.values() for item in interface.get('addrs', [])
+                 if item['type'] == api.VIR_IP_ADDR_TYPE_IPV4]
+    runner.require(len(addresses) == 1, 'vm-inspect:requires-one-ipv4-dhcp-lease')
+    address = ipaddress.IPv4Address(addresses[0])
+    runner.require(address.is_private and not (address.is_loopback or address.is_link_local or
+                   address.is_unspecified or address.is_reserved), 'vm-inspect:invalid-dhcp-address')
+    return instance, str(address)
+
+
+def inspect_install(api, domain, configured):
+    """Authenticate with the existing fixture password under the ordinary VM checkout."""
+    import vm_pool
+    from test_account_password import read_password
+
+    domain_uuid = domain.UUIDString()
+    try:
+        checkout = vm_pool.acquire(domain_uuid, wait=False, compute=False)
+    except vm_pool.Busy as error:
+        raise runner.Error('vm-inspect:guest-checkout-in-use') from error
+    compatibility = None
+    try:
+        base = runner.baseline
+        capture = base.Capture(None, None, None, directory=configured.baseline_directory)
+        capture.directory_identity = capture.private_directory()
+        compatibility = base.compatibility_lock(configured.baseline_directory)
+        capture.require_idle_attempt()
+        state = capture.read_state()
+        runner.require(state['phase'] == 'finalized' and state['source']['layout']['uuid'] == domain_uuid,
+                       'vm-inspect:baseline-identity-changed')
+        stored_key = state['guest'].get('ssh_host_key')
+        runner.require(isinstance(stored_key, str),
+                       'vm-inspect:refresh-this-baseline-with-tools/prepare-vm')
+        host_key = base.ssh_host_public_key(stored_key)
+        try:
+            read_password()
+        except ValueError as error:
+            raise runner.Error(str(error)) from None
+        instance, address = inspection_endpoint(api, domain)
+        commands = runner.Commands()
+        commands.watch_command = ('SSH: read package, broker and install journal', False)
+        remote = shlex.join(['/bin/sh', '-c', INSTALL_DIAGNOSTIC, 'inspect-install',
+                             configured.require_package_format()])
+        with tempfile.TemporaryDirectory(prefix='inspect-install-') as temp:
+            askpass = Path(temp) / 'askpass'
+            reader = str(Path(__file__).with_name('test_account_password.py'))
+            askpass.write_text('#!/usr/bin/python3 -IB\nfrom runpy import run_path\n'
+                               f'print(run_path({reader!r})["read_password"]())\n')
+            askpass.chmod(0o700)
+            known_hosts = Path(temp) / 'known-hosts'
+            known_hosts.write_text(f'{address} {host_key}\n')
+            try:
+                report = commands.run([
+                    '/usr/bin/env', 'SSH_ASKPASS=' + str(askpass), 'SSH_ASKPASS_REQUIRE=force',
+                    '/usr/bin/prlimit', '--fsize=262144:262144', '--',
+                    '/usr/bin/ssh', '-nT', '-F', '/dev/null',
+                    '-o', 'PreferredAuthentications=password', '-o', 'NumberOfPasswordPrompts=1',
+                    '-o', 'StrictHostKeyChecking=yes', '-o', 'UpdateHostKeys=no',
+                    '-o', 'GlobalKnownHostsFile=/dev/null', '-o', 'UserKnownHostsFile=' + str(known_hosts),
+                    '-o', 'ConnectTimeout=5', '-l', base.guest_contract.DIAGNOSTIC_USER,
+                    '--', address, remote],
+                    timeout=35, check=False)
+            except subprocess.TimeoutExpired as error:
+                raise runner.Error('vm-inspect:ssh-timeout') from error
+        runner.require(inspection_endpoint(api, domain) == (instance, address),
+                       'vm-inspect:guest-changed')
+        print(json.dumps({'vm': configured.name, 'exit_status': commands.last_returncode,
+                          'diagnostic': report.decode('utf-8', errors='replace')}, indent=2))
+        return 0 if commands.last_returncode == 0 else 2
+    finally:
+        if compatibility is not None:
+            os.close(compatibility)
+        vm_pool.release(checkout)
 
 
 def save_owner(lease):
@@ -437,7 +541,7 @@ def main(argv=None):
     parser.add_argument('--vm', help='required configured VM name or ID (validated before parsing)')
     runner.baseline.guest_contract.vm_config.add_host_argument(parser)
     parser.add_argument('--expected-uuid', required=True)
-    parser.add_argument('action', choices=('status', 'xml', 'snapshots', 'start', 'stop', 'reset',
+    parser.add_argument('action', choices=('status', 'xml', 'snapshots', 'inspect-install', 'start', 'stop', 'reset',
                                           'reboot', 'send-key', 'screenshot', 'recover-online', 'rename', 'rename-disk', 'exec', 'sync-fixtures',
                                           'reproduce-gdm-denial', 'reproduce-kiosk-entry', 'reproduce-kiosk-refusal', 'reproduce-kiosk-approval', 'probe-kiosk-approval',
                                           'reproduce-kiosk-preferences', 'reproduce-natural-reminder', 'probe-vt6-input', 'probe-vt6-reboot-input', 'probe-vt6-authentication',
@@ -529,13 +633,15 @@ def main(argv=None):
         from watch_activity import event
         event('Maintenance: ' + args.action)
         api = importlib.import_module('libvirt')
-        if args.action in ('status', 'xml', 'snapshots'):
+        if args.action in ('status', 'xml', 'snapshots', 'inspect-install'):
             with operation('VM maintenance: ' + args.action):
                 connection = api.openReadOnly('qemu:///system')
                 domain = connection.lookupByUUIDString(args.expected_uuid)
                 runner.require(connection.getURI() == 'qemu:///system' and
                                domain.UUIDString() == args.expected_uuid and
                                domain.name() == runner.baseline.DOMAIN, 'vm-control:identity-mismatch')
+                if args.action == 'inspect-install':
+                    return inspect_install(api, domain, runner.baseline.guest_contract.vm_config.selected())
                 print(json.dumps([{'name': item.getName(), 'xml': item.getXMLDesc(0)}
                                   for item in domain.listAllSnapshots(0)])
                       if args.action == 'snapshots' else domain.XMLDesc(0) if args.action == 'xml' else

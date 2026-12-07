@@ -31,7 +31,8 @@ def bootstrap_guest(os_id='ubuntu'):
         '/etc/apt/sources.list.d/ubuntu.sources': b'URIs: https://archive.ubuntu.com/ubuntu/\n',
         '/etc/passwd': b'root:x:0:0:root:/root:/bin/bash\n',
         '/etc/machine-id': b'private-guest-identity',
-        '/etc/ssh/ssh_host_ed25519_key.pub': b'ssh-ed25519 public-test-key',
+        '/etc/ssh/ssh_host_ed25519_key.pub': (
+            b'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
     }
     directories = {'/root'}
     modes = {}

@@ -1963,6 +1963,28 @@ msgstr "%(target)s에게 접근 허용\n%(duration)s 동안\n\n✗ 임시 허용
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "임시 허용이 가능한 차단 앱은 남은 %(duration)s 동안 계속 허용됩니다."
 
+msgid "App limit status:"
+msgstr "앱 제한 상태:"
+
+msgid "App Limit Status"
+msgstr "앱 제한 상태"
+
+msgid "Understanding temporary app access"
+msgstr "앱 임시 접근 안내"
+
+msgid "Soft Blocked Apps"
+msgstr "임시 허용이 가능한 차단된 앱"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"%(child_name)s 님이 임시 허용이 가능한 차단된 앱을 현재 사용할 수 있는지 보여 줍니다.\n\n"
+"키오스크나 자녀 오버레이에서 일회성 허가를 부여해 임시로 사용할 수 있게 할 수 있습니다.\n\n"
+"일회성 허가는 설정된 앱 접근 규칙을 변경하지 않습니다."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "로그아웃하고 일시 정지"
 

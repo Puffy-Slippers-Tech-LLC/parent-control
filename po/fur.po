@@ -1969,6 +1969,28 @@ msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✗ Nissun timp in p
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Lis aplicazions che si puedin sblocâ par un timp a restin permetudis pal timp che al reste: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Stât dai limits des aplicazions:"
+
+msgid "App Limit Status"
+msgstr "Stât dai limits des aplicazions"
+
+msgid "Understanding temporary app access"
+msgstr "Capî l’acès temporani aes aplicazions"
+
+msgid "Soft Blocked Apps"
+msgstr "Aplicazions che si puedin sblocâ par un timp"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Chi si viôt se %(child_name)s al pues cumò doprâ lis aplicazions che si puedin sblocâ par un timp.\n\n"
+"Si pues dâ un acès temporani cuntun permès par une volte al chiosc o tal panel dal frut.\n\n"
+"I permès par une volte no cambiin lis regulis di acès aes aplicazions configuradis."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "JES DE SESSION E MET IN PAUSE"
 

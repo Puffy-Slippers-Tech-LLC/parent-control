@@ -1993,6 +1993,28 @@ msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✗ لا �
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "تبقى التطبيقات المحظورة القابلة للسماح المؤقت مسموحًا بها طوال الوقت المتبقي: %(duration)s."
 
+msgid "App limit status:"
+msgstr "حالة قيود التطبيقات:"
+
+msgid "App Limit Status"
+msgstr "حالة قيود التطبيقات"
+
+msgid "Understanding temporary app access"
+msgstr "كيفية الوصول المؤقت إلى التطبيقات"
+
+msgid "Soft Blocked Apps"
+msgstr "التطبيقات المحظورة مع إمكانية السماح المؤقت"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"يوضح هذا ما إذا كان مسموحًا لـ %(child_name)s حاليًا باستخدام التطبيقات المحظورة مع إمكانية السماح المؤقت.\n\n"
+"يمكن منح وصول مؤقت بتصريح لمرة واحدة في الكشك أو من واجهة الطفل المنبثقة.\n\n"
+"لا تغيّر التصاريح لمرة واحدة قواعد الوصول إلى التطبيقات التي تم إعدادها."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "تسجيل الخروج والإيقاف المؤقت"
 

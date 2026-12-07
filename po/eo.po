@@ -1969,6 +1969,28 @@ msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✗ Neniu aldona tempo po
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Provizore malblokeblaj aplikaĵoj restas permesitaj dum la restanta tempo: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Stato de aplikaĵaj limigoj:"
+
+msgid "App Limit Status"
+msgstr "Stato de aplikaĵaj limigoj"
+
+msgid "Understanding temporary app access"
+msgstr "Kompreni provizoran aliron al aplikaĵoj"
+
+msgid "Soft Blocked Apps"
+msgstr "Provizore malblokeblaj aplikaĵoj"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Ĉi tie videblas, ĉu %(child_name)s nun rajtas uzi provizore malblokeblajn aplikaĵojn.\n\n"
+"Provizoran aliron oni povas doni per unufoja permeso ĉe la kiosko aŭ en la supermetaĵo de la infano.\n\n"
+"Unufojaj permesoj ne ŝanĝas la agorditajn regulojn pri aliro al aplikaĵoj."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ELSALUTI KAJ PAŬZI"
 

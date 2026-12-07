@@ -1975,6 +1975,28 @@ msgstr "Udeliť prístup účtu %(target)s\nna %(duration)s\n\n✗ Podmienečne 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Podmienečne blokované aplikácie zostávajú povolené počas zostávajúceho času: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Stav obmedzení aplikácií:"
+
+msgid "App Limit Status"
+msgstr "Stav obmedzení aplikácií"
+
+msgid "Understanding temporary app access"
+msgstr "Ako funguje dočasný prístup k aplikáciám"
+
+msgid "Soft Blocked Apps"
+msgstr "Podmienečne blokované aplikácie"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Tu vidíte, či má %(child_name)s momentálne povolené používať podmienečne blokované aplikácie.\n\n"
+"Dočasný prístup možno udeliť jednorazovým povolením v kiosku alebo v prekrývacom okne dieťaťa.\n\n"
+"Jednorazové povolenia nemenia nastavené pravidlá prístupu k aplikáciám."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ODHLÁSIŤ SA A POZASTAVIŤ"
 

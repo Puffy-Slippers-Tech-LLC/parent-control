@@ -22,6 +22,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import bind_ui
 from common.oh_no_parent_control_ui.grant_client import GrantStatus
+from common.oh_no_parent_control_ui.soft_block_status import SoftBlockStatus
 from common.oh_no_parent_control_ui.user_icon import apply_gtk_user_icon, parse_listed_user
 from .chrome import (
     POINTER, SHIELD, ArmoredBox, ArmoredButton,
@@ -126,15 +127,6 @@ def approved_hint(card, *, daily, overlay, game_time, game_open):
     else:
         hint = m.KIOSK_START_TIMER_HINT
     return hint + " " + lock_hint if lock_hint else hint
-
-
-def soft_blocks_caption(soft_app_seconds):
-    """Soft blocked apps are allowed for the one-time grant's soft-app time left, running or saved."""
-    if soft_app_seconds:
-        # Markup: the countdown shares the big balance's bold green.
-        return m.SOFT_BLOCKED_APPS_ALLOWED_FOR % {
-            "time": f'<span foreground="#a8f78f" weight="bold">{format_duration(soft_app_seconds)}</span>'}
-    return m.SOFT_BLOCKED_APPS_NOT_ALLOWED
 
 
 def _show_status_artwork(box, icons, state):
@@ -546,7 +538,6 @@ class RequestContent(MetalBoard):
         self._approved_remaining_seconds = None
         self._approved_daily_seconds = None
         self._approved_grant_seconds = None
-        self._approved_soft_app_seconds = None
         self._grant_feedback = None
         self._grant_actions = {}
         self._grant_dialog = None
@@ -1031,10 +1022,11 @@ class RequestContent(MetalBoard):
         self._remaining_row.append(self._build_approved_breakdown())
         body.append(self._remaining_row)
 
-        self._soft_block_capsule, self._soft_block_icons, self._soft_block_status = self._approved_capsule(
-            body, "kiosk-approved-soft-blocks-status", ("soft-blocks-on", "soft-blocks-off"))
-        self._soft_block_capsule.set_halign(Gtk.Align.CENTER)
-        bind_ui(self._soft_block_status, get_value=lambda: self._approved_soft_app_seconds)
+        self._soft_block_capsule = SoftBlockStatus(
+            "kiosk-approved-soft-blocks-status", lock_colors=("#a8f78f", "#ffa39c"),
+        )
+        self._soft_block_capsule.add_css_class("oh-no-parent-control-approved-state")
+        body.append(self._soft_block_capsule)
         return page
 
     def _approved_capsule(self, row, identity, states):
@@ -1194,10 +1186,7 @@ class RequestContent(MetalBoard):
         self._timer_capsule.set_visible(bool(timer))
         _show_status_artwork(self._timer_capsule, self._timer_icons, timer)
         _show_status_artwork(self._balance_row, self._hourglasses, timer)
-        self._approved_soft_app_seconds = None if view is None else view.soft_app_seconds
-        soft_blocks = "soft-blocks-off" if self._approved_soft_app_seconds else "soft-blocks-on"
-        set_text(self._soft_block_status, "label", soft_blocks_caption(self._approved_soft_app_seconds))
-        _show_status_artwork(self._soft_block_capsule, self._soft_block_icons, soft_blocks)
+        self._soft_block_capsule.set_seconds(None if view is None else view.soft_app_seconds)
         end = _deadline_end(view)
         self._deadline_hint.set_visible(end is not None)
         if end is not None:
@@ -1225,7 +1214,7 @@ class RequestContent(MetalBoard):
                                      ("pause", self._pause, pause_action)):
             button.set_sensitive(bool(offered == name and self._grant_actions.get(action)))
         hint = approved_hint(card, daily=self._approved_daily_seconds, overlay=self._lock_child_selector,
-                             game_time=self._approved_soft_app_seconds, game_open=game_open)
+                             game_time=self._soft_block_capsule.seconds, game_open=game_open)
         # A running timer's hint needs Pause timer offered, except under a deadline.
         running = card is not None and card.timer == "running" and not game_open
         self._pause_hint.set_visible(bool(hint) and running

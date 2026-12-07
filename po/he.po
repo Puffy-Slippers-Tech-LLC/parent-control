@@ -1969,6 +1969,28 @@ msgstr "להעניק גישה ל־%(target)s\nלמשך %(duration)s\n\n✗ אי�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "יישומים החסומים עם אפשרות להיתר זמני נשארים מותרים בזמן שנותר: %(duration)s."
 
+msgid "App limit status:"
+msgstr "מצב מגבלות היישומים:"
+
+msgid "App Limit Status"
+msgstr "מצב מגבלות היישומים"
+
+msgid "Understanding temporary app access"
+msgstr "איך פועלת גישה זמנית ליישומים"
+
+msgid "Soft Blocked Apps"
+msgstr "יישומים חסומים עם אפשרות להיתר זמני"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"כאן אפשר לראות אם מותר כרגע ל־%(child_name)s להשתמש ביישומים חסומים עם אפשרות להיתר זמני.\n\n"
+"אפשר לתת גישה זמנית באמצעות היתר חד־פעמי בעמדת הבקשות או בחלונית הילד.\n\n"
+"היתרים חד־פעמיים אינם משנים את כללי הגישה שהוגדרו ליישומים."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "יציאה והשהיה"
 

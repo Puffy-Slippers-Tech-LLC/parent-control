@@ -1969,6 +1969,28 @@ msgstr "%(target)s kontuari sarbidea eman\n%(duration)s iraun dezan\n\n✗ Ez da
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Aldi baterako desblokea daitezkeen aplikazioak baimenduta jarraituko dute geratzen den denboran: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Aplikazio-mugen egoera:"
+
+msgid "App Limit Status"
+msgstr "Aplikazio-mugen egoera"
+
+msgid "Understanding temporary app access"
+msgstr "Aplikazioetarako aldi baterako sarbidea ulertzea"
+
+msgid "Soft Blocked Apps"
+msgstr "Aldi baterako ken daitekeen blokeoa duten aplikazioak"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Hemen ikus daiteke %(child_name)s erabiltzaileak une honetan aldi baterako ken daitekeen blokeoa duten aplikazioak erabil ditzakeen.\n\n"
+"Behin bakarreko baimen batekin eman daiteke aldi baterako sarbidea kioskoan edo haurraren gainjarritako leihoan.\n\n"
+"Behin bakarreko baimenek ez dituzte aldatzen ezarritako aplikazioen sarbide-arauak."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "AMAITU SAIOA ETA ETEN TENPORIZADOREA"
 

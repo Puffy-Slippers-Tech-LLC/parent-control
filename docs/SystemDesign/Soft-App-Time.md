@@ -203,6 +203,13 @@ restart keeps the original start and the same soft-app end time.
   saved, and **Soft blocked apps not allowed** when none is left, also while the one-time grant still
   runs. `GetGrantStatus` reports it, and the forms advance it between reads
   like the other numbers.
+- **Parent App.** The status bar appears below the account controls, above the
+  **Screen Limits** and **App Limits** tabs. It shares the Approved time text
+  and uses the unselected Soft Blocked warning triangle from App Limits. Its
+  info button shares the App Limits legend's popover and explains temporary
+  access for the selected child.
+  Parent advances soft-app time from the selected child's grant snapshot
+  even while the displayed total holds steady.
 - **One number everywhere.** The panel, the reminders and the capsule all
   count the time to the soft-app end time on the broker's grant record. When
   a reminder says **5 minutes left for games**, the capsule reads **Soft

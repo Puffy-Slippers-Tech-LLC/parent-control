@@ -1969,6 +1969,28 @@ msgstr "Παραχώρηση πρόσβασης στον λογαριασμό %(
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Οι υπό όρους αποκλεισμένες εφαρμογές παραμένουν επιτρεπτές για τον χρόνο που απομένει: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Κατάσταση περιορισμών εφαρμογών:"
+
+msgid "App Limit Status"
+msgstr "Κατάσταση περιορισμών εφαρμογών"
+
+msgid "Understanding temporary app access"
+msgstr "Πώς λειτουργεί η προσωρινή πρόσβαση σε εφαρμογές"
+
+msgid "Soft Blocked Apps"
+msgstr "Εφαρμογές που αποκλείονται υπό όρους"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Εδώ φαίνεται αν το παιδί %(child_name)s επιτρέπεται αυτή τη στιγμή να χρησιμοποιεί εφαρμογές που αποκλείονται υπό όρους.\n\n"
+"Προσωρινή πρόσβαση μπορεί να δοθεί με εφάπαξ άδεια στο περίπτερο ή στο παράθυρο του παιδιού.\n\n"
+"Οι εφάπαξ άδειες δεν αλλάζουν τους ρυθμισμένους κανόνες πρόσβασης στις εφαρμογές."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ΑΠΟΣΥΝΔΕΣΗ ΚΑΙ ΠΑΥΣΗ"
 

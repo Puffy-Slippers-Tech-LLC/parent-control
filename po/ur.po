@@ -1969,6 +1969,28 @@ msgstr "%(target)s کو رسائی دیں\n%(duration)s کے لیے\n\n✗ عا�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "عارضی اجازت کی اہل مسدود ایپس باقی %(duration)s تک اجازت یافتہ رہیں گی۔"
 
+msgid "App limit status:"
+msgstr "ایپس کی حدود کی حالت:"
+
+msgid "App Limit Status"
+msgstr "ایپس کی حدود کی حالت"
+
+msgid "Understanding temporary app access"
+msgstr "ایپس تک عارضی رسائی کو سمجھیں"
+
+msgid "Soft Blocked Apps"
+msgstr "عارضی اجازت والی مسدود ایپس"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"یہاں دکھایا جاتا ہے کہ کیا %(child_name)s کو اس وقت عارضی اجازت والی مسدود ایپس استعمال کرنے کی اجازت ہے۔\n\n"
+"کیوسک یا بچے کے اوورلے میں ایک بار کی اجازت دے کر عارضی رسائی دی جا سکتی ہے۔\n\n"
+"ایک بار کی اجازت سے ایپس تک رسائی کے مقررہ قواعد تبدیل نہیں ہوتے۔"
+
 msgid "SIGN OUT & PAUSE"
 msgstr "سائن آؤٹ کریں اور ٹائمر روکیں"
 

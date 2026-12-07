@@ -1975,6 +1975,28 @@ msgstr "Suteikti prieigą paskyrai %(target)s\n%(duration)s laikotarpiui\n\n✗ 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Programos, kurias galima laikinai atblokuoti, lieka leidžiamos likusį laiką: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Programų apribojimų būsena:"
+
+msgid "App Limit Status"
+msgstr "Programų apribojimų būsena"
+
+msgid "Understanding temporary app access"
+msgstr "Laikinos prieigos prie programų supratimas"
+
+msgid "Soft Blocked Apps"
+msgstr "Užblokuotos programos, kurias galima laikinai leisti"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Čia rodoma, ar %(child_name)s šiuo metu gali naudoti užblokuotas programas, kurias galima laikinai leisti.\n\n"
+"Laikiną prieigą galima suteikti vienkartiniu leidimu kioske arba vaiko iškylančiajame lange.\n\n"
+"Vienkartiniai leidimai nekeičia nustatytų programų prieigos taisyklių."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ATSIJUNGTI IR PRISTABDYTI"
 

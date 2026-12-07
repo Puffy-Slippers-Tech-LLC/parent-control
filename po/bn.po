@@ -1969,6 +1969,28 @@ msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(dura
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ বাকি %(duration)s অনুমোদিত থাকবে।"
 
+msgid "App limit status:"
+msgstr "অ্যাপ সীমার অবস্থা:"
+
+msgid "App Limit Status"
+msgstr "অ্যাপ সীমার অবস্থা"
+
+msgid "Understanding temporary app access"
+msgstr "অ্যাপে সাময়িক অ্যাক্সেস বুঝুন"
+
+msgid "Soft Blocked Apps"
+msgstr "সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"এখানে দেখা যায়, %(child_name)s বর্তমানে সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ ব্যবহার করতে পারে কি না।\n\n"
+"কিয়স্কে বা শিশুর ওভারলেতে একবারের অনুমতি দিয়ে সাময়িক অ্যাক্সেস দেওয়া যায়।\n\n"
+"একবারের অনুমতি অ্যাপ অ্যাক্সেসের নির্ধারিত নিয়ম বদলায় না।"
+
 msgid "SIGN OUT & PAUSE"
 msgstr "সাইন আউট করে বিরতি দাও"
 

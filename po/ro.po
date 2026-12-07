@@ -1975,6 +1975,28 @@ msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✗ Fără tim
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Aplicațiile blocate condiționat rămân permise pentru timpul rămas: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Starea limitelor aplicațiilor:"
+
+msgid "App Limit Status"
+msgstr "Starea limitelor aplicațiilor"
+
+msgid "Understanding temporary app access"
+msgstr "Înțelegerea accesului temporar la aplicații"
+
+msgid "Soft Blocked Apps"
+msgstr "Aplicații blocate condiționat"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Aici poți vedea dacă %(child_name)s are în prezent permisiunea de a folosi aplicații blocate condiționat.\n\n"
+"Accesul temporar poate fi acordat printr-o permisiune unică la chioșc sau în fereastra suprapusă a copilului.\n\n"
+"Permisiunile unice nu schimbă regulile configurate pentru accesul la aplicații."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "DECONECTEAZĂ-TE ȘI PUNE PE PAUZĂ"
 

@@ -1969,6 +1969,28 @@ msgstr "Hozzáférés engedélyezése %(target)s számára\n%(duration)s időtar
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "A feltételesen tiltott alkalmazások a hátralévő időben engedélyezve maradnak: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Alkalmazáskorlátok állapota:"
+
+msgid "App Limit Status"
+msgstr "Alkalmazáskorlátok állapota"
+
+msgid "Understanding temporary app access"
+msgstr "Az alkalmazások ideiglenes hozzáférésének megértése"
+
+msgid "Soft Blocked Apps"
+msgstr "Feltételesen tiltott alkalmazások"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Itt látható, hogy %(child_name)s jelenleg használhatja-e a feltételesen tiltott alkalmazásokat.\n\n"
+"Ideiglenes hozzáférés egyszeri engedéllyel adható a kioszknál vagy a gyermek felugró felületén.\n\n"
+"Az egyszeri engedélyek nem módosítják az alkalmazásokhoz beállított hozzáférési szabályokat."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "KIJELENTKEZÉS ÉS SZÜNETELTETÉS"
 

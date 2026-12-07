@@ -1963,6 +1963,28 @@ msgstr "อนุญาตให้ %(target)s เข้าถึง\nเป็�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "แอปที่ปลดบล็อกชั่วคราวได้ยังคงได้รับอนุญาตตลอด %(duration)s ที่เหลือ"
 
+msgid "App limit status:"
+msgstr "สถานะการจำกัดแอป:"
+
+msgid "App Limit Status"
+msgstr "สถานะการจำกัดแอป"
+
+msgid "Understanding temporary app access"
+msgstr "ทำความเข้าใจการเข้าถึงแอปชั่วคราว"
+
+msgid "Soft Blocked Apps"
+msgstr "แอปที่ปลดบล็อกชั่วคราวได้"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"ข้อมูลนี้แสดงว่า %(child_name)s ได้รับอนุญาตให้ใช้แอปที่ปลดบล็อกชั่วคราวได้ในขณะนี้หรือไม่\n\n"
+"ให้สิทธิ์เข้าถึงชั่วคราวได้ผ่านการอนุญาตครั้งเดียวที่คีออสก์หรือในโอเวอร์เลย์ของเด็ก\n\n"
+"การอนุญาตครั้งเดียวจะไม่เปลี่ยนกฎการเข้าถึงแอปที่กำหนดไว้"
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ออกจากระบบและหยุดตัวจับเวลาชั่วคราว"
 

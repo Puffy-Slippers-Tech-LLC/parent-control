@@ -1967,6 +1967,28 @@ msgstr "Accorder l’accès à %(target)s\npendant %(duration)s\n\n✗ Aucun tem
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Les applications pouvant être débloquées temporairement restent autorisées pendant le temps restant : %(duration)s."
 
+msgid "App limit status:"
+msgstr "État des restrictions des applications :"
+
+msgid "App Limit Status"
+msgstr "État des restrictions des applications"
+
+msgid "Understanding temporary app access"
+msgstr "Comprendre l’accès temporaire aux applications"
+
+msgid "Soft Blocked Apps"
+msgstr "Applications pouvant être débloquées temporairement"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Cette section indique si %(child_name)s peut actuellement utiliser les applications pouvant être débloquées temporairement.\n\n"
+"Un accès temporaire peut être accordé par une autorisation ponctuelle à la borne ou dans la fenêtre de l’enfant.\n\n"
+"Les autorisations ponctuelles ne modifient pas les règles d’accès aux applications configurées."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "SE DÉCONNECTER ET METTRE EN PAUSE"
 

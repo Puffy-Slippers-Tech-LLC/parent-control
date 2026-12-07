@@ -2033,3 +2033,26 @@ msgstr ""
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr ""
+
+#. Translators: Label at the start of the Parent app's soft-block status bar.
+msgid "App limit status:"
+msgstr ""
+
+msgid "App Limit Status"
+msgstr ""
+
+msgid "Understanding temporary app access"
+msgstr ""
+
+msgid "Soft Blocked Apps"
+msgstr ""
+
+#. Translators: Parent app help bubble. child_name is the selected child's name.
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n"
+"\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n"
+"\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""

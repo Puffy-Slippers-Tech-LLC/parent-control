@@ -1969,6 +1969,28 @@ msgstr "%(target)s-க்கு அணுகலை அனுமதிக்க�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள் மீதமுள்ள %(duration)s நேரத்திற்கு அனுமதிக்கப்பட்டிருக்கும்."
 
+msgid "App limit status:"
+msgstr "செயலி வரம்பு நிலை:"
+
+msgid "App Limit Status"
+msgstr "செயலி வரம்பு நிலை"
+
+msgid "Understanding temporary app access"
+msgstr "தற்காலிகச் செயலி அணுகலைப் புரிந்துகொள்ளுதல்"
+
+msgid "Soft Blocked Apps"
+msgstr "தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகள்"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"தற்காலிகமாகத் தடையை நீக்கக்கூடிய செயலிகளைப் பயன்படுத்த %(child_name)s-க்கு தற்போது அனுமதி உள்ளதா என்பதை இது காட்டுகிறது.\n\n"
+"கியோஸ்கில் அல்லது குழந்தையின் மேலடுக்கில் ஒருமுறை மட்டும் வழங்கப்படும் அனுமதி மூலம் தற்காலிக அணுகலை வழங்கலாம்.\n\n"
+"ஒருமுறை மட்டும் வழங்கப்படும் அனுமதிகள், அமைக்கப்பட்ட செயலி அணுகல் விதிகளை மாற்றாது."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "வெளியேறி நேரக்கணிப்பானை நிறுத்து"
 

@@ -1973,6 +1973,28 @@ msgstr "Предоставить доступ %(target)s\nна %(duration)s\n\n�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Приложения с возможностью временной разблокировки остаются разрешёнными на оставшееся время: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Статус ограничений приложений:"
+
+msgid "App Limit Status"
+msgstr "Статус ограничений приложений"
+
+msgid "Understanding temporary app access"
+msgstr "Как работает временный доступ к приложениям"
+
+msgid "Soft Blocked Apps"
+msgstr "Приложения с временным разрешением"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Здесь показано, может ли %(child_name)s сейчас пользоваться приложениями с временным разрешением.\n\n"
+"Временный доступ можно предоставить разовым разрешением на киоске или в окне ребёнка.\n\n"
+"Разовые разрешения не меняют настроенные правила доступа к приложениям."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ВЫЙТИ И ПРИОСТАНОВИТЬ"
 

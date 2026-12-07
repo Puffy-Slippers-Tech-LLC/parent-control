@@ -1964,6 +1964,28 @@ msgstr "允許 %(target)s 存取\n時長為 %(duration)s\n\n✗ 不為可暫時�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "可暫時解除封鎖的應用程式在剩餘的 %(duration)s 內仍可使用。"
 
+msgid "App limit status:"
+msgstr "應用程式限制狀態："
+
+msgid "App Limit Status"
+msgstr "應用程式限制狀態"
+
+msgid "Understanding temporary app access"
+msgstr "瞭解應用程式的暫時存取權限"
+
+msgid "Soft Blocked Apps"
+msgstr "可暫時解除封鎖的應用程式"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"這裡顯示 %(child_name)s 目前是否可使用可暫時解除封鎖的應用程式。\n\n"
+"可在自助服務站或孩子的浮動視窗中透過單次授權提供暫時存取權限。\n\n"
+"單次授權不會變更已設定的應用程式存取規則。"
+
 msgid "SIGN OUT & PAUSE"
 msgstr "登出並暫停"
 

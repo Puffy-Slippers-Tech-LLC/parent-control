@@ -1963,6 +1963,28 @@ msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✗ Tiada masa t
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan kekal dibenarkan selama baki %(duration)s."
 
+msgid "App limit status:"
+msgstr "Status had aplikasi:"
+
+msgid "App Limit Status"
+msgstr "Status Had Aplikasi"
+
+msgid "Understanding temporary app access"
+msgstr "Memahami akses aplikasi sementara"
+
+msgid "Soft Blocked Apps"
+msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Ini menunjukkan sama ada %(child_name)s dibenarkan menggunakan aplikasi dengan sekatan yang boleh dilonggarkan pada masa ini.\n\n"
+"Akses sementara boleh diberikan melalui pemberian sekali sahaja di kiosk atau dalam tindanan kanak-kanak.\n\n"
+"Pemberian sekali sahaja tidak mengubah peraturan akses aplikasi yang dikonfigurasikan."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "LOG KELUAR DAN JEDA"
 

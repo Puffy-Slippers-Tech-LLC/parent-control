@@ -1963,6 +1963,28 @@ msgstr "Cấp quyền truy cập cho %(target)s\ntrong %(duration)s\n\n✗ Khôn
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Các ứng dụng có thể bỏ chặn tạm thời vẫn được cho phép trong %(duration)s còn lại."
 
+msgid "App limit status:"
+msgstr "Trạng thái giới hạn ứng dụng:"
+
+msgid "App Limit Status"
+msgstr "Trạng thái giới hạn ứng dụng"
+
+msgid "Understanding temporary app access"
+msgstr "Tìm hiểu về quyền truy cập ứng dụng tạm thời"
+
+msgid "Soft Blocked Apps"
+msgstr "Ứng dụng có thể bỏ chặn tạm thời"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Thông tin này cho biết hiện tại %(child_name)s có được phép dùng các ứng dụng có thể bỏ chặn tạm thời hay không.\n\n"
+"Có thể cấp quyền truy cập tạm thời bằng một lần cho phép tại ki-ốt hoặc trong lớp phủ của trẻ.\n\n"
+"Quyền cấp một lần không làm thay đổi các quy tắc truy cập ứng dụng đã thiết lập."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ĐĂNG XUẤT VÀ TẠM DỪNG"
 

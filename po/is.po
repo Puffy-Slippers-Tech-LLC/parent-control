@@ -1969,6 +1969,28 @@ msgstr "Veita %(target)s aðgang\ní %(duration)s\n\n✗ Enginn viðbótartími 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Forrit með tímabundið afléttanlegri lokun eru áfram leyfð þann tíma sem eftir er: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Staða forritatakmarkana:"
+
+msgid "App Limit Status"
+msgstr "Staða forritatakmarkana"
+
+msgid "Understanding temporary app access"
+msgstr "Skilja tímabundinn aðgang að forritum"
+
+msgid "Soft Blocked Apps"
+msgstr "Forrit með lokun sem má aflétta tímabundið"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Hér sést hvort %(child_name)s megi nú nota forrit með lokun sem má aflétta tímabundið.\n\n"
+"Veita má tímabundinn aðgang með einskiptisleyfi á beiðnastöðinni eða í yfirlagi barnsins.\n\n"
+"Einskiptisleyfi breyta ekki uppsettum aðgangsreglum forrita."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "SKRÁ ÚT OG GERA HLÉ"
 

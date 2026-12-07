@@ -13,7 +13,8 @@ from common.oh_no_parent_control_ui.diagnostic_events import decode
 from common.oh_no_parent_control_ui.grant_client import GRANT_STATUS_SIGNATURE, GrantStatus, RequestGrantClient
 from oh_no_parent_control_kiosk.main import RequestWindow, _time_action_outcome, _time_estimate_label
 from oh_no_parent_control_kiosk.model import RequestState
-from oh_no_parent_control_kiosk.request_content import RequestContent, approved_card, soft_blocks_caption
+from oh_no_parent_control_kiosk.request_content import RequestContent, approved_card
+from common.oh_no_parent_control_ui.soft_block_status import soft_blocks_caption
 from tests.support.objects import bind_methods
 from oh_no_parent_control_kiosk.agent_locale import KioskAgentLocale, agent_environment, UNIT
 from oh_no_parent_control_kiosk.session_logout import KioskLogout
@@ -1286,7 +1287,8 @@ def test_saved_grant_keeps_its_soft_app_time():
     (balance(60, running=1800), 0, "Soft blocked apps not allowed"),
 ))
 def test_soft_blocks_capsule_shows_the_soft_app_time_left(status, later, caption):
-    assert str(soft_blocks_caption(status.at(1000 + later).soft_app_seconds)) == caption
+    assert str(soft_blocks_caption(status.at(1000 + later).soft_app_seconds,
+                                   highlight_color="#a8f78f")) == caption
 
 
 def test_periodic_read_keeps_the_card_while_another_operation_is_busy():

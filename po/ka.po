@@ -1963,6 +1963,28 @@ msgstr "%(target)s-ს წვდომის მიცემა\n%(duration)s �
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპები დაშვებული რჩება დარჩენილი დროის განმავლობაში: %(duration)s."
 
+msgid "App limit status:"
+msgstr "აპების შეზღუდვების მდგომარეობა:"
+
+msgid "App Limit Status"
+msgstr "აპების შეზღუდვების მდგომარეობა"
+
+msgid "Understanding temporary app access"
+msgstr "როგორ მუშაობს აპებზე დროებითი წვდომა"
+
+msgid "Soft Blocked Apps"
+msgstr "დროებით განბლოკვადი აპები"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"აქ ჩანს, შეუძლია თუ არა %(child_name)s-ს ამჟამად დროებით განბლოკვადი აპების გამოყენება.\n\n"
+"დროებითი წვდომის მიცემა შესაძლებელია ერთჯერადი ნებართვით კიოსკში ან ბავშვის გადაფარვის ფანჯარაში.\n\n"
+"ერთჯერადი ნებართვები არ ცვლის აპებზე წვდომის დაყენებულ წესებს."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ᲒᲐᲡᲕᲚᲐ ᲓᲐ ᲨᲔᲩᲔᲠᲔᲑᲐ"
 

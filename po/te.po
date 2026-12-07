@@ -1969,6 +1969,28 @@ msgstr "%(target)s కు ప్రాప్యతను అనుమతిం�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లు మిగిలిన %(duration)s పాటు అనుమతించబడి ఉంటాయి."
 
+msgid "App limit status:"
+msgstr "యాప్ పరిమితి స్థితి:"
+
+msgid "App Limit Status"
+msgstr "యాప్ పరిమితి స్థితి"
+
+msgid "Understanding temporary app access"
+msgstr "తాత్కాలిక యాప్ యాక్సెస్‌ను అర్థం చేసుకోవడం"
+
+msgid "Soft Blocked Apps"
+msgstr "తాత్కాలికంగా అన్‌బ్లాక్ చేయగల యాప్‌లు"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"తాత్కాలికంగా అన్‌బ్లాక్ చేయగల యాప్‌లను ప్రస్తుతం ఉపయోగించడానికి %(child_name)s‌కు అనుమతి ఉందో లేదో ఇది చూపిస్తుంది.\n\n"
+"కియోస్క్‌లో లేదా పిల్లల ఓవర్లేలో ఒకసారి మాత్రమే ఇచ్చే అనుమతి ద్వారా తాత్కాలిక యాక్సెస్ ఇవ్వవచ్చు.\n\n"
+"ఒకసారి ఇచ్చే అనుమతులు కాన్ఫిగర్ చేసిన యాప్ యాక్సెస్ నియమాలను మార్చవు."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "సైన్ అవుట్ చేసి టైమర్‌ను ఆపు"
 

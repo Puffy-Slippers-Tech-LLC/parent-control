@@ -1969,6 +1969,28 @@ msgstr "Myönnä tilille %(target)s käyttöoikeus\najaksi %(duration)s\n\n✗ E
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Ehdollisesti estetyt sovellukset pysyvät sallittuina jäljellä olevan ajan: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Sovellusrajoitusten tila:"
+
+msgid "App Limit Status"
+msgstr "Sovellusrajoitusten tila"
+
+msgid "Understanding temporary app access"
+msgstr "Sovellusten tilapäisen käytön ymmärtäminen"
+
+msgid "Soft Blocked Apps"
+msgstr "Ehdollisesti estetyt sovellukset"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Tästä näet, saako %(child_name)s tällä hetkellä käyttää ehdollisesti estettyjä sovelluksia.\n\n"
+"Tilapäisen käyttöoikeuden voi myöntää kertaluvalla kioskissa tai lapsen pyyntöikkunassa.\n\n"
+"Kertaluvat eivät muuta sovellusten määritettyjä käyttöoikeussääntöjä."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "KIRJAUDU ULOS JA KESKEYTÄ AJASTIN"
 

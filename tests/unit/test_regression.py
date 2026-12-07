@@ -145,7 +145,7 @@ def test_execute_pass_claims_fifo_once_per_family_and_resumes_clear_results(tmp_
         repair.setenv(REPAIR_QUEUE, '1')
         assert vm_test_queue.execute_pass(tmp_path, tuple(narrowed), control(), execute)['status'] == 0
         assert vm_test_queue.execute_pass(tmp_path, plan, control(), execute)['status'] == 1
-        assert ResultStore().failure()['case'] == 'last'
+        assert ResultStore().repair_candidate()['case'] == 'last'
     assert observed == before  # Known failures and omitted cases were not rerun.
     resumed = list(plan)
     resumed[3] = ['--resume', 'e2e']

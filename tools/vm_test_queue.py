@@ -297,7 +297,7 @@ def execute_pass(root, plan, control, execute, *, host=None,
     admission = FamilyAdmission(vms)
     result_store = ResultStore()
     failed = threading.Event()
-    observation_blocked = threading.Event()
+    observation_blockers = []
     inflight, probing, results = {}, {}, {}
     host_completed = []
     histories = {} if histories is None else histories
@@ -340,7 +340,7 @@ def execute_pass(root, plan, control, execute, *, host=None,
                        key=priority, default=None)
 
         def accepting():
-            return not (failed.is_set() or observation_blocked.is_set() or control.stopped.is_set())
+            return not (failed.is_set() or observation_blockers or control.stopped.is_set())
 
         def needed(vm):
             with lock:
@@ -429,10 +429,25 @@ def execute_pass(root, plan, control, execute, *, host=None,
                     # Only the joined, assignment-bound controller result can
                     # distinguish an observation blocker from a command error.
                     if not actual_failures and cleanup and observed.get('status') == check_status:
-                        observation_blocked.set()
+                        scope = operation_scope(group, vm, work)
+                        blocker = observed.get('observation_blocker')
+                        if not isinstance(blocker, dict):
+                            blocker = {}
+                        passed = checkpoint.passed(vm.family, work['category'])
+                        pending = [case for case in work['cases'] if case not in passed]
+                        case = blocker.get('case', '')
+                        if case not in pending:
+                            case = '' if scope['work']['area'] or not pending else pending[0]
+                        detail = 'Required product fault observation was incomplete. The work remains pending.'
+                        diagnostic = blocker.get('detail')
+                        if isinstance(diagnostic, str) and diagnostic:
+                            detail += '\n' + diagnostic[:4000]
+                        observation_blockers.append(dict(
+                            category=work['category'], family=vm.family, case=case, vm=vm.name,
+                            status=check_status, **scope, detail=detail, output=blocker.get('output', '')))
                         group.blocked = True
                         group.publish_counts()
-                        return dict(value, pending=True, cleanup=True)
+                        return dict(value, pending=True, cleanup=True, case=case or scope['work']['case'])
                     value = dict(value, status=1, cleanup=cleanup)
                     if not actual_failures:
                         value['output_tail'] = (value.get('output_tail', '') +
@@ -492,7 +507,6 @@ def execute_pass(root, plan, control, execute, *, host=None,
                 results.update(executor.run_ready(attempt, choose=choose, needed=needed,
                     completed=completed, **({'stop_on_error': False} if continue_on_errors else {}),
                     **({'quiesced': quiesced} if quiesced is not None else {})))
-        blocked = observation_blocked.is_set()
         group_statuses = {group.scope: group.status() for group in groups}
         unfinished = any(status in (PENDING_STATUS, OBSERVATION_BLOCKED_STATUS) for status in group_statuses.values())
         statuses = [value['status'] for value in results.values()]
@@ -508,8 +522,10 @@ def execute_pass(root, plan, control, execute, *, host=None,
             status = launcher_reload.STATUS
         elif 1 in group_statuses.values() or 1 in statuses:
             status = 1
-        elif blocked:
+        elif observation_blockers:
             status = OBSERVATION_BLOCKED_STATUS
+            if cleanup_complete and result_store.repair_candidate() is None:
+                result_store.request_repair(observation_blockers[0])
         elif 130 in statuses:
             status = 130
         else:
@@ -1223,8 +1239,13 @@ def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
             if outcome['status'] == OBSERVATION_BLOCKED_STATUS:
                 if hasattr(sys.stdout, 'frame'):
                     sys.stdout.frame([])
-                print('VM tests blocked by incomplete product fault observation. Resume to retry pending work.',
-                      flush=True)
+                for vm, result in results.items():
+                    if (isinstance(result, dict) and result['status'] == OBSERVATION_BLOCKED_STATUS
+                            and result.get('pending')):
+                        operation = ' '.join(filter(None, (result['category'], result['case'])))
+                        print(f'[{vm}] {operation}: required product fault observation is incomplete.',
+                              flush=True)
+                print('VM tests blocked by incomplete product fault observation.', flush=True)
                 return outcome
             if outcome['status'] == launcher_reload.STATUS:
                 launcher_reload.check()
@@ -1423,6 +1444,11 @@ def _worker(argv, finished, *, cleanup_only=False):
             evidence = dict(assignment, status=verdict, passed=sorted(observed), cleanup=cleanup,
                 failed=[case + upgrade for case in failures], interrupted=interrupted,
                 diagnostic=False)
+            if verdict == OBSERVATION_BLOCKED_STATUS:
+                blocker = getattr(checkpoint, 'queue_observation_blocker', {})
+                if blocker.get('case'):
+                    blocker = dict(blocker, case=blocker['case'] + upgrade)
+                evidence['observation_blocker'] = blocker
             finished.append((checkpoint, evidence))
         return status
 

@@ -126,7 +126,7 @@ def test_executor_failure_cancels_and_joins_running_companion(executor_pool, mon
     assert not state.held
     assert set(attempts) == {('first', 'general'), ('second', 'gnome-classic')}
     assert outcome['results']['second']['status'] == 2 and outcome['results']['first']['status'] == 130
-    assert ResultStore().failure()['options'] == ['--subcategory', 'gnome-classic']
+    assert ResultStore().repair_candidate()['options'] == ['--subcategory', 'gnome-classic']
 
 
 def test_executor_ready_success_reenters_and_rejects_unready_choices(executor_pool, monkeypatch):

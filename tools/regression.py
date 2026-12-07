@@ -660,6 +660,7 @@ class Execution:
         self.command_recorded = False
         self.output_tail = ''
         self.output_error_summary = ''
+        self.observation_blocker = {}
         self.vm_hold_failed = False
         self.recording_case = None
         self.recording_failed = False
@@ -748,6 +749,13 @@ class Execution:
                     self.output_tail = (self.output_tail + '\n' + text)[-8000:]
         if line.startswith(PREFIX):
             event = json.loads(line[len(PREFIX):])
+            if event['kind'] == 'product-failure-observation' and event.get('outcome') == 'blocked':
+                case, diagnostics = event.get('nodeid'), event.get('diagnostics')
+                if isinstance(case, str) and isinstance(diagnostics, list):
+                    detail = '\n'.join(message[:2000] for message in diagnostics[:12]
+                                       if isinstance(message, str))[:4000]
+                    self.observation_blocker = dict(case=case, detail=detail)
+                return
             if event['kind'] == 'vm-repair-hold':
                 from repair_hold import EVENT
                 self.vm_hold_failed |= event['active'] is True
@@ -890,6 +898,9 @@ class Execution:
                 item.error_detail = (detail or f'Command exited with status {status}.')
             if item.state == OBSERVATION_BLOCKED:
                 item.wait_reason = 'required product failure observations are incomplete'
+                if run.checkpoint is not None:
+                    run.checkpoint.queue_observation_blocker = dict(
+                        self.observation_blocker, output=str(self.raw.name))
             if item.state == 'Failed':
                 item.error_detail += '\nOutput: ' + str(self.raw.name)
             if self.recording_case:
@@ -1692,6 +1703,7 @@ def main(root=None, *, host_only=False, host_builds=False, serial_builds=False,
         checkpoint.queue_vm_started = False
         checkpoint.queue_vm_exit = None
         checkpoint.queue_failures = []
+        checkpoint.queue_observation_blocker = {}
     # Keep repeated interrupts cooperative through storage rotation/finalization,
     # including after the inner command controller has restored its handlers.
     with Control().installed() as storage_control:

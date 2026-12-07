@@ -492,7 +492,7 @@ def _system_observation_command(tmp_path, monkeypatch, case_id, transport):
     ('standalone', 'unexpected'), ('standalone', 'blocked'),
     ('standalone', 'allowed'),
 ])
-def test_product_observation_routes_only_clear_failure_to_repair(
+def test_product_observation_routes_failed_or_pending_work_to_repair(
         tmp_path, monkeypatch, capsys, adapter, verdict):
     import fix_tests
     import regression
@@ -518,7 +518,9 @@ def test_product_observation_routes_only_clear_failure_to_repair(
         'system': ('installed::test_installed_package', ['--id', '1']),
         'standalone': ('check_fixture_system_installed', ['check_fixture_system_installed']),
     }[adapter]
-    work = dict(category=category, options=options, cases=[case], case=case, area=False)
+    later_phase = 'rebooted::test_installed_package' if adapter == 'system' and verdict == 'blocked' else None
+    cases = [case, later_phase] if later_phase else [case]
+    work = dict(category=category, options=options, cases=cases, case=cases[-1], area=False)
     selection = [(category, options)]
     plan = ({'concurrency': 1}, [vm], [], [category, *options, '--stop-on-error'],
             selection, {vm.family: [work]})
@@ -531,7 +533,8 @@ def test_product_observation_routes_only_clear_failure_to_repair(
     monkeypatch.setenv(test_results.REPAIR_QUEUE, '1')
     blocked = test_results.OBSERVATION_BLOCKED_STATUS
     failed = verdict == 'unexpected'
-    expected_status = 1 if failed else blocked if verdict == 'blocked' else 0
+    pending = verdict == 'blocked'
+    expected_status = 1 if failed else blocked if pending else 0
     expected_diagnostic = ('Unexpected product fault broker/backend from broker at guest monotonic 15 us'
                            if failed else 'Product fault observation incomplete (journal query unavailable)')
     attempts, operations = [], []
@@ -593,7 +596,13 @@ def test_product_observation_routes_only_clear_failure_to_repair(
         return status
 
     def attempt(worker, assignment, inherited, group):
-        assert attempts == [] and assignment['execution']['case'] == case
+        assert assignment['execution']['cases'] == cases
+        if attempts:
+            # The later phase is the only pending work once the blocked phase passes.
+            assert later_phase and attempts == [case] and inherited[category] == [case]
+            attempts.append(later_phase)
+            return dict(status=0, handoffs=[], evidence=dict(assignment, status=0, cleanup=True,
+                        passed=[later_phase], failed=[]))
         attempts.append(case)
         checkpoint = Checkpoint(tmp_path, selection, binding=vm.name)
         checkpoint.state['queue_assignment'] = assignment
@@ -616,43 +625,60 @@ def test_product_observation_routes_only_clear_failure_to_repair(
         if verdict == 'blocked':
             assert record['state'] == regression.OBSERVATION_BLOCKED
             assert record['failed_ids'] == record['completed_ids'] == []
-        return dict(status=run.result_status(), handoffs=[], output_tail=Path(record['log']).read_text(),
+            observation = checkpoint.queue_observation_blocker
+            assert observation['case'] == case and expected_diagnostic in observation['detail']
+            assert observation['output'] == record['log']
+        else:
+            observation = {}
+        return dict(status=run.result_status(), handoffs=[],
+                    output_tail='Generic worker output' if pending else Path(record['log']).read_text(),
                     evidence=dict(assignment, status=status, cleanup=record['cleanup'] == 'complete',
                         passed=sorted(checkpoint.executed_passes.get(category, set())),
-                        failed=list(item.failed_nodeids)))
+                        failed=list(item.failed_nodeids), observation_blocker=observation))
 
     def operation(root, run, owner, kind, command):
         nonlocal outcome
         operations.append(kind)
         if kind == 'agent':
-            assert failed and operations == ['test', 'agent'] and outcome['cleanup_complete'] is True
+            assert expected_status and operations == ['test', 'agent'] and outcome['cleanup_complete'] is True
             assert (command['category'], command['case'], command['vm']) == (category, case, vm.name)
-            assert expected_diagnostic in command['output_tail']
+            assert command['status'] == expected_status
             assert fix_tests.validation_command(command) == [
                 'tools/run-tests', '--stop-on-error', '--resume', '--resume-case=' + case,
                 '--resume-case-only', category, *options, '--vm', vm.name]
-            return 23  # Stop at the model boundary after observing the request.
-        assert operations == ['test']
+            if failed:
+                assert expected_diagnostic in command['output_tail']
+                return 23  # Stop at the model boundary after observing the request.
+            store = test_results.ResultStore()
+            assert store.load() == []
+            assert expected_diagnostic in command['detail'] and command['output'] == commands[0]['log']
+            assert (run / 'repair-failure.json').is_file()
+            assert 'left the selected work pending' in fix_tests.repair_prompt(command)
+            store.record(category, vm.family, case, 0, vm=vm.name, options=options)
+            return 0
         assert command == [str(root / 'tools/run-tests'), '--stop-on-error', category,
                            *options, '--vm', vm.name]
+        if operations != ['test']:
+            assert not (run / 'repair-failure.json').exists()
+        status = expected_status if operations == ['test'] else 0
         outcome = vm_test_queue.execute_pass(root, plan, SimpleNamespace(stopped=Event()),
                                              attempt)
-        assert attempts == [case]
+        assert attempts == (cases if later_phase and status == 0 else [case])
         assert outcome['cleanup_complete'] is True
-        assert outcome['status'] == expected_status
-        if verdict == 'blocked':
+        assert outcome['status'] == status
+        if status == blocked:
             assert outcome['pending'] is True
         return outcome['status']
 
     monkeypatch.setattr(vm_test_queue, 'Executor', Ready)
     request = dict(categories=[category], rounds=1, vm=vm.name)
     status = fix_tests.run_rounds(tmp_path, tmp_path, 0, request, operation=operation)
-    assert status == (23 if failed else expected_status)
-    assert operations == (['test', 'agent'] if failed else ['test'])
+    assert status == (23 if failed else 0)
+    assert operations == (['test', 'agent'] if failed else ['test', 'agent', 'test'] if pending else ['test'])
     results = test_results.ResultStore()
-    assert results.passed(category, vm.family) == (set() if expected_status else {case})
+    assert results.passed(category, vm.family) == (set() if failed else set(cases))
     if not failed:
-        assert not results.failures() and results.failure() is None
+        assert not results.failures() and results.repair_candidate() is None
 
 
 def test_public_repair_resume_keeps_clear_results_and_ignores_partial_state(tmp_path, monkeypatch):

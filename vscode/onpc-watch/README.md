@@ -193,7 +193,10 @@ dismissal; a running or replaced launcher cannot be closed. A new run appears no
 The **Status**, **Launcher**, **Error** and **Session** views are selected from
 a dropdown at the right end of the pinned task summary row below the title.
 For `fix-tests`, **Error** retains the latest failed operation and its runner
-diagnostics through repair, validation and completion. While repairing, **Status**
+diagnostics during repair and validation. An observation blocker clears when
+the runner verifies the affected work. When a run ends with **Observation
+blocked**, **Error** shows the pending observation blocker and
+**Launcher** identifies the affected VM and operation. While repairing, **Status**
 shows the round and repair heading, followed by a separator and that same Error
 content, replacing the completed runner's dashboard.
 The dropdown and action buttons fit their contents, leaving the remaining width for the title.
@@ -281,8 +284,7 @@ The preceding check duration includes the whole case, including repair sessions
 and retries; the session duration measures only the current agent session.
 For `fix-tests`, Last Error includes the failing check, the runner's error text
 (or a readable summary of a structured failure, falling back to a bounded text
-output tail), and its output-log path. It clears when the failure is resolved and
-the launcher resumes the remaining tests, after any required Git close-out.
+output tail), and its output-log path when available.
 Full JSON results remain in that log. Reload launcher
 changes with `tools/fix-tests --reload`; `./setup.sh --watch` updates the extension.
 The links remain available in every view, including while idle. **Copy tab content** in the

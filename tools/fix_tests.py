@@ -21,7 +21,7 @@ import detached_launcher as launcher
 import repair_hold
 from agent_adapter import resolve_selection, resolve_workflow_profile
 from test_commands import repair_inventory, repair_host_only_request
-from test_results import REPAIR_VALIDATION
+from test_results import OBSERVATION_BLOCKED_STATUS, REPAIR_VALIDATION
 
 
 def read_json(path, default=None):
@@ -83,7 +83,8 @@ def validation_command(failure, *, record=False):
             vm_test or category in ('unit', 'component', 'ui', 'fixture-runtime', 'coverage')):
         args = ['--resume', '--resume-case=' + case, '--resume-case-only',
                 category, *failure.get('options', [])]
-    elif vm_test and isinstance(work, dict) and work.get('case'):
+    elif vm_test and isinstance(work, dict) and (
+            work.get('case') or failure.get('status') == OBSERVATION_BLOCKED_STATUS):
         from vm_case_queue import arguments
         args = arguments(work)
         vm = ','.join(failure.get('validation_vms') or [vm])
@@ -95,6 +96,10 @@ def validation_command(failure, *, record=False):
 
 
 def repair_prompt(failure, *, record=False, held=False):
+    objective = ('Investigate the incomplete product fault observation in this one goal session. '
+                 'The runner left the selected work pending. Preserve its fault observation checks. '
+                 if failure['status'] == OBSERVATION_BLOCKED_STATUS else
+                 'Repair this failed test operation in this one goal session. ')
     command = validation_command(failure, record=record)
     if command:
         validation = (
@@ -118,7 +123,7 @@ def repair_prompt(failure, *, record=False, held=False):
             'Assigned validation releases the VM and joins cleanup before starting. '
             'The launcher releases the VM when this session ends.\n\n')
     return (
-        'Repair this failed test operation in this one goal session. Activate the actual '
+        objective + 'Activate the actual '
         'repository simplicity goal before working. Investigate, edit, run diagnostics and '
         'complete the scoped validation below. Keep the goal active while work remains. '
         'There is no triage session, pre-repair recheck, intermediate JSON response or '
@@ -237,13 +242,29 @@ def test_execution(root, run, owner, command, operation):
             child.wait()
 
 
+def clear_resolved_observation(run, results):
+    path = run / 'repair-failure.json'
+    blocker = read_json(path)
+    if not isinstance(blocker, dict) or blocker.get('status') != OBSERVATION_BLOCKED_STATUS:
+        return
+    try:
+        category, family, options = blocker['category'], blocker['family'], blocker['options']
+        cases = [blocker['case']] if blocker['case'] else blocker['work']['cases']
+        resolved = (set(cases) <= results.passed(category, family, options=options) if cases else
+                    results.complete(category, family, options))
+        if resolved:
+            path.unlink(missing_ok=True)
+    except (KeyError, TypeError, OSError):
+        pass  # Display metadata never decides execution.
+
+
 def run_rounds(root, run, owner, request, *, operation=execute):
     # Load the controller and its sync dependencies before a repair updates source.
     from launcher_controller import synchronize_reload
     from launcher_reload import STATUS as RELOAD_STATUS, replace, unaccepted
     from launcher_source_sync import STATUS as SYNC_STATUS
     from test_progress import SELECTION
-    from test_results import OBSERVATION_BLOCKED_STATUS, PENDING_STATUS, ResultStore, VARIABLE
+    from test_results import PENDING_STATUS, ResultStore, VARIABLE
     inventory = repair_inventory(root, request.get('categories', []))
     full_selection = [arg for category, spec in inventory.items() for arg in (category, *spec['args'])]
     rounds = request.get('rounds', 1)
@@ -302,6 +323,7 @@ def run_rounds(root, run, owner, request, *, operation=execute):
                         for category in pending:
                             results.record(category, 'selection', '', 0, complete=True,
                                            options=inventory[category]['args'], invocation=run.name)
+                        clear_resolved_observation(run, results)
                         completed_tasks += len(pending)
                         continue
                     if status == 130:
@@ -310,11 +332,14 @@ def run_rounds(root, run, owner, request, *, operation=execute):
                         continue
                     if status < 0 or status == SYNC_STATUS:
                         return status
-                    failure = hold['failure'] if hold else results.failure()
+                    failure = hold['failure'] if hold else results.repair_candidate()
+                    if (failure is not None and failure.get('status') == OBSERVATION_BLOCKED_STATUS
+                            and status != OBSERVATION_BLOCKED_STATUS):
+                        failure = None
                     if failure is None:
                         if status == OBSERVATION_BLOCKED_STATUS:
                             progress(run, number, rounds,
-                                     'Product fault observation is incomplete. Resume to retry the pending work.')
+                                     'Product fault observation is incomplete and no joined repair handoff is available.')
                             return status
                         failure = results.record(pending[0], 'command', '', status, complete=False,
                             options=inventory[pending[0]]['args'], command=command,
@@ -331,6 +356,7 @@ def run_rounds(root, run, owner, request, *, operation=execute):
                     (run / 'prompt.txt').write_text(repair_prompt(failure, record=record, held=bool(hold)),
                                                    encoding='utf-8')
                     status = operation(root, run, owner, 'agent', failure)
+                    clear_resolved_observation(run, results)
                     if status:
                         return status
             finally:

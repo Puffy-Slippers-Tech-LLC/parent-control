@@ -3617,6 +3617,12 @@ def main(argv=None):
                 and not ledger.non_cancellation_failure)
     if ledger.observation_is_sole_blocker():
         from tools.test_results import OBSERVATION_BLOCKED_STATUS
+        phase, _, case_id = ledger.observation_blocked.partition('::')
+        diagnostics = [message for item in ledger.product_observations
+                       if (item['phase'], item['case_id']) == (phase, case_id)
+                       for message in item.get('diagnostics', ())]
+        write_event(sys.stdout, 'product-failure-observation', nodeid=ledger.observation_blocked,
+                    outcome='blocked', diagnostics=diagnostics)
         return OBSERVATION_BLOCKED_STATUS
     return 0 if passed else 1
 

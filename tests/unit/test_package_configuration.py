@@ -3,6 +3,7 @@
 No host service, account, process, or policy is changed.
 """
 
+import errno
 import hashlib
 import json
 from pathlib import Path
@@ -438,6 +439,24 @@ def test_prepared_lifecycle_composes_fresh_and_owned_upgrade(tmp_path, monkeypat
     assert retained.read_text() == '{"language":"fr","daily_time_limit_minutes":75}\n'
     assert unrelated.read_text() == 'retain ordinary policy\n'
     assert runtime.stat().st_ino == inode
+
+
+def test_fresh_kiosk_preparation_tolerates_a_process_exiting_during_the_scan(tmp_path, monkeypatch):
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
+    migration = machine.migration
+    thread = migration.PROCESSES / '42/task/42'
+    thread.mkdir(parents=True)
+    (thread / 'status').write_text('Uid:\t1001\t1001\t1001\t1001\n')
+    read_text = Path.read_text
+
+    def read_after_exit(path, *args, **kwargs):
+        if path == thread / 'loginuid':
+            raise ProcessLookupError(errno.ESRCH, 'No such process')
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read_after_exit)
+    migration.prepare()
+    assert machine.expires == 1
 
 
 @pytest.mark.parametrize('exit_at', ['logout', 'kill', 'slow-kill', 'stuck', 'orphan'])

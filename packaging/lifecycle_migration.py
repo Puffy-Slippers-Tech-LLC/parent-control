@@ -452,9 +452,10 @@ def idle(saved, identity, *, post_erase=False):
                                 raise
                             if re.search(r'(^|[:/&])onpc(?:-kiosk-|_kiosk_)', label):
                                 raise ValueError('kiosk-executors-active')
-                except FileNotFoundError:
-                    pass
-        except FileNotFoundError:
+                except (FileNotFoundError, ProcessLookupError):
+                    # Procfs may return ESRCH if the task exits during a read.
+                    continue
+        except (FileNotFoundError, ProcessLookupError):
             pass
 
 

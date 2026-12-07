@@ -1,14 +1,16 @@
 """048c: two independently prepared Shell challenges and password-free Cancels."""
 from installed_journey import JourneyPlan
-from journey_blocks import fresh_desktop, parent_management, overlay_entry, prefixed_stages
+from journey_blocks import fresh_desktop, parent_management, prefixed_stages
 from request_flow import prepared_request, overlay_authentication
 from request_composition import KioskRequestJourney
 
 REQUEST_SCREENS = {}
 for prefix, initial in (('first', 'default'), ('second', 'selected')):
     REQUEST_SCREENS[prefix] = {
-        **overlay_entry('direct', 'command', form_operation=(
-            'overlay-request-form' if initial == 'default' else 'overlay-valid-fraction-soft-read')),
+        'direct-launch': 'ui:child-command-launch',
+        **({'direct-request-tab': 'ui:overlay-saved-tab-request'} if initial == 'selected' else {}),
+        'direct-form': ('ui:overlay-request-form' if initial == 'default'
+                        else 'ui:overlay-valid-fraction-soft-read'),
         'wrong-surface-refused': 'ui:overlay-valid-refusals',
         **prepared_request(prefix='open', entry='open', initial=initial,
                            child='fixture-child', approver='fixture-parent', duration_seconds=75,
@@ -38,7 +40,7 @@ PLAN = JourneyPlan(
     invocations=(*fresh_desktop('parent'),
                  *tuple('fresh-' + stage for stage in fresh_desktop('child')),
                  'first-direct-launch', 'first-direct-form',
-                 'second-direct-launch', 'second-direct-form'),
+                 'second-direct-launch', 'second-direct-request-tab', 'second-direct-form'),
     challenges={
         'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked'),
         'child-login': ('child', 'fresh-child-recipient-qualified', 'fresh-child-recipient-rechecked'),

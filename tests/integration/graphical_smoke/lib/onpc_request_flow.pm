@@ -94,7 +94,10 @@ sub overlay_prompt {
         # and obtains a fresh Shell challenge before its single Cancel input.
         for my $request ('first', 'second') {
             my $section = $journey->scope($request);
-            overlay_entry($section, 'direct', 'command');
+            $section->invoke('direct-launch');
+            # A positive daily balance opens Approved time on reentry.
+            $section->invoke('direct-request-tab') if $request eq 'second';
+            $section->invoke('direct-form');
             $section->seen('wrong-surface-refused');
             prepare($section, 'open', 'open', $request eq 'first' ? 'default' : 'selected',
                 'fixture-child', 'fixture-parent', 75, 1, 'overlay');

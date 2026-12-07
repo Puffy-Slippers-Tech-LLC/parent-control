@@ -3881,6 +3881,9 @@ class AccessibleUI:
             if surface == 'parent':
                 self.id_target('parent-child-selector', root=root, sensitive=True)
             else:
+                if surface == 'overlay':
+                    # The positive postboot allowance opens Approved time first.
+                    self.select_request_time()
                 form = self.id_target('kiosk-request-form', root=root)
                 self.id_target('kiosk-request-submit', root=form, sensitive=True)
                 if surface == 'overlay':

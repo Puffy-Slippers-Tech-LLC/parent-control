@@ -78,12 +78,14 @@ def test_duration_range_uses_request_unit(unit, expected):
 
 
 @pytest.mark.parametrize("overlay", (False, True), ids=("kiosk", "child-overlay"))
-def test_escape_exits_request_with_inline_unit_choices(overlay):
+@pytest.mark.parametrize("revealed", (False, True), ids=("loading", "revealed"))
+def test_escape_exits_request_with_inline_unit_choices(overlay, revealed):
     window = SimpleNamespace(
         _child_overlay=overlay, _state=RequestState(),
+        _startup=SimpleNamespace(get_reveal_child=lambda: revealed),
         _request_content=SimpleNamespace(dismiss_request_menu=lambda: False,
                                          dismiss_account_choices=lambda: False,
-                                         can_cancel=lambda: True),
+                                         can_cancel=lambda: revealed),
         _stack=Mock(), _cancel=Mock(), _result_dismissed=Mock(),
     )
     window._stack.get_visible_child_name.return_value = "request"

@@ -852,6 +852,9 @@ class RequestContent(MetalBoard):
         if self._active_tab() is None:
             self.select_tab(name)
 
+    def opening_status_ready(self):
+        return self._accounts_loaded and self._approvers_loaded and self._active_tab() is not None
+
     def _sync_tabs(self):
         active = self._active_tab()
         if active is not None:

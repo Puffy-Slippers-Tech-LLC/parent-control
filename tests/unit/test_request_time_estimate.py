@@ -255,6 +255,7 @@ def test_language_startup_uses_caller_preference_and_only_prompts_when_needed(
         language, requested, prompt):
     window = SimpleNamespace(
         _estimate_closed=False, _language_load_failed=False,
+        _child_overlay=True, _startup=SimpleNamespace(get_reveal_child=lambda: True),
         _language_requested=requested, _open_language_dialog=Mock(), _language_saved=Mock(),
         _apply_language=Mock(return_value=True), _stack=Mock())
     RequestWindow._language_loaded(window, language)
@@ -289,6 +290,7 @@ def test_language_read_coalesces_preferences_requests_and_retries_after_failure(
     window = bind_methods(SimpleNamespace(
         _estimate_closed=False, _language_loading=False, _preview=False,
         _child_overlay=True, _language_revision=0, _own_language=None,
+        _startup=SimpleNamespace(get_reveal_child=lambda: True),
         _bus_call=Mock(), _show_error=Mock(), _stack=Mock(), _result_detail=Mock(),
         _language_readiness=Mock(), _language_requested=True, _language_load_failed=False,
         _open_language_dialog=Mock(), _apply_language=Mock(return_value=True),
@@ -390,6 +392,7 @@ def test_reboot_notice_waits_for_child_language_and_skips_first_run_chooser():
         'com.puffyslippers.OhNoParentControl1.Error.RebootRequired', 'upgrade')
     window = bind_methods(SimpleNamespace(
         _startup_language_pending=True, _child_overlay=False,
+        _startup=Mock(),
         _estimate_closed=False, _language_load_failed=False,
         _stack=Mock(), _show_result=Mock(), _open_language_dialog=Mock(),
         _language_dialog=None,
@@ -1454,6 +1457,7 @@ def release_presenter(overlay):
     from oh_no_parent_control_kiosk.whats_new import WhatsNewPresenter
     window = SimpleNamespace(
         _preview=False, _child_overlay=overlay, _bus_call=Mock(),
+        _startup=SimpleNamespace(get_child_revealed=lambda: True),
         _language_ready=True, _language_loading=False, _language_dialog=None,
         _state=SimpleNamespace(in_flight=False),
         _stack=SimpleNamespace(get_visible_child_name=lambda: 'request'))

@@ -141,7 +141,8 @@ class Broker:
         elif method == "UseSavedTime":
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_REQUEST_RELEASE")
         elif method == "GetGrantStatus" and (
-                self.scenario in {"normal", "expired-opening-balance", "denied-with-delayed-saved-time"}
+                self.scenario in {"normal", "expired-opening-balance"}
+                or (self.scenario == "denied-with-delayed-saved-time" and values[1] == 900)
                 or (self.scenario == "approved-running" and values[0] in self.grants)):
             release_path = os.environ.get("ONPC_REQUEST_COMPONENT_LOADING_RELEASE")
         if release_path:
@@ -165,8 +166,7 @@ class Broker:
             GLib.timeout_add(20, finish_request)
             return
         if self.scenario == "loading" and method == "GetPreferences":
-            # Hold the response until the test has observed the public disabled
-            # state. A timed delay can expire during startup/accessibility reads.
+            # Hold the response until the test observes that the form is hidden.
             release = Path(os.environ["ONPC_REQUEST_COMPONENT_LOADING_RELEASE"])
             deadline = time.monotonic() + 60
 

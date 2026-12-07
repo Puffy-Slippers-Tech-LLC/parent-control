@@ -1035,7 +1035,6 @@ class RequestWindow(Adw.ApplicationWindow):
         self.add_css_class("oh-no-parent-control-window")
         set_automation_id(self, "kiosk-request-window")
         if child_overlay:
-            self.add_css_class("oh-no-parent-control-overlay")
             self.set_decorated(False)
             self.set_modal(True)
         self.set_default_size(
@@ -1057,7 +1056,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._applying_preferences = False
         self._own_language = None
         self._desktop_language = ""
-        self._startup_language_pending = not child_overlay
+        self._startup_language_pending = True
         self._applied_language = None
         context_for(self)
         self._language_dialog = None
@@ -1118,6 +1117,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._apply_mute(True)
         self.connect("destroy", self._on_destroy)
         self.connect('map', self._measure_startup_frame)
+        self.add_tick_callback(self._reveal_when_ready)
         LOG.info("kiosk.006", overlay=child_overlay)
         if not preview or child_overlay or os.environ.get("ONPC_PREVIEW_SCREEN_FD"):
             self.fullscreen()
@@ -1193,7 +1193,8 @@ class RequestWindow(Adw.ApplicationWindow):
                 self._startup_clock_handler = 0
             return
         content = self._request_content
-        if (self._language_ready and self._language_dialog is None
+        if (self._startup.get_child_revealed()
+                and self._language_ready and self._language_dialog is None
                 and not self._whats_new._modal_blocked()
                 and self._stack.get_visible_child_name() == 'request'
                 and content._accounts_loaded and content._approvers_loaded
@@ -1218,7 +1219,6 @@ class RequestWindow(Adw.ApplicationWindow):
         set_automation_id(self._language_readiness, "kiosk-language-loading")
         self._stack.set_vexpand(True)
         self._stack.set_sensitive(False)
-        self._stack.set_visible(self._child_overlay)
         self._language_readiness.append(self._stack)
         layout.add_overlay(self._language_readiness)
         help_popover = Gtk.Popover()
@@ -1345,14 +1345,16 @@ class RequestWindow(Adw.ApplicationWindow):
         top_controls.append(self._mute_button)
         top_controls.append(menu_button)
         layout.add_overlay(ResponsiveHud(top_controls, help_popover, popover_content))
+        self._startup = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.CROSSFADE)
+        self._startup.set_child(layout)
         if self._preview and not self._child_overlay and not os.environ.get("ONPC_PREVIEW_SCREEN_FD"):
             # The production kiosk is fullscreen, but its frameless preview
             # still needs a compositor-supported surface for moving it.
             drag_handle = Gtk.WindowHandle()
-            drag_handle.set_child(layout)
+            drag_handle.set_child(self._startup)
             self.set_content(drag_handle)
         else:
-            self.set_content(layout)
+            self.set_content(self._startup)
         self._cancel = self._close_overlay if self._child_overlay else self._logout
         flyout_layer = Gtk.Overlay(overflow=Gtk.Overflow.VISIBLE)
         self._request_content = RequestContent(
@@ -1458,6 +1460,17 @@ class RequestWindow(Adw.ApplicationWindow):
         self._request_content.animate(GLib.get_monotonic_time())
         return GLib.SOURCE_CONTINUE
 
+    def _reveal_when_ready(self, _widget, _clock):
+        if self._startup.get_reveal_child():
+            return GLib.SOURCE_REMOVE
+        if (self._startup_language_pending or self._estimate_debounce_id
+                or self._estimate_in_flight or not self._request_content.opening_status_ready()):
+            return GLib.SOURCE_CONTINUE
+        self._startup.set_reveal_child(True)
+        if not self._language_ready:
+            self._open_language_dialog()
+        return GLib.SOURCE_REMOVE
+
     def _result_dismissed(self, *_args):
         if self._error_report is not None and self._report_error.get_active():
             self._errors.present(self._error_report, on_close=self._cancel)
@@ -1529,7 +1542,6 @@ class RequestWindow(Adw.ApplicationWindow):
         if not self._apply_language(language):
             return
         self._startup_language_pending = False
-        self._stack.set_visible(True)
         if getattr(self, '_reboot_required', False):
             self._show_error(None)
             return
@@ -1538,7 +1550,8 @@ class RequestWindow(Adw.ApplicationWindow):
             self._stack.set_visible_child_name("request")
             self._refresh_time_estimate()
         if self._language_requested or (not language and prompt_for_setup):
-            self._open_language_dialog()
+            if self._startup.get_reveal_child():
+                self._open_language_dialog()
         else:
             self._language_saved(language)
 
@@ -1546,7 +1559,6 @@ class RequestWindow(Adw.ApplicationWindow):
         self._language_loading = False
         self._startup_language_pending = False
         if not self._estimate_closed:
-            self._stack.set_visible(True)
             if broker_reboot_required(error) or getattr(self, '_reboot_required', False):
                 self._show_error(error)
                 return
@@ -1743,7 +1755,6 @@ class RequestWindow(Adw.ApplicationWindow):
             context.apply(language)
         except (OSError, ValueError) as error:
             self._startup_language_pending = False
-            self._stack.set_visible(True)
             self._show_error(error)
             return False
         apply_request_font(self, context.language)
@@ -1853,7 +1864,7 @@ class RequestWindow(Adw.ApplicationWindow):
             return False
         if self._stack.get_visible_child_name() == "result":
             self._result_dismissed()
-        elif self._request_content.can_cancel():
+        elif self._request_content.can_cancel() or not self._startup.get_reveal_child():
             self._cancel()
         return True
 
@@ -1927,6 +1938,8 @@ class RequestWindow(Adw.ApplicationWindow):
         self._bus_call("ListApprovers", None, "(a(uss))", self._approvers_done)
 
     def _own_account_done(self, connection, result):
+        if self._estimate_closed:
+            return
         try:
             uid, label, icon_file = connection.call_finish(result).unpack()
             LOG.info("kiosk.014")
@@ -1939,24 +1952,28 @@ class RequestWindow(Adw.ApplicationWindow):
             self._show_error(error)
 
     def _users_done(self, connection, result):
+        if self._estimate_closed:
+            return
         try:
             users, = connection.call_finish(result).unpack()
             LOG.info("kiosk.016", count=len(users))
             self._request_content.set_accounts(users)
             if not users:
                 self._startup_language_pending = False
-                self._stack.set_visible(True)
-                self._stack.set_sensitive(True)
-                set_automation_id(self._language_readiness, "kiosk-language-ready")
                 if getattr(self, '_reboot_required', False):
                     self._show_error(None)
+                else:
+                    self._stack.set_sensitive(True)
+                    set_automation_id(self._language_readiness, "kiosk-language-ready")
+                    self._language_ready = True
         except Exception as error:
             LOG.warning("kiosk.017", error_type=error_code(error))
             self._startup_language_pending = False
-            self._stack.set_visible(True)
             self._show_error(error)
 
     def _approvers_done(self, connection, result):
+        if self._estimate_closed:
+            return
         try:
             users, = connection.call_finish(result).unpack()
             LOG.info("kiosk.018", count=len(users))
@@ -2656,6 +2673,9 @@ class RequestWindow(Adw.ApplicationWindow):
                 "oh-no-parent-control-compact-result",
             )
         self._stack.set_visible_child_name("result")
+        if not self._startup.get_reveal_child():
+            self._stack.set_sensitive(True)
+            self._startup.set_reveal_child(True)
 
 
 class Application(Adw.Application):

@@ -6,12 +6,13 @@ from tests.support.events import read_events
 def launch_request(launch_ui, tmp_path, *, overlay, scenario="normal", selections_path=None,
                    wait_for_application=False, complete_language_setup=True,
                    loading_release=None, request_release=None, feedback_status=202,
-                   feedback_retry_release=None, feedback_retry_status=202):
+                   feedback_retry_release=None, feedback_retry_status=202, initial_language=None):
     path = tmp_path / f"request-{overlay}-{scenario}.jsonl"
     application, _log = launch_ui(
         "request_component_preview", wait_for_application=wait_for_application,
         complete_language_setup=complete_language_setup,
         environment_overrides={
+            **({"ONPC_LANGUAGE_INITIAL": initial_language} if initial_language is not None else {}),
             "ONPC_REQUEST_COMPONENT_EVENTS_PATH": str(path),
             "ONPC_REQUEST_COMPONENT_OVERLAY": "1" if overlay else "0",
             "ONPC_REQUEST_COMPONENT_SCENARIO": scenario,

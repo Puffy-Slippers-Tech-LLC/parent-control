@@ -10,11 +10,6 @@ window.oh-no-parent-control-window {
   background-image: linear-gradient(to bottom, #4a5667, #232a35);
 }
 
-window.oh-no-parent-control-overlay {
-  background-color: transparent;
-  background-image: none;
-}
-
 .oh-no-parent-control-gateway-background {
   background: transparent;
 }

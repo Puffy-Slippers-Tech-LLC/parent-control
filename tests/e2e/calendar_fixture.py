@@ -118,7 +118,8 @@ before=time.time_ns()
 start=before//1000000000+3600
 offset=lambda epoch: int(datetime.datetime.fromtimestamp(epoch,tz).utcoffset().total_seconds())
 previous=start
-for current in range(start+3600,start+370*86400,3600):
+# The imminent transition may be too close, and the next can be 53 weeks later.
+for current in range(start+3600,start+372*86400,3600):
     if offset(current)-offset(previous)==change:
         low,high=previous,current
         while high-low>1:

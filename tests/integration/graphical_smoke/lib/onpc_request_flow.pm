@@ -1219,7 +1219,7 @@ sub saved_time_midnight {
     onpc_progress::operation('Crossing midnight with approved time and a daily allowance');
     my ($exchange, $declared, $challenges, $request, $history) = @_;
     my %requests = (saved => ['child,parent,900,0', 10], running => ['child,parent,7200,0', 30],
-                    rest => ['child,parent,0,0', 30]);
+                    rest => ['child,parent,0,0', 10]);
     die 'saved-time-midnight:binding' unless @_ == 5 && ref($exchange) eq 'CODE' && exists($requests{$history})
         && ref($request) eq 'ARRAY' && join(',', @$request) eq $requests{$history}[0];
     my $journey = onpc_journey->new(exchange => $exchange, prefix => "saved-time-midnight-$history", review => 0);

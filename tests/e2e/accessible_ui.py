@@ -3493,15 +3493,17 @@ class AccessibleUI:
         self.input_uncertain = False
         return node
 
-    def set_text(self, identity, value, *, child=CHILD, activate=False):
+    def set_text(self, identity, value, *, child=CHILD, activate=False,
+                 wait_for_enabled=False):
         """Use the real text widget's change and optional Enter handlers once."""
         require(not self.input_uncertain, 'ui:uncertain-input')
         if identity == 'feedback-editor-insert':
             require(not activate, 'ui:unsupported-product-action')
             node = self.id_target(identity, sensitive=True, showing=False)
         else:
-            node = self.wait(lambda: self.text_recipient(identity, child=child),
-                             'text-recipient')
+            node = self.wait(
+                lambda: self.text_recipient(identity, child=child, wait_for_enabled=wait_for_enabled),
+                'text-recipient')
         editable = None
         if identity == 'onpc-fixture-native-primary-draft':
             editable = node.get_editable_text_iface()
@@ -5657,7 +5659,7 @@ class AccessibleUI:
             return result
         return None
 
-    def text_recipient(self, identity, *, focused=False, child=CHILD):
+    def text_recipient(self, identity, *, focused=False, child=CHILD, wait_for_enabled=False):
         """Fresh UI16 recipient proof before a public text read or mutation."""
         require(not self.input_uncertain, 'ui:uncertain-input')
         node = self.snapshot_owned_target(identity, showing=False, check_prompt=True)
@@ -5670,10 +5672,13 @@ class AccessibleUI:
         require(root is not None and self.showing(root), 'ui:text-entry')
         require(self.snapshot_owned_target(identity, root=root, showing=False) is not None,
                 'ui:text-entry')
-        require(self.has_state(node, self.api.StateType.VISIBLE)
-                and self.has_state(node, self.api.StateType.SENSITIVE)
-                and not self.has_state(node, self.api.StateType.DEFUNCT),
-                'ui:text-disabled')
+        node.clear_cache_single()
+        states = self._state_set(node)
+        require(states.contains(self.api.StateType.VISIBLE)
+                and not states.contains(self.api.StateType.DEFUNCT), 'ui:text-disabled')
+        if not states.contains(self.api.StateType.SENSITIVE):
+            require(wait_for_enabled and identity == 'kiosk-custom-duration', 'ui:text-disabled')
+            return None
         require(identity in {item[0] for item in TEXT_VALUES.values()} | {
                     'preset-value', 'onpc-fixture-native-primary-draft'},
                 'ui:text-binding')
@@ -12632,14 +12637,18 @@ class AccessibleUI:
                     'ui:overlay-refresh-choice')
             start = time.monotonic_ns()
             equivalent = custom + ('0' if '.' in custom else '.0')
-            self.set_text('kiosk-custom-duration', equivalent, child=child)
+            self.set_text('kiosk-custom-duration', equivalent, child=child,
+                          wait_for_enabled=True)
             intermediate = self.kiosk_request_form(enabled=True,
                 expected_selection=('approver', APPROVER_IDENTITIES[approver]),
                 duration_seconds=seconds, custom_text=equivalent, overlay=overlay,
                 overlay_child=child, language=language)
             require(intermediate == {**before, 'custom_text': equivalent},
                     'ui:overlay-refresh-intermediate')
-            self.set_text('kiosk-custom-duration', custom, child=child)
+            # A status read triggered by the first edit can temporarily disable
+            # the visible entry. Wait for a new recipient proof before restoring it.
+            self.set_text('kiosk-custom-duration', custom, child=child,
+                          wait_for_enabled=True)
             value = self._kiosk_valid_choice(operation if bound else
                 'overlay-valid-fraction-soft-read' if overlay else 'jordan-fraction-soft-read',
                 refresh=False)

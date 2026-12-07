@@ -428,9 +428,10 @@ Jamie publicly enables Riley with zero daily time. Capture Parent's saved
 time/app policy and zero grant, then enter the station and independently capture
 Riley/Jamie, Custom `1.25` Minutes/75 seconds and soft apps included. Open
 What's New through INFO03. Independently compare its installed-version title
-and meaningful English document blocks with the packaged Child 1.4 record.
-Require 1.4 to be the sole eligible child release and strictly between the
-verified predecessor and the current build. Use immutable
+and meaningful English document blocks with all packaged child records newer
+than the verified predecessor and up to the current build, in version order.
+Require Child 1.4 among those records and strictly between the predecessor
+and the current build. Use immutable
 packaged inputs as the content oracle; customer acceptance never reads private
 installation history or acknowledgements. Parent-only notes are not an oracle.
 

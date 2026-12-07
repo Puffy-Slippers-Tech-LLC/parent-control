@@ -116,20 +116,27 @@ class KioskWhatsNewJourney(KioskRequestJourney):
             current_key = version_key(current)
             previous_version = self.previous_version(current)
             previous = version_key(previous_version)
-            child_release = '1.4'
+            first_child_release = version_key('1.4')
             require(previous in (version_key('1.2'), version_key('1.3'))
-                    and previous < version_key(child_release) < current_key,
+                    and previous < first_child_release < current_key,
                     'kiosk-whats-new:qualification-upgrade-range')
             records = tomllib.loads(source.decode())['records']
-            eligible = [record for record in records
-                        if previous < version_key(record['ProductVersion']) <= current_key]
-            require([record['ProductVersion'] for record in eligible] == [child_release],
+            eligible = sorted((record for record in records
+                               if previous < version_key(record['ProductVersion']) <= current_key),
+                              key=lambda record: version_key(record['ProductVersion']))
+            releases = [record['ProductVersion'] for record in eligible]
+            require(any(version_key(release) == first_child_release for release in releases),
                     'kiosk-whats-new:qualification-release')
-            expected = ['v' + child_release, *source_blocks(eligible[0]['Content'])]
+            expected = []
+            for record in eligible:
+                expected.append('v' + record['ProductVersion'])
+                expected.extend(source_blocks(record['Content']))
             value = observed['ui']['whats_new']
-            require(value == {'title': "What's New in v" + current, 'blocks': expected},
+            # The public document also exposes separators with empty text.
+            require(value['title'] == "What's New in v" + current
+                    and [block for block in value['blocks'] if block] == expected,
                     'kiosk-whats-new:displayed-child-content')
             observed['comparison'] = {'audience': 'Child', 'product_version': current,
                 'previous_version': previous_version, 'source_sha256': digest,
-                'releases': [record['ProductVersion'] for record in eligible],
+                'releases': releases,
                 'installed_content_matches': True}

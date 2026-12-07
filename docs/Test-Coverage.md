@@ -2184,7 +2184,7 @@ Variant: surface: kiosk
 **Steps:**
 
 - Jamie enables Riley with zero daily time. Record saved policy, enter the station and independently capture Riley's 75-second request for Jamie with soft apps included.
-- Open What's New and independently read the packaged Child 1.4 content and the installed-version title.
+- Open What's New and independently read the packaged child notes for the upgrade range and the installed-version title.
 - Close normally and require the same usable request. Cancel to sign-in, return to Parent to confirm unchanged policy and zero time, then sign out normally.
 
 ### Scenario 266

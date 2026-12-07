@@ -3236,10 +3236,11 @@ to every route; external-send authorization applies only to optional real sendin
 
 Case 265 also passed in English on Fedora 44 with the 1.3→2.0 RPM upgrade and
 on Fedora 45 with the 1.3→2.1 RPM upgrade. INFO03's content oracle reads the
-predecessor from the verified package input and requires exactly Child 1.4
-content, the unchanged 75-second request, unchanged saved policy and zero
-balances. Normal Cancel, Parent logout, collection, worker closure and baseline
-restoration passed.
+predecessor from the verified package input and compares all packaged child
+notes in the upgrade range in version order, including Child 1.4. The case
+also requires the unchanged 75-second request, unchanged saved policy and
+zero balances. Normal Cancel, Parent logout, collection, worker closure and
+baseline restoration passed.
 Other INFO03 surfaces and upgrade ranges remain unqualified.
 
 ### Reusable journey fragments

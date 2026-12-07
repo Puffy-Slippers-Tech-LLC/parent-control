@@ -1969,6 +1969,28 @@ msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✗ Pas cap de 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Las aplicacions que se pòdon desblocar temporàriament demòran autorizadas pendent lo temps restant : %(duration)s."
 
+msgid "App limit status:"
+msgstr "Estat de las limitacions d’aplicacions :"
+
+msgid "App Limit Status"
+msgstr "Estat de las limitacions d’aplicacions"
+
+msgid "Understanding temporary app access"
+msgstr "Comprendre l’accès temporari a las aplicacions"
+
+msgid "Soft Blocked Apps"
+msgstr "Aplicacions blocadas amb autorizacion temporària possibla"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Aquò indica se %(child_name)s pòt utilizar ara las aplicacions blocadas amb autorizacion temporària possibla.\n\n"
+"Se pòt donar un accès temporari amb una autorizacion unica al quiòsc o dins la fenèstra de l’enfant.\n\n"
+"Las autorizacions unicas cambian pas las règlas d’accès a las aplicacions configuradas."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "TAMPAR LA SESSION E METRE EN PAUSA"
 

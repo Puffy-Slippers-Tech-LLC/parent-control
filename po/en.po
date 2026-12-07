@@ -421,6 +421,28 @@ msgstr "Grant access to %(target)s\nfor %(duration)s\n\n✗ No added time for so
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Soft-blocked apps stay allowed for the %(duration)s left."
 
+msgid "App limit status:"
+msgstr "App limit status:"
+
+msgid "App Limit Status"
+msgstr "App Limit Status"
+
+msgid "Understanding temporary app access"
+msgstr "Understanding temporary app access"
+
+msgid "Soft Blocked Apps"
+msgstr "Soft Blocked Apps"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "SIGN OUT & PAUSE"
 

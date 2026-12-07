@@ -1969,6 +1969,28 @@ msgstr "Ge %(target)s åtkomst\ni %(duration)s\n\n✗ Ingen extra tid för mjukt
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Mjukt blockerade appar förblir tillåtna under den återstående tiden: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Status för appbegränsningar:"
+
+msgid "App Limit Status"
+msgstr "Status för appbegränsningar"
+
+msgid "Understanding temporary app access"
+msgstr "Så fungerar tillfällig åtkomst till appar"
+
+msgid "Soft Blocked Apps"
+msgstr "Mjukt blockerade appar"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Här visas om %(child_name)s just nu får använda mjukt blockerade appar.\n\n"
+"Tillfällig åtkomst kan beviljas med ett engångstillstånd vid kiosken eller i barnets överlägg.\n\n"
+"Engångstillstånd ändrar inte de inställda reglerna för appåtkomst."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "LOGGA UT OCH PAUSA"
 

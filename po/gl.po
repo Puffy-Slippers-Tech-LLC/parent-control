@@ -1969,6 +1969,28 @@ msgstr "Conceder acceso a %(target)s\ndurante %(duration)s\n\n✗ Sen tempo enga
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "As aplicacións con bloqueo temporalmente revogable seguen permitidas durante o tempo restante: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Estado dos límites das aplicacións:"
+
+msgid "App Limit Status"
+msgstr "Estado dos límites das aplicacións"
+
+msgid "Understanding temporary app access"
+msgstr "Comprender o acceso temporal ás aplicacións"
+
+msgid "Soft Blocked Apps"
+msgstr "Aplicacións con bloqueo temporalmente revogable"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Aquí vese se %(child_name)s pode usar agora as aplicacións con bloqueo temporalmente revogable.\n\n"
+"Pódese conceder acceso temporal cun permiso puntual no quiosco ou no panel superposto da crianza.\n\n"
+"Os permisos puntuais non cambian as regras de acceso ás aplicacións configuradas."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "PECHAR A SESIÓN E POÑER EN PAUSA"
 

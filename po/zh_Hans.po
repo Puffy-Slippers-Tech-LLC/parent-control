@@ -1961,6 +1961,28 @@ msgstr "允许 %(target)s 访问\n时长为 %(duration)s\n\n✗ 不为可临时�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "可临时解除封锁的应用在剩余的 %(duration)s 内仍可使用。"
 
+msgid "App limit status:"
+msgstr "应用限制状态："
+
+msgid "App Limit Status"
+msgstr "应用限制状态"
+
+msgid "Understanding temporary app access"
+msgstr "了解应用的临时访问权限"
+
+msgid "Soft Blocked Apps"
+msgstr "需授权的应用"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"这里显示 %(child_name)s 当前是否获准使用需授权的应用。\n\n"
+"可在自助终端或孩子的浮层中授予一次性权限，临时开放访问。\n\n"
+"一次性授权不会更改已设置的应用访问规则。"
+
 msgid "SIGN OUT & PAUSE"
 msgstr "注销并暂停"
 

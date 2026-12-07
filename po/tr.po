@@ -1963,6 +1963,28 @@ msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✗ Geçici 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Geçici izin verilebilen engellenmiş uygulamalara kalan süre boyunca izin verilmeye devam eder: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Uygulama sınırlarının durumu:"
+
+msgid "App Limit Status"
+msgstr "Uygulama Sınırlarının Durumu"
+
+msgid "Understanding temporary app access"
+msgstr "Geçici uygulama erişimi nasıl çalışır?"
+
+msgid "Soft Blocked Apps"
+msgstr "Geçici olarak izin verilebilen engellenmiş uygulamalar"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Burada %(child_name)s adlı çocuğun bu uygulamaları şu anda kullanıp kullanamayacağı gösterilir.\n\n"
+"Kiosktan veya çocuk ekranındaki katmandan tek seferlik izin verilerek geçici erişim sağlanabilir.\n\n"
+"Tek seferlik izinler, yapılandırılmış uygulama erişim kurallarını değiştirmez."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "OTURUMU KAPAT VE DURAKLAT"
 

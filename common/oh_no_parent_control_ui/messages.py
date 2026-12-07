@@ -41,6 +41,16 @@ ENTER_A_WHOLE_NUMBER_OF_MINUTES_FROM_ZERO_THROUGH_1439 = gettext('Enter a whole 
 TODAY_S_REMAINING_TIME = gettext("Today's remaining time")
 EXPAND_OR_COLLAPSE_THE_DAILY_AND_ONE_TIME_REMAINING_TIME_CALCULA = gettext('Expand or collapse the daily and one-time remaining-time calculation.')
 APP_LIMITS = gettext('App Limits')
+# Translators: Label at the start of the Parent app's soft-block status bar.
+APP_LIMIT_STATUS_LABEL = gettext('App limit status:')
+APP_LIMIT_STATUS = gettext('App Limit Status')
+UNDERSTANDING_TEMPORARY_APP_ACCESS = gettext('Understanding temporary app access')
+SOFT_BLOCKED_APPS = gettext('Soft Blocked Apps')
+# Translators: Parent app help bubble. child_name is the selected child's name.
+SOFT_BLOCKED_ACCESS_EXPLANATION = gettext(
+    'This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n'
+    'Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n'
+    'One-time grants do not change the configured app access rules.')
 SEARCH_INSTALLED_APPS = gettext('Search installed apps')
 SEARCH_LANGUAGES = gettext('Search languages')
 FILTER_THE_SELECTED_CHILD_S_AVAILABLE_APPLICATIONS = gettext("Filter the selected child's available applications.")

@@ -1027,36 +1027,39 @@ class ParentWindowTests(unittest.TestCase):
         self.assertEqual(source.count("can_focus=False, can_target=False"), 2)
 
     def test_legend_is_one_initially_closed_floating_panel(self):
-        source = inspect.getsource(ParentWindow._legend_button)
-        toggled = inspect.getsource(ParentWindow._legend_toggled)
+        legend = inspect.getsource(ParentWindow._legend_button)
+        source = inspect.getsource(ParentWindow._info_popover_button)
+        status = inspect.getsource(ParentWindow._access_status_button)
         stylesheet = (
             Path(__file__).resolve().parents[2]
             / "parent/oh_no_parent_control_parent/style.css"
         ).read_text(encoding="utf-8")
 
-        self.assertIn('label=m.LEGEND', source)
+        self.assertIn('"parent-legend", title=m.LEGEND', legend)
+        self.assertIn('self._info_popover_button(', legend)
+        self.assertIn('self._info_popover_button(', status)
         self.assertEqual(m.LEGEND.source, 'Legend')
         self.assertIn('active=False', source)
         self.assertIn('popover = Gtk.Popover(', source)
         self.assertIn('autohide=True', source)
-        self.assertIn('automation_id="parent-legend-close"', source)
+        self.assertIn('automation_id=f"{identity}-close"', source)
         self.assertIn(
-            'set_automation_id(sections, "parent-legend-content")', source,
+            'set_automation_id(content, f"{identity}-content")', source,
         )
-        self.assertIn('m.APP_ACCESS_WHAT_HAPPENS, APP_LIST_STATES', source)
-        self.assertIn('m.MATCH_RULE_HOW_APPS_ARE_MATCHED, MATCH_RULES', source)
+        self.assertIn('m.APP_ACCESS_WHAT_HAPPENS, APP_LIST_STATES', legend)
+        self.assertIn('m.MATCH_RULE_HOW_APPS_ARE_MATCHED, MATCH_RULES', legend)
         self.assertEqual(m.APP_ACCESS_WHAT_HAPPENS.source, 'App Access (What happens)')
         self.assertEqual(m.MATCH_RULE_HOW_APPS_ARE_MATCHED.source, 'Match Rule (How apps are matched)')
         self.assertIn('orientation=Gtk.Orientation.VERTICAL', source)
-        self.assertIn('popover.popup()', toggled)
-        self.assertIn('popover.popdown()', toggled)
-        self.assertIn('.policy-legend-popover > contents {', stylesheet)
+        self.assertIn('popover.popup()', source)
+        self.assertIn('popover.popdown()', source)
+        self.assertIn('.info-popover > contents {', stylesheet)
 
     def test_legend_book_icon_is_centered_in_its_tile(self):
-        source = inspect.getsource(ParentWindow._legend_button)
+        source = inspect.getsource(ParentWindow._info_popover_button)
 
-        self.assertIn("book = Gtk.CenterBox(", source)
-        self.assertIn("book.set_center_widget(Gtk.Image(", source)
+        self.assertIn("icon = Gtk.CenterBox(", source)
+        self.assertIn("icon.set_center_widget(Gtk.Image(", source)
         self.assertNotIn("hexpand=True, halign=Gtk.Align.CENTER", source)
 
     def test_daily_limit_labels_use_singular_only_for_one_minute(self):
@@ -1320,6 +1323,7 @@ class ParentWindowTests(unittest.TestCase):
         window._selected_uid = lambda: 1001
         window._time_status_value = Label()
         window._show_time_breakdown = mock.Mock()
+        window._time_soft_blocks = mock.Mock()
         window._time_status = mock.Mock()
         window._time_status_retry = FakeVisibleWidget()
         window._preferences = {"daily_time_limit_minutes": 0}

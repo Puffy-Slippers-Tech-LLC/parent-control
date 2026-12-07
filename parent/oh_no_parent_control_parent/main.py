@@ -36,6 +36,7 @@ from common.oh_no_parent_control_ui.accessibility import (
     set_automation_id,
 )
 from common.oh_no_parent_control_ui.duration import format_duration, parse_duration_minutes
+from common.oh_no_parent_control_ui.soft_block_status import SoftBlockStatus
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
 from common.oh_no_parent_control_ui.app_policy import replacement_policy_ids
 from common.oh_no_parent_control_ui.feedback import FeedbackDialog
@@ -52,6 +53,7 @@ from .whats_new_dialog import WhatsNewDialog
 
 LOG = get_logger("parent")
 APPLICATION_ICON_NAME = "com.puffyslippers.OhNoParentControl"
+SOFT_BLOCKED_ICON = "dialog-warning-symbolic"
 ACCESSIBILITY_INTERFACE = "com.puffyslippers.OhNoParentControl.Accessibility1"
 ACCESSIBILITY_XML = f"""<node>
   <interface name="{ACCESSIBILITY_INTERFACE}">
@@ -79,7 +81,7 @@ STATES = (
     {
         "id": "conditional",
         "label": m.SOFT_BLOCKED,
-        "icon": "dialog-warning-symbolic",
+        "icon": SOFT_BLOCKED_ICON,
         "css": "policy-soft-blocked",
     },
 )
@@ -439,6 +441,7 @@ class ParentWindow(Adw.ApplicationWindow):
         self._time_status_refresh_id = 0
         self._account_refresh_id = 0
         self._panels = {}
+        self._info_popovers = []
         self._toasts = Adw.ToastOverlay()
         overlay = Gtk.Overlay(child=self._toasts)
         self._language_shade = Gtk.Revealer(
@@ -783,6 +786,25 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         set_automation_id(self._no_users_message, "parent-no-users-message")
         account_section.append(self._no_users_message)
+        self._time_soft_blocks = SoftBlockStatus(
+            "parent-time-soft-blocks-status",
+            icon=Gtk.Image(
+                icon_name=SOFT_BLOCKED_ICON, pixel_size=19, valign=Gtk.Align.CENTER,
+                accessible_role=Gtk.AccessibleRole.PRESENTATION,
+                css_classes=["policy-soft-blocked"],
+            ),
+        )
+        self._time_soft_blocks.set_halign(Gtk.Align.FILL)
+        self._time_soft_blocks.add_css_class("soft-block-status")
+        status_label = localized(
+            Gtk.Label, label=m.APP_LIMIT_STATUS_LABEL, xalign=0, wrap=True, margin_end=16,
+            css_classes=["soft-block-status-label"],
+        )
+        set_automation_id(status_label, "parent-app-limit-status-label")
+        self._time_soft_blocks.set_start_widget(status_label)
+        self._time_soft_blocks.set_end_widget(self._access_status_button())
+        self._time_soft_blocks.set_visible(False)
+        account_section.append(self._time_soft_blocks)
         account_blank = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         account_blank.append(Gtk.Box(height_request=24))
         account_frames = Gtk.Box(hexpand=True)
@@ -1162,10 +1184,10 @@ class ParentWindow(Adw.ApplicationWindow):
 
     def _time_calculation_panel(self):
         panel = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=8,
+            orientation=Gtk.Orientation.VERTICAL,
             css_classes=["calculation-panel"],
         )
-        heading = Gtk.Box(spacing=10)
+        heading = Gtk.Box(spacing=10, css_classes=["calculation-heading"])
         heading.append(Gtk.Image(
             icon_name="accessories-calculator-symbolic", pixel_size=18,
             css_classes=["calculation-icon"],
@@ -1219,8 +1241,13 @@ class ParentWindow(Adw.ApplicationWindow):
                 caption.append(state)
                 self._time_breakdown_states.append(state)
             equation.attach(caption, 1, row, 1, 1)
-            amount = Gtk.Label(halign=Gtk.Align.END, xalign=1, width_chars=9,
+            amount = Gtk.Label(halign=Gtk.Align.END, xalign=1,
                                css_classes=["calculation-emphasis"])
+            if row == 3:
+                amount.add_css_class("calculation-total")
+            else:
+                amount.set_width_chars(9)
+                amount.set_margin_end(10)
             equation.attach(amount, 2, row, 1, 1)
             self._time_breakdown_amounts.append(amount)
         equation.attach(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL,
@@ -1377,70 +1404,121 @@ class ParentWindow(Adw.ApplicationWindow):
             ))
         return selector
 
-    def _legend_button(self):
+    def _info_popover_button(self, identity, *, title, subtitle, icon_name, content,
+                             name=None, description=None, tooltips=None):
+        show_tooltip, hide_tooltip = tooltips or (title, title)
         button = localized(Gtk.ToggleButton,
             active=False, icon_name="dialog-information-symbolic",
-            tooltip_text=m.SHOW_LEGEND, valign=Gtk.Align.CENTER,
-            css_classes=["policy-legend-toggle"],
+            tooltip_text=show_tooltip, valign=Gtk.Align.CENTER,
+            css_classes=["info-popover-toggle"],
         )
         describe_control(
-            button, m.POLICY_LEGEND,
-            m.EXPAND_OR_COLLAPSE_THE_APP_ACCESS_AND_MATCH_RULE_LEGEND,
-            automation_id="parent-legend-toggle",
+            button, name or title, description or subtitle,
+            automation_id=f"{identity}-toggle",
         )
         popover = Gtk.Popover(
             position=Gtk.PositionType.BOTTOM, halign=Gtk.Align.END,
             autohide=True, has_arrow=True,
-            css_classes=["policy-legend-popover"],
+            css_classes=["info-popover"],
         )
+        set_automation_id(popover, f"{identity}-popover")
         popover.set_parent(button)
-        self._legend_popover = popover
+        self._info_popovers.append(popover)
         card = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
-            css_classes=["policy-legend"],
+            css_classes=["info-popover-card"],
         )
 
-        header_content = Gtk.Box(spacing=16, valign=Gtk.Align.CENTER)
-        book = Gtk.CenterBox(
+        header = Gtk.Box(spacing=16, valign=Gtk.Align.CENTER,
+                         css_classes=["info-popover-header"])
+        icon = Gtk.CenterBox(
             valign=Gtk.Align.CENTER,
-            css_classes=["policy-legend-book"],
+            css_classes=["info-popover-icon"],
         )
-        book.set_center_widget(Gtk.Image(
-            icon_name="accessories-dictionary-symbolic", pixel_size=22,
+        icon.set_center_widget(Gtk.Image(
+            icon_name=icon_name, pixel_size=22,
+            accessible_role=Gtk.AccessibleRole.PRESENTATION,
         ))
-        header_content.append(book)
+        header.append(icon)
 
         labels = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True,
             valign=Gtk.Align.CENTER,
         )
-        labels.append(localized(Gtk.Label, 
-            label=m.LEGEND, xalign=0, css_classes=["policy-legend-title"],
+        labels.append(localized(Gtk.Label,
+            label=title, xalign=0, wrap=True, css_classes=["info-popover-title"],
         ))
-        subtitle = localized(Gtk.Label, 
-            label=m.UNDERSTANDING_ACCESS_RULES_AND_MATCH_RULES,
-            xalign=0, wrap=True, css_classes=["policy-legend-subtitle"],
-        )
-        labels.append(subtitle)
-        header_content.append(labels)
+        labels.append(localized(Gtk.Label,
+            label=subtitle, xalign=0, wrap=True, css_classes=["info-popover-subtitle"],
+        ))
+        header.append(labels)
         close = localized(Gtk.Button,
             icon_name="window-close-symbolic", tooltip_text=m.CLOSE,
-            valign=Gtk.Align.START, css_classes=["flat", "policy-legend-close"],
+            valign=Gtk.Align.START, css_classes=["flat", "info-popover-close"],
         )
         describe_control(
-            close, m.CLOSE, m.HIDE_LEGEND,
-            automation_id="parent-legend-close",
+            close, m.CLOSE, hide_tooltip,
+            automation_id=f"{identity}-close",
         )
         close.connect("clicked", lambda *_: button.set_active(False))
-        header_content.append(close)
-        header_content.add_css_class("policy-legend-header")
-        card.append(header_content)
+        header.append(close)
+        card.append(header)
+        card.append(Gtk.Separator(css_classes=["info-popover-divider"]))
 
+        # Keep the heading and close action visible while longer explanations scroll.
+        set_automation_id(content, f"{identity}-content")
+        card.append(Gtk.ScrolledWindow(
+            child=content, hscrollbar_policy=Gtk.PolicyType.NEVER,
+            vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            propagate_natural_width=True, propagate_natural_height=True,
+            max_content_height=420,
+        ))
+        popover.set_child(card)
+
+        def toggled(button):
+            expanded = button.get_active()
+            set_text(button, 'tooltip-text', hide_tooltip if expanded else show_tooltip)
+            if expanded:
+                popover.popup()
+            else:
+                popover.popdown()
+
+        button.connect("toggled", toggled)
+        popover.connect("closed", lambda *_: button.set_active(False))
+        button.connect("unmap", lambda *_: button.set_active(False))
+        return button
+
+    def _access_status_button(self):
+        content = Gtk.Box(spacing=16, css_classes=["access-status-details"])
+        content.append(Gtk.Image(
+            icon_name=SOFT_BLOCKED_ICON, pixel_size=24, valign=Gtk.Align.START,
+            accessible_role=Gtk.AccessibleRole.PRESENTATION,
+            css_classes=["policy-choice", "policy-soft-blocked"],
+        ))
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        text.append(localized(Gtk.Label,
+            label=m.SOFT_BLOCKED_APPS, xalign=0, wrap=True,
+            css_classes=["access-status-title"],
+        ))
+        self._access_status_explanation = Gtk.Label(
+            xalign=0, wrap=True, max_width_chars=48,
+            css_classes=["policy-legend-description"],
+        )
+        text.append(self._access_status_explanation)
+        content.append(text)
+        button = self._info_popover_button(
+            "parent-access-status", title=m.APP_LIMIT_STATUS,
+            subtitle=m.UNDERSTANDING_TEMPORARY_APP_ACCESS,
+            icon_name="view-grid-symbolic", content=content,
+        )
+        button.add_css_class("flat")
+        return button
+
+    def _legend_button(self):
         # Measure both columns at their allocated widths. A horizontal Box
         # can retain the wrapped labels' narrow-width height after its children
         # receive more space, leaving a large empty area below the legend.
         sections = Gtk.Grid(css_classes=["policy-legend-sections"])
-        set_automation_id(sections, "parent-legend-content")
         sections.attach(self._legend_section(
             m.APP_ACCESS_WHAT_HAPPENS, APP_LIST_STATES, {
                 "allowed": m.APP_CAN_ALWAYS_BE_USED,
@@ -1459,25 +1537,14 @@ class ParentWindow(Adw.ApplicationWindow):
             }, access=False,
         ), 2, 0, 1, 1)
 
-        # Let GTK shrink the explanation area instead of dismissing a popup
-        # whose minimum height exceeds the space around its anchor. Keep the
-        # heading and close action available while the explanations scroll.
-        explanations = Gtk.ScrolledWindow(
-            hscrollbar_policy=Gtk.PolicyType.NEVER,
-            vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
-            propagate_natural_width=True, propagate_natural_height=True,
-            max_content_height=420,
+        return self._info_popover_button(
+            "parent-legend", title=m.LEGEND,
+            subtitle=m.UNDERSTANDING_ACCESS_RULES_AND_MATCH_RULES,
+            icon_name="accessories-dictionary-symbolic", content=sections,
+            name=m.POLICY_LEGEND,
+            description=m.EXPAND_OR_COLLAPSE_THE_APP_ACCESS_AND_MATCH_RULE_LEGEND,
+            tooltips=(m.SHOW_LEGEND, m.HIDE_LEGEND),
         )
-        explanations.set_child(sections)
-        card.append(explanations)
-        popover.set_child(card)
-        button.connect("toggled", self._legend_toggled, popover)
-        popover.connect("closed", lambda *_: button.set_active(False))
-        # Keep the disclosure's existing boolean value/activation API. The
-        # popover remains in the same App Limits subtree. GTK dismisses it on
-        # an outside click, and the closed signal resets the disclosure.
-        button.connect("unmap", lambda *_: button.set_active(False))
-        return button
 
     def _legend_section(self, title, items, descriptions, *, access):
         section = Gtk.Box(
@@ -1527,15 +1594,6 @@ class ParentWindow(Adw.ApplicationWindow):
             rows.attach(text, 1, row, 1, 1)
         section.append(rows)
         return section
-
-    @staticmethod
-    def _legend_toggled(button, popover):
-        expanded = button.get_active()
-        set_text(button, 'tooltip-text', m.HIDE_LEGEND if expanded else m.SHOW_LEGEND)
-        if expanded:
-            popover.popup()
-        else:
-            popover.popdown()
 
     def _show_about(self, *_args):
         AboutDialog(self).present()
@@ -2047,6 +2105,8 @@ class ParentWindow(Adw.ApplicationWindow):
         child_name = self._users[selected][1].split(maxsplit=1)[0]
         set_text(self._revoke_description, 'label', m.REVOKES_ONE_TIME_SCREEN_TIME_AND_APP_ACCESS_GRANTS_GRANTED_TO_CH % {'child_name': child_name}
         )
+        set_text(self._access_status_explanation, 'label',
+                 m.SOFT_BLOCKED_ACCESS_EXPLANATION % {'child_name': child_name})
         self._loading = True
         # Do not carry a previous child's grant state into this selection while
         # its authoritative time status is still loading.
@@ -2275,6 +2335,8 @@ class ParentWindow(Adw.ApplicationWindow):
         self._has_running_soft_blocked_apps = False
         self._time_status_can_revoke = can_revoke
         set_text(self._time_status_value, 'label', value)
+        self._time_soft_blocks.set_visible(False)
+        self._time_soft_blocks.set_seconds(None)
         self._show_time_breakdown()
         ParentWindow._set_time_status_detail(self, detail)
         self._time_status_retry.set_visible(can_retry)
@@ -2355,11 +2417,14 @@ class ParentWindow(Adw.ApplicationWindow):
         self._show_time_breakdown((format_duration(status.daily_remaining_seconds),
                                    format_duration(status.grant_remaining_seconds), total),
                                   _time_breakdown_states(status))
+        self._time_soft_blocks.set_seconds(status.soft_app_seconds)
+        self._time_soft_blocks.set_visible(status.soft_app_seconds is not None)
 
     def _tick_time_status(self, status):
         displayed = status.at(int(time.time()))
         running = bool(displayed.running_end_epoch_seconds) or displayed.allowance_ticking
-        if not running or displayed.total_seconds != self._remaining_time_seconds:
+        if (not running or displayed.total_seconds != self._remaining_time_seconds
+                or displayed.soft_app_seconds != self._time_soft_blocks.seconds):
             self._render_time_status(displayed)
         if running:
             return GLib.SOURCE_CONTINUE
@@ -2516,10 +2581,11 @@ class ParentWindow(Adw.ApplicationWindow):
             self._client.connection.signal_unsubscribe(self._shutdown_subscription)
             self._shutdown_subscription = 0
         self._cancel_apps_paint()
-        legend = getattr(self, "_legend_popover", None)
-        if legend is not None and legend.get_parent() is not None:
-            legend.popdown()
-            legend.unparent()
+        for popover in self._info_popovers:
+            if popover.get_parent() is not None:
+                popover.popdown()
+                popover.unparent()
+        self._info_popovers.clear()
         if self._whats_new_wait_id:
             GLib.source_remove(self._whats_new_wait_id)
             self._whats_new_wait_id = 0

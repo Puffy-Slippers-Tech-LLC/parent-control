@@ -19,7 +19,9 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, PangoCairo
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, PangoCairo
+
+from common.oh_no_parent_control_ui.soft_block_status import decorative_svg_image, status_outline_icon
 
 FORM_FONT_FAMILY = "Monocraft"
 FORM_FONT_FILE = Path(__file__).resolve().parent / "fonts" / "Monocraft.ttf"
@@ -362,28 +364,12 @@ _STATUS_ARTWORK = {
     "running": ("#a8f78f", '<path d="M3 10a9 9 0 0 1 15-5l2 2M21 14a9 9 0 0 1-15 5l-2-2'
                           'M20 3v4h-4M4 21v-4h4"/>'),
     "paused": ("#ffa39c", '<path d="M8 7v10m8-10v10" stroke-width="3.5"/>'),
-    # Soft blocked apps not allowed: a closed shackle and a keyhole. Allowed: the
-    # shackle swings wide open on its right leg, leaving the body's left side bare.
-    "soft-blocks-on": ("#ffa39c", '<rect x="5" y="11" width="14" height="10" rx="2"/>'
-                                  '<path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/>'),
-    "soft-blocks-off": ("#a8f78f", '<rect x="2" y="11" width="14" height="10" rx="2"/>'
-                                   '<path d="M13 11V7a4 4 0 0 1 8 0v1M9 15v2"/>'),
 }
-
-
-def _decorative_timer_image(artwork, *, view_size, pixel_size):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{view_size}" height="{view_size}" '
-           f'viewBox="0 0 {view_size} {view_size}">{artwork}</svg>')
-    icon = Gio.BytesIcon.new(GLib.Bytes.new(svg.encode("utf-8")))
-    return Gtk.Image(gicon=icon, pixel_size=pixel_size, valign=Gtk.Align.CENTER,
-                     accessible_role=Gtk.AccessibleRole.PRESENTATION)
 
 
 def timer_status_icon(state):
     color, paths = _STATUS_ARTWORK[state]
-    artwork = (f'<g fill="none" stroke="{color}" stroke-width="1.8" '
-               f'stroke-linecap="round" stroke-linejoin="round">{paths}</g>')
-    return _decorative_timer_image(artwork, view_size=24, pixel_size=18)
+    return status_outline_icon(paths, color)
 
 
 _RUNNING_HOURGLASS_RING = """
@@ -431,7 +417,7 @@ class TimerHourglass(Gtk.Box):
         {'' if running else _PAUSED_HOURGLASS_BADGE}
         """
         # At 26 px the icon's solid artwork is about 22 px tall, 70% of the 31 px digits.
-        self.append(_decorative_timer_image(artwork, view_size=64, pixel_size=40))
+        self.append(decorative_svg_image(artwork, view_size=64, pixel_size=40))
         self._angle = 0.0
 
     def advance(self, time_us):

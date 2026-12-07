@@ -1969,6 +1969,28 @@ msgstr "%(target)s-ന് പ്രവേശനം അനുവദിക്ക�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾ ബാക്കിയുള്ള %(duration)s നേരത്തേക്ക് അനുവദനീയമായി തുടരും."
 
+msgid "App limit status:"
+msgstr "ആപ്പ് നിയന്ത്രണങ്ങളുടെ നില:"
+
+msgid "App Limit Status"
+msgstr "ആപ്പ് നിയന്ത്രണങ്ങളുടെ നില"
+
+msgid "Understanding temporary app access"
+msgstr "താൽക്കാലിക ആപ്പ് ആക്‌സസ് എങ്ങനെ പ്രവർത്തിക്കുന്നു"
+
+msgid "Soft Blocked Apps"
+msgstr "താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾ"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾ ഉപയോഗിക്കാൻ %(child_name)s-ന് ഇപ്പോൾ അനുമതിയുണ്ടോ എന്ന് ഇത് കാണിക്കുന്നു.\n\n"
+"കിയോസ്‌കിലോ കുട്ടിയുടെ ഓവർലേയിലോ ഒരുതവണ മാത്രം നൽകുന്ന അനുമതിയിലൂടെ താൽക്കാലിക ആക്‌സസ് നൽകാം.\n\n"
+"ഒരുതവണ മാത്രം നൽകുന്ന അനുമതികൾ ക്രമീകരിച്ച ആപ്പ് ആക്‌സസ് നിയമങ്ങളിൽ മാറ്റം വരുത്തില്ല."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "സൈൻ ഔട്ട് ചെയ്ത് താൽക്കാലികമായി നിർത്തുക"
 

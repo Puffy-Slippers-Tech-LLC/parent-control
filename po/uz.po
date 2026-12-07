@@ -1964,6 +1964,28 @@ msgstr "%(target)s uchun kirishga ruxsat berish\n%(duration)s muddatga\n\n✗ Va
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Vaqtincha ruxsat berish mumkin bo‘lgan bloklangan ilovalarga qolgan vaqt davomida ruxsat beriladi: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Ilova cheklovlari holati:"
+
+msgid "App Limit Status"
+msgstr "Ilova cheklovlari holati"
+
+msgid "Understanding temporary app access"
+msgstr "Ilovalarga vaqtincha kirishni tushunish"
+
+msgid "Soft Blocked Apps"
+msgstr "Vaqtincha ruxsat berish mumkin bo‘lgan bloklangan ilovalar"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Bu yerda %(child_name)s hozir vaqtincha ruxsat berish mumkin bo‘lgan bloklangan ilovalardan foydalana olishi ko‘rsatiladi.\n\n"
+"Kioskda yoki bolaning ustki oynasida bir martalik ruxsat orqali vaqtincha kirish berish mumkin.\n\n"
+"Bir martalik ruxsatlar ilovalarga kirishning sozlangan qoidalarini o‘zgartirmaydi."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "CHIQISH VA TAYMERNI TO‘XTATISH"
 

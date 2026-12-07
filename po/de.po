@@ -1967,6 +1967,28 @@ msgstr "Zugriff für %(target)s gewähren\nfür %(duration)s\n\n✗ Keine zusät
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Vorübergehend freigebbare Apps bleiben für die verbleibende Zeit erlaubt: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Status der App-Beschränkungen:"
+
+msgid "App Limit Status"
+msgstr "Status der App-Beschränkungen"
+
+msgid "Understanding temporary app access"
+msgstr "So funktioniert der vorübergehende App-Zugriff"
+
+msgid "Soft Blocked Apps"
+msgstr "Vorübergehend freigebbare Apps"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Hier sehen Sie, ob %(child_name)s derzeit vorübergehend freigebbare Apps nutzen darf.\n\n"
+"Der Zugriff kann am Terminal oder im Kinder-Overlay einmalig gewährt werden.\n\n"
+"Einmalige Freigaben ändern die festgelegten App-Zugriffsregeln nicht."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ABMELDEN UND TIMER PAUSIEREN"
 

@@ -154,6 +154,11 @@ this service neither collects passwords nor injects attachments into application
 | `parent-custom-daily-limit` | Text/value get/set and Enter activation; both setters normalize explicit whole-minute duration tokens to digits (`15m` to `15`); ordinary 0–1439 validation remains |
 | `parent-time-status` | Boolean expansion value. The row subtitle describes the read failure, saved-time availability or time left today. |
 | `parent-time-remaining`, `parent-time-explanation` | Today's total and the expanded calculation group. The group's `getText` returns the translated captions, any status below its caption, durations, and the `+` and `=` signs in reading order. |
+| `parent-app-limit-status-label` | `getText` reads the **App limit status:** label. The bar is visible on either tab with a readable balance. |
+| `parent-time-soft-blocks-status` | `getText` reads the translated countdown or blocked status. `getValue` reports soft-app seconds, including zero when blocked. Saved seconds hold steady. |
+| `parent-access-status-toggle` | Info button. `activate` toggles the popover and boolean `getValue`/`setValue` read or set its open state. |
+| `parent-access-status-popover`, `parent-access-status-content` | Popover and explanation for the selected child. `getText` reads the full popover, including its title and subtitle, or just the explanation. |
+| `parent-access-status-close` | `activate` dismisses the popover and resets the toggle. |
 | `parent-time-retry` | Retry the time status read from the time row when available |
 | `parent-revoke-button` | Open ordinary revocation confirmation |
 | `parent-revoke-dialog`, `parent-revoke-warning`, `parent-revoke-cancel`, `parent-revoke-confirm` | Confirmation surface, explanation and native response actions |
@@ -175,7 +180,7 @@ this service neither collects passwords nor injects attachments into application
 | `parent-match-rule-entry` | Literal editable rule text in `parent-match-rule-dialog` |
 | `parent-match-rule-cancel`, `parent-match-rule-reset`, `parent-match-rule-save` | Ordinary dialog actions, including validation and save |
 | `parent-legend-toggle`, `parent-time-calculation-collapse` | Ordinary disclosure actions |
-| `parent-legend-content`, `parent-legend-close` | Legend explanations and floating-panel close action; the existing toggle retains boolean get/set and activation |
+| `parent-legend-popover`, `parent-legend-content`, `parent-legend-close` | Full legend popover, its explanations, and its close action. The toggle retains boolean get/set and activation. |
 | `parent-menu-button` | `getChoices`; `setValue` runs `preferences`, `help`, `whats-new` (only with current Parent notes), or `about` without a popup; `activate` opens the menu normally |
 | `parent-menu-<key>`, `parent-feedback-button` | Native menu or feedback actions |
 | `parent-language-loading`, `parent-language-ready`, `parent-no-users-message`, `parent-policy-warning` | Public readiness and result text/availability |

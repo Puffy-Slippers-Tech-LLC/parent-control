@@ -168,7 +168,7 @@ class ScriptedParentBroker:
         daily = 0 if saved_only or self._mode in {
             "grant-only", "daily-exhausted", "exact-hours", "zero-total",
         } else 47 * 60
-        grant = saved = 0
+        grant = saved = soft_app_seconds = 0
         mode = "none"
         # A sample dated in the future shows fixed amounts that never count down.
         evaluated = GLib.DateTime.new_local(2100, 11, 28, 21, 30, 0).to_unix() - daily - 15 * 60
@@ -177,10 +177,16 @@ class ScriptedParentBroker:
         if uid not in self._revoked:
             if saved_only:
                 grant = saved = 8 * 60
+                soft_app_seconds = saved
             elif self._mode == "deadline":
                 grant, mode = 15 * 60, "deadline"
             elif self._mode == "status-old-broker":
                 grant = 15 * 60
+            elif self._mode == "soft-apps-running":
+                evaluated = int(time.time())
+                self._timer_started = self._timer_started or evaluated
+                soft_app_seconds = max(0, self._timer_started + 12 - evaluated)
+                mode = "fixed"
             elif self._mode in {"started-saved-timer", "legacy-timer"}:
                 if uid == 1001:
                     evaluated = self._timer_started = self._timer_started or int(time.time())
@@ -201,6 +207,7 @@ class ScriptedParentBroker:
         return GrantStatus(
             1, evaluated, daily, grant, daily + grant, grant if mode == "fixed" else 0, saved, mode,
             evaluated + daily + grant if running else 0, 0, self._mode == "daily-running",
+            soft_app_seconds,
         ), None
 
     def set_preferences(self, uid, value):

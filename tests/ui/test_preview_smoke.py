@@ -322,6 +322,8 @@ def test_parent_can_revoke_saved_only_time(
     assert ui.text("parent-time-remaining") == "8m"
     assert "The child can start this time later." in ui.getText("parent-time-status")
     assert "One-time grant left\nTimer paused\n8m" in ui.text("parent-time-explanation")
+    soft_blocks = "parent-time-soft-blocks-status"
+    assert (ui.text(soft_blocks), ui.getValue(soft_blocks)) == ("Soft blocked apps allowed for 8m", 480)
     ui.activate("parent-revoke-button")
     wait_for_accessible_state(lambda: ui.showing("parent-revoke-dialog"),
                               "existing confirmation is shown")
@@ -335,12 +337,14 @@ def test_parent_can_revoke_saved_only_time(
                 "confirmed revoke is pending for the selected child",
             )
             assert ui.text("parent-time-remaining") == "Loading…"
+            assert not ui.showing(soft_blocks)
             assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
         finally:
             release.touch()
         wait_for_accessible_state(lambda: ui.text("parent-time-remaining") == "0m",
                                   "revocation refreshes the saved balance")
         assert "Timer paused" not in ui.text("parent-time-explanation")
+        assert (ui.text(soft_blocks), ui.getValue(soft_blocks)) == ("Soft blocked apps not allowed", 0)
         assert not ui.state("parent-revoke-button", ui.api.StateType.SENSITIVE)
     else:
         wait_for_accessible_state(lambda: ui.showing("feedback-dialog"),
@@ -1083,3 +1087,70 @@ def test_parent_running_daily_allowance_shows_localized_status_under_daily_time(
                          ui.text("parent-time-explanation")),
         "daily countdown shows the localized timer status below the daily label",
     )
+
+
+def test_parent_soft_app_countdown_updates_while_the_total_stays_flat(
+        launch_ui, automation, wait_for_accessible_state, tmp_path):
+    path = tmp_path / "parent-events.jsonl"
+    ui = start_parent(launch_ui, automation, wait_for_accessible_state,
+                      scenario="soft-apps-running", events_path=path)
+    wait_parent_ready(ui, wait_for_accessible_state)
+    capsule = "parent-time-soft-blocks-status"
+    first = ui.getValue(capsule)
+    assert first > 0
+    assert ui.text(capsule).startswith("Soft blocked apps allowed for ")
+    assert ui.text("parent-time-remaining") == "47m"
+    ui.activate("parent-time-calculation-collapse")
+    wait_for_accessible_state(lambda: not ui.showing("parent-time-explanation"),
+                              "the calculation is collapsed")
+    assert ui.showing(capsule)
+    ui.setValue("parent-pages", "app-limits")
+    assert ui.getValue("parent-pages") == "app-limits"
+    assert ui.showing(capsule)
+    wait_for_accessible_state(lambda: 0 < ui.getValue(capsule) < first,
+                              "soft-app time counts down on App Limits")
+    wait_for_accessible_state(lambda: ui.text(capsule) == "Soft blocked apps not allowed",
+                              "the capsule shows blocked access after soft-app time expires")
+    assert ui.getValue(capsule) == 0
+    ui.setValue("parent-pages", "screen-limits")
+    assert ui.showing(capsule)
+    assert ui.text("parent-time-remaining") == "47m"
+    assert sum(event["event"] == "get_screen_time_status" for event in read_events(path)) == 1
+
+
+def test_parent_access_status_info_explains_the_selected_child(
+        launch_ui, automation, wait_for_accessible_state):
+    ui = start_parent(launch_ui, automation, wait_for_accessible_state,
+                      scenario="catalogue")
+    wait_parent_ready(ui, wait_for_accessible_state)
+    label = "parent-app-limit-status-label"
+    toggle = "parent-access-status-toggle"
+    popover = "parent-access-status-popover"
+    content = "parent-access-status-content"
+    assert ui.showing(label) and ui.getText(label) == "App limit status:"
+    assert ui.getValue(toggle) is False and not ui.showing(popover)
+    ui.activate(toggle)
+    wait_for_accessible_state(lambda: ui.showing(popover), "access explanation opens")
+    assert ui.getValue(toggle) is True
+    assert ui.getText(popover).startswith("App Limit Status\nUnderstanding temporary app access\n")
+    explanation = (
+        "Soft Blocked Apps\n"
+        "This shows whether Riley is currently allowed to use soft blocked apps.\n\n"
+        "Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+        "One-time grants do not change the configured app access rules."
+    )
+    assert ui.getText(content) == explanation
+    ui.activate("parent-access-status-close")
+    wait_for_accessible_state(lambda: ui.getValue(toggle) is False and not ui.showing(popover),
+                              "closing resets the info toggle")
+
+    ui.setValue("parent-child-selector", "1002")
+    wait_parent_ready(ui, wait_for_accessible_state)
+    ui.setValue("parent-pages", "app-limits")
+    assert ui.showing(label) and ui.getText(label) == "App limit status:"
+    ui.setValue(toggle, True)
+    wait_for_accessible_state(lambda: ui.showing(content), "access explanation opens on App Limits")
+    assert ui.getText(content) == explanation.replace("Riley", "Jordan")
+    ui.setValue(toggle, False)
+    wait_for_accessible_state(lambda: ui.getValue(toggle) is False and not ui.showing(popover),
+                              "the info toggle dismisses the explanation")

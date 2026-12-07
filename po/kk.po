@@ -1963,6 +1963,28 @@ msgstr "%(target)s үшін қатынауға рұқсат беру\n%(duration
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Уақытша рұқсат етуге болатын бұғатталған қолданбаларға қалған уақыт бойы рұқсат етіледі: %(duration)s."
 
+msgid "App limit status:"
+msgstr "Қолданба шектеулерінің күйі:"
+
+msgid "App Limit Status"
+msgstr "Қолданба шектеулерінің күйі"
+
+msgid "Understanding temporary app access"
+msgstr "Қолданбаларға уақытша қолжетімділікті түсіну"
+
+msgid "Soft Blocked Apps"
+msgstr "Уақытша рұқсат беруге болатын бұғатталған қолданбалар"
+
+#, python-format
+msgid ""
+"This shows whether %(child_name)s is currently allowed to use soft blocked apps.\n\n"
+"Temporary access can be granted through a one-time grant at the kiosk or in the child overlay.\n\n"
+"One-time grants do not change the configured app access rules."
+msgstr ""
+"Мұнда %(child_name)s қазір уақытша рұқсат беруге болатын бұғатталған қолданбаларды пайдалана ала ма, соны көресіз.\n\n"
+"Уақытша қолжетімділікті киоскіде немесе баланың қалқымалы терезесінде бір реттік рұқсатпен беруге болады.\n\n"
+"Бір реттік рұқсаттар қолданбаларға қол жеткізудің бапталған ережелерін өзгертпейді."
+
 msgid "SIGN OUT & PAUSE"
 msgstr "ШЫҒУ ЖӘНЕ КІДІРТУ"
 

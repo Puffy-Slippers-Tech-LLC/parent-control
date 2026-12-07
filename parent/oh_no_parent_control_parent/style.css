@@ -409,6 +409,38 @@ button.about-link > label {
   min-width: 0;
 }
 
+.soft-block-status {
+  margin-top: 10px;
+  min-height: 34px;
+  padding: 7px 14px;
+  border: 1px solid;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.soft-block-status.soft-blocks-off {
+  color: #125e37;
+  border-color: #8bd77a;
+  background: #e4f9de;
+}
+
+.soft-block-status.soft-blocks-on {
+  color: #922e31;
+  border-color: #e4a8a6;
+  background: #fbe9e8;
+}
+
+.soft-block-status-label {
+  color: #292934;
+}
+
+.soft-block-status .info-popover-toggle {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 999px;
+}
+
 .section-title,
 .screen-limits-title {
   color: #26262a;
@@ -715,11 +747,16 @@ button.about-link > label {
 
 .calculation-panel {
   margin: 22px 16px 0;
-  padding: 12px 16px;
-  border: 1px solid alpha(#7158ed, 0.11);
+  border: 1px solid alpha(#7158ed, 0.20);
   border-radius: 12px;
   color: #1c1b21;
   background: #f4f2fb;
+}
+
+.calculation-heading {
+  padding: 8px 18px;
+  border-radius: 11px 11px 0 0;
+  background: #ede9fa;
 }
 
 .calculation-icon,
@@ -745,7 +782,7 @@ button.about-link > label {
 }
 
 .calculation-breakdown {
-  margin: 0 26px;
+  padding: 14px 24px 16px;
 }
 
 .calculation-state {
@@ -756,6 +793,12 @@ button.about-link > label {
 .calculation-rule {
   margin: 4px 0;
   background-color: alpha(#6d56ed, 0.25);
+}
+
+.calculation-total {
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: #e3dbfa;
 }
 
 .about-dialog {
@@ -787,11 +830,11 @@ button.about-link > label {
               inset 0 1px alpha(white, 0.90);
 }
 
-.policy-legend {
+.info-popover-card {
   padding: 16px;
 }
 
-.policy-legend-popover > contents {
+.info-popover > contents {
   padding: 0;
   border: 1px solid alpha(#24242a, 0.16);
   border-radius: 14px;
@@ -799,7 +842,7 @@ button.about-link > label {
   box-shadow: 0 5px 20px alpha(black, 0.16);
 }
 
-.policy-legend-toggle {
+.info-popover-toggle {
   min-width: 40px;
   min-height: 40px;
   padding: 2px;
@@ -807,21 +850,26 @@ button.about-link > label {
   color: #7357ef;
 }
 
-.policy-legend-toggle:checked {
+.info-popover-toggle:checked {
   border-color: #7357ef;
   background: alpha(#7357ef, 0.08);
   box-shadow: 0 0 0 1px #7357ef;
 }
 
-.policy-legend-header {
-  margin-bottom: 20px;
+.info-popover-header {
+  margin-bottom: 10px;
 }
 
-.policy-legend-close {
+.info-popover-divider {
+  margin-bottom: 10px;
+  background: alpha(#24242a, 0.10);
+}
+
+.info-popover-close {
   color: alpha(#292934, 0.65);
 }
 
-.policy-legend-book {
+.info-popover-icon {
   min-width: 48px;
   min-height: 48px;
   border-radius: 13px;
@@ -831,13 +879,13 @@ button.about-link > label {
               inset 0 1px alpha(white, 0.25);
 }
 
-.policy-legend-title {
+.info-popover-title {
   color: #292934;
   font-size: 18px;
   font-weight: 750;
 }
 
-.policy-legend-subtitle {
+.info-popover-subtitle {
   color: alpha(#292934, 0.65);
   font-size: 15px;
 }
@@ -875,6 +923,17 @@ button.about-link > label {
 .policy-legend-description {
   color: alpha(#292934, 0.70);
   font-size: 14px;
+}
+
+.access-status-details .policy-choice {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.access-status-title {
+  color: #7051ea;
+  font-size: 16px;
+  font-weight: 750;
 }
 
 .app-limits-divider {
@@ -1117,7 +1176,8 @@ button.about-link > label {
 }
 
 .policy-choice.policy-soft-blocked,
-.policy-legend-icon.policy-soft-blocked {
+.policy-legend-icon.policy-soft-blocked,
+.soft-block-status image.policy-soft-blocked {
   color: #d5a63a;
 }
 
@@ -1141,7 +1201,8 @@ button.about-link > label {
               inset 0 -1px alpha(#5d1016, 0.44);
 }
 
-.policy-choice.policy-soft-blocked:checked {
+.policy-choice.policy-soft-blocked:checked,
+.access-status-details .policy-choice.policy-soft-blocked {
   color: #fffaf0;
   background: linear-gradient(to bottom, #d9a83e, #b9801c);
   box-shadow: 0 0 13px alpha(#e7b83e, 0.40),

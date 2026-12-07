@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 import pwd
-import runpy
 import shlex
 
 import system_guest as guest
@@ -50,9 +49,8 @@ def verify_vendor_pam(record):
     Vendor/admin denial authority needs its independent PAM-variant histories;
     this side-effect-free readiness read does not certify those policies.
     """
-    integration = runpy.run_path('/usr/libexec/oh-no-parent-control-distro-pam')
     distribution = 'fedora' if backend() == 'selinux' else 'ubuntu'
-    integration['runtime_ready'](distribution)
+    guest.run(['/usr/libexec/oh-no-parent-control-distro-pam', '--distribution', distribution, 'verify'])
     record('onpc.kiosk.collateral.pam.owned-distro-blocks-ready', True)
 
 

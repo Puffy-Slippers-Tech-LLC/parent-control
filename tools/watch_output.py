@@ -10,6 +10,7 @@ import re
 import stat
 import time
 
+from test_results import OBSERVATION_BLOCKED_STATUS
 from test_storage import directory
 
 TAIL_BYTES = 128 * 1024
@@ -295,6 +296,12 @@ class Output:
             info = {}
         if self.repair:
             failure = metadata('repair-failure.json', limit=128 * 1024)
+            if (status_override or self.completion_status()) == 'observation blocked':
+                status_override = 'observation blocked'
+                if failure.get('status') != OBSERVATION_BLOCKED_STATUS:
+                    info = dict(last_error='Required product fault observation was incomplete. '
+                                'The affected work is pending. See Launcher for details.')
+                    failure = None
             if failure:
                 from launcher_render import clean
                 heading = ' '.join(str(failure.get(field, ''))
@@ -422,7 +429,8 @@ class Output:
                 totals = observed_plan_totals(self.root, self.run, self.reader)
                 if totals is None or totals[1]:
                     return 'incomplete'
-            return {0: 'finished', 130: 'stopped'}.get(status, 'failed')
+            return {0: 'finished', 130: 'stopped',
+                    OBSERVATION_BLOCKED_STATUS: 'observation blocked'}.get(status, 'failed')
         except (OSError, ValueError, KeyError, TypeError):
             return 'incomplete'
 

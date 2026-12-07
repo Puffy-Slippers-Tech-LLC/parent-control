@@ -18,7 +18,7 @@ CASE_PROGRESS = re.compile(r' - (?:\d+|\?)% \((\d+)/(?:([0-9]+)/)?(\d+|\?)\)')
 
 def launcher_status_color(status):
     """One palette for launcher titles and both content status fields."""
-    if status in ('Repairing', 'Reload Requested', 'Stop Requested', 'Stopping'):
+    if status in ('Repairing', 'Reload Requested', 'Stop Requested', 'Stopping', 'observation blocked'):
         return '#af6a00'
     if status in ('finished', 'Finished', 'Closing Task'):
         return '#008000'

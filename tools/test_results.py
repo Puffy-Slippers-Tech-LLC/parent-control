@@ -100,12 +100,19 @@ class ResultStore:
         """The next outcome belongs only to the invocation about to start."""
         (self.directory / 'failure.json').unlink(missing_ok=True)
 
-    def failure(self):
+    def repair_candidate(self):
+        """Read the current dispatch's repair handoff, separate from retained verdicts."""
+        if self.directory is None:
+            return None
         try:
             value = json.loads((self.directory / 'failure.json').read_text())
             return value if isinstance(value, dict) else None
         except (OSError, ValueError):
             return None
+
+    def request_repair(self, record):
+        if self.path is not None and os.environ.get(REPAIR_QUEUE):
+            self._save(self.directory / 'failure.json', record)
 
     def select_failure(self, category, family, cases, options, *, vms=()):
         """Discovery may return a selected known failure without reproducing it."""
@@ -135,7 +142,7 @@ class ResultStore:
                     failure['work'] = dict(saved, category=category, options=options)
                     if area:
                         failure['validation_vms'] = list(vms)
-                self._save(self.directory / 'failure.json', failure)
+                self.request_repair(failure)
                 return failure
         return None
 
@@ -196,8 +203,8 @@ class ResultStore:
             if field in record:
                 record[field] = str(record[field])[-16000:]
         self._save(self.path / (result_key(record) + '.json'), record)
-        if status and os.environ.get(REPAIR_QUEUE):
-            self._save(self.directory / 'failure.json', record)
+        if status:
+            self.request_repair(record)
         return record
 
     @staticmethod

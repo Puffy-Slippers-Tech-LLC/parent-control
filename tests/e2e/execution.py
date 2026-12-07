@@ -615,12 +615,16 @@ def main(plan):
                 report['failure'] = 'execution:invocation-close-failed'
     if blocked is not None:
         nodeid = blocked['case_id']
-        for diagnostic in blocked['product_failure_observation']['diagnostics']:
+        diagnostics = blocked['product_failure_observation']['diagnostics']
+        for diagnostic in diagnostics:
             print(f'{nodeid}: {diagnostic}', file=sys.stderr, flush=True)
         if report['outcome'] == 'failed':
             emit_progress('failure', nodeid=nodeid, when='call',
                           detail='E2E invocation failed after the scenario; see retained evidence.')
             emit_progress('finished', nodeid=nodeid)
+        else:
+            emit_progress('product-failure-observation', nodeid=nodeid, outcome='blocked',
+                          diagnostics=diagnostics)
     emit_progress('vm-cleanup', interrupted=interrupted or (
                       report['outcome'] == 'passed' and cancellation_requested()),
                   passed=report.get('suite_cleanup', {}).get('outcome') == 'passed'

@@ -565,10 +565,13 @@ Interrupted or incomplete executions return to pending without repair tickets,
 triage, cleanup-evidence qualification or a pre-repair recheck.
 
 If required product fault observation remains incomplete after bounded recovery,
-the affected case stays pending. The invocation reports the blocker and ends
-after owned cleanup. An explicit resume retries the pending case. A verified
-unexpected fault or another independent failure still follows normal repair,
-even when the same attempt also has incomplete observation.
+the affected case stays pending. After owned cleanup, `fix-tests` gives the
+selected operation to the repair session for investigation and scoped
+validation. The worker handoff includes the blocked phase and bounded
+diagnostics when the controller reports them, along with the retained command
+log. A standalone `run-tests` invocation reports the blocker and ends.
+A verified unexpected fault or another independent failure takes priority for
+repair when the same pass also has incomplete observation.
 
 One fresh native goal session owns investigation, edits, diagnostics and scoped
 validation. It activates the actual simplicity goal. When a failure identifies a

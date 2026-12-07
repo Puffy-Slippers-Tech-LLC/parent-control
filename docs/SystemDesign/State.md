@@ -115,7 +115,11 @@ applies the configuration matching the connected monitors (mode, scale, position
 rotation, primary, layout mode) with Mutter's persistent method; GNOME Kiosk
 confirms immediately and Mutter saves it in the station's own `monitors.xml`, so
 the next station session, including after reboot, starts with the last applied
-layout. A screen that already matches is left untouched, so selection, including
+layout. The station window is hidden while a layout changes and shown again
+afterwards, so GNOME Kiosk places it on the new screen as on a fresh start;
+Mutter's refit of a shown window can leave it sized for the new screen but placed
+for the old one. Open dialogs are shown again on top of it.
+A screen that already matches is left untouched, so selection, including
 the remembered child on re-entry, causes no mode set or flicker. An unmatched or
 unusable layout keeps the current screen. `XDG_CONFIG_HOME` overrides are not followed.
 

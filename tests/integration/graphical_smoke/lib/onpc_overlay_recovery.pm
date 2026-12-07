@@ -10,6 +10,12 @@ use onpc_text ();
 use onpc_request_flow ();
 use onpc_desktop_session ();
 
+sub _reopen_request {
+    my ($journey) = @_;
+    # A positive remaining balance opens Approved time on a fresh overlay.
+    $journey->invoke($_) for qw(entry-launch entry-tab entry-form);
+}
+
 sub run {
     onpc_progress::operation('Checking a child request after a wrong password and a cancelled approval');
     my ($exchange, $declared, $challenges) = @_;
@@ -35,12 +41,12 @@ sub run {
         'fixture-child', 'fixture-parent', 75, 1, 'overlay');
     for my $outcome ('rejection', 'cancel') {
         my $request = $journey->scope('overlay-' . $outcome);
-        onpc_request_flow::overlay_entry($request, 'entry', 'command') if $outcome eq 'cancel';
+        _reopen_request($request) if $outcome eq 'cancel';
         onpc_request_flow::overlay_reject($request, $outcome);
         $request->seen($_) for qw(form-cancel returned hard-denied soft-denied);
     }
     my $approval = $journey->scope('overlay-approval');
-    onpc_request_flow::overlay_entry($approval, 'entry', 'command');
+    _reopen_request($approval);
     $approval->seen('open-estimate');
     onpc_request_flow::overlay_approve($approval, 'immediate');
     onpc_app_rows::native_read_activity($journey, 'approved-activity');

@@ -358,16 +358,16 @@ class GrantAppEffectsJourney(KioskRequestJourney, AccessChoiceJourney):
         daily, grant, total = (balances[key]['seconds'] for key in ('daily', 'one_time', 'total'))
         require((daily == 0 if self.effects_daily_seconds == 0 else
                  0 < daily <= self.effects_daily_seconds)
-                and total == max(daily, grant) and
+                and total == daily + grant and
                 (grant > 0 if mode == 'positive' else grant == 0),
-                'grant-effects:grant-only-balance')
+                'grant-effects:balance')
         if mode == 'positive':
             estimate = (self.effects_estimates.get(self.effects_approvals[stage])
                         if stage in self.effects_approvals else self.effects_estimate)
             require(estimate is not None, 'grant-effects:missing-approval')
             require(estimate['estimate']['kind'] == 'fixed', 'grant-effects:fixed-estimate')
             elapsed = (balances['observed_monotonic_ns'] - estimate['observed_monotonic_ns']) / 1e9
-            precision = balances['one_time']['precision_seconds']
+            precision = balances['total']['precision_seconds']
             expected = estimate['estimate']['seconds']
             capture = self.effects_approvals.get(stage, self.effects_approval_stage)
             if self.plan.screen_tags[capture] == 'ui:overlay-fraction-estimate-refresh':
@@ -381,8 +381,8 @@ class GrantAppEffectsJourney(KioskRequestJourney, AccessChoiceJourney):
                 require(balances['observed_monotonic_ns'] >= end
                         and estimate['estimate']['precision_seconds'] == 1,
                         'grant-effects:approval-read-bounds')
-            require(0 <= elapsed <= 600 and expected - elapsed - precision <= grant
-                    <= expected + precision, 'grant-effects:elapsed-grant')
+            require(0 <= elapsed <= 600 and expected - elapsed - precision <= total
+                    <= expected + precision, 'grant-effects:elapsed-total')
         observed.setdefault('comparison', {}).update(
             **({'grant_only_balance': True} if self.effects_daily_seconds == 0 else
                {'positive_daily_balance': True}), saved_app_rules=True,

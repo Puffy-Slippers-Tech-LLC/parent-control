@@ -29,10 +29,14 @@ SETUP = {
     **overlay_entry('entry', 'command'),
     **prepared_request(prefix='open', entry='open', initial='default', surface='overlay', **CHOICES),
 }
+REENTRY = {
+    'entry-launch': 'ui:child-command-launch',
+    'entry-tab': 'ui:overlay-saved-tab-request',
+    'entry-form': 'ui:overlay-valid-fraction-soft-read',
+}
 FAILURES = {
     outcome: {
-        **({**overlay_entry('entry', 'command', form_operation='overlay-valid-fraction-soft-read')}
-           if outcome == 'cancel' else {}),
+        **(REENTRY if outcome == 'cancel' else {}),
         **overlay_rejected_request(outcome=outcome, fresh_estimate=True, **CHOICES),
         'form-cancel': 'ui:overlay-request-cancel', 'returned': 'ui:overlay-desktop',
         'hard-denied': 'ui:overlay-native-hard-command-blocked',
@@ -40,7 +44,7 @@ FAILURES = {
     } for outcome in ('rejection', 'cancel')
 }
 APPROVAL = {
-    **overlay_entry('entry', 'command', form_operation='overlay-valid-fraction-soft-read'),
+    **REENTRY,
     'open-estimate': 'ui:overlay-fraction-estimate-refresh',
     **overlay_approved_request(exit='immediate', **CHOICES),
 }
@@ -63,7 +67,9 @@ SUCCESS = {
 SCREENS = {**SETUP,
            **prefixed_stages('overlay-rejection', FAILURES['rejection']),
            **prefixed_stages('overlay-cancel', FAILURES['cancel']), **SUCCESS}
-_logins = set(prefixed_stages('child-entry', fresh_desktop('child'))) | set(PARENT_RETURN)
+_invocations = (set(prefixed_stages('child-entry', fresh_desktop('child'))) | set(PARENT_RETURN)
+                | {'entry-launch', 'entry-form'} | set(prefixed_stages('overlay-cancel', REENTRY))
+                | set(prefixed_stages('overlay-approval', REENTRY)))
 PLAN = JourneyPlan(
     # Reuse the qualified, single-use Riley/Jamie/75-second credential scopes.
     prefix='baseline-journey', worker_mode='overlay_recovery', screen_tags=SCREENS,
@@ -79,10 +85,7 @@ PLAN = JourneyPlan(
     child_bindings={stage: 'child' for stage, tag in SCREENS.items()
                     if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
     invocations=tuple(stage for stage, tag in SCREENS.items()
-                      if tag.startswith('ui:') and (stage in _logins or stage in (
-                          'entry-launch', 'entry-form', 'overlay-cancel-entry-launch',
-                          'overlay-cancel-entry-form', 'overlay-approval-entry-launch',
-                          'overlay-approval-entry-form'))),
+                      if tag.startswith('ui:') and stage in _invocations),
     challenges={
         'child-entry': ('child', 'child-entry-child-recipient-qualified', 'child-entry-child-recipient-rechecked'),
         'parent-return': ('parent', 'parent-return-recipient-qualified', 'parent-return-recipient-rechecked')},
@@ -101,13 +104,19 @@ PLAN = JourneyPlan(
 )
 
 
+class OverlayRecoveryJourney(GrantAppEffectsJourney):
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        # This first successful request starts game time from its approved duration.
+        return CHOICES['duration_seconds']
+
+
 def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-013/child-overlay-recovery'
     record_installed_journey(recorder, context, PLAN, timeout=1800,
         actions=fixture_actions(include_refusal=False),
-        journey_type=partial(GrantAppEffectsJourney,
+        journey_type=partial(OverlayRecoveryJourney,
             settings={'child': 'fixture-child', 'limit_enabled': True, 'allowance': ['30 minutes']},
             app_rules={MATCH_APPS[role]: (access, MATCH_RULES[index])
                        for role, access, index in (('A', 'allowed', 0), ('H', 'permanent', 3), ('S', 'conditional', 4))},

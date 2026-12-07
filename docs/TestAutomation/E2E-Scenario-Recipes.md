@@ -1403,6 +1403,11 @@ Cancel-only cases 35 and 37 are absorbed here; their IDs must not be reused.
 3. Make a separate request on the same surface with the remembered choices and a fresh real approval prompt; FLOW07(cancel without password submission). Repeat every time, restriction and remembered-choice observation from step 2 independently. Neither failure may be hidden by the later success. Keep the same prepared policy and child state; no restore or reset between attempts. Kiosk exit/reentry is an ordinary customer transition, not a same-window continuity claim.
 4. Before the final kiosk success, publicly select/read 20 minutes with the same parent and soft apps included; the overlay keeps its original 75-second addition on ample daily time. FLOW05(fresh request and correct parent approval) → C if kiosk → TIME01 → FLOW08(soft target usable, hard target denied). Require at least 300 seconds on kiosk child entry, the declared requested time addition, normal success/exit and usable child access. Only this final request may relax the soft block. Prepare app assets, return route and observers before approval; no added grant or expiry wait is needed.
 
+On overlay reentry, select **Request time** before reading the remembered choices.
+After approval, compare the panel countdown against the requested 75 seconds of
+game time using the shared elapsed-time comparison. Verify the total addition
+through the independent Parent balance read.
+
 ### E2E-014
 
 Implementation status: cases 38–43 are excluded from automation scheduling under

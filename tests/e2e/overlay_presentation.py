@@ -2,7 +2,7 @@
 from copy import deepcopy
 from functools import partial
 
-from accessible_ui import countdown_seconds
+from countdown import CountdownObservation
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (fresh_desktop, parent_management, native_activity_entry,
                             overlay_entry, language_selection)
@@ -68,8 +68,6 @@ PLAN = JourneyPlan(
                                            'preserved_choices')},
     activity_checks={stage: ('activity-capture', 'same')
                      for stage in ('activity-returned', 'activity-restored')},
-    countdown_checks={stage: ('translated-estimate', 'estimate', 1, 300)
-                      for stage in ('approved-countdown', 'restored-countdown')},
     assertions_after={
         'english-form': 'original-english-request', 'hebrew-form': 'hebrew-preserved-request',
         'approval-success': 'hebrew-approval-success', 'activity-returned': 'approved-original-activity',
@@ -102,15 +100,29 @@ class OverlayLanguageHistoryJourney(PublicLanguageJourney, KioskRequestJourney):
             else:
                 require(request == self.public_captures['original-request'],
                         'overlay-history:changed-request')
-        if stage == 'restored-countdown':
-            before, after = (self.countdowns[key] for key in ('approved-countdown', 'restored-countdown'))
-            elapsed = (after.observed_monotonic_ns - before.observed_monotonic_ns) / 1e9
-            low, high = countdown_seconds(before.text)
-            current_low, current_high = countdown_seconds(after.text)
-            # The child remains active throughout. Preserve the original deadline,
-            # allowing public minute rounding and two seconds of refresh latency.
-            require(0 < elapsed <= 300 and current_low <= high - elapsed + 2
-                    and current_high >= low - elapsed - 2, 'overlay-history:grant-reset')
+        if stage == 'translated-estimate':
+            choice = observed['ui']['valid_choice']
+            self.game_time_request = (choice['request']['duration_seconds'], choice['observed_monotonic_ns'])
+        if stage in ('approved-countdown', 'restored-countdown'):
+            self.check_game_time(stage, observed)
+
+    def check_game_time(self, stage, observed):
+        current = CountdownObservation.from_value(observed['ui']['countdown'], present=True)
+        if stage == 'approved-countdown':
+            # The form estimates total usable time. The panel counts to the
+            # soft-app lock. This fresh child had no prior soft-app time.
+            requested, requested_at = self.game_time_request
+            elapsed = (current.observed_monotonic_ns - requested_at) / 1e9
+            require(0 < elapsed <= 300 and 0 < current.seconds <= requested + 2
+                    and current.seconds >= requested - elapsed - 2, 'overlay-history:game-time-increment')
+            self.countdowns[stage] = current
+        else:
+            before = self.countdowns['approved-countdown']
+            elapsed = (current.observed_monotonic_ns - before.observed_monotonic_ns) / 1e9
+            # Use the canonical panel value so minute rounding cannot hide a reset.
+            require(0 < elapsed <= 300 and current.seconds > 0
+                    and abs(current.seconds - (before.seconds - elapsed)) <= 2,
+                    'overlay-history:grant-reset')
             observed.setdefault('comparison', {})['original_grant_deadline'] = True
 
 

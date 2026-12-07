@@ -3415,9 +3415,12 @@ and two-second refresh/formatter tolerance; the entire case deadline is 900 seco
 Overlay language presentation is case **260**, `overlay-hebrew`, implemented by
 `overlay_presentation.PLAN` / `OverlayLanguageHistoryJourney` and
 `onpc_request_flow::overlay_language_history`. The complete history has a
-900-second deadline. Its final countdown compares both the original approval
-estimate and the first approved countdown against elapsed active use, allowing
-public minute rounding and two seconds of refresh latency between countdowns.
+900-second deadline. Check the request form's total-time estimate before
+approval. After approval the panel shows the time until the game-time lock.
+Compare its canonical seconds with the requested 75 seconds and the elapsed
+time since the pre-approval read. After English restoration, compare with the
+first game-time sample adjusted for elapsed time. Allow two seconds of panel
+refresh latency.
 
 One complete Riley overlay English → Hebrew → English saved-work history,
 with Jamie selected, 75 seconds and soft apps included. Capture the native
@@ -3434,7 +3437,7 @@ While Hebrew is selected, perform one genuine 75-second soft-included approval.
 The desktop/native Shell agent remains English; the product request/result is
 Hebrew. Require correct recipient/secret guards, ordinary translated success,
 return to the same usable activity with unchanged content and the expected
-public time increment. Reopen the overlay once, restore English and independently
+game-time increment. Reopen the overlay once, restore English and independently
 compare the original request choices and representative English text before
 normal Cancel return to that same activity. Compare remaining time against the
 approved deadline and actual elapsed use; language restoration must not reset

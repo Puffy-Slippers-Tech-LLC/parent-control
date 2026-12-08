@@ -574,7 +574,10 @@ A verified unexpected fault or another independent failure takes priority for
 repair when the same pass also has incomplete observation.
 
 One fresh native goal session owns investigation, edits, diagnostics and scoped
-validation. It activates the actual simplicity goal. When a failure identifies a
+validation. It activates the actual simplicity goal. It fixes races and timing
+or clock dependences at their root cause, without blind retries, longer waits,
+lucky ordering or tight timing windows, so the case passes deterministically on
+slow machines and at any time of day. When a failure identifies a
 case, the session validates that case with its current selectors and, for VM
 cases, one eligible VM from the failing family. The runner supplies required
 lifecycle predecessors. When a failure identifies an enclosing VM operation, the

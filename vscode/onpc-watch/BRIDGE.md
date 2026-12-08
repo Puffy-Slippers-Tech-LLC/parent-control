@@ -161,6 +161,8 @@ limit or null. The shared webview formatter uses the count and limit for both
 **Session x/y** labels. `session_question` is a question ID or null.
 `session_inactive` marks a session with no live agent or pending question, even
 when `session_number` retains its last attempt number during verification.
+Optional boolean `repair_launcher` identifies `fix-tests` runs even between
+sessions. With older adapters, Watch recognizes the saved `tools/fix-tests` command.
 Optional boolean `repair_session` marks an active `fix-tests` repair session
 independently of the launcher title status. With older adapters, Watch uses
 `Repairing` as the fallback signal.

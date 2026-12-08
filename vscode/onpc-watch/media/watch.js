@@ -1826,8 +1826,8 @@
             event.preventDefault();
             previewHeight = resize(height) ?? previewHeight;
         });
-        section.maximizePreview = () => {
-            previewHeight = Infinity;
+        section.setPreviewHeight = height => {
+            previewHeight = height;
             resize();
         };
         section.previewObserver = new ResizeObserver(() => resize());
@@ -1978,12 +1978,16 @@
                 section.toggle.disabled = true;
             }
             sessionHeading(section);
+            const previousEmbedded = section.embeddedView;
             runBody(section);
             const repairSession = entry.repair_session ?? (entry.status === 'Repairing');
             if (repairSession && entry.session_active && entry.session &&
                     section.maximizedRepairSession !== entry.session) {
                 section.maximizedRepairSession = entry.session;
-                section.maximizePreview();
+                section.setPreviewHeight(Infinity);
+            } else if ((previous?.run !== entry.run || previousEmbedded !== section.embeddedView) &&
+                    (entry.repair_launcher ?? /^tools\/fix-tests(?: |$)/.test(entry.launcher_command ?? ''))) {
+                section.setPreviewHeight(section.embeddedView === 'launcher' ? 0 : Infinity);
             }
             if (entry.session_view) sessionRows(section, entry.session_view);
             else if (!entry.session) {

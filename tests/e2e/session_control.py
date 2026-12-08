@@ -77,7 +77,7 @@ LOGOUT_COMMAND = ['/usr/bin/gnome-session-quit', '--logout', '--no-prompt']
 TRANSITION_WAIT_SECONDS = 180
 TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepare-greeter',
                                'enter-locked', 'enter-locked-from-parent',
-                               'overview-open', 'overview-close'))
+                               'overview-open', 'overview-close', 'desktop-identity'))
 # GNOME can wait over a minute for a session client to finish. Leave room for
 # that shutdown and a slow guest; this polls the result without repeating input.
 LOGOUT_WAIT_SECONDS = 240
@@ -260,11 +260,26 @@ def source_identity(current, uid):
     return identity
 
 
-def source_session(current, uid, *, locked=False):
+def source_session(current, uid, *, locked=False, deadline=None):
     identity = source_identity(current, uid)
-    require(screen_saver_active(uid) == locked,
+    require(screen_saver_active(uid, deadline=deadline) == locked,
             'source-unlocked' if locked else 'source-locked')
     return identity
+
+
+def unlocked_desktop_identity(uid):
+    """Read back the foreground desktop after GNOME finishes unlocking it."""
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    source = source_identity(sessions(deadline=deadline), uid)
+    # Unlock submission returns before GNOME clears the screen saver. Only
+    # observe the transition while the same fixture desktop owns the seat.
+    while screen_saver_active(uid, deadline=deadline):
+        time.sleep(min(.2, max(0, deadline - time.monotonic())))
+        require(source_identity(sessions(deadline=deadline), uid) == source, 'source-changed')
+    current = sessions(deadline=deadline)
+    require(source_session(current, uid, deadline=deadline) == source, 'source-changed')
+    identity = [source, *[current[source][key] for key in ('User', 'Remote', 'Class', 'Type', 'Seat')]]
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
 
 def environment(account):
@@ -770,6 +785,9 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 'session_sha256': hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
                 'locked': True}
+    if action == 'desktop-identity':
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                'session_sha256': unlocked_desktop_identity(account.pw_uid), 'unlocked': True}
     if action == 'command-refused':
         current = sessions()
         active = [props for props in current.values()
@@ -823,13 +841,6 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 'source_retained': True, 'destination': 'greeter'}
     source = source_session(current, account.pw_uid, locked=locked)
-    if action == 'desktop-identity':
-        current = sessions()
-        require(source_session(current, account.pw_uid) == source, 'source-changed')
-        identity = [source, *[current[source][key] for key in ('User', 'Remote', 'Class', 'Type', 'Seat')]]
-        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
-                'session_sha256': hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
-                'unlocked': True}
     env = environment(account)
     administrator_gid = grp.getgrnam(administrator_group()).gr_gid if action == 'command-context' else None
     os.initgroups(account.pw_name, account.pw_gid)

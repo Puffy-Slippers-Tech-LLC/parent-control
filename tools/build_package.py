@@ -62,7 +62,6 @@ def _build(root: Path, target: build_targets.Target, *, destination: Path, envir
             if not artifact.is_file():
                 continue
             shutil.move(str(artifact), output / artifact.name)
-    print(f'SUCCESS: build artifacts are in {output}', flush=True)
 
 
 def build_rpm(root: Path, output: Path, *, release='0.1.dev', mode='rpm', stopped=None,
@@ -93,9 +92,10 @@ def build_both(root: Path, architecture: str, release: str, *, disk_queue=True, 
         package_inputs.copy(root, frozen)
         failures = []
         stopped = threading.Event()
-        # A wrapped caller may already own the disk slot. Its inner backends
-        # borrow that context serially, rather than racing under one receipt.
-        with ThreadPoolExecutor(max_workers=1 if host_disk.descriptors() else max(1, len(targets))) as pool:
+        # The whole build asks for one disk slot (or borrows a wrapped caller's);
+        # every target then builds in parallel under it, borrowing via the context.
+        with (host_disk.operation('Building packages', stopped=stopped) if disk_queue else nullcontext()), \
+                ThreadPoolExecutor(max_workers=max(1, len(targets))) as pool:
             jobs = {}
             for target in targets:
                 options = dict(stopped=stopped, disk_queue=disk_queue, target=target.name)
@@ -105,16 +105,21 @@ def build_both(root: Path, architecture: str, release: str, *, disk_queue=True, 
                 else:
                     job = pool.submit(copy_context().run, build_rpm, frozen, target.output(root),
                                       architecture=architecture, release=release, mode=mode, **options)
-                jobs[f'{target.name}/{architecture}'] = job
+                jobs[f'{target.name}/{architecture}'] = job, target.output(root)
+            built = []
             try:
-                for name, job in jobs.items():
+                for name, (job, output) in jobs.items():
                     try:
                         job.result()
+                        built.append(output)
                     except (OSError, ValueError, subprocess.CalledProcessError) as error:
                         failures.append(f'{name}: {error}')
             except BaseException:
                 stopped.set()
                 raise
+        # Parallel builders interleave their logs; report results last, in target order.
+        for output in built:
+            print(f'\033[32mSUCCESS: build artifacts are in {output}\033[0m', flush=True)
         if failures:
             raise ValueError('; '.join(failures))
 

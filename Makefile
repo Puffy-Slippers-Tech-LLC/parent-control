@@ -265,7 +265,7 @@ _build-package:
 	if test -f "$$ddeb_file"; then mv "$$ddeb_file" "$$output_dir/"; fi; \
 	mv "../oh-no-parent-control_$${version}_$${architecture}.changes" "$$output_dir/"; \
 	mv "../oh-no-parent-control_$${version}_$${architecture}.buildinfo" "$$output_dir/"; \
-	printf '\033[32mSUCCESS: build completed. Artifacts are in %s\033[0m\n' "$$output_dir"
+	printf 'SUCCESS: build completed. Artifacts are in %s\n' "$$output_dir"
 
 install: export ONPC_INSTALL_PACKAGE := $(value INSTALL_PACKAGE)
 install:

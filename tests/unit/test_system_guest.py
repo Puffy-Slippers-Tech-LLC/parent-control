@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -116,9 +116,16 @@ def test_fedora_installs_only_the_transferred_rpm_after_guard(tmp_path, monkeypa
         monkeypatch.setattr(guest, name, Mock())
     run = Mock()
     monkeypatch.setattr(guest, 'run', run)
+    ordered = Mock()
+    ordered.attach_mock(guest.guard, 'guard')
+    ordered.attach_mock(run, 'run')
     guest.install()
-    guest.guard.assert_called_once()
-    run.assert_called_once_with(expected_install(tmp_path / 'package.rpm'), timeout=2400)
+    assert ordered.mock_calls == [
+        call.guard(),
+        call.run(['dnf', 'clean', 'metadata']),
+        call.guard(),
+        call.run(expected_install(tmp_path / 'package.rpm'), timeout=2400),
+    ]
 
 
 def test_install_guard_failure_prevents_apt_and_diagnostic_writes(monkeypatch):

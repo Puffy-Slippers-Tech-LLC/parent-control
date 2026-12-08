@@ -161,7 +161,6 @@ def build(root: Path, output: Path, *, release='0.1.dev', mode='rpm',
         artifacts = [archive, identity, spec, *top.glob('SRPMS/*.rpm'), *top.glob('RPMS/*/*.rpm')]
         for artifact in artifacts:
             export(artifact, output)
-    print(f'SUCCESS: RPM artifacts are in {output}', flush=True)
 
 
 if __name__ == '__main__':
@@ -180,5 +179,6 @@ if __name__ == '__main__':
         build(root, arguments.output or target.output(root), release=arguments.release,
               target=target.name, architecture=target.architecture,
               mode='rpm-source' if arguments.sources_only else 'srpm' if arguments.srpm else 'rpm')
+        print(f'SUCCESS: RPM artifacts are in {arguments.output or target.output(root)}', flush=True)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'FAIL: RPM build: {error}\n')

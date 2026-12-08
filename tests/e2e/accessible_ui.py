@@ -6604,7 +6604,12 @@ class AccessibleUI:
                                          ('feedback-privacy', 'feedback')),
                 'ui:window-binding')
         if window != 'license':
-            target = self.snapshot_owned_target(window + '-dialog', showing=False)
+            # Share the complete pre-close read with the input guard. An
+            # unanswered provider query must discard the read before input.
+            observation = self.wait(self.read_snapshot, 'window-close-observation',
+                                    prompt_in_predicate=True)
+            target = self.snapshot_owned_target(window + '-dialog', showing=False,
+                                                observation=observation)
             if target is not None and self.showing(target):
                 self.close_id(window + '-dialog')
         if window in ('feedback', 'feedback-privacy'):

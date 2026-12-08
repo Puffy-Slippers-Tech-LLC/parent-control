@@ -52,6 +52,7 @@ FULL_DAY_SCHEDULE = (0, 86400)
 # D-Bus uint64 values used by GJS must remain exactly representable in Number.
 MAX_SAFE_DEADLINE_USEC = (1 << 53) - 1
 CLOCK_SAMPLE_TOLERANCE_USEC = 1000
+CLOCK_SAMPLE_ATTEMPTS = 3
 TRANSACTION_WAIT_SECONDS = 30
 SESSION_LOCK_TIMEOUT_SECONDS = 5
 SESSION_LOCK_POLL_SECONDS = 0.05
@@ -434,7 +435,7 @@ class Broker:
                  extensions: Extensions | None = None, timer_usage: TimerUsage | None = None,
                  application_catalog: Callable[[UserAccount], tuple[dict, ...]] | None = None,
                  running_apps: RunningApps | None = None,
-                 *, monotonic=time.monotonic,
+                 *, monotonic=time.monotonic, realtime=time.time,
                  now=local_now, caller_alive=lambda _sender: True,
                  whats_new_loader=WhatsNewCatalog.load,
                  grant_store: GrantStore | None = None,
@@ -450,6 +451,7 @@ class Broker:
         self._application_catalog = application_catalog
         self._running_apps = running_apps
         self._monotonic = monotonic
+        self._realtime = realtime
         self._now = now
         self._caller_alive = caller_alive
         self._whats_new_loader = whats_new_loader
@@ -765,7 +767,7 @@ class Broker:
                for value in endpoints):
             raise InvalidRequest("deadline values must be safe unsigned microseconds")
 
-        before = self._deadline_clock_sample()
+        before = self._deadline_clock_sample("before-grant")
         try:
             issued, duration = self._accounts.get_extension(target.uid)
         except Exception as error:
@@ -773,13 +775,14 @@ class Broker:
         if (type(issued) is not int or type(duration) is not int or
                 issued < 0 or not 0 <= duration <= UINT32_MAX):
             raise BackendFailure("remaining-time grant is invalid")
-        after = self._deadline_clock_sample()
+        after = self._deadline_clock_sample("after-grant")
         # Each real-time reading is bracketed by monotonic readings. The two
         # offset intervals must overlap within 1ms of clock/sample granularity.
         # A clock jump or suspend across the read needs a fresh calculation.
         lower = max(before[0] - before[1], after[0] - after[1])
         upper = min(before[2] - before[1], after[2] - after[1])
         if after[0] < before[2] or lower > upper + CLOCK_SAMPLE_TOLERANCE_USEC:
+            LOG.warning("core.deadline-clock", stage="mapping", outcome="changed")
             raise BackendFailure("deadline clock mapping changed", expected=True)
         if any(value - after[1] > UINT32_MAX * 1_000_000 for value in endpoints):
             raise InvalidRequest("deadline is outside the remaining-time range")
@@ -796,19 +799,28 @@ class Broker:
             raise BackendFailure("calculated deadline is invalid")
         return deadline
 
-    def _deadline_clock_sample(self) -> tuple[int, int, int]:
-        start = self._monotonic()
-        realtime = self._now().timestamp()
-        end = self._monotonic()
-        if (not all(math.isfinite(value) and value >= 0
-                    for value in (start, realtime, end)) or end < start):
-            raise BackendFailure("deadline clocks are unavailable")
-        # A descheduled sample cannot locate realtime closely enough to use
-        # its conservative offset without expiring valid time prematurely.
-        if (end - start) * 1_000_000 > CLOCK_SAMPLE_TOLERANCE_USEC:
-            raise BackendFailure("deadline clock sample is uncertain", expected=True)
-        return (math.floor(start * 1_000_000), round(realtime * 1_000_000),
-                math.floor(end * 1_000_000))
+    def _deadline_clock_sample(self, stage: str) -> tuple[int, int, int]:
+        for attempt in range(CLOCK_SAMPLE_ATTEMPTS):
+            try:
+                start = self._monotonic()
+                # Absolute endpoints need only the realtime clock. Reading the
+                # local timezone inside the bracket can take longer than 1 ms.
+                realtime = self._realtime()
+                end = self._monotonic()
+            except OSError as error:
+                LOG.warning("core.deadline-clock", stage=stage, outcome="unavailable")
+                raise BackendFailure("deadline clocks are unavailable") from error
+            if (not all(math.isfinite(value) and value >= 0
+                        for value in (start, realtime, end)) or end < start):
+                LOG.warning("core.deadline-clock", stage=stage, outcome="unavailable")
+                raise BackendFailure("deadline clocks are unavailable")
+            if (end - start) * 1_000_000 <= CLOCK_SAMPLE_TOLERANCE_USEC:
+                if attempt:
+                    LOG.info("core.deadline-clock", stage=stage, outcome="recovered")
+                return (math.floor(start * 1_000_000), round(realtime * 1_000_000),
+                        math.floor(end * 1_000_000))
+        LOG.warning("core.deadline-clock", stage=stage, outcome="uncertain")
+        raise BackendFailure("deadline clock sample is uncertain", expected=True)
 
     def prepare_own_session(self, caller_uid: int) -> bool:
         """Repeat session-entry reconciliation after the child extension starts or unlocks.

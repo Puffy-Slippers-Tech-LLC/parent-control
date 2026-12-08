@@ -291,6 +291,7 @@ def broker_service(dbusmock_system, dbusmock_session, tmp_path, *, diagnostics_o
             running_apps=object(),
             monotonic=lambda: 12.5,
             now=lambda: datetime(2026, 9, 3, tzinfo=timezone.utc),
+            realtime=lambda: 1_800_000_000.25,
             broker_factory=broker_factory,
             policy_rescan_interval_seconds=None,
         )

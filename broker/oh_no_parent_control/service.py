@@ -330,6 +330,7 @@ class ServiceDependencies:
     extension_monitor_factory: Any = None
     grant_store: Any = None
     sessions: Any = None
+    realtime: Any = time.time
 
 
 def production_dependencies(connection) -> ServiceDependencies:
@@ -414,6 +415,7 @@ class Service:
             application_catalog=dependencies.application_catalog,
             running_apps=dependencies.running_apps,
             monotonic=dependencies.monotonic,
+            realtime=dependencies.realtime,
             now=dependencies.now,
             caller_alive=self.credentials.alive,
             grant_store=dependencies.grant_store,

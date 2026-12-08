@@ -53,6 +53,13 @@ distinguish deferred transient reads/replays from permanent/exhausted failures;
 healthy idle reads do not erase repeated active-stage failure evidence.
 Identity-scoped usage-helper errors retain only reviewed categories.
 
+`core.deadline-clock` identifies clock sampling before and after the grant read
+and the offset comparison. It records recovered retries and failures without
+recording clock values. `child.parent-launcher` observes the product's Parent
+entry in the Shell catalogue at extension startup, catalogue changes and
+Overview opening. It records the initial state and changes without collecting
+search text or the displayed results.
+
 ### Native sign-in and unlock observations
 
 The child observer records changes in native limit decisions, logind activity/

@@ -83,9 +83,9 @@ The dedicated kiosk UID is generated into the root-owned machine configuration
 at installation. It is neither a child nor an administrator and may use only
 the request-station operations allowed by the broker.
 
-The Parent App's `.desktop` entry is owned by `root:sudo` with mode `0640`,
-restricting its discovery to Ubuntu administrators. The executable launcher
-is separately installed with mode `0755`. Parent startup calls
+The Parent App's `.desktop` entry is owned by `root:sudo` on Ubuntu and
+`root:wheel` on Fedora with mode `0640`, restricting its discovery by group.
+The executable launcher is separately installed with mode `0755`. Parent startup calls
 `ListManagedUsers`, which rejects an ordinary child but also permits the
 configured kiosk UID. Consequently `_can_start` is not an administrator-only
 gate: a directly launched Parent process under the kiosk identity can pass it,

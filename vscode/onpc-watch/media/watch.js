@@ -2249,7 +2249,13 @@
                     (name === 'VM/Host RAM' ? ' Purple: current working set of all libvirt QEMU VMs (charged memory minus inactive file cache), including guest RAM and QEMU/kernel overhead. Teal: total host RAM usage (MemTotal minus MemAvailable). Values are VM/host usage in decimal GB; both lines show percentage of total host RAM. Excludes swap. For capacity planning, reserve full configured guest RAM plus overhead per VM.' : '') +
                     (name === 'Disk' ? ' Busiest physical disk (iostat %util); NVMe busy time is not throughput saturation.' : '');
                 group.querySelector('strong').textContent = `${name}:`;
-                group.querySelector('.percentage').textContent = data.text;
+                const reading = group.querySelector('.percentage');
+                if (name === 'CPU' && data.text.endsWith('°C')) {
+                    reading.textContent = data.text.slice(0, -2);
+                    element('sup', '', reading).textContent = '°C';
+                } else {
+                    reading.textContent = data.text;
+                }
                 drawChart(group.querySelector('canvas'), data.segments, colors[index % colors.length], data.host_segments);
             });
             for (const group of groups.slice(host.charts.length)) group.remove();

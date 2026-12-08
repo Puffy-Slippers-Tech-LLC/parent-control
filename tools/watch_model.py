@@ -52,9 +52,10 @@ class ResourceUsage:
     """Host utilization sampled once per second, without external commands."""
 
     def __init__(self, proc=Path('/proc'), block=Path('/sys/block'), clock=time.monotonic,
-                 cgroups=Path('/sys/fs/cgroup')):
+                 cgroups=Path('/sys/fs/cgroup'), sys_class=Path('/sys/class')):
         self.proc, self.block, self.clock = proc, block, clock
         self.cgroups = cgroups
+        self.sys_class = sys_class
         self.previous_cpu = self.previous_disks = None
         self.last = None
         self.label = ''
@@ -91,6 +92,30 @@ class ResourceUsage:
             total += max(0, current - inactive_file)
         return total
 
+    def cpu_temperature(self):
+        # Intel package temperature. On AMD, prefer the die temperature to Tctl.
+        channels = {'coretemp': ('temp1_input',), 'k10temp': ('temp2_input', 'temp1_input')}
+        readings = []
+        for sensor in (self.sys_class / 'hwmon').glob('hwmon*'):
+            try:
+                driver = (sensor / 'name').read_text().strip()
+            except (OSError, ValueError):
+                continue
+            for channel in channels.get(driver, ()):
+                try:
+                    readings.append(int((sensor / channel).read_text()))
+                except (OSError, ValueError):
+                    continue
+                break
+        if not readings:
+            for zone in (self.sys_class / 'thermal').glob('thermal_zone*'):
+                try:
+                    if (zone / 'type').read_text().strip() in ('x86_pkg_temp', 'cpu-thermal', 'cpu_thermal'):
+                        readings.append(int((zone / 'temp').read_text()))
+                except (OSError, ValueError):
+                    continue
+        return max(readings) / 1000 if readings else None
+
     def text(self, *, enabled=True):
         if not enabled:
             self.previous_cpu = self.previous_disks = self.last = None
@@ -117,6 +142,7 @@ class ResourceUsage:
             self.previous_cpu = total, idle
         except (OSError, ValueError, IndexError):
             self.previous_cpu = None
+        temperature = self.cpu_temperature()
         try:
             values = {key: int(value.split()[0]) for key, value in
                       (row.split(':', 1) for row in (self.proc / 'meminfo').read_text().splitlines())}
@@ -181,6 +207,8 @@ class ResourceUsage:
         self.charts = []
         for index, (name, value) in enumerate(zip(('CPU', 'VM/Host RAM', 'Disk'), (cpu, memory, disk)), 1):
             text = percentage(value)
+            if name == 'CPU' and temperature is not None:
+                text += f' | {temperature:.0f}°C'
             if name == 'VM/Host RAM':
                 vm_text = f'{vm_bytes / 1e9:.1f}' if vm_bytes is not None else '—'
                 host_text = f'{host_bytes / 1e9:.1f}' if host_bytes is not None else '—'

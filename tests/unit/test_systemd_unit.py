@@ -143,6 +143,11 @@ class BrokerServiceUnitTests(unittest.TestCase):
         self.assertIn("ReadWritePaths=-/var/lib/fapolicyd/lock.mdb", source)
         self.assertNotIn("ReadWritePaths=/var/lib/fapolicyd\n", source)
 
+    def test_broker_stops_before_accounts_service(self):
+        unit = configparser.ConfigParser(strict=False, interpolation=None)
+        unit.read(BROKER_UNIT, encoding="utf-8")
+        self.assertIn("accounts-daemon.service", unit["Unit"]["After"].split())
+
     def test_display_manager_waits_for_real_execution_enforcement(self):
         fapolicyd = FAPOLICYD_DROP_IN.read_text(encoding="utf-8")
         display_manager = DISPLAY_MANAGER_DROP_IN.read_text(encoding="utf-8")

@@ -5,21 +5,21 @@
 ### Bug Fixes
 - **Child App:** Fixed an unnecessary error report on the child's desktop while Oh No! Parent Control is being updated.
 - **Error Reports:** Fixed "Logs could not be prepared" in reports opened during an update; logs are now collected automatically once the update finishes.
-- **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.
-- **Parent App:** Fixed routine "busy, try again" answers being recorded as errors in the diagnostic logs.
 - **Parent App:** Fixed the missing hourglass icon for “Today’s Remaining Time” on Fedora 44 and 45.
-- **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
-- **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
 
 ### UI Improvements
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).
-- **Kiosk:** Improved rendering on various screen resolutions and scales, especially low resolution or high scaling.
+- **Kiosk:** Improved rendering on various screen resolutions and scales, especially low resolution or high scaling. Portal is now more crisp.
 - **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.
 
 ### Robustness and Reliability Improvements
-- **Parent App:** Background refreshes interrupted by a broker restart show a brief notification and keep the window usable.
+- **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.
 - **Child App:** Retries saving recent screen time when the parental controls timer is briefly busy, so active use is not lost from the child's countdown.
 - **Child App:** Retries slow clock checks so the countdown can load after sign-in on busy computers.
+- **Parent App:** Fixed routine "busy, try again" answers being recorded as errors in the diagnostic logs.
+- **Parent App:** Background refreshes interrupted by a broker restart show a brief notification and keep the window usable.
+- **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
+- **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
 
 ## v2.0 - 2026-11-22
 ### New Features

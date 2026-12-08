@@ -266,6 +266,7 @@ class AboutDialog(Gtk.Window):
         self.set_child(FittedDialogContent(scroller, 460, 680))
 
 
-def open_help(owner: Gtk.Window) -> None:
-    """Open the product help page in the registered browser."""
-    _launch_uri(portal_url(branding()["help_url"], context_for(owner).language))
+def open_help(owner: Gtk.Window, section: str = "") -> None:
+    """Open the product help page, or one of its sections, in the registered browser."""
+    uri = portal_url(branding()["help_url"], context_for(owner).language)
+    _launch_uri(f"{uri}#{section}" if section else uri)

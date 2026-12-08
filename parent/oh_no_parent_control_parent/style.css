@@ -1260,3 +1260,50 @@ button.about-link > label {
   font-family: sans-serif;
   letter-spacing: 0;
 }
+
+.platform-notice-clamp {
+  margin: 16px 24px 0;
+}
+
+.platform-notice {
+  padding: 10px 14px;
+  border: 1px solid #f3cf7a;
+  border-radius: 12px;
+  background: #fff6dc;
+}
+
+.platform-notice-title {
+  color: #b5480b;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.platform-notice-subtitle {
+  color: #3b3a40;
+}
+
+.platform-notice .info-popover-toggle {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 999px;
+}
+
+.platform-notice-divider {
+  margin: 6px 0;
+  background: alpha(#b5480b, 0.18);
+}
+
+.platform-notice-close {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid #e6d7b8;
+  border-radius: 10px;
+  background: #fffdf7;
+  color: #26262a;
+  -gtk-icon-size: 18px;
+}
+
+.platform-notice-close:hover {
+  background: #fff3d6;
+}

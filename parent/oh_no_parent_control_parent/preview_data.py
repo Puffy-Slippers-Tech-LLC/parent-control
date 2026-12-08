@@ -4,9 +4,12 @@ import copy
 from pathlib import Path
 
 from common.oh_no_parent_control_ui.grant_client import GrantStatus
+from common.oh_no_parent_control_ui.platform_support import Platform
 from common.oh_no_parent_control_ui.test_identities import preview_users
 
 PREVIEW_USERS = preview_users("child")
+# The preview shows the notice a parent sees on a not officially supported OS.
+PREVIEW_PLATFORM = Platform("ubuntu26.10-x86_64", "Ubuntu 26.10", False)
 PREVIEW_THUNDERBIRD_ICON = str(Path(__file__).with_name("thunderbird-default128.png"))
 PREVIEW_PREFERENCES = {
     1001: {

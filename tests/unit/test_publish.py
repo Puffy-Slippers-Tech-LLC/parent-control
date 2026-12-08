@@ -16,18 +16,21 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from tools import publish, upgrade_history
+from tools import build_targets, publish, upgrade_history
 from tools.publish import update_version
 from tools.publishing import channels
 from tests.support.paths import ROOT
+
+DEB = [target for target in build_targets.configured(ROOT) if target.package_format == 'deb']
+RPM = [target for target in build_targets.configured(ROOT) if target.package_format == 'rpm']
 
 
 @pytest.fixture(autouse=True)
 def isolated_polling_clock(monkeypatch):
     # Patching the shared time module also changes subprocess.wait's backoff,
     # which can consume a polling fixture's clock or publication transition.
-    monkeypatch.setattr(publish, 'time', SimpleNamespace(
-        monotonic=publish.time.monotonic, sleep=publish.time.sleep))
+    monkeypatch.setattr(channels, 'time', SimpleNamespace(
+        monotonic=channels.time.monotonic, sleep=channels.time.sleep))
     # Local package builds are outside these Git/state-machine fixtures.
     monkeypatch.setattr(publish, 'update_version', lambda root: None)
 
@@ -248,11 +251,15 @@ def test_lock_excludes_second_publisher_and_releases_on_error(repository):
 @pytest.fixture
 def execution(tmp_path, monkeypatch):
     directory = tmp_path / 'release'
-    directory.mkdir()
-    (directory / 'source').mkdir()
-    state = dict(phase='prepared', version='1.1+ppa1~ubuntu26.04.1', product='1.1',
-                 revision='frozen', base='base', source_tag='v1.1+ppa1_ubuntu26.04.1',
-                 product_tag='v1.1', branch='releases/v1.1', directory=str(directory),
+    (directory / 'source').mkdir(parents=True)
+    packages = {}
+    for target in DEB:
+        version = target.debian_version('1.1+ppa1~ubuntu26.04.1')
+        (directory / target.name / 'source').mkdir(parents=True)
+        packages[target.name] = dict(version=version, series=target.series, revision='frozen',
+                                     source_tag=publish.release.source_tag(version), source_sha256={})
+    state = dict(phase='prepared', product='1.1', revision='frozen', base='base', product_tag='v1.1',
+                 packages=packages, branch='releases/v1.1', directory=str(directory),
                  checkout=str(ROOT), main_update={'phase': 'pending', 'checkout': str(ROOT)})
     state_path = tmp_path / 'v1.1' / 'state.json'
     state_path.parent.mkdir()
@@ -264,28 +271,30 @@ def execution(tmp_path, monkeypatch):
         if args[:2] == ('git', 'symbolic-ref'):
             return state['branch']
         if args[:2] == ('git', 'ls-remote'):
-            return '\n'.join(f'frozen\trefs/tags/{state[key]}^{{}}' for key in ('source_tag', 'product_tag'))
-        if args[0] == 'dput' and '--check-only' not in args:
-            assert json.loads(state_path.read_text())['phase'] == 'upload-started'
+            tags = [state['product_tag'], *(package['source_tag'] for package in packages.values())]
+            return '\n'.join(f'frozen\trefs/tags/{tag}^{{}}' for tag in tags)
+        if args[0] == 'dpkg-parsechangelog':
+            return packages[Path(kwargs['cwd']).parent.name]['version']
+        if args[0] == 'dput':
+            # Each release is journaled before its own upload, never after.
+            saved = json.loads(state_path.read_text())
+            assert saved['phase'] == 'upload-started'
+            assert saved['packages'][Path(kwargs['cwd']).parent.name]['uploaded']
         if args[:2] == ('git', 'push'):
             assert json.loads(state_path.read_text())['phase'] == 'push-started'
         return ''
 
-    def inspect(*args):
-        (directory / 'source-review.json').write_text('{"sha256": {}}')
-
-    def wait(state, state_path):
-        calls.append(('wait',))
-        state['phase'] = 'published'
-        publish.save(state_path, state)
+    def inspect(checkout, log):
+        (checkout.parent / 'source-review.json').write_text('{"sha256": {}}')
 
     monkeypatch.setattr(publish, 'command', command)
     monkeypatch.setattr(publish.release.package_inputs, 'copy', lambda *args: [])
-    monkeypatch.setattr(publish, 'verify_frozen', lambda state: None)
+    monkeypatch.setattr(publish, 'verify_frozen', lambda *args: None)
     monkeypatch.setattr(publish, 'inspect_source', inspect)
     monkeypatch.setattr(publish, 'archive_preflight', lambda: None)
+    monkeypatch.setattr(publish, 'fetch', lambda url: {'status': 'Active Development'})
     monkeypatch.setattr(publish, 'sources', lambda version=None: [])
-    monkeypatch.setattr(publish, 'wait_for_publication', wait)
+
     def update_main(root, current_state, current_path):
         calls.append(('main-update',))
         current_state['main_update']['phase'] = 'complete'
@@ -299,6 +308,7 @@ def execution(tmp_path, monkeypatch):
 
 def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkeypatch):
     state, path, calls = execution
+    packages = state['packages']
     # The same checkout previously published DEB and has an unfinished RPM
     # attempt for a different release. Neither record belongs to this run.
     journal_root = path.parent.parent
@@ -328,18 +338,18 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
             return state['branch']
         return original(*args, **kwargs)
 
-    def source_history(version=None):
-        if any(call[0] == 'dput' for call in calls):
-            return [dict(source_package_version=state['version'], distro_series_link=publish.SERIES)]
-        return []
+    def listing(package):
+        return dict(source_package_version=package['version'], distro_series_link=publish.UBUNTU + package['series'])
 
-    def submit(revision, authorization):
+    def source_history(version=None):
+        return [listing(package) for package in packages.values() if package.get('uploaded')]
+
+    def submit(revision, authorization, target):
         recorded = json.loads(channels_path.read_text())
-        assert recorded['rpm']['phase'] == 'upload-started'
+        assert recorded[target.name]['phase'] == 'upload-started'
         assert not any(call[0] == 'dput' for call in calls)
-        assert ('wait',) not in calls
         assert authorization == 'private test credential'
-        calls.append(('copr-submit',))
+        calls.append(('copr-submit', target.name))
         return dict(id=123, ownername=channels.copr.OWNER, projectname=channels.copr.PROJECT)
 
     def authorized_builder():
@@ -348,13 +358,15 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
 
     monkeypatch.setattr(publish, 'command', command)
     monkeypatch.setattr(publish, 'sources', source_history)
-    launchpad_failed = True
+    # A service-side failure of one release, here the last Ubuntu series.
+    failing_target = DEB[-1].name
+    failing = {packages[failing_target]['version']}
 
-    def public_check(*args, **kwargs):
+    def public_check(version, **kwargs):
         calls.append(('public-check',))
-        if launchpad_failed:
+        if version in failing:
             raise ValueError('Launchpad build failed after submission')
-        return {'version': state['version']}
+        return {'version': version}
 
     monkeypatch.setattr(publish, 'published_binary', public_check)
     monkeypatch.setattr(publish, 'publish', lambda root, **options: publish.execute(root, state, path, **options))
@@ -362,8 +374,8 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
     monkeypatch.setattr(channels.copr, 'authorized_builder', authorized_builder)
     monkeypatch.setattr(channels.copr, 'submit', submit)
 
-    def copr_status(product, record, *, retry_rejected=False):
-        if ('copr-submit',) not in calls:
+    def copr_status(product, record, target, *, retry_rejected=False):
+        if ('copr-submit', target.name) not in calls:
             return 'absent', 'not submitted'
         if not any(call[0] == 'dput' for call in calls):
             assert record['phase'] == 'upload-started'
@@ -380,21 +392,22 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
 
     with monkeypatch.context() as patch:
         patch.setattr(channels.copr, 'authorized_builder', reject_credentials)
-        with pytest.raises(ValueError, match='blocked both submissions.*invalid COPR token'):
+        with pytest.raises(ValueError, match='blocked all submissions.*invalid COPR token'):
             channels.run(root, publish)
     with monkeypatch.context() as patch:
         patch.setattr(publish, 'sources', launchpad_unreachable)
-        with pytest.raises(ValueError, match='blocked both submissions.*status unavailable'):
+        with pytest.raises(ValueError, match='blocked all submissions.*status unavailable'):
             channels.run(root, publish)
     assert all(call[:2] == ('git', 'symbolic-ref') for call in calls)
 
     with monkeypatch.context() as patch:
+        # Before any local submission, a failure observed for one release
+        # (here an unrecorded source) blocks every release.
         external_journal = tmp_path / 'external build journal'
         patch.setattr(publish, 'journal_directory', lambda root: external_journal)
-        patch.setattr(publish, 'sources', lambda version=None: [dict(
-            source_package_version=state['version'], distro_series_link=publish.SERIES)])
+        patch.setattr(publish, 'sources', lambda version=None: [listing(packages[failing_target])])
         for _ in range(2):
-            with pytest.raises(ValueError, match='blocked both submissions.*Launchpad build failed'):
+            with pytest.raises(ValueError, match='blocked all submissions.*Launchpad build failed'):
                 channels.run(root, publish)
     assert all(call[:2] == ('git', 'symbolic-ref') or call == ('public-check',) for call in calls)
     calls.clear()
@@ -417,14 +430,14 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
     assert not any(call[0] in ('copr-submit', 'dput') for call in calls)
 
     with monkeypatch.context() as patch:
-        outcomes = iter([('absent', 'not submitted'), ('uncertain', 'COPR offline')])
+        outcomes = iter([('absent', 'not submitted')] * len(RPM) + [('uncertain', 'COPR offline')])
         patch.setattr(channels.copr, 'status', lambda *a, **k: next(outcomes))
-        with pytest.raises(ValueError, match='blocked both submissions.*COPR offline'):
+        with pytest.raises(ValueError, match='blocked all submissions.*COPR offline'):
             channels.run(root, publish)
     assert not any(call[0] in ('copr-submit', 'dput') for call in calls)
 
-    def interrupt_after_copr_post(revision, authorization):
-        submit(revision, authorization)
+    def interrupt_after_copr_post(revision, authorization, target):
+        submit(revision, authorization, target)
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
@@ -432,31 +445,35 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
         with pytest.raises(KeyboardInterrupt):
             channels.run(root, publish)
     assert json.loads(path.read_text())['phase'] == 'pushed'
-    assert ('copr-submit',) in calls and not any(call[0] == 'dput' for call in calls)
+    assert calls.count(('copr-submit', RPM[0].name)) == 1 and not any(call[0] == 'dput' for call in calls)
 
-    with pytest.raises(ValueError, match='publication failed for deb'):
+    # Once submitted, one release's service failure never stops the others
+    # or the local close-out.
+    with pytest.raises(ValueError, match=f'publication failed for {failing_target}; the other targets are unaffected'):
         channels.run(root, publish)
     channel_state = json.loads(channels_path.read_text())
-    assert channel_state['rpm']['phase'] == 'published'
-    assert json.loads(path.read_text())['phase'] == 'upload-started'
-
-    launchpad_failed = False
-    channels.run(root, publish)
+    assert {name: channel_state[name].get('phase') for name in (*packages, *(t.name for t in RPM))} == {
+        **{t.name: 'published' for t in (*DEB, *RPM)}, failing_target: 'upload-started'}
     assert json.loads(path.read_text())['phase'] == 'complete'
+
+    failing.clear()
+    channels.run(root, publish)
+    assert json.loads(channels_path.read_text())[failing_target]['phase'] == 'published'
     commands = [call[0] for call in calls]
-    assert commands.count('copr-submit') == commands.count('dput') == 1
+    assert commands.count('copr-submit') == len(RPM) and commands.count('dput') == len(DEB)
+    assert len({call for call in calls if call[0] == 'dput'}) == len(DEB)
     assert commands.index('dpkg-buildpackage') < commands.index('debsign')
     assert not {'make', 'lintian', 'sbuild', 'dpkg-checkbuilddeps'} & set(commands)
     assert not any('--check-only' in call for call in calls)
     push = next(i for i, call in enumerate(calls) if call[:2] == ('git', 'push'))
-    upload = next(i for i, call in enumerate(calls) if call[0] == 'dput' and '--check-only' not in call)
-    assert commands.index('debsign') < push < upload < commands.index('public-check') < commands.index('finish')
+    upload = commands.index('dput')
+    assert commands.index('debsign') < push < upload < commands.index('main-update')
+    assert commands.index('main-update') < commands.index('finish') < commands.index('public-check')
     assert commands.index('copr-preflight') < commands.index('dpkg-buildpackage')
-    assert upload < commands.index('main-update') < commands.index('public-check')
-    assert push < commands.index('copr-submit') < upload < commands.index('public-check')
-    assert ('wait',) not in calls  # No second poll through the legacy publisher.
+    assert push < commands.index('copr-submit') < upload
     assert '--atomic' in calls[push]
     assert 'HEAD:refs/heads/releases/v1.1' in calls[push]
+    assert {'refs/tags/v1.1', *('refs/tags/' + package['source_tag'] for package in packages.values())} <= set(calls[push])
     assert not any('HEAD:refs/heads/main' in call for call in calls)
     before = list(calls)
     channels.run(root, publish)
@@ -469,16 +486,17 @@ def test_full_workflow_publishes_without_local_tests(execution, tmp_path, monkey
     assert {journal: journal.read_bytes() for journal in current} == current
 
 
-@pytest.mark.parametrize('phase', ['upload-started', 'published'])
-def test_resume_never_reuploads_or_rebuilds_an_attempted_upload(execution, phase, tmp_path, monkeypatch):
+@pytest.mark.parametrize('main_phase', ['complete', 'pending'])
+def test_resume_never_reuploads_or_rebuilds_an_attempted_upload(execution, main_phase, tmp_path, monkeypatch):
     state, path, calls = execution
-    state['phase'] = phase
+    state['phase'] = 'upload-started'
+    for package in state['packages'].values():
+        package['uploaded'] = True
     root = tmp_path / 'checkout'
     (root / 'data').mkdir(parents=True)
     (root / 'docs').mkdir()
     (root / 'data/app.json').write_text('{"version": "1.1"}')
     (root / publish.HISTORY).write_text(NOTES)
-    main_phase = 'complete' if phase == 'upload-started' else 'pending'
     state.update(checkout=str(root), main_update={'phase': main_phase, 'checkout': str(root)})
     publish.save(path, state)
     monkeypatch.setattr(publish, 'journal_directory', lambda root: path.parent.parent)
@@ -487,18 +505,19 @@ def test_resume_never_reuploads_or_rebuilds_an_attempted_upload(execution, phase
                         state['branch'] if args[:3] == ('git', 'branch', '--show-current')
                         else original(*args, **kwargs))
     monkeypatch.setattr(publish, 'sources', lambda version=None: [dict(
-        source_package_version=state['version'], distro_series_link=publish.SERIES)])
+        source_package_version=package['version'], distro_series_link=publish.UBUNTU + package['series'])
+        for package in state['packages'].values()])
     checks = []
 
     def check(version, *, progress):
         checks.append(version)
-        if phase == 'upload-started' and len(checks) == 1:
+        if main_phase == 'complete' and len(checks) == 1:
             progress['detail'] = 'queued'
             return None
         return {'version': version}
 
     monkeypatch.setattr(publish, 'published_binary', check)
-    rpm_result = ('failed', 'COPR build 10 failed') if phase == 'published' else ('published', 'verified')
+    rpm_result = ('failed', 'COPR build 10 failed') if main_phase == 'pending' else ('published', 'verified')
     monkeypatch.setattr(channels.copr, 'status', lambda *a, **k: rpm_result)
     monkeypatch.setattr(channels.copr, 'authorized_builder', lambda: pytest.fail('checked credentials for an existing release'))
     monkeypatch.setattr(channels.copr, 'submit', lambda *a: pytest.fail('repeated COPR submission'))
@@ -507,25 +526,27 @@ def test_resume_never_reuploads_or_rebuilds_an_attempted_upload(execution, phase
     if main_phase == 'complete':
         monkeypatch.setattr(publish, 'confirm_main_update', lambda *a: pytest.fail('repeated completed main pause'))
         channels_path = path.with_name('channels.json')
-        deb_record = dict(phase='upload-started', version=state['version'])
+        deb_records = {name: dict(phase='upload-started', version=package['version'])
+                       for name, package in state['packages'].items()}
         revision = 'a' * 40
-        publish.save(channels_path, dict(product=state['product'], branch=state['branch'], deb=deb_record,
-                                        rpm=dict(phase='rejected', revision=revision, http_status=400)))
+        publish.save(channels_path, dict(product=state['product'], branch=state['branch'], **deb_records,
+                                        **{target.name: dict(phase='rejected', revision=revision, http_status=400)
+                                           for target in RPM}))
         before = path.read_bytes()
         submissions = []
 
-        def retry_status(product, record, *, retry_rejected):
-            if submissions:
+        def retry_status(product, record, target, *, retry_rejected):
+            if target.name in submissions:
                 assert record['build_id'] == 10
                 return 'published', 'verified'
             assert retry_rejected
             return 'absent', 'not submitted'
 
-        def retry_submit(commit, authorization):
+        def retry_submit(commit, authorization, target):
             assert commit == revision and authorization == 'private test credential'
-            recorded = publish.load_journal(channels_path)['rpm']
+            recorded = publish.load_journal(channels_path)[target.name]
             assert recorded['phase'] == 'upload-started' and recorded['revision'] == commit
-            submissions.append(commit)
+            submissions.append(target.name)
             return dict(id=10, ownername=channels.copr.OWNER, projectname=channels.copr.PROJECT)
 
         with monkeypatch.context() as patch:
@@ -536,16 +557,17 @@ def test_resume_never_reuploads_or_rebuilds_an_attempted_upload(execution, phase
             patch.setattr(channels.copr, 'authorized_builder', lambda: 'private test credential')
             patch.setattr(channels.copr, 'submit', retry_submit)
             channels.run(root, publish, retry_rejected=True)
-        assert submissions == [revision]
-        assert publish.load_journal(channels_path)['deb'] == deb_record
+        assert submissions == [target.name for target in RPM]
+        saved = publish.load_journal(channels_path)
+        assert {name: saved[name] for name in deb_records} == deb_records
         assert path.read_bytes() == before
-    if phase == 'published':
-        with pytest.raises(ValueError, match='publication failed for rpm'):
+    if main_phase == 'pending':
+        # Server-side failures never hold back the local close-out.
+        with pytest.raises(ValueError, match='publication failed for ' + ', '.join(t.name for t in RPM)):
             channels.run(root, publish)
     else:
         channels.run(root, publish)
     assert not any(call[0] in ('dput', 'dpkg-buildpackage', 'debsign', 'lintian') for call in calls)
-    assert ('wait',) not in calls
     assert json.loads(path.read_text())['phase'] == 'complete'
     assert calls.count(('main-update',)) == (0 if main_phase == 'complete' else 1)
 
@@ -563,47 +585,47 @@ def test_source_integrity_failure_prevents_all_remote_mutations(execution, monke
     assert not any(call[0] == 'dput' or call[:2] == ('git', 'push') for call in calls)
 
 
-@pytest.mark.parametrize('phase', ['signed', 'built'])
-def test_resume_signed_source_publishes_without_local_tests(execution, phase):
+def test_resume_signed_source_publishes_without_local_tests(execution):
     state, path, calls = execution
-    state['phase'] = phase
+    state['phase'] = 'signed'
     publish.execute(ROOT, state, path)
     assert state['phase'] == 'complete'
     assert not any(call[0] in ('make', 'sbuild', 'lintian', 'dpkg-buildpackage', 'debsign') for call in calls)
-    assert sum(call[0] == 'dput' for call in calls) == 1
+    assert sum(call[0] == 'dput' for call in calls) == len(DEB)
 
 
-def test_upload_error_monitors_instead_of_repeating(execution, monkeypatch):
+def test_upload_error_is_never_repeated_and_other_releases_still_upload(execution, monkeypatch):
     state, path, calls = execution
     state['phase'] = 'pushed'
     original = publish.command
 
     def fail(*args, **kwargs):
         result = original(*args, **kwargs)
-        if args[0] == 'dput':
+        if args[0] == 'dput' and sum(call[0] == 'dput' for call in calls) == 1:
             raise ValueError('connection lost after upload')
         return result
 
     monkeypatch.setattr(publish, 'command', fail)
     publish.execute(ROOT, state, path)
-    assert sum(call[0] == 'dput' for call in calls) == 1
-    assert ('wait',) in calls and state['phase'] == 'complete'
+    uploads = [call for call in calls if call[0] == 'dput']
+    assert len(uploads) == len(set(uploads)) == len(DEB)
+    assert state['phase'] == 'complete'
 
 
 @pytest.fixture
 def launchpad(monkeypatch):
     version = '1.1+ppa1~ubuntu26.04.1'
-    source = dict(source_package_version=version, distro_series_link=publish.SERIES,
+    source = dict(source_package_version=version, distro_series_link=publish.UBUNTU + 'resolute',
                   status='Published', self_link=publish.API + '/+sourcepub/1')
     build = dict(arch_tag='amd64', buildstate='Successfully built',
                  self_link=publish.API + '/+build/1', web_link='https://launchpad.net/build/1')
     binary = dict(binary_package_version=version, source_package_version=version,
-                  distro_arch_series_link=publish.SERIES + '/amd64', build_link=build['self_link'])
+                  distro_arch_series_link=publish.UBUNTU + 'resolute/amd64', build_link=build['self_link'])
     payload = b'published package fixture'
     index = (f'Package: {publish.release.PACKAGE}\nVersion: {version}\nArchitecture: amd64\n'
              f'Filename: pool/main/o/package.deb\nSize: {len(payload)}\n'
              f'SHA256: {hashlib.sha256(payload).hexdigest()}\n')
-    monkeypatch.setattr(publish, 'sources', lambda version: [source])
+    monkeypatch.setattr(publish, 'sources', lambda version=None: [source])
     monkeypatch.setattr(publish, 'collection', lambda url: [build] if 'getBuilds' in url else [binary])
     monkeypatch.setattr(publish, 'read_url', lambda url: gzip.compress(index.encode())
                         if url.endswith('Packages.gz') else payload)
@@ -673,21 +695,24 @@ def test_success_requires_exact_downloadable_indexed_package(launchpad, copr_ser
     result = publish.published_binary(version)
     assert result['version'] == version and result['sha256']
     build, listing = copr_service.build, copr_service.listing
+    first, last = RPM[0], RPM[-1]
     record = {'build_id': build['id']}
     listing.append(dict(build, id=11, state='failed'))
-    assert channels.copr.status('1.1', record)[0] == 'published'
+    assert channels.copr.status('1.1', record, last)[0] == 'published'
     assert record['build_id'] == 10
-    fedora45 = 'fedora-45-x86_64'
-    rpm = copr_service.packages[10][fedora45]['packages'][0]
-    rpm['release'] = '2.fc45'
-    assert channels.copr.status('1.1', record)[0] == 'pending'
-    rpm['release'] = '1.fc45'
-    copr_service.packages[11] = {fedora45: copr_service.packages[10][fedora45]}
+    chroot = channels.copr.chroot_name(last)
+    rpm = copr_service.packages[10][chroot]['packages'][0]
+    rpm['release'] = '2' + last.dist
+    assert channels.copr.status('1.1', record, last)[0] == 'pending'
+    # Each chroot is its own release: the other one stays published.
+    assert channels.copr.status('1.1', {'build_id': build['id']}, first)[0] == 'published'
+    rpm['release'] = '1' + last.dist
+    copr_service.packages[11] = {chroot: copr_service.packages[10][chroot]}
     with pytest.raises(ValueError, match='cannot distinguish builds with the same RPM identity'):
-        channels.copr.status('1.1', record)
+        channels.copr.status('1.1', record, last)
     del copr_service.packages[11]
     build['state'] = 'running'
-    assert channels.copr.status('1.1', record)[0] == 'pending'
+    assert channels.copr.status('1.1', record, last)[0] == 'pending'
     assert record['build_id'] == 10  # A later failed rebuild cannot retarget this attempt.
     newer = version.replace('+ppa1', '+ppa2')
     monkeypatch.setattr(publish, 'sources', lambda version=None: [old_source, dict(
@@ -701,7 +726,8 @@ def test_success_requires_exact_downloadable_indexed_package(launchpad, copr_ser
 
     monkeypatch.setattr(publish, 'published_binary', check)
     deb_record = {'phase': 'upload-started', 'version': version}
-    assert channels.deb_status('1.1', deb_record, publish)[0] == 'published'
+    resolute = build_targets.get('ubuntu26.04')
+    assert channels.deb_status('1.1', deb_record, publish, resolute)[0] == 'published'
     assert deb_record['published_version'] == version
     # Without a verified publication, continue following the exact submitted
     # revision even when a later same-product source exists and failed.
@@ -712,7 +738,7 @@ def test_success_requires_exact_downloadable_indexed_package(launchpad, copr_ser
         return None
 
     monkeypatch.setattr(publish, 'published_binary', pending)
-    assert channels.deb_status('1.1', deb_record, publish) == ('pending', 'queued')
+    assert channels.deb_status('1.1', deb_record, publish, resolute) == ('pending', 'queued')
     assert deb_record['version'] == version
 
 
@@ -767,43 +793,44 @@ def test_terminal_launchpad_failure_and_binary_tampering_are_errors(launchpad, m
     # COPR learned the package's name/version. Never submit it again.
     copr_build.update(state='failed', source_package={})
     record = {'phase': 'upload-started', 'revision': 'a' * 40}
+    fedora = RPM[0]
     with pytest.raises(ValueError, match='build 10 failed'):
-        channels.copr.status('1.1', record)
+        channels.copr.status('1.1', record, fedora)
     assert record['build_id'] == 10
     listing.clear()
     with pytest.raises(ValueError, match='HTTP 403'):
-        channels.copr.status('1.1', {'phase': 'rejected', 'revision': 'a' * 40, 'http_status': 403})
+        channels.copr.status('1.1', {'phase': 'rejected', 'revision': 'a' * 40, 'http_status': 403}, fedora)
     rejection = {'phase': 'rejected', 'revision': 'a' * 40, 'http_status': 400}
-    assert channels.copr.status('1.1', dict(rejection, build_id=10))[0] == 'uncertain'
-    assert channels.copr.status('1.1', rejection.copy(), retry_rejected=True)[0] == 'absent'
+    assert channels.copr.status('1.1', dict(rejection, build_id=10), fedora)[0] == 'uncertain'
+    assert channels.copr.status('1.1', rejection.copy(), fedora, retry_rejected=True)[0] == 'absent'
     listing.append(copr_build)
     with pytest.raises(ValueError, match='build 10 failed'):
-        channels.copr.status('1.1', rejection.copy(), retry_rejected=True)
+        channels.copr.status('1.1', rejection.copy(), fedora, retry_rejected=True)
     other_revision = dict(rejection, revision='b' * 40)
     copr_build['source_package'] = {'name': publish.release.PACKAGE, 'version': '1.1-1'}
-    outcome, detail = channels.copr.status('1.1', other_revision, retry_rejected=True)
+    outcome, detail = channels.copr.status('1.1', other_revision, fedora, retry_rejected=True)
     assert outcome == 'uncertain' and 'different source' in detail
     assert 'build_id' not in other_revision
     copr_build['state'] = 'succeeded'
     copr_service.index_repositories('legacy')
-    assert channels.copr.status('1.1', {'build_id': 10})[0] == 'published'
+    assert channels.copr.status('1.1', {'build_id': 10}, fedora)[0] == 'published'
     rpm_url = next(url for url in responses if url.endswith('.rpm'))
     responses[rpm_url] = b'corrupt RPM'
     with pytest.raises(ValueError, match='RPM checksum mismatch'):
-        channels.copr.status('1.1', {'build_id': 10})
+        channels.copr.status('1.1', {'build_id': 10}, fedora)
 
     record = {}
     journal = []
     monkeypatch.setattr(channels, 'pin_source', lambda *args: 'a' * 40)
     monkeypatch.setattr(channels, 'check', lambda *args, **kwargs: ('absent', 'not submitted'))
     monkeypatch.setattr(channels.copr, 'submit', lambda *args: [])
-    channels.submit_rpm(ROOT, ROOT, '1.1', record, 'test credential', publish,
+    channels.submit_rpm(ROOT, ROOT, '1.1', fedora.name, record, 'test credential', publish,
                         lambda: journal.append(record.copy()))
     assert journal == [dict(phase='upload-started', revision='a' * 40)]
     assert record == journal[0]
 
 
-def test_polling_observes_publication_after_index_propagation(launchpad, tmp_path, monkeypatch, capsys):
+def test_polling_observes_publication_after_index_propagation(launchpad, monkeypatch, capsys):
     version, _, _, _ = launchpad
     original = publish.read_url
     ready = False
@@ -820,15 +847,12 @@ def test_polling_observes_publication_after_index_propagation(launchpad, tmp_pat
         ready = True
 
     monkeypatch.setattr(publish, 'read_url', read)
-    monkeypatch.setattr(publish.time, 'sleep', sleep)
-    state = {'version': version, 'phase': 'upload-started'}
-    path = tmp_path / 'state.json'
-    publish.wait_for_publication(state, path)
-    saved = json.loads(path.read_text())
-    assert saved['phase'] == 'published' and saved['binary']['version'] == version
+    monkeypatch.setattr(channels.time, 'sleep', sleep)
+    record = {'version': version, 'phase': 'upload-started'}
+    channels.monitor('1.1', {'ubuntu26.04': record}, publish)
+    assert ready and record['phase'] == 'published' and record['published_version'] == version
     output = capsys.readouterr().out
     assert 'binary published; waiting for the exact version in the PPA amd64 package index' in output
-    assert output.count('retrying in') == 1
 
 
 def test_public_reads_require_cache_revalidation(monkeypatch):
@@ -898,7 +922,7 @@ def test_public_reads_require_cache_revalidation(monkeypatch):
                     assert json.loads(request.data) == dict(
                         ownername=copr.OWNER, projectname=copr.PROJECT, clone_url=copr.GIT_URL,
                         committish='a' * 40, subdirectory='', scm_type='git', source_build_method='make_srpm',
-                        chroots=['fedora-44-x86_64', 'fedora-45-x86_64'], enable_net=False)
+                        chroots=['fedora-44-x86_64'], enable_net=False)
                     return json_response({'id': 10})
             return Response()
 
@@ -908,7 +932,7 @@ def test_public_reads_require_cache_revalidation(monkeypatch):
     assert copr.read(repository) == b'current publication status'
     assert copr.read(copr.API + '/build/create/scm', data=b'{}',
                      authorization='private test credential') == b'current publication status'
-    assert copr.submit('a' * 40, 'private test credential') == {'id': 10}
+    assert copr.submit('a' * 40, 'private test credential', build_targets.get('fedora44')) == {'id': 10}
     with pytest.raises(ValueError, match='unexpected authenticated COPR endpoint'):
         copr.read(permission_url, authorization='private test credential')
     monkeypatch.setattr(copr, 'credentials', lambda: 'private test credential')
@@ -965,13 +989,14 @@ def test_launcher_help_and_invalid_arguments_have_no_side_effects(args, exit_cod
     assert result.returncode == exit_code
 
 
-@pytest.mark.parametrize('phase', ['upload-started', 'published', 'complete'])
+@pytest.mark.parametrize('phase', ['upload-started', 'complete'])
 @pytest.mark.parametrize('changed_head', [False, True])
 def test_status_monitors_recorded_release_with_changed_checkout_without_writes(
         repository, launchpad, monkeypatch, capsys, phase, changed_head):
     version, _, _, _ = launchpad
     original_head = git(repository, 'rev-parse', 'HEAD')
-    state = dict(phase=phase, version=version, base=original_head, revision='release-commit',
+    state = dict(phase=phase, product='1.1', base=original_head, revision='release-commit',
+                 packages={'ubuntu26.04': dict(version=version, uploaded=True)},
                  checkout=str(repository), branch='releases/v1.1', directory='/missing-release-artifacts')
     # A reader also works while the publisher owns its lock.
     with publish.locked(repository, product='1.1') as path:
@@ -988,7 +1013,8 @@ def test_status_monitors_recorded_release_with_changed_checkout_without_writes(
         def forbidden(*args, **kwargs):
             pytest.fail('status mode attempted a publishing or writing operation')
 
-        for name in ('save', 'source_state', 'verify_frozen', 'execute', 'finish_checkout'):
+        for name in ('save', 'source_state', 'verify_frozen', 'execute', 'finish_checkout',
+                     'publish', 'resume_delivery'):
             monkeypatch.setattr(publish, name, forbidden)
         original_command = publish.command
 
@@ -999,28 +1025,13 @@ def test_status_monitors_recorded_release_with_changed_checkout_without_writes(
             return original_command(*args, **kwargs)
 
         monkeypatch.setattr(publish, 'command', read_only_command)
-        publish.publish(repository)
+        channels.run(repository, publish, status=True)
         assert path.read_bytes() == journal_before
         assert git(repository, 'rev-parse', 'HEAD') == head
         assert git(repository, 'status', '--porcelain') == status
         assert (repository / 'docs/README.md').read_text() == 'Uncommitted local work.\n'
         assert (repository / publish.HISTORY).read_text() == 'Unfinished new release notes.\n'
-    assert f'\033[32mpublish: published {version} for resolute/amd64' in capsys.readouterr().out
-
-
-@pytest.mark.parametrize('state,reason', [
-    ({'phase': 'pushed'}, 'has not reached the upload step'),
-    ({'phase': 'unknown'}, 'invalid publishing journal'),
-    ([], 'invalid publishing journal'),
-    ({'phase': 'complete', 'version': None}, 'invalid publication version'),
-    ({'phase': 'complete', 'version': 'private\ntext'}, 'unsupported publication version'),
-])
-def test_status_rejects_invalid_or_not_uploaded_journal_before_network(repository, monkeypatch, state, reason):
-    with publish.locked(repository) as path:
-        publish.save(path, state)
-    monkeypatch.setattr(publish, 'sources', lambda *args: pytest.fail('unexpected network read'))
-    with pytest.raises(ValueError, match=reason):
-        publish.publication_status(repository)
+    assert '\033[32mpublish: v1.1 ubuntu26.04 is already published to Launchpad PPA' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('interrupted', [False, True])
@@ -1070,22 +1081,22 @@ def test_public_reads_reject_other_hosts_and_pagination_loops(monkeypatch):
 
 
 def test_frozen_artifact_changes_are_rejected(tmp_path, monkeypatch):
-    source = tmp_path / 'source'
-    source.mkdir()
+    (tmp_path / 'source').mkdir()
     artifact = tmp_path / 'package.dsc'
     artifact.write_bytes(b'original')
-    state = dict(directory=str(tmp_path), revision='frozen', source_sha256={'package.dsc': publish.digest(artifact)})
+    sha256 = {'package.dsc': publish.digest(artifact)}
     monkeypatch.setattr(publish, 'command', lambda *args, **kwargs: 'frozen' if 'rev-parse' in args else '')
-    publish.verify_frozen(state)
+    publish.verify_frozen(tmp_path, 'frozen', sha256)
     artifact.write_bytes(b'tampered')
     with pytest.raises(ValueError, match='artifact changed'):
-        publish.verify_frozen(state)
+        publish.verify_frozen(tmp_path, 'frozen', sha256)
 
 
 def test_dput_uses_only_generated_configuration_without_user_hooks(tmp_path):
     import configparser
     config = configparser.ConfigParser()
-    config.read(publish.dput_config(tmp_path))
+    config.read(publish.dput_config(tmp_path, 'resolute'))
+    assert config['onpc']['allowed_distributions'] == '^resolute$'
     assert config['onpc']['login'] == 'anonymous'
     assert config['onpc']['incoming'] == '~puffyslipperstechllc/ubuntu/oh-no-parent-control/'
     assert config['onpc']['pre_upload_command'] == config['onpc']['post_upload_command'] == ''
@@ -1146,7 +1157,16 @@ def test_prepare_uses_real_isolated_git_and_only_the_new_history_entry(repositor
         return
     state = publish.prepare(repository, base, history, current, product, body, directory)
     checkout = directory / 'source'
-    assert state['version'] == '1.1+ppa1~ubuntu26.04.1'
+    # Every Ubuntu release gets one signed source: the release commit itself,
+    # or a child that changes only the newest changelog version and series.
+    assert len(state['packages']) == len(DEB) > 1
+    for target in DEB:
+        package = state['packages'][target.name]
+        assert package['version'] == target.debian_version('1.1+ppa1~ubuntu26.04.1')
+        assert git(checkout, 'rev-parse', package['source_tag'] + '^{commit}') == package['revision']
+        assert git(checkout, 'diff', '--name-only', state['revision'], package['revision']) in ('', 'debian/changelog')
+        header = git(checkout, 'show', package['revision'] + ':debian/changelog').splitlines()[0]
+        assert f'({package["version"]}) {target.series};' in header
     assert state['branch'] == 'releases/v1.1'
     assert json.loads((checkout / 'data/app.json').read_text())['version'] == '1.1'
     assert (checkout / 'data/app.json').read_bytes() == (repository / 'data/app.json').read_bytes()
@@ -1171,7 +1191,7 @@ def test_invalid_history_stops_before_preparation(repository, monkeypatch):
         publish.publish(repository)
 
 
-@pytest.mark.parametrize('phase,replaced', [('signed', True), ('built', True),
+@pytest.mark.parametrize('phase,replaced', [('prepared', True), ('signed', True),
                                          ('push-started', False), ('upload-started', False)])
 @pytest.mark.usefixtures('release_repository')
 def test_corrected_source_can_replace_only_attempts_without_public_writes(repository, tmp_path, monkeypatch, phase, replaced):
@@ -1204,7 +1224,7 @@ def test_corrected_source_can_replace_only_attempts_without_public_writes(reposi
 
 def test_push_failure_retains_the_public_write_boundary(execution, monkeypatch):
     state, path, calls = execution
-    state['phase'] = 'built'
+    state['phase'] = 'signed'
     original = publish.command
 
     def command(*args, **kwargs):
@@ -1264,11 +1284,23 @@ def test_release_isolation_and_interrupted_upload_resume(repository, tmp_path, m
     git(checkout, 'add', 'data/app.json', 'debian/changelog')
     git(checkout, 'commit', '-m', 'generated release metadata')
     revision = git(checkout, 'rev-parse', 'HEAD')
-    for tag in ('v1.1', 'v1.1+ppa1_ubuntu26.04.1'):
-        git(checkout, 'tag', '-a', tag, '-m', 'fixture tag')
+    git(checkout, 'tag', '-a', 'v1.1', '-m', 'fixture tag')
+    packages = {}
+    for target in DEB:
+        version = target.debian_version('1.1+ppa1~ubuntu26.04.1')
+        source = directory / target.name / 'source'
+        git(checkout, 'clone', '-q', str(checkout), str(source))
+        target.retarget_changelog(source / 'debian/changelog')
+        if git(source, 'status', '--porcelain'):
+            git(source, 'commit', '-q', '-a', '-m', 'series metadata')
+        tag = publish.release.source_tag(version)
+        git(source, 'tag', '-a', tag, '-m', 'fixture tag')
+        git(checkout, 'fetch', '-q', str(source), f'refs/tags/{tag}:refs/tags/{tag}')
+        packages[target.name] = dict(version=version, series=target.series, source_tag=tag,
+                                     revision=git(source, 'rev-parse', 'HEAD'), source_sha256={})
     state = dict(phase='signed', checkout=str(root), branch='releases/v1.1',
-                 base=base, revision=revision, product='1.1', version='1.1+ppa1~ubuntu26.04.1',
-                 source_tag='v1.1+ppa1_ubuntu26.04.1', product_tag='v1.1', directory=str(directory),
+                 base=base, revision=revision, product='1.1', packages=packages,
+                 product_tag='v1.1', directory=str(directory),
                  history_sha256=hashlib.sha256(NOTES.encode()).hexdigest())
     with publish.locked(root, product='1.1') as path:
         publish.save(path, state)
@@ -1292,6 +1324,7 @@ def test_release_isolation_and_interrupted_upload_resume(repository, tmp_path, m
     monkeypatch.setattr(publish, 'configure_signing', unsigned)
     monkeypatch.setattr(publish, 'inspect_source', lambda *args: None)
     monkeypatch.setattr(publish, 'archive_preflight', lambda: None)
+    monkeypatch.setattr(publish, 'fetch', lambda url: {'status': 'Active Development'})
     monkeypatch.setattr(publish, 'sources', lambda version=None: [])
     original = publish.command
     uploads = []
@@ -1305,8 +1338,11 @@ def test_release_isolation_and_interrupted_upload_resume(repository, tmp_path, m
                 raise KeyboardInterrupt  # Server accepted refs; local phase is uncertain.
             return result
         if args[0] == 'dput':
-            uploads.append(args)
-            assert json.loads(path.read_text())['phase'] == 'upload-started'
+            uploads.append(kwargs['cwd'].parent.name)
+            saved = json.loads(path.read_text())
+            assert saved['phase'] == 'upload-started' and saved['packages'][uploads[-1]]['uploaded']
+            if len(uploads) > 1:
+                return ''
             # Main can commit while the release publisher actually owns its lock.
             # Its separate publishing lock is also available, but this release's
             # lock still prevents a second publisher from repeating the upload.
@@ -1337,26 +1373,29 @@ def test_release_isolation_and_interrupted_upload_resume(repository, tmp_path, m
     assert json.loads(path.read_text())['phase'] == 'upload-started'
     assert git(remote, 'rev-parse', 'main') == base
     assert git(remote, 'rev-parse', 'releases/v1.1') == revision
+    for package in packages.values():
+        assert git(remote, 'rev-parse', package['source_tag'] + '^{commit}') == package['revision']
     assert git(root, 'rev-parse', 'HEAD') == base
     main_after_update = []
+    finish = publish.finish_checkout
 
-    def wait(state, state_path):
+    def finish_after_main_work(root, state, log):
         head = git(repository, 'rev-parse', 'HEAD')
         assert state['main_update']['phase'] == 'complete'
         assert git(repository, 'status', '--porcelain') == ''
         assert git(remote, 'rev-parse', 'main') == head
         assert git(repository, 'rev-parse', 'origin/main') == head
         assert json.loads((repository / 'data/app.json').read_text())['version'] == '1.1'
-        # Main work resumes during monitoring without touching the release.
+        # Main work resumes as soon as it is updated, without touching the release.
         git(repository, 'commit', '--allow-empty', '-m', 'main development resumed')
         (repository / 'docs/README.md').write_text('Uncommitted main development.\n')
         main_after_update.append(git(repository, 'rev-parse', 'HEAD'))
-        state['phase'] = 'published'
-        publish.save(state_path, state)
+        finish(root, state, log)
 
-    monkeypatch.setattr(publish, 'wait_for_publication', wait)
+    monkeypatch.setattr(publish, 'finish_checkout', finish_after_main_work)
     publish.publish(root)
-    assert len(uploads) == 1
+    # The interrupted upload is never repeated; the other releases still upload.
+    assert sorted(uploads) == sorted(packages)
     assert json.loads(path.read_text())['phase'] == 'complete'
     assert git(root, 'rev-parse', 'HEAD') == revision
     assert git(root, 'status', '--porcelain') == ''
@@ -1407,11 +1446,14 @@ def main_update_candidate(repository, tmp_path, monkeypatch, unsigned_publisher)
     git(source, 'add', 'data/app.json')
     git(source, 'commit', '-m', 'release metadata')
     revision = git(source, 'rev-parse', 'HEAD')
-    state = dict(phase='upload-started', version='1.1+ppa1~ubuntu26.04.1',
+    state = dict(phase='upload-started', product='1.1',
+                 packages={'ubuntu26.04': dict(version='1.1+ppa1~ubuntu26.04.1', uploaded=True)},
                  base=base, revision=revision, directory=str(directory),
                  main_update={'checkout': str(repository), 'phase': 'pending'})
     path = tmp_path / 'state.json'
     publish.save(path, state)
+    publish.save(path.with_name('channels.json'), dict(
+        product='1.1', branch='releases/v1.1', **{'ubuntu26.04': dict(phase='upload-started')}))
     monkeypatch.setattr(publish.release, 'ORIGIN', str(remote))
     monkeypatch.setattr(publish, 'PUBLIC_GIT', str(remote))
 
@@ -1493,8 +1535,8 @@ def test_publish_commits_every_pending_release_change_and_reconciles_main(
         history_path.write_text(history)
         prepared.append(base)
         return dict(phase='upload-started', base=base, revision=git(frozen, 'rev-parse', 'HEAD'),
-                    checkout=str(root), branch='releases/v1.1', directory=str(directory),
-                    product=product, version=package_version,
+                    checkout=str(root), branch='releases/v1.1', directory=str(directory), product=product,
+                    packages={'ubuntu26.04': dict(version=package_version, uploaded=True)},
                     history_sha256=hashlib.sha256(history.encode()).hexdigest())
 
     build_and_propagate = []
@@ -1540,7 +1582,7 @@ def test_publish_commits_every_pending_release_change_and_reconciles_main(
     monkeypatch.setattr(launcher_git, 'commit_push_propagate', propagate)
     monkeypatch.setattr(publish, 'prepare', prepare)
     # Exercise the actual main update and handoff with only local Git.
-    monkeypatch.setattr(publish, 'execute', lambda *args: publish.resume_delivery(*args, confirmed=True))
+    monkeypatch.setattr(publish, 'execute', lambda *args, **kwargs: publish.resume_delivery(*args, confirmed=True))
     if main_advanced:
         with pytest.raises(ValueError, match='development propagation temporarily unavailable'):
             publish.publish(root)
@@ -1574,13 +1616,16 @@ def test_publish_commits_every_pending_release_change_and_reconciles_main(
     assert git(target, 'config', '--local', '--list') == main_config
     if main_advanced:
         assert (target / 'main-only-file').read_text() == 'Independent development.\n'
-    # A clean retry does not create another preparation commit.
+    # The release checkout closes out once submitted; a clean retry does not
+    # create another preparation commit.
+    head = git(root, 'rev-parse', 'HEAD')
+    assert head == git(target, 'rev-parse', 'v1.1^{}')
     publish.commit_release_inputs(root)
-    assert git(root, 'rev-parse', 'HEAD') == prepared[0]
+    assert git(root, 'rev-parse', 'HEAD') == head
 
 
 @pytest.mark.usefixtures('release_repository')
-@pytest.mark.parametrize('phase', ['push-started', 'pushed', 'upload-started', 'published'])
+@pytest.mark.parametrize('phase', ['push-started', 'pushed', 'upload-started'])
 def test_pending_changes_after_public_write_are_preserved_without_commit(repository, phase):
     (repository / 'pending-release-edit').write_text('Keep this work.\n')
     head = git(repository, 'rev-parse', 'HEAD')
@@ -1649,7 +1694,7 @@ def test_main_update_failure_cannot_claim_handoff_or_start_monitoring(execution,
     with pytest.raises(ValueError, match='main update failed'):
         publish.execute(ROOT, state, path)
     assert json.loads(path.read_text())['phase'] == 'upload-started'
-    assert ('wait',) not in calls
+    assert ('finish',) not in calls
     assert 'MAIN UPDATED' not in capsys.readouterr().out
 
 
@@ -1702,57 +1747,55 @@ def test_release_only_inputs_fast_forward_main_and_publish_metadata(
     git(target, 'merge-base', '--is-ancestor', state['base'], 'HEAD')
     assert git(target, 'status', '--porcelain') == ''
     assert json.loads((target / 'data/app.json').read_text())['version'] == '1.1'
-    monitor = json.loads((publish.journal_directory(target) / 'monitor.json').read_text())
-    assert monitor['journal'] == str(path.resolve())
-    assert monitor['version'] == state['version']
+    handoff = json.loads((publish.journal_directory(target) / 'channels-monitor.json').read_text())
+    assert handoff['journal'] == str(path.with_name('channels.json').resolve())
+    assert handoff['product'] == state['product']
     if changed_files:
         assert (target / 'docs/README.md').read_text() == 'Committed release inputs.\n'
 
 
-@pytest.mark.parametrize('phase,release_journal', [
-    ('upload-started', 'present'), ('upload-started', 'removed'),
-    ('upload-started', 'reused'), ('published', 'reused'), ('complete', 'reused'),
-])
+@pytest.mark.parametrize('release_journal', ['present', 'removed', 'reused'])
 def test_main_monitor_prefers_handoff_and_preserves_journals(
-        main_update_candidate, monkeypatch, phase, release_journal):
+        main_update_candidate, monkeypatch, release_journal):
     target, root, _, state, path = main_update_candidate
     with publish.locked(target) as old_path:
-        publish.save(old_path, {'phase': 'complete', 'version': '1.0+ppa1~ubuntu26.04.1'})
-    old_bytes = old_path.read_bytes()
+        publish.save(old_path, {'phase': 'complete', 'product': '1.0'})
+        publish.save(old_path.with_name('channels.json'), {'product': '1.0', 'ubuntu26.04': {}})
+    old = {journal: journal.read_bytes() for journal in (old_path, old_path.with_name('channels.json'))}
     publish.update_main_checkout(root, state, path)
-    state['phase'] = phase
-    publish.save(path, state)
+    channels_path = path.with_name('channels.json')
     if release_journal == 'removed':
-        path.unlink()
+        channels_path.unlink()
     elif release_journal == 'reused':
-        publish.save(path, {'phase': 'prepared', 'version': '1.2+ppa1~ubuntu26.04.1'})
-    before = path.read_bytes() if path.exists() else None
-    monitor_path = old_path.with_name('monitor.json')
-    monitor_bytes = monitor_path.read_bytes()
+        publish.save(channels_path, {'product': '1.2', 'ubuntu26.04': {'phase': 'prepared'}})
+    before = channels_path.read_bytes() if channels_path.exists() else None
+    handoff = old_path.with_name('channels-monitor.json')
+    handoff_bytes = handoff.read_bytes()
     seen = []
-    monkeypatch.setattr(publish, 'wait_for_publication', lambda value: seen.append(value['version']))
-    monkeypatch.setattr(publish, 'sources', lambda *args: pytest.fail('selected latest PPA instead of handoff'))
-    publish.publication_status(target)
-    assert seen == [state['version']]
-    assert old_path.read_bytes() == old_bytes
-    assert monitor_path.read_bytes() == monitor_bytes
-    assert (path.read_bytes() if path.exists() else None) == before
+    monkeypatch.setattr(channels, 'monitor', lambda product, records, p: seen.append((product, records)))
+    channels.monitor_status(target, publish)
+    assert seen == [('1.1', {'ubuntu26.04': {'phase': 'upload-started'}})]
+    assert {journal: journal.read_bytes() for journal in old} == old
+    assert handoff.read_bytes() == handoff_bytes
+    assert (channels_path.read_bytes() if channels_path.exists() else None) == before
 
 
 def test_main_monitor_handoff_retry_preserves_newer_release(main_update_candidate):
     target, root, _, state, path = main_update_candidate
     publish.update_main_checkout(root, state, path)
-    monitor_path = publish.journal_directory(target) / 'monitor.json'
-    monitor_path.unlink()
+    handoff = publish.journal_directory(target) / 'channels-monitor.json'
+    handoff.unlink()
     # Completed-update retries repair an interrupted or missing handoff.
     publish.update_main_checkout(root, state, path)
-    first = monitor_path.read_bytes()
-    newer = dict(state, version='1.2+ppa1~ubuntu26.04.1')
-    publish.reconcile_main_monitor(newer, path)
-    latest = monitor_path.read_bytes()
+    first = handoff.read_bytes()
+    newer_path = path.parent / 'v1.2' / 'state.json'
+    newer_path.parent.mkdir()
+    publish.save(newer_path.with_name('channels.json'), {'product': '1.2', 'ubuntu26.04': {}})
+    publish.reconcile_main_monitor(dict(state, product='1.2'), newer_path)
+    latest = handoff.read_bytes()
     assert latest != first
     publish.update_main_checkout(root, state, path)
-    assert monitor_path.read_bytes() == latest
+    assert handoff.read_bytes() == latest
 
 
 def test_main_monitor_handoff_failure_prevents_completion(main_update_candidate, monkeypatch):
@@ -1760,7 +1803,7 @@ def test_main_monitor_handoff_failure_prevents_completion(main_update_candidate,
     original = publish.save
 
     def save(destination, value):
-        if destination.name == 'monitor.json':
+        if destination.name == 'channels-monitor.json':
             raise OSError('handoff write failed')
         return original(destination, value)
 
@@ -1772,42 +1815,21 @@ def test_main_monitor_handoff_failure_prevents_completion(main_update_candidate,
     monkeypatch.setattr(publish, 'save', original)
     publish.update_main_checkout(root, state, path)
     assert state['main_update']['phase'] == 'complete'
-    assert (publish.journal_directory(target) / 'monitor.json').exists()
+    assert (publish.journal_directory(target) / 'channels-monitor.json').exists()
 
 
 def test_main_publish_monitors_without_authorizing_publication(main_update_candidate, monkeypatch):
     target, root, _, state, path = main_update_candidate
     publish.update_main_checkout(root, state, path)
-    monitor_path = publish.journal_directory(target) / 'monitor.json'
-    before = monitor_path.read_bytes()
+    handoff = publish.journal_directory(target) / 'channels-monitor.json'
+    before = handoff.read_bytes()
     checked = []
-    monkeypatch.setattr(publish, 'wait_for_publication', lambda state: checked.append(state['version']))
-    publish.publish(target)
-    assert checked == [state['version']]
-    assert monitor_path.read_bytes() == before
-    assert not monitor_path.with_name('state.json').exists()
-
-
-@pytest.mark.parametrize('record', [None, [],
-    {'version': '1.1+ppa1~ubuntu26.04.1', 'phase': 'prepared', 'journal': '/missing'},
-    {'version': '1.1+ppa1~ubuntu26.04.1', 'phase': 'upload-started', 'journal': 'relative'},
-])
-def test_main_monitor_rejects_invalid_reference_before_network(tmp_path, monkeypatch, record):
-    (tmp_path / 'monitor.json').write_text(json.dumps(record))
-    monkeypatch.setattr(publish, 'journal_directory', lambda root: tmp_path)
-    monkeypatch.setattr(publish, 'sources', lambda *args: pytest.fail('network before validation'))
-    with pytest.raises(ValueError, match='invalid main publication monitoring record'):
-        publish.publication_status(tmp_path)
-
-
-def test_main_monitor_reads_current_release_phase(main_update_candidate, monkeypatch):
-    target, root, _, state, path = main_update_candidate
-    publish.update_main_checkout(root, state, path)
-    state['phase'] = 'prepared'
-    publish.save(path, state)
-    monkeypatch.setattr(publish, 'wait_for_publication', lambda *args: pytest.fail('ignored current phase'))
-    with pytest.raises(ValueError, match='has not reached the upload step'):
-        publish.publication_status(target)
+    monkeypatch.setattr(channels, 'monitor', lambda product, records, p: checked.append(product))
+    monkeypatch.setattr(publish, 'publish', lambda *args, **kwargs: pytest.fail('publication authorized'))
+    channels.run(target, publish)
+    assert checked == [state['product']]
+    assert handoff.read_bytes() == before
+    assert not handoff.with_name('state.json').exists()
 
 
 @pytest.mark.parametrize('failure', ['declined', 'dirty', 'fetch-race'])

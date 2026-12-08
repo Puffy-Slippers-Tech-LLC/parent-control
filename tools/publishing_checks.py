@@ -22,7 +22,7 @@ from tools.publishing import build, rpm, source
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def snapshot(root, checkout, log):
+def snapshot(root, checkout, log, target=None):
     """Freeze only declared product/build files, including uncommitted edits."""
     checkout.mkdir()
     package_inputs.copy(root, checkout)
@@ -36,6 +36,8 @@ def snapshot(root, checkout, log):
     # Notes are consumed from the checkout and never shipped in the package.
     if (root / publish.HISTORY).exists():
         update_from_history(checkout, (root / publish.HISTORY).read_text(encoding='utf-8'))
+    if target is not None and target.package_format == 'deb':
+        target.retarget_changelog(checkout / 'debian/changelog')
     publish.command('git', 'add', '--all', cwd=checkout, log=log)
     publish.command('git', 'diff', '--cached', '--check', cwd=checkout, log=log)
     publish.command(*commit, 'Local publishing test snapshot', cwd=checkout, log=log)
@@ -57,7 +59,7 @@ def check_deb(root, checkout, directory, log, report):
     # Keep Lintian scratch inside this attempt, including interrupted output.
     publish.command('lintian', '--no-cfg', '--fail-on', 'error', str(changes),
                     cwd=checkout, log=log, temporary_directory=directory)
-    print('test-publish: clean resolute/amd64 build and package checks', flush=True)
+    print(f'test-publish: clean {source.target(version).series}/amd64 build and package checks', flush=True)
     result = build.check_build(checkout)
     report['local_build'] = result
     binary_changes = Path(result['directory']) / 'output' / f'{source.PACKAGE}_{version}_amd64.changes'
@@ -88,7 +90,7 @@ def run(root=ROOT, *, package_format, build_target=None, architecture='x86_64'):
     print(f'test-publish: target={target.name}/{target.architecture}; evidence: {directory}', flush=True)
     try:
         publish.command('make', 'check-release-version', cwd=root, log=log)
-        snapshot(root, checkout, log)
+        snapshot(root, checkout, log, target)
         publish.command('make', 'check-release-version', cwd=checkout, log=log)
         if package_format == 'rpm':
             report['rpm'] = rpm.check_build(root, checkout, directory,

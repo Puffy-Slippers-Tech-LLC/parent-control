@@ -51,11 +51,13 @@ The test utility verifies unsigned upload manifests and the archive against its
 frozen snapshot before the builder checks the DSC/archive size and SHA-256 and
 copies the exact input bytes. The publisher separately authenticates signed
 release artifacts at delivery time.
-It accepts only this project's native source package and resolute PPA or private
-`X.Y+local1~ubuntu26.04.1` version format. Working-tree edits are included when the snapshot is created; later
+It accepts only this project's native source package and a PPA or private
+`X.Y+local1~ubuntuYY.MM.1` version for a known Ubuntu series. Each configured
+Ubuntu target gets its own snapshot, retargeted to that release's version
+suffix and series, for example `~ubuntu26.10.1` and `stonking`. Working-tree edits are included when the snapshot is created; later
 edits require another test run.
 
-The build uses an amd64 host, Ubuntu resolute, standard archive components,
+The build uses an amd64 host, the selected Ubuntu series, standard archive components,
 declared build dependencies, no Git checkout, and no skipped tests. Dependency
 downloads precede the build; the build's network is disabled. Full staging and
 debhelper processing must succeed. A dedicated sbuild base cache accelerates

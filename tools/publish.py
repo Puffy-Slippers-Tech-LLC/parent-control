@@ -18,13 +18,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 # Direct execution uses isolated Python; import only this maintained checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import build_targets
 from tools.publishing import source as release
 from tools.bump_version import (
     format_changelog, history_notes, parse_product_version, start_next_development, update_from_history,
@@ -34,11 +34,12 @@ ROOT = Path(__file__).resolve().parents[1]
 HISTORY = 'docs/VersionHistory.md'
 VERSION_FILES = (HISTORY, 'data/app.json', 'debian/changelog')
 API = release.API
-SERIES = 'https://api.launchpad.net/1.0/ubuntu/resolute'
+UBUNTU = 'https://api.launchpad.net/1.0/ubuntu/'
+ACTIVE_SERIES = ('Active Development', 'Pre-release Freeze', 'Current Stable Release', 'Supported')
 PPA_FILES = f'https://ppa.launchpadcontent.net/{release.OWNER}/{release.PACKAGE}/ubuntu/'
 PUBLIC_GIT = 'https://github.com/Puffy-Slippers-Tech-LLC/parent-control.git'
 RELEASE_BRANCH = re.compile(r'releases/v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))')
-PHASES = ('prepared', 'signed', 'built', 'push-started', 'pushed', 'upload-started', 'published', 'complete')
+PHASES = ('prepared', 'signed', 'push-started', 'pushed', 'upload-started', 'complete')
 POLL_SECONDS = 30
 WAIT_SECONDS = 24 * 60 * 60
 
@@ -52,36 +53,6 @@ def say(message, *, error=False, success=False):
 def highlight(message, *, success=False):
     color = '\033[1;32m' if success else '\033[1;33m'
     print(f'{color}publish: {message}\033[0m', flush=True)
-
-
-@contextmanager
-def monitoring_line():
-    """Refresh repeated polls inline and preserve status transitions."""
-    terminal = sys.stdout.isatty()
-    active = False
-    previous_status = None
-
-    def update(message, *, status=None, error=False):
-        nonlocal active, previous_status
-        if not terminal:
-            say(message, error=error, success=not error)
-            return
-        current_status = (message if status is None else status, error)
-        if active and current_status != previous_status:
-            print(flush=True)
-        # Leave the last column unused to avoid wrapping/scrolling the banner.
-        width = max(1, shutil.get_terminal_size(fallback=(80, 24)).columns - 1)
-        line = ('publish: ' + message)[:width]
-        color = '\033[31m' if error else '\033[32m'
-        print('\r\033[2K' + color + line + '\033[0m', end='', flush=True)
-        active = True
-        previous_status = current_status
-
-    try:
-        yield update
-    finally:
-        if active:
-            print(flush=True)
 
 
 def environment():
@@ -265,7 +236,7 @@ def archive_preflight():
         raise ValueError('PPA is not active')
     processors = collection(current['processors_collection_link'])
     if {item['name'] for item in processors} != {'amd64'}:
-        raise ValueError('PPA must enable only amd64; local validation covers resolute/amd64')
+        raise ValueError('PPA must enable only amd64; local validation covers amd64')
     keys = collection(f'https://api.launchpad.net/1.0/~{release.OWNER}/gpg_keys')
     if release.KEY not in {item['fingerprint'] for item in keys}:
         raise ValueError('publisher signing key is not registered with Launchpad')
@@ -339,12 +310,19 @@ def prepare(root, base, history, current, product, notes, directory):
         command('git', 'merge-base', '--is-ancestor', 'FETCH_HEAD', base, cwd=checkout, log=log)
     known = [item['source_package_version'] for item in sources()]
     known += [tag[1:].replace('_', '~') for tag in command('git', 'tag', '--list', cwd=checkout).splitlines()
-              if re.fullmatch(r'v[0-9]+\.[0-9]+(?:\+ppa[0-9]+_ubuntu26\.04\.1)?', tag)]
+              if re.fullmatch(r'v[0-9]+\.[0-9]+(?:\+ppa[0-9]+_ubuntu[0-9]+\.[0-9]{2}\.1)?', tag)]
     known.append(command('dpkg-parsechangelog', '-S', 'Version', cwd=checkout))
     version = release.next_version(product, known)
+    packages = {}
+    for target in build_targets.configured(ROOT):
+        if target.package_format == 'deb':
+            package_version = target.debian_version(version)
+            packages[target.name] = dict(version=package_version, series=target.series,
+                                         source_tag=release.source_tag(package_version))
     for old in known:
-        command('dpkg', '--compare-versions', version, 'gt', old, cwd=checkout)
-    tags = (release.source_tag(version), 'v' + product)
+        for package in packages.values():
+            command('dpkg', '--compare-versions', package['version'], 'gt', old, cwd=checkout)
+    tags = ('v' + product, *(package['source_tag'] for package in packages.values()))
     existing_tags = command('git', 'tag', '--list', cwd=checkout).splitlines()
     if any(tag in existing_tags for tag in tags):
         raise ValueError('release tag already exists; published tags cannot be reused')
@@ -354,11 +332,24 @@ def prepare(root, base, history, current, product, notes, directory):
     changelog.write_text(changelog_entry(version, notes) + changelog.read_text(), encoding='utf-8')
     command('git', 'add', '--', HISTORY, 'data/app.json', 'debian/changelog', cwd=checkout)
     command('git', 'commit', '-m', f'Release {product} ({version})', cwd=checkout, log=log)
-    for tag in tags:
-        command('git', 'tag', '-s', tag, '-m', f'Oh No! Parent Control {version}', cwd=checkout, log=log)
+    command('git', 'tag', '-s', tags[0], '-m', f'Oh No! Parent Control {product}', cwd=checkout, log=log)
     revision = command('git', 'rev-parse', 'HEAD', cwd=checkout)
-    return dict(phase='prepared', base=base, current=current, product=product, version=version,
-                revision=revision, source_tag=tags[0], product_tag=tags[1],
+    for name, package in packages.items():
+        # Each Ubuntu release uploads the release commit with its own newest
+        # changelog version and series, in its own signed commit when they differ.
+        source = directory / name / 'source'
+        command('git', 'clone', '-q', '--no-hardlinks', str(checkout), str(source), log=log)
+        command('git', 'checkout', '-q', '--detach', revision, cwd=source, log=log)
+        configure_signing(source, root)
+        build_targets.get(name).retarget_changelog(source / 'debian/changelog')
+        if command('git', 'status', '--porcelain', cwd=source):
+            command('git', 'commit', '-q', '-a', '-m', f'Release {product} ({package["version"]})', cwd=source, log=log)
+        tag = package['source_tag']
+        command('git', 'tag', '-s', tag, '-m', f'Oh No! Parent Control {package["version"]}', cwd=source, log=log)
+        command('git', 'fetch', '-q', str(source), f'refs/tags/{tag}:refs/tags/{tag}', cwd=checkout, log=log)
+        package['revision'] = command('git', 'rev-parse', 'HEAD', cwd=source)
+    return dict(phase='prepared', base=base, current=current, product=product, revision=revision,
+                product_tag=tags[0], packages=packages,
                 history_sha256=hashlib.sha256(history.encode()).hexdigest(), directory=str(directory),
                 checkout=str(root), branch=branch, created=datetime.now(timezone.utc).isoformat())
 
@@ -395,7 +386,7 @@ def commit_release_inputs(root, state=None):
     status = command('git', 'status', '--porcelain=v1', '-z', '--untracked-files=all', cwd=root)
     if not status:
         return
-    if state and state['phase'] not in ('prepared', 'signed', 'built', 'complete'):
+    if state and state['phase'] not in ('prepared', 'signed', 'complete'):
         raise ValueError('unfinished release inputs differ after publication started; '
                          'preserve pending changes and reconcile the recorded release before retrying')
     if (root / HISTORY).is_symlink():
@@ -636,29 +627,18 @@ def update_main_checkout(root, state, state_path):
 
 
 def reconcile_main_monitor(state, state_path):
-    """Durably hand main a read-only reference, preserving any legacy journal."""
-    version = state['version']
-    key = publication_version_key(version)
-    target = Path(state['main_update']['checkout'])
-    with locked(target) as target_state:
-        path = target_state.with_name('monitor.json')
-        if path.exists():
-            previous = json.loads(path.read_text(encoding='utf-8'))
-            if not isinstance(previous, dict):
-                raise ValueError('invalid main publication monitoring record')
-            # Resuming an older publisher must not steal the latest handoff.
-            if publication_version_key(previous.get('version')) > key:
-                return
-        save(path, {'version': version, 'phase': state['phase'],
-                    'journal': str(state_path.resolve())})
-        # The dual-channel coordinator creates its journal before source work.
-        # Publish its reference before MAIN UPDATED so a reader on main sees
-        # both channels even while COPR submission has yet to start.
-        channels_path = state_path.with_name('channels.json')
-        channels = load_journal(channels_path)
-        if channels is not None and channels.get('product') == state['product']:
-            save(target_state.with_name('channels-monitor.json'),
-                 dict(channels, journal=str(channels_path.resolve())))
+    """Durably hand main a read-only reference to the release's channel journal."""
+    channels_path = state_path.with_name('channels.json')
+    channels = load_journal(channels_path)
+    if channels is None or channels.get('product') != state['product']:
+        return
+    with locked(Path(state['main_update']['checkout'])) as target_state:
+        path = target_state.with_name('channels-monitor.json')
+        previous = load_journal(path)
+        # Resuming an older publisher must not steal the latest handoff.
+        if previous and parse_product_version(previous['product']) > parse_product_version(state['product']):
+            return
+        save(path, dict(channels, journal=str(channels_path.resolve())))
 
 
 def inspect_source(checkout, log):
@@ -667,19 +647,51 @@ def inspect_source(checkout, log):
         release.inspect(checkout)
 
 
-def verify_frozen(state):
-    directory = Path(state['directory'])
+def verify_frozen(directory, revision, sha256=None):
     checkout = directory / 'source'
-    if command('git', 'rev-parse', 'HEAD', cwd=checkout) != state['revision']:
+    if command('git', 'rev-parse', 'HEAD', cwd=checkout) != revision:
         raise ValueError('release checkout HEAD changed; retained artifacts cannot be published')
     if command('git', 'status', '--porcelain', '--untracked-files=all', cwd=checkout):
         raise ValueError('release checkout changed; restore the frozen release inputs')
-    for name, expected in state.get('source_sha256', {}).items():
+    for name, expected in (sha256 or {}).items():
         if PurePosixPath(name).name != name or digest(directory / name) != expected:
             raise ValueError('frozen upload artifact changed')
 
 
-def dput_config(directory):
+def sign_source(root, directory, log):
+    """Build, sign and verify one series' source upload beside its frozen checkout."""
+    checkout = directory / 'source'
+    version = command('dpkg-parsechangelog', '-S', 'Version', cwd=checkout)
+    release.build_archive(checkout, command, log)
+    command('debsign', '--no-conf', '--re-sign', '-k' + release.KEY,
+            '-p' + str(root / 'tools/publishing/signing.py'),
+            str(directory / f'{release.PACKAGE}_{version}_source.changes'), cwd=checkout, log=log)
+    inspect_source(checkout, log)
+    return json.loads((directory / 'source-review.json').read_text())['sha256']
+
+
+def check_unpublished(directory, package, log):
+    """Recheck one signed source, its series and its unused version before the push."""
+    verify_frozen(directory, package['revision'], package['source_sha256'])
+    inspect_source(directory / 'source', log)
+    if fetch(UBUNTU + package['series'])['status'] not in ACTIVE_SERIES:
+        raise ValueError(f'Launchpad does not accept uploads for {package["series"]}')
+    if any(item['source_package_version'] == package['version'] for item in sources(package['version'])):
+        raise ValueError('candidate version appeared in the PPA before this upload; refusing to reuse it')
+
+
+def upload(directory, version, log):
+    """Upload once; the caller has already journaled this upload."""
+    changes = directory / f'{release.PACKAGE}_{version}_source.changes'
+    say(f'uploading signed source {version} to Launchpad')
+    try:
+        command('dput', '-c', str(directory / 'dput.cf'), 'onpc', str(changes),
+                cwd=directory / 'source', log=log, timeout=1800)
+    except ValueError:
+        say('upload result uncertain; checking Launchpad without repeating the upload', error=True)
+
+
+def dput_config(directory, series):
     path = directory / 'dput.cf'
     path.write_text(f'''[onpc]
 fqdn = ppa.launchpad.net
@@ -692,7 +704,7 @@ run_lintian = 0
 run_dinstall = 0
 check_version = 0
 passive_ftp = 1
-allowed_distributions = ^resolute$
+allowed_distributions = ^{series}$
 pre_upload_command =
 post_upload_command =
 ''')
@@ -703,9 +715,11 @@ def published_binary(version, *, progress=None):
     """Return only when the exact source/build/binary and apt index agree."""
     if progress is None:
         progress = {}
+    series = release.target(version).series
+    series_link = UBUNTU + series
     progress['detail'] = 'checking Launchpad source acceptance'
     entries = [item for item in sources(version) if item['source_package_version'] == version
-               and item['distro_series_link'] == SERIES]
+               and item['distro_series_link'] == series_link]
     if any(item['status'] in ('Deleted', 'Obsolete', 'Superseded') for item in entries):
         raise ValueError('release source was removed or superseded; inspect the PPA')
     if not entries:
@@ -739,7 +753,7 @@ def published_binary(version, *, progress=None):
         binaries = collection(API + '?' + query)
         if not any(item['binary_package_version'] == version
                    and item['source_package_version'] == version
-                   and item['distro_arch_series_link'] == SERIES + '/amd64'
+                   and item['distro_arch_series_link'] == series_link + '/amd64'
                    and item['build_link'] in {build['self_link'] for build in builds}
                    for item in binaries):
             progress['detail'] = ('source published, amd64 build succeeded; '
@@ -747,7 +761,7 @@ def published_binary(version, *, progress=None):
             continue
         progress['detail'] = 'source and binary published, amd64 build succeeded; checking PPA package index'
         try:
-            index = gzip.decompress(read_url(PPA_FILES + 'dists/resolute/main/binary-amd64/Packages.gz')).decode()
+            index = gzip.decompress(read_url(PPA_FILES + f'dists/{series}/main/binary-amd64/Packages.gz')).decode()
         except HTTPError as error:
             if error.code == 404:
                 error.close()
@@ -773,107 +787,14 @@ def published_binary(version, *, progress=None):
     return None
 
 
-def wait_for_publication(state, state_path=None):
-    """Verify publication; only the publisher supplies a journal to update."""
-    with monitoring_line() as update:
-        binary = poll_publication(state, state_path, update)
-    say('publication confirmed: source, amd64 build, binary, index and package checksum verified')
-    return binary
-
-
-def poll_publication(state, state_path, update):
-    started = time.monotonic()
-    deadline = started + WAIT_SECONDS
-    detail = 'checking publication status'
-    say(f'checking publication of {state["version"]} for resolute/amd64; '
-        f'poll interval {POLL_SECONDS}s, timeout {WAIT_SECONDS // 3600}h')
-    while time.monotonic() < deadline:
-        progress = {'detail': 'checking publication status'}
-        unavailable = False
-        try:
-            binary = published_binary(state['version'], progress=progress)
-        except (URLError, TimeoutError, ConnectionError) as error:
-            if isinstance(error, HTTPError) and error.code not in (404, 408, 429, 500, 502, 503, 504):
-                raise
-            unavailable = True
-            reason = f'HTTP {error.code}' if isinstance(error, HTTPError) else type(error).__name__
-            if isinstance(error, HTTPError):
-                error.close()
-            detail = f'{progress["detail"]}; status unavailable ({reason})'
-        else:
-            if binary is not None:
-                if state_path is not None:
-                    state['binary'] = binary
-                    state['phase'] = 'published'
-                    save(state_path, state)
-                return binary
-            detail = progress['detail']
-        stamp = datetime.now().astimezone().strftime('%H:%M:%S %Z')
-        elapsed = int(time.monotonic() - started)
-        update(f'{stamp} (+{elapsed}s): {detail}; retrying in {POLL_SECONDS}s',
-               status=detail, error=unavailable)
-        time.sleep(POLL_SECONDS)
-    raise ValueError(f'publication not confirmed within 24 hours; last check: {detail}; '
-                     'rerun to resume monitoring without re-uploading; '
-                     'check Launchpad and the publisher rejection email if no source was accepted')
-
-
 def publication_version_key(version):
-    """Order the product and PPA revision numerically for our fixed series."""
+    """Order the product and PPA revision numerically within one series."""
     if not isinstance(version, str):
         raise ValueError('invalid publication version')
-    match = re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\+ppa([1-9][0-9]*)~ubuntu26\.04\.1', version)
+    match = re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\+ppa([1-9][0-9]*)~ubuntu[0-9]+\.[0-9]{2}\.1', version)
     if match is None:
-        raise ValueError('unsupported publication version; expected X.Y+ppaN~ubuntu26.04.1')
+        raise ValueError('unsupported publication version; expected X.Y+ppaN~ubuntuYY.MM.1')
     return tuple(int(part) for part in match.groups())
-
-
-def publication_status(root=ROOT, *, wait=True):
-    """Read one release snapshot and monitor it without local or remote writes.
-
-    The publisher atomically replaces the journal. Readers need no writer lock,
-    so this also works alongside an active publisher and never changes its phase.
-    Frozen upload artifacts and the development checkout are not monitoring inputs.
-    """
-    directory = journal_directory(root)
-    monitor_path = directory / 'monitor.json'
-    monitor = None
-    try:
-        monitor = json.loads(monitor_path.read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        pass
-    else:
-        if (not isinstance(monitor, dict) or not isinstance(monitor.get('journal'), str)
-                or not Path(monitor['journal']).is_absolute()
-                or monitor.get('phase') not in ('upload-started', 'published', 'complete')):
-            raise ValueError('invalid main publication monitoring record')
-        publication_version_key(monitor.get('version'))
-        path = Path(monitor['journal'])
-    if monitor is None:
-        state = load_journal(latest_journal(directory, 'state.json'))
-    else:
-        state = load_journal(path)
-        if state is None or state.get('version') != monitor['version']:
-            # Legacy references can outlive the original journal or checkout.
-            state = monitor
-    if state is None:
-        entries = [item for item in sources() if item['distro_series_link'] == SERIES]
-        if not entries:
-            raise ValueError('no recorded release or Launchpad source for resolute to monitor') from None
-        version = max((item['source_package_version'] for item in entries), key=publication_version_key)
-        say('no local release journal; monitoring the latest Launchpad source for resolute')
-    else:
-        if not isinstance(state, dict) or state.get('phase') not in PHASES:
-            raise ValueError('invalid publishing journal; preserve it and inspect the recorded release')
-        if state['phase'] not in ('upload-started', 'published', 'complete'):
-            raise ValueError('recorded release has not reached the upload step; status mode cannot publish it')
-        version = state.get('version')
-        publication_version_key(version)
-        say('monitoring the recorded release; checkout changes do not affect status checks')
-    if wait:
-        wait_for_publication({'version': version})
-        say(f'published {version} for resolute/amd64', success=True)
-    return version
 
 
 def finish_checkout(root, state, log):
@@ -883,22 +804,24 @@ def finish_checkout(root, state, log):
     if base == state['revision']:
         return
     if base != state['base'] or hashlib.sha256(history.encode()).hexdigest() != state['history_sha256']:
-        raise ValueError('PPA published, but release checkout changed; preserve local work and restore the recorded inputs')
+        raise ValueError('release submitted, but release checkout changed; preserve local work and restore the recorded inputs')
     checkout = Path(state['directory']) / 'source'
     command('git', 'fetch', str(checkout), state['revision'], cwd=root, log=log)
     command('git', 'merge', '--ff-only', '--no-edit', state['revision'], cwd=root, log=log)
     command('git', 'fetch', '--tags', 'origin', cwd=root, log=log)
 
 
-def resume_delivery(root, state, state_path, *, published=False, confirmed=False):
-    """Finish recorded Git bookkeeping without re-entering package submission."""
+def resume_delivery(root, state, state_path, *, confirmed=False):
+    """Finish Git bookkeeping after submission, whatever each service reports."""
     if (state.get('checkout') != str(root)
             or publishing_branch(root, state['product']) != state.get('branch')):
         raise ValueError('release recovery belongs to a different checkout or branch')
     if state['phase'] == 'complete':
         return
-    if state['phase'] not in ('upload-started', 'published'):
+    if state['phase'] != 'upload-started':
         raise ValueError('release recovery requires a recorded submission')
+    if not all(package.get('uploaded') for package in state['packages'].values()):
+        raise ValueError('an Ubuntu release is not uploaded yet; rerun make publish to submit it')
     directory = Path(state['directory'])
     if not directory.is_dir():
         raise ValueError('release recovery directory is missing; restore the retained Git checkout and journal')
@@ -912,98 +835,77 @@ def resume_delivery(root, state, state_path, *, published=False, confirmed=False
                        else 'cherry-pick and synchronization with origin/main completed.')
         highlight(f'MAIN UPDATED: {update_note} You can resume main development. '
                   'Publication monitoring continues.', success=True)
-    if published:
-        state['phase'] = 'published'
-        save(state_path, state)
-        finish_checkout(root, state, directory / 'release.log')
-        state['phase'] = 'complete'
-        save(state_path, state)
-        save(directory / 'release.json', state)
+    finish_checkout(root, state, directory / 'release.log')
+    state['phase'] = 'complete'
+    save(state_path, state)
+    save(directory / 'release.json', state)
 
 
-def execute(root, state, state_path, *, wait=True, before_upload=None):
+def execute(root, state, state_path, *, before_upload=None):
+    """Sign every Ubuntu source, push once, then submit each release separately."""
     if publishing_branch(root, state['product']) != state['branch']:
         raise ValueError('publishing branch changed; restore the recorded release branch')
     directory = Path(state['directory'])
     checkout = directory / 'source'
     log = directory / 'release.log'
-    changes = directory / f'{release.PACKAGE}_{state["version"]}_source.changes'
+    packages = state['packages']
 
     def advance(phase):
         state['phase'] = phase
         save(state_path, state)
         save(directory / 'release.json', state)
 
-    verify_frozen(state)
+    verify_frozen(directory, state['revision'])
     if state['phase'] == 'prepared':
-        say(f'building and signing source {state["version"]}; evidence: {directory}')
-        release.build_archive(checkout, command, log)
-        command('debsign', '--no-conf', '--re-sign', '-k' + release.KEY,
-                '-p' + str(root / 'tools/publishing/signing.py'), str(changes), cwd=checkout, log=log)
-        inspect_source(checkout, log)
-        state['source_sha256'] = json.loads((directory / 'source-review.json').read_text())['sha256']
+        for name, package in packages.items():
+            say(f'building and signing source {package["version"]}; evidence: {directory}')
+            package['source_sha256'] = sign_source(root, directory / name, log)
         advance('signed')
-    # Accept retained journals from the former local-build phase as well.
-    if state['phase'] in ('signed', 'built', 'push-started', 'pushed'):
-        verify_frozen(state)
-        inspect_source(checkout, log)
+    # Every local and pre-submission check passes before any public write.
+    if state['phase'] in ('signed', 'push-started', 'pushed'):
         archive_preflight()
-        if any(item['source_package_version'] == state['version'] for item in sources(state['version'])):
-            raise ValueError('candidate version appeared in the PPA before this upload; refusing to reuse it')
-    if state['phase'] in ('signed', 'built'):
+        for name, package in packages.items():
+            check_unpublished(directory / name, package, log)
+    if state['phase'] == 'signed':
         advance('push-started')
     if state['phase'] == 'push-started':
-        verify_frozen(state)
         say('publishing signed source and tags')
         command('git', 'push', '--atomic', 'origin', 'HEAD:refs/heads/' + state['branch'],
-                'refs/tags/' + state['source_tag'], 'refs/tags/' + state['product_tag'], cwd=checkout, log=log)
+                'refs/tags/' + state['product_tag'],
+                *('refs/tags/' + package['source_tag'] for package in packages.values()), cwd=checkout, log=log)
         advance('pushed')
     if state['phase'] == 'pushed':
-        verify_frozen(state)
-        inspect_source(checkout, log)
-        # Anonymous public Git read proves both annotated tags refer to the
-        # release commit before the package is made available to subscribers.
-        refs = command('git', 'ls-remote', PUBLIC_GIT,
-                       'refs/tags/' + state['source_tag'] + '^{}',
-                       'refs/tags/' + state['product_tag'] + '^{}', cwd=checkout, log=log)
+        # Anonymous public Git read proves every annotated tag refers to its
+        # signed commit before any package is made available to subscribers.
+        expected = {state['product_tag']: state['revision'],
+                    **{package['source_tag']: package['revision'] for package in packages.values()}}
+        refs = command('git', 'ls-remote', PUBLIC_GIT, *(f'refs/tags/{tag}^{{}}' for tag in expected),
+                       cwd=checkout, log=log)
         found = dict(line.split()[::-1] for line in refs.splitlines())
-        if any(found.get('refs/tags/' + state[name] + '^{}') != state['revision']
-               for name in ('source_tag', 'product_tag')):
+        if any(found.get(f'refs/tags/{tag}^{{}}') != revision for tag, revision in expected.items()):
             raise ValueError('signed release source is not yet publicly retrievable; rerun to retry')
-        config = dput_config(directory)
+        for name, package in packages.items():
+            dput_config(directory / name, package['series'])
         if before_upload is not None:
             before_upload(state['revision'])
-        # A crash or network error from here on has an uncertain remote result.
-        # Write the journal first and NEVER automatically repeat this upload.
         advance('upload-started')
-        say('uploading signed source to Launchpad')
-        try:
-            command('dput', '-c', str(config), 'onpc', str(changes), cwd=checkout, log=log, timeout=1800)
-        except (ValueError, subprocess.TimeoutExpired):
-            say('upload result uncertain; checking Launchpad without repeating the upload', error=True)
-    if state['phase'] in ('upload-started', 'published'):
-        resume_delivery(root, state, state_path, confirmed=True)
-    if not wait:
-        return
     if state['phase'] == 'upload-started':
-        wait_for_publication(state, state_path)
-    if state['phase'] == 'published':
-        resume_delivery(root, state, state_path, published=True)
-    say(f'published {state["version"]} for resolute/amd64; report: {directory / "release.json"}', success=True)
+        for name, package in packages.items():
+            if not package.get('uploaded'):
+                verify_frozen(directory / name, package['revision'], package['source_sha256'])
+                # A crash or network error from here on has an uncertain remote
+                # result. Journal first and NEVER automatically repeat an upload.
+                package['uploaded'] = True
+                advance('upload-started')
+                upload(directory / name, package['version'], log)
+        resume_delivery(root, state, state_path, confirmed=True)
 
 
-def publish(root=ROOT, *, wait=True, before_upload=None):
-    if command('git', 'branch', '--show-current', cwd=root) == 'main':
-        publication_status(root)
-        return
+def publish(root=ROOT, *, before_upload=None):
+    """Prepare, push and submit the release from its releases/vX.Y checkout."""
     branch = publishing_branch(root)
     selected_product = branch.removeprefix('releases/v')
-    delivery_options = {'before_upload': before_upload} if before_upload is not None else {}
-    with locked(root, attach=True, product=selected_product) as state_path:
-        if state_path is None:
-            say('publisher already running; connecting to publication monitoring')
-            publication_status(root)
-            return
+    with locked(root, product=selected_product) as state_path:
         state = load_journal(state_path)
         if state is not None and state.get('product') != selected_product:
             raise ValueError('publishing journal does not match its release version')
@@ -1014,7 +916,7 @@ def publish(root=ROOT, *, wait=True, before_upload=None):
                 raise ValueError('unfinished release belongs to a different publishing branch')
         if state is None or state['phase'] == 'complete':
             update_version(root)
-        elif state['phase'] in ('prepared', 'signed', 'built'):
+        elif state['phase'] in ('prepared', 'signed'):
             pending = command('git', 'status', '--porcelain=v1', '-z', '--untracked-files=all', cwd=root)
             head = command('git', 'rev-parse', 'HEAD', cwd=root)
             if pending or head not in (state['base'], state['revision']):
@@ -1024,7 +926,7 @@ def publish(root=ROOT, *, wait=True, before_upload=None):
         if state is not None and state['phase'] != 'complete':
             changed = (base not in (state['base'], state['revision'])
                        or hashlib.sha256(history.encode()).hexdigest() != state['history_sha256'])
-            if changed and state['phase'] in ('prepared', 'signed', 'built'):
+            if changed and state['phase'] in ('prepared', 'signed'):
                 # Neither push nor upload was ever attempted. Retain the old
                 # evidence and let a corrected committed source start fresh.
                 history_entry(history, current)
@@ -1036,11 +938,8 @@ def publish(root=ROOT, *, wait=True, before_upload=None):
             else:
                 state['main_update'] = confirm_main_update(root, state['base'], state.get('main_update'))
                 save(state_path, state)
-                say(f'resuming {state["version"]} at {state["phase"]}')
-                if wait:
-                    execute(root, state, state_path, **delivery_options)
-                else:
-                    execute(root, state, state_path, wait=False, **delivery_options)
+                say(f'resuming v{state["product"]} at {state["phase"]}')
+                execute(root, state, state_path, before_upload=before_upload)
                 return
         product, notes = history_entry(history, current)
         publishing_branch(root, product)
@@ -1054,10 +953,7 @@ def publish(root=ROOT, *, wait=True, before_upload=None):
         state['main_update'] = main_update
         save(state_path, state)
         save(directory / 'release.json', state)
-        if wait:
-            execute(root, state, state_path, **delivery_options)
-        else:
-            execute(root, state, state_path, wait=False, **delivery_options)
+        execute(root, state, state_path, before_upload=before_upload)
 
 
 class PublisherParser(argparse.ArgumentParser):

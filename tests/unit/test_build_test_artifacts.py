@@ -127,8 +127,8 @@ def write_artifact(directory: Path, *, package_bytes: bytes = b"package", fixtur
 def test_package_matrix_cannot_pass_with_a_missing_target_or_changed_rpm(tmp_path, monkeypatch):
     wrong_target = None
     configured = artifacts.build_targets.configured(artifacts.REPOSITORY)
-    future = tuple(artifacts.build_targets.from_family(family) for family in (
-        'ubuntu26.10_x86_64', 'ubuntu28.04_x86_64', 'fedora46_x86_64'))
+    future = tuple(target for target in (artifacts.build_targets.from_family(family) for family in (
+        'ubuntu26.10_x86_64', 'ubuntu28.04_x86_64', 'fedora46_x86_64')) if target not in configured)
     monkeypatch.setattr(artifacts.build_targets, 'configured', lambda _: (*configured, *future))
 
     def identity(path):

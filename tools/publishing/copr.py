@@ -1,4 +1,4 @@
-"""COPR v3 submission and public repository verification for the Fedora channel."""
+"""COPR v3 submission and public repository verification, one build per Fedora chroot."""
 from __future__ import annotations
 
 import base64
@@ -37,9 +37,12 @@ REDIRECT_PATHS = {
 }
 
 
+def chroot_name(target):
+    return f'fedora-{target.version}-{target.architecture}'
+
+
 def chroots():
-    return {f'fedora-{target.version}-{target.architecture}': target
-            for target in build_targets.configured(Path(__file__).resolve().parents[2])
+    return {chroot_name(target): target for target in build_targets.configured(Path(__file__).resolve().parents[2])
             if target.package_format == 'rpm'}
 
 
@@ -166,14 +169,15 @@ def authorized_builder():
     return authorization
 
 
-def submit(revision, authorization):
+def submit(revision, authorization, target):
     if not re.fullmatch(r'[0-9a-f]{40}', revision):
         raise ValueError('COPR source must be pinned to an exact Git commit')
     # COPR validates nonempty spec paths as .spec files. The make_srpm
     # recipe renders its own spec from the template in the signed source.
+    # One build per chroot: a failure in one never fails the other's build.
     data = dict(ownername=OWNER, projectname=PROJECT, clone_url=GIT_URL, committish=revision,
         subdirectory='', scm_type='git',
-        source_build_method='make_srpm', chroots=list(chroots()), enable_net=False)
+        source_build_method='make_srpm', chroots=[chroot_name(target)], enable_net=False)
     return json.loads(read(API + SCM_SUBMISSION, data=json.dumps(data).encode(),
                            authorization=authorization))
 
@@ -241,15 +245,18 @@ def source_matches(build_id, revision):
             and scm.get('srpm_build_method') == 'make_srpm')
 
 
-def status(product, record, *, retry_rejected=False):
+def status(product, record, target, *, retry_rejected=False):
+    """Status of one chroot's release; other chroots' builds never affect it."""
     configuration = project()
-    targets = chroots()
+    targets = {chroot_name(target): target}
     candidates = []
     listed = builds()
     unresolved = set(record.get('unidentified_ids', []))
     for build in listed:
         if (build['ownername'], build['projectname']) != (OWNER, PROJECT):
             raise ValueError('COPR build identity mismatch')
+        if chroot_name(target) not in build['chroots']:
+            continue
         package = build.get('source_package') or {}
         name, version = package.get('name'), package.get('version')
         matches_product = name == source.PACKAGE and version and version.split('-')[0] == product
@@ -276,8 +283,7 @@ def status(product, record, *, retry_rejected=False):
     successful = {}
     # A published product wins over a later pending/failed rebuild. Until that
     # is proven, keep following the retained submission rather than retarget it.
-    ready = sorted((build for build in candidates
-                    if build['state'] == 'succeeded' and set(build['chroots']) == set(targets)),
+    ready = sorted((build for build in candidates if build['state'] == 'succeeded'),
                    key=lambda build: build['id'], reverse=True)
     pulp = configuration.get('storage') == 'pulp'
     # Pulp indexes only RPM identities. Its compatibility redirects also discard
@@ -323,8 +329,6 @@ def status(product, record, *, retry_rejected=False):
             return 'uncertain', 'COPR lists a build for this version with different source; submission blocked'
         build = recorded or max(candidates, key=lambda item: item['id'])
         record['build_id'] = build['id']
-        if set(build['chroots']) != set(targets):
-            raise ValueError('COPR candidate must match configured RPM build targets')
         if build['state'] in FAILED:
             raise ValueError(f'COPR build {build["id"]} failed; inspect the project before retrying')
         if build['state'] == 'succeeded':

@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from tools import package_inputs
+from tools import build_targets, package_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "Puffy Slippers Tech LLC"
@@ -20,6 +20,14 @@ OWNER = "puffyslipperstechllc"
 PACKAGE = "oh-no-parent-control"
 API = f"https://api.launchpad.net/1.0/~{OWNER}/+archive/ubuntu/{PACKAGE}"
 ORIGIN = "git@github.com:Puffy-Slippers-Tech-LLC/parent-control.git"
+
+
+def target(version: str) -> build_targets.Target:
+    """The Ubuntu release of an official or private DEB version."""
+    match = re.fullmatch(r"[0-9]+\.[0-9]+\+(?:ppa[1-9][0-9]*|local1)~ubuntu([0-9]+\.[0-9]{2})\.1", version)
+    if match is None:
+        raise ValueError("unexpected DEB package version")
+    return build_targets.get("ubuntu" + match[1], package_format="deb")
 
 
 def source_tag(version: str) -> str:
@@ -34,7 +42,9 @@ def run(*args: str, cwd: Path = ROOT) -> str:
 def next_version(product: str, versions: list[str]) -> str:
     if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", product):
         raise ValueError("product version must be x.y")
-    pattern = re.compile(re.escape(product) + r"\+ppa([0-9]+)~ubuntu26\.04\.1")
+    # One revision for every Ubuntu release, unused in all of them. The
+    # committed changelog keeps its 26.04 form; each release retargets it.
+    pattern = re.compile(re.escape(product) + r"\+ppa([0-9]+)~ubuntu[0-9]+\.[0-9]{2}\.1")
     revisions = [int(match[1]) for value in versions
                  if (match := pattern.fullmatch(value))]
     return f"{product}+ppa{max(revisions, default=0) + 1}~ubuntu26.04.1"
@@ -57,10 +67,11 @@ def inspect(root: Path) -> None:
     root = root.resolve()
     clean(root)
     version = run("dpkg-parsechangelog", "-S", "Version", cwd=root)
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\+ppa[1-9][0-9]*~ubuntu26\.04\.1", version):
+    if "+ppa" not in version:
         raise ValueError("unexpected PPA package version")
-    if run("dpkg-parsechangelog", "-S", "Distribution", cwd=root) != "resolute":
-        raise ValueError("release must target resolute")
+    series = target(version).series
+    if run("dpkg-parsechangelog", "-S", "Distribution", cwd=root) != series:
+        raise ValueError("release must target " + series)
     tag = source_tag(version)
     verified = subprocess.run(
         ["git", "-c", "gpg.program=/usr/bin/gpg", "verify-tag", "--raw", tag],
@@ -96,8 +107,9 @@ def inspect_archive(root: Path, version: str, *, tag: str | None = None) -> None
         matches = re.findall(r"^" + field + r": (.*)$", content, re.MULTILINE)
         if matches != [expected]:
             raise ValueError(f"unexpected source changes {field}")
-    if re.findall(r"^Distribution: (.*)$", content, re.MULTILINE) != ["resolute"]:
-        raise ValueError("source upload distribution must be resolute")
+    series = target(version).series
+    if re.findall(r"^Distribution: (.*)$", content, re.MULTILINE) != [series]:
+        raise ValueError("source upload distribution must be " + series)
     block = re.search(r"^Checksums-Sha256:\n((?: .+\n)+)", content, re.MULTILINE)
     if block is None or (len(re.findall(r'^Checksums-Sha256:', content, re.MULTILINE)) != 1):
         raise ValueError("source changes lacks SHA-256 manifest")

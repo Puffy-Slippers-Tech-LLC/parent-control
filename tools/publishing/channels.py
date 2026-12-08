@@ -1,4 +1,9 @@
-"""Independent product-version gates and monitoring for DEB and RPM releases."""
+"""Product-version gates, submission and independent monitoring for each release target.
+
+Every configured target (each Ubuntu release and Fedora chroot) is its own
+release. A local or pre-submission failure stops all of them; once submitted,
+a service-side result for one target never changes another's.
+"""
 from __future__ import annotations
 
 import json
@@ -8,16 +13,20 @@ import time
 from urllib.error import HTTPError, URLError
 from xml.etree.ElementTree import ParseError
 
+from tools import build_targets
 from . import copr
 
 
-ACTIVE_CHANNELS = ('deb', 'rpm')
 DEB_ATTEMPT_PHASES = {'upload-started', 'published', 'complete'}
 
 
-def deb_status(product, record, p):
-    entries = [item for item in p.sources() if item['distro_series_link'] == p.SERIES
-               and re.fullmatch(re.escape(product) + r'\+ppa[1-9][0-9]*~ubuntu26\.04\.1',
+def targets():
+    return {target.name: target for target in build_targets.configured(Path(__file__).resolve().parents[2])}
+
+
+def deb_status(product, record, p, target):
+    entries = [item for item in p.sources() if item['distro_series_link'] == p.UBUNTU + target.series
+               and re.fullmatch(re.escape(product) + r'\+ppa[1-9][0-9]*~ubuntu' + re.escape(target.version) + r'\.1',
                                 item['source_package_version'])]
     if entries:
         versions = sorted({item['source_package_version'] for item in entries},
@@ -50,11 +59,11 @@ def deb_status(product, record, p):
     return 'absent', 'no submission for this product version'
 
 
-def check(channel, product, record, p, *, retry_rejected=False):
+def check(name, product, record, p, *, retry_rejected=False):
     try:
-        state, detail = (deb_status(product, record, p) if channel == 'deb'
-                         else copr.status(product, record, retry_rejected=retry_rejected))
-        return state, detail
+        target = build_targets.get(name)
+        return (deb_status(product, record, p, target) if target.package_format == 'deb'
+                else copr.status(product, record, target, retry_rejected=retry_rejected))
     except (URLError, TimeoutError, ConnectionError) as error:
         # Unknown status is never permission to submit. Do not echo remote
         # response bodies, URLs containing credentials, or private exceptions.
@@ -98,24 +107,28 @@ def pin_source(root, directory, product, p):
     return revision
 
 
-def merge_deb_journal(path, record, p, product):
+def merge_deb_journal(path, state, p, product):
+    """Copy each Ubuntu release's version and local upload intent into its record."""
     journal = p.load_journal(path)
     if journal and journal.get('product') == product:
-        if journal['phase'] in DEB_ATTEMPT_PHASES or record.get('phase') not in DEB_ATTEMPT_PHASES:
-            record.update({key: journal[key] for key in ('phase', 'version')})
+        for name, package in journal.get('packages', {}).items():
+            record = state.setdefault(name, {})
+            record['version'] = package['version']
+            if package.get('uploaded') and record.get('phase') not in DEB_ATTEMPT_PHASES:
+                record['phase'] = 'upload-started'
     return journal
 
 
-def announce(product, channel, state, detail, p):
-    destination = 'Launchpad PPA' if channel == 'deb' else 'COPR'
+def announce(product, name, state, detail, p):
+    destination = 'COPR' if build_targets.get(name).package_format == 'rpm' else 'Launchpad PPA'
     if state == 'published':
-        p.say(f'v{product} {channel} is already published to {destination}', success=True)
+        p.say(f'v{product} {name} is already published to {destination}', success=True)
     else:
-        p.say(f'v{product} {channel} / {destination}: {detail}', error=state == 'failed')
+        p.say(f'v{product} {name} / {destination}: {detail}', error=state == 'failed')
 
 
 def monitor(product, records, p, *, persist=None):
-    """Poll the selected channels independently until each is terminal."""
+    """Poll each target independently until every one is terminal."""
     deadline = time.monotonic() + p.WAIT_SECONDS
     finished, failures = set(), {}
     previous = {}
@@ -143,7 +156,19 @@ def monitor(product, records, p, *, persist=None):
             raise ValueError('channel publication not confirmed within 24 hours; rerun to monitor without resubmitting')
         time.sleep(p.POLL_SECONDS)
     if failures:
-        raise ValueError('publication failed for ' + ', '.join(failures) + '; see channel status above')
+        raise ValueError('publication failed for ' + ', '.join(failures) + '; the other targets are unaffected')
+
+
+def records(state):
+    """Records by target, also reading journals that grouped them as deb/rpm."""
+    result = {name: state[name] for name in targets() if name in state}
+    if 'deb' in state:
+        result.setdefault('ubuntu26.04', state['deb'])
+    if 'rpm' in state:
+        for name, target in targets().items():
+            if target.package_format == 'rpm':
+                result.setdefault(name, dict(state['rpm']))
+    return result
 
 
 def monitor_status(root, p):
@@ -153,10 +178,8 @@ def monitor_status(root, p):
     if release:
         product = release[1]
         release_directory = p.release_directory(directory, product)
-        state = p.load_journal(release_directory / 'channels.json')
-        if state is None:
-            state = {'product': product, 'deb': {}, 'rpm': {}}
-        merge_deb_journal(release_directory / 'state.json', state['deb'], p, product)
+        state = p.load_journal(release_directory / 'channels.json') or {'product': product}
+        merge_deb_journal(release_directory / 'state.json', state, p, product)
     else:
         reference = p.load_journal(directory / 'channels-monitor.json')
         if reference:
@@ -166,33 +189,29 @@ def monitor_status(root, p):
         else:
             state = p.load_journal(p.latest_journal(directory, 'channels.json'))
     if state is None:
-        # Retain compatibility with Launchpad-only historical journals and main
-        # handoffs, without changing them or choosing an unrelated RPM version.
-        version = p.publication_status(root, wait=False)
-        product = '.'.join(str(part) for part in p.publication_version_key(version)[:2])
-        state = {'product': product, 'deb': {'version': version, 'phase': 'upload-started'}, 'rpm': {}}
+        raise ValueError('no recorded release to monitor')
     p.parse_product_version(state['product'])
-    monitor(state['product'], {key: dict(state[key]) for key in ACTIVE_CHANNELS}, p)
+    monitor(state['product'], {name: dict(record) for name, record in records(state).items()}, p)
 
 
-def submit_rpm(root, directory, product, record, authorization, p, persist, *,
+def submit_rpm(root, directory, product, name, record, authorization, p, persist, *,
                expected_revision=None, retry_rejected=False):
     revision = pin_source(root, directory, product, p)
     if expected_revision is not None and revision != expected_revision:
         raise ValueError('COPR must use the same signed source commit as the recorded release')
     # Reconcile immediately before submission, after source verification.
-    outcome, detail = check('rpm', product, record, p, retry_rejected=retry_rejected)
+    outcome, detail = check(name, product, record, p, retry_rejected=retry_rejected)
     if outcome in ('failed', 'uncertain'):
         persist()
-        action = 'retry' if retry_rejected else 'both submissions'
-        raise ValueError(f'COPR pre-check blocked {action}: {detail}')
+        action = 'retry' if retry_rejected else 'all submissions'
+        raise ValueError(f'COPR {name} pre-check blocked {action}: {detail}')
     if outcome != 'absent':
-        announce(product, 'rpm', outcome, detail, p)
+        announce(product, name, outcome, detail, p)
         return
     record.update(phase='upload-started', revision=revision)
     persist()  # A lost response must never trigger a second POST.
     try:
-        result = copr.submit(revision, authorization)
+        result = copr.submit(revision, authorization, build_targets.get(name))
         if (not isinstance(result, dict) or type(result.get('id')) is not int or result['id'] <= 0
                 or (result.get('ownername'), result.get('projectname')) != (copr.OWNER, copr.PROJECT)):
             raise ValueError('COPR returned an invalid submission identity')
@@ -203,26 +222,34 @@ def submit_rpm(root, directory, product, record, authorization, p, persist, *,
         if error.code in (400, 401, 403, 404, 422):
             record.update(phase='rejected', http_status=error.code)
             persist()
-            p.say(f'COPR rejected the submission (HTTP {error.code}); no retry attempted', error=True)
+            p.say(f'COPR rejected the {name} submission (HTTP {error.code}); no retry attempted', error=True)
         else:
-            p.say('COPR submission result uncertain; monitoring without resubmitting', error=True)
+            p.say(f'COPR {name} submission result uncertain; monitoring without resubmitting', error=True)
     except (ValueError, OSError):
-        p.say('COPR submission result uncertain; monitoring without resubmitting', error=True)
+        p.say(f'COPR {name} submission result uncertain; monitoring without resubmitting', error=True)
 
 
-def retry_rpm(root, directory, product, record, p, persist):
-    revision = record.get('revision', '')
-    if (record.get('phase') != 'rejected' or record.get('http_status') != 400
-            or record.get('build_id') or not re.fullmatch(r'[0-9a-f]{40}', revision)):
+def retry_rpm(root, directory, product, state, p, persist):
+    rejected = {name: state[name] for name, target in targets().items()
+                if target.package_format == 'rpm' and state[name].get('phase') == 'rejected'}
+    authorization = None
+    for name, record in rejected.items():
+        revision = record.get('revision', '')
+        if (record.get('http_status') != 400 or record.get('build_id')
+                or not re.fullmatch(r'[0-9a-f]{40}', revision)):
+            raise ValueError(f'COPR {name} retry requires a recorded HTTP 400 rejection without a build ID')
+    if not rejected:
         raise ValueError('COPR retry requires a recorded HTTP 400 rejection without a build ID')
-    outcome, detail = check('rpm', product, record, p, retry_rejected=True)
-    if outcome in ('failed', 'uncertain'):
-        persist()
-        raise ValueError(f'COPR retry blocked: {detail}')
-    if outcome == 'absent':
-        submit_rpm(root, directory, product, record, copr.authorized_builder(), p, persist,
-                   expected_revision=revision, retry_rejected=True)
-    monitor(product, {'rpm': record}, p, persist=persist)
+    for name, record in rejected.items():
+        outcome, detail = check(name, product, record, p, retry_rejected=True)
+        if outcome in ('failed', 'uncertain'):
+            persist()
+            raise ValueError(f'COPR {name} retry blocked: {detail}')
+        if outcome == 'absent':
+            authorization = authorization or copr.authorized_builder()
+            submit_rpm(root, directory, product, name, record, authorization, p, persist,
+                       expected_revision=record['revision'], retry_rejected=True)
+    monitor(product, rejected, p, persist=persist)
 
 
 def run(root, p, *, status=False, retry_rejected=False):
@@ -237,86 +264,90 @@ def run(root, p, *, status=False, retry_rejected=False):
         if p.publishing_branch(root, history_product) != branch:
             raise ValueError('publishing branch changed during startup')
         path = deb_path.with_name('channels.json')
-        state = p.load_journal(path)
-        if state is None:
-            state = {'product': product, 'branch': branch, 'deb': {}, 'rpm': {}}
+        state = p.load_journal(path) or {'product': product, 'branch': branch}
         if state.get('branch') != branch or state.get('product') != product:
             raise ValueError('channel publication belongs to a different release branch')
+        selected = targets()
+        for name in selected:
+            state.setdefault(name, {})
 
         def persist():
             p.save(path, state)
 
         if retry_rejected:
-            return retry_rpm(root, path.parent, product, state['rpm'], p, persist)
+            return retry_rpm(root, path.parent, product, state, p, persist)
 
-        journal = merge_deb_journal(deb_path, state['deb'], p, product)
+        journal = merge_deb_journal(deb_path, state, p, product)
         # Only local submission intent can carry the shared gate across an
-        # interruption. Observing a remote attempt does not authorize its sibling.
-        attempted = set()
-        if journal and journal.get('product') == product and journal.get('phase') in DEB_ATTEMPT_PHASES:
-            attempted.add('deb')
-        if state['rpm'].get('revision') and state['rpm'].get('phase') in copr.ATTEMPT_PHASES:
-            attempted.add('rpm')
-        # Both gates run before any commit, signing, build, push or upload.
-        gates = {channel: check(channel, product, state[channel], p) for channel in ACTIVE_CHANNELS}
-        for channel, (outcome, detail) in gates.items():
-            announce(product, channel, outcome, detail, p)
+        # interruption. Observing a remote attempt does not authorize another target.
+        uploaded = journal.get('packages', {}) if journal and journal.get('product') == product else {}
+        attempted = {name for name, target in selected.items()
+                     if (uploaded.get(name, {}).get('uploaded') if target.package_format == 'deb' else
+                         state[name].get('revision') and state[name].get('phase') in copr.ATTEMPT_PHASES)}
+        # All gates run before any commit, signing, build, push or upload.
+        gates = {name: check(name, product, state[name], p) for name in selected}
+        for name, (outcome, detail) in gates.items():
+            announce(product, name, outcome, detail, p)
         persist()
-        if any(outcome == 'absent' for outcome, _ in gates.values()):
-            failed = [f'{channel}: {detail}' for channel, (outcome, detail) in gates.items()
-                      if channel not in attempted and outcome in ('failed', 'uncertain')]
+        absent = {name for name, (outcome, _) in gates.items() if outcome == 'absent'}
+        if absent:
+            failed = [f'{name}: {detail}' for name, (outcome, detail) in gates.items()
+                      if name not in attempted and outcome in ('failed', 'uncertain')]
             if failed:
-                raise ValueError('release pre-checks blocked both submissions: ' + ', '.join(failed))
+                raise ValueError('release pre-checks blocked all submissions: ' + ', '.join(failed))
         recovery_errors = {}
         rpm_delivery = None
-        if gates['rpm'][0] == 'absent':
+        rpm_absent = [name for name in selected if name in absent and selected[name].package_format == 'rpm']
+        if rpm_absent:
             try:
                 authorization = copr.authorized_builder()
             except (ValueError, OSError) as error:
                 detail = str(error) if isinstance(error, ValueError) else 'COPR credentials could not be read'
-                raise ValueError(f'COPR pre-check blocked both submissions: {detail}') from None
+                raise ValueError(f'COPR pre-check blocked all submissions: {detail}') from None
 
             def rpm_delivery(expected_revision=None):
-                submit_rpm(root, path.parent, product, state['rpm'], authorization, p, persist,
-                           expected_revision=expected_revision)
+                for name in rpm_absent:
+                    submit_rpm(root, path.parent, product, name, state[name], authorization, p, persist,
+                               expected_revision=expected_revision)
 
-        # Launchpad owns source preparation. Once its upload is ready, validate
-        # the public COPR source and submit to COPR before sending the DEB upload.
-        if gates['deb'][0] == 'absent':
+        # Launchpad owns source preparation. Once every upload is ready,
+        # submit each COPR chroot, then each Ubuntu release, separately.
+        deb_absent = any(selected[name].package_format == 'deb' for name in absent)
+        if deb_absent:
             delivery_error = None
             try:
-                p.publish(root, wait=False, before_upload=rpm_delivery)
+                p.publish(root, before_upload=rpm_delivery)
             except (ValueError, OSError) as error:
                 delivery_error = error
             finally:
-                merge_deb_journal(deb_path, state['deb'], p, product)
+                journal = merge_deb_journal(deb_path, state, p, product)
                 persist()
             if delivery_error is not None:
-                if (str(delivery_error) == 'publication cancelled before updating main'
-                        or state['deb'].get('phase') not in ('upload-started', 'published')):
+                if (str(delivery_error) == 'publication cancelled before updating main' or not journal
+                        or journal.get('phase') not in ('upload-started', 'complete')):
                     raise delivery_error
-                recovery_errors['deb'] = str(delivery_error)
+                recovery_errors['release'] = str(delivery_error)
                 p.say(str(delivery_error), error=True)
         # Public status never depends on archived .changes/.dsc/tar files or
         # auto-commits local edits. Only an unfinished Git handoff is resumed.
         journal = p.load_journal(deb_path)
-        if ('deb' not in recovery_errors and journal and journal.get('product') == product
-                and journal.get('phase') in ('upload-started', 'published')):
+        if (not recovery_errors and journal and journal.get('product') == product
+                and journal.get('phase') == 'upload-started'):
             try:
                 with p.locked(root):
                     p.resume_delivery(root, journal, deb_path)
             except (ValueError, OSError) as error:
                 if str(error) == 'publication cancelled before updating main':
                     raise
-                recovery_errors['deb'] = str(error)
-                p.say(f'local DEB release recovery incomplete: {error}', error=True)
-        if gates['deb'][0] != 'absent' and rpm_delivery is not None:
+                recovery_errors['release'] = str(error)
+                p.say(f'local release recovery incomplete: {error}', error=True)
+        if not deb_absent and rpm_delivery is not None:
             if recovery_errors:
-                raise ValueError('release pre-check blocked COPR: resolve the recorded Launchpad handoff first')
+                raise ValueError('release pre-check blocked COPR: resolve the recorded release handoff first')
             rpm_delivery()
         persist()
-        # Hand main an independent channel reference even when only one service
-        # needed a submission. Preserve a newer release's monitoring selection.
+        # Hand main the channel reference even when only some targets needed
+        # a submission. Preserve a newer release's monitoring selection.
         journal = p.load_journal(deb_path)
         if journal and journal.get('product') == product and journal.get('main_update', {}).get('phase') == 'complete':
             try:
@@ -324,26 +355,7 @@ def run(root, p, *, status=False, retry_rejected=False):
             except (ValueError, OSError) as error:
                 recovery_errors['monitor'] = str(error)
                 p.say(f'local monitoring handoff incomplete: {error}', error=True)
-        monitor_error = None
-        try:
-            monitor(product, {channel: state[channel] for channel in ACTIVE_CHANNELS}, p, persist=persist)
-        except ValueError as error:
-            monitor_error = error
-        # Complete legacy checkout synchronization after DEB publication. A
-        # failed RPM must not prevent an independently successful DEB close-out.
-        journal = p.load_journal(deb_path)
-        if ('deb' not in recovery_errors and state['deb'].get('phase') == 'published' and journal
-                and journal.get('product') == product
-                and journal.get('phase') in ('upload-started', 'published')):
-            try:
-                if state['deb'].get('published_version') != journal['version']:
-                    raise ValueError('published DEB revision differs from the recorded submission; reconcile the release journal')
-                with p.locked(root):
-                    p.resume_delivery(root, journal, deb_path, published=True)
-            except (ValueError, OSError) as error:
-                recovery_errors['deb'] = str(error)
-                p.say(f'DEB publication confirmed; local release recovery incomplete: {error}', error=True)
-        if monitor_error:
-            raise monitor_error
+        # A service-side failure of one target never stops monitoring the others.
+        monitor(product, {name: state[name] for name in selected}, p, persist=persist)
         if recovery_errors:
             raise ValueError('publication confirmed; local release recovery incomplete; see errors above')

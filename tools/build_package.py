@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from contextvars import copy_context
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
@@ -41,15 +40,7 @@ def _build(root: Path, target: build_targets.Target, *, destination: Path, envir
         source = Path(temporary) / 'source'
         source.mkdir()
         package_inputs.copy(root, source)
-        changelog = source / 'debian/changelog'
-        header, newline, history = changelog.read_text().partition('\n')
-        entry = re.fullmatch(r'oh-no-parent-control \(([^)]+)\)( .+)', header)
-        if entry is None:
-            raise ValueError('invalid Debian changelog header')
-        version = entry[1]
-        selected_version = target.debian_version(version)
-        if selected_version != version:
-            changelog.write_text(f'oh-no-parent-control ({selected_version}){entry[2]}' + newline + history)
+        target.retarget_changelog(source / 'debian/changelog')
         architecture = target.package_architecture
         native_command = package_command or ['make', '--no-print-directory', '_build-package',
                                               f'DEB_HOST_ARCH={architecture}']

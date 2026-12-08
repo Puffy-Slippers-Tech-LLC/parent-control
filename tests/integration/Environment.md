@@ -279,8 +279,8 @@ Each family has a
 `package_format` (`deb` or `rpm`), a `fixture_path`
 relative to `tests/fixtures`, and a `vms` array, which may be empty before the
 first VM is created. An optional string `id` is a short family selector alias:
-`u26` for `ubuntu26.04-x86_64`, `f44` for `fedora44-x86_64`, and `f45` for
-`fedora45-x86_64`.
+`u26` for `ubuntu26.04-x86_64`, `u2610` for `ubuntu26.10-x86_64`, `f44` for
+`fedora44-x86_64`, and `f45` for `fedora45-x86_64`.
 
 `vm_configs` defines reusable VM settings. A profile's `parent_config` names
 another profile whose properties it inherits. Each property defined by the

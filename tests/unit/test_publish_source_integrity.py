@@ -17,10 +17,10 @@ def test_package_version_maps_to_valid_git_tag():
     subprocess.run(['git', 'check-ref-format', f'refs/tags/{tag}'], check=True)
 
 
-def test_revision_skips_used_versions_and_ignores_other_series():
+def test_revision_is_unused_in_every_series_and_ignores_other_products():
     assert release.next_version('1.0', [
-        '1.0+ppa2~ubuntu26.04.1', '1.0+ppa9~ubuntu24.04.1',
-        '2.0+ppa8~ubuntu26.04.1']) == '1.0+ppa3~ubuntu26.04.1'
+        '1.0+ppa2~ubuntu26.04.1', '1.0+ppa4~ubuntu26.10.1',
+        '2.0+ppa8~ubuntu26.04.1']) == '1.0+ppa5~ubuntu26.04.1'
     with pytest.raises(ValueError):
         release.next_version('1.0; command', [])
 

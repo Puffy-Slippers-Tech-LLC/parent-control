@@ -22,6 +22,13 @@ class Target:
     def dist(self):
         return '.fc' + self.version
 
+    @property
+    def series(self):
+        try:
+            return UBUNTU_SERIES[self.version] if self.distribution == 'ubuntu' else None
+        except KeyError:
+            raise ValueError(f'unknown Ubuntu series for {self.name}; add it to UBUNTU_SERIES') from None
+
     def native(self):
         release = platform.freedesktop_os_release()
         return (release.get('ID') == self.distribution
@@ -47,6 +54,18 @@ class Target:
         except ValueError:
             return False
 
+    def retarget_changelog(self, path):
+        """Point the newest Debian changelog entry at this Ubuntu release."""
+        header, newline, history = path.read_text().partition('\n')
+        entry = re.fullmatch(r'(oh-no-parent-control) \(([^)]+)\) \S+(;.*)', header)
+        if entry is None:
+            raise ValueError('invalid Debian changelog header')
+        path.write_text(f'{entry[1]} ({self.debian_version(entry[2])}) {self.series}{entry[3]}'
+                        + newline + history)
+
+
+# Launchpad series names; one interim release at a time beside the LTS.
+UBUNTU_SERIES = {'26.04': 'resolute', '26.10': 'stonking'}
 
 TARGET_PATTERNS = {
     'ubuntu': (re.compile(r'ubuntu([1-9][0-9]*\.[0-9]{2})'), 'deb'),

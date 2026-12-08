@@ -70,7 +70,7 @@ def test_both_formats_overlap_and_share_one_frozen_generation(tmp_path, monkeypa
     monkeypatch.setattr(build_package, 'scratch_directory', lambda: scratch)
     targets = build_targets.configured(ROOT)
     monkeypatch.setattr(build_targets, 'configured', lambda _: targets)
-    overlap = Barrier(3, timeout=5)
+    overlap = Barrier(len(targets), timeout=5)
     seen = {}
 
     def backend(name, root, output):

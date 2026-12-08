@@ -90,7 +90,7 @@ def test_pipeline_runs_source_and_binary_checks_and_retains_failure(tmp_path, mo
 
     monkeypatch.setattr(checks.shutil, 'which', which)
     monkeypatch.setattr(checks.tempfile, 'mkdtemp', lambda **k: str(directory))
-    monkeypatch.setattr(checks, 'snapshot', lambda root, checkout, log: checkout.mkdir())
+    monkeypatch.setattr(checks, 'snapshot', lambda root, checkout, log, target: checkout.mkdir())
 
     def command(*args, **kwargs):
         calls.append(args)
@@ -159,8 +159,8 @@ def test_category_dispatch_uses_shared_script_and_rejects_options():
     assert commands == [['/usr/bin/python3', '-B', str(ROOT / 'tools/publishing_checks.py'),
                          '--package-format', target.package_format, '--build-target', target.name,
                          '--architecture', target.architecture] for target in build_targets.configured(ROOT)]
-    assert plan(ROOT, 'publish-deb', []) == (commands[:1], False)
-    assert plan(ROOT, 'publish-rpm', []) == (commands[1:], False)
+    assert plan(ROOT, 'publish-deb', []) == ([item for item in commands if 'deb' in item], False)
+    assert plan(ROOT, 'publish-rpm', []) == ([item for item in commands if 'rpm' in item], False)
     assert list(suite_inventory(('publish',))) == ['publish-deb', 'publish-rpm']
     previous = {'publish': {'scope': 'host', 'args': []}}
     assert suite_inventory(('publish',), inventory=previous) == previous

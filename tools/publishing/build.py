@@ -1,4 +1,4 @@
-"""Clean resolute/amd64 binary validation of this project's native source DSC."""
+"""Clean Ubuntu-series/amd64 binary validation of this project's native source DSC."""
 import hashlib
 import json
 import os
@@ -8,12 +8,13 @@ import shutil
 import subprocess
 import tempfile
 from tools import host_disk
+from tools.publishing.source import target
 
 
 CONFIG = """# Managed per-attempt PPA validation settings.
 $chroot_mode = 'unshare';
 $unshare_mmdebstrap_keep_tarball = 1;
-$unshare_mmdebstrap_extra_args = [ 'resolute', ['--components=main,restricted,universe,multiverse'] ];
+$unshare_mmdebstrap_extra_args = [ '{series}', ['--components=main,restricted,universe,multiverse'] ];
 $unshare_bind_mounts = [];
 $external_commands = {};
 $extra_packages = [];
@@ -32,8 +33,7 @@ $mailto = '';
 def source_inputs(root):
     version = subprocess.check_output(
         ['/usr/bin/dpkg-parsechangelog', '-S', 'Version'], cwd=root, text=True).strip()
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\+(?:ppa[1-9][0-9]*|local1)~ubuntu26\.04\.1', version):
-        raise ValueError('expected a resolute PPA or private local version')
+    target(version)  # Official PPA or private local version for a known series.
     prefix = f'oh-no-parent-control_{version}'
     dsc = root.parent / f'{prefix}.dsc'
     if dsc.is_symlink() or not dsc.is_file():
@@ -61,9 +61,9 @@ def source_inputs(root):
     return version, {dsc.name: payload, name: archive_bytes}
 
 
-def command(dsc, output):
-    return ['/usr/bin/sbuild', '--chroot-mode=unshare', '--dist=resolute', '--arch=amd64',
-            '--chroot=onpc-resolute-amd64', '--arch-all', '--arch-any', '--no-source',
+def command(dsc, output, series):
+    return ['/usr/bin/sbuild', '--chroot-mode=unshare', f'--dist={series}', '--arch=amd64',
+            f'--chroot=onpc-{series}-amd64', '--arch-all', '--arch-any', '--no-source',
             '--no-clean-source', '--no-enable-network', '--no-run-lintian',
             '--no-run-autopkgtest', '--no-run-piuparts', '--jobs=2',
             '--build-dir=' + str(output), str(dsc)]
@@ -86,6 +86,7 @@ def check_prerequisites():
 def check_build(root):
     check_prerequisites()
     version, inputs = source_inputs(root)
+    series = target(version).series
     from tools.test_retention import allocate
     attempt = Path(allocate(tempfile.mkdtemp, prefix='onpc-ppa-check-', dir='/tmp'))
     # sbuild can fail before recording its unpack directory for end_session().
@@ -104,11 +105,11 @@ def check_build(root):
     config_dir.mkdir(parents=True)
     config = config_dir / 'config.pl'
     template = str(scratch / 'root.XXXXXXXXXX').replace('\\', '\\\\').replace("'", "\\'")
-    config.write_text(CONFIG + f"$unshare_tmpdir_template = '{template}';\n1;\n")
+    config.write_text(CONFIG.replace('{series}', series) + f"$unshare_tmpdir_template = '{template}';\n1;\n")
     for name, payload in inputs.items():
         (source / name).write_bytes(payload)
     report = {'directory': str(attempt), 'scratch_directory': str(scratch),
-              'version': version, 'distribution': 'resolute', 'architecture': 'amd64',
+              'version': version, 'distribution': series, 'architecture': 'amd64',
               'backend': 'sbuild-unshare', 'build_network': False, 'status': 'running',
               'input_sha256': {name: hashlib.sha256(payload).hexdigest() for name, payload in inputs.items()}}
     report_path = attempt / 'result.json'
@@ -124,7 +125,7 @@ def check_build(root):
     print('test-publish: resolving dependencies, then building without network or skipped tests', flush=True)
     try:
         with host_disk.operation('Building the clean DEB package'), (attempt / 'build.log').open('x') as log:
-            result = subprocess.run(command(dsc, output), cwd=output, env=host_disk.environment(env),
+            result = subprocess.run(command(dsc, output, series), cwd=output, env=host_disk.environment(env),
                                     pass_fds=host_disk.descriptors(), stdin=subprocess.DEVNULL,
                                     stdout=log, stderr=subprocess.STDOUT, check=False)
         report['exit_code'] = result.returncode

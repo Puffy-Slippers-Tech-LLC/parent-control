@@ -66,7 +66,7 @@ are no separate build-target or architecture attributes. Only `x86_64` is suppor
 builder and publishing support before configuring it.
 
 `make build` builds each distinct configured target/architecture pair once:
-Ubuntu 26.04, Fedora 44 and Fedora 45, all x86_64. Workers share one frozen source
+Ubuntu 26.04, Ubuntu 26.10, Fedora 44 and Fedora 45, all x86_64. Workers share one frozen source
 generation and use separate working copies and output directories. Native builds
 require the exact distro, release and architecture; other targets use prepared
 containers (or the matching Fedora Mock chroot). Automated builds use
@@ -82,10 +82,12 @@ from the other backend remain.
 Both `./setup.sh` and `./setup.sh --package` prepare local builds without requiring
 VMs. Fedora receives native RPM build dependencies from the spec's inventory
 and rootless Podman, then prepares a caller-owned
-Ubuntu 26.04 build image and any other configured Fedora target image. DEB
+Ubuntu build image for each configured Ubuntu release and any other configured
+Fedora target image. DEB
 product binaries use Ubuntu libraries inside that image. Ubuntu receives DEB
 prerequisites, RPM tools and rootless Podman, then prepares caller-owned images
-for both Fedora targets. Exact native targets need no container image.
+for both Fedora targets and each other configured Ubuntu release, such as 26.10.
+Exact native targets need no container image.
 Full setup also installs the Debian archive helpers and other tools used for
 local regression fixtures.
 
@@ -304,7 +306,8 @@ is removed before rebuilding the remaining policy or restoring the baseline.
 
 ## Local VM qualification
 
-The default test queue includes Ubuntu 26.04, Fedora 44 and Fedora 45. Each
+The default test queue includes Ubuntu 26.04, Ubuntu 26.10, Fedora 44 and
+Fedora 45. Each
 admitted family records its own results. The shared installed runner includes
 platform-aware package, authorization, enforcement and removal checks. Its `removal` area performs one
 install/configure/remove/reboot/health/reinstall history using the same
@@ -362,20 +365,21 @@ This is included in `tools/run-tests publish`, `tools/run-tests host`,
 builder prerequisites. The shared runner may overlap it with `publish-deb`
 when resources allow; their snapshots and results are independent.
 An actual COPR build remains separate qualification.
-The [publisher](Publishing.md#independent-channel-gates) selects the repository
+The [publisher](Publishing.md#independent-release-targets) selects the repository
 root and the `make srpm` method. Leave COPR's optional spec field blank. The
 recipe renders `rpm/oh-no-parent-control.spec.in` through the shared builder.
 The publisher verifies the shared signed product tag and pins that exact commit,
-restricting the build to the configured Fedora chroots (`fedora-44-x86_64` and
+submitting one build for each configured Fedora chroot (`fedora-44-x86_64` and
 `fedora-45-x86_64`) in
 `puffyslipperstechllc/oh-no-parent-control`. It reads API credentials only from
 the caller's private `~/.config/copr`. The read-only
-[`tools/publish.py --preflight-rpm`](Publishing.md#independent-channel-gates)
+[`tools/publish.py --preflight-rpm`](Publishing.md#independent-release-targets)
 checks the project, token and build permission. Public monitoring needs no token.
-Each product version has an independent RPM publication gate. Published versions
-are skipped, pending builds are monitored, and uncertain submission results
-never trigger an automatic retry. Completion requires matching repository
-metadata and a verified RPM download for every target, as well as a successful build.
+Each product version has an independent publication gate per Fedora target.
+Published versions are skipped, pending builds are monitored, and uncertain
+submission results never trigger an automatic retry. Each target's completion
+requires its successful build, matching repository metadata and a verified RPM
+download; a failure of one chroot's build does not affect the other.
 
 Before publishing, complete native/Mock binary validation and Fedora VM
 acceptance, choose the owner/project and packaging release, review the generated

@@ -10,7 +10,7 @@ make updateversion
 This needs no version parameter. It reads the newest history version (including an
 undated draft), updates `data/app.json` and the Debian changelog for private
 builds, and builds every configured target/architecture combination: Ubuntu
-26.04, Fedora 44 and Fedora 45 on x86_64. An exact matching host builds natively;
+26.04, Ubuntu 26.10, Fedora 44 and Fedora 45 on x86_64. An exact matching host builds natively;
 other targets use their prepared containers or matching Fedora Mock chroots.
 `PACKAGE_FORMAT=deb|rpm|both` overrides this selection. Both
 formats share one frozen source snapshot when built together. For product 1.3, the private Debian version is
@@ -92,65 +92,75 @@ It commits those updates with pending release-checkout changes and requires its
 `releases/vX.Y` branch to match the history entry. Private 1.3 is published as
 official 1.3. It allocates only
 the unused Debian/PPA revision, ordinarily `1.3+ppa1~ubuntu26.04.1`, which sorts
-above `1.3+local1~ubuntu26.04.1`. The DEB channel uploads signed source to the
-Launchpad PPA; the RPM channel submits the shared signed product commit to
-`puffyslipperstechllc/oh-no-parent-control` in COPR for the configured Fedora
-target/architecture pairs, currently `fedora-44-x86_64` and `fedora-45-x86_64`.
-One source submission covers both; completion requires matching built packages,
-repository indexes and downloaded checksums for both targets. The publisher
+above `1.3+local1~ubuntu26.04.1`. The revision is unused in every Ubuntu series,
+and each configured Ubuntu release uses it with its own suffix, for example
+`1.3+ppa1~ubuntu26.10.1`, which sorts above the 26.04 package for computers
+upgraded to 26.10. Each Ubuntu release uploads its own signed source to the
+Launchpad PPA for its series. For 26.04 that is the release commit; for any
+other series it is a signed child commit that changes only the newest changelog
+entry's version and series, with its own signed source tag. Each Fedora target
+is a separate COPR build of the shared signed product commit in
+`puffyslipperstechllc/oh-no-parent-control`, currently `fedora-44-x86_64` and
+`fedora-45-x86_64`. Each completion requires matching built packages,
+repository indexes and downloaded checksums for that target. The publisher
 refuses a project whose chroots do not match this matrix; project configuration
 remains an operator responsibility.
 Running it is the release decision: it creates signed source and tags in the
-public Git repository and submits missing channel releases. Editing or
+public Git repository and submits missing target releases. Editing or
 testing the publishing tool does not authorize a live release.
 
-### Independent channel gates
+### Independent release targets
 
-`make publish` covers Ubuntu 26.04 through Launchpad and Fedora 44 and 45
-through COPR. Completion requires verified publication on all three targets.
+`make publish` releases every configured target: Ubuntu 26.04 and 26.10
+through Launchpad, and Fedora 44 and 45 through COPR. All targets follow the
+same rules. They are submitted together, and each is then an independent
+release.
 
 Before committing, building, signing or submitting, the publisher checks each
 service for the prepared **product version**, for example `v1.4`. Packaging
-revisions do not permit publishing that product again. A new submission on
-either channel requires all applicable pre-checks to pass for both channels.
+revisions do not permit publishing that product again. Any local failure stops
+everything: a failed local package build, source verification, signing, push
+or pre-check blocks all submissions.
 
 | Remote state | Action |
 | --- | --- |
-| Published and repository/package verification succeeds | Print `v1.4 deb is already published to Launchpad PPA` or `v1.4 rpm is already published to COPR`; skip submission. |
+| Published and repository/package verification succeeds | Print `v1.4 ubuntu26.04 is already published to Launchpad PPA` or `v1.4 fedora44 is already published to COPR`; skip submission. |
 | Submitted, queued, building or waiting for repository metadata | Monitor the existing submission without another upload. |
 | No submission or uncertain local submission record | Submit only when both the remote check and local record establish absence. An attempted submission with no visible result remains monitor-only. |
-| Failed, rejected or unreadable status | Block new submissions if the affected channel has no local record of a submission request. Monitor locally initiated attempts independently. |
+| Failed, rejected or unreadable status | Block all new submissions if the affected target has no local record of a submission request. Monitor locally initiated attempts independently. |
 
-The publisher checks both service states, the applicable account and package
-prerequisites, and release source integrity before sending either package
-submission. It pushes the shared signed Git tags and verifies public access to
-the exact source before either service receives a build. Declining the
-main-pause confirmation stops the whole workflow.
+The publisher checks every service state, the applicable account and package
+prerequisites, each Ubuntu series' upload acceptance and the integrity of every
+signed source before sending any submission. It pushes the release branch and
+all signed tags in one atomic push and verifies public access to the exact
+sources before any service receives a build.
+Declining the main-pause confirmation stops the whole workflow.
 
-Once all pre-checks pass, both channels get a submission opportunity before
-polling starts. The hosted builds can run concurrently. Submission, build,
-and repository failures are then reported per channel, and monitoring continues
-for the other channel. If an interruption occurs between requests, the next run
-monitors the recorded attempt and can still submit the missing channel after
-its pre-checks pass.
+Each target is then submitted separately: one COPR build per Fedora chroot,
+then one Launchpad upload per Ubuntu series. Each submission is recorded before
+it is sent, so a rerun never repeats it, even when its result is uncertain. If
+an interruption occurs between submissions, the next run monitors the recorded
+ones and submits only the missing targets.
+Once submitted, a server-side failure affects only its own target: submission,
+build and repository failures are reported per target, monitoring continues for
+the others, and the main and release checkout updates still complete.
+`make publish` then exits nonzero naming the failed targets.
 
 Discovery recognizes a verified published product before considering newer
 rebuilds. Otherwise monitoring retains the exact submitted DEB revision or COPR
 build ID. An unrelated newer failure cannot replace the attempt being monitored.
 After submission, unfinished main/release Git bookkeeping resumes separately
-from package preparation, including when publication finished during an
-interruption. It never auto-commits release edits, requires old upload archives,
-or repeats the upload/publication poll. A missing retained Git checkout or a
-local conflict is reported as incomplete local recovery while both public
-channels are still monitored; the journal stays unfinished until that recovery
-succeeds.
+from package preparation. It never auto-commits release edits, requires old
+upload archives, or repeats a submission. A missing retained Git checkout or a
+local conflict is reported as incomplete local recovery while every target is
+still monitored; the journal stays unfinished until that recovery succeeds.
 
 COPR uses its SCM `make srpm` method, pinned to the verified signed product
 commit. The request leaves the optional spec field unset because `.copr/Makefile`
 renders the spec from the template. The remote recipe builds RPM Release `1`; ordinary local `make build`
 keeps its development counter. No local SRPM upload or separate `copr-cli`
 installation is needed. The caller-owned, mode-0600 `~/.config/copr` supplies
-the API login/token for the authentication check and the single submission.
+the API login/token for the authentication check and the submissions.
 Both requests refuse redirects and automatic authentication retries. Anonymous
 repository downloads follow HTTPS redirects to COPR's public Pulp content and
 artifact hosts. Project settings and webhooks remain operator-managed.
@@ -160,19 +170,21 @@ the live project identity and chroots, authenticate the configured token, and
 ask COPR whether the authenticated account can submit builds to the project.
 The command only reads COPR and exits. It needs no release branch or signed tag.
 For a missing RPM release, `make publish` performs the account check before
-source preparation and retains the result for the COPR submission. A failed
-account check blocks both submissions.
+source preparation and retains the result for the COPR submissions. A failed
+account check blocks all submissions.
 Monitoring an existing submission uses public reads.
 
 Each release has its own `onpc-publish/vX.Y/` directory under the checkout's
-private Git directory. `channels.json` records both channels and `state.json`
-tracks the source and DEB delivery. The publisher saves COPR's submission intent
-before the POST and its build ID after acceptance.
+private Git directory. `channels.json` records every target and `state.json`
+tracks the signed sources and each Ubuntu upload. In the retained release
+directory, each Ubuntu release keeps its source checkout, signed upload and
+`dput` configuration in a subdirectory named after its target. The publisher
+saves COPR's submission intent before each POST and its build ID after acceptance.
 An uncertain response never causes an automatic second submission. An
 unidentified source build also blocks submission until its identity is resolved.
 After correcting a request that COPR rejected with HTTP 400, run
 `tools/publish.py --retry-rejected-rpm` from the release checkout. This command
-checks and monitors only COPR. Before submitting, it checks for an existing build,
+checks and monitors only the rejected COPR targets. Before submitting, it checks for an existing build,
 verifies the recorded signed commit, and records the new submission intent.
 For a lost COPR submission response, public SCM configuration can bind the
 stored exact commit and recipe to a build ID, even if source generation failed
@@ -186,20 +198,19 @@ The channel lock is checkout-local. Wait for the publisher to exit before
 switching branches. Keep retries for each version in the checkout that started
 it. The lock does not serialize independent clones or third-party clients.
 
-Main receives a `channels-monitor.json` reference in addition to the existing
-DEB handoff. Main and `--status` monitor both channels without uploads or journal
-writes. On a `releases/vX.Y` branch, `--status` checks that version. Historical
-DEB-only records remain readable and select the same product
-for the COPR check. A channel that has not been submitted is reported as such;
-read-only monitoring cannot submit it. Missing temporary DEB artifacts do not
+Main receives a `channels-monitor.json` reference. Main and `--status` monitor
+every target without uploads or journal writes. On a `releases/vX.Y` branch,
+`--status` checks that version. Older journals that grouped targets as `deb`
+and `rpm` remain readable. A target that has not been submitted is reported as
+such; read-only monitoring cannot submit it. Missing temporary DEB artifacts do not
 prevent public status checks. Fedora acceptance remains required before release;
-channel support does not establish platform qualification.
+publishing support does not establish platform qualification.
 
 The publisher highlights the main checkout and asks you to confirm that it is
 clean and development is paused. Keep main paused until the highlighted
 **MAIN UPDATED** message appears. The next development version is ready in
-main and the configured branches. Resume development or launch VM tests while
-publication monitoring and release checkout finalization continue.
+main and the configured branches, and the release checkout is finalized.
+Resume development or launch VM tests while publication monitoring continues.
 
 You may make additional changes in the release checkout after branching from
 main. On `make publish`, the publisher stages and commits all pending tracked
@@ -387,7 +398,7 @@ local check reduces cloud build failures but does not qualify the remote service
 project credentials, signing, repository publication or installed VM behavior.
 
 It builds unsigned source, verifies upload manifests and archive contents against
-the snapshot, runs source Lintian, builds that DSC in clean resolute/amd64 `sbuild`
+the snapshot, runs source Lintian, builds that DSC in clean amd64 `sbuild` for the target's Ubuntu series
 with package checks enabled and build network disabled, then runs binary Lintian.
 `packaging/check_package.py` validates the selected source formats and release
 metadata without requiring development files. The full unit/component suite
@@ -457,7 +468,7 @@ while retaining a separate full test-input identity for acceptance evidence.
 
 ## Bring release metadata back to main
 
-After the source push and upload attempt, the publisher fast-forwards a temporary
+After the source push and every submission, the publisher fast-forwards a temporary
 clone of the confirmed main checkout and cherry-picks the signed release metadata.
 It then increments the minor version, for example from `2.0` to `2.1`, and adds an
 empty, undated heading above the dated release. The same version preparation used
@@ -584,8 +595,9 @@ Published tags and accepted upload versions are never reused or replaced.
 Run `make test-all` or `make test-all-verify` for each new source candidate to
 perform source verification and a complete clean binary build. Previously
 compiled application output is not reused by the tests. The builder
-supports Ubuntu 26.04/resolute on amd64; other Ubuntu releases or architectures
-need an explicit tooling extension. Setup need not be repeated for each version.
+supports each configured Ubuntu release with a known series name in
+`tools/build_targets.py`, currently 26.04/resolute and 26.10/stonking, on amd64;
+other architectures need an explicit tooling extension. Setup need not be repeated for each version.
 
 For installed-user upgrades, additionally verify the previous supported
 release upgrading to the candidate, including retained parental settings,
@@ -663,7 +675,7 @@ token, private administrative email, or decrypted confirmation link here.
 | Publisher OpenPGP fingerprint | `4449F02C3E57F8215261A57958109B593907EFDE` |
 | Public source | <https://github.com/Puffy-Slippers-Tech-LLC/parent-control> |
 | Git remote | `git@github.com:Puffy-Slippers-Tech-LLC/parent-control.git` |
-| Ubuntu series / supported architecture | `resolute` / `amd64` |
+| Ubuntu series / supported architecture | `resolute`, `stonking` / `amd64` |
 | Product version | Read from `data/app.json` at release time |
 
 The display name is not the Launchpad URL owner. The PPA archive signing key

@@ -1,6 +1,7 @@
 ## v2.1
 ### New Features
 - **Screen Time:** Playdate at a friend's place? No problem. Use the "REQUEST & USE NOW" split button in Kiosk Station to get a grant now and use it later. Your child can start and pause the timer in the "Approved time" tab in Kiosk station any time they want.
+- **Ubuntu vNext Experimental Release:** Released to Ubuntu 26.10 for testing and early feedback. Not officially supported platform. Future rolling interim releases will follow this rythm.
 
 ### Bug Fixes
 - **Child App:** Fixed an unnecessary error report on the child's desktop while Oh No! Parent Control is being updated.

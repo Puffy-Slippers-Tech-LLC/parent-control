@@ -312,9 +312,10 @@ sits within the divider line and matches **Session N** while a session is
 active; otherwise it shows **Launcher**.
 Session includes its transcript, chat input, model and Simplified switch, sharing
 state with its own tab. Launcher includes its complete terminal output.
-The output panel starts maximized, completely hiding task history. Each new
-`fix-tests` repair session maximizes the Status tab's embedded Session panel once.
-The divider keeps its position through later session updates and completion.
+For `fix-tests`, Status defaults to a minimized Launcher panel when no session
+is active and a maximized Session panel when a session is active. Each new
+repair session maximizes its panel once, and live updates keep manual resizing.
+For other launchers, the output panel starts maximized, completely hiding task history.
 Drag the labeled divider to resize the box, or focus it and use Up/Down
 (Home/End for the limits).
 Minimizing completely hides the output and leaves the divider below task history;

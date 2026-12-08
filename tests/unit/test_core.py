@@ -827,9 +827,10 @@ class CoreTests(unittest.TestCase):
     def test_child_deadline_latency_consumes_the_original_interval_without_rounding(self):
         accounts = Accounts()
         broker = make_broker(accounts=accounts)
-        wall = broker._now()
+        wall = broker._realtime()
         elapsed = [0.0]
-        broker._now = lambda: wall + timedelta(seconds=elapsed[0])
+        broker._realtime = lambda: wall + elapsed[0]
+        broker._now = mock.Mock(side_effect=AssertionError("deadline read the local timezone"))
         broker._monotonic = lambda: 100 + elapsed[0]
         accounts.extension = (0, 0)
 
@@ -838,10 +839,30 @@ class CoreTests(unittest.TestCase):
             return accounts.extension
 
         accounts.get_extension = delayed_read
-        endpoint = round(wall.timestamp() * 1_000_000) + 10_123_456
+        endpoint = round(wall * 1_000_000) + 10_123_456
         self.assertEqual(broker.calculate_own_deadline(1001, endpoint, 0), 110_123_456)
         elapsed[0] += 1
         self.assertEqual(broker.calculate_own_deadline(1001, endpoint, 0), 110_123_456)
+
+    def test_child_deadline_retries_uncertain_samples_around_one_grant_read(self):
+        accounts = Accounts()
+        broker = make_broker(accounts=accounts)
+        wall = broker._realtime()
+        broker._realtime = mock.Mock(side_effect=[wall, wall + 0.25, wall + 2.25, wall + 2.5])
+        broker._monotonic = mock.Mock(side_effect=[
+            100, 100.25, 100.25, 100.25,
+            102.25, 102.5, 102.5, 102.5,
+        ])
+        accounts.extension = (int(wall), 30)
+        with (mock.patch.object(accounts, 'get_extension', wraps=accounts.get_extension) as read,
+              self.assertLogs('onpc.core', level='INFO') as logs):
+            self.assertEqual(broker.calculate_own_deadline(1001, 0, 0), 130_000_000)
+        read.assert_called_once_with(1001)
+        self.assertEqual([diagnostic_events.decode(record.onpc_payload)['fields']
+                          for record in logs.records], [
+            {'stage': 'before-grant', 'outcome': 'recovered'},
+            {'stage': 'after-grant', 'outcome': 'recovered'},
+        ])
 
     def test_child_deadline_refuses_other_roles_and_bad_observations_before_grant_read(self):
         accounts = Accounts()
@@ -858,8 +879,8 @@ class CoreTests(unittest.TestCase):
     def test_child_deadline_refuses_failed_grants_and_clock_discontinuities(self):
         accounts = Accounts()
         broker = make_broker(accounts=accounts)
-        wall = broker._now()
-        endpoint = round(wall.timestamp() * 1_000_000) + 30_000_000
+        wall = broker._realtime()
+        endpoint = round(wall * 1_000_000) + 30_000_000
         for grant in ((-1, 1), (1, True), (0, 1 << 32), (1 << 63, 1)):
             accounts.extension = grant
             with self.subTest(grant=grant), self.assertRaises(BackendFailure):
@@ -869,16 +890,28 @@ class CoreTests(unittest.TestCase):
                 broker.calculate_own_deadline(1001, endpoint, 0)
         accounts.extension = (0, 0)
         for jump in (-10, 10):
-            broker._now = mock.Mock(side_effect=[wall, wall + timedelta(seconds=jump)])
+            broker._realtime = mock.Mock(side_effect=[wall, wall + jump])
             with self.subTest(jump=jump), self.assertRaises(BackendFailure):
                 broker.calculate_own_deadline(1001, endpoint, 0)
-        broker._now = lambda: wall
+        broker._realtime = lambda: wall
         broker._monotonic = mock.Mock(side_effect=[100, 99])
         with self.assertRaises(BackendFailure):
             broker.calculate_own_deadline(1001, endpoint, 0)
-        broker._monotonic = mock.Mock(side_effect=[100, 100.1])
-        with self.assertRaises(BackendFailure):
+        broker._monotonic = mock.Mock(side_effect=[100, 100.1, 100.1, 100.2, 100.2, 100.3])
+        with self.assertRaisesRegex(BackendFailure, "deadline clock sample is uncertain"):
             broker.calculate_own_deadline(1001, endpoint, 0)
+
+    def test_child_deadline_reports_clock_read_failure_without_private_details(self):
+        accounts = Accounts()
+        broker = make_broker(accounts=accounts)
+        broker._realtime = mock.Mock(side_effect=[broker._realtime(), OSError(PRIVATE_DIAGNOSTIC_INPUT)])
+        with (mock.patch.object(accounts, 'get_extension', wraps=accounts.get_extension) as read,
+              self.assertLogs('onpc.core', level='WARNING') as logs,
+              self.assertRaisesRegex(BackendFailure, 'deadline clocks are unavailable')):
+            broker.calculate_own_deadline(1001, 0, 0)
+        read.assert_called_once_with(1001)
+        self.assertEqual([diagnostic_events.decode(record.onpc_payload)['fields']
+                          for record in logs.records], [{'stage': 'after-grant', 'outcome': 'unavailable'}])
 
     def test_time_grant_presets_child_and_kiosk_crud_is_isolated_without_policy_effects(self):
         with tempfile.TemporaryDirectory() as directory:

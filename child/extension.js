@@ -1,6 +1,7 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -20,6 +21,7 @@ import {SessionUnlockRecovery} from './sessionUnlock.js';
 import {OVERLAY_BUS_NAME, OVERLAY_OBJECT_PATH, watchOverlayRefresh} from './overlayRefresh.js';
 
 const INSTALLED_REQUEST_APP = '/usr/bin/oh-no-parent-control';
+const PARENT_DESKTOP_ID = 'com.puffyslippers.OhNoParentControl.Parent.desktop';
 const SETTINGS_SCHEMA = 'com.puffyslippers.oh-no-parent-control.child';
 
 export default class OhNoParentControlExtension extends Extension {
@@ -59,6 +61,7 @@ export default class OhNoParentControlExtension extends Extension {
         this._openingRequest = false;
         this._translations = new TranslationContext(this.path);
         this._indicator = this._createIndicator();
+        this._monitorParentLauncher();
         this._recordDisplays();
         Main.layoutManager.connectObject('monitors-changed', () => this._recordDisplays(), this._indicator);
         try {
@@ -150,6 +153,32 @@ export default class OhNoParentControlExtension extends Extension {
             }
         } catch (_error) {
             // Optional display diagnostics must never interrupt enforcement.
+        }
+    }
+
+    _monitorParentLauncher() {
+        try {
+            const apps = Shell.AppSystem.get_default();
+            let lastState;
+            const observe = reason => {
+                let state = 'unknown';
+                try {
+                    const app = apps.lookup_app(PARENT_DESKTOP_ID);
+                    if (!app)
+                        state = 'absent';
+                    else if (app.app_info)
+                        state = app.app_info.should_show() ? 'listed' : 'hidden';
+                } catch (_error) { /* optional Shell observation */ }
+                if (lastState !== state) {
+                    lastState = state;
+                    logInfo('child.parent-launcher', {reason, state});
+                }
+            };
+            apps.connectObject('installed-changed', () => observe('catalogue-change'), this._indicator);
+            Main.overview.connectObject('showing', () => observe('overview'), this._indicator);
+            observe('initial');
+        } catch (_error) {
+            logInfo('child.parent-launcher', {reason: 'initial', state: 'unknown'});
         }
     }
 

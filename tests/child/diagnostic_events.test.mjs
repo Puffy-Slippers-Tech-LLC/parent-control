@@ -9,14 +9,19 @@ import {remainingSeconds, shouldPrepareSession} from '../../child/indicatorLogic
 const catalog = JSON.parse(readFileSync(new URL(
     '../../common/oh_no_parent_control_ui/diagnostic_catalog.json', import.meta.url)));
 
+function createExtensionContext(globals) {
+    const context = vm.createContext({Extension: class {}, ...globals});
+    vm.runInContext(readFileSync(new URL('../../child/extension.js', import.meta.url), 'utf8')
+        .replace(/^import .*;\n/gm, '')
+        .replace('export default class OhNoParentControlExtension', 'globalThis.App = class'), context);
+    return context;
+}
+
 test('lifecycle observations bound context and cannot interrupt enable/disable', () => {
     const logs = [];
     const emit = (event, fields) => logs.push(JSON.parse(diagnosticEnvelope(
         catalog, event, JSON.parse(JSON.stringify(fields)))));
-    const context = vm.createContext({Extension: class {}, Main: {}, logInfo: emit});
-    vm.runInContext(readFileSync(new URL('../../child/extension.js', import.meta.url), 'utf8')
-        .replace(/^import .*;\n/gm, '')
-        .replace('export default class OhNoParentControlExtension', 'globalThis.App = class'), context);
+    const context = createExtensionContext({Main: {}, logInfo: emit});
     const app = new context.App();
     const recordLifecycleObservation = (sessionMode, phase, logger) => {
         context.Main.sessionMode = sessionMode;
@@ -39,6 +44,42 @@ test('lifecycle observations bound context and cannot interrupt enable/disable',
     assert.doesNotThrow(() => recordLifecycleObservation({currentMode: 'user',
         isLocked: false, isGreeter: false}, 'enable-start', () => { throw new Error(secret); }));
     assert.equal(logs.length, 2);
+});
+
+test('Parent launcher diagnostics record catalogue changes without search activity or private data', () => {
+    const logs = [];
+    const secret = 'private@example.test /home/child/private.desktop';
+    const handlers = new Map();
+    const indicator = {};
+    const connectObject = (signal, callback, owner) => {
+        assert.equal(owner, indicator);
+        handlers.set(signal, callback);
+    };
+    const appSystem = {
+        connectObject,
+        lookup_app: () => ({app_info: {should_show: () => true, filename: secret}}),
+    };
+    const context = createExtensionContext({
+        Shell: {AppSystem: {get_default: () => appSystem}},
+        Main: {overview: {connectObject}},
+        logInfo: (event, fields) => logs.push(JSON.parse(diagnosticEnvelope(
+            catalog, event, JSON.parse(JSON.stringify(fields))))),
+    });
+    const app = new context.App();
+    app._indicator = indicator;
+    app._monitorParentLauncher();
+    handlers.get('showing')();
+    appSystem.lookup_app = () => null;
+    handlers.get('installed-changed')();
+    handlers.get('showing')();
+    appSystem.lookup_app = () => { throw new Error(secret); };
+    handlers.get('showing')();
+    assert.deepEqual(logs.map(log => log.fields), [
+        {reason: 'initial', state: 'listed'},
+        {reason: 'catalogue-change', state: 'absent'},
+        {reason: 'overview', state: 'unknown'},
+    ]);
+    assert.ok(!JSON.stringify(logs).includes(secret));
 });
 
 test('preparation diagnostics connect failure and later success without changing reporting', async () => {

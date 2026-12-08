@@ -586,10 +586,12 @@ deadline, the public timer estimate supplies the recorded-use fallback. Daily
 accounting must preserve inactive intervals; a deadline cached before inactivity
 is not a fresh resume balance. The broker selects the native/fallback endpoint
 and combines it with the live grant using the existing maximum rule. Two
-realtime samples bracketed by monotonic reads surround the grant read. Samples
-wider than 1 ms or clock-offset intervals inconsistent beyond 1 ms fail through
-normal read-error handling. The earlier sampled offset converts the original
-endpoint conservatively; calculation and reply latency never restart time.
+direct realtime samples bracketed by monotonic reads surround the grant read.
+The broker tries up to three times on each side of the grant read to obtain a
+sample at most 1 ms wide. Exhausted sampling or clock-offset intervals
+inconsistent beyond 1 ms fail through normal read-error handling. The earlier
+sampled offset converts the original endpoint conservatively. Calculation and
+reply latency never restart time.
 The extension subtracts its current monotonic time and rounds once for display;
 it does not reconstruct entitlement from a returned duration. This calculation
 is separate from the broker's [daily arithmetic](#grant-arithmetic-and-usage-identities)

@@ -112,7 +112,8 @@ def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
                        config_loader=lambda: configuration, authorizer=authorizer,
                        preferences=preferences, extensions=Extensions(), timer_usage=usage,
                        running_apps=RunningApps(), grant_store=store, sessions=session_adapter,
-                       now=lambda: now + timedelta(seconds=elapsed), monotonic=lambda: 100 + elapsed)
+                       now=lambda: now + timedelta(seconds=elapsed), monotonic=lambda: 100 + elapsed,
+                       realtime=lambda: now.timestamp() + elapsed)
 
     with (broker_service(dbusmock_system, dbusmock_session, tmp_path,
                          configure_dependencies=configure) as harness,
@@ -390,6 +391,7 @@ def test_service_composition_receives_injected_adapters_and_clocks(private_servi
     assert args[2] is harness.accounts
     assert kwargs["monotonic"]() == 12.5
     assert kwargs["now"]() == datetime(2026, 9, 3, tzinfo=timezone.utc)
+    assert kwargs["realtime"]() == 1_800_000_000.25
     assert harness.accounts.sync_count == 1
 
 

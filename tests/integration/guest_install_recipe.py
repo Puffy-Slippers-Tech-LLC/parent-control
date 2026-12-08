@@ -14,6 +14,10 @@ def install(run, guard, package):
     makefile = Path(__file__).resolve().parent / 'install-source/Makefile'
     os.environ['DEBIAN_FRONTEND'] = 'noninteractive'
     guard()
+    if package.suffix == '.rpm':
+        # Restored snapshots can contain zchunk metadata that DNF cannot reuse.
+        run(['dnf', 'clean', 'metadata'])
+        guard()
     run(['make', '--no-print-directory', '-C', str(makefile.parent), 'install',
          'INSTALL_PACKAGE=' + str(package.resolve()),
          'APT=apt-get -o DPkg::Lock::Timeout=120 --no-install-recommends -y',

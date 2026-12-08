@@ -37,6 +37,7 @@ from common.oh_no_parent_control_ui.accessibility import (
 )
 from common.oh_no_parent_control_ui.duration import format_duration, parse_duration_minutes
 from common.oh_no_parent_control_ui.soft_block_status import SoftBlockStatus
+from common.oh_no_parent_control_ui import platform_support
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
 from common.oh_no_parent_control_ui.app_policy import replacement_policy_ids
 from common.oh_no_parent_control_ui.feedback import FeedbackDialog
@@ -367,6 +368,11 @@ class ParentWindow(Adw.ApplicationWindow):
     def __init__(self, application, *, client_factory=BrokerClient, defer_startup=False):
         super().__init__(application=application, title=app_name())
         self._preview = getattr(application, "_preview", False)
+        if self._preview:
+            from .preview_data import PREVIEW_PLATFORM as platform
+        else:
+            platform = platform_support.current()
+        self._platform = platform
         set_automation_id(self, "parent-window")
         # The application ID ends in ``.Parent``, but the shared installed
         # desktop icon uses the product-wide name.
@@ -511,6 +517,7 @@ class ParentWindow(Adw.ApplicationWindow):
         self._reveal_panel("header")
         self._reveal_panel("actions")
         self._reveal_panel("navigation")
+        self._reveal_panel("platform")
         self._header_actions.set_sensitive(True)
         self._time_status_refresh_id = GLib.timeout_add_seconds(
             30, self._refresh_time_status,
@@ -651,6 +658,8 @@ class ParentWindow(Adw.ApplicationWindow):
         self._language_readiness = content
         set_automation_id(content, "parent-language-loading")
         toolbar.set_content(content)
+        if not self._platform.official_support:
+            content.append(self._platform_notice())
         self._policy_warning = localized(Gtk.Label, 
             wrap=True, xalign=0, visible=False,
             margin_start=18, margin_end=18, margin_top=8, margin_bottom=8,
@@ -1390,6 +1399,53 @@ class ParentWindow(Adw.ApplicationWindow):
             css_classes=["match-rule-button"],
         ))
         return cell
+
+    def _platform_notice(self):
+        # Shares the content column with the account section. Closing hides
+        # it until the next launch.
+        notice = Gtk.Box(spacing=12, css_classes=["platform-notice"])
+        flask = Gtk.Image.new_from_file(str(Path(__file__).with_name("experimental.svg")))
+        flask.set_pixel_size(36)
+        notice.append(flask)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                         hexpand=True, valign=Gtk.Align.CENTER)
+        title = localized(Gtk.Label,
+            label=m.PLATFORM_EXPERIMENTAL_COMPATIBILITY % {"platform": self._platform.name},
+            xalign=0, wrap=True, css_classes=["platform-notice-title"],
+        )
+        set_automation_id(title, "parent-platform-notice-title")
+        labels.append(title)
+        labels.append(localized(Gtk.Label,
+            label=m.THIS_DISTRO_VERSION_IS_NOT_OFFICIALLY_SUPPORTED,
+            xalign=0, wrap=True, css_classes=["platform-notice-subtitle"],
+        ))
+        notice.append(labels)
+        info = localized(Gtk.Button,
+            icon_name="dialog-information-symbolic", tooltip_text=m.SUPPORTED_PLATFORMS,
+            valign=Gtk.Align.CENTER, css_classes=["flat", "info-popover-toggle"],
+        )
+        describe_control(info, m.SUPPORTED_PLATFORMS, m.OPEN_HELP_ABOUT_SUPPORTED_PLATFORMS,
+                         automation_id="parent-platform-notice-info")
+        info.connect("clicked", lambda _button: open_help(self, "supported-platforms-lifespan"))
+        notice.append(info)
+        notice.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL,
+                                    css_classes=["platform-notice-divider"]))
+        close = localized(Gtk.Button,
+            icon_name="window-close-symbolic", tooltip_text=m.CLOSE,
+            valign=Gtk.Align.CENTER, css_classes=["platform-notice-close"],
+        )
+        describe_control(close, m.CLOSE, m.CLOSE_THE_UNSUPPORTED_PLATFORM_NOTICE,
+                         automation_id="parent-platform-notice-close")
+        notice.append(close)
+        clamp = Adw.Clamp(
+            child=self._stage_panel("platform", notice),
+            maximum_size=CONTENT_MAX_WIDTH,
+            tightening_threshold=CONTENT_MAX_WIDTH,
+            css_classes=["platform-notice-clamp"],
+        )
+        set_automation_id(clamp, "parent-platform-notice")
+        close.connect("clicked", lambda _button: clamp.set_visible(False))
+        return clamp
 
     @staticmethod
     def _policy_selector_slot():

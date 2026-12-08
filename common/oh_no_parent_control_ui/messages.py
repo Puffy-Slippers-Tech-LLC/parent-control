@@ -583,6 +583,13 @@ WHEN_TO_SHOW = gettext('When to show')
 REMINDER_TIMING_HELP = gettext('The reminder will be shown when the remaining time reaches:')
 DUPLICATE_REMINDER = gettext('Choose a different "When to show" to avoid duplicate reminders.')
 SHOW_REMINDERS_IN_FULL_SCREEN_APPS = gettext('Show reminders in full screen apps (games, videos, etc.)')
+# Translators: Parent notice title. %(platform)s is the operating system's own
+# name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+PLATFORM_EXPERIMENTAL_COMPATIBILITY = gettext('%(platform)s — Experimental Compatibility')
+THIS_DISTRO_VERSION_IS_NOT_OFFICIALLY_SUPPORTED = gettext('This distro version is not officially supported. The app is available for testing and early feedback.')
+SUPPORTED_PLATFORMS = gettext('Supported platforms')
+OPEN_HELP_ABOUT_SUPPORTED_PLATFORMS = gettext('Open help about supported platforms.')
+CLOSE_THE_UNSUPPORTED_PLATFORM_NOTICE = gettext('Close the unsupported platform notice.')
 
 BY_SOURCE = {value.source: value for value in globals().copy().values()
              if hasattr(value, 'source')}

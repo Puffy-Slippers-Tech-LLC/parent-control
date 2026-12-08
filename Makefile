@@ -96,6 +96,7 @@ COMMON_SOURCES += whats_new.py release_markdown.py
 COMMON_SOURCES += grant_client.py
 COMMON_SOURCES += soft_block_status.py
 COMMON_SOURCES += build_info.py dialog_layout.py
+COMMON_SOURCES += platform_support.py
 KIOSK_SOURCES := __init__.py agent_locale.py chrome.py duration_controls.py floating_islands.py preference_dialog.py preset_dialog.py lava.py lava_artwork.py lightning.py main.py model.py request_content.py selection_store.py session_logout.py snowflakes.py thunder.py
 KIOSK_SOURCES += notifications.py display_config.py
 KIOSK_SOURCES += whats_new.py whats_new_dialog.py
@@ -115,6 +116,8 @@ EXTENSION_SCHEMA := schemas/com.puffyslippers.oh-no-parent-control.child.gschema
 # app_logo.png is intentionally limited to 128 pixels for AccountsService;
 # app_logo_gnome_launcher.png is the full-resolution GNOME launcher asset.
 BRANDING_ASSETS := data/brand.json data/app.json data/app_logo.png data/company_icon_32.png
+# Generated from config/environment.json whenever package inputs are selected.
+BRANDING_ASSETS += data/platform-support.json
 BRANDING_ASSETS += data/whats-new-child.toml docs/VersionHistory.md
 BRANDING_ASSETS += data/source-commit
 REMINDER_ASSETS := data/reminder-frame.svg data/reminder-preferences.svg data/reminder-dismiss.svg
@@ -155,7 +158,7 @@ PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	common/__init__.py $(addprefix common/oh_no_parent_control_ui/,$(COMMON_SOURCES) feedback.css rich_editor/application_ui.js rich_editor/quill.js rich_editor/quill.snow.css rich_editor/quill.js.LICENSE.txt rich_editor/LICENSE) \
 	kiosk/oh-no-parent-control $(addprefix kiosk/oh_no_parent_control_kiosk/,$(KIOSK_SOURCES) style.css kiosk-background-still.png kiosk-background-scenery-clear.png fonts/Monocraft.ttf fonts/OFL.txt) \
 	$(KIOSK_CJK_FONT_ASSETS) \
-	parent/oh-no-parent-control-parent $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES) style.css) \
+	parent/oh-no-parent-control-parent $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES) style.css experimental.svg) \
 	$(addprefix child/,metadata.json stylesheet.css extension.js request-options.json $(EXTENSION_SOURCES) $(EXTENSION_SCHEMA)) \
 	config/config.example.json $(BRANDING_ASSETS) $(PARENT_TITLEBAR_ASSET) data/app_logo_gnome_launcher.png data/kiosk_account_icon.png \
 	data/apt/99zz-oh-no-parent-control-reboot-notice \
@@ -613,7 +616,7 @@ endif
 	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel"
 	install -m 0644 $(KIOSK_CJK_FONT_ASSETS) "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/fonts/fusion-pixel/"
 	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/parent/oh_no_parent_control_parent" "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)" "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)/schemas"
-	install -m 0644 $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES)) parent/oh_no_parent_control_parent/style.css "$(DESTDIR)$(PRODUCT_LIBDIR)/parent/oh_no_parent_control_parent/"
+	install -m 0644 $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES)) parent/oh_no_parent_control_parent/style.css parent/oh_no_parent_control_parent/experimental.svg "$(DESTDIR)$(PRODUCT_LIBDIR)/parent/oh_no_parent_control_parent/"
 	# GNOME Shell discovers extensions only when the Shell process starts. Keep
 	# one immutable system payload discoverable in every session; the broker
 	# controls per-child activation through that child's GNOME settings.

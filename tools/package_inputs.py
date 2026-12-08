@@ -2,15 +2,54 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 
 
 SOURCE_COMMIT = Path('data/source-commit')
 # git archive substitutes this through export-subst; copies are stamped alike.
 COMMIT_PLACEHOLDER = b'$Format:%H$\n'
+ENVIRONMENT = Path('config/environment.json')
+PLATFORM_SUPPORT = Path('data/platform-support.json')
+
+
+def platform_support(environment: dict) -> bytes:
+    """Render the packaged family support map from the development registry."""
+    support = {}
+    for family in environment['families']:
+        if not isinstance(family.get('official_support'), bool):
+            raise ValueError(f"{ENVIRONMENT}: {family.get('family')} needs a boolean official_support")
+        support[family['family']] = family['official_support']
+    return (json.dumps({
+        'generated': f'Generated from {ENVIRONMENT} families[].official_support by '
+                     'tools/package_inputs.py when make build, tools/build_package.py or '
+                     'test automation selects package inputs. Do not edit manually.',
+        'official_support': support,
+    }, indent=2) + '\n').encode()
+
+
+def refresh_platform_support(root: Path) -> None:
+    """Keep a checkout's committed copy equal to its registry; copies keep theirs."""
+    source = root / ENVIRONMENT
+    if not source.is_file():
+        return
+    content = platform_support(json.loads(source.read_text(encoding='utf-8')))
+    target = root / PLATFORM_SUPPORT
+    try:
+        if target.read_bytes() == content:
+            return
+    except FileNotFoundError:
+        pass
+    descriptor, temporary = tempfile.mkstemp(dir=target.parent, prefix=f'.{target.name}.')
+    with os.fdopen(descriptor, 'wb') as stream:
+        stream.write(content)
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, target)
 
 
 def stamp_commit(root: Path, commit: str) -> None:
@@ -28,6 +67,7 @@ def checkout_commit(root: Path) -> str:
 
 
 def paths(root: Path) -> list[Path]:
+    refresh_platform_support(root)
     result = subprocess.run(
         ['make', '--no-print-directory', 'package-source-files'], cwd=root,
         check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

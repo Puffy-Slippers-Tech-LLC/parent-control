@@ -49,9 +49,14 @@ def instrument_timer():
             listener.listen(1)
             listener.settimeout(15)
             DROPIN.parent.mkdir(mode=0o755, exist_ok=True)
+            # Malcontent caps estimates at local midnight. Keep its day
+            # boundary at least 12 hours away so the allowance increase
+            # changes the deadline at any hour, without moving the VM clock.
+            timezone = 'Etc/UTC' if time.gmtime().tm_hour < 12 else 'Etc/GMT+12'
             with DROPIN.open('x') as stream:
                 stream.write(f'[Service]\nEnvironment=LD_PRELOAD={staged}\n'
-                             f'Environment=ONPC_CHECKPOINT_SOCKET={address}\n')
+                             f'Environment=ONPC_CHECKPOINT_SOCKET={address}\n'
+                             f'Environment=TZ={timezone}\n')
             try:
                 guest.run(['systemctl', 'daemon-reload'])
                 guest.run(['systemctl', 'restart', TIMER_UNIT], timeout=100)
@@ -195,55 +200,32 @@ def exercise(shell, child, session, active_witness, control, daemon, record):
         def ask():
             reader.send({'kind': 'timer-self-usage'})
 
-        # GNOME's native writer shares the Shell connection. Its proxy sends
-        # to the daemon's unique name once it knows the owner, and keeps it
-        # while the daemon is unchanged. The gate targets only calls to the
-        # well-known name. Prove that split before arming, using GNOME's
-        # policy-change checkpoint. Wait for both writers to settle before
-        # arming: the native write can contend with the extension's setup read.
-        mark = len(trace.rows)
-        set_daily_limit(child, 8000)
-        native = trace.until(lambda row: any(is_call(row, source, CHILD, 'RecordUsage',
-                             destination=daemon['owner']) for source in senders),
-                             timeout=10, start=mark)
-        guest.require(native is not None, 'checkpoint:native-proxy-owner-unproven')
-
-        def extension_settled(row):
-            if row['sender'] != daemon['owner'] or row['destination'] not in senders:
-                return False
-            sender, serial = row['destination'], row['reply_serial']
-            if row['kind'] == 2:
-                return any(is_call(request, sender, CHILD, 'RecordUsage', serial=serial)
-                           for request in trace.rows[mark:])
-            if row['error_name'] == PARENT + '.Error.Busy':
-                return any(is_call(request, sender, PARENT, 'QueryUsage', serial=serial)
-                           and values(request, '(uss)') == (child, 'login-session', '')
-                           for request in trace.rows[mark:])
-            return False
-
-        settled = trace.until(extension_settled, timeout=10, start=mark)
-        guest.require(settled is not None, 'checkpoint:pre-arm-extension-refresh-incomplete')
-        guest.require(trace.reply(native, daemon['owner']) is not None,
-                      'checkpoint:pre-arm-native-write-incomplete')
-        # Accrue genuine active time beyond either setup write's possible end.
-        settled_at = int(time.time())
-        deadline = time.monotonic() + 15
-        while int(time.time()) < settled_at + UNSAVED_SECONDS + 2:
-            guest.require(time.monotonic() < deadline, 'checkpoint:clock-not-advancing')
-            time.sleep(0.2)
         guest.require(session_active(child, session), 'checkpoint:child-not-active-before-arm')
         control.sendall(f'arm {reader.name} ,{",".join(senders)},'.encode('ascii'))
         receive(control, 'armed')
         guest.require(session_active(child, session), 'checkpoint:child-not-active-at-arm')
-        # Increasing the real allowance guarantees the estimate can advance
-        # even if the initial desktop setup refreshed it shortly before arm.
-        # The gate parks GNOME's native policy-change checkpoint.
+        # Use one policy change with the gate already armed. It parks GNOME's
+        # native write while the extension reads usage and produces its checkpoint.
+        mark = len(trace.rows)
         set_daily_limit(child, 9000)
-        serial, sender = receive(control, 'gated', sender=senders)
+        try:
+            serial, sender = receive(control, 'gated', sender=senders)
+        except guest.GuestError:
+            # Retain only method names and correlated outcomes from the
+            # trigger window, without recording unrelated bus payloads.
+            rows = trace.rows[mark:]
+            requests = [row for row in rows if row['kind'] == 1 and row['sender'] in senders
+                        and row['destination'] in (TIMER, daemon['owner'])]
+            for request in requests[-20:]:
+                reply = next((row for row in rows if is_reply(row, request, daemon['owner'])), None)
+                outcome = 'pending' if reply is None else reply['error_name'] or 'ok'
+                route = 'direct' if request['destination'] == TIMER else 'proxy'
+                print(f'checkpoint: trigger {route} {request["member"]}: {outcome}', flush=True)
+            raise
         gated = time.monotonic()
         write = trace.until(lambda row: is_call(row, sender, CHILD, 'RecordUsage', serial=serial))
         guest.require(write is not None, 'checkpoint:extension-write-missing')
-        calls = trace.rows[:trace.rows.index(write)]
+        calls = trace.rows[mark:trace.rows.index(write)]
         preparatory = [row for row in calls if is_call(row, sender, PARENT, 'QueryUsage')
                        and values(row, '(uss)') == (child, 'login-session', '')]
         guest.require(preparatory and any(is_reply(row, preparatory[-1], daemon['owner'])
@@ -309,6 +291,12 @@ def exercise(shell, child, session, active_witness, control, daemon, record):
                     and request['sender'] == sender)
             for row in trace.rows[trace.rows.index(write) + 1:]),
             'checkpoint:other-shell-write-masked-recovery')
+        # GNOME's native proxy shares the Shell connection but addresses the
+        # daemon's unique name. Check the distinction on this same policy change.
+        native = trace.until(lambda row: any(is_call(row, source, CHILD, 'RecordUsage',
+                             destination=daemon['owner']) for source in senders),
+                             timeout=4, start=mark)
+        guest.require(native is not None, 'checkpoint:native-proxy-owner-unproven')
         guest.require(session_active(child, session) and timer_identity() == daemon,
                       'checkpoint:active-session-or-timer-changed')
         control.sendall(b'finish')

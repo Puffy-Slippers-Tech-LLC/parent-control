@@ -27,7 +27,7 @@ def test_e2e_subcategory_routes_only_matching_workers(tmp_path, monkeypatch, qua
     import vm_test_queue
     import vm_recording
     import vm_run_times
-    from fix_tests import validation_command
+    from fix_tests import run_rounds, validation_command
     from test_results import classic_profile
 
     root = Path(__file__).resolve().parents[2]
@@ -45,7 +45,11 @@ def test_e2e_subcategory_routes_only_matching_workers(tmp_path, monkeypatch, qua
             return {'cases': [case for case in selected['cases'] if case['subcategory'] == tag]}
         return selected
 
-    monkeypatch.setattr(test_commands, 'validate_one', lambda *args: None)
+    def validate_one(root, argv):
+        if argv[0] == 'system' and argv[1:]:
+            raise ValueError('unexpected system options')
+
+    monkeypatch.setattr(test_commands, 'validate_one', validate_one)
     monkeypatch.setattr(runpy, 'run_path', lambda path: {**runner, 'preflight': preflight})
     workers = [SimpleNamespace(name=f'{family}-{tag}', family=family, vm_tags={tag},
                    require_build_target=lambda distribution=distribution: SimpleNamespace(distribution=distribution))
@@ -72,6 +76,29 @@ def test_e2e_subcategory_routes_only_matching_workers(tmp_path, monkeypatch, qua
         assert classic_profile(retry[0]['args'])
     with pytest.raises(ValueError, match='no selected VM with vm_tags=heavy'):
         vm_test_queue.execution_groups(tmp_path, ['e2e', *options], workers[:1])
+    if not qualification:
+        import vm_selection
+        from test_results import REPAIR_QUEUE, VARIABLE, ResultStore
+
+        worker = workers[0]
+        monkeypatch.setenv(vm_selection.BATCH, json.dumps({'concurrency': 1, 'vms': [worker.name]}))
+        monkeypatch.setenv(REPAIR_QUEUE, '1')
+        monkeypatch.setenv(VARIABLE, str(tmp_path / 'results' / '1'))
+        monkeypatch.setattr(vm_selection.vm_config, 'registry', lambda: {worker.name: worker})
+        monkeypatch.setattr(vm_selection, 'execution_selection', lambda selector: (1, [worker]))
+        monkeypatch.setattr(vm_selection, 'selected', lambda: worker)
+        monkeypatch.setattr(vm_test_queue.test_source, 'startup', lambda *args: nullcontext())
+
+        def execute(root, run, owner, kind, command):
+            assert kind == 'test'
+            return test_commands._main(command[1:])
+
+        request = dict(categories=['vm'], vm=worker.name)
+        assert run_rounds(root, tmp_path, 0, request, operation=execute) == 2
+        failure, = ResultStore().load()
+        assert (failure['category'], failure['case'], failure['status'], failure['complete']) == ('e2e', '', 2, False)
+        assert failure['detail'] == 'e2e.e2e-heavy: no selected VM with vm_tags=heavy for families: fedora44'
+        assert not (tmp_path / 'prompt.txt').exists()
     if qualification:
         identity = vm_recording.case_identity(root, 'e2e', dict(nodeid=options[0]))
         assert identity[0] == 'check_e2e_lunar_profile'

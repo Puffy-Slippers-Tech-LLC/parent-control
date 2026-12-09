@@ -40,6 +40,14 @@ FAMILY_WORK = 'ONPC_TEST_FAMILY_WORK'
 CHECKPOINT_READY = 'Family checkpoint ready: '
 
 
+class UnschedulableVMSelection(ValueError):
+    def __init__(self, category, options, group, tag, missing):
+        detail = f'{group}: no selected VM with vm_tags={tag}'
+        if missing:
+            detail += ' for families: ' + ', '.join(sorted(missing))
+        super().__init__(detail)
+        self.category = category
+        self.options = options
 
 
 def split(root, argv):
@@ -605,11 +613,8 @@ def execution_groups(root, argv, vms):
             key = category + ('.' + name if name else '')
             if desktop_session:
                 key += '.' + desktop_session
-            if missing:
-                raise ValueError(f'{key}: no selected VM with vm_tags={tag} for families: '
-                                 + ', '.join(sorted(missing)))
-            if not candidates:
-                raise ValueError(f'{key}: no selected VM with vm_tags={tag}')
+            if missing or not candidates:
+                raise UnschedulableVMSelection(category, options, key, tag, missing)
             add_group(key, category, tag, args, candidates)
             if name == 'general' and classic_ids:
                 classic_vms = [vm for vm in candidates if runner['classic_capable'](vm)]
@@ -636,7 +641,12 @@ def run(root, argv, *, reloading=False, upstream_run=None, accounting=None):
         vms = [configured[name] for name in snapshot['vms']]
         queue_vm = vms[0].name if len(vms) == 1 else None
         progress_scope = 'ordinary' if queue_vm is None else 'ordinary/vm-' + queue_vm
-        groups = execution_groups(root, argv, vms)
+        try:
+            groups = execution_groups(root, argv, vms)
+        except UnschedulableVMSelection as error:
+            ResultStore().record(error.category, 'command', '', 2, complete=False,
+                                 options=error.options, detail=str(error), invalid_selection=True)
+            raise
         selected_groups = groups
         if accounting is not None:
             try:

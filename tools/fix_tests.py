@@ -339,6 +339,10 @@ def run_rounds(root, run, owner, request, *, operation=execute):
                     if status < 0 or status == SYNC_STATUS:
                         return status
                     failure = hold['failure'] if hold else results.repair_candidate()
+                    if failure is not None and failure.get('invalid_selection') is True:
+                        if failure['status'] == status:
+                            return status
+                        failure = None
                     if (failure is not None and failure.get('status') == OBSERVATION_BLOCKED_STATUS
                             and status != OBSERVATION_BLOCKED_STATUS):
                         failure = None

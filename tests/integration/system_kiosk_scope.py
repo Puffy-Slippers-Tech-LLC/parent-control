@@ -101,9 +101,12 @@ def verify_units(account, backend):
                           values['SystemCallFilter'] not in ('', '~'),
                           'kiosk-collateral:vendor-audio-hardening')
         if service == 'dbus.service':
-            executable = '/usr/bin/dbus-daemon' if backend == 'apparmor' else '/usr/bin/dbus-broker-launch'
-            guest.require('path=' + executable + ' ;' in values['ExecStart'] and
-                          (backend != 'selinux' or '--scope user ;' in values['ExecStart']),
+            # Ubuntu uses dbus-daemon on older releases and dbus-broker on 26.10.
+            start = values['ExecStart']
+            vendor_daemon = backend == 'apparmor' and 'path=/usr/bin/dbus-daemon ;' in start
+            vendor_broker = ('path=/usr/bin/dbus-broker-launch ;' in start and
+                             '--scope user ;' in start)
+            guest.require(vendor_daemon or vendor_broker,
                           'kiosk-collateral:vendor-bus-executable')
 
 

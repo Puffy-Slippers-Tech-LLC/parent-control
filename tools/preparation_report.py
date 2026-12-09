@@ -71,6 +71,10 @@ WORKER_PREFIXES = (
     (b'newvm: booting ', 'guest-updates'),
     (b'newvm: preparing the baseline ', 'prepare'),
 )
+# Reviewed failure categories that explain a failed row; the log keeps the details.
+FAILURE_REASONS = {
+    'guard:source-running': 'the VM is running; shut it down completely, then rerun',
+}
 PREFIX = b'ONPC_PREPARATION '
 LOG_LABEL = 'Preparation logs: '
 
@@ -122,6 +126,7 @@ class Report:
         self.lock = threading.Lock()
         self.output_error = None
         self.states = dict.fromkeys((vm.name for vm in vms), 'queued')
+        self.reasons = {}
         self.ready = ready or ('Baseline and app snapshot ready' if tool == 'prepare-vm'
                                else 'App snapshot ready')
         self.dashboard = None
@@ -179,6 +184,8 @@ class Report:
                 status = 0  # The VM worker succeeded; host setup can still fail.
             else:
                 message = 'Cancelled' if status == 130 else 'Preparation failed' if status else self.ready
+                if status and status != 130 and name in self.reasons:
+                    message += ': ' + FAILURE_REASONS[self.reasons[name]]
             icon = '✗' if status else '✓'
             line = f'{icon} [{name}] {message}'
             yield f'\033[{31 if status else 32}m{line}\033[0m' if color else line
@@ -218,6 +225,12 @@ class Report:
         elif isinstance(state, int):
             self.note(name, f'Preparation exited with status {state}')
 
+    def explain(self, name, reason):
+        with self.lock:
+            self.reasons[name] = reason
+        if self.directory is None:
+            self.send(name, 'reason', reason)
+
     def worker_output(self, name):
         phase = 'check'
 
@@ -228,6 +241,8 @@ class Report:
                 self.update(name, 'disk')
             elif line == b'host-disk: disk slot admitted':
                 self.update(name, phase)
+            elif reason := next((key for key in FAILURE_REASONS if key.encode() in line), None):
+                self.explain(name, reason)
             else:
                 next_phase = WORKER_PHASES.get(line) or next(
                     (value for prefix, value in WORKER_PREFIXES if line.startswith(prefix)), None)
@@ -275,6 +290,9 @@ class Report:
                         if value == 0 and all(self.states[other] == 0 for other in names if other != name):
                             value = 'confirm'
                         self.update(name, value)
+                        return
+                    if kind == 'reason' and name in names and value in FAILURE_REASONS:
+                        self.explain(name, value)
                         return
                 except (TypeError, ValueError):
                     pass  # Preserve malformed records with the transport diagnostics.

@@ -205,18 +205,24 @@ def boot_and_wait(identifier, xml, log, witness, phase):
     marker = re.compile(rb'(?:\x1b\[[0-?]*[ -/]*[@-~])*' + re.escape(witness.encode('ascii')))
     # Start the inactive persistent domain with one-time XML. A later ordinary
     # start must never inherit the unattended installer or its answer media.
-    virsh('create', '/dev/stdin', '--validate', input=ET.tostring(xml, encoding='unicode'))
-    while time.monotonic() < deadline:
-        state = virsh('domstate', identifier, '--reason').strip()
-        if state.startswith('shut off'):
-            if state != 'shut off (shutdown)':
-                raise ValueError(f'{phase}: unexpected power-off reason: {state}')
-            with log.open('rb') as stream:
-                stream.seek(max(0, os.fstat(stream.fileno()).st_size - 131072))
-                if not any(marker.fullmatch(line) for line in stream.read().splitlines()):
-                    raise ValueError(f'{phase}: guest shut down without confirming success')
-            return
-        time.sleep(min(5, max(0, deadline - time.monotonic())))
+    try:
+        virsh('create', '/dev/stdin', '--validate', input=ET.tostring(xml, encoding='unicode'))
+        while time.monotonic() < deadline:
+            state = virsh('domstate', identifier, '--reason').strip()
+            if state.startswith('shut off'):
+                if state != 'shut off (shutdown)':
+                    raise ValueError(f'{phase}: unexpected power-off reason: {state}')
+                with log.open('rb') as stream:
+                    stream.seek(max(0, os.fstat(stream.fileno()).st_size - 131072))
+                    if not any(marker.fullmatch(line) for line in stream.read().splitlines()):
+                        raise ValueError(f'{phase}: guest shut down without confirming success')
+                return
+            time.sleep(min(5, max(0, deadline - time.monotonic())))
+    except KeyboardInterrupt:
+        # Ctrl+C stops the one-time boot too; the disk is preserved for inspection.
+        if virsh('domstate', identifier).strip() != 'shut off':
+            virsh('destroy', identifier)
+        raise
     raise ValueError(f'{phase}: guest did not shut down within {BOOT_TIMEOUT // 60} minutes')
 
 

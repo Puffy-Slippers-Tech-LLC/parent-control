@@ -20,6 +20,10 @@ PHASES = {
     'source': 'Waiting for checkout to become available',
     'disk': 'Waiting for available disk slot',
     'check': 'Checking VM readiness',
+    'create': 'Creating and registering the VM',
+    'install-os': 'Installing the guest OS',
+    'guest-updates': 'Applying guest updates',
+    'prepare': 'Preparing the baseline and app snapshot',
     'recover': 'Checking for unfinished VM work',
     'refresh-baseline': 'Refreshing the VM baseline',
     'restore': 'Restoring snapshot onpc_baseline',
@@ -56,6 +60,15 @@ WORKER_PHASES = {
     b'check-system: [appsnapshot: Restoring onpc_baseline]': 'restore',
     b'check-system: [appsnapshot: Installing app]': 'install',
 }
+WORKER_PREFIXES = (
+    (b'check-system: [appsnapshot: Taking snapshot ', 'app-snapshot'),
+    (b'vm-pool: queued for VM ', 'vm'),
+    (b'newvm: creating ', 'create'),
+    (b'newvm: queued for ', 'compute'),
+    (b'newvm: installing ', 'install-os'),
+    (b'newvm: booting ', 'guest-updates'),
+    (b'newvm: preparing the baseline ', 'prepare'),
+)
 PREFIX = b'ONPC_PREPARATION '
 LOG_LABEL = 'Preparation logs: '
 
@@ -100,15 +113,15 @@ class Lines:
 
 
 class Report:
-    def __init__(self, tool, vms, directory=None):
+    def __init__(self, tool, vms, directory=None, *, ready=None):
         self.directory = directory
         self.stream = sys.stdout
         self.color = self.stream.isatty() and os.environ.get('TERM') != 'dumb'
         self.lock = threading.Lock()
         self.output_error = None
         self.states = dict.fromkeys((vm.name for vm in vms), 'queued')
-        self.ready = ('Baseline and app snapshot ready' if tool == 'prepare-vm'
-                      else 'App snapshot ready')
+        self.ready = ready or ('Baseline and app snapshot ready' if tool == 'prepare-vm'
+                               else 'App snapshot ready')
         self.dashboard = None
         if directory is not None and (self.color or hasattr(self.stream, 'frame')):
             from regression import Dashboard
@@ -214,9 +227,8 @@ class Report:
             elif line == b'host-disk: disk slot admitted':
                 self.update(name, phase)
             else:
-                next_phase = WORKER_PHASES.get(line)
-                if line.startswith(b'check-system: [appsnapshot: Taking snapshot '):
-                    next_phase = 'app-snapshot'
+                next_phase = WORKER_PHASES.get(line) or next(
+                    (value for prefix, value in WORKER_PREFIXES if line.startswith(prefix)), None)
                 if next_phase:
                     phase = next_phase
                     self.update(name, phase)
@@ -271,7 +283,7 @@ class Report:
 
 
 @contextmanager
-def preparation_report(root, tool, vms, *, relay=False):
+def preparation_report(root, tool, vms, *, relay=False, ready=None):
     with ExitStack() as owner:
         path = None
         if not relay:
@@ -296,7 +308,7 @@ def preparation_report(root, tool, vms, *, relay=False):
                 os.environ.pop(name, None)
             os.environ.update(inherited)
             (path / 'hosts').mkdir()
-        report = Report(tool, vms, path)
+        report = Report(tool, vms, path, ready=ready)
         owner.callback(report.finish)
         if path is not None:
             report.announce()

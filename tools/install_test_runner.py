@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Install development helpers that resolve the invoking repository root."""
 
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 import fcntl
 import json
 import importlib.util
@@ -25,6 +25,7 @@ import vm_config
 HEADLESS_RULE = Path('/etc/polkit-1/rules.d/49-onpc-headless.rules')
 HEADLESS_ACCOUNT = Path('/usr/local/libexec/onpc-headless-account')
 KVM_POLL_LOCK = Path('/run/onpc-kvm-polling.lock')
+INSTALL_LOCK = Path('/run/onpc-test-runner-install.lock')
 KVM_POLL_CONFIG = Path('/etc/modprobe.d/oh-no-parent-control-kvm.conf')
 KVM_HALT_POLL_NS = Path('/sys/module/kvm/parameters/halt_poll_ns')
 
@@ -263,6 +264,20 @@ def kvm_halt_poll_options():
     return values
 
 
+@contextmanager
+def root_lock(path):
+    """Hold a private root-owned lock file shared by concurrent setup runs."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o077:
+            raise ValueError(f'unsafe lock: {path}')
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def configure_kvm_halt_poll(poll_ns):
     value = str(poll_ns)
     prefix = b'# Managed by ./setup.sh --server\noptions kvm halt_poll_ns='
@@ -270,12 +285,7 @@ def configure_kvm_halt_poll(poll_ns):
     with ExitStack() as stack:
         # Keep the boot configuration and live setting in the same order even
         # if setup runs concurrently from two different registered checkouts.
-        lock_fd = os.open(KVM_POLL_LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-        stack.callback(os.close, lock_fd)
-        lock = os.fstat(lock_fd)
-        if not stat.S_ISREG(lock.st_mode) or lock.st_uid != 0 or lock.st_nlink != 1 or lock.st_mode & 0o077:
-            raise ValueError(f'unsafe KVM polling lock: {KVM_POLL_LOCK}')
-        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        stack.enter_context(root_lock(KVM_POLL_LOCK))
         try:
             info = KVM_POLL_CONFIG.lstat()
         except FileNotFoundError:
@@ -359,6 +369,13 @@ def setup_host(root, document, *, headless):
 def main():
     if sys.argv[1:] not in ([], ['--headless']) or os.geteuid() != 0:
         raise SystemExit('test-runner-install: invoke through ./setup.sh')
+    # Serialize refreshes: each one reads baseline UUID pins and then replaces
+    # the helpers, so an overlapping older read must not publish last.
+    with root_lock(INSTALL_LOCK):
+        install_tools()
+
+
+def install_tools():
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root / 'tools'))
     from dev_checkout import pin_remote_scratch

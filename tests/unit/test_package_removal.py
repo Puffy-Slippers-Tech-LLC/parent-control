@@ -308,7 +308,7 @@ def test_remove_retries_interrupted_grant_retirement(machine, with_grant_store):
         grant.write_text('saved grant\n')
         machine.write('test-bin/mv', '''#!/bin/sh
 if [ "${REFUSE_GRANT_RENAME:-0}" = 1 ]; then
-    test "$1" = --no-copy || exit 99
+    test "$1" = -T || exit 99
     exit 8
 fi
 exec /usr/bin/mv "$@"

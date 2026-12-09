@@ -2799,6 +2799,20 @@ def test_substituted_deferred_backend_guard_is_preserved(package_machine):
     assert (state / 'migration-in-progress').exists()
 
 
+@pytest.mark.parametrize('package_machine', ['ubuntu', 'fedora'], indirect=True)
+@pytest.mark.parametrize('state', ['activating', 'active', 'inactive'])
+def test_configuration_restarts_only_a_policy_start_begun_before_it(package_machine, state):
+    root, _, run = package_machine
+    result = run(FAPOLICYD_STATE=state)
+    assert result.returncode == 0, result.stderr
+    commands = (root / 'commands').read_text().splitlines()
+    restart = 'systemctl restart fapolicyd.service'
+    assert (restart in commands) == (state == 'activating')
+    start = next(index for index, command in enumerate(commands) if command.startswith(
+        ('deb-systemd-invoke start fapolicyd.service', 'systemctl start fapolicyd.service')))
+    assert restart not in commands[start:]
+
+
 def test_deferred_daemon_start_does_not_request_trust_refresh(package_machine):
     root, _, run = package_machine
     assert run(FAPOLICYD_ACTIVE_STATUS='3', POLICY_STATUS='101').returncode == 0
@@ -2841,6 +2855,9 @@ def _prepared_pam_migration_runtime(root, monkeypatch, distribution, migration, 
     helper = importlib.util.module_from_spec(spec)
     exec(compile(source.read_bytes(), str(source), 'exec'), helper.__dict__)
     monkeypatch.setattr(helper, 'PAM', migration.PAM)
+    # No Fedora SSH SELinux policy in this fixture; never read the host's.
+    monkeypatch.setattr(helper, 'SSH_POLICY_RECEIPT', root / 'no-ssh-policy/selinux-ssh-accounts')
+    monkeypatch.setattr(helper, 'ssh_policy_store_active', lambda: False)
     payload = root / 'prepared-runtime'
     payload.mkdir()
     module = payload / 'pam_oh_no_parent_control.so'

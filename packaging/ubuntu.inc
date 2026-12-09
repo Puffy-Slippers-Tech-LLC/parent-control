@@ -153,9 +153,6 @@ esac
 # @service_command@
 deb-systemd-invoke
 
-# @bus_reload@
-invoke-rc.d dbus reload
-
 # @delete_account@
 deluser "$kiosk_user"
 

@@ -332,7 +332,7 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
         fi
         remove_tree /var/lib/oh-no-parent-control/child-trust-backend
     fi
-    @bus_reload@ >/dev/null || true
+    @service_command@ reload dbus.service >/dev/null || true
     remove_package_created_kiosk
 @confinement_finish_remove@
     # The embedded finalizer still needs the numeric ownership authority after
@@ -365,11 +365,12 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
 @execution_policy_cleanup@
     # The reversible removal hooks leave saved time alone. At this final
     # boundary atomically take the whole store out of service, so a retry or
-    # reinstall cannot use a partially deleted generation.
+    # reinstall cannot use a partially deleted generation. On supported
+    # filesystems this sibling move is a single atomic rename.
     if [ -e "$grant_store" ] || [ -L "$grant_store" ]; then
         [ ! -e "$retired_grants" ] && [ ! -L "$retired_grants" ] || refuse_grant_cleanup
         check_grant_store "$grant_store"
-        mv --no-copy -T -- "$grant_store" "$retired_grants"
+        mv -T -- "$grant_store" "$retired_grants"
     fi
     if [ -e "$retired_grants" ] || [ -L "$retired_grants" ]; then
         finish_grant_retirement

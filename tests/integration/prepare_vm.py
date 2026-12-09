@@ -31,7 +31,7 @@ if str(CHECKOUT) not in sys.path:
 
 from common.oh_no_parent_control_ui.test_identities import TEST_IDENTITIES
 import guest_test_dependencies as guest_tools
-from guest_updates import PROVISIONING_USER
+from guest_updates import PROVISIONING_USER, account_command, account_session
 import vm_config
 
 VM = vm_config.selected(required=False, local=False)
@@ -667,11 +667,9 @@ def _bool(value: str) -> bool:
 
 
 def settings_command(username):
-    # These pre-login settings touch only the local dconf database. Do not
-    # activate desktop VFS daemons on the temporary bus: their descendants can
-    # outlive dbus-run-session and retain the command's captured output pipes.
-    return ['runuser', '--user', username, '--', 'env', 'GIO_USE_VFS=local',
-            'dbus-run-session', '--', 'gsettings']
+    # These pre-login settings touch only the account's dconf database, on the
+    # bus of the user manager that reconcile_accounts runs for them.
+    return [*account_command(username), 'gsettings']
 
 
 def suppress_initial_setup(username: str, *, runner: Runner, os_id: str, version: str) -> None:
@@ -691,7 +689,7 @@ def suppress_initial_setup(username: str, *, runner: Runner, os_id: str, version
         runner.run([*prefix, "test", "-f", str(path)])
     # Shell's welcome/tour dialog is independent of initial setup. GNOME's
     # schema documents a future version as the supported suppression value.
-    # Use the account's private bus so dconf owns its persistent database.
+    # Use the account's session bus so dconf owns its persistent database.
     settings = settings_command(username)
     key = ["org.gnome.shell", "welcome-dialog-last-shown-version"]
     disabled = "'4294967295'"
@@ -703,8 +701,8 @@ def suppress_initial_setup(username: str, *, runner: Runner, os_id: str, version
 
 def disable_screensaver(username: str, *, runner: Runner) -> None:
     """Disable idle blanking persistently without disabling explicit locking."""
-    # Preparation runs before graphical login. Use a private session bus as the
-    # account so dconf writes its own database without root-owned home files.
+    # Preparation runs before graphical login. Use the account's session bus so
+    # dconf writes its own database without root-owned home files.
     prefix = settings_command(username)
     setting = ["org.gnome.desktop.session", "idle-delay"]
     if runner.run([*prefix, "get", *setting]).stdout.strip() == "uint32 0":
@@ -849,10 +847,11 @@ def reconcile_accounts(
         if uid_names.get(uid) != {identity.username}:
             raise PreparationError("verify:uid-collision", f"{identity.label} shares a UID with another account")
         seen_uids.add(uid)
-        suppress_initial_setup(identity.username, runner=runner, os_id=os_id, version=version)
-        disable_screensaver(identity.username, runner=runner)
-        disable_software_updates(identity.username, runner=runner)
-        configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
+        with account_session(identity.username):
+            suppress_initial_setup(identity.username, runner=runner, os_id=os_id, version=version)
+            disable_screensaver(identity.username, runner=runner)
+            disable_software_updates(identity.username, runner=runner)
+            configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
         print(f"prepare-vm: {identity.label} first-login welcome suppression verified", file=sys.stderr)
         verified[identity.username] = {"uid": uid, "role": identity.role}
         print(f"prepare-vm: {identity.label} verified", file=sys.stderr)

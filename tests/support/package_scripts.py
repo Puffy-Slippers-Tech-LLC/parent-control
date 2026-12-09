@@ -540,8 +540,8 @@ exit 32
         source = source.replace(
             "except Exception:\n    print('oh-no-parent-control: confinement cleanup failed;",
             "except Exception:\n    import traceback\n    traceback.print_exc()\n    print('oh-no-parent-control: confinement cleanup failed;")
-        for command in ("deb-systemd-invoke", "invoke-rc.d", "pam-auth-update"):
-            source = source.replace(command, command.replace("-", "_").replace(".", "_"))
+        for command in ("deb-systemd-invoke", "pam-auth-update"):
+            source = source.replace(command, command.replace("-", "_"))
         mocks = r'''
 record() { printf '%s\n' "$*" >> "$AUDIT_ROOT/commands"; }
 sleep() { record sleep "$@"; }
@@ -612,7 +612,6 @@ restart_policy() {
     POLICY_INVOCATION=after
     SERVICE_ACTIVE=${POLICY_RESTART_ACTIVE:-1}
 }
-invoke_rc_d() { record invoke-rc.d "$@"; }
 pam_auth_update() { record pam-auth-update "$@"; }
 busctl() { record busctl "$@"; }
 getent() {
@@ -815,6 +814,8 @@ case "$name" in
             'is-active --quiet fapolicyd.service')
                 if [ -f "$AUDIT_ROOT/fapolicyd-active" ]; then exit 0; fi
                 exit "${FAPOLICYD_ACTIVE_STATUS:-0}" ;;
+            'show --property=ActiveState --value fapolicyd.service')
+                printf '%s\n' "${FAPOLICYD_STATE:-inactive}" ;;
             'show --property=ActiveState --value user@1006.service')
                 test "${KIOSK_QUERY_STATUS:-0}" = 0 || exit "$KIOSK_QUERY_STATUS"
                 if [ -f "$AUDIT_ROOT/kiosk-manager-failed" ]; then printf '%s\n' failed
@@ -852,7 +853,7 @@ case "$name" in
                 ;;
         esac
         ;;
-    restorecon|chown|chmod|systemd-sysusers|invoke-rc.d|usermod|passwd|setpriv|sleep) exit 0 ;;
+    restorecon|chown|chmod|systemd-sysusers|usermod|passwd|setpriv|sleep) exit 0 ;;
     oh-no-parent-control-fedora-pam)
         if [ "${PAM_LOCAL_CHANGES:-0}" != 1 ]; then
             /usr/bin/cp "$AUDIT_ROOT/generated-pam/"* "$AUDIT_ROOT/etc/pam.d/"
@@ -870,7 +871,7 @@ esac
 ''')
     stub.chmod(0o755)
     for name in ("getent", "id", "systemctl", "deb-systemd-invoke", "install",
-                 "chown", "chmod", "systemd-sysusers", "invoke-rc.d", "pam-auth-update",
+                 "chown", "chmod", "systemd-sysusers", "pam-auth-update",
                  "stat", "debconf-communicate", "usermod", "passwd", "setpriv", "restorecon", "sleep"):
         (bin_dir / name).symlink_to(stub)
     for name in ("rm", "touch", "grep", "cut", "cat", "cmp", "sync", "mountpoint", "find", "rmdir"):

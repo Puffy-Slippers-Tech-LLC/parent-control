@@ -76,6 +76,7 @@ Before=display-manager.service apt-daily.service apt-daily-upgrade.service
 [Service]
 Type=oneshot
 TimeoutStartSec=75min
+StandardOutput=journal+console
 ExecStart=/usr/bin/python3 -B {GUEST}/newvm_guest.py {distribution} {version} {hostname} {identifier} {snap_health}
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 
@@ -141,7 +142,6 @@ poweroff
 
 %packages
 @^workstation-product-environment
-dbus-daemon
 fedora-workstation-repositories
 fedora-third-party
 %end

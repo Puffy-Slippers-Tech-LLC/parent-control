@@ -248,10 +248,10 @@ test('suppression, monitor loss, locking and construction errors balance composi
     monitor.inFullscreen = false;
     sync();
     assert.equal(h.unredirectHolds(), 2);
-    h.layoutManager.monitors = [];
+    Object.assign(h.layoutManager, {primaryMonitor: null, monitors: []});
     sync();
     assert.equal(h.unredirectHolds(), 1);
-    h.layoutManager.monitors = [monitor];
+    Object.assign(h.layoutManager, {primaryMonitor: monitor, monitors: [monitor]});
     sync();
     assert.equal(h.unredirectHolds(), 2);
     h.sessionMode.isLocked = true;
@@ -570,76 +570,39 @@ test('external-only fullscreen reminder stays above application layers without c
     }
 });
 
-test('reminder follows the focused app monitor and uses its fullscreen state', () => {
+test('reminder stays on the Primary Display and uses its fullscreen state', () => {
     const h = harness();
-    const internal = h.layoutManager.primaryMonitor;
-    const external = {index: 1, x: 1920, y: -200, width: 2560, height: 1440, inFullscreen: true};
+    const primary = h.layoutManager.primaryMonitor;
+    primary.inFullscreen = true;
+    // A window focused on another display neither moves the reminder nor decides its hold.
+    const external = {index: 1, x: 1920, y: -200, width: 2560, height: 1440, inFullscreen: false};
     h.layoutManager.monitors.push(external);
-    let gameMonitor = 1;
-    h.context.global.display.focus_window = {get_monitor: () => gameMonitor};
+    h.context.global.display.focus_window = {get_monitor: () => 1};
     h.notifier.preferences = {show_in_fullscreen: false, reminders};
     h.notifier.present(reminders[2]);
     const current = h.notifier.current;
     assert.equal(current.card.visible, false);
     assert.equal(current.countdown(), null);
-    assert.equal(current.card.x, Math.round(external.x + (external.width - current.card.width) / 2));
-    assert.equal(current.card.y, external.y + 8);
+    assert.equal(current.card.x, Math.round(primary.x + (primary.width - current.card.width) / 2));
+    assert.equal(current.card.y, primary.y + 8);
 
-    // Changing the preference shows the same warning on the game display.
+    // Changing the preference shows the same warning over the Primary Display's fullscreen app.
     h.notifier.refresh();
     h.reply({show_in_fullscreen: true, reminders});
     for (const sync of current.notification.handlers['notify::urgency']) sync();
     assert.equal(current.card.visible, true);
     assert.equal(current.countdown(), 5);
-    h.advance(1000);
-
-    // A focused window can move between monitors without changing focus.
-    gameMonitor = 0;
-    for (const sync of h.context.global.display.handlers['window-entered-monitor']) sync();
-    assert.equal(current.card.x, Math.round(internal.x + (internal.width - current.card.width) / 2));
-    assert.equal(current.countdown(), 4);
-    gameMonitor = 1;
-    for (const sync of h.context.global.display.handlers['notify::focus-window']) sync();
-    assert.equal(current.card.x, Math.round(external.x + (external.width - current.card.width) / 2));
-    assert.equal(current.countdown(), 4);
 
     const tooltip = h.chrome.find(actor => actor.style_class === 'dash-label screen-time-tooltip');
     const control = current.card.children.at(-1).children[0];
-    Object.assign(control, {x: external.x + external.width - 50, y: external.y + 100,
+    Object.assign(control, {x: primary.x + primary.width - 50, y: primary.y + 100,
         mapped: true, hover: true});
     control.handlers['notify::hover'][0]();
     assert.equal(tooltip.visible, true);
-    assert(tooltip.x >= external.x);
-    assert(tooltip.x + tooltip.width <= external.x + external.width);
-    assert(tooltip.y >= external.y);
+    assert(tooltip.x >= primary.x);
+    assert(tooltip.x + tooltip.width <= primary.x + primary.width);
+    assert(tooltip.y >= primary.y);
     current.dismiss();
-    assert.deepEqual(h.errors, []);
-});
-
-test('monitor changes recover from stale app indices, missing displays and absent focus', () => {
-    const h = harness();
-    const external = {index: 0, x: -2560, y: 120, width: 2560, height: 1440, inFullscreen: true};
-    h.layoutManager.monitors = [external];
-    // Shell may update the active list before the old primary/focus reference.
-    h.context.global.display.focus_window = {get_monitor: () => 1};
-    h.notifier.preferences = {show_in_fullscreen: true, reminders};
-    h.notifier.schedule.previous = 15;
-    h.notifier.present(reminders[3]);
-    const current = h.notifier.current;
-    assert.equal(current.card.visible, true);
-    assert.equal(current.card.x, Math.round(external.x + (external.width - current.card.width) / 2));
-    h.layoutManager.monitors = [];
-    for (const sync of h.layoutManager.handlers['monitors-changed']) sync();
-    assert.equal(current.card.visible, false);
-    assert.equal(current.countdown(), 15);
-    h.context.global.display.focus_window = null;
-    h.layoutManager.monitors = [external];
-    h.layoutManager.primaryMonitor = external;
-    for (const sync of h.layoutManager.handlers['monitors-changed']) sync();
-    assert.equal(current.card.visible, true);
-    assert.equal(current.card.x, Math.round(external.x + (external.width - current.card.width) / 2));
-    current.dismiss();
-    assert.equal(h.chrome.length, 0);
     assert.deepEqual(h.errors, []);
 });
 
@@ -661,6 +624,7 @@ test('critical reminders stay above override-redirect games through external-onl
     h.layoutManager.monitors = [];
     monitorsChanged();
     assert.equal(current.card.visible, false);
+    assert.equal(current.countdown(), 15);
     h.layoutManager.primaryMonitor = {x: 1920, y: 120, width: 2560, height: 1440, inFullscreen: true};
     h.layoutManager.monitors = [h.layoutManager.primaryMonitor];
     monitorsChanged();

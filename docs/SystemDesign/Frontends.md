@@ -33,7 +33,8 @@ Implementation: [Parent](../../parent/oh_no_parent_control_parent/main.py),
   grant; current grants with soft-app time left or none ever, and zero-duration
   records, are no-ops. The extension neither decides nor requests the
   [soft-app end](Applications.md#soft-app-end) lock.
-- **Child request:** The panel opens the fullscreen shared form. `GetOwnAccount`
+- **Child request:** The panel opens the shared form fullscreen on GNOME's Primary
+  Display, falling back to Mutter's choice when it is unknown. `GetOwnAccount`
   fixes the child selector; submission uses `RequestOwnAccess`. Cancel/Escape
   closes the overlay; successful approval confirms for three seconds then closes.
 - **Kiosk request:** The form selects eligible children and approvers and calls
@@ -316,9 +317,9 @@ bar. Live child balances update the bar even with custom text.
 
 The child renderer uses owned Shell top chrome and notification models without
 registering with the message tray, whose timeout cannot express this persistence.
-High urgency waits outside fullscreen; Critical appears above it. The banner
-follows the focused app's monitor, falling back to an active display, and
-repositions without stealing focus or restarting its deadline. Visible chrome
+Like Shell's banners, it uses the Primary Display: High urgency waits while that
+display is fullscreen; Critical appears above it. It repositions on display
+changes without stealing focus or restarting its deadline. Visible chrome
 holds one balanced Mutter unredirect inhibition; hiding, replacement, lock,
 monitor loss, failure and disposal release it. Suppressed banners take no hold.
 Timers, signals, actors and tooltips are disposed with their banner.

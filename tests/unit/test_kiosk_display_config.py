@@ -2,9 +2,11 @@ import os
 from types import SimpleNamespace
 
 import pytest
+from gi.repository import GLib
 
 from oh_no_parent_control.display_config import MAX_MONITORS_CONFIG_BYTES, read_monitors_config
-from oh_no_parent_control_kiosk.display_config import plan
+from oh_no_parent_control_kiosk import display_config
+from oh_no_parent_control_kiosk.display_config import plan, primary_monitor
 
 SPEC = ('DP-1', 'GSM', 'LG', '0x01')
 SAVED = """<monitors version="2">
@@ -58,6 +60,21 @@ def test_layout_for_other_monitors_or_unavailable_mode_is_not_applied():
     assert plan(SAVED, other) == ('unmatched', None)
     assert plan(SAVED.replace('59.951', '144.000'), state('1920x1080@60', 1.0)) == ('unmatched', None)
     assert plan('<monitors version="1"/>', state('1920x1080@60', 1.0)) == ('unmatched', None)
+
+
+def test_primary_monitor_is_the_gtk_monitor_of_gnomes_primary_display(monkeypatch):
+    laptop, external = (SimpleNamespace(get_connector=lambda name=name: name) for name in ('eDP-1', 'DP-1'))
+    display = SimpleNamespace(get_monitors=lambda: [laptop, external])
+    current = (7, [], [(0, 0, 2.0, 0, False, [('eDP-1', 'A', 'B', 'C')], {}),
+                       (1728, 0, 1.0, 0, True, [SPEC], {})], {})
+    bus = SimpleNamespace(call_sync=lambda *_args: SimpleNamespace(unpack=lambda: current))
+    monkeypatch.setattr(display_config.Gio, 'bus_get_sync', lambda *_args: bus)
+    assert primary_monitor(display) is external
+
+    def unavailable(*_args):
+        raise GLib.Error('DisplayConfig unavailable')
+    monkeypatch.setattr(display_config.Gio, 'bus_get_sync', unavailable)
+    assert primary_monitor(display) is None
 
 
 def make_home(tmp_path):

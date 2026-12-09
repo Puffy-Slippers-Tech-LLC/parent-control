@@ -58,7 +58,7 @@ from .agent_locale import KioskAgentLocale
 from common.oh_no_parent_control_ui.languages import selected_language
 from .request_content import RequestContent
 from .selection_store import SelectionStore
-from .display_config import ChildDisplay
+from .display_config import ChildDisplay, primary_monitor
 from .snowflakes import GATEWAY_OUTER_BOUNDS, SnowflakeField
 from .floating_islands import (
     FloatingIslands, SCENERY, SOURCE_WIDTH, SOURCE_HEIGHT, scenery_artwork_geometry,
@@ -1120,8 +1120,8 @@ class RequestWindow(Adw.ApplicationWindow):
         self.add_tick_callback(self._reveal_when_ready)
         LOG.info("kiosk.006", overlay=child_overlay)
         if not preview or child_overlay or os.environ.get("ONPC_PREVIEW_SCREEN_FD"):
-            self.fullscreen()
-            self.connect("map", lambda *_args: self.fullscreen())
+            self._fullscreen()
+            self.connect("map", lambda *_args: self._fullscreen())
         if preview and os.environ.get("ONPC_PREVIEW_SCREEN_FD"):
             from .preview_screen import notify_screen_ready
             self.connect("map", lambda *_: GLib.timeout_add(100, notify_screen_ready, self))
@@ -1138,6 +1138,16 @@ class RequestWindow(Adw.ApplicationWindow):
         if width <= 0 or height <= 0:
             return None
         return self._request_surface.content_scale(width, height)
+
+    def _fullscreen(self):
+        # Like Shell's banners, the child overlay uses the Primary Display.
+        # Naming it is also meant to stop Mutter choosing from its own state,
+        # the suspected cause of a misplaced overlay right after an unplug.
+        monitor = primary_monitor(self.get_display()) if self._child_overlay else None
+        if monitor is None:
+            self.fullscreen()
+        else:
+            self.fullscreen_on_monitor(monitor)
 
     def _on_destroy(self, *_args):
         self._estimate_closed = True

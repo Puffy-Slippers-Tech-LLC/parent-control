@@ -207,12 +207,8 @@ function createBanner(source, icon, body, urgency, seconds, translations, openPr
             dismiss();
             return;
         }
-        // Follow the app the child is using, including fullscreen games on a
-        // secondary display. Only use monitors in Shell's current active list:
-        // focus/primary references can lag behind a hotplug or display switch.
-        const {monitors, primaryMonitor} = Main.layoutManager;
-        monitor = monitors[global.display.focus_window?.get_monitor()] ??
-            (monitors.includes(primaryMonitor) ? primaryMonitor : monitors[0]) ?? null;
+        // Like Shell's own banners, use the Primary Display.
+        monitor = Main.layoutManager.primaryMonitor ?? null;
         urgency = notification.urgency;
         const visible = Boolean(monitor) && (notification.urgency === MessageTray.Urgency.CRITICAL ||
             (!monitor.inFullscreen && source.policy.showBanners));
@@ -259,8 +255,6 @@ function createBanner(source, icon, body, urgency, seconds, translations, openPr
     Main.layoutManager.connectObject('monitors-changed', sync, card);
     Main.sessionMode.connectObject('updated', sync, card);
     global.display.connectObject('in-fullscreen-changed', sync, card);
-    global.display.connectObject('notify::focus-window', sync, card);
-    global.display.connectObject('window-entered-monitor', sync, card);
     source.addNotification(notification);
     // Ordinary chrome is below Mutter's override-redirect window group,
     // which X11/Xwayland games can use in fullscreen. Keep our owned actors

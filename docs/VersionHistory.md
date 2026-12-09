@@ -12,6 +12,7 @@
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).
 - **Kiosk:** Improved rendering on various screen resolutions and scales, especially low resolution or high scaling. Portal is now more crisp.
 - **Kiosk:** Bundle locale-specific pixel fonts for Simplified Chinese, Traditional Chinese, Japanese, and Korean in kiosk and child requests, with GTK fallback for missing glyphs.
+- **Child App:** Time reminders and the time request screen now always appear on the Primary Display, like other GNOME notifications.
 
 ### Robustness and Reliability Improvements
 - **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.

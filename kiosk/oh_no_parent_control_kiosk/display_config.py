@@ -29,6 +29,25 @@ STATE_SIGNATURE = '(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})'
 TIMEOUT_MS = 10000
 
 
+def primary_monitor(display):
+    """Return GTK's monitor for GNOME's Primary Display, or None if unknown.
+
+    Wayland does not tell clients which display is primary; Mutter's current
+    state names its connector, which GTK reports for each monitor.
+    """
+    try:
+        state = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            DISPLAY_NAME, DISPLAY_PATH, DISPLAY_NAME, 'GetCurrentState', None,
+            GLib.VariantType(STATE_SIGNATURE), Gio.DBusCallFlags.NO_AUTO_START, 1000, None,
+        ).unpack()
+    except GLib.Error:
+        return None
+    connectors = {spec[0] for _x, _y, _scale, _transform, primary, specs, _properties in state[2]
+                  if primary for spec in specs}
+    return next((monitor for monitor in display.get_monitors()
+                 if monitor.get_connector() in connectors), None)
+
+
 def _text(element, name, default=None, strip=True):
     child = element.find(name)
     if child is None or child.text is None:

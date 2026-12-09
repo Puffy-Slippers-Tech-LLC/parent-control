@@ -40,11 +40,11 @@ the extension cancels pending preference reads and destroys its owned source.
 when false. The shared [banner renderer](../../child/reminderBanner.js) owns
 presentation and fullscreen suppression using Shell's notification model and
 [top-chrome API](https://raw.githubusercontent.com/GNOME/gnome-shell/50.0/js/ui/layout.js).
-It follows the focused application's active monitor, falling back to the active
-primary monitor or first active display when focus is unavailable. Fullscreen
-suppression uses that display's state. This includes external-only configurations;
-display and focus changes reposition the current banner without restarting its
-deadline. Banner and tooltip chrome sit above application window groups.
+Like Shell's own banners, it uses the Primary Display, and fullscreen
+suppression uses that display's state. This includes external-only
+configurations; display changes reposition the current banner without
+restarting its deadline. Banner and tooltip chrome sit above application
+window groups.
 Its notification model is not registered with Shell's message tray. The public
 top-chrome layer also sits above override-redirect fullscreen windows.
 Visible banners also temporarily inhibit compositor bypass through Mutter's

@@ -263,7 +263,10 @@ def test_development_only_commit_preserves_package_metadata(tmp_path, monkeypatc
     (tmp_path / 'product').write_text('product input\n')
     (tmp_path / 'Makefile').write_text(
         "package-source-files:\n\t@printf '%s\\n' Makefile product $(wildcard assets/*.txt)\n")
-    git('add', 'Makefile', 'product')
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'config/environment.json').write_text(
+        '{"families": [{"family": "ubuntu26.04-x86_64", "package_format": "deb"}]}\n')
+    git('add', 'Makefile', 'product', 'config/environment.json')
     git('commit', '-qm', 'Product')
     previous = git('rev-parse', 'HEAD').stdout.decode().strip()
     monkeypatch.setattr(artifacts, 'REPOSITORY', tmp_path)

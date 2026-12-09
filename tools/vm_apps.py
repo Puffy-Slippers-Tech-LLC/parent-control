@@ -137,12 +137,14 @@ def integrate_lunar(child, original, name, *, autostart):
     if not (Path(child.pw_dir) / '.config/appimagelauncher.cfg').exists():
         child_file(child, '.config/appimagelauncher.cfg', '[AppImageLauncher]\nask_to_move=false\n', 0o600)
     run('runuser', '-u', child.pw_name, '--', '/usr/bin/ail-cli', 'integrate', str(appimage))
-    integrated = [path for path in Path(child.pw_dir, '.local/share/applications').glob(
-                      'appimagekit_*-Lunar_Client.desktop')
-                  if desktop_entry(path).get('TryExec') == str(appimage)]
+    # The CLI renames the image to "<name>_<digest>.AppImage" and points its launcher there.
+    integrated = [entry for entry in map(desktop_entry, Path(child.pw_dir, '.local/share/applications').glob(
+                      'appimagekit_*-Lunar_Client.desktop'))
+                  if Path(entry.get('TryExec', '')).is_file()]
     if len(integrated) != 1:
         raise ValueError('installapps: AppImageLauncher did not integrate Lunar Client')
-    icon = desktop_entry(integrated[0]).get('Icon')
+    appimage = Path(integrated[0]['TryExec'])
+    icon = integrated[0].get('Icon')
 
     # Lunar writes these launchers itself; FIX05 checks this exact command form.
     def launcher(argument, extra=''):

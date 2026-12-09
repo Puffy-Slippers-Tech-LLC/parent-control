@@ -2346,7 +2346,7 @@
             toolbar = element('div', 'run-time-toolbar', grid);
             const search = element('input', 'run-time-search', toolbar);
             search.type = 'search';
-            search.placeholder = 'Search case ID, title, VM name, description or category';
+            search.placeholder = 'Search case ID, title, description or category';
             search.setAttribute('aria-label', search.placeholder);
             search.value = runTimeQuery;
             search.oninput = () => {
@@ -2421,7 +2421,7 @@
             variants.sort((a, b) => b.seconds - a.seconds || a.vm.localeCompare(b.vm));
         }
         const ordered = [...groups.entries()].filter(([, variants]) => variants.some(row =>
-            [row.id, row.title, row.vm, row.description, row.category].some(value =>
+            [row.id, row.title, row.description, row.category].some(value =>
                 String(value ?? '').toLowerCase().includes(query)))).sort((a, b) =>
             b[1][0].seconds - a[1][0].seconds || a[1][0].title.localeCompare(b[1][0].title));
         const visibleKeys = new Set(ordered.map(([key]) => key));

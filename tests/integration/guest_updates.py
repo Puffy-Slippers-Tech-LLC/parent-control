@@ -2,7 +2,9 @@
 
 from contextlib import contextmanager
 import os
+from pathlib import Path
 import pwd
+import re
 import shutil
 import subprocess
 import time
@@ -108,3 +110,34 @@ def account_session(username):
     finally:
         if started:
             subprocess.run(['systemctl', 'stop', unit], check=True, stdin=subprocess.DEVNULL, timeout=300)
+
+
+def suppress_first_login(username, os_id, version):
+    """Keep GNOME's first-login wizard and Shell tour from opening at login.
+
+    Run within account_session(username), before the account's first login.
+    """
+    config = Path('/home', username, '.config')
+    markers = [config / 'gnome-initial-setup-done']
+    if os_id == 'ubuntu':
+        # Ubuntu also opens the wizard once per release, unless this marker exists.
+        if not re.fullmatch(r'[0-9]+\.[0-9]{2}', version):
+            raise ValueError('Ubuntu release identity is malformed')
+        markers.append(config / 'gnome-initial-setup' / f'upgrade-{version}-done')
+    # Drop privileges before accessing account-controlled paths, including any
+    # symlinks. New directories and markers belong to the account, not root.
+    user = ('runuser', '-u', username, '--')
+    options = {'check': True, 'stdin': subprocess.DEVNULL, 'text': True, 'timeout': 120}
+    subprocess.run([*user, 'mkdir', '-p', '--', str(markers[-1].parent)], **options)
+    subprocess.run([*user, 'touch', '--', *map(str, markers)], **options)
+    for path in markers:
+        subprocess.run([*user, 'test', '-f', str(path)], **options)
+    # Shell's tour is independent of initial setup. GNOME's schema documents a
+    # future version as the supported suppression value. The account's session
+    # bus lets dconf own its persistent database.
+    settings = (*account_command(username), 'gsettings')
+    key = ('org.gnome.shell', 'welcome-dialog-last-shown-version')
+    disabled = "'4294967295'"
+    subprocess.run([*settings, 'set', *key, disabled], **options)
+    if subprocess.run([*settings, 'get', *key], capture_output=True, **options).stdout.strip() != disabled:
+        raise ValueError('GNOME Shell tour remains enabled')

@@ -31,7 +31,8 @@ if str(CHECKOUT) not in sys.path:
 
 from common.oh_no_parent_control_ui.test_identities import TEST_IDENTITIES
 import guest_test_dependencies as guest_tools
-from guest_updates import PROVISIONING_USER, account_command, account_session
+from guest_updates import (PROVISIONING_USER, account_command, account_session,
+                           suppress_first_login)
 import vm_config
 
 VM = vm_config.selected(required=False, local=False)
@@ -672,33 +673,6 @@ def settings_command(username):
     return [*account_command(username), 'gsettings']
 
 
-def suppress_initial_setup(username: str, *, runner: Runner, os_id: str, version: str) -> None:
-    """Satisfy GNOME's first-login conditions, plus Ubuntu's upgrade marker."""
-    config = Path("/home") / username / ".config"
-    markers = [config / "gnome-initial-setup-done"]
-    if os_id == 'ubuntu':
-        if not re.fullmatch(r'[0-9]+\.[0-9]{2}', version):
-            raise PreparationError('guard:os', 'Ubuntu release identity is malformed')
-        markers.append(config / "gnome-initial-setup" / f"upgrade-{version}-done")
-    # Drop privileges before accessing account-controlled paths, including any
-    # symlinks. New directories and markers belong to the account, not root.
-    prefix = ["runuser", "--user", username, "--"]
-    runner.run([*prefix, "mkdir", "-p", "--", str(markers[-1].parent)])
-    runner.run([*prefix, "touch", "--", *(str(path) for path in markers)])
-    for path in markers:
-        runner.run([*prefix, "test", "-f", str(path)])
-    # Shell's welcome/tour dialog is independent of initial setup. GNOME's
-    # schema documents a future version as the supported suppression value.
-    # Use the account's session bus so dconf owns its persistent database.
-    settings = settings_command(username)
-    key = ["org.gnome.shell", "welcome-dialog-last-shown-version"]
-    disabled = "'4294967295'"
-    if runner.run([*settings, "get", *key]).stdout.strip() != disabled:
-        runner.run([*settings, "set", *key, disabled])
-        if runner.run([*settings, "get", *key]).stdout.strip() != disabled:
-            raise PreparationError("verify:welcome-dialog", "Shell welcome dialog remains enabled")
-
-
 def disable_screensaver(username: str, *, runner: Runner) -> None:
     """Disable idle blanking persistently without disabling explicit locking."""
     # Preparation runs before graphical login. Use the account's session bus so
@@ -848,7 +822,10 @@ def reconcile_accounts(
             raise PreparationError("verify:uid-collision", f"{identity.label} shares a UID with another account")
         seen_uids.add(uid)
         with account_session(identity.username):
-            suppress_initial_setup(identity.username, runner=runner, os_id=os_id, version=version)
+            try:
+                suppress_first_login(identity.username, os_id, version)
+            except ValueError as error:
+                raise PreparationError('verify:first-login', str(error)) from error
             disable_screensaver(identity.username, runner=runner)
             disable_software_updates(identity.username, runner=runner)
             configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)

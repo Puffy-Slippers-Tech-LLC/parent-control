@@ -32,8 +32,10 @@ preparation for native packages, installed Snaps, system Flatpaks and Flatpaks
 installed by the provisioning account. It follows the
 [Snap health setting](#reusable-preparation-ownership). Ubuntu then boots again and removes
 unused kernels after the upgraded kernel can take effect. The final update
-boot verifies the installed release, sets and checks GNOME's welcome-dialog
-preference before desktop login, and shuts down. The launcher then runs
+boot verifies the installed release, creates the provisioning account's GNOME
+Initial Setup first-login marker and, on Ubuntu, its release upgrade marker,
+sets and checks GNOME's welcome-dialog preference before desktop login, and
+shuts down. The launcher then runs
 [manual preparation](#reusable-preparation-ownership)
 to capture the baseline and current app snapshot, then refreshes the test tool
 UUID pins and leaves the guest off.
@@ -1099,9 +1101,11 @@ Run ordinary `./setup.sh` on a replacement host first to install dependencies
 and policies. Baseline preparation remains explicit and is never called
 automatically by tests to repair a missing baseline.
 
-Guest preparation suppresses Ubuntu's optional welcome/opt-in wizard for all
-four accounts by creating their GNOME Initial Setup first-login and Ubuntu
-26.04 upgrade completion markers as the respective account. It does not enroll
+Guest preparation suppresses GNOME's first-login wizard and Shell tour for all
+four accounts, and new-VM installation for the provisioning account, through
+the shared `guest_updates.py` routine. It creates the GNOME Initial Setup
+first-login marker and, on Ubuntu, the installed release's upgrade marker as
+the respective account. It does not enroll
 accounts in optional services. This test tooling change requires a fresh
 explicit preparation before tests; it needs no package activation or product
 data migration.

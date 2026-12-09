@@ -29,8 +29,8 @@ class _CapacityWait(Exception):
 
 
 @contextmanager
-def _worker_checkout(vm, stopped, report=None):
-    """Probe the ordinary nonwaiting checkout and retry only temporary refusals."""
+def try_checkout(vm, stopped=None, report=None, *, bind=False):
+    """Probe the ordinary nonwaiting checkout; Busy marks a temporary refusal to retry."""
     from host_compute import units
     from vm_pool import Busy, reservation
 
@@ -40,7 +40,7 @@ def _worker_checkout(vm, stopped, report=None):
         try:
             with ExitStack() as checkout:
                 try:
-                    receipt = checkout.enter_context(reservation(vm.name, stopped=stopped, bind=False,
+                    receipt = checkout.enter_context(reservation(vm.name, stopped=stopped, bind=bind,
                                                                  wait=False, stderr=stderr))
                 except Busy:
                     raise
@@ -211,7 +211,7 @@ class Executor:
                                 continue
                             try:
                                 receipt = checkout.enter_context(
-                                    _worker_checkout(vm, lambda: self._abort(vm), report))
+                                    try_checkout(vm, lambda: self._abort(vm), report))
                             except Busy:
                                 # Bound failed probes across the whole host even
                                 # when all pending VMs are competing to retry.
@@ -315,7 +315,7 @@ class Executor:
         def run_attempt(vm):
             with self.sources.use() if self.sources is not None else nullcontext():
                 self._check(vm)
-                with _worker_checkout(vm, lambda: self._abort(vm)) as receipt, test_source.reader(
+                with try_checkout(vm, lambda: self._abort(vm)) as receipt, test_source.reader(
                         self.root if self.sources is None else self.sources.lease_root,
                         stopped=lambda: self._abort(vm), wait=False):
                     self._check(vm)

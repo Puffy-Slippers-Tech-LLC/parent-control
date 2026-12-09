@@ -1,5 +1,7 @@
 """Provision and prepare a desktop VM, or create a powered-off blank VM."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import fcntl
 import base64
 import json
@@ -9,10 +11,15 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from types import SimpleNamespace
 import uuid
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+# Ctrl+C received while an atomic remote step finished; honor it afterwards.
+INTERRUPTED = threading.Event()
 sys.path.insert(0, str(ROOT / 'tests/integration'))
 import vm_config
 from host_dispatch import tool_host
@@ -25,6 +32,19 @@ def confirm(message):
         answer = ''
     if answer.strip().lower() not in ('y', 'yes'):
         raise ValueError('Cancelled; registry and VM resources unchanged')
+
+
+def existing_domains(names):
+    """Return the UUID of each named libvirt domain that exists, without changing it."""
+    def virsh(*args):
+        result = subprocess.run(['virsh', '-c', 'qemu:///system', *args],
+                                text=True, capture_output=True, timeout=120)
+        if result.returncode:
+            raise ValueError(f'virsh failed: {result.stderr.strip() or result.stdout.strip()}')
+        return result.stdout
+
+    present = set(virsh('list', '--all', '--name').splitlines())
+    return {name: virsh('domuuid', name).strip() for name in names if name in present}
 
 
 def provision(request):
@@ -217,7 +237,11 @@ def format_environment(document):
     return render(document) + '\n'
 
 
-def run_remote(root, host, args, *, output=None):
+def run_remote(root, host, args, *, output=None, wait=False):
+    """Run a newvm worker on an SSH host; Ctrl+C interrupts it unless wait is set.
+
+    A waited step completes; its Ctrl+C is honored once its result is recorded.
+    """
     from remote_sources import RemoteVM
     from regression_process import Control
     import test_launcher
@@ -227,9 +251,25 @@ def run_remote(root, host, args, *, output=None):
             ['/usr/bin/python3', '-IBu', str(root / 'tools/newvm'), *args],
             env=test_launcher.environment(root), output=output,
             stderr_output=lambda data: (sys.stderr.buffer.write(data), sys.stderr.buffer.flush()),
-            wait_on_cancel=True)
+            wait_on_cancel=wait, preserve_exit=wait)
+    if control.stopped.is_set():
+        INTERRUPTED.set()
+        if status:
+            raise KeyboardInterrupt
     if status:
         raise ValueError(f'newvm: operation failed on {host.name} (status {status})')
+
+
+def remote_json(root, host, request, *, wait=False):
+    """Run one provisioning worker request on an SSH host and return its JSON result."""
+    output = bytearray()
+    def collect(data):
+        if len(output) + len(data) > 65536:
+            raise ValueError('newvm: oversized provisioning response')
+        output.extend(data)
+    encoded = base64.b64encode(json.dumps(request).encode()).decode('ascii')
+    run_remote(root, host, ['--provision-worker', encoded], output=collect, wait=wait)
+    return json.loads(output)
 
 
 def install_and_prepare(root, vm, identifier):
@@ -239,25 +279,47 @@ def install_and_prepare(root, vm, identifier):
     import test_activity
     import test_source
     from test_storage import scratch_descriptors
-    from vm_pool import arguments, reservation
+    from vm_pool import arguments, Busy
+    from vm_queue import try_checkout
 
     if vm_config.select(vm.name) != vm:
         raise ValueError('VM registry entry changed before unattended installation')
     check(newvm_install.SETUP)
-    with reservation(vm.name) as receipt, test_activity.activity(root, named_vm=True):
+    with ExitStack() as held:
+        announced = False
+        while True:
+            try:
+                receipt = held.enter_context(try_checkout(vm, bind=True))
+                break
+            except Busy as error:
+                if not announced:  # Wait for host compute or the VM instead of failing.
+                    print(f'newvm: queued for {vm.name} ({error})', flush=True)
+                    announced = True
+                time.sleep(15)
+        held.enter_context(test_activity.activity(root, named_vm=True))
         if receipt.split(':', 1)[0] != identifier:
             raise ValueError('VM UUID changed before unattended installation')
         with operation('Installing and updating the guest OS'):
             newvm_install.install(vm, identifier)
         print(f'newvm: preparing the baseline and current app snapshot for {vm.name}', flush=True)
-        with test_source.reader(root):
-            result = subprocess.run(
+        with test_source.reader(root), subprocess.Popen(
                 ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd', newvm_install.SETUP,
                  *arguments(), 'prepare-vm', '--mode', 'manual', '--y', '--vm', vm.name],
-                cwd=root, pass_fds=scratch_descriptors(), check=False,
-                env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'})
-            if result.returncode:
-                raise ValueError(f'Manual preparation failed (status {result.returncode})')
+                cwd=root, pass_fds=scratch_descriptors(),
+                env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}) as helper:
+            interrupted = False
+            while helper.returncode is None:
+                try:
+                    helper.wait()
+                except KeyboardInterrupt:
+                    # This unprivileged launcher cannot signal the root helper.
+                    # Terminal Ctrl+C reaches it directly; keep the VM checkout
+                    # until it has exited.
+                    interrupted = True
+            if interrupted:
+                raise KeyboardInterrupt
+            if helper.returncode:
+                raise ValueError(f'Manual preparation failed (status {helper.returncode})')
     with test_source.reader(root):
         result = subprocess.run([str(root / 'setup.sh'), '--test-tools-only'], cwd=root,
                                 pass_fds=scratch_descriptors(), check=False)
@@ -282,10 +344,79 @@ def profile_family(document, profile_name):
     raise ValueError(f'VM profile {profile_name} does not match a configured family')
 
 
-def create(vm_id, host_name, profile_name, *, blank=False, root=ROOT):
+def plan(document, vm_id, host_name, profile_name):
+    """Resolve one requested VM and its registry row without changing anything."""
     if len(vm_id) > vm_config.MAX_NAME_LENGTH or not re.fullmatch(r'[1-9][0-9]*', vm_id):
         raise ValueError(f'VM ID must be a positive decimal integer of at most '
                          f'{vm_config.MAX_NAME_LENGTH} digits')
+    if 'hosts' not in document:
+        raise ValueError('configure provisioning hosts in config/environment.json')
+    hosts = vm_config.host_registry(document)
+    registered = vm_config.parse_configuration(document)[1]
+    family = profile_family(document, profile_name)
+    profiles = vm_config.vm_profiles(document)
+    entry = dict(id=int(vm_id))
+    if profile_name != family['parent_config']:
+        entry['parent_config'] = profile_name
+    if host_name is not None:
+        entry['host'] = vm_config.validate_name(host_name)
+    effective = vm_config.resolve_vm_entry(entry, family, profiles)
+    if 'host' in entry:
+        inherited = {key: value for key, value in entry.items() if key != 'host'}
+        try:
+            if vm_config.resolve_vm_entry(inherited, family, profiles) == effective:
+                entry = inherited
+        except ValueError:
+            pass  # The explicit host can satisfy another property's template.
+    if 'name' not in effective:
+        raise ValueError('The selected VM profile must supply a name')
+    vm = vm_config.validate_entry(effective, family, hosts)
+    existing = registered.get(vm.name)
+    if any(other.id == vm_id and other.name != vm.name for other in registered.values()):
+        raise ValueError(f'VM ID already registered: {vm_id}')
+    if existing is not None:
+        if existing.id != vm_id:
+            raise ValueError(f'VM name already registered with a different ID: {vm.name}')
+        vm_config.require_branch(existing, vm_config.current_branch())
+    host = next(h for h in document['hosts'] if h['name'] == vm.host.name)
+    if 'virt-manager' not in host:
+        raise ValueError('Host requires virt-manager configuration')
+    if vm.owning_branch:
+        vm_config.require_branch(vm, vm_config.current_branch())
+    return SimpleNamespace(vm=vm, entry=entry, family=family, existing=existing, host=host)
+
+
+def survey(ids, host_name, profile_name, root=ROOT):
+    """Find every VM the request would overwrite and confirm them all at once."""
+    document = vm_config.read_document(root / 'config/environment.json', validate_agent=False)
+    plans = [plan(document, vm_id, host_name, profile_name) for vm_id in ids]
+    owner = tool_host(root, document).name
+    hosts = vm_config.host_registry(document)
+    domains = {}
+    for host in dict.fromkeys(item.vm.host.name for item in plans):
+        names = [item.vm.name for item in plans if item.vm.host.name == host]
+        domains.update(existing_domains(names) if host == owner else
+                       remote_json(root, hosts[host], {'probe': names}))
+    rows = []
+    for item in plans:
+        vm = item.vm
+        if item.existing is not None:
+            rows.append(f'  {vm.name}: replace its registry entry '
+                        f'(host {item.existing.host.name}, family {item.existing.family})')
+        if vm.name in domains:
+            rows.append(f'  {vm.name}: recreate the libvirt VM on {vm.host.name} and '
+                        f'ERASE ITS SNAPSHOTS AND ALL DATA on {vm.disk_anchor}')
+    if rows:
+        first = plans[0]
+        confirm('Overwrite these existing VMs?\n' + '\n'.join(rows) + '\n'
+                f'New entries use host {first.vm.host.name}, family {first.family["family"]}, '
+                f'enabled={"true" if first.vm.enabled else "false"}.')
+    return [(item.vm, dict(registry=item.existing is not None, domain=domains.get(item.vm.name)))
+            for item in plans]
+
+
+def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT):
+    """Create one VM; overwrite holds what survey() confirmed may be replaced."""
     config = root / 'config/environment.json'
     # A directory lock remains stable across atomic registry replacements.
     descriptor = os.open(config.parent, os.O_RDONLY | os.O_DIRECTORY)
@@ -293,43 +424,12 @@ def create(vm_id, host_name, profile_name, *, blank=False, root=ROOT):
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         original = config.read_bytes()
         document = vm_config.read_document(config, validate_agent=False)
-        if 'hosts' not in document:
-            raise ValueError('configure provisioning hosts in config/environment.json')
+        item = plan(document, vm_id, host_name, profile_name)
         owner = tool_host(root, document)
         hosts = vm_config.host_registry(document)
-        registered = vm_config.parse_configuration(document)[1]
-        family = profile_family(document, profile_name)
-        family_name = family['family']
         profiles = vm_config.vm_profiles(document)
-        entry = dict(id=int(vm_id))
-        if profile_name != family['parent_config']:
-            entry['parent_config'] = profile_name
-        if host_name is not None:
-            entry['host'] = vm_config.validate_name(host_name)
-        effective = vm_config.resolve_vm_entry(entry, family, profiles)
-        if 'host' in entry:
-            inherited = {key: value for key, value in entry.items() if key != 'host'}
-            try:
-                if vm_config.resolve_vm_entry(inherited, family, profiles) == effective:
-                    entry = inherited
-            except ValueError:
-                pass  # The explicit host can satisfy another property's template.
-        if 'name' not in effective:
-            raise ValueError('The selected VM profile must supply a name')
-        vm = vm_config.validate_entry(effective, family, hosts)
+        vm, entry, family, existing, host = item.vm, item.entry, item.family, item.existing, item.host
         name, host_name = vm.name, vm.host.name
-        existing = registered.get(name)
-        if any(vm.id == vm_id and vm.name != name for vm in registered.values()):
-            raise ValueError(f'VM ID already registered: {vm_id}')
-        if existing is not None:
-            if existing.id != vm_id:
-                raise ValueError(f'VM name already registered with a different ID: {name}')
-            vm_config.require_branch(existing, vm_config.current_branch())
-        host = next(h for h in document['hosts'] if h['name'] == host_name)
-        if 'virt-manager' not in host:
-            raise ValueError('Host requires virt-manager configuration')
-        if vm.owning_branch:
-            vm_config.require_branch(vm, vm_config.current_branch())
         enabled = 'true' if vm.enabled else 'false'
         iso = vm.iso if blank else vm.install_iso or vm.iso
         if iso is None or vm.vm_config_xml is None:
@@ -390,10 +490,11 @@ def create(vm_id, host_name, profile_name, *, blank=False, root=ROOT):
             (b['repo_root'] for b in document.get('branches', []) if b['host'] == host_name), ''))
         if not request['checkout']:
             raise ValueError('VM host requires a configured branch checkout and refreshed VM-host helpers')
+        if overwrite['domain'] is not None:
+            request['overwrite_uuid'] = overwrite['domain']
         if existing is not None:
-            confirm(f'VM {name} is already registered on {existing.host.name} '
-                    f'in family {existing.family}. Overwrite its registry entry with '
-                    f'host {host_name}, family {family_name}, ID {vm_id}, enabled={enabled}?')
+            if not overwrite['registry']:
+                raise ValueError(f'VM {name} was registered after confirmation; run newvm again')
             group = vm_config.family_selectors(document)[existing.family.casefold()]
             group['vms'] = [row for row in group['vms']
                             if vm_config.resolve_vm_entry(row, group, profiles)['name'] != name]
@@ -411,23 +512,11 @@ def create(vm_id, host_name, profile_name, *, blank=False, root=ROOT):
             os.chmod(staging, config.stat().st_mode & 0o777)
             vm_config.registry(Path(staging))
             print(f'newvm: creating {name} on {host_name} (registry enabled={enabled})', flush=True)
-            def execute():
-                if host_name == owner.name:
-                    return provision(request)
-                output = bytearray()
-                def collect(data):
-                    if len(output) + len(data) > 65536:
-                        raise ValueError('newvm: oversized provisioning response')
-                    output.extend(data)
-                encoded = base64.b64encode(json.dumps(request).encode()).decode('ascii')
-                run_remote(root, hosts[host_name], ['--provision-worker', encoded], output=collect)
-                return json.loads(output)
-            result = execute()
+            result = (provision(request) if host_name == owner.name else
+                      remote_json(root, hosts[host_name], request, wait=True))
             if 'existing_uuid' in result:
-                confirm(f'VM {name} already exists in libvirt on {host_name}. '
-                        f'Overwrite it and ERASE ITS SNAPSHOTS AND ALL DATA on {result["disk"]}?')
-                request['overwrite_uuid'] = result['existing_uuid']
-                result = execute()
+                raise ValueError(f'VM {name} was created in libvirt on {host_name} after '
+                                 'confirmation; run newvm again')
             print(f'newvm: domain {name} ({identifier}) and disk {result["disk"]} created; '
                   'publishing registry entry', flush=True)
             if config.read_bytes() != original:
@@ -441,17 +530,85 @@ def create(vm_id, host_name, profile_name, *, blank=False, root=ROOT):
     finally:
         os.close(descriptor)
 
-    if not blank:
-        try:
+    try:
+        if INTERRUPTED.is_set():
+            raise KeyboardInterrupt
+        if not blank:
             if host_name == owner.name:
                 install_and_prepare(root, vm, identifier)
             else:
                 run_remote(root, vm.host, ['--install-worker', vm.name, identifier])
-        except BaseException:
+    except BaseException:
+        if not blank:
             print(f'newvm: provisioning incomplete for {name} ({identifier}) on {host_name}; '
                   'the registered VM and disk were preserved', file=sys.stderr, flush=True)
-            raise
+        raise
     return result
+
+
+MAX_BATCH = 32
+
+
+def vm_ids(value):
+    """Parse 401, 401-409 or 401,402,403 (ranges and IDs may be mixed)."""
+    ids = []
+    for item in value.split(','):
+        first, dash, last = item.partition('-')
+        if not first.isdecimal() or dash and not last.isdecimal():
+            raise argparse.ArgumentTypeError(f'invalid VM ID or range: {item!r}')
+        if last and int(last) < int(first):
+            raise argparse.ArgumentTypeError(f'VM ID range ends before it starts: {item}')
+        if len(ids) + int(last or first) - int(first) >= MAX_BATCH:
+            raise argparse.ArgumentTypeError(f'a batch can create at most {MAX_BATCH} VMs')
+        ids.extend(str(number) for number in range(int(first), int(last or first) + 1))
+    if len(set(ids)) != len(ids):
+        raise argparse.ArgumentTypeError('VM IDs repeat')
+    return ids
+
+
+def batch(args, selected, action, root=ROOT):
+    """Create the confirmed VMs concurrently, one live row and log per VM.
+
+    Workers stay in this terminal's process group, so Ctrl+C reaches each worker
+    and its helpers exactly as in single-VM mode; this coordinator then waits for
+    their cleanup so the rows and logs stay complete.
+    """
+    from preparation_report import preparation_report
+
+    def run(vm, overwrite):
+        command = ['/usr/bin/python3', '-IBu', str(root / 'tools/newvm'), '--id', vm.id,
+                   '--vmconfig', args.vmconfig, '--confirmed-overwrite', json.dumps(overwrite)]
+        if args.vmhost is not None:
+            command += [vm_config.VMHOST_OPTION, args.vmhost]
+        if args.blank:
+            command.append('--blank')
+        output, finish = report.worker_output(vm.name)
+        try:
+            with subprocess.Popen(command, cwd=root, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+                for data in iter(lambda: child.stdout.read1(65536), b''):
+                    output(data)
+            status = child.returncode if child.returncode >= 0 else 128 - child.returncode
+        except OSError as error:
+            report.note(vm.name, f'newvm worker failed: {error}')
+            status = 2
+        finally:
+            finish()
+        report.update(vm.name, status)
+        return status
+
+    ready = f'VM {action}; powered off'
+    interrupted = False
+    with preparation_report(root, 'newvm', [vm for vm, _ in selected], ready=ready) as report, \
+            ThreadPoolExecutor(max_workers=len(selected)) as pool:
+        futures = [pool.submit(run, *item) for item in selected]
+        while True:
+            try:
+                statuses = [future.result() for future in futures]
+                break
+            except KeyboardInterrupt:
+                interrupted = True  # Every worker received the same Ctrl+C.
+    return 130 if interrupted else next((status for status in statuses if status), 0)
 
 
 def main():
@@ -470,6 +627,9 @@ def dispatch():
         if vm_config.remote_origin() is None:
             raise ValueError('newvm: transferred source worker only')
         request = json.loads(base64.b64decode(sys.argv[2], validate=True))
+        if 'probe' in request:
+            print(json.dumps(existing_domains(request['probe'])), flush=True)
+            return 0
         request['checkout'] = str(ROOT)
         print(json.dumps(provision(request)), flush=True)
         return 0
@@ -484,16 +644,29 @@ def dispatch():
         install_and_prepare(ROOT, vm, identity(sys.argv[3]))
         return 0
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('--id', required=True, metavar='ID',
-                        help='Positive decimal VM ID used to resolve the VM name from its profile')
+    parser.add_argument('--id', required=True, metavar='IDS', type=vm_ids,
+                        help='Positive decimal VM ID used to resolve the VM name from its profile; '
+                             'a range such as 401-409 or a list such as 401,402,403 creates a batch '
+                             'that runs concurrently and shows one live line per VM')
     parser.add_argument(vm_config.VMHOST_OPTION, metavar='HOST',
                         help='Override the host inherited from the VM profile')
     parser.add_argument('--vmconfig', required=True, metavar='PROFILE',
                         help='VM profile in config/environment.json that determines the VM family')
     parser.add_argument('--blank', action='store_true',
                         help='Create a powered-off blank VM with the configured ISO inserted')
+    # A batch worker receives the overwrites its parent already confirmed.
+    parser.add_argument('--confirmed-overwrite', type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    create(args.id, args.vmhost, args.vmconfig, blank=args.blank)
+    if args.confirmed_overwrite is not None:
+        if len(args.id) != 1:
+            parser.error('a batch worker creates exactly one VM')
+        create(args.id[0], args.vmhost, args.vmconfig, overwrite=args.confirmed_overwrite,
+               blank=args.blank)
+        return 0
+    selected = survey(args.id, args.vmhost, args.vmconfig)
     action = 'created' if args.blank else 'installed and prepared'
-    print(f'\033[32mnewvm: SUCCESS: VM {args.id} {action}; powered off\033[0m', flush=True)
+    if len(selected) > 1:
+        return batch(args, selected, action)
+    create(args.id[0], args.vmhost, args.vmconfig, overwrite=selected[0][1], blank=args.blank)
+    print(f'\033[32mnewvm: SUCCESS: VM {args.id[0]} {action}; powered off\033[0m', flush=True)
     return 0

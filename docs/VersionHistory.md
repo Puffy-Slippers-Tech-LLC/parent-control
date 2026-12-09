@@ -7,6 +7,7 @@
 - **Child App:** Fixed an unnecessary error report on the child's desktop while Oh No! Parent Control is being updated.
 - **Error Reports:** Fixed "Logs could not be prepared" in reports opened during an update; logs are now collected automatically once the update finishes.
 - **Parent App:** Fixed the missing hourglass icon for “Today’s Remaining Time” on Fedora 44 and 45.
+- **Kiosk:** Fixed the Ubuntu welcome wizard opening in Kiosk Station on Ubuntu 26.10.
 
 ### UI Improvements
 - **Kiosk:** Neater look! Kiosk session now automatically synchronizes with the selected child's screen layout (resolution, scale etc.).

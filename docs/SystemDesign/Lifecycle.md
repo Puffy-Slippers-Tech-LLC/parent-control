@@ -224,7 +224,8 @@ preserve policy supplied by the administrator.
 The dedicated [session](../../data/gnome-session/sessions/oh-no-parent-control.session)
 and [target](../../data/systemd/user/gnome-session@oh-no-parent-control.target.d/session.conf)
 use distribution GNOME Session/Kiosk, require the form, want notifications/vendor
-MATE agent and exclude the named crash notifier. Form exit uses
+MATE agent and exclude the named crash notifier and GNOME Initial Setup's
+welcome-wizard units on every release. Form exit uses
 [public GNOME sign-out](../../kiosk/oh_no_parent_control_kiosk/session_logout.py)
 with a 750-ms handoff and app-unit shutdown fallback.
 Routing preference/nologin alone do not constrain GDM's actual executable;

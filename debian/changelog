@@ -16,6 +16,8 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     an update; logs are now collected automatically once the update finishes.
   * Parent App: Fixed the missing hourglass icon for “Today’s Remaining Time”
     on Fedora 44 and 45.
+  * Kiosk: Fixed the Ubuntu welcome wizard opening in Kiosk Station on Ubuntu
+    26.10.
 
   UI Improvements
   * Kiosk: Neater look! Kiosk session now automatically synchronizes with the

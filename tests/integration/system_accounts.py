@@ -105,9 +105,9 @@ def delete_disposable_identity(uid, role, *, surface=None):
     name = disposable_identity_name(role, surface)
     guest.require(pwd.getpwnam(name).pw_uid == uid,
                   'authorization:deletion-identity-mismatch')
-    if surface == 'spare-child':
-        # These customer fixtures must stay logged out. Never let a stale
-        # controller receipt remove an active user or a changed administrator.
+    if surface in ('spare-child', 'child'):
+        # Require the original local, non-administrator identity and make sure
+        # it has no login session. The in-flight case owns headless processes.
         guest.require(type(uid) is int and uid >= 1000
                       and pwd.getpwuid(uid).pw_name == name,
                       'authorization:deletion-identity-mismatch')
@@ -121,9 +121,15 @@ def delete_disposable_identity(uid, role, *, surface=None):
         require_logged_out({uid}, read_category='authorization:deletion-session-read',
                            active_category='authorization:deletion-active-account')
     guest.retain_identity_for_redaction(uid)
-    guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
-               '/org/freedesktop/Accounts', 'org.freedesktop.Accounts',
-               'DeleteUser', 'xb', str(uid), 'false'])
+    if surface == 'child':
+        # Ubuntu's AccountsService delegates to deluser, which refuses while
+        # the requester's process exists. Preserve that process and its pending
+        # request while removing this disposable account from the user database.
+        guest.run(['/usr/sbin/userdel', '--force', '--', name])
+    else:
+        guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
+                   '/org/freedesktop/Accounts', 'org.freedesktop.Accounts',
+                   'DeleteUser', 'xb', str(uid), 'false'])
     deadline = time.monotonic() + 10
     while True:
         try:

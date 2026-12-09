@@ -66,8 +66,9 @@ def checkout_commit(root: Path) -> str:
     ).strip()
 
 
-def paths(root: Path) -> list[Path]:
-    refresh_platform_support(root)
+def paths(root: Path, *, refresh_support: bool = True) -> list[Path]:
+    if refresh_support:
+        refresh_platform_support(root)
     result = subprocess.run(
         ['make', '--no-print-directory', 'package-source-files'], cwd=root,
         check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

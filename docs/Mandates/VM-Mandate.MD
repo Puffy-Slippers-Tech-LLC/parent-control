@@ -215,9 +215,9 @@ see [the preparation contract](../Approval-Tools.md#one-time-setup).
 and [blank creation](../../tests/integration/Environment.md#creating-a-blank-vm).
 Both define a fresh powered-off VM and register it with the selected profile's
 `enabled` setting. Blank creation leaves the guest off and creates no snapshots.
-Explicit red confirmation may replace an existing registry
-entry and, separately, recreate a powered-off libvirt VM and erase its disk and
-internal snapshots under the creation contract's layout, reference and
+One explicit red confirmation per request, covering every selected VM, may
+replace existing registry entries and recreate powered-off libvirt VMs, erasing
+their disks and internal snapshots under the creation contract's layout, reference and
 recorded-state guards. Replacement
 holds the host's shared UUID checkout through the finite operation; the fixed
 `pool-provision` helper grants only that checkout, with no guest execution or

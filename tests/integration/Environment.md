@@ -9,7 +9,7 @@ another baseline, download a new image, or create a replacement domain.
 
 ### Unattended VM provisioning
 
-Run `tools/newvm --id ID --vmconfig PROFILE [--vmhost HOST]`
+Run `tools/newvm --id IDS --vmconfig PROFILE [--vmhost HOST]`
 from the checkout root. Full provisioning requires an enabled VM profile and
 host. It uses `install_iso` when the resolved profile defines it, otherwise
 `iso`. Ubuntu uses its Desktop ISO with Autoinstall. Fedora uses the
@@ -45,7 +45,7 @@ Full provisioning also needs `xorriso`, `openssl` and the existing
 noninteractive test-pool and preparation grants on the selected VM host.
 `./setup.sh --vm-host-only` installs its host prerequisites. Installation and
 the update boots use the registered VM's compute reservation and the
-host disk queue. Developer filesystem shares are absent during those boots.
+host disk queue; the launcher waits for host compute capacity instead of failing. Developer filesystem shares are absent during those boots.
 These boots use one-time libvirt configuration, so an interrupted install cannot
 leave the unattended installer armed for the next start.
 A failed install or update preserves the registered VM, disk, and any referenced
@@ -55,9 +55,29 @@ preparation after successful
 updates can use the ordinary manual preparation recovery route. The launcher
 reports the affected VM and does not automatically erase or reinstall it.
 
+### Batches and interruption
+
+Both modes accept one ID or a batch of at most 32: a range such as `401-409`, a
+list such as `401,402,403`, or both mixed. Every VM in a batch uses the same
+`--vmconfig`, `--vmhost` and `--blank` options. A batch runs one VM worker per
+ID concurrently. Each creation step holds the registry lock, so creation steps
+run one at a time, and installation waits for host compute. Like
+`tools/prepare-vm`, a batch shows one live line per VM that ends as a green
+success or red failure. It keeps each VM's detailed output in the printed log
+directory. A failed VM does not stop the others.
+
+Ctrl+C stops single and batch runs. It powers off an in-progress install or
+update boot and leaves the registered VM and disk for inspection. On an SSH
+host, the remote creation step finishes first so its domain is still
+registered. On the local host, Ctrl+C can interrupt creation itself and leave
+an unregistered domain and disk to inspect. A terminal Ctrl+C stops local
+baseline preparation abruptly; recover by recreating the VM. On an SSH host the
+unprivileged launcher cannot signal the root preparation helper, so the current
+baseline preparation finishes before that VM stops.
+
 ### Creating a blank VM
 
-Run `tools/newvm --blank --id ID --vmconfig PROFILE [--vmhost HOST]`
+Run `tools/newvm --blank --id IDS --vmconfig PROFILE [--vmhost HOST]`
 from the checkout root.
 This is a plain program; it invokes no coding agents. Both modes require
 `--vmconfig` to name a profile in `config/environment.json`. The launcher uses
@@ -111,14 +131,15 @@ privately through their existing owners, independently of developer shares.
 
 The new disk uses the resolved `disk_anchor`. The selected ISO is attached
 with CD-ROM-first boot. The program assigns a fresh UUID and libvirt assigns
-fresh network MAC addresses. An existing registry name prompts in red to confirm
-replacement, defaulting to No (including end-of-input). Confirmation replaces
-the entry in the selected family only after successful provisioning. The ID
-and resolved name must identify the same existing entry. If the name also exists
-in libvirt, a separate red confirmation
-warns that overwriting recreates a blank VM and erases all data and internal
-snapshots on its disk.
-Both prompts default to No, including end-of-input.
+fresh network MAC addresses. Before changing anything, the launcher checks
+every selected VM for an existing registry entry and an existing libvirt
+domain, then asks one red confirmation for the whole request, single VM or
+batch. It lists each registry entry it would replace and each libvirt VM it
+would recreate, warning that recreation erases all data and internal snapshots
+on that disk. The prompt defaults to No, including end-of-input. Confirmation
+replaces the entry in the selected family only after successful provisioning.
+The ID and resolved name must identify the same existing entry. A registry
+entry that appears, or a libvirt VM that appears or changes, after confirmation is refused.
 Overwrite requires the same powered-off domain under the host's shared VM
 checkout, one regular disk at the requested destination, no NVRAM, and no other
 domain referencing the disk directly or through a backing chain. The shared

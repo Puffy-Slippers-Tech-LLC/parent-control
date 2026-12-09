@@ -12,6 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import prepare_vm
+from guest_updates import PROVISIONING_USER
 from qualification_storage import allocate, recovery_session
 from test_account_password import matches
 from tools.vm_source_snapshot import source_path
@@ -23,7 +24,7 @@ LINK = '/etc/systemd/system/multi-user.target.wants/onpc-baseline-preparation.se
 SOURCE_RETIREMENT = STAGE + '/source-retirement.json'
 SOURCE_STAGING = STAGE + '/source-staging.json'
 REPO_TAG = 'parent-control'
-REPO_MOUNT = '/home/edgar/parent-control'
+REPO_MOUNT = f'/home/{PROVISIONING_USER}/parent-control'
 STAGED_MOVABLE_SOURCES = (*prepare_vm.SNAPSHOT_SOURCE_SYMBOLS,
                          'common/oh_no_parent_control_ui/gtk_automation.py',
                          'tests/fixtures/gui_runtime.py', 'tests/fixtures/gui_application.py',
@@ -298,7 +299,7 @@ def configure_developer_mount(g, checkout):
     accounts = []
     if checkout is not None:
         accounts = [line.split(b':') for line in g.read_file('/etc/passwd').splitlines()
-                    if line.startswith(b'edgar:')]
+                    if line.startswith(PROVISIONING_USER.encode() + b':')]
     if accounts:
         home = str(Path(REPO_MOUNT).parent)
         require(len(accounts) == 1 and len(accounts[0]) == 7
@@ -311,7 +312,7 @@ def configure_developer_mount(g, checkout):
                 and not info['st_mode'] & 0o7022, 'guest:developer-share-home')
         for base in ('/etc/systemd/system', '/usr/lib/systemd/system'):
             for suffix in ('.mount', '.automount'):
-                unit = base + r'/home-edgar-parent\x2dcontrol' + suffix
+                unit = f'{base}/home-{PROVISIONING_USER}-parent\\x2dcontrol{suffix}'
                 require(not g.exists(unit) and not g.is_symlink(unit),
                         'guest:developer-share-unit-conflict')
     path = '/etc/fstab'

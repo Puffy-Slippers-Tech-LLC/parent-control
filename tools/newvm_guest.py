@@ -5,10 +5,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from guest_updates import cleanup_ubuntu_kernels, update_guest
+from guest_updates import PROVISIONING_USER, cleanup_ubuntu_kernels, update_guest
 
 SERVICE = 'onpc-newvm-first-boot.service'
-USER = 'edgar'
 TIMEZONE = 'America/Los_Angeles'
 BOOT_ID = Path('/proc/sys/kernel/random/boot_id')
 KERNEL_CLEANUP = Path(__file__).with_name('kernel-cleanup')
@@ -51,7 +50,7 @@ def main(distribution, version, hostname, attempt, snap_health):
     else:
         if distribution == 'fedora':
             run('fedora-third-party', 'enable')
-        update_guest(distribution, snap_is_healthy=snap_health == 'true', username=USER)
+        update_guest(distribution, snap_is_healthy=snap_health == 'true', username=PROVISIONING_USER)
         if release() != (distribution, version):
             raise ValueError('The installed OS release changed during updates')
         if distribution == 'ubuntu':
@@ -62,8 +61,8 @@ def main(distribution, version, hostname, attempt, snap_health):
 
     # Finish before display-manager startup. Set and read back the GNOME
     # welcome version as the installed account on its own session bus.
-    user = ('runuser', '-u', USER, '--')
-    config = '/home/' + USER + '/.config'
+    user = ('runuser', '-u', PROVISIONING_USER, '--')
+    config = '/home/' + PROVISIONING_USER + '/.config'
     run(*user, 'mkdir', '-p', config)
     run(*user, 'touch', config + '/gnome-initial-setup-done')
     settings = (*user, 'env', 'GIO_USE_VFS=local', 'dbus-run-session', '--', 'gsettings')

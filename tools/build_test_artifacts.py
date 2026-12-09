@@ -412,7 +412,9 @@ def historical_source(commit, *, repository=None):
         # Preserve tracked names for Make wildcards without extracting links or special files.
         for relative in other_paths:
             (discovery / relative).touch(exist_ok=False)
-        selected = package_inputs.paths(discovery)
+        # Historical inputs come from the archive, including any generated assets
+        # committed at the time. The old registry may predate today's schema.
+        selected = package_inputs.paths(discovery, refresh_support=False)
         for relative in selected:
             if relative not in files:
                 raise ArtifactError(f'historical package input is missing or nonregular in {commit[:12]}: {relative}')

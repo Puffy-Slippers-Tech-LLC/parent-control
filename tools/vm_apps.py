@@ -4,7 +4,8 @@ tools/installapps and tools/prepare-vm --installapps stage this standard-library
 file in the powered-off guest. A boot-time service runs it as root, then powers
 the guest off. Per-user apps go to every child account. An app whose final
 install step is present, for every child, is skipped, so reruns only add
-missing apps. Removing an app here never uninstalls it.
+missing apps. Removing an app here never uninstalls it. Minecraft's final step
+is its first start for each child: it downloads the launcher, then opens.
 FIX05 (tests/e2e/lunar_profile_guest.py) verifies the installed launchers.
 """
 
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -32,6 +34,13 @@ APPIMAGELAUNCHER_VERSION = '3.0.0-beta-2-gha287~96cb937'
 # Redirects to the latest original AppImage, such as "Lunar Client-3.8.6-ow.AppImage".
 LUNAR_DOWNLOAD = 'https://api.lunarclientprod.com/site/download?os=linux'
 LUNAR_ALIAS = '.local/share/applications/lunarclient.desktop'
+# The Flatpak runs Mojang's bootstrap with this work directory. On its first start
+# the bootstrap downloads the launcher core there, then runs it; the core logs
+# this line once its main window has opened.
+MINECRAFT_LOG = '.var/app/com.mojang.Minecraft/.minecraft/launcher_log.txt'
+MINECRAFT_OPENED = 'Main window has been opened'
+MINECRAFT_OPEN_SECONDS = 1800  # Failure bound for the download and opening.
+XVFB = {'ubuntu': ('xvfb', 'xauth'), 'fedora': ('xorg-x11-server-Xvfb',)}
 STAGE = Path(__file__).parent
 
 
@@ -58,23 +67,71 @@ def download(url, path):
         return urllib.parse.unquote(Path(urllib.parse.urlsplit(response.geturl()).path).name)
 
 
-def present(app, os_id, children):
-    if app == 'lunar-client' and os_id == 'ubuntu':
-        return all((Path(child.pw_dir) / LUNAR_ALIAS).exists() for child in children)
+def flatpak_present(app):
     return shutil.which('flatpak') is not None and subprocess.run(
         ['flatpak', 'info', '--system', FLATPAKS[app]], stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
+def minecraft_opened(child):
+    log = Path(child.pw_dir) / MINECRAFT_LOG
+    return log.is_file() and MINECRAFT_OPENED in log.read_text(errors='replace')
+
+
+def present(app, os_id, children):
+    if app == 'lunar-client' and os_id == 'ubuntu':
+        return all((Path(child.pw_dir) / LUNAR_ALIAS).exists() for child in children)
+    return flatpak_present(app) and (app != 'minecraft' or all(map(minecraft_opened, children)))
+
+
 def install(app, os_id, children, autostart):
     if app == 'lunar-client' and os_id == 'ubuntu':
         return install_lunar_appimage(children, autostart)
-    if shutil.which('flatpak') is None:
-        apt_install('flatpak')  # Fedora Workstation includes Flatpak.
-    run('flatpak', 'remote-add', '--system', '--if-not-exists', 'flathub', FLATHUB)
-    # Fedora keeps Flathub disabled until third-party repositories are enabled.
-    run('flatpak', 'remote-modify', '--system', '--enable', 'flathub')
-    run('flatpak', 'install', '--system', '--noninteractive', '-y', 'flathub', FLATPAKS[app])
+    if not flatpak_present(app):
+        if shutil.which('flatpak') is None:
+            apt_install('flatpak')  # Fedora Workstation includes Flatpak.
+        run('flatpak', 'remote-add', '--system', '--if-not-exists', 'flathub', FLATHUB)
+        # Fedora keeps Flathub disabled until third-party repositories are enabled.
+        run('flatpak', 'remote-modify', '--system', '--enable', 'flathub')
+        run('flatpak', 'install', '--system', '--noninteractive', '-y', 'flathub', FLATPAKS[app])
+    if app == 'minecraft':
+        children = [child for child in children if not minecraft_opened(child)]
+        if children and shutil.which('xvfb-run') is None:
+            if os_id == 'fedora':
+                run('dnf', '-y', 'install', *XVFB[os_id])
+            else:
+                apt_install(*XVFB[os_id])
+        for child in children:
+            open_minecraft(child)
+
+
+def open_minecraft(child):
+    """Start the child's launcher on a private virtual display until its log reports the window.
+
+    The transient unit owns the display, the launcher and its runtime directory;
+    stopping it ends them all and removes their temporary files.
+    """
+    print(f'installapps: opening Minecraft for {child.pw_name}', flush=True)
+    log = Path(child.pw_dir) / MINECRAFT_LOG
+    log.unlink(missing_ok=True)  # Only this start's log counts.
+    unit = f'onpc-installapps-minecraft-{child.pw_uid}'
+    run('systemd-run', '--unit=' + unit, '--quiet', '--collect', '--service-type=exec',
+        '--uid=' + child.pw_name, '--property=WorkingDirectory=~', '--property=PrivateTmp=yes',
+        '--property=RuntimeDirectory=' + unit, '--setenv=XDG_RUNTIME_DIR=/run/' + unit,
+        '--', 'xvfb-run', '--auto-servernum', '--server-args=-screen 0 1280x800x24',
+        'flatpak', 'run', '--branch=stable', '--arch=x86_64', FLATPAKS['minecraft'])
+    deadline = time.monotonic() + MINECRAFT_OPEN_SECONDS
+    try:
+        while not minecraft_opened(child):
+            running = subprocess.run(['systemctl', 'is-active', '--quiet', unit]).returncode == 0
+            if not running or time.monotonic() > deadline:
+                print(log.read_text(errors='replace')[-6000:] if log.is_file() else '', flush=True)
+                raise RuntimeError('installapps: Minecraft ' + ('timed out' if running else 'stopped')
+                                   + ' before its main window opened')
+            time.sleep(1)
+    finally:
+        subprocess.run(['systemctl', 'stop', unit], stdin=subprocess.DEVNULL)
+    print(f'installapps: Minecraft opened for {child.pw_name}', flush=True)
 
 
 def child_directory(child, relative):

@@ -301,10 +301,11 @@ def install_and_prepare(root, vm, identifier):
             raise ValueError('VM UUID changed before unattended installation')
         with operation('Installing and updating the guest OS'):
             newvm_install.install(vm, identifier)
-        print(f'newvm: preparing the baseline and current app snapshot for {vm.name}', flush=True)
+        print(f'newvm: preparing the baseline with tagged apps and current app snapshot for {vm.name}',
+              flush=True)
         with test_source.reader(root), subprocess.Popen(
                 ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd', newvm_install.SETUP,
-                 *arguments(), 'prepare-vm', '--mode', 'manual', '--y', '--vm', vm.name],
+                 *arguments(), 'prepare-vm', '--mode', 'manual', '--installapps', '--y', '--vm', vm.name],
                 cwd=root, pass_fds=scratch_descriptors(),
                 env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}) as helper:
             interrupted = False

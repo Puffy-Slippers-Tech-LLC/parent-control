@@ -1,0 +1,176 @@
+"""Third-party apps for tagged test VMs, and their idempotent guest installer.
+
+tools/installapps and tools/prepare-vm --installapps stage this standard-library
+file in the powered-off guest. A boot-time service runs it as root, then powers
+the guest off. Per-user apps go to every child account. An app whose final
+install step is present, for every child, is skipped, so reruns only add
+missing apps. Removing an app here never uninstalls it.
+FIX05 (tests/e2e/lunar_profile_guest.py) verifies the installed launchers.
+"""
+
+import configparser
+import json
+import os
+from pathlib import Path
+import platform
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+
+# VM tag -> apps, in installation order.
+APPS = {'heavy': ('minecraft', 'lunar-client')}
+FLATPAKS = {'minecraft': 'com.mojang.Minecraft', 'lunar-client': 'com.lunarclient.LunarClient'}
+FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
+# FIX05 requires exactly this AppImageLauncher build (release v3.0.0-beta-3).
+APPIMAGELAUNCHER = ('https://github.com/TheAssassin/AppImageLauncher/releases/download/'
+                    'v3.0.0-beta-3/appimagelauncher_3.0.0-beta-2-gha287.96cb937_amd64.deb')
+APPIMAGELAUNCHER_VERSION = '3.0.0-beta-2-gha287~96cb937'
+# Redirects to the latest original AppImage, such as "Lunar Client-3.8.6-ow.AppImage".
+LUNAR_DOWNLOAD = 'https://api.lunarclientprod.com/site/download?os=linux'
+LUNAR_ALIAS = '.local/share/applications/lunarclient.desktop'
+STAGE = Path(__file__).parent
+
+
+def for_tags(tags):
+    return tuple(dict.fromkeys(app for tag in sorted(tags) for app in APPS.get(tag, ())))
+
+
+def run(*command):
+    print('installapps: ' + ' '.join(command), flush=True)
+    subprocess.run(command, check=True, stdin=subprocess.DEVNULL, timeout=3600,
+                   env={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'NEEDRESTART_MODE': 'a'})
+
+
+def apt_install(*packages):
+    lock = ('-o', 'DPkg::Lock::Timeout=600')
+    run('apt-get', *lock, 'update')
+    run('apt-get', *lock, '-y', '--allow-downgrades', 'install', *packages)
+
+
+def download(url, path):
+    """Save url to path; return the final file name after redirects."""
+    with urllib.request.urlopen(url, timeout=600) as response, open(path, 'wb') as output:
+        shutil.copyfileobj(response, output)
+        return urllib.parse.unquote(Path(urllib.parse.urlsplit(response.geturl()).path).name)
+
+
+def present(app, os_id, children):
+    if app == 'lunar-client' and os_id == 'ubuntu':
+        return all((Path(child.pw_dir) / LUNAR_ALIAS).exists() for child in children)
+    return shutil.which('flatpak') is not None and subprocess.run(
+        ['flatpak', 'info', '--system', FLATPAKS[app]], stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def install(app, os_id, children, autostart):
+    if app == 'lunar-client' and os_id == 'ubuntu':
+        return install_lunar_appimage(children, autostart)
+    if shutil.which('flatpak') is None:
+        apt_install('flatpak')  # Fedora Workstation includes Flatpak.
+    run('flatpak', 'remote-add', '--system', '--if-not-exists', 'flathub', FLATHUB)
+    # Fedora keeps Flathub disabled until third-party repositories are enabled.
+    run('flatpak', 'remote-modify', '--system', '--enable', 'flathub')
+    run('flatpak', 'install', '--system', '--noninteractive', '-y', 'flathub', FLATPAKS[app])
+
+
+def child_directory(child, relative):
+    path = Path(child.pw_dir)
+    for part in Path(relative).parts:
+        path = path / part
+        if not path.is_dir():
+            path.mkdir(mode=0o755)
+            os.chown(path, child.pw_uid, child.pw_gid)
+    return path
+
+
+def child_file(child, relative, text, mode=0o644):
+    path = child_directory(child, Path(relative).parent) / Path(relative).name
+    temporary = path.with_name('.' + path.name + '.partial')
+    temporary.write_text(text)
+    os.chown(temporary, child.pw_uid, child.pw_gid)
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+
+
+def desktop_entry(path):
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.read_string(path.read_text())
+    return parser['Desktop Entry']
+
+
+def install_lunar_appimage(children, autostart):
+    """System prerequisites once, then the original AppImage for each child that lacks it."""
+    installed = subprocess.run(['dpkg-query', '--show', '--showformat=${Version}', 'appimagelauncher'],
+                               capture_output=True, text=True).stdout
+    packages = ['libfuse2t64']
+    if installed != APPIMAGELAUNCHER_VERSION:
+        packages.append(str(STAGE / 'appimagelauncher.deb'))
+        download(APPIMAGELAUNCHER, packages[-1])
+    apt_install(*packages)
+    # Lunar Client fails to start under Ubuntu's restricted unprivileged user namespaces.
+    Path('/etc/sysctl.d/99-appimage-userns.conf').write_text(
+        'kernel.apparmor_restrict_unprivileged_userns = 0\n')
+    run('sysctl', '--system')
+    original = STAGE / 'lunar-client.AppImage'
+    name = download(LUNAR_DOWNLOAD, original)
+    # FIX05 selects the vendor file name through "Lunar Client-*.AppImage".
+    if not re.fullmatch(r'Lunar Client-[0-9A-Za-z._-]+\.AppImage', name):
+        raise ValueError('installapps: unexpected Lunar Client file name ' + repr(name))
+    for child in children:
+        if not (Path(child.pw_dir) / LUNAR_ALIAS).exists():
+            integrate_lunar(child, original, name, autostart=child.pw_name == autostart)
+
+
+def integrate_lunar(child, original, name, *, autostart):
+    """The child's AppImage copy, AppImageLauncher integration and Lunar's own launchers."""
+    partial = child_directory(child, 'Applications') / '.lunar-client.partial'
+    shutil.copyfile(original, partial)
+    appimage = partial.with_name(name)
+    os.chown(partial, child.pw_uid, child.pw_gid)
+    os.chmod(partial, 0o755)
+    os.replace(partial, appimage)
+    # FIX05 supplies the same first-run setting; without it, AppImageLauncher asks first.
+    if not (Path(child.pw_dir) / '.config/appimagelauncher.cfg').exists():
+        child_file(child, '.config/appimagelauncher.cfg', '[AppImageLauncher]\nask_to_move=false\n', 0o600)
+    run('runuser', '-u', child.pw_name, '--', '/usr/bin/ail-cli', 'integrate', str(appimage))
+    integrated = [path for path in Path(child.pw_dir, '.local/share/applications').glob(
+                      'appimagekit_*-Lunar_Client.desktop')
+                  if desktop_entry(path).get('TryExec') == str(appimage)]
+    if len(integrated) != 1:
+        raise ValueError('installapps: AppImageLauncher did not integrate Lunar Client')
+    icon = desktop_entry(integrated[0]).get('Icon')
+
+    # Lunar writes these launchers itself; FIX05 checks this exact command form.
+    def launcher(argument, extra=''):
+        return ('[Desktop Entry]\nType=Application\nName=Lunar Client\n'
+                f'Exec="{appimage}" --no-sandbox {argument}\nTryExec={appimage}\n'
+                + (f'Icon={icon}\n' if icon else '') + 'Terminal=false\n' + extra)
+
+    if autostart:  # Lunar's login setting; FIX05 expects it for its child only.
+        child_file(child, '.config/autostart/lunarclient.desktop',
+                   launcher('--hidden', 'X-GNOME-Autostart-enabled=true\n'))
+    child_file(child, LUNAR_ALIAS, launcher('%U'))  # Last: marks the child's Lunar Client as installed.
+
+
+def main(children, autostart, *apps):
+    """children: comma-separated child accounts; autostart: the child with Lunar login autostart."""
+    os_id = platform.freedesktop_os_release()['ID']
+    children = [pwd.getpwnam(name) for name in children.split(',')]
+    result = {'installed': [], 'present': []}
+    for app in apps:
+        if present(app, os_id, children):
+            print(f'installapps: {app} is already installed', flush=True)
+            result['present'].append(app)
+        else:
+            print(f'installapps: installing {app}', flush=True)
+            install(app, os_id, children, autostart)
+            result['installed'].append(app)
+    (STAGE / 'result.json').write_text(json.dumps(result))
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:])

@@ -895,8 +895,9 @@ The disaster recovery operations accept only a registered `--vm` queue selector
 use `backup_root` from the trusted registry and the existing setup authorization;
 see [VM disaster recovery](../tests/integration/Environment.md#vm-disaster-recovery).
 Only `prepare-vm`
-requires the fixed arguments `--mode auto` or `--mode manual`, optionally
-followed by `--y`; arbitrary paths
+requires fixed arguments, in order: `--mode auto` or `--mode manual`, optionally
+followed by `--installapps` and `--y`; or `--installapps`, optionally followed by
+`--overwrite-baseline` and `--y` (the `tools/installapps` form). Arbitrary paths
 and other arguments are refused. Its
 dedicated Polkit action defaults to denial and grants active local members
 of the host administrator group (`sudo` on Ubuntu, `wheel` on Fedora), or the

@@ -436,7 +436,7 @@ class Executor:
         return results
 
 
-def prepare_hosts(root, tool, options, vms, local, run_local):
+def prepare_hosts(root, tool, options, vms, local, run_local, *, ready=None):
     """Run one joined preparation queue per host, with one transfer per remote host."""
     from detached_launcher import Stopped
     from host_dispatch import vm_tool
@@ -447,7 +447,7 @@ def prepare_hosts(root, tool, options, vms, local, run_local):
     for vm in vms:
         groups.setdefault(vm.host.name, []).append(vm)
     test_source.leave_checkout()
-    with Control().installed() as control, preparation_report(root, tool, vms) as report, \
+    with Control().installed() as control, preparation_report(root, tool, vms, ready=ready) as report, \
             ThreadPoolExecutor(max_workers=len(groups)) as remotes:
         def run(host, targets):
             names = [vm.name for vm in targets]
@@ -510,10 +510,13 @@ def preparation(root, tool, args, concurrency, vms, *, control=None, report=None
         from regression_process import Control
         from vm_selection import BATCH, VARIABLE
     baseline = tool == 'prepare-vm'
+    # tools/installapps without --overwrite-baseline leaves snapshots unchanged.
+    saves_snapshots = baseline and not args.keep_running
     snapshot_only = not baseline and sum(units(vm.compute_unit) for vm in vms) > units(
         vms[0].host.max_compute_unit)
     with (Control().installed() if control is None else nullcontext(control)) as control, \
-            (preparation_report(root, tool, vms, relay=bool(args.queue_host))
+            (preparation_report(root, tool, vms, relay=bool(args.queue_host),
+                                ready=args.ready if baseline else None)
              if report is None else nullcontext(report)) as report:
         def baseline_control():
             # Finish an active replacement and accept completed baselines even
@@ -527,7 +530,7 @@ def preparation(root, tool, args, concurrency, vms, *, control=None, report=None
             options = ['--vm', vm.name, '--y']
             worker_options = []
             if baseline:
-                options += ['--mode', args.mode]
+                options += args.operation
             else:
                 if snapshot_only:
                     worker_options.append('--snapshot-only')
@@ -554,14 +557,14 @@ def preparation(root, tool, args, concurrency, vms, *, control=None, report=None
 
         def completed(name, result):
             status = result['status']
-            report.update(name, 'accept' if baseline and status == 0 else status)
+            report.update(name, 'accept' if saves_snapshots and status == 0 else status)
 
         with Executor(root, vms, concurrency, control.stopped) as executor:
             results = executor.run_each(execute, report=report, completed=completed)
         statuses = {name: result['status'] for name, result in results.items()}
         accepted = [name for name, status in statuses.items() if status == 0]
         status = next((value for value in statuses.values() if value), 0)
-        if not baseline or not accepted:
+        if not saves_snapshots or not accepted:
             return 130 if control.stopped.is_set() else status
 
         for name in accepted:

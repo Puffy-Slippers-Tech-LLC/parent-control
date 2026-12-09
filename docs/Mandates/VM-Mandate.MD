@@ -42,6 +42,7 @@ and cleanup.
 | --- | --- | --- | --- |
 | `tools/run-tests`, `tools/fix-tests` | VM name/ID, VM ID range, or family name/ID, comma-separated mixture, `all-enabled`, `all` | Enabled queue for VM work | Host compute cap |
 | `tools/prepare-vm` | Same queue selectors | `all` online entries, in both modes | Host compute cap; isolated workers |
+| `tools/installapps` | Same queue selectors | `all` online entries; skips VMs whose tags have no apps | Host compute cap; isolated workers |
 | `tools/prepare-appsnapshot` | Same queue selectors | Enabled queue | Host compute cap; isolated workers |
 | `tools/backupvm`, `tools/restorevm` | Same queue selectors | `all` online entries | Archive work is serial; preparation after restore uses host compute admission |
 | `tools/cleanup-e2e` | Same queue selectors, or `--host-only` for no VM access | Enabled queue | Serial; stops on a cleanup failure |

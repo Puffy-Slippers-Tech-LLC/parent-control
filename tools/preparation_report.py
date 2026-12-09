@@ -32,6 +32,7 @@ PHASES = {
     'configure': 'Setting up the guest',
     'reboot': 'Restarting the guest and verifying startup',
     'baseline-snapshot': 'Saving snapshot onpc_baseline',
+    'install-apps': 'Installing the apps for the VM tags',
     'build': 'Building the product package',
     'install': 'Installing the product',
     'app-snapshot': 'Saving the app snapshot',
@@ -57,6 +58,7 @@ WORKER_PHASES = {
     b'prepare-vm: Starting the VM; waiting for guest setup and shutdown': 'configure',
     b'prepare-vm: Rebooting the updated guest and verifying the new boot': 'reboot',
     b'prepare-vm: [stage:snapshot-requested]': 'baseline-snapshot',
+    b'installapps: [stage:installing-apps]': 'install-apps',
     b'check-system: [appsnapshot: Restoring onpc_baseline]': 'restore',
     b'check-system: [appsnapshot: Installing app]': 'install',
 }

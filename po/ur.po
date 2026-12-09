@@ -1996,3 +1996,21 @@ msgstr "سائن آؤٹ کریں اور ٹائمر روکیں"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "آپ سائن آؤٹ ہو جائیں گے اور آپ کا ٹائمر عارضی طور پر رک جائے گا۔ جو کچھ آپ نے محفوظ نہیں کیا وہ ضائع ہو جائے گا۔ اپنا کام رکھنے کے لیے «منسوخ کریں» چنیں، ڈیسک ٹاپ پر واپس جائیں اور سائن آؤٹ کرنے سے پہلے اپنا کام محفوظ کریں۔"
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — تجرباتی مطابقت"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "اس ڈسٹرو ورژن کی باضابطہ معاونت نہیں ہے۔ ایپ جانچ اور ابتدائی رائے کے لیے دستیاب ہے۔"
+
+msgid "Supported platforms"
+msgstr "معاون پلیٹ فارمز"
+
+msgid "Open help about supported platforms."
+msgstr "معاون پلیٹ فارمز کے بارے میں مدد کھولیں۔"
+
+msgid "Close the unsupported platform notice."
+msgstr "غیر معاون پلیٹ فارم کا نوٹس بند کریں۔"

@@ -1996,3 +1996,21 @@ msgstr "TAMPAR LA SESSION E METRE EN PAUSA"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Ta session serà tampada e ton temporizador serà mes en pausa. Tot çò qu’as pas enregistrat serà perdut. Per gardar ton trabalh, causís « Anullar », torna al burèu e enregistralo abans de tampar la session."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilitat experimentala"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Aquesta version de la distribucion es pas oficialament presa en carga. L’aplicacion es disponibla per de tèsts e de primièrs retorns."
+
+msgid "Supported platforms"
+msgstr "Plataformas presas en carga"
+
+msgid "Open help about supported platforms."
+msgstr "Dobrir l’ajuda sus las plataformas presas en carga."
+
+msgid "Close the unsupported platform notice."
+msgstr "Tampar l’avís de plataforma pas presa en carga."

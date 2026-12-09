@@ -2002,3 +2002,21 @@ msgstr "ВЫЙСЦІ І ПРЫПЫНІЦЬ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Вы выйдзеце з сістэмы, і таймер прыпыніцца. Усё незахаванае будзе страчана. Каб захаваць працу, націсніце «Скасаваць», вярніцеся на працоўны стол і захавайце працу перад выхадам."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Эксперыментальная сумяшчальнасць"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Гэтая версія дыстрыбутыва афіцыйна не падтрымліваецца. Праграма даступная для тэставання і ранніх водгукаў."
+
+msgid "Supported platforms"
+msgstr "Падтрымліваемыя платформы"
+
+msgid "Open help about supported platforms."
+msgstr "Адкрыць даведку пра падтрымліваемыя платформы."
+
+msgid "Close the unsupported platform notice."
+msgstr "Закрыць паведамленне пра непадтрымліваемую платформу."

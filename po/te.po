@@ -1996,3 +1996,21 @@ msgstr "సైన్ అవుట్ చేసి టైమర్‌ను ఆ�
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "నువ్వు సైన్ అవుట్ అవుతావు, నీ టైమర్ తాత్కాలికంగా ఆగుతుంది. నువ్వు సేవ్ చేయని పని పోతుంది. నీ పనిని ఉంచుకోవాలంటే ‘రద్దు చేయి’ ఎంచుకుని, డెస్క్‌టాప్‌కు తిరిగి వెళ్లి, సైన్ అవుట్ అయ్యే ముందు నీ పనిని సేవ్ చేయి."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — ప్రయోగాత్మక అనుకూలత"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "ఈ డిస్ట్రో వెర్షన్‌కు అధికారిక మద్దతు లేదు. పరీక్షించడానికి మరియు ప్రారంభ అభిప్రాయం కోసం యాప్ అందుబాటులో ఉంది."
+
+msgid "Supported platforms"
+msgstr "మద్దతు ఉన్న ప్లాట్‌ఫారమ్‌లు"
+
+msgid "Open help about supported platforms."
+msgstr "మద్దతు ఉన్న ప్లాట్‌ఫారమ్‌ల గురించి సహాయాన్ని తెరవండి."
+
+msgid "Close the unsupported platform notice."
+msgstr "మద్దతు లేని ప్లాట్‌ఫారమ్ నోటీసును మూసివేయండి."

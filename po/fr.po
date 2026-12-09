@@ -1994,3 +1994,21 @@ msgstr "SE DÉCONNECTER ET METTRE EN PAUSE"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Ta session sera fermée et ton minuteur sera mis en pause. Tout ce que tu n’as pas enregistré sera perdu. Pour garder ton travail, choisis « Annuler », retourne sur ton bureau et enregistre-le avant de te déconnecter."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilité expérimentale"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Cette version de la distribution n’est pas officiellement prise en charge. L’application est disponible pour des tests et des premiers retours."
+
+msgid "Supported platforms"
+msgstr "Plateformes prises en charge"
+
+msgid "Open help about supported platforms."
+msgstr "Ouvrir l’aide sur les plateformes prises en charge."
+
+msgid "Close the unsupported platform notice."
+msgstr "Fermer l’avis de plateforme non prise en charge."

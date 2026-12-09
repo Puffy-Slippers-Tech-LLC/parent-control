@@ -2002,3 +2002,21 @@ msgstr "IZRAKSTĪTIES UN APTURĒT TAIMERI"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Tu tiksi izrakstīts, un taimeris tiks apturēts. Viss, ko neesi saglabājis, tiks zaudēts. Lai paturētu savu darbu, izvēlies “Atcelt”, atgriezies darbvirsmā un saglabā darbu pirms izrakstīšanās."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Eksperimentāla saderība"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Šī distribūcijas versija netiek oficiāli atbalstīta. Lietotne ir pieejama testēšanai un agrīnām atsauksmēm."
+
+msgid "Supported platforms"
+msgstr "Atbalstītās platformas"
+
+msgid "Open help about supported platforms."
+msgstr "Atvērt palīdzību par atbalstītajām platformām."
+
+msgid "Close the unsupported platform notice."
+msgstr "Aizvērt paziņojumu par neatbalstītu platformu."

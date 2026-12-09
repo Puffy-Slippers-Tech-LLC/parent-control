@@ -1996,3 +1996,21 @@ msgstr "JES DE SESSION E MET IN PAUSE"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Tu jessarâs de session e il timer al larà in pause. Dut ce che no tu âs salvât si pierdarà. Par tignî il to lavôr, sielç «Anule», torne al scritori e salvilu prime di jessi de session."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilitât sperimentâl"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Cheste version de distribuzion no je supuartade in mût uficiâl. La aplicazion e je disponibile par provis e prins coments."
+
+msgid "Supported platforms"
+msgstr "Plateformis supuartadis"
+
+msgid "Open help about supported platforms."
+msgstr "Vierç il jutori su lis plateformis supuartadis."
+
+msgid "Close the unsupported platform notice."
+msgstr "Siere l’avîs de plateforme no supuartade."

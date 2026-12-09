@@ -1996,3 +1996,21 @@ msgstr "साइन आउट करा आणि टाइमर थांब�
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "तुम्ही साइन आउट व्हाल आणि तुमचा टाइमर थांबेल. तुम्ही जतन न केलेले सर्व काही हरवेल. काम जतन करायचे असल्यास ‘रद्द करा’ निवडा, डेस्कटॉपवर परत जा आणि साइन आउट करण्यापूर्वी काम जतन करा."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — प्रायोगिक सुसंगतता"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "ही डिस्ट्रो आवृत्ती अधिकृतपणे समर्थित नाही. ॲप चाचणी आणि सुरुवातीच्या अभिप्रायासाठी उपलब्ध आहे."
+
+msgid "Supported platforms"
+msgstr "समर्थित प्लॅटफॉर्म"
+
+msgid "Open help about supported platforms."
+msgstr "समर्थित प्लॅटफॉर्मबद्दल मदत उघडा."
+
+msgid "Close the unsupported platform notice."
+msgstr "असमर्थित प्लॅटफॉर्मची सूचना बंद करा."

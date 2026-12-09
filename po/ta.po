@@ -1996,3 +1996,21 @@ msgstr "வெளியேறி நேரக்கணிப்பானை ந�
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "உங்கள் அமர்விலிருந்து வெளியேற்றப்படுவீர்கள். நேரக்கணிப்பான் தற்காலிகமாக நிறுத்தப்படும். சேமிக்காத அனைத்தும் இழக்கப்படும். உங்கள் வேலையைப் பாதுகாக்க, ‘ரத்துசெய்’ என்பதைத் தேர்ந்தெடுத்து, பணிமேடைக்குத் திரும்பி, வெளியேறுவதற்கு முன் வேலையைச் சேமியுங்கள்."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — சோதனை நிலை இணக்கம்"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "இந்த டிஸ்ட்ரோ பதிப்புக்கு அதிகாரப்பூர்வ ஆதரவு இல்லை. சோதனைக்கும் ஆரம்பக் கருத்துகளுக்கும் இந்தச் செயலி கிடைக்கிறது."
+
+msgid "Supported platforms"
+msgstr "ஆதரிக்கப்படும் தளங்கள்"
+
+msgid "Open help about supported platforms."
+msgstr "ஆதரிக்கப்படும் தளங்கள் பற்றிய உதவியைத் திற."
+
+msgid "Close the unsupported platform notice."
+msgstr "ஆதரிக்கப்படாத தள அறிவிப்பை மூடு."

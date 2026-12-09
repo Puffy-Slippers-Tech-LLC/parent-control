@@ -1990,3 +1990,21 @@ msgstr "KELUAR DAN JEDA"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Kamu akan keluar dan pengatur waktumu akan dijeda. Semua yang belum kamu simpan akan hilang. Agar pekerjaanmu tetap tersimpan, pilih Batal, kembali ke desktop, lalu simpan pekerjaanmu sebelum keluar."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Kompatibilitas Eksperimental"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Versi distro ini tidak didukung secara resmi. Aplikasi tersedia untuk pengujian dan masukan awal."
+
+msgid "Supported platforms"
+msgstr "Platform yang didukung"
+
+msgid "Open help about supported platforms."
+msgstr "Buka bantuan tentang platform yang didukung."
+
+msgid "Close the unsupported platform notice."
+msgstr "Tutup pemberitahuan platform yang tidak didukung."

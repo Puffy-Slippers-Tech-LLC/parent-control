@@ -1996,3 +1996,21 @@ msgstr "خروج و مکث زمان‌سنج"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "از حساب خارج می‌شوی و زمان‌سنجت مکث می‌کند. هر چیزی که ذخیره نکرده‌ای از دست می‌رود. برای نگه داشتن کارت، «لغو» را بزن، به میز کارت برگرد و پیش از خروج کارت را ذخیره کن."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — سازگاری آزمایشی"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "این نسخه از توزیع به‌طور رسمی پشتیبانی نمی‌شود. برنامه برای آزمایش و ارائهٔ بازخورد اولیه در دسترس است."
+
+msgid "Supported platforms"
+msgstr "سکوهای پشتیبانی‌شده"
+
+msgid "Open help about supported platforms."
+msgstr "باز کردن راهنمای سکوهای پشتیبانی‌شده."
+
+msgid "Close the unsupported platform notice."
+msgstr "بستن اعلان سکوی پشتیبانی‌نشده."

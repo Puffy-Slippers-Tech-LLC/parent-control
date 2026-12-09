@@ -1988,3 +1988,21 @@ msgstr "ログアウトして一時停止"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "ログアウトし、タイマーが一時停止します。保存していない作業は失われます。作業を残すには「キャンセル」を選んでデスクトップに戻り、保存してからログアウトしてください。"
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — 試験的な互換性"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "このディストリビューションのバージョンは公式にはサポートされていません。アプリはテストと早期フィードバックのために利用できます。"
+
+msgid "Supported platforms"
+msgstr "サポート対象のプラットフォーム"
+
+msgid "Open help about supported platforms."
+msgstr "サポート対象のプラットフォームに関するヘルプを開きます。"
+
+msgid "Close the unsupported platform notice."
+msgstr "サポート対象外のプラットフォームに関するお知らせを閉じます。"

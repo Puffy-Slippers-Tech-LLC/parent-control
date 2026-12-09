@@ -1990,3 +1990,21 @@ msgstr "ᲒᲐᲡᲕᲚᲐ ᲓᲐ ᲨᲔᲩᲔᲠᲔᲑᲐ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "სისტემიდან გამოხვალ და შენი ტაიმერი შეჩერდება. ყველაფერი, რაც არ შეგინახავს, დაიკარგება. თუ გინდა, რომ ნამუშევარი შეინახო, აირჩიე „გაუქმება“, დაბრუნდი სამუშაო მაგიდაზე და გასვლამდე შეინახე ნამუშევარი."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — ექსპერიმენტული თავსებადობა"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "დისტრიბუტივის ეს ვერსია ოფიციალურად მხარდაჭერილი არ არის. აპი ხელმისაწვდომია ტესტირებისა და ადრეული უკუკავშირისთვის."
+
+msgid "Supported platforms"
+msgstr "მხარდაჭერილი პლატფორმები"
+
+msgid "Open help about supported platforms."
+msgstr "მხარდაჭერილი პლატფორმების შესახებ დახმარების გახსნა."
+
+msgid "Close the unsupported platform notice."
+msgstr "მხარდაუჭერელი პლატფორმის შეტყობინების დახურვა."

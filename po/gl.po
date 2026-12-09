@@ -1996,3 +1996,21 @@ msgstr "PECHAR A SESIÓN E POÑER EN PAUSA"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Pecharase a túa sesión e o teu temporizador porase en pausa. Perderás todo o que non gardaches. Para conservalo, escolle «Cancelar», volve ao escritorio e garda o teu traballo antes de pechar a sesión."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilidade experimental"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Esta versión da distribución non é compatíbel oficialmente. A aplicación está dispoñíbel para probas e comentarios iniciais."
+
+msgid "Supported platforms"
+msgstr "Plataformas compatíbeis"
+
+msgid "Open help about supported platforms."
+msgstr "Abrir a axuda sobre as plataformas compatíbeis."
+
+msgid "Close the unsupported platform notice."
+msgstr "Pechar o aviso de plataforma non compatíbel."

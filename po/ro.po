@@ -2002,3 +2002,21 @@ msgstr "DECONECTEAZĂ-TE ȘI PUNE PE PAUZĂ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Vei fi deconectat, iar cronometrul tău va fi pus pe pauză. Tot ce nu ai salvat se va pierde. Ca să îți păstrezi lucrul, alege „Anulează”, revino la desktop și salvează-l înainte de a te deconecta."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilitate experimentală"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Această versiune a distribuției nu este acceptată oficial. Aplicația este disponibilă pentru testare și feedback timpuriu."
+
+msgid "Supported platforms"
+msgstr "Platforme acceptate"
+
+msgid "Open help about supported platforms."
+msgstr "Deschide ajutorul despre platformele acceptate."
+
+msgid "Close the unsupported platform notice."
+msgstr "Închide notificarea despre platforma neacceptată."

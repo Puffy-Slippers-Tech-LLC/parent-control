@@ -1996,3 +1996,21 @@ msgstr "TANCA LA SESSIÓ I POSA EL TEMPORITZADOR EN PAUSA"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Es tancarà la teva sessió i el temporitzador es posarà en pausa. Perdràs tot el que no hagis desat. Per conservar la feina, tria «Cancel·la», torna a l’escriptori i desa-la abans de tancar la sessió."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilitat experimental"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Aquesta versió de la distribució no és compatible oficialment. L’aplicació està disponible per fer proves i donar comentaris inicials."
+
+msgid "Supported platforms"
+msgstr "Plataformes compatibles"
+
+msgid "Open help about supported platforms."
+msgstr "Obre l’ajuda sobre les plataformes compatibles."
+
+msgid "Close the unsupported platform notice."
+msgstr "Tanca l’avís de plataforma no compatible."

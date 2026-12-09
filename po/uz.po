@@ -1991,3 +1991,21 @@ msgstr "CHIQISH VA TAYMERNI TO‘XTATISH"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Hisobingizdan chiqasiz va taymeringiz vaqtincha to‘xtaydi. Saqlanmagan hamma narsa yo‘qoladi. Ishingizni saqlab qolish uchun «Bekor qilish»ni tanlang, ish stoliga qayting va chiqishdan oldin ishingizni saqlang."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Tajribaviy moslik"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Distributivning bu versiyasi rasman qo‘llab-quvvatlanmaydi. Ilova sinov va dastlabki fikr-mulohazalar uchun mavjud."
+
+msgid "Supported platforms"
+msgstr "Qo‘llab-quvvatlanadigan platformalar"
+
+msgid "Open help about supported platforms."
+msgstr "Qo‘llab-quvvatlanadigan platformalar haqidagi yordamni ochish."
+
+msgid "Close the unsupported platform notice."
+msgstr "Qo‘llab-quvvatlanmaydigan platforma haqidagi bildirishnomani yopish."

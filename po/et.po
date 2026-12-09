@@ -1996,3 +1996,21 @@ msgstr "LOGI VÄLJA JA PEATA TAIMER"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Sind logitakse välja ja taimer peatub. Kõik salvestamata töö läheb kaduma. Kui soovid töö alles hoida, vali „Loobu“, mine tagasi töölauale ja salvesta see enne väljalogimist."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Eksperimentaalne ühilduvus"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Seda distributsiooni versiooni ametlikult ei toetata. Rakendus on saadaval testimiseks ja varajase tagasiside andmiseks."
+
+msgid "Supported platforms"
+msgstr "Toetatud platvormid"
+
+msgid "Open help about supported platforms."
+msgstr "Ava toetatud platvormide abi."
+
+msgid "Close the unsupported platform notice."
+msgstr "Sulge toetamata platvormi teade."

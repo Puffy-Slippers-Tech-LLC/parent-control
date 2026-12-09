@@ -1996,3 +1996,21 @@ msgstr "AFMELDEN EN PAUZEREN"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Je wordt afgemeld en je timer wordt gepauzeerd. Alles wat je niet hebt opgeslagen, gaat verloren. Wil je je werk bewaren? Kies dan Annuleren, ga terug naar je bureaublad en sla je werk op voordat je je afmeldt."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Experimentele compatibiliteit"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Deze distributieversie wordt niet officieel ondersteund. De app is beschikbaar om te testen en vroege feedback te geven."
+
+msgid "Supported platforms"
+msgstr "Ondersteunde platforms"
+
+msgid "Open help about supported platforms."
+msgstr "Help over ondersteunde platforms openen."
+
+msgid "Close the unsupported platform notice."
+msgstr "De melding over het niet-ondersteunde platform sluiten."

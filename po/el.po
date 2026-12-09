@@ -1996,3 +1996,21 @@ msgstr "ΑΠΟΣΥΝΔΕΣΗ ΚΑΙ ΠΑΥΣΗ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Θα αποσυνδεθείς και το χρονόμετρό σου θα μπει σε παύση. Ό,τι δεν έχεις αποθηκεύσει θα χαθεί. Για να κρατήσεις τη δουλειά σου, επίλεξε «Ακύρωση», γύρνα στην επιφάνεια εργασίας και αποθήκευσέ τη πριν αποσυνδεθείς."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Πειραματική συμβατότητα"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Αυτή η έκδοση της διανομής δεν υποστηρίζεται επίσημα. Η εφαρμογή διατίθεται για δοκιμές και πρώιμα σχόλια."
+
+msgid "Supported platforms"
+msgstr "Υποστηριζόμενες πλατφόρμες"
+
+msgid "Open help about supported platforms."
+msgstr "Άνοιγμα βοήθειας για τις υποστηριζόμενες πλατφόρμες."
+
+msgid "Close the unsupported platform notice."
+msgstr "Κλείσιμο της ειδοποίησης μη υποστηριζόμενης πλατφόρμας."

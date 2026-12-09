@@ -1988,3 +1988,21 @@ msgstr "注销并暂停"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "你将被注销，计时器也会暂停。未保存的内容都会丢失。要保留你的内容，请选择“取消”，回到桌面，保存后再注销。"
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — 实验性兼容"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "此发行版版本未获得官方支持。本应用可用于测试和提供早期反馈。"
+
+msgid "Supported platforms"
+msgstr "支持的平台"
+
+msgid "Open help about supported platforms."
+msgstr "打开关于支持平台的帮助。"
+
+msgid "Close the unsupported platform notice."
+msgstr "关闭不受支持平台的通知。"

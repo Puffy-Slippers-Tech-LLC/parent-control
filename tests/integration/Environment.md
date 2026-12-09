@@ -714,7 +714,15 @@ in `~/Applications`, its AppImageLauncher integration and Lunar's launcher entry
 Lunar's login autostart is set only for FIX05's standard child. That route also
 installs the AppImageLauncher build that FIX05 pins and sets
 `kernel.apparmor_restrict_unprivileged_userns = 0`, without which Lunar fails
-to start. An app counts as installed only when every child has it. Refresh the
+to start. After installation, Minecraft is opened once for each child, so its
+first-start launcher download is part of the guest. Each child's launcher runs
+on a private Xvfb display in a transient system unit, without signing in. It
+counts as opened when the launcher's own
+`~/.var/app/com.mojang.Minecraft/.minecraft/launcher_log.txt` records
+`Main window has been opened`; stopping the unit then closes it. An exit before
+that line, or no line within 30 minutes, fails the installation and prints the
+log. Xvfb is installed for this.
+An app counts as installed only when every child has it. Refresh the
 installed dispatcher with `./setup.sh --test-tools-only` before first use.
 
 ### Ubuntu clean snapshots

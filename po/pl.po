@@ -2000,3 +2000,21 @@ msgstr "WYLOGUJ I WSTRZYMAJ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Nastąpi wylogowanie, a licznik czasu się zatrzyma. Wszystko, czego nie zapiszesz, przepadnie. Aby zachować swoją pracę, wybierz „Anuluj”, wróć na pulpit i zapisz ją przed wylogowaniem."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Zgodność eksperymentalna"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Ta wersja dystrybucji nie jest oficjalnie obsługiwana. Aplikacja jest dostępna do testów i przekazywania wczesnych opinii."
+
+msgid "Supported platforms"
+msgstr "Obsługiwane platformy"
+
+msgid "Open help about supported platforms."
+msgstr "Otwórz pomoc dotyczącą obsługiwanych platform."
+
+msgid "Close the unsupported platform notice."
+msgstr "Zamknij powiadomienie o nieobsługiwanej platformie."

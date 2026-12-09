@@ -1996,3 +1996,21 @@ msgstr "יציאה והשהיה"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "תתבצע יציאה מהחשבון שלך והטיימר שלך יושהה. כל מה שלא שמרת יאבד. כדי לשמור את העבודה שלך, יש לבחור ב״ביטול״, לחזור לשולחן העבודה ולשמור את העבודה לפני היציאה."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — תאימות ניסיונית"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "גרסת ההפצה הזו אינה נתמכת באופן רשמי. היישום זמין לבדיקה ולמשוב מוקדם."
+
+msgid "Supported platforms"
+msgstr "פלטפורמות נתמכות"
+
+msgid "Open help about supported platforms."
+msgstr "פתיחת העזרה על פלטפורמות נתמכות."
+
+msgid "Close the unsupported platform notice."
+msgstr "סגירת ההודעה על פלטפורמה לא נתמכת."

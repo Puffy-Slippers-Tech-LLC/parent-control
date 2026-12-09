@@ -448,3 +448,21 @@ msgstr "SIGN OUT & PAUSE"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Experimental Compatibility"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "This distro version is not officially supported. The app is available for testing and early feedback."
+
+msgid "Supported platforms"
+msgstr "Supported platforms"
+
+msgid "Open help about supported platforms."
+msgstr "Open help about supported platforms."
+
+msgid "Close the unsupported platform notice."
+msgstr "Close the unsupported platform notice."

@@ -2002,3 +2002,21 @@ msgstr "ATSIJUNGTI IR PRISTABDYTI"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Būsi atjungtas, o laikmatis bus pristabdytas. Viskas, ko neišsaugojai, bus prarasta. Jei nori išsaugoti darbą, pasirink „Atšaukti“, grįžk į darbalaukį ir prieš atsijungdamas išsaugok darbą."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Eksperimentinis suderinamumas"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Ši distribucijos versija oficialiai nepalaikoma. Programėlė prieinama testavimui ir ankstyviems atsiliepimams."
+
+msgid "Supported platforms"
+msgstr "Palaikomos platformos"
+
+msgid "Open help about supported platforms."
+msgstr "Atverti žinyną apie palaikomas platformas."
+
+msgid "Close the unsupported platform notice."
+msgstr "Užverti pranešimą apie nepalaikomą platformą."

@@ -1994,3 +1994,21 @@ msgstr "CERRAR SESIÓN Y PAUSAR"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Se cerrará tu sesión y se pausará tu temporizador. Perderás todo lo que no hayas guardado. Para conservarlo, elige «Cancelar», vuelve al escritorio y guarda tu trabajo antes de cerrar sesión."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilidad experimental"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Esta versión de la distribución no es compatible oficialmente. La aplicación está disponible para pruebas y comentarios tempranos."
+
+msgid "Supported platforms"
+msgstr "Plataformas compatibles"
+
+msgid "Open help about supported platforms."
+msgstr "Abrir la ayuda sobre las plataformas compatibles."
+
+msgid "Close the unsupported platform notice."
+msgstr "Cerrar el aviso de plataforma no compatible."

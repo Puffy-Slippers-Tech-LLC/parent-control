@@ -2056,3 +2056,21 @@ msgid ""
 "\n"
 "One-time grants do not change the configured app access rules."
 msgstr ""
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr ""
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr ""
+
+msgid "Supported platforms"
+msgstr ""
+
+msgid "Open help about supported platforms."
+msgstr ""
+
+msgid "Close the unsupported platform notice."
+msgstr ""

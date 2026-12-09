@@ -1994,3 +1994,21 @@ msgstr "ESCI E METTI IN PAUSA"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "La tua sessione verrà chiusa e il timer verrà messo in pausa. Tutto ciò che non hai salvato andrà perso. Per conservarlo, scegli «Annulla», torna al desktop e salva il tuo lavoro prima di uscire."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Compatibilità sperimentale"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Questa versione della distribuzione non è supportata ufficialmente. L’app è disponibile per test e primi riscontri."
+
+msgid "Supported platforms"
+msgstr "Piattaforme supportate"
+
+msgid "Open help about supported platforms."
+msgstr "Apri la guida sulle piattaforme supportate."
+
+msgid "Close the unsupported platform notice."
+msgstr "Chiudi l’avviso di piattaforma non supportata."

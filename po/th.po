@@ -1990,3 +1990,21 @@ msgstr "ออกจากระบบและหยุดตัวจับเ
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "คุณจะออกจากระบบและตัวจับเวลาจะหยุดชั่วคราว สิ่งที่คุณยังไม่ได้บันทึกจะหายไป หากต้องการเก็บงานไว้ ให้เลือก “ยกเลิก” กลับไปที่เดสก์ท็อปแล้วบันทึกงานก่อนออกจากระบบ"
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — ความเข้ากันได้แบบทดลอง"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "รุ่นดิสโทรนี้ไม่ได้รับการรองรับอย่างเป็นทางการ แอปนี้เปิดให้ใช้เพื่อการทดสอบและให้ความคิดเห็นในช่วงแรก"
+
+msgid "Supported platforms"
+msgstr "แพลตฟอร์มที่รองรับ"
+
+msgid "Open help about supported platforms."
+msgstr "เปิดความช่วยเหลือเกี่ยวกับแพลตฟอร์มที่รองรับ"
+
+msgid "Close the unsupported platform notice."
+msgstr "ปิดประกาศแพลตฟอร์มที่ไม่รองรับ"

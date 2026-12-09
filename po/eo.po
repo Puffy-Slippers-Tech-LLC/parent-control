@@ -1996,3 +1996,21 @@ msgstr "ELSALUTI KAJ PAŬZI"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Vi estos elsalutita kaj via tempigilo paŭzos. Ĉio, kion vi ne konservis, perdiĝos. Por konservi vian laboron, elektu Nuligi, reiru al via labortablo kaj konservu ĝin antaŭ ol elsaluti."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Eksperimenta kongrueco"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Ĉi tiu versio de la distribuaĵo ne estas oficiale subtenata. La aplikaĵo disponeblas por testado kaj frua komentado."
+
+msgid "Supported platforms"
+msgstr "Subtenataj platformoj"
+
+msgid "Open help about supported platforms."
+msgstr "Malfermi helpon pri subtenataj platformoj."
+
+msgid "Close the unsupported platform notice."
+msgstr "Fermi la avizon pri nesubtenata platformo."

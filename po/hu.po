@@ -1996,3 +1996,21 @@ msgstr "KIJELENTKEZÉS ÉS SZÜNETELTETÉS"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "A rendszer kijelentkeztet, és az időzítőd megáll. Minden el nem mentett munkád elveszik. Ha meg szeretnéd tartani, válaszd a „Mégse” gombot, menj vissza az asztalra, és kijelentkezés előtt mentsd el."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Kísérleti kompatibilitás"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Ez a disztribúcióverzió hivatalosan nem támogatott. Az alkalmazás tesztelésre és korai visszajelzésre érhető el."
+
+msgid "Supported platforms"
+msgstr "Támogatott platformok"
+
+msgid "Open help about supported platforms."
+msgstr "Súgó megnyitása a támogatott platformokról."
+
+msgid "Close the unsupported platform notice."
+msgstr "A nem támogatott platformról szóló értesítés bezárása."

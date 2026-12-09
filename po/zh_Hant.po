@@ -1991,3 +1991,21 @@ msgstr "登出並暫停"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "你將被登出，計時器也會暫停。未儲存的內容都會遺失。若要保留你的內容，請選擇「取消」，回到桌面，儲存後再登出。"
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — 實驗性相容"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "此發行版版本未獲官方支援。本應用程式可用於測試及提供早期意見回饋。"
+
+msgid "Supported platforms"
+msgstr "支援的平台"
+
+msgid "Open help about supported platforms."
+msgstr "開啟關於支援平台的說明。"
+
+msgid "Close the unsupported platform notice."
+msgstr "關閉不支援平台的通知。"

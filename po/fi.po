@@ -1996,3 +1996,21 @@ msgstr "KIRJAUDU ULOS JA KESKEYTÄ AJASTIN"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Sinut kirjataan ulos, ja ajastimesi pysähtyy. Kaikki tallentamaton työ katoaa. Jos haluat säilyttää työsi, valitse Peruuta, palaa työpöydälle ja tallenna työsi ennen uloskirjautumista."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Kokeellinen yhteensopivuus"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Tätä jakeluversiota ei tueta virallisesti. Sovellus on saatavilla testausta ja varhaista palautetta varten."
+
+msgid "Supported platforms"
+msgstr "Tuetut alustat"
+
+msgid "Open help about supported platforms."
+msgstr "Avaa tuettuja alustoja koskeva ohje."
+
+msgid "Close the unsupported platform notice."
+msgstr "Sulje tukemattoman alustan ilmoitus."

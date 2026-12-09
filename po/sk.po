@@ -2002,3 +2002,21 @@ msgstr "ODHLÁSIŤ SA A POZASTAVIŤ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Budeš odhlásený a časovač sa pozastaví. Všetko, čo nemáš uložené, sa stratí. Ak si chceš prácu ponechať, zvoľ „Zrušiť“, vráť sa na pracovnú plochu a pred odhlásením ju ulož."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Experimentálna kompatibilita"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Táto verzia distribúcie nie je oficiálne podporovaná. Aplikácia je k dispozícii na testovanie a prvú spätnú väzbu."
+
+msgid "Supported platforms"
+msgstr "Podporované platformy"
+
+msgid "Open help about supported platforms."
+msgstr "Otvoriť pomocníka k podporovaným platformám."
+
+msgid "Close the unsupported platform notice."
+msgstr "Zavrieť upozornenie na nepodporovanú platformu."

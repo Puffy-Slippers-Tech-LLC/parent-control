@@ -1990,3 +1990,21 @@ msgstr "로그아웃하고 일시 정지"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "로그아웃되고 타이머가 일시 정지돼요. 저장하지 않은 작업은 모두 사라져요. 작업을 남기려면 ‘취소’를 선택하고 바탕 화면으로 돌아가서, 작업을 저장한 뒤 로그아웃하세요."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — 실험적 호환성"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "이 배포판 버전은 공식적으로 지원되지 않습니다. 앱은 테스트와 초기 피드백을 위해 제공됩니다."
+
+msgid "Supported platforms"
+msgstr "지원되는 플랫폼"
+
+msgid "Open help about supported platforms."
+msgstr "지원되는 플랫폼에 대한 도움말을 엽니다."
+
+msgid "Close the unsupported platform notice."
+msgstr "지원되지 않는 플랫폼 알림을 닫습니다."

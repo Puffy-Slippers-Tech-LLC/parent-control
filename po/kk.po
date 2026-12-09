@@ -1990,3 +1990,21 @@ msgstr "ШЫҒУ ЖӘНЕ КІДІРТУ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Жүйеден шығарыласың да, таймерің кідіреді. Сақталмаған нәрсенің бәрі жоғалады. Жұмысыңды сақтау үшін «Бас тарту» түймесін таңда, жұмыс үстеліне орал да, жүйеден шықпас бұрын жұмысыңды сақта."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Тәжірибелік үйлесімділік"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Дистрибутивтің бұл нұсқасына ресми қолдау көрсетілмейді. Қолданба сынақ пен алғашқы пікір үшін қолжетімді."
+
+msgid "Supported platforms"
+msgstr "Қолдау көрсетілетін платформалар"
+
+msgid "Open help about supported platforms."
+msgstr "Қолдау көрсетілетін платформалар туралы анықтаманы ашу."
+
+msgid "Close the unsupported platform notice."
+msgstr "Қолдау көрсетілмейтін платформа туралы хабарламаны жабу."

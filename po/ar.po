@@ -2020,3 +2020,21 @@ msgstr "تسجيل الخروج والإيقاف المؤقت"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "سيتم تسجيل خروجك وسيتوقف مؤقتك مؤقتًا. ستفقد أي شيء لم تحفظه. للاحتفاظ بعملك، اختر «إلغاء»، ثم عُد إلى سطح المكتب واحفظ عملك قبل تسجيل الخروج."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — التوافق التجريبي"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "إصدار التوزيعة هذا غير مدعوم رسميًا. التطبيق متاح للاختبار ولجمع الملاحظات المبكرة."
+
+msgid "Supported platforms"
+msgstr "المنصات المدعومة"
+
+msgid "Open help about supported platforms."
+msgstr "افتح المساعدة حول المنصات المدعومة."
+
+msgid "Close the unsupported platform notice."
+msgstr "أغلق إشعار المنصة غير المدعومة."

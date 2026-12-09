@@ -2008,3 +2008,21 @@ msgstr "ODJAVI SE IN ZAUSTAVI ČASOVNIK"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Odjavljen boš in časovnik se bo začasno ustavil. Vse, česar nisi shranil, bo izgubljeno. Če želiš delo obdržati, izberi »Prekliči«, vrni se na namizje in ga pred odjavo shrani."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Preizkusna združljivost"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Ta različica distribucije ni uradno podprta. Aplikacija je na voljo za preizkušanje in zgodnje povratne informacije."
+
+msgid "Supported platforms"
+msgstr "Podprte platforme"
+
+msgid "Open help about supported platforms."
+msgstr "Odpri pomoč o podprtih platformah."
+
+msgid "Close the unsupported platform notice."
+msgstr "Zapri obvestilo o nepodprti platformi."

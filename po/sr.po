@@ -2008,3 +2008,21 @@ msgstr "ОДЈАВИ СЕ И ПАУЗИРАЈ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Бићеш одјављен и твој тајмер ће се паузирати. Све што ниси сачувао биће изгубљено. Да сачуваш рад, изабери „Откажи“, врати се на радну површину и сачувај рад пре одјаве."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Експериментална компатибилност"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Ова верзија дистрибуције није званично подржана. Апликација је доступна за тестирање и ране повратне информације."
+
+msgid "Supported platforms"
+msgstr "Подржане платформе"
+
+msgid "Open help about supported platforms."
+msgstr "Отвори помоћ о подржаним платформама."
+
+msgid "Close the unsupported platform notice."
+msgstr "Затвори обавештење о неподржаној платформи."

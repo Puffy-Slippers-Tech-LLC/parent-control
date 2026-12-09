@@ -1996,3 +1996,21 @@ msgstr "SKRÁ ÚT OG GERA HLÉ"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Þú verður skráð út og gert verður hlé á tímamælinum. Allt sem þú hefur ekki vistað glatast. Til að halda vinnunni skaltu velja Hætta við, fara aftur á skjáborðið og vista hana áður en þú skráir þig út."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Tilraunastuðningur"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Þessi dreifingarútgáfa er ekki studd opinberlega. Forritið er í boði til prófunar og fyrstu endurgjafar."
+
+msgid "Supported platforms"
+msgstr "Studd stýrikerfi"
+
+msgid "Open help about supported platforms."
+msgstr "Opna hjálp um studd stýrikerfi."
+
+msgid "Close the unsupported platform notice."
+msgstr "Loka tilkynningu um óstutt stýrikerfi."

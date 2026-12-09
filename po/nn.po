@@ -1996,3 +1996,21 @@ msgstr "LOGG UT OG SET PÅ PAUSE"
 
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr "Du blir logga ut, og tidtakaren din blir sett på pause. Alt du ikkje har lagra, går tapt. Vil du ta vare på arbeidet, vel du Avbryt, går tilbake til skrivebordet og lagrar arbeidet før du loggar ut."
+
+#. Translators: Parent notice title. %(platform)s is the operating system's own
+#. name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
+#, python-format
+msgid "%(platform)s — Experimental Compatibility"
+msgstr "%(platform)s — Eksperimentell kompatibilitet"
+
+msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+msgstr "Denne distribusjonsversjonen er ikkje offisielt støtta. Appen er tilgjengeleg for testing og tidlege tilbakemeldingar."
+
+msgid "Supported platforms"
+msgstr "Støtta plattformer"
+
+msgid "Open help about supported platforms."
+msgstr "Opne hjelp om støtta plattformer."
+
+msgid "Close the unsupported platform notice."
+msgstr "Lukk varselet om plattform som ikkje er støtta."

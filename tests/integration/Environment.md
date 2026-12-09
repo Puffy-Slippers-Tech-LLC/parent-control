@@ -36,7 +36,8 @@ boot verifies the installed release, creates the provisioning account's GNOME
 Initial Setup first-login marker and, on Ubuntu, its release upgrade marker,
 sets and checks GNOME's welcome-dialog preference before desktop login, and
 shuts down. The launcher then runs
-[manual preparation](#reusable-preparation-ownership)
+[manual preparation](#reusable-preparation-ownership) with
+[tagged apps](#tagged-third-party-apps)
 to capture the baseline and current app snapshot, then refreshes the test tool
 UUID pins and leaves the guest off.
 This preparation is part of the explicit full-provisioning request.
@@ -571,6 +572,7 @@ still require shared environment preparation before use.
 | Trusted hard/soft native witnesses | Legacy captures: `baseline_assets.TRUSTED_NATIVE`, fixture reconciler and `native_trust` provenance. Clean Ubuntu/Fedora captures contain neither payload nor exact fixture admission. |
 | Supporting screen-time and retained activity | Legacy captures: `native_assets.ACTIVITY_EXECUTABLE` and its two private GUI modules retain exact file-trust identities. Clean Ubuntu/Fedora keep these movable inputs on the host. |
 | Product package and installed app snapshot | Existing product-installation lifecycle; the baseline stays product-free |
+| Minecraft and Lunar Client on `heavy` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; FIX05 verifies without repair |
 | Three strict system-wide Snap fixture apps and their signed `core26` base | [Finite Snap declaration](../../docs/TestAutomation/E2E-Building-Blocks.md#snap-fixture-preparation), reconciled only by `tools/prepare-vm`; FIX06 reads installed identities without repair. Copied build sources and transfer bytes are retired before capture. |
 | Three system-wide Flatpak fixture apps and their repository-owned runtime | [Finite Flatpak declaration](../fixtures/flatpak_assets.py), built by the maintained artifact builder and reconciled only by `baseline_flatpaks` through `tools/prepare-vm`. Commit identities, metadata, confinement and launchers are read back without repair by FIX06. Sources and transferred bundles are retired before capture; no third-party remote or runtime search is used. |
 | Private SSH identity, worker transport and evidence | Per-attempt ownership and cleanup |
@@ -686,6 +688,34 @@ other queued preparation. Cancellation prevents new operations, waits for active
 baseline replacement, and preserves app-snapshot cooperative cleanup and journals.
 Baseline helper refresh runs once, after every worker and reservation has closed,
 when at least one baseline succeeded. Preparation adds no durable scheduling state.
+
+### Tagged third-party apps
+
+[`tools/vm_apps.py`](../../tools/vm_apps.py) lists third-party apps per VM tag;
+`heavy` VMs get Minecraft and Lunar Client for the e2e-heavy cases, whose FIX05
+verifies them without repair. `tools/prepare-vm --mode auto|manual --installapps`
+adds an apps stage after the baseline: it restores `onpc_baseline` and boots once
+while a guest service installs only the missing apps, then powers off. When apps
+were added, manual-mode preparation accepts that guest as the new baseline.
+The single app snapshot follows. `tools/newvm` always passes `--installapps`.
+
+`tools/installapps [--vm SELECTION] [--overwrite-baseline] [--y]` runs the apps
+stage alone; the selector defaults to `all`, and VMs whose tags have no apps are
+skipped. By default it then starts the VM and leaves it running, with snapshots
+unchanged. With `--overwrite-baseline`, added apps replace `onpc_baseline`
+and the app snapshot as above, and the VM ends off; without added apps, it restores
+the baseline and keeps both snapshots. The check is per app and reads the guest
+itself. Removing an app from the list never uninstalls it.
+
+Flatpaks are system-wide from Flathub. Fedora uses the Minecraft and Lunar Client
+Flatpaks. Ubuntu uses the Minecraft Flatpak and Lunar's latest original AppImage,
+a per-user app installed for every child account: each child gets the AppImage
+in `~/Applications`, its AppImageLauncher integration and Lunar's launcher entry.
+Lunar's login autostart is set only for FIX05's standard child. That route also
+installs the AppImageLauncher build that FIX05 pins and sets
+`kernel.apparmor_restrict_unprivileged_userns = 0`, without which Lunar fails
+to start. An app counts as installed only when every child has it. Refresh the
+installed dispatcher with `./setup.sh --test-tools-only` before first use.
 
 ### Ubuntu clean snapshots
 

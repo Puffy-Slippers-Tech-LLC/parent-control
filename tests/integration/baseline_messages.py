@@ -28,13 +28,34 @@ MODE_STEPS = {
 }
 
 
-def mode_message(mode):
-    return mode + ' mode:\n' + '\n'.join('  - ' + step for step in (*MODE_STEPS[mode], *FINAL_STEPS))
+APP_STEPS = (
+    'Restore onpc_baseline and boot the VM once to install the missing apps for its tags.',
+    'If apps were added, replace onpc_baseline through the manual mode steps.',
+)
+
+
+def steps(*items):
+    return '\n'.join('  - ' + step for step in items)
+
+
+def mode_message(mode, installapps=False):
+    return (mode + ' mode' + (' with --installapps' if installapps else '') + ':\n'
+            + steps(*MODE_STEPS[mode], *(APP_STEPS if installapps else ()), *FINAL_STEPS))
+
+
+def installapps_message(overwrite_baseline):
+    first = ('Require the VM to be off and an existing accepted onpc_baseline.', APP_STEPS[0])
+    if overwrite_baseline:
+        return 'installapps --overwrite-baseline:\n' + steps(
+            *first, 'If no apps were added, restore onpc_baseline, keep both snapshots and stop.',
+            APP_STEPS[1], *FINAL_STEPS)
+    return 'installapps:\n' + steps(*first, 'Start the VM and leave it running; snapshots stay unchanged.')
 
 
 def help_message():
     return ('Choose tools/prepare-vm --mode auto or tools/prepare-vm --mode manual.\n\n'
             'Launcher/session work: include --y to suppress y/n confirmation.\n'
             'Use --vm NAME, ID, a comma-separated list, all-enabled (default), or all.\n'
-            'Manual work: omit --y to keep confirmation. All safety checks still apply.\n\n'
+            'Manual work: omit --y to keep confirmation. All safety checks still apply.\n'
+            'Add --installapps to install the apps for the VM tags before the app snapshot.\n\n'
             + '\n\n'.join(mode_message(mode) for mode in MODE_STEPS))

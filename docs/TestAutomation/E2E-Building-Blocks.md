@@ -3797,7 +3797,7 @@ authentication outcome or app behavior being tested.
 | FIX03 | A | Prepare only a declared multiple/no-child/no-approver/locked-approver profile; do not generalize FIX02 into arbitrary mutation. | `EmptyAccountFixture.prepare` / `e2e_dynamic_account.prepare_empty` changes canonical child roles while preserving identities, administrators and station. `kiosk_no_child.PLAN` / `onpc_kiosk_no_child::run` and `check_e2e_kiosk_no_child` require exact empty children, explanation, disabled Request/duration/soft/approver controls and absent prompt. `kiosk_no_child.CASE_PLAN` / `onpc_no_child::run` adds normal Cancel/GDM return. Other finite profiles are specified below; outer restoration owns undo. | ready; multiple/no-child/no-approver/locked-approver profiles |
 | FIX01 | A | Create one eligible account at the declared durable checkpoint while Parent stays open. Customer acceptance requires later visible discovery/selection. | `DynamicAccountFixture.create` in [account_fixture.py](../../tests/e2e/account_fixture.py). | ready |
 | FIX02 | A | Make the exact two canonical eligible child fixtures ineligible at the declared checkpoint before Parent launches; preserve the request station. Unexpected account sets refuse. | `EmptyAccountFixture.prepare` in [account_fixture.py](../../tests/e2e/account_fixture.py). | ready |
-| FIX05 | A | Verify the supplied OS-specific Lunar and Minecraft launchers after installed-snapshot restore, before the attempt. | `lunar_profile.LunarProfile.verify` independently repeats finite input reads in `lunar_profile_guest`. Ubuntu retains its supplied AppImageLauncher integration, original Lunar AppImage and autostart settings. Fedora uses the supplied system Flatpaks and an attempt-owned standard Lunar autostart entry. Both pin launcher identities; setup does not install games or configure product policy. [Profile contract](#lunar-client-preparation-and-observation-gate). | supplied Ubuntu and Fedora profiles; live case acceptance remains separate |
+| FIX05 | A | Verify the OS-specific Lunar and Minecraft launchers that [`tools/installapps`](../../tools/installapps) supplies on heavy VMs, after installed-snapshot restore, before the attempt. | `lunar_profile.LunarProfile.verify` independently repeats finite input reads in `lunar_profile_guest`. Ubuntu retains its supplied AppImageLauncher integration, original Lunar AppImage and autostart settings. Fedora uses the supplied system Flatpaks and an attempt-owned standard Lunar autostart entry. Both pin launcher identities; setup does not install games or configure product policy. [Profile contract](#lunar-client-preparation-and-observation-gate). | supplied Ubuntu and Fedora profiles; live case acceptance remains separate |
 
 ### Verified upgrade asset transfer
 
@@ -4998,8 +4998,10 @@ the product's Application UI API. All Lunar/Minecraft cases and focused
 qualifications remain in `e2e`, subcategory `e2e-heavy`; preserve its heavy VM tags
 and the historical case selector.
 
-Ubuntu uses the manually supplied original Lunar AppImage, AppImageLauncher
-integration, version pattern and login autostart. FIX05 continues to verify those
+Ubuntu uses the original Lunar AppImage, AppImageLauncher integration, version
+pattern and login autostart that
+[tagged app preparation](../../tests/integration/Environment.md#tagged-third-party-apps)
+supplies. FIX05 continues to verify those
 inputs after ordinary restore. The stable `lunarclient.desktop` alias selects the
 current file within `Applications/Lunar Client-*.AppImage`; neither filename,
 integration hash nor application digest is fixed to a release. The shared

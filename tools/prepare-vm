@@ -13,13 +13,14 @@ import test_source
 with test_source.startup(ROOT, sys.argv[1:]):
     from test_account_password import read_password
     from dev_privileges import check
-    from baseline_messages import help_message, mode_message
+    from baseline_messages import help_message, installapps_message, mode_message
     from vm_selection import select, vm_config, SELECTOR_HELP
     from vm_pool import reservation, arguments as checkout_arguments
     from vm_queue import preparation, prepare_hosts as dispatch_preparation, require_host_queue
     import test_activity
     from host_dispatch import tool_host
     from test_storage import scratch_descriptors
+    from vm_apps import for_tags
 
 HELPER = '/usr/local/libexec/onpc-setup'
 
@@ -27,8 +28,12 @@ HELPER = '/usr/local/libexec/onpc-setup'
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--mode', required=True, choices=('auto', 'manual'),
+    parser.add_argument('--mode', choices=('auto', 'manual'),
                         help='auto: restore baseline and update guest; manual: prepare current VM state')
+    parser.add_argument('--installapps', action='store_true',
+                        help='after the baseline, install the apps for the VM tags (see tools/installapps)')
+    # Without --mode, --installapps is tools/installapps; this flag is its option.
+    parser.add_argument('--overwrite-baseline', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--vm', default='all',
                         help=SELECTOR_HELP.replace('all-enabled (default)', 'all-enabled').replace(
                             'or all;', 'or all (default);'))
@@ -41,7 +46,21 @@ def arguments(argv=None):
         parser.print_help(sys.stderr)
         parser.exit(2, '\033[31m\nPlease choose --mode auto or --mode manual. ' + message + '\033[0m\n')
     parser.error = error
-    return vm_config.parse_vm_arguments(parser, argv)
+    args = vm_config.parse_vm_arguments(parser, argv)
+    if not (args.mode or args.installapps):
+        parser.error('')
+    if args.overwrite_baseline and (args.mode or not args.installapps):
+        parser.error('--overwrite-baseline belongs to tools/installapps.')
+    # Worker, remote and root-helper options, in the helper's fixed order.
+    args.operation = [*(['--mode', args.mode] if args.mode else []),
+                      *(['--installapps'] if args.installapps else []),
+                      *(['--overwrite-baseline'] if args.overwrite_baseline else [])]
+    args.keep_running = args.installapps and not (args.mode or args.overwrite_baseline)
+    args.ready = 'Apps installed; VM running' if args.keep_running else None
+    args.tool = 'prepare-vm' if args.mode else 'installapps'
+    args.warning = (mode_message(args.mode, args.installapps) if args.mode
+                    else installapps_message(args.overwrite_baseline))
+    return args
 
 
 def prepare_hosts(args, vms):
@@ -57,13 +76,14 @@ def prepare_hosts(args, vms):
         if host != local and host not in storage_hosts:
             raise ValueError(f'prepare-vm: no configured storage checkout on {host}')
     from vm_selection import confirm_queue
-    if not confirm_queue(args, 'prepare-vm', mode_message(args.mode)):
-        print('prepare-vm: cancelled; no baseline snapshot was prepared.')
+    if not confirm_queue(args, args.tool, args.warning):
+        print(f'{args.tool}: cancelled; no baseline snapshot was prepared.')
         return 0
     def run_local(options, control, targets, report):
         return main(options, _expected=targets, _control=control, _report=report)
 
-    return dispatch_preparation(ROOT, 'prepare-vm', ['--mode', args.mode], vms, local, run_local)
+    return dispatch_preparation(ROOT, 'prepare-vm', args.operation, vms, local, run_local,
+                                ready=args.ready)
 
 
 def main(argv=None, *, _worker=False, _expected=None, _control=None, _report=None):
@@ -72,6 +92,13 @@ def main(argv=None, *, _worker=False, _expected=None, _control=None, _report=Non
         if os.geteuid() == 0:
             raise ValueError('invoke as an unprivileged administrator')
         concurrency, vms = vm_config.execution(args.vm, remote=not _worker)
+        if not args.mode:
+            skipped = [vm.name for vm in vms if not for_tags(vm.vm_tags)]
+            if skipped:
+                print(f"installapps: no apps for the tags of {', '.join(skipped)}; skipping", flush=True)
+            vms = tuple(vm for vm in vms if for_tags(vm.vm_tags))
+            if not vms:
+                return 0
         if _expected is not None and tuple(_expected) != vms:
             raise ValueError('prepare-vm: selected VM registry changed before preparation')
         host = tool_host(ROOT).name
@@ -86,8 +113,8 @@ def main(argv=None, *, _worker=False, _expected=None, _control=None, _report=Non
         test_source.finish_admission()
         if not _worker:
             from vm_selection import confirm_queue
-            if not confirm_queue(args, 'prepare-vm', mode_message(args.mode)):
-                print('prepare-vm: cancelled; no baseline snapshot was prepared.')
+            if not confirm_queue(args, args.tool, args.warning):
+                print(f'{args.tool}: cancelled; no baseline snapshot was prepared.')
                 return 0
 
             return preparation(ROOT, 'prepare-vm', args, concurrency, vms, control=_control,
@@ -96,20 +123,20 @@ def main(argv=None, *, _worker=False, _expected=None, _control=None, _report=Non
         with reservation(args.vm), test_activity.activity(ROOT, named_vm=True), test_source.reader(ROOT):
             status = subprocess.run(
                 ['/usr/bin/pkexec', '--keep-cwd', HELPER, *checkout_arguments(),
-                 'prepare-vm', '--mode', args.mode,
+                 'prepare-vm', *args.operation,
                  *(['--y'] if args.y else []), '--vm', args.vm],
                 cwd=ROOT,
                 env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'},
                 pass_fds=scratch_descriptors(),
             ).returncode
         if status == 3:  # Operator declined; no baseline was prepared.
-            print('prepare-vm: cancelled; no baseline snapshot was prepared.')
+            print(f'{args.tool}: cancelled; no baseline snapshot was prepared.')
             return 0
         return status
     except (ValueError, OSError) as error:
         if _report is not None:
             raise
-        print(f'\033[31mprepare-vm: {error}\033[0m', file=sys.stderr, flush=True)
+        print(f'\033[31m{args.tool}: {error}\033[0m', file=sys.stderr, flush=True)
         return 2
 
 

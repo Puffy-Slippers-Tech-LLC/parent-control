@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -IB
+"""Install the apps for each selected VM's tags on its restored baseline.
+
+By default the VM is left running and its snapshots stay unchanged. With
+--overwrite-baseline, added apps become part of onpc_baseline and the app
+snapshot is prepared again; the VM ends powered off. Installation skips apps
+the VM already has and VMs whose tags have no apps (see tools/vm_apps.py).
+"""
+import argparse
+from pathlib import Path
+import runpy
+import sys
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS.parent / 'tests/integration'))
+sys.path.insert(0, str(TOOLS))
+import test_source
+
+
+def arguments(argv):
+    from baseline_messages import installapps_message
+    parser = argparse.ArgumentParser(
+        description=__doc__, allow_abbrev=False, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=installapps_message(False) + '\n\n' + installapps_message(True))
+    parser.add_argument('--overwrite-baseline', action='store_true',
+                        help='replace onpc_baseline and the app snapshot when apps were added')
+    parser.add_argument('--vm', default='all', help='VM selector, as for tools/prepare-vm (default: all)')
+    parser.add_argument('--y', action='store_true',
+                        help='proceed without y/n confirmation; use for authorized launcher/session work')
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    with test_source.admission(TOOLS.parent, sys.argv[1:]):
+        args = arguments(sys.argv[1:])
+        # tools/prepare-vm owns VM selection, queueing, host dispatch and the root helper.
+        options = ['--installapps', *(['--overwrite-baseline'] if args.overwrite_baseline else []),
+                   '--vm', args.vm, *(['--y'] if args.y else [])]
+        sys.exit(runpy.run_path(str(TOOLS / 'prepare-vm'))['main'](options))

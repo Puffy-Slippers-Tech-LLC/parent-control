@@ -5,8 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from guest_updates import (PROVISIONING_USER, account_command, account_session,
-                           cleanup_ubuntu_kernels, update_guest)
+from guest_updates import (PROVISIONING_USER, account_session, cleanup_ubuntu_kernels,
+                           suppress_first_login, update_guest)
 
 SERVICE = 'onpc-newvm-first-boot.service'
 TIMEZONE = 'America/Los_Angeles'
@@ -60,21 +60,9 @@ def main(distribution, version, hostname, attempt, snap_health):
             report('ONPC-NEWVM-UPDATES-APPLIED', attempt)
             return
 
-    # Finish before display-manager startup. Set and read back the GNOME
-    # welcome version as the installed account on its own session bus.
-    user = ('runuser', '-u', PROVISIONING_USER, '--')
-    config = '/home/' + PROVISIONING_USER + '/.config'
-    run(*user, 'mkdir', '-p', config)
-    run(*user, 'touch', config + '/gnome-initial-setup-done')
-    key = ('org.gnome.shell', 'welcome-dialog-last-shown-version')
-    version_string = "'4294967295'"
-    settings = (*account_command(PROVISIONING_USER), 'gsettings')
+    # Finish before display-manager startup.
     with account_session(PROVISIONING_USER):
-        run(*settings, 'set', *key, version_string)
-        result = subprocess.check_output([*settings, 'get', *key], text=True,
-                                         stdin=subprocess.DEVNULL, timeout=120)
-    if result.strip() != version_string:
-        raise ValueError('GNOME tour suppression could not be verified')
+        suppress_first_login(PROVISIONING_USER, distribution, version)
 
     if distribution == 'ubuntu':
         Path('/var/log/installer/autoinstall-user-data').unlink(missing_ok=True)

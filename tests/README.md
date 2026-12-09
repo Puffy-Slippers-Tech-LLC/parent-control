@@ -716,7 +716,10 @@ upstream before starting a fresh launcher with the saved results. Cancellation j
 launched by this run. A killed controller's supervisor cancels its child. A new
 repair run can start independently of previous cleanup transactions.
 
-Failure before case discovery goes to the repair session with the attempted
+If the selected VM pool lacks a required tag for a family, the runner records
+the rejected selection and the repair launcher exits with that error. A new
+request needs a pool that covers all selected groups, or a narrower test selection.
+Other failures before case discovery go to the repair session with the attempted
 operation and available output. Missing optional details do not prevent repair.
 The [failure handling contract](#handling-test-failures) still protects product
 expectations: do not redefine assertions or customer behavior just to obtain a

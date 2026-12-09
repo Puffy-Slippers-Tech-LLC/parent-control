@@ -714,7 +714,12 @@ in `~/Applications`, its AppImageLauncher integration and Lunar's launcher entry
 Lunar's login autostart is set only for FIX05's standard child. That route also
 installs the AppImageLauncher build that FIX05 pins and sets
 `kernel.apparmor_restrict_unprivileged_userns = 0`, without which Lunar fails
-to start. After installation, Minecraft is opened once for each child, so its
+to start. On both platforms, each child's Lunar launcher records the
+"Continue as Guest" choice as `"guestViewed": true` in its `settings/cache.json`
+(`~/.lunarclient`, or the Flatpak's
+`~/.var/app/com.lunarclient.LunarClient/.lunarclient`), so its sign-in screen
+is skipped. Lunar Client counts as installed only when this is set as well.
+After installation, Minecraft is opened once for each child, so its
 first-start launcher download is part of the guest. Each child's launcher runs
 on a private Xvfb display in a transient system unit, without signing in. It
 counts as opened when the launcher's own

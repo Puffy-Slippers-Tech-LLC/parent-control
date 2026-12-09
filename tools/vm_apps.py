@@ -6,6 +6,7 @@ the guest off. Per-user apps go to every child account. An app whose final
 install step is present, for every child, is skipped, so reruns only add
 missing apps. Removing an app here never uninstalls it. Minecraft's final step
 is its first start for each child: it downloads the launcher, then opens.
+Lunar Client's final step is each child's recorded guest choice.
 FIX05 (tests/e2e/lunar_profile_guest.py) verifies the installed launchers.
 """
 
@@ -34,6 +35,9 @@ APPIMAGELAUNCHER_VERSION = '3.0.0-beta-2-gha287~96cb937'
 # Redirects to the latest original AppImage, such as "Lunar Client-3.8.6-ow.AppImage".
 LUNAR_DOWNLOAD = 'https://api.lunarclientprod.com/site/download?os=linux'
 LUNAR_ALIAS = '.local/share/applications/lunarclient.desktop'
+# Lunar's launcher opens its sign-in screen until "Continue as Guest" sets this
+# key in its settings/cache.json; the Flatpak keeps .lunarclient under its app data.
+LUNAR_GUEST = 'guestViewed'
 # The Flatpak runs Mojang's bootstrap with this work directory. On its first start
 # the bootstrap downloads the launcher core there, then runs it; the core logs
 # this line once its main window has opened.
@@ -78,22 +82,47 @@ def minecraft_opened(child):
     return log.is_file() and MINECRAFT_OPENED in log.read_text(errors='replace')
 
 
+def lunar_cache(child, os_id):
+    data = '.lunarclient' if os_id == 'ubuntu' else '.var/app/' + FLATPAKS['lunar-client'] + '/.lunarclient'
+    return Path(child.pw_dir) / data / 'settings/cache.json'
+
+
+def lunar_settings(child, os_id):
+    """The child's Lunar cache settings; Lunar itself discards an unreadable file."""
+    try:
+        settings = json.loads(lunar_cache(child, os_id).read_text())
+    except (OSError, ValueError):
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def lunar_appimage_present(child):
+    return (Path(child.pw_dir) / LUNAR_ALIAS).exists()
+
+
 def present(app, os_id, children):
-    if app == 'lunar-client' and os_id == 'ubuntu':
-        return all((Path(child.pw_dir) / LUNAR_ALIAS).exists() for child in children)
+    if app == 'lunar-client':
+        return (all(lunar_settings(child, os_id).get(LUNAR_GUEST) is True for child in children)
+                and (all(map(lunar_appimage_present, children)) if os_id == 'ubuntu'
+                     else flatpak_present(app)))
     return flatpak_present(app) and (app != 'minecraft' or all(map(minecraft_opened, children)))
 
 
 def install(app, os_id, children, autostart):
-    if app == 'lunar-client' and os_id == 'ubuntu':
-        return install_lunar_appimage(children, autostart)
-    if not flatpak_present(app):
-        if shutil.which('flatpak') is None:
-            apt_install('flatpak')  # Fedora Workstation includes Flatpak.
-        run('flatpak', 'remote-add', '--system', '--if-not-exists', 'flathub', FLATHUB)
-        # Fedora keeps Flathub disabled until third-party repositories are enabled.
-        run('flatpak', 'remote-modify', '--system', '--enable', 'flathub')
-        run('flatpak', 'install', '--system', '--noninteractive', '-y', 'flathub', FLATPAKS[app])
+    if app == 'lunar-client':
+        if os_id == 'ubuntu':
+            missing = [child for child in children if not lunar_appimage_present(child)]
+            if missing:
+                install_lunar_appimage(missing, autostart)
+        else:
+            install_flatpak(app)
+        for child in children:  # The choice "Continue as Guest" makes on the sign-in screen.
+            settings = lunar_settings(child, os_id)
+            if settings.get(LUNAR_GUEST) is not True:
+                child_file(child, lunar_cache(child, os_id).relative_to(child.pw_dir),
+                           json.dumps({**settings, LUNAR_GUEST: True}, indent=2))
+        return
+    install_flatpak(app)
     if app == 'minecraft':
         children = [child for child in children if not minecraft_opened(child)]
         if children and shutil.which('xvfb-run') is None:
@@ -103,6 +132,16 @@ def install(app, os_id, children, autostart):
                 apt_install(*XVFB[os_id])
         for child in children:
             open_minecraft(child)
+
+
+def install_flatpak(app):
+    if not flatpak_present(app):
+        if shutil.which('flatpak') is None:
+            apt_install('flatpak')  # Fedora Workstation includes Flatpak.
+        run('flatpak', 'remote-add', '--system', '--if-not-exists', 'flathub', FLATHUB)
+        # Fedora keeps Flathub disabled until third-party repositories are enabled.
+        run('flatpak', 'remote-modify', '--system', '--enable', 'flathub')
+        run('flatpak', 'install', '--system', '--noninteractive', '-y', 'flathub', FLATPAKS[app])
 
 
 def open_minecraft(child):
@@ -160,7 +199,7 @@ def desktop_entry(path):
 
 
 def install_lunar_appimage(children, autostart):
-    """System prerequisites once, then the original AppImage for each child that lacks it."""
+    """System prerequisites once, then the original AppImage for each given child."""
     installed = subprocess.run(['dpkg-query', '--show', '--showformat=${Version}', 'appimagelauncher'],
                                capture_output=True, text=True).stdout
     packages = ['libfuse2t64']
@@ -178,8 +217,7 @@ def install_lunar_appimage(children, autostart):
     if not re.fullmatch(r'Lunar Client-[0-9A-Za-z._-]+\.AppImage', name):
         raise ValueError('installapps: unexpected Lunar Client file name ' + repr(name))
     for child in children:
-        if not (Path(child.pw_dir) / LUNAR_ALIAS).exists():
-            integrate_lunar(child, original, name, autostart=child.pw_name == autostart)
+        integrate_lunar(child, original, name, autostart=child.pw_name == autostart)
 
 
 def integrate_lunar(child, original, name, *, autostart):
@@ -212,7 +250,7 @@ def integrate_lunar(child, original, name, *, autostart):
     if autostart:  # Lunar's login setting; FIX05 expects it for its child only.
         child_file(child, '.config/autostart/lunarclient.desktop',
                    launcher('--hidden', 'X-GNOME-Autostart-enabled=true\n'))
-    child_file(child, LUNAR_ALIAS, launcher('%U'))  # Last: marks the child's Lunar Client as installed.
+    child_file(child, LUNAR_ALIAS, launcher('%U'))  # Last: marks the child's AppImage as installed.
 
 
 def main(children, autostart, *apps):

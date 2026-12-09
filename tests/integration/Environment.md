@@ -1029,7 +1029,9 @@ Account preparation is repeatable: existing test accounts retain their UIDs and
 homes, and absent administrator-group memberships need no removal. Each run
 reconciles and verifies the configured picture, display name, shell, roles and
 unlocked status, and sets the shared password from the host user's `~/.onpc-config/.envrc` on all
-four accounts. Failed runs can be retried after resolving the
+four accounts. When the `edgar` provisioning account exists, preparation also
+sets and verifies its picture to the company icon `data/company_icon-128.png`.
+Failed runs can be retried after resolving the
 reported prerequisite; the product-free guest guards still apply.
 
 Existing login keyrings are preserved under unique

@@ -6,6 +6,9 @@ import shutil
 import subprocess
 import time
 
+# The administrator the newvm installer creates; manually created VMs may lack it.
+PROVISIONING_USER = 'edgar'
+
 
 def run_package_command(command):
     environment = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'NEEDRESTART_MODE': 'a'}
@@ -51,7 +54,7 @@ def cleanup_ubuntu_kernels():
                          '-y', 'remove', unused_kernels])
 
 
-def update_guest(os_id, *, snap_is_healthy, username='edgar'):
+def update_guest(os_id, *, snap_is_healthy, username=PROVISIONING_USER):
     update_packages(os_id)
     if not snap_is_healthy:
         print('baseline: [update:snap-skipped] snap_is_healthy=false', flush=True)

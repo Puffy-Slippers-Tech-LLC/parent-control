@@ -31,6 +31,7 @@ if str(CHECKOUT) not in sys.path:
 
 from common.oh_no_parent_control_ui.test_identities import TEST_IDENTITIES
 import guest_test_dependencies as guest_tools
+from guest_updates import PROVISIONING_USER
 import vm_config
 
 VM = vm_config.selected(required=False, local=False)
@@ -42,6 +43,7 @@ CLEAN_MARKER_VERSION = 4
 INTERACTIVE_SHELL = "/bin/bash"
 FORBIDDEN_CHILD_GROUPS = frozenset({"adm", "sudo", "wheel"})
 KIOSK_USER = "oh-no-parent-control"
+PROVISIONING_ICON = "data/company_icon-128.png"
 LEGACY_SCRIPT_FILES = (
     "tests/integration/prepare_vm.py",
     "tests/integration/guest_test_dependencies.py",
@@ -86,7 +88,7 @@ SCRIPT_FILES = tuple(path for path in LEGACY_SCRIPT_FILES
     'tests/integration/baseline_snaps.py', 'tests/fixtures/build_test_applications.py',
     'tests/fixtures/gui_runtime.py', 'tests/fixtures/gui_application.py',
     'tests/fixtures/flatpak_assets.py', 'tests/integration/baseline_flatpaks.py',
-    'tests/fixtures/onpc_test_application.c')
+    'tests/fixtures/onpc_test_application.c', PROVISIONING_ICON)
 
 
 def preparation_files(os_id=None):
@@ -613,13 +615,13 @@ def _set_accounts_property(runner: Runner, path: str, method: str, signature: st
     ])
 
 
-def account_icon_file(identity, *, runner: Runner, os_id: str) -> str:
+def account_icon_file(username: str, source: str, *, runner: Runner, os_id: str) -> str:
     if os_id != 'fedora':
-        return identity.icon_file
+        return source
     # accountsd is SELinux-confined and cannot ingest assets from the private
     # preparation checkout. Publish only the fixed, nonsecret avatar under the
     # normal system pixmap policy, then retain SetIconFile and byte verification.
-    destination = f'/usr/share/pixmaps/onpc-baseline-{identity.username}.png'
+    destination = f'/usr/share/pixmaps/onpc-baseline-{username}.png'
     path = Path(destination)
     if path.exists() or path.is_symlink():
         info = path.lstat()
@@ -627,9 +629,22 @@ def account_icon_file(identity, *, runner: Runner, os_id: str) -> str:
                 or info.st_nlink != 1 or info.st_mode & 0o022):
             raise PreparationError('account:icon-path', 'unsafe baseline avatar destination')
     runner.run(['install', '-o', '0', '-g', '0', '-m', '0644', '-T', '--',
-                identity.icon_file, destination])
+                source, destination])
     runner.run(['restorecon', destination])
     return destination
+
+
+def set_account_icon(runner: Runner, path: str, username: str, source: str, label: str,
+                     *, os_id: str) -> None:
+    _set_accounts_property(runner, path, "SetIconFile", "s",
+                           account_icon_file(username, source, runner=runner, os_id=os_id))
+    icon_file = _get_property(runner, path, "IconFile", "s")
+    try:
+        icon_matches = Path(icon_file).read_bytes() == Path(source).read_bytes()
+    except OSError as error:
+        raise PreparationError("verify:account-icon", f"{label} icon is unreadable") from error
+    if not icon_matches:
+        raise PreparationError("verify:account-icon", f"{label} icon differs from the shared asset")
 
 
 def _get_property(runner: Runner, path: str, name: str, signature: str) -> str:
@@ -785,15 +800,8 @@ def reconcile_accounts(
         entry = lookup_user(identity.username)
         path = _accounts_path(runner, identity.username)
         _set_accounts_property(runner, path, "SetRealName", "s", identity.display_name)
-        icon_source = account_icon_file(identity, runner=runner, os_id=os_id)
-        _set_accounts_property(runner, path, "SetIconFile", "s", icon_source)
-        icon_file = _get_property(runner, path, "IconFile", "s")
-        try:
-            icon_matches = Path(icon_file).read_bytes() == Path(identity.icon_file).read_bytes()
-        except OSError as error:
-            raise PreparationError("verify:account-icon", f"{identity.label} icon is unreadable") from error
-        if not icon_matches:
-            raise PreparationError("verify:account-icon", f"{identity.label} icon differs from the shared asset")
+        set_account_icon(runner, path, identity.username, identity.icon_file, identity.label,
+                         os_id=os_id)
         _set_accounts_property(runner, path, "SetShell", "s", INTERACTIVE_SHELL)
         _set_accounts_property(
             runner, path, "SetAccountType", "i",
@@ -1162,6 +1170,14 @@ def main(password=None) -> int:
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
                                       version=guest.version)
         password = ""
+        try:
+            pwd.getpwnam(PROVISIONING_USER)
+        except KeyError:
+            pass
+        else:
+            set_account_icon(runner, _accounts_path(runner, PROVISIONING_USER), PROVISIONING_USER,
+                             str(CHECKOUT / PROVISIONING_ICON), "[Provisioning administrator]",
+                             os_id=guest.os_id)
         ssh = ssh_settings(runner, DIAGNOSTIC_USER)
         if (ssh.get('passwordauthentication') != 'yes'
                 or not {'any', 'password'}.intersection(ssh.get('authenticationmethods', '').split())):

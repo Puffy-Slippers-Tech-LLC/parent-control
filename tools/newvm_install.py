@@ -14,6 +14,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+from guest_updates import PROVISIONING_USER
 from test_account_password import read_password
 from vm_config import snap_is_healthy
 
@@ -22,7 +23,6 @@ GUEST = '/var/lib/onpc-newvm'
 SERVICE = 'onpc-newvm-first-boot.service'
 TIMEZONE = 'America/Los_Angeles'
 REAL_NAME = 'Puffy Slippers Tech LLC'
-USERNAME = 'edgar'
 SETUP = '/usr/local/libexec/onpc-setup'
 BOOT_TIMEOUT = 90 * 60
 
@@ -109,7 +109,7 @@ def installer_answers(distribution, version, hostname, mac, identifier, password
             'storage': {'layout': {'name': 'direct', 'match': {'path': '/dev/vda'}}},
             'drivers': {'install': True},
             'identity': {'realname': REAL_NAME, 'hostname': hostname,
-                         'username': USERNAME, 'password': password_hash},
+                         'username': PROVISIONING_USER, 'password': password_hash},
             'timezone': TIMEZONE,
             'shutdown': 'poweroff',
             'late-commands': [
@@ -135,7 +135,7 @@ clearpart --all --initlabel --drives=vda
 autopart --type=btrfs
 bootloader --boot-drive=vda
 rootpw --lock
-user --name={USERNAME} --groups=wheel --gecos="{REAL_NAME}" --iscrypted --password={password_hash}
+user --name={PROVISIONING_USER} --groups=wheel --gecos="{REAL_NAME}" --iscrypted --password={password_hash}
 firstboot --disable
 poweroff
 

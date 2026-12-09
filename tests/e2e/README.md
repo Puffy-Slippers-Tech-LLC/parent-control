@@ -463,7 +463,8 @@ baseline's guest preparation. Execution dispatch must use that capture.
 
 ### Reusable startup preparation
 
-Automatic preparation and `tools/run-tests artifacts prepare` use
+Automatic preparation, `tools/run-tests artifacts prepare` and VM app-snapshot
+preparation (`tools/newvm`, `tools/prepare-vm`, `tools/prepare-appsnapshot`) use
 [the startup cache](../../tools/e2e_startup_cache.py), with separate package and
 fixture keys owned by [build inputs](../../tools/artifact_inputs.py).
 Product bytes/modes and package revision/build metadata invalidate the package;
@@ -472,11 +473,12 @@ Both include their builder modules and only those modules' bytecode, interpreter
 and standard-library bytes, relevant tools and installed Debian dependency
 closures (including virtual providers). Package builds also include Essential
 packages. A pending package transaction refuses preparation.
-On the native Ubuntu build host, Fedora artifacts built with Podman also use
-this cache. Each Fedora target has its own receipt and lock. The RPM key also
-includes the Podman binary, exact builder image ID, and RPM builder sources.
-Preparation uses the selected image by ID throughout. A tag update changes
-the image selected by the next preparation.
+On the native Ubuntu 26.04 build host, packages built with Podman (Fedora RPM
+and other Ubuntu DEB targets) also use this cache. Each build target has its own
+receipt and lock, so VMs of one target prepared in parallel build its package
+once. The container key also includes the Podman binary, exact builder image ID,
+and that format's builder sources. Preparation uses the selected image by ID
+throughout. A tag update changes the image selected by the next preparation.
 Native and mock-backed RPM packages use the ordinary fresh builder and can
 still reuse a verified fixture tree.
 Cleanup code, retention code, scenario/test edits, fixture prose, unrelated

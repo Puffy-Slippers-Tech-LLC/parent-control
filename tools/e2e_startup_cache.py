@@ -2,7 +2,8 @@
 
 Only small, private receipts persist. Artifact payloads stay in normal retention:
 each hit copies into the new run's owned allocation and verifies the copy. A
-missing/rotated payload is a miss. Explicit builds and regression suites stay fresh.
+missing/rotated payload is a miss. VM preparation reuses verified packages;
+explicit artifact builds and regression suites stay fresh.
 """
 
 from contextlib import contextmanager
@@ -305,10 +306,9 @@ def prepare_artifacts(builder, output, target):
     # owns no payload generations outside the established retention journal.
     test_retention.retain(output)
     from test_storage import scratch_directory
-    cache = ({'name': 'artifacts-' + target.name, 'lock': 'artifacts-' + target.name + '.lock'}
-             if target.package_format == 'rpm' else {'name': 'artifacts'})
+    name = 'artifacts-' + target.name
     with tempfile.TemporaryDirectory(prefix='onpc-artifact-reuse-', dir=scratch_directory()) as temporary, \
-            receipt(builder.REPOSITORY, **cache) as (record, save):
+            receipt(builder.REPOSITORY, name, lock=name + '.lock') as (record, save):
         started = time.monotonic()
         captured, metadata = capture(builder, target)
         container_image = captured['package'].get('container', {}).get('image_id')

@@ -26,16 +26,17 @@ else:
 
 def build(root: Path, architecture: str = 'x86_64', *, destination: Path | None = None, stopped=None,
           disk_queue=True, target='ubuntu26.04', environment=None, package_command=None,
-          builder_root: Path | None = None) -> None:
+          builder_root: Path | None = None, container_image=None) -> None:
     selected = build_targets.get(target, 'x86_64' if architecture == 'amd64' else architecture, 'deb')
     with (host_disk.operation('Building the DEB package', stopped=stopped)
           if disk_queue else nullcontext()):
         return _build(root, selected, destination=destination or selected.output(root),
-                      environment=environment, package_command=package_command, builder_root=builder_root)
+                      environment=environment, package_command=package_command, builder_root=builder_root,
+                      container_image=container_image)
 
 
 def _build(root: Path, target: build_targets.Target, *, destination: Path, environment=None,
-           package_command=None, builder_root: Path | None = None) -> None:
+           package_command=None, builder_root: Path | None = None, container_image=None) -> None:
     with tempfile.TemporaryDirectory(prefix='onpc-package-', dir=scratch_directory()) as temporary:
         source = Path(temporary) / 'source'
         source.mkdir()
@@ -47,7 +48,8 @@ def _build(root: Path, target: build_targets.Target, *, destination: Path, envir
         native = target.native()
         arguments = (native_command if native else
                      [*deb_builder.command(builder_root or source, Path(temporary), architecture,
-                                           target=target.name, environment=environment)[:-4],
+                                           target=target.name, environment=environment,
+                                           container_image=container_image)[:-4],
                       *native_command])
         # Podman needs the caller's prepared rootless storage. Package build
         # settings enter the container only through its explicit arguments.

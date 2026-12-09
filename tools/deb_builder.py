@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ else:
 
 
 DEFAULT_TARGET = 'ubuntu26.04'
+_IMAGE_ID = re.compile(r'[0-9a-f]{64}')
 
 
 def inputs(root: Path, *, target=DEFAULT_TARGET):
@@ -51,6 +53,16 @@ def require_image(root: Path, *, target=DEFAULT_TARGET) -> str:
     return image
 
 
+def image_id(root: Path, *, target=DEFAULT_TARGET) -> str:
+    image = require_image(root, target=target)
+    result = subprocess.run(['podman', 'image', 'inspect', '--format', '{{.Id}}', image],
+                            check=False, capture_output=True, text=True, pass_fds=scratch_descriptors())
+    identity = result.stdout.strip().removeprefix('sha256:')
+    if result.returncode or _IMAGE_ID.fullmatch(identity) is None:
+        raise ValueError(f'{target} DEB builder image identity is unavailable; run ./setup.sh --package')
+    return identity
+
+
 def setup(root: Path, *, target=DEFAULT_TARGET) -> None:
     if shutil.which('podman') is None:
         raise ValueError('podman is missing; run ./setup.sh --package')
@@ -66,14 +78,17 @@ def setup(root: Path, *, target=DEFAULT_TARGET) -> None:
 
 
 def command(root: Path, workspace: Path, architecture: str, *, target=DEFAULT_TARGET,
-            environment=None) -> list[str]:
+            environment=None, container_image: str | None = None) -> list[str]:
     environment = os.environ if environment is None else environment
+    if container_image is not None and _IMAGE_ID.fullmatch(container_image) is None:
+        raise ValueError('DEB container build requires an exact image ID')
     return ['podman', 'run', '--rm', '--pull=never', '--network=none',
             '--userns=keep-id', '--cap-drop=all',
             '--env', f'DEB_BUILD_OPTIONS={environment.get("DEB_BUILD_OPTIONS", "")}',
             *(['--env', 'SOURCE_DATE_EPOCH=' + environment['SOURCE_DATE_EPOCH']]
               if 'SOURCE_DATE_EPOCH' in environment else []),
-            '--volume', f'{workspace}:/build:rw,Z', require_image(root, target=target),
+            '--volume', f'{workspace}:/build:rw,Z',
+            container_image or require_image(root, target=target),
             'make', '--no-print-directory', '_build-package', f'DEB_HOST_ARCH={architecture}']
 
 

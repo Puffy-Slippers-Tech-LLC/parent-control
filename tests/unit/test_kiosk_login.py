@@ -42,13 +42,16 @@ def test_selected_target_owns_only_the_dedicated_session_composition():
         key, separator, value = line.partition('=')
         if separator:
             settings.setdefault(key, set()).update(value.split())
+    # Crash notifier and GNOME's welcome wizard, on every release.
+    excluded = {'update-notifier-crash.path', 'update-notifier-crash.service',
+                'gnome-initial-setup-first-login.service',
+                'gnome-initial-setup-upgrade-login.service'}
     assert settings == {
         'Requires': {'org.gnome.Kiosk.target', 'oh-no-parent-control-app.service'},
         'Wants': {'oh-no-parent-control-notifications.service',
                   'oh-no-parent-control-polkit-agent.service'},
-        'After': {'oh-no-parent-control-polkit-agent.service',
-                  'update-notifier-crash.path', 'update-notifier-crash.service'},
-        'Conflicts': {'update-notifier-crash.path', 'update-notifier-crash.service'},
+        'After': {'oh-no-parent-control-polkit-agent.service', *excluded},
+        'Conflicts': excluded,
     }
 
 

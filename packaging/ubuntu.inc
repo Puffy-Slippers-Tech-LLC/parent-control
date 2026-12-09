@@ -49,19 +49,6 @@ prepare_package_notice() {
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
-# @initial_setup@
-    # User-controlled home paths must never be traversed with root's write
-    # privileges. Drop credentials directly: kiosk PAM deliberately denies
-    # runuser, and the account remains expired until configuration succeeds.
-    setpriv --reuid "$(id -u "$kiosk_user")" --regid "$(id -g "$kiosk_user")" --init-groups -- \
-        /usr/bin/env -i HOME=/home/oh-no-parent-control USER="$kiosk_user" LOGNAME="$kiosk_user" \
-        PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/sh -c '
-        umask 077
-        mkdir -p /home/oh-no-parent-control/.config/gnome-initial-setup &&
-        touch /home/oh-no-parent-control/.config/gnome-initial-setup-done \
-            /home/oh-no-parent-control/.config/gnome-initial-setup/upgrade-26.04-done
-    '
-
 # @trust_label@
     child_trust_backend=$(/usr/libexec/oh-no-parent-control-package-activation prepare-child-trust-backend)
     case "$child_trust_backend" in

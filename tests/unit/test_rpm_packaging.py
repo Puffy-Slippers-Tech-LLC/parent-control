@@ -217,7 +217,7 @@ def test_shared_source_check_rejects_broken_lifecycle_adapters(tmp_path, monkeyp
     shutil.copytree(ROOT / 'packaging', tmp_path / 'packaging')
     check(tmp_path)
     adapter = tmp_path / 'packaging' / f'{distribution}.inc'
-    adapter.write_text(adapter.read_text().replace('# @initial_setup@\n', '# @initial_setup@\nif then\n'))
+    adapter.write_text(adapter.read_text().replace('# @create_account@\n', '# @create_account@\nif then\n'))
     with pytest.raises(ValueError, match=f'{distribution} postinst:'):
         check(tmp_path)
 

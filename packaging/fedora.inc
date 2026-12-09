@@ -25,16 +25,6 @@ prepare_package_notice() { :; }
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
-# @initial_setup@
-    # Write home-local initial-setup markers as their owner.
-    setpriv --reuid "$(id -u "$kiosk_user")" --regid "$(id -g "$kiosk_user")" --init-groups -- \
-        /usr/bin/env -i HOME=/home/oh-no-parent-control USER="$kiosk_user" LOGNAME="$kiosk_user" \
-        PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/sh -c '
-        umask 077
-        mkdir -p /home/oh-no-parent-control/.config &&
-        touch /home/oh-no-parent-control/.config/gnome-initial-setup-done
-    '
-
 # @trust_label@
     restorecon -R /etc/fapolicyd/trust.d
 

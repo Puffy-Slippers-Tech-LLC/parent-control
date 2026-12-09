@@ -45,3 +45,5 @@ artifacts/ui/
 output/
 # Generated live regression output must not mutate package source provenance.
 /docs/TestAutomation/Evidence/test-all-runs/
+# tools/newvm stages registry updates beside config/environment.json.
+/config/.environment-*.json

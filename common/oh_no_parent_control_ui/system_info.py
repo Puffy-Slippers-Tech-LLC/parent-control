@@ -18,8 +18,8 @@ from .diagnostic_privacy import account_counts, category, version
 PACKAGE = "oh-no-parent-control"
 # Keep the declared runtime roots synchronized with debian/control (tested).
 RUNTIME_ROOTS = (
-    "accountsservice", "adduser", "apparmor", "debconf", "dbus-user-session", "fapolicyd",
-    "gdm3", "gir1.2-adw-1", "gir1.2-gstreamer-1.0", "gir1.2-gtk-4.0",
+    "accountsservice", "adduser", "apparmor", "debconf", "dbus-daemon", "dbus-user-session",
+    "fapolicyd", "gdm3", "gir1.2-adw-1", "gir1.2-gstreamer-1.0", "gir1.2-gtk-4.0",
     "gir1.2-malcontent-0", "gir1.2-webkit-6.0", "gjs", "gnome-kiosk", "gnome-shell",
     "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gtk-update-icon-cache",
     "libapparmor1", "libglib2.0-bin", "liblmdb0", "libpam-malcontent", "libpam-runtime", "malcontent",
@@ -51,7 +51,7 @@ PACKAGE_NAMES = frozenset(RUNTIME_ROOTS) | frozenset((
 ))
 RPM_DIAGNOSTIC_PACKAGES = (
     "accountsservice", "fapolicyd", "gdm", "gnome-kiosk", "gnome-shell", "gjs",
-    "malcontent", "polkit", "systemd", "dbus", "glib2", "gtk4", "libadwaita",
+    "malcontent", "polkit", "systemd", "dbus", "dbus-daemon", "glib2", "gtk4", "libadwaita",
     "webkitgtk6.0", "malcontent-libs", "malcontent-pam", "python3",
     "python3-gobject", "python3-requests", "dconf",
 )

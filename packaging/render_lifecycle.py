@@ -13,8 +13,8 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 PHASES = ('preinst', 'postinst', 'prerm', 'postrm')
 TOKEN = re.compile(r'@([a-z_]+)@')
-SCALARS = frozenset(('gdm_presession_dir', 'service_command', 'bus_reload',
-                     'delete_account', 'admin_group', 'kiosk_distribution'))
+SCALARS = frozenset(('gdm_presession_dir', 'service_command', 'delete_account',
+                     'admin_group', 'kiosk_distribution'))
 
 
 def fragments(root: Path, distribution: str) -> dict[str, str]:

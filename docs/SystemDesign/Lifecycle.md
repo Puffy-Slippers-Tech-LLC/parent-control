@@ -116,7 +116,11 @@ restarting the display manager and ending sessions. Failed/inactive dependents
 are not started automatically, so daemon recovery alone need not recover a failed
 boot gate/display manager. Live recovery qualification remains pending.
 Package installation does not force a running daemon/desktop restart merely to
-load changed drop-ins; their activation class is reboot.
+load changed drop-ins; their activation class is reboot. The exception is a
+daemon still activating when configuration starts it, for example a boot start
+that a transaction's daemon reload gave the readiness gate. That start lacks the
+installed rules and trust and can only time out, so configuration restarts it,
+with the same dependent propagation as recovery.
 
 ### Exact child-module trust
 

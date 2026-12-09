@@ -5,7 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from guest_updates import PROVISIONING_USER, cleanup_ubuntu_kernels, update_guest
+from guest_updates import (PROVISIONING_USER, account_command, account_session,
+                           cleanup_ubuntu_kernels, update_guest)
 
 SERVICE = 'onpc-newvm-first-boot.service'
 TIMEZONE = 'America/Los_Angeles'
@@ -65,11 +66,13 @@ def main(distribution, version, hostname, attempt, snap_health):
     config = '/home/' + PROVISIONING_USER + '/.config'
     run(*user, 'mkdir', '-p', config)
     run(*user, 'touch', config + '/gnome-initial-setup-done')
-    settings = (*user, 'env', 'GIO_USE_VFS=local', 'dbus-run-session', '--', 'gsettings')
     key = ('org.gnome.shell', 'welcome-dialog-last-shown-version')
     version_string = "'4294967295'"
-    run(*settings, 'set', *key, version_string)
-    result = subprocess.check_output([*settings, 'get', *key], text=True, timeout=120)
+    settings = (*account_command(PROVISIONING_USER), 'gsettings')
+    with account_session(PROVISIONING_USER):
+        run(*settings, 'set', *key, version_string)
+        result = subprocess.check_output([*settings, 'get', *key], text=True,
+                                         stdin=subprocess.DEVNULL, timeout=120)
     if result.strip() != version_string:
         raise ValueError('GNOME tour suppression could not be verified')
 

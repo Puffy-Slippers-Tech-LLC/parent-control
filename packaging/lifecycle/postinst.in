@@ -232,7 +232,10 @@ if [ "$1" = configure ]; then
 
     echo 'oh-no-parent-control: reloading systemd and D-Bus configuration' >&2
     systemctl --system daemon-reload
-    @bus_reload@ >/dev/null || true
+    # The bus resolves policy user names only when it loads configuration.
+    # Reload after creating the accounts and wait before starting services;
+    # invoke-rc.d does not wait on a degraded system.
+    @service_command@ reload dbus.service >/dev/null || true
 
     # fapolicyd does not enable itself when first installed. Enable every
     # persistent enforcement dependency, then let @service_command@ honor the
@@ -258,6 +261,14 @@ if [ "$1" = configure ]; then
         install -o root -g root -m 0600 /dev/null "$trust_guard"
         trust_deferred=1
         echo 'oh-no-parent-control: child trust activation deferred until reboot; preserving active desktops' >&2
+    fi
+    # A start begun before this configuration, such as at boot, waits on the
+    # readiness gate with rules and trust it never loaded. Begin it again.
+    # Only while activating: a running daemon and its desktop are left alone.
+    # Call systemctl directly; newer deb-systemd-invoke turns restart of an
+    # inactive unit into start, which would rejoin the stale job.
+    if [ "$(systemctl show --property=ActiveState --value fapolicyd.service 2>/dev/null)" = activating ]; then
+        systemctl restart fapolicyd.service
     fi
     @service_command@ start \
         fapolicyd.service \

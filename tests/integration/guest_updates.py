@@ -1,5 +1,6 @@
 """Noninteractive system and app updates within the installed guest release."""
 
+from contextlib import contextmanager
 import os
 import pwd
 import shutil
@@ -72,5 +73,38 @@ def update_guest(os_id, *, snap_is_healthy, username=PROVISIONING_USER):
             # Older or manually installed baselines may have a different administrator.
             return
         print('baseline: [update:flatpak-user] updating provisioning account Flatpaks', flush=True)
-        subprocess.run(['runuser', '-u', username, '--', 'dbus-run-session', '--',
-                        'flatpak', '--user', *update], check=True, timeout=1800)
+        with account_session(username):
+            subprocess.run([*account_command(username), 'flatpak', '--user', *update],
+                           check=True, timeout=1800)
+
+
+def account_command(username):
+    """Command prefix that runs as an account on its user manager's session bus.
+
+    Commands use local file access only, so no desktop VFS daemons start before
+    login. The bus exists only within account_session().
+    """
+    uid = pwd.getpwnam(username).pw_uid
+    return ('runuser', '-u', username, '--', 'env', 'GIO_USE_VFS=local',
+            f'XDG_RUNTIME_DIR=/run/user/{uid}',
+            f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus')
+
+
+@contextmanager
+def account_session(username):
+    """Run the account's systemd user manager, whose bus account_command() uses.
+
+    Its session bus works with dbus-daemon and dbus-broker, while Ubuntu 26.10
+    no longer ships dbus-run-session. A manager started here is stopped again;
+    an existing one is reused and kept.
+    """
+    unit = f'user@{pwd.getpwnam(username).pw_uid}.service'
+    started = subprocess.run(['systemctl', 'is-active', '--quiet', unit],
+                             stdin=subprocess.DEVNULL, timeout=120).returncode != 0
+    if started:
+        subprocess.run(['systemctl', 'start', unit], check=True, stdin=subprocess.DEVNULL, timeout=300)
+    try:
+        yield
+    finally:
+        if started:
+            subprocess.run(['systemctl', 'stop', unit], check=True, stdin=subprocess.DEVNULL, timeout=300)

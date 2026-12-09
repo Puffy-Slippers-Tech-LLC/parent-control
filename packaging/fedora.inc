@@ -143,9 +143,6 @@ prepare_package_notice() { :; }
 # @service_command@
 systemctl
 
-# @bus_reload@
-systemctl reload dbus.service
-
 # @delete_account@
 userdel "$kiosk_user"
 

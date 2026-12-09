@@ -42,6 +42,9 @@ BuildRequires:  systemd-rpm-macros
 Requires:       accountsservice
 Requires:       authselect
 Requires:       dbus
+# Offline child settings use a private session bus. dbus-broker systems do
+# not install this launcher by default; require the file, not its subpackage.
+Requires:       /usr/bin/dbus-run-session
 Requires:       fapolicyd
 Requires:       (fapolicyd >= 2.0.2 if fedora-release-common >= 45)
 Requires:       gdm

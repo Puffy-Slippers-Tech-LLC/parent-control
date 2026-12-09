@@ -226,7 +226,8 @@ def run_remote(root, host, args, *, output=None):
         status = RemoteVM(root, host=host).run(control,
             ['/usr/bin/python3', '-IBu', str(root / 'tools/newvm'), *args],
             env=test_launcher.environment(root), output=output,
-            stderr_output=lambda data: sys.stderr.buffer.write(data), wait_on_cancel=True)
+            stderr_output=lambda data: (sys.stderr.buffer.write(data), sys.stderr.buffer.flush()),
+            wait_on_cancel=True)
     if status:
         raise ValueError(f'newvm: operation failed on {host.name} (status {status})')
 

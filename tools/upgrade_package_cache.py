@@ -47,18 +47,13 @@ def _reuse_current(builder, output, source, cached):
 
 
 def _build_inputs(root, target):
-    from artifact_inputs import rpm_container_inputs, runtime_inputs
-    from tools import build_targets
+    from artifact_inputs import container_build, container_inputs, runtime_inputs
 
-    container = None
     try:
-        if target.package_format == 'rpm':
-            if (target.native() or shutil.which('mock') is not None
-                    or not build_targets.get('ubuntu26.04', target.architecture).native()):
-                return None
-            container = rpm_container_inputs(root, target)
-        elif not target.native():
+        container = container_build(target)
+        if container is None:
             return None
+        container = container_inputs(root, target) if container else None
         return {'runtime': runtime_inputs(root), 'container': container}
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f'test-artifacts: cross-pass upgrade reuse unavailable: {error}', flush=True)

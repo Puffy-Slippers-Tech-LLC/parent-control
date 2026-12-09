@@ -171,14 +171,34 @@ def builder_inputs(root):
                         imports=('tools/artifact_inputs.py',))
 
 
-def rpm_container_inputs(root, target, *, container_image=None):
+def container_build(target):
+    """Whether a reusable package build runs in Podman; None when it is not reusable.
+
+    Native Ubuntu packages build on the host. Other DEB targets and mock-free
+    RPM targets build in Podman and are reusable on the native Ubuntu 26.04 host.
+    """
+    if target.package_format == 'deb' and target.native():
+        return False
+    from tools import build_targets
+    if (shutil.which('podman') is None
+            or target.package_format == 'rpm' and shutil.which('mock') is not None
+            or not build_targets.get('ubuntu26.04', target.architecture).native()):
+        return None
+    return True
+
+
+def container_inputs(root, target, *, container_image=None):
     from e2e_startup_cache import file_digest
-    from tools.rpm_builder import image_id
-    podman = shutil.which('podman')
-    if podman is None or shutil.which('mock') is not None:
-        raise ValueError('startup cache: RPM container backend changed during preparation')
+    if not container_build(target):
+        raise ValueError('startup cache: container backend changed during preparation')
     if container_image is None:
-        container_image = image_id(root, target=target.name, architecture=target.architecture)
+        if target.package_format == 'rpm':
+            from tools.rpm_builder import image_id
+            container_image = image_id(root, target=target.name, architecture=target.architecture)
+        else:
+            from tools.deb_builder import image_id
+            container_image = image_id(root, target=target.name)
+    podman = shutil.which('podman')
     return {'image_id': container_image, 'podman': [podman, file_digest(Path(podman).resolve())]}
 
 
@@ -200,6 +220,6 @@ def capture(builder, target, *, container_image=None):
                     'shared': shared, **runtime['package']},
         'fixtures': fixture_inputs(root, runtime=runtime['fixtures'], shared=shared),
     }
-    if target.package_format == 'rpm':
-        inputs['package']['container'] = rpm_container_inputs(root, target, container_image=container_image)
+    if container_build(target):
+        inputs['package']['container'] = container_inputs(root, target, container_image=container_image)
     return inputs, metadata

@@ -67,8 +67,9 @@ def arguments(argv=None):
                         help='prepare the genuine prior/current upgrade for child release notes')
     parser.add_argument('--overwrite', nargs='?', const='true', default='true',
                         choices=('true', 'false'),
-                        help='rebuild the current source before installing and replacing '
-                             'a matching online version snapshot (default: true); false keeps '
+                        help='prepare the current source package (reusing a verified identical '
+                             'build) before installing and replacing a matching online version '
+                             'snapshot (default: true); false keeps '
                              'an existing version snapshot without building, or creates it if missing')
     return vm_config.parse_vm_arguments(parser, argv)
 
@@ -84,7 +85,11 @@ def confirm_preparation(args):
 
 def build_artifacts(root, package_format, control, environment, *, label='prepare-appsnapshot',
                     release_notes_upgrade=False):
-    """Build once in the caller's active retained session, using owned transport."""
+    """Prepare in the caller's active retained session, using owned transport.
+
+    Identical inputs reuse the verified package of an earlier preparation, so
+    VMs prepared one by one on a host build the package only once.
+    """
     target = vm_config.selected().require_build_target()
     if target.package_format != package_format:
         raise ValueError('configured build target does not match baseline package format')
@@ -99,7 +104,7 @@ def build_artifacts(root, package_format, control, environment, *, label='prepar
         prefix='onpc-test-artifacts-')
     print(label + ': artifacts=' + directory, flush=True)
     status = control.run(['/usr/bin/python3', '-B',
-        str(root / 'tools/build_test_artifacts.py'), '--output', directory,
+        str(root / 'tools/build_test_artifacts.py'), '--reuse', '--output', directory,
         '--package-format', package_format, '--build-target', target.name,
         '--architecture', target.architecture], cwd=root, env=environment)
     return directory, status

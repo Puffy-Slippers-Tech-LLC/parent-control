@@ -26,7 +26,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from artifact_inputs import BUILD_PATH
+from artifact_inputs import BUILD_PATH, container_build
 from tools import package_inputs, build_targets, upgrade_history
 
 
@@ -309,7 +309,8 @@ def _build(output, source_root, source_paths, source_digest, metadata, *, packag
                 # maintained prepared environment without altering their sources.
                 build_package.build(source_copy, target.architecture, destination=package_output,
                                     target=target.name, environment=environment, builder_root=REPOSITORY,
-                                    package_command=metadata['build_inputs']['package_command'])
+                                    package_command=metadata['build_inputs']['package_command'],
+                                    container_image=container_image)
                 packages = sorted(package_output.glob("oh-no-parent-control_*.deb"))
         if len(packages) != 1:
             raise ArtifactError("package build did not produce exactly one binary package")
@@ -1119,11 +1120,7 @@ def main() -> int:
         elif arguments.reuse:
             if arguments.output is None or arguments.verify or arguments.compare:
                 raise ArtifactError('--reuse requires only --output')
-            native_ubuntu = (target if target.package_format == 'deb' else
-                             build_targets.get('ubuntu26.04', target.architecture)).native()
-            container_rpm = (target.package_format == 'rpm' and shutil.which('mock') is None
-                             and shutil.which('podman') is not None)
-            if not native_ubuntu or (target.package_format == 'rpm' and not container_rpm):
+            if container_build(target) is None:
                 build(arguments.output, package_format=target.package_format,
                       build_target=target.name, architecture=target.architecture, cache_fixtures=True)
                 return 0

@@ -36,8 +36,7 @@ def installer_checkout(directory, family):
 
 @pytest.mark.parametrize("failure, status, step", [
     (None, 0, None),
-    ("dpkg-parsechangelog", 2, "reading package version"),
-    ("dpkg-architecture", 3, "reading package architecture"),
+    ("changelog", 1, "locating built package"),
     ("package", 1, "locating built package"),
     ("apt-update", 100, "refreshing APT package indexes"),
     ("apt", 100, "installing package with APT"),
@@ -48,8 +47,6 @@ def test_installer_hands_off_to_apt_and_preserves_failures(
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, source in {
-        "dpkg-parsechangelog": "#!/bin/sh\necho 1.0~ubuntu24.04.1\n",
-        "dpkg-architecture": "#!/bin/sh\necho amd64\n",
         "apt": (
             "#!/bin/sh\n"
             'printf "%s\\n" "$*" >> "$APT_ARGUMENTS"\n'
@@ -71,6 +68,11 @@ def test_installer_hands_off_to_apt_and_preserves_failures(
         command.chmod(0o755)
     output = installer_checkout(tmp_path, 'ubuntu26.04-x86_64')
     output.mkdir(parents=True)
+    # The source changelog names another series; the lookup retargets it.
+    (tmp_path / "debian").mkdir()
+    (tmp_path / "debian/changelog").write_text(
+        "oh-no-parent-control (1.0~ubuntu24.04.1) noble; urgency=medium\n"
+        if failure != "changelog" else "malformed\n")
     package = output / "oh-no-parent-control_1.0~ubuntu26.04.1_amd64.deb"
     if failure != "package":
         package.write_bytes(b"package payload")
@@ -109,13 +111,13 @@ def test_installer_hands_off_to_apt_and_preserves_failures(
         assert f"Error {status}" in result.stdout
         assert "PASS:" not in result.stdout
         assert "REBOOT REQUIRED" not in result.stdout
-        if failure in {"dpkg-parsechangelog", "dpkg-architecture"}:
-            assert f"{failure} diagnostic" in result.stdout
+        if failure == "changelog":
+            assert "invalid Debian changelog header" in result.stdout
         if failure == "apt-update":
             assert arguments.read_text().splitlines() == [update_arguments]
         if failure == "apt":
             assert arguments.read_text().splitlines()[0] == update_arguments
-        if failure in {"dpkg-parsechangelog", "dpkg-architecture", "package"}:
+        if failure in {"changelog", "package"}:
             assert "Installing " not in result.stdout
             assert "APT transaction" not in result.stdout
     if failure is None or failure == "apt":
@@ -301,8 +303,7 @@ class PackageDeploymentTests(unittest.TestCase):
         removal = makefile.split("uninstalldeb:\n", 1)[1].split("\n\n", 1)[0]
         self.assertEqual(removal.strip(), '$(APT) remove oh-no-parent-control')
         self.assertIn("set -e", recipe)
-        self.assertIn("dpkg-parsechangelog -S Version", recipe)
-        self.assertIn("dpkg-architecture -qDEB_HOST_ARCH", recipe)
+        self.assertIn("build_targets.py --native-output deb --deb-package", recipe)
         self.assertIn("run make build first", recipe)
         self.assertNotIn("$(LIBEXECDIR)", recipe)
         self.assertNotIn("reboot-required", recipe)

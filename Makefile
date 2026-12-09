@@ -299,18 +299,8 @@ define installdeb
 		identity=$$(dpkg-deb -f "$$deb_file" Package); \
 		[ "$$identity" = oh-no-parent-control ] || { echo 'Unexpected package identity' >&2; exit 1; }; \
 	else \
-		if ! command -v dpkg-parsechangelog >/dev/null 2>&1 || ! command -v dpkg-architecture >/dev/null 2>&1; then \
-			echo "Run ./setup.sh --package to install dpkg-dev" >&2; \
-			exit 1; \
-		fi; \
-		step='reading package version'; \
-		version="$$(dpkg-parsechangelog -S Version)"; \
-		version="$$( $(PYTHON) -B tools/build_targets.py --native-output deb --debian-version "$$version")"; \
-		step='reading package architecture'; \
-		architecture="$$(dpkg-architecture -qDEB_HOST_ARCH)"; \
 		step='locating built package'; \
-		package_output="$$( $(PYTHON) -B tools/build_targets.py --native-output deb)"; \
-		deb_file="$$package_output/oh-no-parent-control_$${version}_$${architecture}.deb"; \
+		deb_file="$$( $(PYTHON) -B tools/build_targets.py --native-output deb --deb-package)"; \
 	fi; \
 	test -f "$$deb_file" || (echo "Expected built package $$deb_file; run make build first" >&2; exit 1); \
 	echo "Installing $$deb_file"; \

@@ -56,12 +56,23 @@ class Target:
 
     def retarget_changelog(self, path):
         """Point the newest Debian changelog entry at this Ubuntu release."""
-        header, newline, history = path.read_text().partition('\n')
-        entry = re.fullmatch(r'(oh-no-parent-control) \(([^)]+)\) \S+(;.*)', header)
-        if entry is None:
-            raise ValueError('invalid Debian changelog header')
+        entry, history = changelog_entry(path)
         path.write_text(f'{entry[1]} ({self.debian_version(entry[2])}) {self.series}{entry[3]}'
-                        + newline + history)
+                        + history)
+
+    def deb_package(self, root):
+        """The DEB that make build leaves for the checkout's current version."""
+        version = self.debian_version(changelog_entry(root / 'debian/changelog')[0][2])
+        return self.output(root) / f'oh-no-parent-control_{version}_{self.package_architecture}.deb'
+
+
+def changelog_entry(path):
+    """Split the newest Debian changelog header from the rest of the file."""
+    header, newline, history = path.read_text().partition('\n')
+    entry = re.fullmatch(r'(oh-no-parent-control) \(([^)]+)\) \S+(;.*)', header)
+    if entry is None:
+        raise ValueError('invalid Debian changelog header')
+    return entry, newline + history
 
 
 # Launchpad series names; one interim release at a time beside the LTS.
@@ -111,16 +122,18 @@ if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--native-output', required=True, choices=('deb', 'rpm'))
-    parser.add_argument('--debian-version', help='print this source version for the native Ubuntu release')
+    parser.add_argument('--deb-package', action='store_true',
+                        help="print the native DEB built from the checkout's current version")
     args = parser.parse_args()
-    matches = [target for target in configured(Path(__file__).resolve().parents[1])
+    root = Path(__file__).resolve().parents[1]
+    matches = [target for target in configured(root)
                if target.package_format == args.native_output and target.native()]
     if len(matches) != 1:
         parser.exit(1, 'No unique configured target for this host; set INSTALL_PACKAGE explicitly\n')
     target = matches[0]
-    if args.debian_version is None:
-        print(target.output(Path(__file__).resolve().parents[1]))
+    if not args.deb_package:
+        print(target.output(root))
     elif target.package_format != 'deb':
-        parser.error('--debian-version requires --native-output deb')
+        parser.error('--deb-package requires --native-output deb')
     else:
-        print(target.debian_version(args.debian_version))
+        print(target.deb_package(root))

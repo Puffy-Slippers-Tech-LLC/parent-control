@@ -1,6 +1,8 @@
 """Tests for intrinsic-size About dialog branding."""
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 from tests.support.paths import ROOT
@@ -8,10 +10,24 @@ from tests.support.paths import ROOT
 
 class AboutDialogTests(unittest.TestCase):
     def test_help_uses_the_desktop_default_uri_launcher(self):
-        source = (ROOT / "common/oh_no_parent_control_ui/about.py").read_text(
-            encoding="utf-8")
-        self.assertIn('_launch_uri(portal_url(branding()["help_url"], context_for(owner).language))', source)
-        self.assertIn('Gio.AppInfo.launch_default_for_uri(uri, None)', source)
+        from common.oh_no_parent_control_ui import about
+
+        owner = object()
+        brand = {"help_url": "https://tech.puffyslippers.com/oh-no-parent-control/help/"}
+        localized_url = "https://tech.puffyslippers.com/pt-BR/oh-no-parent-control/help/"
+        section = "supported-platforms-lifespan"
+        with (
+            patch.object(about, "branding", return_value=brand),
+            patch.object(about, "context_for", return_value=SimpleNamespace(language="pt-BR")) as context,
+            patch.object(about.Gio.AppInfo, "launch_default_for_uri") as launch,
+        ):
+            about.open_help(owner)
+            context.assert_called_once_with(owner)
+            launch.assert_called_once_with(localized_url, None)
+
+            launch.reset_mock()
+            about.open_help(owner, section)
+            launch.assert_called_once_with(f"{localized_url}#{section}", None)
 
     def test_portal_pages_use_canonical_surface_locale(self):
         from common.oh_no_parent_control_ui.localization import portal_url

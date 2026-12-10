@@ -1,0 +1,16 @@
+[Unit]
+Description=Oh No! Parent Control desktop session gate
+Documentation=https://github.com/Puffy-Slippers-Tech-LLC/parent-control/blob/main/docs/SystemDesign/Screen-Time.md
+# Gate the session files GDM reads before it starts. A failure is logged and
+# never holds back the login screen.
+Before=display-manager.service
+# Package installs can change session files in quick bursts.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/oh-no-parent-control-session-gate-sync
+TimeoutStartSec=30
+
+[Install]
+WantedBy=graphical.target

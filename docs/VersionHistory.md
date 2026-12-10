@@ -4,6 +4,7 @@
 - **Ubuntu vNext Experimental Release:** Released to Ubuntu 26.10 for testing and early feedback. Not officially supported platform. Future rolling interim releases will follow this rythm.
 
 ### Bug Fixes
+- **Screen Time:** Fixed children escaping their screen time limits by signing in to another desktop, the text console or SSH; they can now sign in only to GNOME.
 - **Child App:** Fixed an unnecessary error report on the child's desktop while Oh No! Parent Control is being updated.
 - **Error Reports:** Fixed "Logs could not be prepared" in reports opened during an update; logs are now collected automatically once the update finishes.
 - **Parent App:** Fixed the missing hourglass icon for “Today’s Remaining Time” on Fedora 44 and 45.

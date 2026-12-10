@@ -1,4 +1,25 @@
 {
+  "E2E-069": {
+    "summary": "Check that a child with screen time limits can sign in only to GNOME.",
+    "expected": "Parent explains the GNOME-only rule beside the limit switch. Turning limits on replaces the child's saved Plasma choice with GNOME. Plasma and newly installed Sway return the limited child to the sign-in screen and Xfce is refused with no desktop opening, while the parent and a child without limits use them. With limits off the child uses Plasma again.",
+    "steps": [
+      "Sign Jordan in to Plasma while Jordan has no limits.",
+      "Jamie turns on Jordan's limit in Parent, reads the notice beside the switch and installs Sway.",
+      "Check Jordan's saved choice was reset and Jordan signs in to GNOME.",
+      "Try Plasma and Sway for Jordan; each returns to the sign-in screen. Xfce is refused and no desktop opens.",
+      "Sign Riley in to Plasma and Sway.",
+      "Jamie turns Jordan's limit off; Jordan signs in to Plasma, and Jamie signs in to Xfce."
+    ]
+  },
+  "E2E-070": {
+    "summary": "Check that a child with screen time limits cannot sign in over SSH or at the text console.",
+    "expected": "Jordan's SSH and text-console sign-ins are refused although time is left. Riley signs in over SSH, Jamie signs in at the text console and administrator SSH keeps working.",
+    "steps": [
+      "Jamie turns on Jordan's limit with thirty minutes in Parent.",
+      "Try SSH password sign-ins for Jordan and Riley, and check administrator SSH.",
+      "Try text-console sign-ins for Jordan and Jamie."
+    ]
+  },
   "E2E-068": {
     "summary": "Save and pause Riley's approved time, from Riley's desktop or while Riley is away, then use it.",
     "expected": "Pausing saves exactly the time that was left. With no daily time, it locks the screen and the kiosk starts the saved time. With daily time left, pausing on the desktop signs Riley out, and entering the desktop starts the saved time on top of daily time. While Riley is away, approved time that was not paused runs down and daily time waits. When daily time runs out, the desktop locks unless approved time is already running. Midnight renews daily time without locking the desktop, and approved time keeps its saved amount or its end time.",
@@ -170,7 +191,7 @@
   "E2E-027": {
     "expected": "Removal releases restrictions; reinstall retains saved policy without old grants; purge resets policy and shared request defaults.",
     "summary": "Remove, reinstall and purge parental control with the expected saved settings.",
-    "steps": ["Install the app, save settings and use approved child access.", "Remove it and follow its notice; check personal accounts and formerly blocked apps remain usable.", "Reinstall and check saved choices return without old temporary time.", "Purge and reinstall again; check parental policy and shared requests start with defaults."]
+    "steps": ["Install the app, save settings and use approved child access.", "Remove it and follow its notice; check personal accounts, another desktop where the computer has one and formerly blocked apps remain usable.", "Reinstall and check saved choices return without old temporary time.", "Purge and reinstall again; check parental policy and shared requests start with defaults."]
   },
   "E2E-030": {
     "expected": "About identifies the installed product and closes back to the same unchanged child settings.",

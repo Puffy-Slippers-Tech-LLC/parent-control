@@ -27,6 +27,7 @@ from typing import Callable, Iterable, Protocol
 from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
+from .desktops import GNOME_ALLOWANCE_DESKTOPS, KIOSK_DESKTOP, UNGATED_DESKTOPS
 from .display_config import read_monitors_config
 from .grant_store import (
     MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
@@ -62,11 +63,6 @@ ALLOWANCE_CHECK_INTERVAL = 0.2
 TRANSFER_MARGIN_SECONDS = 5
 PAUSE_SESSION_ENTRY_TIMEOUT_SECONDS = SESSION_LOCK_TIMEOUT_SECONDS + 2 * TRANSFER_MARGIN_SECONDS
 GRAPHICAL_SESSION_TYPES = frozenset({"wayland", "x11"})
-GNOME_ALLOWANCE_DESKTOPS = frozenset({
-    "gnome", "gnome-wayland", "gnome-xorg", "gnome-classic", "gnome-classic-wayland", "gnome-classic-xorg",
-    "ubuntu", "ubuntu-wayland", "ubuntu-xorg",
-})
-KIOSK_DESKTOP = "oh-no-parent-control"
 APPROVER_USERNAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*[$]?$")
 UsageIntervals = tuple[tuple[int, int], ...]
 
@@ -314,6 +310,8 @@ class Accounts(Protocol):
     def set_daily_limit(self, target_uid: int, value: int, *, expected: int | None = None) -> bool: ...
     def get_daily_schedule(self, target_uid: int) -> tuple[int, int]: ...
     def set_daily_schedule(self, target_uid: int, value: tuple[int, int]) -> None: ...
+    def get_saved_session(self, target_uid: int) -> dict[str, str]: ...
+    def set_saved_session(self, target_uid: int, name: str, value: str) -> None: ...
 
 
 class Preferences(Protocol):
@@ -3517,6 +3515,8 @@ class Broker:
                 raise
             if pending is not None:
                 self._settle_daily_credit_edit(pending, committed=True)
+            if enabled and extension_changed:
+                self._reset_gated_saved_session(target.uid)
             return saved
         except SoftAppsGrantRunning:
             raise  # An expected refusal before any write, not a failed stage.
@@ -3538,6 +3538,27 @@ class Broker:
             failure = BackendFailure("could not change parent-control state", expected=expected)
             emit_backend_failure(failure, original=error)
             raise failure from error
+
+    def _reset_gated_saved_session(self, uid: int) -> None:
+        """Let the login screen preselect GNOME for a newly limited child.
+
+        GDM starts the desktop saved at the last sign-in, and a limited child
+        is refused on other desktops and on X11. An empty Session selects the
+        default desktop, and GDM then falls back to the legacy XSession, so a
+        gated value is cleared from both. The limits stay on if this fails:
+        the child then picks GNOME on the login screen. Eligible targets
+        exclude the kiosk account.
+        """
+        try:
+            saved = self._accounts.get_saved_session(uid)
+            changes = {name: "" for name in ("Session", "XSession")
+                       if saved[name] and saved[name] not in UNGATED_DESKTOPS}
+            if saved["SessionType"] and saved["SessionType"] != "wayland":
+                changes["SessionType"] = "wayland"
+            for name, value in changes.items():
+                self._accounts.set_saved_session(uid, name, value)
+        except Exception as error:
+            LOG.warning("core.saved-session-reset-failed", error_type=error_code(error))
 
     def _stage_daily_credit_edit(self, record, preferences, daily_limit_minutes, *,
                                  live=None, previous_native_limit=None):

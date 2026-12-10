@@ -32,12 +32,16 @@ ACTIVATION_MANIFEST_PATHS = \
 	$(LIBEXECDIR)/oh-no-parent-control-execution-probe-gate \
 	$(LIBEXECDIR)/oh-no-parent-control-execution-probe-witness \
 	$(LIBEXECDIR)/oh-no-parent-control-session-limit-check \
+	$(LIBEXECDIR)/oh-no-parent-control-session-gate \
+	$(LIBEXECDIR)/oh-no-parent-control-session-gate-sync \
 	$(PAM_MODULE_DIR)/pam_oh_no_parent_control.so \
 	$(PRODUCT_LIBDIR)/broker \
 	$(PRODUCT_LIBDIR)/common \
 	$(DATADIR)/gnome-shell/extensions/$(UUID) \
 	$(PRODUCT_LIBDIR)/kiosk \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service \
+	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-session-gate.service \
+	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-session-gate.path \
 	$(SYSTEMD_SYSTEM_DIR)/fapolicyd.service.d/oh-no-parent-control-recovery.conf \
 	$(SYSTEMD_SYSTEM_DIR)/fapolicyd.service.d/oh-no-parent-control-readiness.conf \
 	$(SYSTEMD_SYSTEM_DIR)/display-manager.service.d/oh-no-parent-control.conf \
@@ -105,7 +109,7 @@ KIOSK_CJK_FONT_ASSETS := $(addprefix kiosk/oh_no_parent_control_kiosk/fonts/fusi
 	fusion-pixel-10px-proportional-ja.otf fusion-pixel-10px-proportional-ko.otf \
 	OFL.txt OFL-Ark-Pixel.txt OFL-Boutique-Bitmap.txt OFL-Galmuri.txt)
 PARENT_SOURCES := __init__.py client.py main.py language_dialog.py whats_new_dialog.py release_markdown.py
-BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py catalog.py config.py core.py data_migration.py diagnostics.py execution_policy.py execution_probe.py extension_manager.py extension_monitor.py grant_diagnostics.py grant_store.py logs.py preferences.py probe_channel.py probe_generation.py service.py uninstall.py
+BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py catalog.py config.py core.py data_migration.py desktops.py diagnostics.py execution_policy.py execution_probe.py extension_manager.py extension_monitor.py grant_diagnostics.py grant_store.py logs.py preferences.py probe_channel.py probe_generation.py service.py uninstall.py
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
 BROKER_SOURCES += child_bus.py display_config.py
 PRODUCT_USER_SERVICES := oh-no-parent-control-app.service oh-no-parent-control-polkit-agent.service
@@ -152,7 +156,7 @@ PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	$(POFILES) $(WHATS_NEW_POFILES) tools/whats_new_catalogs.py \
 	$(addprefix packaging/man/,$(MANPAGES)) \
 	$(addprefix debian/,Containerfile changelog control copyright rules preinst postinst prerm postrm package_activation.py check_package.py oh-no-parent-control.lintian-overrides source/format source/options) \
-	$(addprefix tools/,bump_version.py render_polkit_policy.py package_notice oh-no-parent-control-login-check execution_policy_ready.py execution_policy_probe execution_probe_gate.c execution_probe_witness.c execution_probe_protocol.h session_limit_check.py pam_oh_no_parent_control.c provision.py) \
+	$(addprefix tools/,bump_version.py render_polkit_policy.py package_notice oh-no-parent-control-login-check execution_policy_ready.py execution_policy_probe execution_probe_gate.c execution_probe_witness.c execution_probe_protocol.h session_limit_check.py session_gate.c session_gate_sync.py pam_oh_no_parent_control.c provision.py) \
 	$(addprefix broker/,oh-no-parent-control-broker oh-no-parent-control-migrate-state oh-no-parent-control-uninstall oh-no-parent-control-query-usage) \
 	$(addprefix broker/oh_no_parent_control/,$(BROKER_SOURCES)) \
 	common/__init__.py $(addprefix common/oh_no_parent_control_ui/,$(COMMON_SOURCES) feedback.css rich_editor/application_ui.js rich_editor/quill.js rich_editor/quill.snow.css rich_editor/quill.js.LICENSE.txt rich_editor/LICENSE) \
@@ -174,6 +178,8 @@ PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	data/fapolicyd/99-oh-no-parent-control-allow.rules \
 	data/fapolicyd/00-oh-no-parent-control-canary.rules \
 	data/systemd/oh-no-parent-control-broker.service \
+	data/systemd/oh-no-parent-control-session-gate.service \
+	data/systemd/oh-no-parent-control-session-gate.path \
 	data/systemd/fapolicyd.service.d/oh-no-parent-control-recovery.conf \
 	data/systemd/fapolicyd.service.d/oh-no-parent-control-readiness.conf \
 	data/systemd/display-manager.service.d/oh-no-parent-control.conf \
@@ -587,6 +593,10 @@ endif
 		"$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-execution-probe-witness"
 	install -m 0755 broker/oh-no-parent-control-query-usage "$(DESTDIR)$(LIBEXECDIR)/"
 	install -m 0755 tools/session_limit_check.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-session-limit-check"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
+		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-session-gate" tools/session_gate.c
+	chmod 0755 "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-session-gate"
+	install -m 0755 tools/session_gate_sync.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-session-gate-sync"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -Werror -fPIC -shared $(LDFLAGS) -Wl,-z,defs \
 		-o "$(DESTDIR)$(PAM_MODULE_DIR)/pam_oh_no_parent_control.so" \
 		tools/pam_oh_no_parent_control.c -lpam -ldl
@@ -634,6 +644,7 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 endif
 	install -m 0644 data/fapolicyd/99-oh-no-parent-control-allow.rules "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	install -m 0644 data/systemd/oh-no-parent-control-broker.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
+	install -m 0644 data/systemd/oh-no-parent-control-session-gate.service data/systemd/oh-no-parent-control-session-gate.path "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
 	install -d "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/accounts-daemon.service.d"
 	install -m 0644 data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/accounts-daemon.service.d/"
 	install -d "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/fapolicyd.service.d"

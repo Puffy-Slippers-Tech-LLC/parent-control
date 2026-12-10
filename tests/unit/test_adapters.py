@@ -500,6 +500,26 @@ class PolkitAdapterTests(unittest.TestCase):
         self.assertEqual(value.get_type_string(), "(uu)")
         self.assertEqual(value.unpack(), (0, 86400))
 
+    def test_saved_session_uses_the_public_accounts_user_properties_and_setters(self):
+        path = GLib.Variant("(o)", ("/org/freedesktop/Accounts/User1001",))
+        call = mock.Mock(side_effect=(
+            path, GLib.Variant("(v)", (GLib.Variant("s", "plasma"),)),
+            GLib.Variant("(v)", (GLib.Variant("s", "xfce"),)), GLib.Variant("(v)", (GLib.Variant("s", "x11"),)),
+            path, GLib.Variant("()", ()),
+        ))
+        accounts = AccountsService(SimpleNamespace(call_sync=call))
+        self.assertEqual(accounts.get_saved_session(1001),
+                         {"Session": "plasma", "XSession": "xfce", "SessionType": "x11"})
+        accounts.set_saved_session(1001, "SessionType", "wayland")
+        self.assertEqual(
+            [(c.args[1], c.args[2], c.args[3], c.args[4].unpack()) for c in call.call_args_list[1:4] + [call.call_args]],
+            [("/org/freedesktop/Accounts/User1001", "org.freedesktop.DBus.Properties", "Get",
+              ("org.freedesktop.Accounts.User", name)) for name in ("Session", "XSession", "SessionType")] +
+            [("/org/freedesktop/Accounts/User1001", "org.freedesktop.Accounts.User", "SetSessionType", ("wayland",))])
+        with self.assertRaises(ValueError):
+            accounts.set_saved_session(1001, "Shell", "/bin/sh")
+        self.assertEqual(call.call_count, 6)
+
     @staticmethod
     def _helper_result(stdout, returncode=0):
         def run(*_args, **kwargs):

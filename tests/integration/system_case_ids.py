@@ -667,8 +667,6 @@ CASES = (
                  'Keep saved time and running grants through a package update'),
     CaseIdentity(321, 'session', 'test_saved_time_lock_before_capture',
                  'Check that pausing captures all usage on every target'),
-    CaseIdentity(322, 'session', 'test_child_ssh_time_admission',
-                 'Let children with time sign in through SSH on Fedora'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})
@@ -690,6 +688,7 @@ UNBOUND_CASES = MappingProxyType({
     **dict.fromkeys((17, 18), (
         'retired', 'account journal link and UID refusal/recovery combined in 16')),
     21: ('retired', 'home link refusal and recovery combined with home owner in 20'),
+    322: ('retired', 'limited-child SSH refusal covered on every family by E2E case 279'),
     24: ('retired', 'state link refusal and recovery combined with state owner in 23'),
     **dict.fromkeys((2, 3), (
         'retired', 'restart request and activation assertions combined in 1 and selected installation history 5')),

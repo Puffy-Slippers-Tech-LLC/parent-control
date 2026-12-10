@@ -255,6 +255,15 @@ does not recreate the request after reboot.
 
 ## Generated integration ownership
 
+[Session-gate](Screen-Time.md#session-gate) overrides go first. Once the
+read-only removal checks pass, and before any other cleanup, removal stops and
+disables the gate's units and deletes every
+`/usr/local/share/wayland-sessions/*.desktop` file that carries the
+`X-Oh-No-Parent-Control-Gate=true` marker. This includes RPM's final erase and
+explicit purge. An override left behind without its gate would break that
+desktop for everyone. Unmarked files are never touched. Abort-remove enables the
+units and runs the sync again.
+
 The historical generated GDM hook is retired only when it matches the package's
 ownership copy. A changed owned hook or substituted symlink blocks retirement;
 an administrator hook without a package ownership record is preserved, including

@@ -1,7 +1,8 @@
 #define _GNU_SOURCE
 
 /* The ordinary-user time/status contract comes from
- * release 188be907c46b1cd0dabae06ac898c43e75beb05e and remains unchanged.
+ * release 188be907c46b1cd0dabae06ac898c43e75beb05e. A child with screen-time
+ * limits signs in only through GDM, and never to an X11 session.
  * Kiosk dispatch checks account identity, independently of saved routing.
  * The small shared lease preserves existing package-removal ownership only. */
 #include <errno.h>
@@ -49,6 +50,16 @@
 #define ADMISSION_DATA "oh-no-parent-control.kiosk-admission"
 #define ACCOUNT_DATA "oh-no-parent-control.kiosk-account-checked"
 #define RUNTIME_MAX_DATA "systemd.runtime_max_sec"
+
+/* pam_malcontent sets this data only for an account with session limits,
+ * never for root: it is the "limited child" predicate. */
+static int
+limited_account(pam_handle_t *pamh)
+{
+    const void *runtime_max = NULL;
+    return pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max) == PAM_SUCCESS &&
+        runtime_max != NULL;
+}
 
 static int
 admission_check_failed(pam_handle_t *pamh, const char *check, int error)
@@ -332,10 +343,17 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
     result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
     if (result != PAM_SUCCESS || service == NULL || service[0] == '\0')
         return PAM_SERVICE_ERR;
-    if (strncmp(service, "gdm-", 4) != 0)
-        return PAM_SUCCESS;
+    if (strncmp(service, "gdm-", 4) != 0) {
+        /* Only GNOME enforces the allowance. polkit-1 authenticates within a
+         * session (the station's Pause timer confirms as the child). */
+        if (strcmp(service, "polkit-1") == 0 || !limited_account(pamh))
+            return PAM_SUCCESS;
+        pam_syslog(pamh, LOG_WARNING,
+                   "onpc.pam limited sign-in outcome=denied route=non-gdm service=%s", service);
+        return PAM_PERM_DENIED;
+    }
     /* Preserve Malcontent's time policy, but use GNOME lock rather than a
-     * login-time kill timer. Terminal/SSH/sudo keep their existing timer. */
+     * login-time kill timer. */
     result = pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max);
     if (result != PAM_SUCCESS && result != PAM_NO_MODULE_DATA) {
         pam_syslog(pamh, LOG_ERR, "onpc.pam session runtime cap outcome=failed stage=read status=%d", result);
@@ -378,11 +396,18 @@ pam_sm_setcred(pam_handle_t *pamh, int flags, int argc, const char **argv)
 PAM_EXTERN int
 pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
-    const char *user = NULL, *service = NULL;
+    const char *user = NULL, *service = NULL, *type;
     const void *checked = NULL;
     int result;
     (void) flags;
     if (argc != 1 || strcmp(argv[0], "kiosk") != 0) return PAM_SERVICE_ERR;
+    /* X11 sessions start through Xsession, which runs the child's own
+     * startup files before the session command, so no gate can hold there. */
+    type = pam_getenv(pamh, "XDG_SESSION_TYPE");
+    if (type != NULL && strcmp(type, "x11") == 0 && limited_account(pamh)) {
+        pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=x11");
+        return PAM_SESSION_ERR;
+    }
     result = kiosk_identity(pamh, &user, &service);
     if (result != PAM_SUCCESS) return result == PAM_IGNORE ? PAM_SUCCESS : PAM_SESSION_ERR;
     if (strcmp(service, "systemd-user") == 0) return PAM_SUCCESS;

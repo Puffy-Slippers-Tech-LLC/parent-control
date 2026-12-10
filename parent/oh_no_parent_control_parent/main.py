@@ -918,6 +918,14 @@ class ParentWindow(Adw.ApplicationWindow):
         self._enabled.connect("notify::active", self._enabled_changed)
         control_row.add_suffix(self._enabled)
         screen_limit_rows.append(control_row)
+        gnome_only_notice = localized(Gtk.Label,
+            label=m.SCREEN_TIME_LIMIT_GNOME_ONLY_NOTICE, xalign=0, wrap=True,
+            margin_start=12, margin_end=12, margin_top=10, margin_bottom=10,
+        )
+        set_automation_id(gnome_only_notice, "parent-screen-limit-gnome-only-notice")
+        screen_limit_rows.append(Gtk.ListBoxRow(
+            child=gnome_only_notice, activatable=False, selectable=False,
+        ))
         daily_limit_row = localized(Adw.ActionRow, 
             title=m.DAILY_TIME_ALLOWANCE_2,
             css_classes=["daily-limit-row"],

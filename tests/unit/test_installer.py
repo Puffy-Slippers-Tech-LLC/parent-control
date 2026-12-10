@@ -358,7 +358,7 @@ class PackageDeploymentTests(unittest.TestCase):
     def test_postinst_reasserts_kiosk_identity_and_enforcement_services(self):
         postinst = script_source('postinst')
         provision = postinst.index('    /usr/libexec/oh-no-parent-control-provision --kiosk-user "$kiosk_user"\n')
-        enable = postinst.index("systemctl enable")
+        enable = postinst.index("systemctl enable \\\n        fapolicyd.service")
         start = postinst.index("deb-systemd-invoke start", enable)
         owned_guard = postinst.index('if [ "$package_created_kiosk" -eq 1 ]')
         self.assertIn("usermod --comment \"Oh No! Parent Control\"", postinst)
@@ -385,7 +385,11 @@ class PackageDeploymentTests(unittest.TestCase):
     def test_package_removal_clears_generated_enforcement_and_only_its_account(self):
         prerm = script_source('prerm')
         postrm = script_source('postrm')
-        self.assertLess(prerm.index("deb-systemd-invoke stop"), prerm.index("--remove"))
+        uninstall = prerm.index("oh-no-parent-control-uninstall --remove")
+        self.assertLess(prerm.index("deb-systemd-invoke stop"), uninstall)
+        # Session overrides without the gate would stop every other desktop.
+        self.assertLess(prerm.index("oh-no-parent-control-session-gate-sync --remove"),
+                        prerm.index("deb-systemd-invoke stop"))
         for path in ("/etc/fapolicyd/rules.d/99-oh-no-parent-control-allow.rules", "/etc/oh-no-parent-control/config.json"):
             self.assertIn(path, postrm)
         self.assertIn("package-created-kiosk-uid", postrm)

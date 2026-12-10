@@ -57,7 +57,9 @@ REMOVAL = {
     'remove-close-ready': 'ui:parent-restart-ready', 'remove-closed': 'ui:parent-search-closed',
     'remove-submitted': 'system:parent-command-context', 'remove-result': 'system:parent-command-context',
     'removed-reboot-requested': 'system:parent-command-context', **LOGINS['removed'],
-    'removed-parent-logout': 'system:parent-logout', **LOGINS['healthy-child'],
+    'removed-parent-logout': 'system:parent-logout',
+    # Removal ran the desktop cleanup: another desktop still starts (capable VMs only).
+    'removed-plasma': 'system:desktop-parent-plasma-visit', **LOGINS['healthy-child'],
     'healthy-command': 'ui:overlay-native-command-launch', 'healthy-opened': 'ui:overlay-native-opened',
     'healthy-submit': 'ui:overlay-native-submit', 'healthy-submitted': 'ui:overlay-native-submitted',
     'healthy-close': 'ui:overlay-native-close', 'healthy-closed': 'ui:overlay-native-closed',

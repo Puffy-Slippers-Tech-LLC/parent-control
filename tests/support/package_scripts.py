@@ -406,6 +406,9 @@ exit 99
         self.write("test-bin/authselect", """#!/bin/sh
 case "$1" in current) printf '%s\\n' local;; esac
 """).chmod(0o755)
+        self.write('usr/libexec/oh-no-parent-control-session-gate-sync', '''#!/bin/sh
+printf '%s\\n' "session-gate-sync $*" >> "$AUDIT_ROOT/commands"
+''').chmod(0o755)
         self.write('usr/libexec/oh-no-parent-control-kiosk-lifecycle', '''#!/bin/sh
 printf '%s\\n' "kiosk-lifecycle $*" >> "$AUDIT_ROOT/commands"
 case "$3" in
@@ -865,7 +868,7 @@ case "$name" in
             commit) exit "${LIFECYCLE_COMMIT_STATUS:-0}" ;;
             *) exit 0 ;;
         esac ;;
-    oh-no-parent-control-provision) ;;
+    oh-no-parent-control-provision|oh-no-parent-control-session-gate-sync) ;;
     *) exit 99 ;;
 esac
 ''')
@@ -876,7 +879,8 @@ esac
         (bin_dir / name).symlink_to(stub)
     for name in ("rm", "touch", "grep", "cut", "cat", "cmp", "sync", "mountpoint", "find", "rmdir"):
         (bin_dir / name).symlink_to(Path("/usr/bin") / name)
-    for name in ("migrate-state", "provision", "package-activation", "fedora-pam", "fedora-execution-policy", "kiosk-lifecycle"):
+    for name in ("migrate-state", "provision", "package-activation", "fedora-pam", "fedora-execution-policy", "kiosk-lifecycle",
+                 "session-gate-sync"):
         target = tmp_path / f"usr/libexec/oh-no-parent-control-{name}"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to(stub)

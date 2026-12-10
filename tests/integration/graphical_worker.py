@@ -127,18 +127,19 @@ class Bridge:
             return False
         if self.listener in readable:
             incoming, _ = self.listener.accept()
-            if self.ends:
+            # The backend is the only client, so a new connection means it gave
+            # up the old one, whose EOF this loop may not have read yet.
+            self.disconnect()
+            try:
+                display = graphics_fd(self.path, self.run)
+            except BaseException:
                 incoming.close()
-            else:
-                try:
-                    display = graphics_fd(self.path, self.run)
-                except BaseException:
-                    incoming.close()
-                    raise
-                self.ends = [incoming, display]
-                for endpoint in self.ends:
-                    endpoint.setblocking(False)
-                log('display-connected')
+                raise
+            self.ends = [incoming, display]
+            for endpoint in self.ends:
+                endpoint.setblocking(False)
+            log('display-connected')
+            return True
         try:
             for index, endpoint in enumerate(self.ends):
                 if endpoint in readable:

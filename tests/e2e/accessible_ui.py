@@ -933,6 +933,9 @@ TOGGLE_OPERATIONS = {
     'parent-toggle-hidden-refused': {'refusal': 'hidden-control', 'state': False},
 }
 OPERATIONS |= frozenset(TOGGLE_OPERATIONS)
+GNOME_ONLY_NOTICE = ('With screen time limits, this child can sign in only to GNOME. If they are '
+                     'signed into another desktop now, the change applies after they sign out.')
+OPERATIONS |= {'parent-gnome-only-notice'}
 ACCESSIBILITY_TRACE_OPERATIONS = frozenset((
     'feedback-collection-refused',
     'parent-checked-events', 'parent-save-events', 'parent-trace-wrong-child-refused',
@@ -971,7 +974,8 @@ NAMED_CHILD_OPERATIONS = (NAMED_CUSTOM_OPERATIONS | NAMED_TIME_OPERATIONS
                           | GAME_OPERATIONS
                           | {'revoke-balances', 'revoke-saved-balances', 'revoke-cleared-balances',
                              'revoke-open', 'revoke-warning', 'revoke-cancel', 'revoke-confirm'}
-                          | {'parent-toggle-enabled', 'parent-toggle-disabled'}
+                          | {'parent-toggle-enabled', 'parent-toggle-disabled',
+                             'parent-gnome-only-notice'}
                           | {'child-natural-expiry-' + action for action in
                              ('wait-lock', 'lock-ready', 'lock-result')})
 OPERATIONS |= NAMED_CUSTOM_OPERATIONS
@@ -6979,6 +6983,14 @@ class AccessibleUI:
         if child != CHILD:
             self.parent_save_snapshot(child, desired)
         return result
+
+    def gnome_only_notice(self, child):
+        """Read the GNOME-only sign-in notice beside the selected child's enabled limit."""
+        self.parent_save_snapshot(child, True)
+        text = self.id_target('parent-screen-limit-gnome-only-notice', root=self.parent()).getText()
+        require(type(text) is str and ' '.join(text.split()) == GNOME_ONLY_NOTICE,
+                'ui:gnome-only-notice')
+        return {'visible': True, 'text': GNOME_ONLY_NOTICE}
 
     def parent_trace_source(self, child=CHILD, surface='parent-window'):
         """Resolve the bounded public projection and pin its window/object owner."""
@@ -17350,6 +17362,8 @@ class AccessibleUI:
                     else self.parent_checked_events(operation))
         elif operation in TOGGLE_OPERATIONS:
             result['toggle'] = self.parent_toggle_operation(operation, child=child)
+        elif operation == 'parent-gnome-only-notice':
+            result['notice'] = self.gnome_only_notice(child)
         elif operation in FILTER_OPERATIONS:
             kind, mask, action = FILTER_OPERATIONS[operation]
             result['filter'] = self.catalogue_filter(child, kind, mask, action)

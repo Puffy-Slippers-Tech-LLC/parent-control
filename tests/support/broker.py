@@ -96,6 +96,7 @@ class Accounts:
         self.limit_type = 2
         self.daily_limit = 3600
         self.daily_schedule = (0, 86400)
+        self.saved_session = {"Session": "", "XSession": "", "SessionType": ""}
         self.events = []
         self.fail_extension = False
         self.fail_rollback = False
@@ -174,6 +175,13 @@ class Accounts:
     def set_daily_schedule(self, uid, value):
         self.events.append(("set_daily_schedule", uid, value))
         self.daily_schedule = value
+
+    def get_saved_session(self, uid):
+        return dict(self.saved_session)
+
+    def set_saved_session(self, uid, name, value):
+        self.events.append(("set_saved_session", uid, name, value))
+        self.saved_session[name] = value
 
     def clear_session_runtime_max(self, uid):
         self.events.append(("clear-runtime-max", uid))

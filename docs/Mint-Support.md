@@ -54,6 +54,8 @@ A concrete gap exists in the authentication path. The inspected Cinnamon impleme
 
 The application's [additional PAM authentication check](../tools/session_limit_check.py) currently applies only to `gdm-password`. Mint support would need to apply the remaining-time decision through the supported Cinnamon authentication path and verify the actual LightDM sign-in paths. This must preserve valid grants, deny exhausted accounts, and handle backend errors correctly. Password, fingerprint, automatic sign-in, and user-switching paths must be assessed where enabled in the supported configuration.
 
+The product also admits a child with screen-time limits only through GDM's `gdm-*` services and only to GNOME sessions; see the [session gate](SystemDesign/Screen-Time.md#session-gate). Under LightDM, that rule refuses every sign-in of such a child, and Cinnamon is not an allowlisted desktop. Mint support would need its own admission for LightDM's services and Cinnamon's session ids, added only once the Cinnamon component enforces the allowance.
+
 The product's required behavior remains locking the retained child session at expiry while preventing usable access without time. Applications must survive screen-time expiry; repeated relocking after a successful unauthorized unlock is not sufficient. See the [screen-time enforcement contract](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement).
 
 This is a **high-risk integration area**. The Cinnamon sources cited here are development sources and must be checked against the release package.

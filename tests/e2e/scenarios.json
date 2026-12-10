@@ -8,6 +8,84 @@
   },
   "scenarios": [
     {
+      "id": "E2E-069",
+      "subcategory": "general",
+      "title": "A child with screen time limits can sign in only to GNOME",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-013"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Screen-Time.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "broker"],
+      "environment": ["ubuntu", "fedora"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a general VM, whose baseline carries Plasma, Xfce and the downloaded Sway packages, and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Check that the computer has Plasma, Xfce and the downloaded Sway packages. Sign Jordan in to Plasma by command while Jordan has no limits, and read Jordan's saved desktop choice."},
+          {"id": "step-2", "operation": "ui", "description": "Jamie signs in, sets Jordan's limit with thirty minutes in Parent, reads the GNOME-only notice beside the switch, installs Sway from its downloaded packages and signs out."},
+          {"id": "step-3", "operation": "ui", "description": "Read Jordan's saved desktop choice, then sign Jordan in with it."},
+          {"id": "step-4", "operation": "ui", "description": "Choose Plasma, Xfce and the newly installed Sway for Jordan and try each sign-in."},
+          {"id": "step-5", "operation": "ui", "description": "Sign Riley, who has no limits, in to Plasma and Sway."},
+          {"id": "step-6", "operation": "ui", "description": "Jamie signs in, turns Jordan's limit off in Parent and signs out. Sign Jordan in to Plasma again."},
+          {"id": "step-7", "operation": "ui", "description": "Sign Jamie in to Xfce."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-7", "description": "With limits on, Parent explains that the child can sign in only to GNOME. Turning limits on replaces Jordan's saved Plasma choice, so the next sign-in opens GNOME. Plasma and Sway, installed after limits were turned on, each return Jordan to the sign-in screen without a desktop; Xfce is refused and no desktop opens. Riley and Jamie sign in to every desktop, and with limits off Jordan uses Plasma again. Where GDM can no longer start X11 sessions, the Xfce sign-ins do not apply."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 3600,
+      "matrix": {"dimensions": {"route": ["desktop"]}, "full_combinations": [], "rationale": "One history covers the saved-choice reset, the refusal of a Wayland, an X11 and a newly installed desktop, the unaffected child and parent, and the return of the choice once limits are off. Desktops are driven by commands only: the account's saved choice, one automatic GDM sign-in and the resulting session."},
+      "variants": [
+        {"coverage_id": 278, "id": "limited-child-gnome-only", "owner": "child-access", "parameters": {"route": "desktop"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/desktop_choice_case.py", "test_id": "limited-child-gnome-only"}}
+      ]
+    },
+    {
+      "id": "E2E-070",
+      "subcategory": "general",
+      "title": "A child with screen time limits is refused outside the sign-in screen",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-013"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Screen-Time.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "broker"],
+      "environment": ["ubuntu", "fedora"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a general VM, whose baseline carries Plasma, Xfce and the downloaded Sway packages, and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Jamie signs in, sets Jordan's limit with thirty minutes in Parent and signs out."},
+          {"id": "step-2", "operation": "ui", "description": "Sign Jordan and Riley in over SSH with their passwords, and check the administrator's SSH access."},
+          {"id": "step-3", "operation": "ui", "description": "At the text console, sign in as Jordan, then as Jamie, typing each account's password."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-3", "description": "Jordan's SSH and text-console sign-ins are refused although Jordan has time left, and no session opens. Riley, who has no limits, signs in over SSH, Jamie signs in at the text console, and administrator SSH access keeps working."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 1800,
+      "matrix": {"dimensions": {"route": ["ssh-and-text-console"]}, "full_combinations": [], "rationale": "SSH and the text console are the other stock sign-in routes on a general VM. Each refusal is compared with an account the rule does not cover on the same route."},
+      "variants": [
+        {"coverage_id": 279, "id": "limited-child-console-refused", "owner": "child-access", "parameters": {"route": "ssh-and-text-console"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/console_refusal_case.py", "test_id": "limited-child-console-refused"}}
+      ]
+    },
+    {
       "id": "E2E-066",
       "subcategory": "general",
       "title": "Save a running grant at the kiosk and use it later",
@@ -2021,7 +2099,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Install the supplied release on a clean supported computer, read its completion/reboot notice and restart."},
           {"id": "step-2", "operation": "ui", "description": "Save distinct Parent/request choices and app blocks, approve time and use the child desktop. Leave the request station before removal."},
-          {"id": "step-3", "operation": "ui", "description": "Remove with the normal package command, read the notice and restart as directed. Check personal accounts remain usable and formerly blocked app launches work."},
+          {"id": "step-3", "operation": "ui", "description": "Remove with the normal package command, read the notice and restart as directed. Check personal accounts remain usable, the parent signs in to Plasma where the computer has it, and formerly blocked app launches work."},
           {"id": "step-4", "operation": "ui", "description": "Reinstall, follow activation and read retained choices and zero one-time time before editing. Reapply restrictions in Parent and verify them. Purge, follow its notice, reinstall again and read fresh parent-policy/shared-request defaults; personal selectors and the child's animation option may remain."}
         ],
         "end": [

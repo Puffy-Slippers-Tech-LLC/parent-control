@@ -58,8 +58,9 @@ switch/resume paths that do not authenticate. Fresh sign-in needs no existing Sh
 Native exhaustion locking with the extension disabled must be demonstrated.
 [GNOME's native path](https://github.com/GNOME/gnome-shell/blob/50.0/js/misc/timeLimitsManager.js)
 depends on locking being available. An unlocked child never reaches PAM; disabled
-locking, alternative desktops and other own-UID Shell tampering remain outside
-this gate's solution.
+locking and other own-UID Shell tampering remain outside this gate's solution.
+The separate [session gate](../Screen-Time.md#session-gate) refuses alternative
+desktops to a limited child, with the same own-UID tampering limit.
 
 Preserve root/admin/kiosk recovery and kiosk confinement using current trusted
 roles and distro mappings. Unknown/disagreeing identity is not an exemption.

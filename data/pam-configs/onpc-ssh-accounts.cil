@@ -1,5 +1,10 @@
-; Match Fedora's accountsd_dbus_chat interface for the PAM account worker.
+; Match Fedora's accountsd_dbus_chat interface for the PAM account worker of
+; SSH and the text-console login.
 (optional onpc_ssh_accounts
     (allow sshd_session_t accountsd_t (dbus (send_msg)))
     (allow accountsd_t sshd_session_t (dbus (send_msg)))
+)
+(optional onpc_login_accounts
+    (allow local_login_t accountsd_t (dbus (send_msg)))
+    (allow accountsd_t local_login_t (dbus (send_msg)))
 )

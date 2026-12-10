@@ -702,6 +702,42 @@ sub enter_vt6_password {
     return 1;
 }
 
+# Text-console sign-in by command (sign_in_routes.py). The controller proves
+# the declared account's VT6 password prompt with echo off; each stage's proof
+# authorizes one input, and any uncertainty poisons every later secret route.
+my %vt_prompts_used;
+sub enter_vt_password {
+    onpc_progress::operation('Entering the protected text-console credential');
+    die "secret:input-refused\n" if $failed;
+    my ($journey, $stage, $proof, $role) = @_;
+    my $ok = eval {
+        die 'secret:vt-recipient' unless @_ == 4 && ref($journey) eq 'onpc_journey'
+            && !$journey->{review} && defined($stage) && !$vt_prompts_used{$stage}++
+            && defined($role) && ($role eq 'parent' || $role eq 'other-child')
+            && ref($proof) eq 'HASH' && keys(%$proof) == 2
+            && ($proof->{observed} // '') eq $stage && ref($proof->{vt_recipient}) eq 'HASH';
+        my $recipient = $proof->{vt_recipient};
+        die 'secret:vt-recipient' unless keys(%$recipient) == 4
+            && ($recipient->{role} // '') eq $role && ($recipient->{console} // '') eq 'tty6'
+            && ($recipient->{prompt} // '') eq 'password'
+            && JSON::PP::is_bool($recipient->{echo_disabled}) && $recipient->{echo_disabled};
+        $journey->consume_observation($stage, $proof);
+        $authentication_started = 1;
+        die 'secret:console' unless testapi::current_console() eq 'sut';
+        die 'secret:video-policy' unless testapi::get_var('NOVIDEO', 0) eq '1';
+        my $password = testapi::get_required_var($variables{$role});
+        die 'secret:value' unless defined($password) && !ref($password)
+            && $password =~ /\A[\x20-\x7e]{1,256}\z/;
+        testapi::type_password($password);
+        1;
+    };
+    unless ($ok) {
+        $failed = 1;
+        die "secret:input-failed\n";
+    }
+    return 1;
+}
+
 sub capture_before_authentication {
     onpc_progress::operation('Capturing the unauthenticated screen');
     $failed = 1;

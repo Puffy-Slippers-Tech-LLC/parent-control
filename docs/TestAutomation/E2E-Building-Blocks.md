@@ -445,6 +445,65 @@ Affected fresh-session case 11 passed.
 Scoped host checks, collection, worker/callback shutdown, owned cleanup, baseline
 restoration and final VM off-state passed; coverage was regenerated after both cases.
 
+### Sign-in routes by command
+
+These blocks sign fixture accounts in without GUI input: no chooser clicks,
+coordinates, image matching or accessibility tree of GDM or the desktops. Per
+the [UI mandate](../Mandates/UI-Automation-Mandate.MD), GDM and desktop work
+here is harness infrastructure; the customer result is the session that logind,
+the process list and the boot journal report. Parent visits keep the GDM07
+challenge and PARENT blocks. One module, `sign_in_routes`, owns every
+binding: `sign_in_routes.observe(transport, binding)` sends itself to the guest
+for the `system:desktop-*` and `system:console-*` tags routed by
+`installed_journey.system_operation`, and `onpc_sign_in_routes.pm` is the worker
+side. Bindings are closed sets of fixture roles (`parent`, `standard`, `child`)
+and desktops; each guest run carries the attempt marker guard and reports only
+fixed result codes.
+
+| ID | Kind | Block and explicit contract | Callees / reuse source | Status |
+| --- | --- | --- | --- | --- |
+| SIGN01 | C | Sign one fixture account in to a declared desktop (`plasma`, `xfce`, `sway` or the distribution's GNOME `default`) and observe either a running session, then sign it out, or a refusal with the product's refusal record. Requires the active greeter, no local graphical user session and automatic login off. | `desktop-*` bindings: AccountsService `SetSession`/`SetSessionType`, `SetAutomaticLogin(true)`, one `display-manager.service` restart, then `SetAutomaticLogin(false)` after the outcome. A run needs an active `gdm-autologin` session of the declared `Type` with the desktop's processes for at least five seconds; GDM leaves logind's `Desktop` empty, so the processes identify the desktop; a refusal needs the product's record after the attempt's cursor, no session and no desktop process. A Wayland refusal (session-gate record) returns to the greeter. An X11 refusal (`route=x11` PAM record) is refused with no desktop opening. After every outcome, and after a run's session has fully ended, the block keeps Fedora's automatic KMS console off for the boot (it starts on the VT a session leaves in front and holds DRM master, so a greeter fails), restarts the display manager and waits until one greeter, with its GNOME Shell running, has stayed active for five seconds: GDM's own return after an automatic login varies (it can replace its first greeter after Plasma, waits out an X11 session's teardown, and shows none after an X11 refusal). `desktop-capability` requires Plasma and Xfce installed, Sway not yet installed and its manifest verified; `desktop-parent-plasma-visit` restores the saved choice and is not applicable without Plasma. X11 steps are not applicable without GDM's X helper and Xorg. `desktop-*-saved-*` reads the saved `Session`/`XSession`. | ready |
+| SIGN02 | A | SSH password sign-in to 127.0.0.1 with the stock client for a fixture role, expecting a signed-in command result or refusal; separately confirm the administrator transport. | `console-ssh-*` bindings: a pseudo-terminal answers only the exact `name@127.0.0.1's password:` prompt once with the fixture secret (registered with `watch_activity.secret`); host key pinned from `ssh_host_ed25519_key.pub`. Signed in requires exit 0 and the account's UID from `id -u`; refused requires exit 255, the `non-gdm service=sshd` PAM record and no remaining SSH session. `console-ssh-root` requires root and `SSH_CONNECTION`. | ready |
+| SIGN03 | C | Text-console sign-in on VT6: start the stock getty, prove the login prompt, type the account name, prove the account's echo-off password prompt, type the fixture password once and observe the signed-in session (then sign out) or refusal. | `console-vt-*` bindings select VT6 like `vt6_authentication.select_console` (KMSCON masked at runtime on Fedora) and read `/dev/vcsa6`, the `agetty`/`login` processes and the terminal's echo flag. `login` wipes the typed name from its arguments, so the `login: NAME` screen row, echo off and the single `login` on tty6 prove the recipient. Each prompt reply carries `vt_recipient`; `onpc_sign_in_routes::text_console` types the name and `onpc_password::enter_vt_password` admits one password per proved stage. The journey seals recordings with `protect_capture` from the password reply until the result stage, and keeps them sealed after a failure. Signed in requires one local `login` session on tty6; refused requires the `non-gdm service=login` PAM record and no session. Both return to the greeter session. | ready |
+
+`PackageCommand.submit_offline('install-sway')` is the case-278 package mutation.
+Jamie's active desktop authorizes it; the guest verifies
+`/var/lib/onpc-apps/sway/manifest.json` and each file's SHA-256 through
+`sign_in_routes.offline_packages`, then installs only those local files
+(`apt-get install -y --no-install-recommends` or
+`dnf -y install --setopt=install_weak_deps=False --disablerepo='*'`) with no
+index refresh. Fedora fails on a missing dependency; apt's `--no-download` also
+refuses local package paths, so Ubuntu relies on the verified manifest. A missing or mismatched manifest refuses with baseline-refresh
+guidance: run `tools/installapps --vm NAME --overwrite-baseline` for that general VM.
+
+#### Limited child desktop and console compositions
+
+`desktop_choice_case.PLAN` (case 278) and `console_refusal_case.PLAN` (case 279)
+run on `general` VMs, whose baseline carries the installapps desktops. Jordan
+starts without limits; `journey_blocks.limit_visit` with
+`onpc_sign_in_routes::parent_visit` signs Jamie in through a named GDM challenge,
+selects Jordan in a new Parent window, edits the limit and signs out.
+
+- Case 278: Jordan runs Plasma and keeps it saved; Jamie turns the limit on with
+  the FLOW16 thirty-minute binding, reads PARENT21 and installs Sway; Jordan's
+  saved choice is reset and GNOME runs; Plasma and Sway each return Jordan to
+  the greeter and Xfce is refused with no desktop opening; Riley runs Plasma and
+  Sway; Jamie turns the limit off and
+  Jordan runs Plasma again; Jamie runs Xfce last, after the GDM visits that rely
+  on Jamie's GNOME choice.
+- Case 279: Jamie turns Jordan's limit on; Jordan's SSH is refused, Riley signs
+  in over SSH and administrator SSH continues; at VT6 Jordan is refused and
+  Jamie signs in.
+- Case 139 adds `removed-plasma` (`desktop-parent-plasma-visit`) after the
+  removed Parent's sign-out: Plasma still runs once the product is removed.
+
+Qualify the blocks first, with unlimited accounts only:
+`tools/run-tests system --vm NAME check_e2e_desktop_sign_in` (Riley Plasma and
+saved choice, Jamie GNOME, Xfce and the Plasma visit) and
+`tools/run-tests system --vm NAME check_e2e_console_sign_in` (Riley SSH,
+administrator SSH and Jamie at VT6). The refusal paths are accepted in the
+cases.
+
 ### Harness transport and serial qualification
 
 These blocks serve **case 1's harness assertions**, not customer product
@@ -978,6 +1037,7 @@ The same Parent control inventory below serves both entry routes.
 | PARENT17 | C | Open revocation confirmation and read its target and warning about time, blocked apps and daily allowance. | `AccessibleUI.open_revoke_warning(child)` / `revoke_warning(child)` bind the selected child and owned dialog before reading its public warning and responses. `RevokeCancelJourney` and `RevokeConfirmJourney` compose a real 75-second soft-included kiosk grant and retained Parent return. See [warning/Cancel qualification](#revocation-warning-and-cancel-qualification) and [Confirm qualification](#revocation-confirm-qualification) for independent entries and target/authority refusals. | ready for the fixed warning/target binding |
 | PARENT18 | C | Cancel or confirm the open revocation dialog and observe its closure and displayed time/settings. Child effects are checked by later app/access blocks. | `AccessibleUI.cancel_revoke(child)` admits Cancel only; `confirm_revoke(child, confirm=True)` requires explicit authority, rechecks the child-bound owned warning and activates Confirm once. `reload_revoke_settings` reloads the selected child's public status within the controller read bracket; `saved_revoke_balances` independently reads balances, saved allowance, complete app access/match triples and exact rules. See [Cancel](#revocation-warning-and-cancel-qualification) and [Confirm](#revocation-confirm-qualification) qualifications. Child effects remain later consumers. | Cancel and Confirm ready for the fixed balance/policy binding; child effects pending |
 | PARENT19 | C | Observe Parent's no-eligible-child explanation together with the `(None)` picker placeholder. Never activate the disabled picker. | `AccessibleUI.parent_empty()` reacquires the Parent window and showing picker, then uses UI03's registered projections for the explanation and sole `(None)` label in one bounded read-only wait. [Parent discovery contracts](#parent-discovery-block-contracts). | ready |
+| PARENT21 | A | Read the GNOME-only sign-in notice beside the selected child's enabled screen-time switch. | `AccessibleUI.gnome_only_notice(child)` binds the completed enabled save through `parent_save_snapshot`, then reads `parent-screen-limit-gnome-only-notice` with `getText` and compares the English recipe text after whitespace normalization; `parent-gnome-only-notice` is a named-child operation. Case 278 composes it after FLOW16's Jordan binding. | ready |
 
 ### Save refusal during game time
 
@@ -1520,7 +1580,9 @@ qualified binding. Preserve exact candidate/provider/input identities, original
 failure, collection, stopped workers, closed callbacks, completed leases and
 owned baseline restoration in runner artifacts. Baseline acceptance establishes
 no protection against alternate graphical sessions, standalone TTY, SSH or other
-deliberate non-desktop escape routes.
+deliberate non-desktop escape routes. For a child with screen-time limits, cases
+278 and 279 own those refusals through the
+[command sign-in routes](#sign-in-routes-by-command).
 
 ### Kiosk, child overlay and the shared request form
 
@@ -6071,7 +6133,8 @@ uses English Shell search, Show Apps state, Run a Command and known terminal
 application/terminal semantics, with account/session and fresh close-recipient
 guards. An absent ordinary positive remains inconclusive. A terminal alone
 establishes no full-desktop launch chain; standalone terminal/TTY acceptance
-retains its remaining-plan owner. Preserve the
+retains its remaining-plan owner, and TTY and SSH refusal for a child with limits
+belongs to [case 279](#limited-child-desktop-and-console-compositions). Preserve the
 [request-session boundary](../SystemDesign/Kiosk-Confinement.md#request-session-actions).
 This shortcut qualification supplies no complete-case credit.
 The existing two-second census is not a universal desktop fence. Machine
@@ -6151,7 +6214,8 @@ the actual Wayland logind session, the owned app service/process and GNOME 50's
 `gnome-session-manager@oh-no-parent-control.service` process. GDM's wrapper
 arguments alone do not identify the selected session executable.
 This slice supplies no general desktop/terminal/SSH protection or complete
-usability history; those checks retain their own bindings. A saved default or
+usability history; those checks retain their own bindings, and cases 278 and
+279 cover other desktops, TTY and SSH for a child with limits. A saved default or
 GDM command resolution alone is insufficient.
 
 ### Child station-session rejection
@@ -6365,7 +6429,8 @@ The [design owner](../SystemDesign/Kiosk-Confinement.md#service-and-routing-boun
 defines the narrow service refusal. Its engineering witness requires x86_64,
 existing tracefs and readelf on the two named targets. Earlier authentication
 refusal remains unqualified and stops this route.
-This supplies no general terminal/SSH protection, graphical execution positive,
+This supplies no general terminal/SSH protection (cases 278 and 279 cover them
+for a child with limits), graphical execution positive,
 full usability history.
 
 ### Search and standard sign-in contracts

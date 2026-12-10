@@ -6,19 +6,19 @@
 
 Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggregate-execution-and-reconnection) for `tools/fix-tests vm --vm FAMILY` with this checkout and its configured default hosts.
 
-| Category | Host inventory | `u26` | `f44` | `f45` | Description |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6173 | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
-| Private D-Bus component | 273 | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
-| UI | 375 | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
-| Fixture runtime | 1 | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
-| Child Node | 10 | — | — | — | Checks child extension JavaScript logic in Node.js. |
-| Child GJS | 1 | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
-| graphical-worker | 1 | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
-| package-notice | 1 | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 120 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 147 | 149 | 149 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6835** | **267** | **266** | **266** |  |
+| Category | Host inventory | `u26` | `u2610` | `f44` | `f45` | Description |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit, property and contract | 6199 | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Private D-Bus component | 273 | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
+| UI | 377 | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
+| Fixture runtime | 1 | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
+| Child Node | 10 | — | — | — | — | Checks child extension JavaScript logic in Node.js. |
+| Child GJS | 1 | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
+| graphical-worker | 1 | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
+| package-notice | 1 | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
+| Installed system | — | 120 | 120 | 116 | 116 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 149 | 149 | 151 | 151 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **6863** | **269** | **269** | **267** | **267** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">149</span>/<span style="color: gray">43</span>/192 |
+| customer-journey | <span style="color: green">151</span>/<span style="color: gray">43</span>/194 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">149</span>/<span style="color: gray">44</span>/193** |
+| **Total** | **<span style="color: green">151</span>/<span style="color: gray">44</span>/195** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -189,6 +189,8 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [275](#scenario-275) | Pause, save and use approved time with and without daily time left (daily time: midnight running) | `E2E-068/saved-time-midnight-running` | ready |
 | [276](#scenario-276) | Pause, save and use approved time with and without daily time left (daily time: midnight rest of day) | `E2E-068/saved-time-midnight-rest` | ready |
 | [277](#scenario-277) | Lock the desktop when game time ends and check what closes the game (restore: approve without games) | `E2E-038/approve-without-games` | ready |
+| [278](#scenario-278) | A child with screen time limits can sign in only to GNOME | `E2E-069/limited-child-gnome-only` | ready |
+| [279](#scenario-279) | A child with screen time limits is refused outside the sign-in screen | `E2E-070/limited-child-console-refused` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -1338,7 +1340,7 @@ Variant: lifecycle: continuous
 
 - Install the supplied release on a clean supported computer, read its completion/reboot notice and restart.
 - Save distinct Parent/request choices and app blocks, approve time and use the child desktop. Leave the request station before removal.
-- Remove with the normal package command, read the notice and restart as directed. Check personal accounts remain usable and formerly blocked app launches work.
+- Remove with the normal package command, read the notice and restart as directed. Check personal accounts remain usable, the parent signs in to Plasma where the computer has it, and formerly blocked app launches work.
 - Reinstall, follow activation and read retained choices and zero one-time time before editing. Reapply restrictions in Parent and verify them. Purge, follow its notice, reinstall again and read fresh parent-policy/shared-request defaults; personal selectors and the child's animation option may remain.
 
 ### Scenario 151
@@ -2362,6 +2364,38 @@ Variant: restore: approve without games
 - Prepare the recipe's soft-app time through an actual approval with soft apps on a daily allowance, with the Parent total well beyond it. Open the soft-blocked app on the child desktop and another user's activity.
 - Open allowed work and stay on the child desktop until the countdown of soft-app time reaches zero; the desktop locks while total time is left. Then take exactly the declared path from the lock: a wrong password and a station approval with or without soft apps, an unlock, an unlock with no soft-blocked app open, or a Parent edit.
 - On the resulting child desktop, inspect existing apps and new launches before any further user switch. A new approval with soft apps keeps the same game open; an approval without them, an unlock, an allowance edit, an unchanged app save or Revoke leaves it closed; toggle clears the grant and keeps it open; new soft launches are blocked without new soft-app time. Only after these checks revisit the other user's activity.
+
+### Scenario 278
+
+**A child with screen time limits can sign in only to GNOME**
+
+Case: `E2E-069/limited-child-gnome-only` · Category: customer-journey · Status: **ready**
+
+Variant: route: desktop
+
+**Steps:**
+
+- Check that the computer has Plasma, Xfce and the downloaded Sway packages. Sign Jordan in to Plasma by command while Jordan has no limits, and read Jordan's saved desktop choice.
+- Jamie signs in, sets Jordan's limit with thirty minutes in Parent, reads the GNOME-only notice beside the switch, installs Sway from its downloaded packages and signs out.
+- Read Jordan's saved desktop choice, then sign Jordan in with it.
+- Choose Plasma, Xfce and the newly installed Sway for Jordan and try each sign-in.
+- Sign Riley, who has no limits, in to Plasma and Sway.
+- Jamie signs in, turns Jordan's limit off in Parent and signs out. Sign Jordan in to Plasma again.
+- Sign Jamie in to Xfce.
+
+### Scenario 279
+
+**A child with screen time limits is refused outside the sign-in screen**
+
+Case: `E2E-070/limited-child-console-refused` · Category: customer-journey · Status: **ready**
+
+Variant: route: ssh and text console
+
+**Steps:**
+
+- Jamie signs in, sets Jordan's limit with thirty minutes in Parent and signs out.
+- Sign Jordan and Riley in over SSH with their passwords, and check the administrator's SSH access.
+- At the text console, sign in as Jordan, then as Jamie, typing each account's password.
 
 <div style="color: gray">
 

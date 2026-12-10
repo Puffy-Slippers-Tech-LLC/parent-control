@@ -61,7 +61,7 @@ def pam_modules(tmp_path_factory, entry_check):
     return modules
 
 
-def run_pam(confdir, service="gdm-password"):
+def run_pam(confdir, service="gdm-password", session_type=None):
     """Load only our two test-local modules; never open a real login session."""
     pam = load_private_pam(confdir)
 
@@ -73,12 +73,16 @@ def run_pam(confdir, service="gdm-password"):
                                     ctypes.POINTER(ctypes.c_void_p)]
     for name in ("pam_acct_mgmt", "pam_open_session", "pam_close_session", "pam_end"):
         getattr(pam, name).argtypes = [ctypes.c_void_p, ctypes.c_int]
+    pam.pam_putenv.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     handle = ctypes.c_void_p()
     conversation = Conversation()
     assert pam.pam_start_confdir(service.encode(), b"private-account-canary",
                                 ctypes.byref(conversation), str(confdir).encode(),
                                 ctypes.byref(handle)) == 0
     try:
+        if session_type is not None:
+            # GDM sets the session type before it opens the session.
+            assert pam.pam_putenv(handle, f"XDG_SESSION_TYPE={session_type}".encode()) == 0
         account_result = pam.pam_acct_mgmt(handle, 0)
         session_result = None
         if account_result == 0:
@@ -122,16 +126,60 @@ def test_entry_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, sta
     assert run_pam(tmp_path) == (expected, None)
 
 
-@pytest.mark.parametrize("service", ["login", "sshd", "sudo", "systemd-user"])
-def test_non_gdm_services_keep_the_runtime_cap(pam_modules, entry_check, tmp_path, service):
+PAM_PERM_DENIED, PAM_SESSION_ERR = 6, 14
+
+
+@pytest.mark.parametrize("service", ["login", "sshd", "sudo", "su-l", "cron", "lightdm"])
+def test_limited_child_signs_in_only_through_gdm(pam_modules, entry_check, tmp_path, service):
+    """pam_malcontent's runtime data marks an account with session limits."""
     product, fixture = pam_modules
     (tmp_path / service).write_text(
         f"account required {fixture} memory seed=1\n"
         f"account required {product}\n"
-        f"session required {fixture} 1\n"
+    )
+    assert run_pam(tmp_path, service) == (PAM_PERM_DENIED, None)
+    assert entry_check.calls == []
+
+
+@pytest.mark.parametrize("service", ["login", "sshd", "sudo"])
+def test_accounts_without_limits_keep_every_route(pam_modules, entry_check, tmp_path, service):
+    """Root and unlimited accounts never carry pam_malcontent's runtime data."""
+    product, fixture = pam_modules
+    (tmp_path / service).write_text(
+        f"account required {fixture} memory\n"
+        f"account required {product}\n"
+        f"session required {fixture} absent\n"
     )
     assert run_pam(tmp_path, service) == (0, 0)
     assert entry_check.calls == []
+
+
+def test_polkit_keeps_the_limited_child_runtime_cap(pam_modules, entry_check, tmp_path):
+    """The station's Pause timer and the child's own prompts authenticate in a session."""
+    product, fixture = pam_modules
+    (tmp_path / "polkit-1").write_text(
+        f"account required {fixture} memory seed=1\n"
+        f"account required {product}\n"
+        f"session required {fixture} 1\n"
+    )
+    assert run_pam(tmp_path, "polkit-1") == (0, 0)
+    assert entry_check.calls == []
+
+
+@pytest.mark.parametrize("seed,session_type,expected", [
+    ("seed=1", "x11", PAM_SESSION_ERR),
+    ("seed=1", "wayland", 0),
+    ("seed=1", None, 0),
+    ("", "x11", 0),
+])
+def test_limited_child_x11_session_is_refused(pam_modules, tmp_path, seed, session_type, expected):
+    product, fixture = pam_modules
+    (tmp_path / "gdm-password").write_text(
+        f"account required {fixture} memory {seed}\n"
+        f"account required {product}\n"
+        f"session required {product} kiosk\n"
+    )
+    assert run_pam(tmp_path, session_type=session_type) == (0, expected)
 
 
 @pytest.mark.parametrize("policy", ["expired", "error"])

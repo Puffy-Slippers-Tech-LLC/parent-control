@@ -10,6 +10,9 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     interim releases will follow this rythm.
 
   Bug Fixes
+  * Screen Time: Fixed children escaping their screen time limits by signing
+    in to another desktop, the text console or SSH; they can now sign in only
+    to GNOME.
   * Child App: Fixed an unnecessary error report on the child's desktop while
     Oh No! Parent Control is being updated.
   * Error Reports: Fixed "Logs could not be prepared" in reports opened during
@@ -27,6 +30,8 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
   * Kiosk: Bundle locale-specific pixel fonts for Simplified Chinese,
     Traditional Chinese, Japanese, and Korean in kiosk and child requests,
     with GTK fallback for missing glyphs.
+  * Child App: Time reminders and the time request screen now always appear on
+    the Primary Display, like other GNOME notifications.
 
   Robustness and Reliability Improvements
   * Child App: Fixed bursts of repeated checks with the broker when pausing or
@@ -45,7 +50,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
   * Diagnostics: Fixed folders in the downloaded log ZIP that could not be
     opened after extracting.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Tue, 08 Dec 2026 22:31:28 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Thu, 10 Dec 2026 00:16:04 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

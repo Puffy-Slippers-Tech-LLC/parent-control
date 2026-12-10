@@ -1285,6 +1285,22 @@ class SavedTimeOverlayQualification(ChallengesQualification):
         return SavedTimeControlsJourney(context, progress, OVERLAY_PLAN)
 
 
+class DesktopSignInQualification(ChallengesQualification):
+    @staticmethod
+    def journey(context, progress):
+        from desktop_choice_case import QUALIFICATION_PLAN
+        from installed_journey import InstalledJourney
+        return InstalledJourney(context, progress, QUALIFICATION_PLAN)
+
+
+class ConsoleSignInQualification(ChallengesQualification):
+    @staticmethod
+    def journey(context, progress):
+        from console_refusal_case import QUALIFICATION_PLAN
+        from installed_journey import InstalledJourney
+        return InstalledJourney(context, progress, QUALIFICATION_PLAN)
+
+
 class KioskRetainedReturnNewQualification(ChallengesQualification):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS as fixture_subsets
     fixture_caller = 'check_e2e_kiosk_approval_return'

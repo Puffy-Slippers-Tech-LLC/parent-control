@@ -16,6 +16,8 @@ import accessible_ui
 from check_graphical_smoke import module_result
 import command_documentation
 import session_control
+import sign_in_routes
+from tools.vm_recording import protect_capture
 from installed_setup import timed_stage
 from observation_transport import ReadOnlyObservations
 from private_artifacts import require
@@ -441,6 +443,13 @@ class JourneyPlan:
                        for operation, (_, minutes, enabled) in controls.items()))
 
 
+def system_operation(transport, binding):
+    """Route a system: tag to the shared command block that registers it."""
+    if binding in sign_in_routes.BINDINGS:
+        return sign_in_routes.observe(transport, binding)
+    return session_control.observe(transport, binding)
+
+
 def matched_screens(directory, plan, observations=()):
     """Reconcile ordered public UI/command/system results without image matching.
 
@@ -632,6 +641,7 @@ class InstalledJourney:
         self.ui = None
         self.gdm_denials = plan.gdm_denials
         self.gdm_denial_attempt = None
+        self.capture_protection = None
         self.trace_token = None
         self.boot = None
         self.classic = getattr(context, 'desktop_session', None) == 'gnome-classic'
@@ -1085,7 +1095,7 @@ class InstalledJourney:
                 if tag.startswith('command:'):
                     observed['command'] = command_documentation.observe(self.transport, tag[8:])
                 elif tag.startswith('system:'):
-                    observed['system'] = session_control.observe(self.transport, tag[7:])
+                    observed['system'] = system_operation(self.transport, tag[7:])
             require(type(current) is str and re.fullmatch(r'[0-9a-f]{64}', current)
                     and (self.boot is None or self.boot == current), plan.prefix + ':boot-changed')
             self.boot = current
@@ -1109,6 +1119,18 @@ class InstalledJourney:
                 observed['desktop_preparation'] = session_control.observe(
                     self.transport, 'parent-continuous-activity')
             reply = {'observed': stage}
+            if 'vt_recipient' in observed.get('system', {}):
+                reply['vt_recipient'] = observed['system']['vt_recipient']
+            # The worker types a text-console password after this reply. Recordings
+            # stay opaque until the sign-in result; a failure keeps them opaque
+            # until owned shutdown.
+            if reply.get('vt_recipient', {}).get('prompt') == 'password':
+                require(self.capture_protection is None, plan.prefix + ':capture-protection')
+                self.capture_protection = protect_capture()
+                self.capture_protection.__enter__()
+            elif tag.startswith('system:console-vt-') and self.capture_protection is not None:
+                self.capture_protection.__exit__(None, None, None)
+                self.capture_protection = None
             if 'grid_outcome' in observed.get('ui', {}):
                 reply['grid_outcome'] = observed['ui']['grid_outcome']
             if 'shortcut' in observed.get('ui', {}):
@@ -1170,6 +1192,8 @@ class InstalledJourney:
                     if plan.stage_actions[stage] == 'natural-expiry'
                     else 'Preparing declared native application fixtures'
                     if plan.stage_actions[stage] in ('native-refuse', 'native-verify')
+                    else 'Installing a downloaded desktop from local packages'
+                    if plan.stage_actions[stage] == 'install-sway'
                     else 'Preparing the declared child-account fixture')
             action = self.actions[plan.stage_actions[stage]]
             observed['fixture'] = action(self, guard)

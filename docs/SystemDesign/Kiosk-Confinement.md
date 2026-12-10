@@ -82,6 +82,11 @@ qualification obligations. Remote desktop testing was removed from active scope
 by the developer; no remote acceptance is claimed. Account-only probes and host
 composition cannot establish usable passwordless graphical entry.
 
+The limited-child [session gate](Screen-Time.md#session-gate) leaves the station
+unchanged: its session id is allowlisted, its account is never limited, and the
+child's **Pause timer** confirmation passes through `polkit-1`. Gating the
+station account itself is out of scope.
+
 <a id="c02-activated-session-baseline"></a>
 <a id="c02a-prepared-session-runtime"></a>
 <a id="c02c-prepared-native-and-distro-pam-integration"></a>
@@ -187,7 +192,8 @@ controls. Exact case identities and registrations remain in the
 identities must not acquire accidental executable registrations or be reused.
 
 Required public outcomes include dedicated-session routing, terminal/SSH and
-alternate-desktop denial, genuine password denial/Cancel, selected-child-only
+alternate-desktop denial through the station's own admission (the limited-child
+session gate never applies to it), genuine password denial/Cancel, selected-child-only
 grants, safe close/return to sign-in and in-app reports without unsolicited
 submission. Reachable startup/plugin/helper inputs and exposed service launches
 require route-specific review with permitted-use controls.
@@ -332,7 +338,9 @@ GDM can save its session selection before running the entry command.
 [GNOME Shell session menu change](https://github.com/GNOME/gnome-shell/commit/e2aa1ff1d4)
 
 Native PAM receives no selected-command input. Do not infer a desktop barrier
-from `PAM_SERVICE`, saved routing or `XDG_SESSION_TYPE`. Public chooser
+from `PAM_SERVICE`, saved routing or `XDG_SESSION_TYPE`. The limited-child
+refusals of non-GDM services and X11 sessions refuse a whole route, not a
+desktop, and never apply to the never-limited station. Public chooser
 reachability and independently observed execution are separate requirements.
 A station chooser unexposed during normal passwordless entry is a finite no-route
 disposition, not denial of a selected alternate executable or a universal fence.
@@ -350,7 +358,8 @@ selection or saved-routing mutation.
 | Cancel, Escape, result and app exit | Public GNOME sign-out has a bounded 750-ms handoff with app-quit fallback; app success/failure requests session shutdown. Return to GDM and fresh usable entry, with no desktop fallback. Authentication denial/Cancel grants nothing. |
 
 Standalone terminal/TTY, SSH and other exposed actions/consumed inputs retain
-their distinct confinement obligations. Remote-desktop testing is excluded;
+their distinct confinement obligations; the limited-child non-GDM refusal does
+not cover the station account. Remote-desktop testing is excluded;
 no remote acceptance or all-provider protection is claimed. Trusted-code
 compromise and arbitrary station-code execution remain outside the threat model.
 

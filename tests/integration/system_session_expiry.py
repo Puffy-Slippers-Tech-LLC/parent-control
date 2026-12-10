@@ -20,6 +20,10 @@ from system_assertions import accepted, account_property, account_state, account
 
 LIMITS = 'com.endlessm.ParentalControls.SessionLimits'
 SERVICES = ('gdm-password', 'gdm-autologin', 'login', 'sshd')
+# A child with screen-time limits signs in only through GDM; other services
+# refuse the account phase and record their service name.
+PAM_PERM_DENIED = 6
+NON_GDM_DENIAL = 'onpc.pam limited sign-in outcome=denied route=non-gdm service='
 # Installed admission and scope discovery must have time to run while the
 # guest is busy. The native module tests exercise the exact one-second cap.
 PAM_GRANT_SECONDS = 150
@@ -191,6 +195,9 @@ def pam_probe(service):
         account = pam.pam_acct_mgmt(handle, 0)
         print(json.dumps({'stage': 'account', 'status': account,
                           'remaining_seconds': round(deadline - time.time(), 3)}), flush=True)
+        if not service.startswith('gdm-'):
+            guest.require(account == PAM_PERM_DENIED, 'expiry:non-gdm-account-admitted')
+            return
         guest.require(account == 0, 'expiry:pam-account-denied')
         session = pam.pam_open_session(handle, 0)
         guest.require(session == 0, 'expiry:pam-open-session')
@@ -199,18 +206,11 @@ def pam_probe(service):
         guest.require(session_id is not None, 'expiry:pam-session-identity')
         scope, scope_path, runtime = observer.scope(session_id.decode())
         print(json.dumps({'stage': 'scope-created', 'runtime_max': runtime, 'scope': scope}), flush=True)
-        if service.startswith('gdm-'):
-            guest.require(runtime == 'infinity', 'expiry:finite-gdm-scope')
-            wait_for_grant_expiry(deadline)
-            guest.require(observer.active(scope_path),
-                          'expiry:scope-ended-at-old-deadline')
-            print(json.dumps({'stage': 'past-deadline', 'scope_active': True}), flush=True)
-        else:
-            guest.require(runtime != 'infinity', 'expiry:non-gdm-cap-removed')
-            # The real scope timer should terminate this probe. Do not kill it
-            # from the observer or treat its ordinary exit as timer enforcement.
-            time.sleep(PAM_SCOPE_TIMEOUT)
-            raise guest.GuestError('expiry:non-gdm-timer-did-not-terminate')
+        guest.require(runtime == 'infinity', 'expiry:finite-gdm-scope')
+        wait_for_grant_expiry(deadline)
+        guest.require(observer.active(scope_path),
+                      'expiry:scope-ended-at-old-deadline')
+        print(json.dumps({'stage': 'past-deadline', 'scope_active': True}), flush=True)
     finally:
         if opened:
             guest.require(pam.pam_close_session(handle, 0) == 0, 'expiry:pam-close')
@@ -242,6 +242,8 @@ def observe_pam_scope(service, record):
     # the bounded terminal transport so only PTY descriptors cross that
     # boundary; retain the same installed PAM worker and independent results.
     terminal = guest.package_path().suffix == '.rpm'
+    cursor = json.loads(guest.run(['journalctl', '-b', '--no-pager', '-n', '1', '-o', 'json'],
+                                  timeout=10))['__CURSOR']
     raw = guest.commands.run([
         'systemd-run', '--quiet', '--wait', '--pipe', '--collect',
         '--unit=' + unit, '--property=Type=exec',
@@ -257,27 +259,23 @@ def observe_pam_scope(service, record):
     record('onpc.expiry.pam.' + service, json.dumps([
         {key: value for key, value in observation.items() if key != 'scope'}
         for observation in observations], sort_keys=True))
+    if not service.startswith('gdm-'):
+        guest.require(status == 0 and len(observations) == 1 and observations[0]['stage'] == 'account'
+                      and observations[0]['status'] == PAM_PERM_DENIED, 'expiry:non-gdm-refusal-witness')
+        # pam_syslog prefixes the module and phase to the product's record.
+        deadline = time.monotonic() + 10
+        while not any(line.endswith(NON_GDM_DENIAL + service) for line in guest.run(
+                ['journalctl', '--no-pager', '-b', '-o', 'cat', '--after-cursor=' + cursor],
+                timeout=10).splitlines()):
+            guest.require(time.monotonic() < deadline, 'expiry:non-gdm-refusal-record')
+            time.sleep(0.25)
+        return
     guest.require(len(observations) >= 2 and observations[0]['stage'] == 'account'
                   and observations[0]['status'] == 0
                   and observations[1]['stage'] == 'scope-created', 'expiry:pam-witnesses')
-    if service.startswith('gdm-'):
-        guest.require(status == 0 and observations[1]['runtime_max'] == 'infinity'
-                      and observations[-1] == {'stage': 'past-deadline', 'scope_active': True},
-                      'expiry:gdm-runtime-witness')
-    else:
-        scope = observations[1].get('scope', '')
-        guest.require(re.fullmatch(r'session-[a-zA-Z0-9_-]+\.scope', scope),
-                      'expiry:scope-witness-identity')
-        guest.require(observations[1]['runtime_max'] != 'infinity',
-                      'expiry:non-gdm-runtime-witness')
-        # pam_systemd moves the worker out of its launcher service. That
-        # service can exit before journald has received the scope's expiry
-        # message. Allow time for delivery of the exact scope's event.
-        deadline = time.monotonic() + 10
-        while 'Scope reached runtime time limit. Stopping.' not in guest.run(
-                ['journalctl', '--no-pager', '-b', '-u', scope], timeout=5):
-            guest.require(time.monotonic() < deadline, 'expiry:non-gdm-runtime-witness')
-            time.sleep(0.25)
+    guest.require(status == 0 and observations[1]['runtime_max'] == 'infinity'
+                  and observations[-1] == {'stage': 'past-deadline', 'scope_active': True},
+                  'expiry:gdm-runtime-witness')
 
 
 def installed_manager():

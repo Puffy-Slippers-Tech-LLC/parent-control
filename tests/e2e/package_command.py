@@ -11,6 +11,7 @@ import re
 
 from private_artifacts import require
 import session_control
+import sign_in_routes
 from watch_activity import operation
 from vm_transport import package_operation
 from installation_observations import UNRELATED_ARGV, UNRELATED_SCRIPTS, unrelated_observation
@@ -39,6 +40,8 @@ CATALOGUE = {'install-catalogue-old': ('old', '1.0', None),
              'install-catalogue-new': ('new', '2.0', None),
              'remove-catalogue-new': ('new', '2.0', '2.0'),
              'reinstall-catalogue-new': ('new', '2.0', None)}
+# Downloaded desktops on general VMs, installed from local files only.
+OFFLINE = {'install-sway': (sign_in_routes.SWAY_PACKAGES, 'sway')}
 
 
 def guest_catalogue(binding, expected):
@@ -108,6 +111,37 @@ def guest_catalogue(binding, expected):
     else:
         argv = ((*ARGV[:3], 'remove', '-y', 'onpc-catalogue-fixture')
                 if binding == 'remove-catalogue-new' else (*ARGV[:-1], str(path)))
+    os.execv(argv[0], argv)
+
+
+def guest_offline(binding):
+    """The administrator installs verified local packages without an index refresh.
+
+    apt's --no-download also refuses local package paths, so Ubuntu relies on the
+    verified manifest; Fedora disables every repository.
+    """
+    session_control.require(binding in OFFLINE and os.geteuid() == 0, 'package-binding')
+    directory, name = OFFLINE[binding]
+    account = pwd.getpwnam(session_control.ACCOUNTS['parent'])
+    session_control.require(account.pw_uid >= 1000 and grp.getgrnam(session_control.administrator_group()).gr_gid
+        in os.getgrouplist(account.pw_name, account.pw_gid), 'administrator-authority')
+    source = session_control.source_session(session_control.sessions(), account.pw_uid)
+    package_format = session_control.package_format()
+    paths = sign_in_routes.offline_packages(directory)
+    session_control.require(not sign_in_routes.installed(name), 'offline-desktop-installed')
+    session_control.require(session_control.source_session(session_control.sessions(), account.pw_uid) == source,
+                            'source-changed')
+    # Offline cases stage no product assets; mark the attempt beside the prepared apps.
+    descriptor = os.open(str(Path(directory).parent / ('.' + binding + '-used')),
+                         os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    os.close(descriptor)
+    os.environ.clear()
+    os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LANG='C.UTF-8',
+                      DEBIAN_FRONTEND='noninteractive', TERM='dumb')
+    os.dup2(1, 2)
+    argv = (('/usr/bin/dnf', '-y', 'install', '--setopt=install_weak_deps=False', '--disablerepo=*', *paths)
+            if package_format == 'rpm' else
+            (*ARGV[:3], 'install', '-y', '--no-install-recommends', *paths))
     os.execv(argv[0], argv)
 
 
@@ -283,6 +317,8 @@ def guest_submit(binding, expected, packages=None):
     import pwd
     if binding in CATALOGUE:
         return guest_catalogue(binding, expected)
+    if binding in OFFLINE:
+        return guest_offline(binding)
     session_control.require(binding in BINDINGS and os.geteuid() == 0, 'package-binding')
     account = pwd.getpwnam(session_control.ACCOUNTS['parent'])
     session_control.require(account.pw_uid >= 1000 and grp.getgrnam(session_control.administrator_group()).gr_gid
@@ -348,6 +384,10 @@ def guest_source(*, read=False):
             "sys.modules['session_control'] = session_control\n"
             "exec(" + repr(Path(session_control.__file__).read_text()) +
             ", session_control.__dict__)\n" +
+            "sign_in_routes = types.ModuleType('sign_in_routes')\n"
+            "sys.modules['sign_in_routes'] = sign_in_routes\n"
+            "exec(" + repr(Path(sign_in_routes.__file__).read_text()) +
+            ", sign_in_routes.__dict__)\n" +
             "account_language_guest = types.ModuleType('account_language_guest')\n"
             "sys.modules['account_language_guest'] = account_language_guest\n"
             "exec(" + repr(Path(__file__).with_name('account_language_guest.py').read_text()) +
@@ -357,6 +397,7 @@ def guest_source(*, read=False):
             'OLD_INSTALL = ' + repr(OLD_INSTALL) + '\nUPGRADE = ' + repr(UPGRADE) + '\n' +
             'BINDINGS = ' + repr(BINDINGS) + '\n' +
             'CATALOGUE = ' + repr(CATALOGUE) + '\nfrom pathlib import Path\n' +
+            'OFFLINE = ' + repr(OFFLINE) + '\n' +
             'LIFECYCLE = ' + repr(LIFECYCLE) + '\nREMOVE = ' + repr(REMOVE) + '\n' +
             'PURGE = ' + repr(PURGE) + '\nREINSTALL = ' + repr(REINSTALL) + '\n' +
             'FRESH_INSTALL = ' + repr(FRESH_INSTALL) + '\n' +
@@ -365,7 +406,8 @@ def guest_source(*, read=False):
             'UNRELATED_ARGV = ' + repr(UNRELATED_ARGV) + '\n' +
             inspect.getsource(unrelated_observation) +
             inspect.getsource(guest_phase) + inspect.getsource(guest_read) + inspect.getsource(guest_lifecycle_phase) +
-            inspect.getsource(guest_catalogue) + inspect.getsource(guest_submit) +
+            inspect.getsource(guest_catalogue) + inspect.getsource(guest_offline) +
+            inspect.getsource(guest_submit) +
             '\nimport sys, json\n' + (
                 'print(json.dumps(guest_read(json.loads(sys.argv[1])), sort_keys=True))\n' if read else
                 'guest_submit(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]) if len(sys.argv) == 4 else None)\n')).encode()
@@ -436,6 +478,29 @@ class PackageCommand:
         require(result.decode().splitlines() == ([version + '-1'] if fedora else ['install ok installed', version]),
                 'package:installed-version')
         return {'operation': self.binding, 'outcome': 'passed', 'version': version}
+
+    def submit_offline(self, binding):
+        require(binding in OFFLINE and self.transport.config == self.identity,
+                'package:unregistered-command')
+        require(not self.attempted and binding not in self.transport.package_attempts, 'package:replay')
+        with operation('Installing a downloaded desktop from its local packages'):
+            # The guest checks the administrator and the parent's desktop itself;
+            # the product package plays no part in this install.
+            self._submit_transaction(binding, [binding, 'local'])
+        return {'submitted': True}
+
+    def read_offline_result(self):
+        require(self.transport.config == self.identity and self.receipt is not None
+                and self.binding in OFFLINE, 'package:missing-result')
+        self.transport.guard(self.identity)
+        raw, status = self.receipt
+        require(type(raw) is bytes and 0 < len(raw) <= LIMIT, 'package:output-bound')
+        require(type(status) is int and status == 0, 'package:command-failed')
+        name = OFFLINE[self.binding][1]
+        self.transport.call(['/usr/bin/test', '-f', sign_in_routes.session_file(name)],
+                            timeout=30, check=False)
+        require(self.transport.commands.last_returncode == 0, 'package:offline-desktop-missing')
+        return {'operation': self.binding, 'outcome': 'passed', 'installed': name}
 
     def validate_input(self, binding, digest, identity, *, unrelated=None):
         require(binding in BINDINGS, 'package:unregistered-command')

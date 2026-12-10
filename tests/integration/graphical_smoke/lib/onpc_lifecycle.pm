@@ -447,7 +447,7 @@ sub run_removal {
     onpc_window::close($remove, 'parent', $remove->seen('close-ready'));
     $journey->seen($_) for qw(remove-submitted remove-result removed-reboot-requested);
     onpc_gdm::named_login($journey, 'removed', 'parent');
-    $journey->seen('removed-parent-logout');
+    $journey->seen($_) for qw(removed-parent-logout removed-plasma);
     onpc_gdm::named_login($journey, 'healthy-child', 'child');
     $journey->seen($_) for qw(healthy-command healthy-opened healthy-submit healthy-submitted
         healthy-close healthy-closed healthy-child-logout);

@@ -2014,3 +2014,8 @@ msgstr "समर्थित प्लेटफर्महरूबारे �
 
 msgid "Close the unsupported platform notice."
 msgstr "असमर्थित प्लेटफर्मको सूचना बन्द गर्नुहोस्।"
+
+#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
+#. the desktop's name, unchanged.
+msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "स्क्रिन समय सीमा हुँदा यो बच्चाले GNOME मा मात्र साइन इन गर्न सक्छ। अहिले अर्को डेस्कटपमा साइन इन गरिएको छ भने, साइन आउट गरेपछि यो परिवर्तन लागू हुन्छ।"

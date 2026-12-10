@@ -1603,6 +1603,7 @@ def test_owned_passwordless_configuration_stays_expired_until_both_guards_pass(p
     lifecycle = r'''case "$name:$*" in
     oh-no-parent-control-kiosk-lifecycle:*prepare|oh-no-parent-control-kiosk-lifecycle:*prepare-install)
         printf '1\n' > "$AUDIT_ROOT/account-expiry"
+        rm -f "$AUDIT_ROOT/shared-pam-verified" "$AUDIT_ROOT/final-confinement-verified"
         ;;
     usermod:*|passwd:*)
         test "$(cat "$AUDIT_ROOT/account-expiry")" = 1 || exit 91
@@ -1613,11 +1614,12 @@ def test_owned_passwordless_configuration_stays_expired_until_both_guards_pass(p
         test "${CONFIGURE_FAILURE:-}" != release || exit 71
         printf '\n' > "$AUDIT_ROOT/account-expiry"
         ;;
-    oh-no-parent-control-provision:*)
+    oh-no-parent-control-provision:*' --check-account')
         test "$(cat "$AUDIT_ROOT/account-expiry")" = 1 || exit 91
         test "${CONFIGURE_FAILURE:-}" != provision || exit 71
         ;;
-    setpriv:*)
+    oh-no-parent-control-provision:*)
+        # Full provisioning sets up the kiosk's AccountsService session routing.
         test "$(cat "$AUDIT_ROOT/account-expiry")" = 1 || exit 91
         test "${CONFIGURE_FAILURE:-}" != setup || exit 71
         ;;
@@ -1639,10 +1641,13 @@ esac
     assert result.returncode == (1 if failure == 'pam' else 71), result.stderr
     assert (root / 'account-expiry').read_text() == '1\n'
     assert (state / 'package-created-kiosk-uid').read_text() == '1006\n'
-    assert run().returncode == 0
+    audit = root / 'commands'
+    retry_start = len(audit.read_text())
+    retry = run()
+    assert retry.returncode == 0, retry.stderr
     assert (root / 'account-expiry').read_text() == '\n'
-    commands = (root / 'commands').read_text()
-    assert 'setpriv --reuid 1006 --regid 1006 --init-groups -- ' in commands
+    commands = audit.read_text()
+    assert 'oh-no-parent-control-provision --kiosk-user oh-no-parent-control' in commands[retry_start:].splitlines()
     assert not any(line.startswith('runuser ') for line in commands.splitlines())
 
 

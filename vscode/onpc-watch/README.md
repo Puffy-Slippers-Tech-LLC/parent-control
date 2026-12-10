@@ -620,7 +620,7 @@ The default for older configurations is `expanded`. In `expanded` and
 `collapsed` modes, manual choices survive live refreshes. Watch continues
 sampling while a host is collapsed.
 When a host exposes a readable CPU temperature, it appears beside CPU usage as
-`50% | 94°C`, using the hottest available package reading on multi-socket hosts.
+`50% | 94°` (degrees Celsius), using the hottest available package reading on multi-socket hosts.
 When the hosts do not fit side by side, they stack with
 one complete host per row. Extremely narrow views can scroll the readings horizontally.
 Host configuration is read when Watch opens or reconnects, independently of viewer

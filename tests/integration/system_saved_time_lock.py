@@ -98,7 +98,13 @@ def decode_grant_status(reply, *, category='pause-capture:grant-status-unavailab
 
 
 def grant_status(kiosk, child):
-    return decode_grant_status(kiosk.call('GetGrantStatus', '(uu)', (child, 0)))
+    # A status read refuses with Busy while another broker request runs.
+    # Retry only that documented transient reply.
+    def read():
+        reply = kiosk.call('GetGrantStatus', '(uu)', (child, 0))
+        return None if reply.get('error') == BUSY else reply
+
+    return decode_grant_status(wait_for(read, 'pause-capture:grant-status-still-busy', timeout=30))
 
 
 def approve(kiosk, accounts):

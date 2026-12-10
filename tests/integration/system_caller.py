@@ -494,14 +494,24 @@ def execute(connection, operation, Gio, GLib):
     if operation['kind'] == 'timer-self-usage':
         guest.require(os.getuid() >= 1000, 'caller:timer-self-usage-identity')
         timer = 'org.freedesktop.MalcontentTimer1'
-        try:
-            result = connection.call_sync(
-                timer, '/org/freedesktop/MalcontentTimer1', timer + '.Parent', 'QueryUsage',
-                GLib.Variant('(uss)', (os.getuid(), 'login-session', '')),
-                GLib.VariantType.new('(a(tt))'), Gio.DBusCallFlags.NONE, 12000, None)
-            return {'result': result.unpack()[0]}
-        except GLib.Error as error:
-            return {'error': Gio.DBusError.get_remote_error(error) or 'transport-error'}
+        deadline = time.monotonic() + 12
+        # Malcontent refuses a read with Busy while a usage write holds the
+        # store, such as GNOME's own when the session changes state. Retry
+        # within the same deadline, as the product's readers do.
+        for delay in (0.1, 0.25, 0.5, 1.0, 2.0, None):
+            try:
+                result = connection.call_sync(
+                    timer, '/org/freedesktop/MalcontentTimer1', timer + '.Parent', 'QueryUsage',
+                    GLib.Variant('(uss)', (os.getuid(), 'login-session', '')),
+                    GLib.VariantType.new('(a(tt))'), Gio.DBusCallFlags.NONE,
+                    max(1, int((deadline - time.monotonic()) * 1000)), None)
+                return {'result': result.unpack()[0]}
+            except GLib.Error as error:
+                name = Gio.DBusError.get_remote_error(error)
+                if (name != timer + '.Parent.Error.Busy' or delay is None
+                        or time.monotonic() + delay >= deadline):
+                    return {'error': name or 'transport-error'}
+            time.sleep(delay)
     if operation['kind'] in ('private-read', 'private-write'):
         # Exact product paths only; never return private record contents.
         target = operation['target']

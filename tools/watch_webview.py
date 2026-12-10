@@ -451,12 +451,13 @@ class Viewer:
                     if path.is_relative_to(root) and parsed.netloc == tool_host(root).name:
                         return recording_artifact(uri, root, parsed.netloc, inline=request['inline'])
                 return remote_recording_artifact(uri)
-            if uri in self.case_links:
-                if not any(path.resolve().is_relative_to(root.resolve() / 'tests') for root in self.roots):
-                    raise ValueError('Case file outside checkout tests.')
+            if uri in self.case_links or path.suffix == '.md':
+                # Run Time case files, and the task briefs linked by plan launchers.
+                if not any(path.resolve().is_relative_to(root.resolve()) for root in self.roots):
+                    raise ValueError('File outside checkout.')
                 if request['inline']:
                     if path.stat().st_size > 2 * 1024 * 1024:
-                        raise ValueError('Case file exceeds inline limit.')
+                        raise ValueError('File exceeds inline limit.')
                     return dict(kind='text', text=path.read_text())
                 return dict(kind='file', uri=path.as_uri(), media_type='text/plain')
             video = path.suffix == '.webm' and any(

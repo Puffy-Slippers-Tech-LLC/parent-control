@@ -2225,21 +2225,21 @@
     "expected": "Only the selected parent's password grants time; the requester gains no management rights and other accounts stay unchanged."
   },
   "267": {
-    "execution_revision": 2,
+    "execution_revision": 3,
     "summary": "Validate installed kiosk integration, native application policy, probe recovery and offline expiry enforcement in one prepared live guest, with final owned restoration and cleanup.",
     "steps": [
       "Prepare the enforcement fixtures; inspect the request-station account and selected session, exercise real PAM login admission and refusal, and check ordinary users' shared desktop integration.",
       "Apply and clear hard and soft command policies for one child, repeat independently for executable paths containing whitespace, then switch the selected child's application catalogue and check scoped launchers.",
       "Refuse native probe admission and retry a fresh generation; exercise broker storage lifetime and sandbox restrictions, permanently lose a sender, then complete another fresh generation.",
       "Apply a versioned application pattern, add and trust a new matching version, clear the block and restore policy; independently remove another application's menu launcher while retaining its executable, save the unchanged block, test launches, clear it and restore policy.",
-      "Recover extension controls while the child is logged out, exercise failed activation and rollback, check graphical and terminal PAM time-limit scopes, then collect results and finish owned VM restoration and cleanup."
+      "Recover extension controls while the child is logged out, exercise failed activation and rollback, check graphical PAM time-limit scopes and terminal sign-in refusal for a child with limits, then collect results and finish owned VM restoration and cleanup."
     ],
     "expected": [
       "The dedicated session and graphical admission gates are correctly configured, alternate-login admission is refused, saved routing is preserved and kiosk integration leaves ordinary users' services and applications unaffected.",
       "Command and whitespace-path policies block only the selected child in every declared hard/soft and screen-time state; clearing blocks restores access, other accounts' policies remain unchanged and each child's catalogue resolves its own launchers and overrides.",
       "Refused and disconnected probes settle safely; fresh generations succeed independently after refusal and sender loss, probe storage survives the declared service lifecycle and execution respects the installed broker sandbox.",
       "Initial and newly trusted matching versions remain blocked only for the selected child without changing active pattern rules. A missing launcher disappears from the catalogue but its saved block still denies executable launches after an unchanged save. Clearing either block restores access and each independent history restores its exact original policy.",
-      "Offline recovery preserves extension choices and other accounts; failed activation and rollback do not grant access, time enforcement follows each login type, and the attempt completes owned restoration and cleanup before completion is published."
+      "Offline recovery preserves extension choices and other accounts; failed activation and rollback do not grant access, graphical sign-ins keep their time enforcement, text-console and SSH sign-ins refuse a child with limits, and the attempt completes owned restoration and cleanup before completion is published."
     ]
   },
   "268": {
@@ -2659,19 +2659,18 @@
       "Leave a child desktop unlocked and switch away without using the desktop's switch-user action.",
       "Pause from the request-station account and confirm the child's password. Observe the saved balance, the sign-out and the completed usage.",
       "Start the saved time and restart. On the child's desktop, open Approved time with the usage service unavailable, then restore the service and choose Try again.",
-      "Use the ordinary switch-user action and try pausing with the usage service unavailable. Restore it and pause with a child SSH session still connected.",
+      "Use the ordinary switch-user action and try pausing with the usage service unavailable. Restore it and pause.",
       "Run the sign-in checks of the locked desktop with a wrong password, with the right password, during a pause and with the daily allowance used up.",
       "Show the native time-limit shield while the grant is paused and choose Ignore."
     ],
-    "expected": "The raw switch leaves the daily allowance running, so only the pause that signs the child out is accepted. It saves the grant first and counts the switched-away time as used. The card offers Try again while the status is unknown and recovers. A failed capture keeps the running grant intact and saves no minutes. The ordinary switch lets a pause use the completed record while SSH stays connected. A wrong password starts nothing, an unlock starts the saved grant once, and a sign-in waits for the pause. With the daily allowance used up the sign-in is refused and the grant stays saved. The broker withholds a settled result until it clears the native deadline, keeping the saved grant exact."
+    "expected": "The raw switch leaves the daily allowance running, so only the pause that signs the child out is accepted. It saves the grant first and counts the switched-away time as used. The card offers Try again while the status is unknown and recovers. A failed capture keeps the running grant intact and saves no minutes. The ordinary switch lets a pause use the completed record. A wrong password starts nothing, an unlock starts the saved grant once, and a sign-in waits for the pause. With the daily allowance used up the sign-in is refused and the grant stays saved. The broker withholds a settled result until it clears the native deadline, keeping the saved grant exact."
   },
   "322": {
-    "summary": "Let children with time sign in through SSH on Fedora",
+    "summary": "Refuse SSH to a child with screen time limits on Fedora",
     "steps": [
-      "Give the child daily time and sign in through the installed SSH service with the child's key while SELinux is enforcing.",
-      "Set the child's daily time to zero with no extra time and try the same SSH sign-in.",
-      "Restore daily time and sign in again with the same key."
+      "Turn on the child's screen time limits with daily time left and try to sign in through the installed SSH service with the child's key while SELinux is enforcing.",
+      "Turn the child's limits off and sign in again with the same key."
     ],
-    "expected": "The child opens a real SSH session and can run a command with time. At zero time the key is verified, PAM account management refuses entry, and no session opens. Restoring time allows sign-in again."
+    "expected": "With limits on, the key is verified, PAM account management refuses entry with the product's record, and no session opens, even with daily time left. Without limits the child opens a real SSH session and can run a command."
   }
 }

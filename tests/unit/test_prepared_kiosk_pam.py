@@ -443,7 +443,8 @@ def test_existing_native_lease_is_not_repaired_or_unlinked(native):
     assert (before.st_dev, before.st_ino, before.st_mode) == (after.st_dev, after.st_ino, after.st_mode)
 
 
-@pytest.mark.parametrize('service,expected', [('gdm-password', 'infinity'), ('sshd', '1'), ('sudo', '1')])
+# A limited child signs in only through GDM; polkit is the one other service it passes.
+@pytest.mark.parametrize('service,expected', [('gdm-password', 'infinity'), ('polkit-1', '1')])
 @pytest.mark.parametrize('denied', [False, True])
 def test_ordinary_runtime_cap_preserves_other_resources_and_account_denial(native, service, expected, denied):
     stack = (f'account required {native.runtime} memory seed=1{" expired" if denied else ""}\n'

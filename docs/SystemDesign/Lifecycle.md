@@ -215,7 +215,8 @@ ordinary authentication, administrator denials and time/runtime-cap behavior.
 There is no executable inventory/private-view admission mechanism.
 
 On Fedora with the standard targeted SELinux policy active, configuration
-loads the packaged SSH admission module before activating the PAM profile. Erasure
+loads the packaged SSH and text-console admission module before activating
+the PAM profile. Erasure
 restores the original PAM profile before removing the module from that
 same policy store. An interrupted policy change is retried before the
 package records the change as complete. Configuration and erasure
@@ -230,6 +231,17 @@ welcome-wizard units on every release. Form exit uses
 with a 750-ms handoff and app-unit shutdown fallback.
 Routing preference/nologin alone do not constrain GDM's actual executable;
 [confinement](Kiosk-Confinement.md#admission-and-account-integrity) retains route limits.
+
+### Session gate sync
+
+The root oneshot `oh-no-parent-control-session-gate.service` writes the
+[session gate](Screen-Time.md#session-gate) overrides at boot, ordered before
+the display manager. Its `oh-no-parent-control-session-gate.path` watch reruns
+it when a Wayland session directory changes, so a desktop installed later is
+gated without a reboot. A sync failure is visible but never blocks GDM.
+Configuration and abort-remove enable both units and run the sync once. Removal
+stops the watch and deletes the overrides before any other cleanup; see
+[Package removal](Package-Removal.md#generated-integration-ownership).
 
 ### Compatibility and recovery boundary
 
@@ -339,13 +351,14 @@ grants no permission to remove installed state or test evidence.
 | Location | Responsibility |
 | --- | --- |
 | `/usr/bin/oh-no-parent-control{,-child,-parent}` | Request/overlay and Parent entrypoints |
-| `/usr/libexec/oh-no-parent-control-*` | Fixed broker, usage, PAM, migration, provisioning, trust and removal helpers |
+| `/usr/libexec/oh-no-parent-control-*` | Fixed broker, usage, PAM, session-gate, migration, provisioning, trust and removal helpers |
 | `/usr/lib/oh-no-parent-control/{broker,parent,kiosk,common}/` | Product modules |
 | `/usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/` | Immutable extension and Wellbeing modules |
 | `/etc/oh-no-parent-control/config.json` | Private machine configuration |
 | `/var/lib/oh-no-parent-control/preferences/` | Authoritative per-user records |
 | `/var/log/oh-no-parent-control/<component>/` | Structured events/rotations |
 | `/etc/fapolicyd/rules.d/{01-oh-no-parent-control-deny,89-oh-no-parent-control}.rules` | Native policy |
+| `/usr/local/share/wayland-sessions/<id>.desktop` with `X-Oh-No-Parent-Control-Gate=true` | Generated session-gate overrides |
 | System/user systemd integration and session files | Readiness, kiosk and helper lifecycle |
 
 The [Makefile](../../Makefile) owns the complete payload map. Runtime assets,

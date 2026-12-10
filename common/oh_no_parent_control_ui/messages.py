@@ -100,6 +100,9 @@ NO_INTERACTIVE_NON_ADMINISTRATOR_ACCOUNT_WAS_FOUND = gettext('No interactive non
 SHOW_THE_LABEL_S_PAGE = gettext('Show the %(label)s page.')
 SCREEN_TIME_LIMIT_2 = gettext('Screen Time Limit')
 TURN_ON_OFF_SCREEN_TIME_LIMIT = gettext('Turn on / off screen time limit')
+# Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
+# the desktop's name, unchanged.
+SCREEN_TIME_LIMIT_GNOME_ONLY_NOTICE = gettext('With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out.')
 DAILY_TIME_ALLOWANCE_2 = gettext('Daily Time Allowance')
 TODAY_S_REMAINING_TIME_2 = gettext("Today's Remaining Time")
 TIME_LEFT_FOR_TODAY = gettext('Time left for today')

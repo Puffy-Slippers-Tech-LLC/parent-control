@@ -98,6 +98,9 @@ class ModelAccounts:
     def set_daily_schedule(self, uid, value):
         self.daily_schedules[uid] = value
 
+    def get_saved_session(self, uid):
+        return {"Session": "", "XSession": "", "SessionType": ""}
+
 
 class ModelPreferences:
     def __init__(self):

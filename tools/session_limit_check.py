@@ -113,14 +113,19 @@ def is_systemd_user_bus_bridge(username: str, service: str, connection=None) -> 
 
 def is_confirmed_unrestricted(username: str, connection=None) -> bool:
     """Return true only when AccountsService confirms LimitType is NONE."""
+    return limit_type(username, connection) == 0
+
+
+def limit_type(username: str, connection=None) -> int | None:
+    """Return the account's Malcontent LimitType, or None when unconfirmed."""
     if not username:
-        return False
+        return None
     try:
         identity = pwd.getpwnam(username)
     except KeyError:
-        return False
+        return None
     if identity.pw_name != username or not 0 < identity.pw_uid <= UINT32_MAX:
-        return False
+        return None
 
     try:
         if connection is None:
@@ -135,7 +140,7 @@ def is_confirmed_unrestricted(username: str, connection=None) -> bool:
             "(o)",
         )
         if lookup.unpack()[0] != expected_path:
-            return False
+            return None
         reply = _call(
             connection,
             expected_path,
@@ -144,11 +149,11 @@ def is_confirmed_unrestricted(username: str, connection=None) -> bool:
             GLib.Variant("(ss)", (SESSION_LIMITS_INTERFACE, "LimitType")),
             "(v)",
         )
-        limit_type = reply.unpack()[0]
+        value = reply.unpack()[0]
     except (GLib.Error, OSError, RuntimeError, TypeError, ValueError):
-        return False
+        return None
 
-    return type(limit_type) is int and limit_type == 0
+    return value if type(value) is int else None
 
 
 def is_gdm_login(service: str) -> bool:
@@ -258,6 +263,11 @@ def main(arguments=None) -> int:
         if is_gdm_login(service):
             _log_outcome(outcome, enter=enter)
         return int(outcome)
+    if arguments == ["--session-gate"]:
+        # The session gate runs as the signing-in account: 0 no limits,
+        # 1 limited, 2 unconfirmed.
+        value = limit_type(os.environ.get("PAM_USER", ""))
+        return 2 if value is None else int(value != 0)
     if arguments:
         return 1
     # A successful helper result skips only the two product time modules.

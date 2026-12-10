@@ -315,6 +315,8 @@ The ownership of runtime state is deliberately split:
 | UID-scoped native deny rules | fapolicyd | Live execution policy derived from `AppFilter` and saved patterns |
 | Extension payload | System GNOME data directory | Immutable package content discovered when Shell starts |
 | Extension activation | Per-account GNOME settings | Derived enabled state for managed children |
+| Session-gate overrides | Marked files in `/usr/local/share/wayland-sessions` | Derived from installed Wayland sessions and the desktop allowlist; the [sync](Screen-Time.md#session-gate) rewrites them and removal deletes them first |
+| Saved desktop choice | AccountsService `Session`, `XSession`, `SessionType` | GDM's last pick; the broker resets a non-GNOME choice when limits turn on, and stores none of it |
 | Request selector defaults | Requesting user's XDG state directory | Last kiosk child/approver or child-overlay approver; validated against current lists |
 | Countdown-animation preference | Child user's GSettings database | Personal panel preference, default false; no time or app-policy authority |
 | Feedback draft, selected file bytes and retries | Frontend process memory | Optional report composition; no persistent outbox |

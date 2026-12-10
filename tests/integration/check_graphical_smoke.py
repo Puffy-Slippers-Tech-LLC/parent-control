@@ -1547,6 +1547,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                                   'kiosk-fresh-return-new', 'kiosk-fresh-return-open',
                                   'kiosk-retained-return-new', 'kiosk-retained-return-open',
                                   'saved-time-kiosk', 'saved-time-overlay',
+                                  'desktop-sign-in', 'console-sign-in',
                                   'overlay-browser-links', 'overlay-information') and
             (challenge_profile == 'parent' or challenges is True), 'smoke:challenge-profile')
     require(type(challenges) is bool and (not challenges or (
@@ -2201,6 +2202,8 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                 'kiosk-retained-return-open': 'installed-kiosk-retained-return-open-qualification',
                 'saved-time-kiosk': 'installed-saved-time-kiosk-qualification',
                 'saved-time-overlay': 'installed-saved-time-overlay-qualification',
+                'desktop-sign-in': 'installed-desktop-sign-in-qualification',
+                'console-sign-in': 'installed-console-sign-in-qualification',
                 'overlay-rejection': 'installed-overlay-rejection-qualification',
                 'overlay-approval-immediate': 'installed-overlay-approval-immediate-qualification',
                 'overlay-translated-approval': 'installed-overlay-translated-approval-qualification',
@@ -2400,6 +2403,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                         KioskFreshReturnNewQualification, KioskFreshReturnOpenQualification,
                         KioskRetainedReturnNewQualification, KioskRetainedReturnOpenQualification,
                         SavedTimeKioskQualification, SavedTimeOverlayQualification,
+                        DesktopSignInQualification, ConsoleSignInQualification,
                         OverlayApprovalImmediateQualification, OverlayTranslatedApprovalQualification, OverlayFlowRejectionQualification,
                         OverlayFlowCancelQualification)
                     qualification_class = {'parent': ChallengesQualification,
@@ -2436,6 +2440,8 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                         'kiosk-retained-return-open': KioskRetainedReturnOpenQualification,
                         'saved-time-kiosk': SavedTimeKioskQualification,
                         'saved-time-overlay': SavedTimeOverlayQualification,
+                        'desktop-sign-in': DesktopSignInQualification,
+                        'console-sign-in': ConsoleSignInQualification,
                         'overlay-rejection': OverlayRejectionQualification,
                         'overlay-approval-immediate': OverlayApprovalImmediateQualification,
                         'overlay-translated-approval': OverlayTranslatedApprovalQualification,

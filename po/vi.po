@@ -2008,3 +2008,8 @@ msgstr "Mở trợ giúp về các nền tảng được hỗ trợ."
 
 msgid "Close the unsupported platform notice."
 msgstr "Đóng thông báo nền tảng không được hỗ trợ."
+
+#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
+#. the desktop's name, unchanged.
+msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "Khi có giới hạn thời gian dùng màn hình, trẻ này chỉ có thể đăng nhập vào GNOME. Nếu hiện trẻ đang đăng nhập vào màn hình nền khác, thay đổi sẽ có hiệu lực sau khi trẻ đăng xuất."

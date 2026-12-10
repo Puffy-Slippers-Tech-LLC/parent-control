@@ -3,9 +3,10 @@
 [System design overview](../System-Design.md)
 
 Read this for daily limits, grant calculations, timer queries, child countdown,
-GNOME locking, and PAM sign-in/unlock checks.
+GNOME locking, PAM sign-in/unlock checks, and the session gate that keeps a
+limited child on GNOME.
 
-Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension_manager.py](../../broker/oh_no_parent_control/extension_manager.py), [extension_monitor.py](../../broker/oh_no_parent_control/extension_monitor.py), [child_bus.py](../../broker/oh_no_parent_control/child_bus.py), [remainingTimeIndicator.js](../../child/remainingTimeIndicator.js), [timerQuery.js](../../child/timerQuery.js), [session-limit helper](../../tools/session_limit_check.py), [PAM module](../../tools/pam_oh_no_parent_control.c).
+Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension_manager.py](../../broker/oh_no_parent_control/extension_manager.py), [extension_monitor.py](../../broker/oh_no_parent_control/extension_monitor.py), [child_bus.py](../../broker/oh_no_parent_control/child_bus.py), [remainingTimeIndicator.js](../../child/remainingTimeIndicator.js), [timerQuery.js](../../child/timerQuery.js), [session-limit helper](../../tools/session_limit_check.py), [PAM module](../../tools/pam_oh_no_parent_control.c), [session gate](../../tools/session_gate.c), [gate sync](../../tools/session_gate_sync.py), [desktop allowlist](../../broker/oh_no_parent_control/desktops.py).
 
 ## Screen-time model
 
@@ -897,10 +898,9 @@ Because the `RuntimeMaxSec` value Malcontent sets at sign-in would terminate a
 live session after a later grant, the native product
 PAM account module follows `pam_malcontent` and replaces its documented
 `systemd.runtime_max_sec` PAM data with `infinity` before a GDM session opens.
-It leaves the timer intact for terminal, SSH, and other PAM services where the
-GNOME screen-lock enforcement is unavailable.
 This prevents even a one-second grant from creating a kill timer while GNOME
-starts. The account check's denial remains authoritative; exempt and confirmed
+starts. A limited child gets no session from any other PAM service: the same
+account step refuses it, as the [session gate](#session-gate) describes. The account check's denial remains authoritative; exempt and confirmed
 unrestricted accounts skip both modules, and other resource limits are preserved.
 Broker startup also attempts to clear caps on existing managed graphical GDM
 sessions, requiring
@@ -936,18 +936,24 @@ executable field may be the native transport's preserved basename
 `systemd-stdio-bridge` or `/usr/bin/systemd-stdio-bridge`; other relative and
 absolute paths are rejected. An unverifiable identity, changed command or failed
 query retains enforcement.
-Other PAM modules and kiosk admission still run; ordinary terminal/SSH sign-ins
-and GDM sign-in/unlock retain their time checks. This avoids Fedora's native
+Other PAM modules and kiosk admission still run, and GDM sign-in/unlock retain
+their time checks. Because the exemption skips the product account module too,
+the [session gate](#session-gate)'s refusal of non-GDM services does not apply
+to the bridge; a limited child's own terminal or SSH sign-in is still refused.
+This avoids Fedora's native
 package triggers failing to reach an exhausted child's manager with
 `Failed to start jobs: Transport endpoint is not connected`. The helper loads
 the change on its next invocation (`none`), on both Ubuntu and Fedora, without
 changing saved limits or restarting user managers.
 
-On Fedora, the package supplies a narrow SELinux rule for the SSH PAM check.
-It permits D-Bus requests and replies between the OpenSSH session domain and
-AccountsService so the usual unrestricted-account and Malcontent checks can
-read the live limits. The existing AccountsService authorization, SSH
-authentication, PAM denial at zero time, and session cap still apply.
+On Fedora, the package supplies a narrow SELinux rule for the SSH and
+text-console PAM checks. It permits D-Bus requests and replies between the
+OpenSSH session and local login domains and AccountsService so the usual
+unrestricted-account and Malcontent checks can read the live limits. That read
+lets an unrestricted account sign in and marks a limited child, whose SSH or
+text-console sign-in the account step then refuses. Without it, Fedora refuses
+every non-administrator's sign-in on these routes with a module error. The
+existing AccountsService authorization and sign-in authentication still apply.
 
 The [package classifier](../../packaging/package_activation.py) assigns activation
 on the next invocation (`none`) to the selected PAM profiles and sign-in helper.
@@ -960,6 +966,123 @@ changes activate at `process-restart`, and child-extension code at
 `session-renewal`. A combined package takes every applicable impact. No
 saved-data migration is needed for these integration changes. The PAM data
 interface is documented in [pam_systemd](https://github.com/systemd/systemd/blob/main/man/pam_systemd.xml).
+
+## Session gate
+
+Only GNOME Shell enforces a child's allowance. A limited child, one whose
+Malcontent session limits are enabled, can therefore sign in only through GDM
+and only to GNOME, as the [specification](../Specification.md#screen-time-setup-and-enforcement)
+requires. Every desktop stays in GDM's session menu for everyone. Parents and
+children without limits keep every route, and the request station keeps its own
+admission. Nothing detects the running desktop: the product refuses the routes
+below instead.
+
+**Non-GDM sign-in.** The [PAM module](../../tools/pam_oh_no_parent_control.c)'s
+account step refuses a limited child with `PAM_PERM_DENIED` on every service
+except `gdm-*` and `polkit-1`: `login` on a text console, `sshd`, `su`, other
+display managers, `cron` and `atd`. A limited child's own cron and at jobs
+therefore fail, and `su - child` is refused. `polkit-1` passes because the
+station's **Pause timer** and the child's own Polkit prompts authenticate as
+the child. The `gdm-*` branch is unchanged, as described in
+[countdown and expiry enforcement](#countdown-and-expiry-enforcement). The
+journal records `onpc.pam limited sign-in outcome=denied route=non-gdm service=<service>`.
+
+The predicate is the `systemd.runtime_max_sec` PAM data that `pam_malcontent`
+leaves earlier in the account stack. It sets that data only when session limits
+are enabled, and never for root. The profile skips Malcontent for
+`systemd-user`, administrators, the station, confirmed unrestricted accounts and
+the verified user-bus bridge, so none of them carries the data. Root sign-in,
+including the VM transport's root SSH, is never affected.
+
+**X11 sessions.** GDM starts an X11 session through its `Xsession` script, which
+sources the child's own `~/.xprofile` before the session command, so no gate in
+that command can hold. The module's session phase therefore refuses
+`XDG_SESSION_TYPE=x11` for a limited child with the same predicate; GDM sets the
+type before it opens the session. The journal records
+`onpc.pam limited sign-in outcome=denied route=x11`. Every X11 session is
+refused, GNOME's included where a release still ships one; GNOME 50 ships none.
+The station runs Wayland and is never limited, so this shared session hook
+leaves it unchanged.
+
+**Wayland gate.** Each gated Wayland session runs
+`Exec=/usr/libexec/oh-no-parent-control-session-gate <original Exec>` as the
+signing-in account. GDM merges that account's `environment.d` into the session
+environment, so the [gate](../../tools/session_gate.c) runs the session-limit
+helper through `execve` with a fixed environment, never the inherited one. An
+account without limits continues to the original command with its original
+environment. For a limited account, or any account whose check fails, the gate
+exits nonzero and GDM returns to the sign-in screen. The journal records, under
+the identifier `oh-no-parent-control-session-gate`,
+`onpc.session-gate outcome=refused reason=limited target=[Child user]`, or
+`reason=check-error`. The gate links no libmalcontent and shares no code with
+the station's entry command.
+
+**Override sync.** The root [sync](../../tools/session_gate_sync.py) writes the
+gated copies. It runs as its own oneshot because the broker's
+`ProtectSystem=strict` sandbox cannot write session files.
+
+- It reads `wayland-sessions` only, along the system data directories in
+  `g_get_system_data_dirs()` order, as GDM does. GDM searches its internal
+  `/usr/share/gdm/greeter/wayland-sessions` first; those GNOME greeter and
+  initial-setup entries cannot be overridden and stay ungated.
+- Exact ids in the shared [desktop allowlist](../../broker/oh_no_parent_control/desktops.py)
+  stay ungated: the GNOME ids and the station's `oh-no-parent-control`. Every
+  other id is gated, the `gnome-kiosk-script` sessions included.
+- The override `/usr/local/share/wayland-sessions/<id>.desktop` copies the
+  original with the gated `Exec` and the marker key
+  `X-Oh-No-Parent-Control-Gate=true`. `Name` stays unchanged because the greeter
+  de-duplicates sessions by name.
+- Only files that carry the marker are created, updated or removed; unmarked
+  files are never touched. A stale marker file is removed, including one for an
+  allowlisted id.
+- An id found first in an earlier directory, such as
+  `/var/lib/flatpak/exports/share`, or as an unmarked file in
+  `/usr/local/share/wayland-sessions`, cannot be overridden. The sync logs
+  `onpc.session-gate sync outcome=not-gated session=<id>` and leaves it ungated.
+
+At boot, `oh-no-parent-control-session-gate.service` runs the sync as a root
+oneshot ordered `Before=display-manager.service`, and
+`oh-no-parent-control-session-gate.path` starts watching. The path unit's
+`PathChanged=` on the session directories reruns the sync, so a desktop
+installed later is gated before its next sign-in. systemd does not watch while
+the sync runs, so the sync repeats until no session directory changed during
+its run; a change in the last instant before the watch resumes waits for the
+next change or boot (accepted limit). `StartLimitIntervalSec=0` keeps a burst of
+package events from ending the watch, and a short `TimeoutStartSec` makes a
+failure visible without blocking GDM. Configuration enables both units and runs
+the sync once; the gate, sync and units activate on their next invocation
+(`none`). The overrides are [derived state](State.md#persistent-and-derived-state),
+and [removal](Package-Removal.md#generated-integration-ownership) deletes them
+first.
+
+**Saved desktop choice.** GDM remembers the last session a user picked, so a
+child who once picked another desktop would be returned at every sign-in
+without a message. When `set_parent_control` turns limits on, the broker resets
+the child's AccountsService `Session` to the empty string if it is set and not
+allowlisted, so GDM picks the distribution's default GNOME session. GDM falls
+back to the legacy `XSession` property when `Session` is empty, so `XSession`
+follows the same rule, and a set `SessionType` becomes `wayland`. The station
+account is never a target. GNOME X11 ids count as gated here, because X11 is
+refused. The reset is best-effort: a failure is logged, the
+limits stay on, and the child picks GNOME at the sign-in screen. A child who
+picks another desktop again is returned and then picks GNOME. The Parent App
+states the rule under the screen-time switch.
+
+**Accepted limits.**
+
+- A child already signed into another desktop when limits turn on keeps that
+  session until signing out.
+- The gate runs as the child, so own-UID tampering before it decides is not
+  defended, for example `LD_PRELOAD` set in the child's own `environment.d`. This is the own-UID boundary of the
+  [threat model](../Threat-Model.md#supported-claims-limitations-and-release-blockers).
+- Desktops installed under `/usr/local` or exported by Flatpak are reported but
+  not gated.
+- The station account itself is not gated; its own
+  [admission](Kiosk-Confinement.md#admission-and-account-integrity) applies.
+- GDM's account step starts a waiting saved grant before the session opens, so
+  a child returned from a refused desktop has already started that grant.
+- A child who already had limits before this release keeps a non-GNOME saved
+  desktop until they pick GNOME once; the reset runs when limits turn on.
 
 ## Related design
 

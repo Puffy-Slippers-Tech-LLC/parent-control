@@ -1,0 +1,645 @@
+"""Desktop, SSH and text-console sign-in by command over the owned VM's guarded SSH.
+
+This module is also sent to the guest in a stdin packet. It uses public system
+interfaces only: AccountsService routing with one GDM automatic login per
+desktop attempt, the stock SSH client and server, the stock getty on VT6,
+logind, the process list and the boot journal. It uses no GUI input,
+coordinates or accessibility tree. At the text console the worker
+(onpc_sign_in_routes.pm) types the account name and password after each
+recipient check here.
+"""
+
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+import time
+
+
+ACCOUNTS = {'parent': 'onpc-parent-jamie', 'standard': 'onpc-child-jordan', 'child': 'onpc-child-riley'}
+# The worker's credential roles for the VT keyboard route.
+WORKER_ROLES = {'parent': 'parent', 'standard': 'other-child'}
+# Session id, session type and the processes that prove the desktop runs.
+# 'default' changes no routing; GDM opens the distribution's GNOME session.
+DESKTOPS = {
+    'plasma': ('plasma', 'wayland', ('kwin_wayland', 'plasmashell')),
+    'xfce': ('xfce', 'x11', ('xfwm4',)),
+    'sway': ('sway', 'wayland', ('sway',)),
+    'default': (None, 'wayland', ('gnome-shell',)),
+}
+DEFAULT_GNOME = ('gnome', 'gnome-wayland', 'ubuntu', 'ubuntu-wayland')
+SESSION_DIRECTORIES = {'wayland': '/usr/share/wayland-sessions', 'x11': '/usr/share/xsessions'}
+SWAY_PACKAGES = '/var/lib/onpc-apps/sway'
+REFRESH = ('the VM baseline lacks the general desktop apps; run '
+           'tools/installapps --vm NAME --overwrite-baseline for this general VM')
+GATE_IDENTIFIER = 'oh-no-parent-control-session-gate'
+GATE_REFUSAL = 'onpc.session-gate outcome=refused reason=limited target=[Child user]'
+# pam_syslog prefixes the product's PAM records, so match their end.
+PAM_DENIAL = 'onpc.pam limited sign-in outcome=denied route='
+TTY = 'tty6'
+TTY_NUMBER = os.makedev(4, 6)
+GETTY = 'getty@tty6.service'
+CURSOR = '/run/onpc-e2e-console-{role}.cursor'
+SESSION_PROPERTIES = ('User', 'Class', 'Type', 'State', 'Active', 'Desktop', 'Service', 'Remote', 'TTY')
+WAIT_SECONDS = 60
+GREETER_WAIT_SECONDS = 120
+START_WAIT_SECONDS = 240
+STABLE_SECONDS = 5
+TIMEOUT_SECONDS = 900
+
+# binding -> (role, action, desktop)
+BINDINGS = {'desktop-capability': (None, 'capability', None),
+            'desktop-parent-plasma-visit': ('parent', 'visit', 'plasma'),
+            'console-ssh-root': (None, 'ssh-root', None)}
+for _role in ACCOUNTS:
+    for _desktop in DESKTOPS:
+        BINDINGS[f'desktop-{_role}-{_desktop}-runs'] = (_role, 'runs', _desktop)
+    for _desktop in ('plasma', 'xfce', 'sway'):
+        BINDINGS[f'desktop-{_role}-{_desktop}-refused'] = (_role, 'refused', _desktop)
+    for _desktop in ('plasma', 'default'):
+        BINDINGS[f'desktop-{_role}-saved-{_desktop}'] = (_role, 'saved', _desktop)
+    for _result in ('refused', 'signed-in'):
+        BINDINGS[f'console-ssh-{_role}-{_result}'] = (_role, 'ssh-' + _result, None)
+for _role in WORKER_ROLES:
+    for _step in ('login-ready', 'password-ready', 'refused', 'signed-in'):
+        BINDINGS[f'console-vt-{_role}-{_step}'] = (_role, 'vt-' + _step, None)
+LABELS = {'capability': 'Checking the baseline desktops for desktop sign-in',
+          'runs': 'Signing in to a desktop by command and signing out',
+          'visit': 'Visiting a desktop by command when the baseline has it',
+          'refused': 'Checking that a desktop sign-in is refused',
+          'saved': 'Reading the saved desktop choice',
+          'ssh-root': 'Checking administrator SSH access',
+          'ssh-refused': 'Checking that an SSH password sign-in is refused',
+          'ssh-signed-in': 'Signing in over SSH with a password',
+          'vt-login-ready': 'Opening the text-console login prompt',
+          'vt-password-ready': 'Checking the text-console password prompt',
+          'vt-refused': 'Checking that the text-console sign-in is refused',
+          'vt-signed-in': 'Checking the text-console sign-in and signing out'}
+SSH_PASSWORD_ACTIONS = ('ssh-refused', 'ssh-signed-in')
+BOOTSTRAP = """import json, sys
+packet = json.load(sys.stdin)
+namespace = {'__name__': 'sign_in_routes_guest'}
+exec(compile(packet.pop('program'), '<sign-in-routes>', 'exec'), namespace)
+print(json.dumps(namespace['guest_main'](packet), sort_keys=True))
+"""
+
+
+class SignInError(RuntimeError):
+    pass
+
+
+def require(value, code):
+    if not value:
+        raise SignInError('sign-in:' + code)
+
+
+def run(argv, timeout=30):
+    return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          check=True, timeout=timeout).stdout
+
+
+def wait_for(predicate, code, seconds=WAIT_SECONDS):
+    deadline = time.monotonic() + seconds
+    while True:
+        value = predicate()
+        if value:
+            return value
+        require(time.monotonic() < deadline, code)
+        time.sleep(.5)
+
+
+def sessions(uid=None, *, closing=False):
+    """Live logind sessions, or only the account's user sessions; closing means logged out."""
+    result = {}
+    for row in run(['/usr/bin/loginctl', 'list-sessions', '--no-legend', '--no-pager']).splitlines():
+        identity = row.split()[0]
+        try:
+            raw = run(['/usr/bin/loginctl', 'show-session', identity, '--no-pager',
+                       *(f'--property={name}' for name in SESSION_PROPERTIES)])
+        except subprocess.CalledProcessError:
+            continue  # The session ended between list and show.
+        props = dict(line.split('=', 1) for line in raw.splitlines() if '=' in line)
+        if (closing or props.get('State') != 'closing') and (uid is None or props.get('User') == str(uid)
+                                                and props.get('Class', '').startswith('user')):
+            result[identity] = props
+    return result
+
+
+def processes():
+    """(pid, name, real uid, controlling terminal) of every process."""
+    found = []
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            name = (entry / 'comm').read_text().strip()
+            stat = (entry / 'stat').read_text()
+            status = (entry / 'status').read_text()
+        except OSError:
+            continue  # The process exited during the scan.
+        uid = next((line.split()[1] for line in status.splitlines() if line.startswith('Uid:')), None)
+        found.append((int(entry.name), name, uid, int(stat[stat.rindex(')') + 2:].split()[4])))
+    return found
+
+
+def journal_cursor():
+    return json.loads(run(['/usr/bin/journalctl', '-b', '--no-pager', '-n', '1', '-o', 'json']))['__CURSOR']
+
+
+def journal_after(cursor):
+    raw = run(['/usr/bin/journalctl', '-b', '--no-pager', '-n', '5000', '-o', 'json',
+               '--output-fields=MESSAGE,SYSLOG_IDENTIFIER,_UID', '--after-cursor=' + cursor])
+    return [record for record in map(json.loads, raw.splitlines()) if type(record.get('MESSAGE')) is str]
+
+
+def pam_denied(cursor, route):
+    return any(record['MESSAGE'].endswith(PAM_DENIAL + route) for record in journal_after(cursor))
+
+
+# Desktops -------------------------------------------------------------------
+
+def offline_packages(directory):
+    """The local package files installapps listed in its manifest, while all still match it."""
+    import hashlib
+    directory = Path(directory)
+    try:
+        files = json.loads((directory / 'manifest.json').read_text())['files']
+        intact = bool(files) and all(hashlib.sha256((directory / entry['name']).read_bytes())
+                                     .hexdigest() == entry['sha256'] for entry in files)
+    except (OSError, ValueError, KeyError, TypeError):
+        intact = False
+    require(intact, 'offline-packages-missing; ' + REFRESH)
+    return [str(directory / entry['name']) for entry in files]
+
+
+def gdm_x11():
+    """GDM starts X11 sessions only with its X helper and an X server."""
+    return (any(os.access(path, os.X_OK) for path in
+                ('/usr/libexec/gdm-x-session', '/usr/lib/gdm3/gdm-x-session'))
+            and any(os.access(path, os.X_OK) for path in ('/usr/bin/Xorg', '/usr/libexec/Xorg')))
+
+
+def session_file(desktop):
+    session, kind, _ = DESKTOPS[desktop]
+    return f'{SESSION_DIRECTORIES[kind]}/{session}.desktop'
+
+
+def installed(desktop):
+    return Path(session_file(desktop)).is_file()
+
+
+class Accounts:
+    """AccountsService public properties and setters for one fixture account."""
+
+    def __init__(self, uid):
+        self.address = ['org.freedesktop.Accounts', f'/org/freedesktop/Accounts/User{uid}',
+                        'org.freedesktop.Accounts.User']
+
+    def get(self, name):
+        return json.loads(run(['/usr/bin/busctl', '--system', '--json=short', 'get-property',
+                               *self.address, name]))['data']
+
+    def set(self, name, signature, value):
+        run(['/usr/bin/busctl', '--system', 'call', *self.address, 'Set' + name, signature,
+             str(value).lower() if signature == 'b' else value])
+        wait_for(lambda: self.get(name) == value, 'accounts-readback', 10)
+
+    def routing(self):
+        return [self.get('Session'), self.get('SessionType')]
+
+
+def greeter_state():
+    """The sole active greeter session whose Shell runs, or None and a fixed reason."""
+    current = sessions()
+    if any(props.get('Class', '').startswith('user') and props.get('Remote') == 'no'
+           and props.get('Type') in ('wayland', 'x11') for props in current.values()):
+        return None, 'desktop-open'
+    greeters = [key for key, props in current.items()
+                if props.get('Class') == 'greeter' and props.get('State') == 'active']
+    if len(greeters) != 1:
+        return None, f'{len(greeters)}-greeters'
+    owner = current[greeters[0]].get('User')
+    if not any(name == 'gnome-shell' and uid == owner for _, name, uid, _ in processes()):
+        return None, 'shell-missing'
+    return greeters[0], 'unsettled'
+
+
+def greeter_session():
+    return greeter_state()[0]
+
+
+def wait_for_greeter():
+    """Return once one greeter has stayed up for STABLE_SECONDS.
+
+    After a sign-out GDM can replace its new greeter within seconds (seen after
+    Plasma), so a later step must not bind to the first one it sees.
+    """
+    deadline = time.monotonic() + GREETER_WAIT_SECONDS
+    last, since = None, None
+    while True:
+        current, reason = greeter_state()
+        if current is None or current != last:
+            last, since = current, time.monotonic()
+        elif time.monotonic() - since >= STABLE_SECONDS:
+            return current
+        require(time.monotonic() < deadline, 'greeter-not-settled-' + reason)
+        time.sleep(.5)
+
+
+def desktop_processes(uid, names):
+    return sorted({name for _, name, owner, _ in processes() if name in names and owner == str(uid)})
+
+
+def refusal_record(cursor, uid, kind):
+    if kind == 'x11':
+        return 'pam-x11' if pam_denied(cursor, 'x11') else None
+    return 'session-gate' if any(
+        record.get('SYSLOG_IDENTIFIER') == GATE_IDENTIFIER and record.get('_UID') == str(uid)
+        and record['MESSAGE'] == GATE_REFUSAL for record in journal_after(cursor)) else None
+
+
+def keep_kms_console_off():
+    """Keep Fedora's automatic KMS console off for this boot.
+
+    It starts on the VT an ended session leaves in front and takes DRM master
+    there: a greeter starting before it lets go fails with EBUSY, and GDM gives
+    up after three failures. During a console sign-in it can also replace the
+    stock getty.
+    """
+    provider = run(['/usr/bin/systemctl', 'show', '--property=Id', '--value', 'autovt@tty6.service'])
+    if provider.startswith('kmsconvt@'):
+        run(['/usr/bin/systemctl', 'mask', '--runtime', 'kmsconvt@.service'])
+        run(['/usr/bin/systemctl', 'stop', 'kmsconvt@*.service'], timeout=60)
+
+
+def restart_display_manager():
+    keep_kms_console_off()
+    run(['/usr/bin/systemctl', 'restart', 'display-manager.service'], timeout=90)
+
+
+def sign_in(account, desktop, expected):
+    """One automatic GDM login; automatic login is always cleared after the outcome."""
+    uid = account.pw_uid
+    session, kind, names = DESKTOPS[desktop]
+    accounts = Accounts(uid)
+    require(accounts.get('AutomaticLogin') is False, 'automatic-login-preset')
+    wait_for(greeter_session, 'greeter-not-ready', GREETER_WAIT_SECONDS)
+    if session is not None:
+        accounts.set('Session', 's', session)
+        accounts.set('SessionType', 's', kind)
+    cursor = journal_cursor()
+
+    def refused():
+        require(not desktop_processes(uid, names), 'desktop-opened')
+        record = refusal_record(cursor, uid, kind)
+        # A Wayland refusal shows the greeter again. An X11 refusal leaves GDM's
+        # automatic-login display with neither a session nor a greeter.
+        return record if record and not sessions(uid) and (kind == 'x11' or greeter_session()) else None
+
+    def running():
+        current = sessions(uid)
+        require(len(current) <= 1, 'ambiguous-session')
+        if not current:
+            return None
+        identity, props = next(iter(current.items()))
+        if props.get('State') != 'active' or not desktop_processes(uid, names):
+            return None
+        # GDM leaves logind's Desktop empty here; the desktop's own processes identify it.
+        for name, wanted in (('Service', 'gdm-autologin'), ('Type', kind)):
+            # Session fields are fixed system values; name the mismatch for diagnosis.
+            value = props.get(name) or ''
+            require(value == wanted, f'unexpected-{name.lower()}-'
+                    + (re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')[:32] or 'none'))
+        return identity
+
+    try:
+        accounts.set('AutomaticLogin', 'b', True)
+        restart_display_manager()
+        outcome = (wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS) if expected == 'refused'
+                   else wait_for(running, 'desktop-not-running', START_WAIT_SECONDS))
+    finally:
+        accounts.set('AutomaticLogin', 'b', False)
+    if expected != 'refused':
+        time.sleep(STABLE_SECONDS)
+        identity = outcome
+        current = sessions(uid)
+        found = desktop_processes(uid, names)
+        require(list(current) == [identity] and current[identity].get('State') == 'active' and found,
+                'desktop-not-stable')
+        run(['/usr/bin/loginctl', 'terminate-session', identity])
+        # Signed out means the session has ended; an X11 teardown takes about 45 s on Fedora.
+        wait_for(lambda: not sessions(uid, closing=True), 'sign-out-incomplete', GREETER_WAIT_SECONDS)
+    # GDM's own return after an automatic login varies: it can replace the new
+    # greeter (Plasma), wait for an X11 teardown or show none (X11 refusal).
+    # A restart gives every later step a fresh greeter.
+    restart_display_manager()
+    wait_for_greeter()
+    if expected == 'refused':
+        require(not sessions(uid) and not desktop_processes(uid, names), 'desktop-reopened')
+        return {'result': 'refused', 'record': outcome}
+    return {'result': 'ran', 'type': kind, 'processes': found, 'signed_out': True}
+
+
+def capability():
+    """General VMs carry Plasma, Xfce and downloaded Sway packages from installapps."""
+    require(installed('plasma') and installed('xfce') and not installed('sway'),
+            'desktop-apps-missing; ' + REFRESH)
+    offline_packages(SWAY_PACKAGES)
+    return {'result': 'capable', 'x11': gdm_x11()}
+
+
+def desktop_attempt(account, action, desktop):
+    if action == 'saved':
+        accounts = Accounts(account.pw_uid)
+        saved = [accounts.get('Session'), accounts.get('XSession')]
+        require(saved[0] == 'plasma' if desktop == 'plasma' else
+                all(value in ('', *DEFAULT_GNOME) for value in saved), 'unexpected-saved-desktop')
+        return {'result': 'saved', 'session': saved[0]}
+    if action == 'visit' and not installed(desktop):
+        return {'result': 'not-applicable', 'reason': desktop + '-not-installed'}
+    if DESKTOPS[desktop][1] == 'x11' and not gdm_x11():
+        return {'result': 'not-applicable', 'reason': 'gdm-x11-unavailable'}
+    # Sway is installed by the case itself; the other desktops come from the baseline.
+    require(desktop == 'default' or installed(desktop),
+            'desktop-missing' + ('' if desktop == 'sway' else '; ' + REFRESH))
+    if action != 'visit':
+        return sign_in(account, desktop, action)
+    # A visit leaves the account's saved choice as it found it, so later
+    # sign-ins through the GDM account list still open GNOME.
+    accounts = Accounts(account.pw_uid)
+    original = accounts.routing()
+    try:
+        return sign_in(account, desktop, 'runs')
+    finally:
+        accounts.set('Session', 's', original[0])
+        accounts.set('SessionType', 's', original[1])
+
+
+# SSH ------------------------------------------------------------------------
+
+def ssh_password(name, password, known_hosts):
+    """One stock-client password login on its own terminal; returns status and output words."""
+    import pty
+    import select
+    import signal
+    argv = ['/usr/bin/ssh', '-F', '/dev/null', '-o', 'PreferredAuthentications=password',
+            '-o', 'PubkeyAuthentication=no', '-o', 'NumberOfPasswordPrompts=1',
+            '-o', 'ConnectTimeout=10', '-o', 'StrictHostKeyChecking=yes', '-o', 'UpdateHostKeys=no',
+            '-o', 'GlobalKnownHostsFile=/dev/null', '-o', 'UserKnownHostsFile=' + str(known_hosts),
+            '-o', 'IdentityAgent=none', '-o', 'LogLevel=ERROR', '-T', name + '@127.0.0.1',
+            '/usr/bin/id', '-u']
+    pid, fd = pty.fork()
+    if pid == 0:
+        try:
+            os.execve(argv[0], argv, {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'})
+        finally:
+            os._exit(127)
+    prompt = (name + "@127.0.0.1's password: ").encode()
+    output, answered = bytearray(), False
+    deadline = time.monotonic() + WAIT_SECONDS
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, 'ssh-timeout')
+            if not select.select([fd], [], [], remaining)[0]:
+                continue
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                chunk = b''  # The terminal closes when the client exits.
+            if not chunk:
+                break
+            output += chunk
+            require(len(output) <= 65536, 'ssh-output-bound')
+            if not answered and output.endswith(prompt):
+                os.write(fd, password.encode() + b'\n')
+                answered = True
+                output.clear()  # Keep only the server's answer.
+        status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        pid = None
+    finally:
+        os.close(fd)
+        if pid is not None:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+    require(answered, 'ssh-no-password-prompt')
+    return status, output.decode(errors='replace').split()
+
+
+def ssh_attempt(account, expected, password):
+    import tempfile
+    uid = account.pw_uid
+
+    def ssh_sessions():
+        return [key for key, props in sessions(uid).items() if props.get('Service') == 'sshd']
+
+    require(not ssh_sessions(), 'ssh-session-preset')
+    with tempfile.TemporaryDirectory(dir='/run') as directory:
+        known_hosts = Path(directory, 'known_hosts')
+        host_key = Path('/etc/ssh/ssh_host_ed25519_key.pub').read_text().split()[:2]
+        known_hosts.write_text('127.0.0.1 ' + ' '.join(host_key) + '\n')
+        cursor = journal_cursor()
+        status, words = ssh_password(account.pw_name, password, known_hosts)
+    if expected == 'signed-in':
+        require(status == 0 and words[-1:] == [str(uid)], 'ssh-not-signed-in')
+    else:
+        require(status == 255 and str(uid) not in words, 'ssh-not-refused')
+        wait_for(lambda: pam_denied(cursor, 'non-gdm service=sshd'), 'ssh-refusal-record-missing', 15)
+    wait_for(lambda: not ssh_sessions(), 'ssh-session-remains', 15)
+    return {'result': expected}
+
+
+# Text console ----------------------------------------------------------------
+
+def console_processes(name):
+    return [pid for pid, comm, _, tty in processes() if comm == name and tty == TTY_NUMBER]
+
+
+def screen_rows():
+    """The VT6 screen as text rows, from the kernel's console memory."""
+    data = Path('/dev/vcsa6').read_bytes()
+    lines, columns = data[0], data[1]
+    cells = data[4:4 + 2 * lines * columns:2]
+    rows = [cells[index:index + columns].decode('latin-1').rstrip()
+            for index in range(0, len(cells), columns)]
+    return [row for row in rows if row]
+
+
+def echo_disabled():
+    import termios
+    descriptor = os.open('/dev/' + TTY, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        return not termios.tcgetattr(descriptor)[3] & termios.ECHO
+    finally:
+        os.close(descriptor)
+
+
+def console_active():
+    return Path('/sys/class/tty/tty0/active').read_text().strip() == TTY
+
+
+def select_console():
+    """Start the stock getty on VT6 and show it; never retry uncertain navigation."""
+    keep_kms_console_off()
+    run(['/usr/bin/chvt', '6'])
+    run(['/usr/bin/systemctl', 'start', GETTY])
+
+
+def return_to_greeter():
+    greeters = [key for key, props in sessions().items() if props.get('Class') == 'greeter']
+    require(len(greeters) == 1, 'greeter-missing')
+    run(['/usr/bin/loginctl', 'activate', greeters[0]])
+    wait_for(lambda: sessions().get(greeters[0], {}).get('Active') == 'yes', 'greeter-not-active')
+
+
+def vt_attempt(role, account, step):
+    uid = account.pw_uid
+    cursor_path = Path(CURSOR.format(role=role))
+    recipient = {'role': WORKER_ROLES[role], 'console': TTY}
+    if step == 'login-ready':
+        require(not sessions(uid) and not cursor_path.exists(), 'console-preset')
+        select_console()
+        wait_for(lambda: console_active() and console_processes('agetty')
+                 and not console_processes('login') and screen_rows()
+                 and screen_rows()[-1].endswith('login:'), 'login-prompt-missing')
+        return {'result': step, 'vt_recipient': {**recipient, 'prompt': 'login'}}
+    if step == 'password-ready':
+        # login wipes the typed name from its argv; the screen row proves it.
+        def prompt():
+            logins = console_processes('login')
+            rows = screen_rows()
+            return (console_active() and len(logins) == 1 and echo_disabled() and len(rows) >= 2
+                    and rows[-1].endswith('Password:') and rows[-2].endswith('login: ' + account.pw_name)
+                    and logins[0])
+
+        recipient_pid = wait_for(prompt, 'password-prompt-missing')
+        time.sleep(.5)
+        require(prompt() == recipient_pid, 'password-prompt-changed')
+        # The result step reads the journal after this point; refuse a replay.
+        descriptor = os.open(cursor_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'w') as stream:
+            stream.write(journal_cursor())
+        return {'result': step, 'vt_recipient': {**recipient, 'prompt': 'password', 'echo_disabled': True}}
+    require(cursor_path.is_file(), 'console-order')
+    cursor = cursor_path.read_text()
+    cursor_path.unlink()
+    if step == 'refused':
+        wait_for(lambda: pam_denied(cursor, 'non-gdm service=login') and not sessions(uid),
+                 'console-not-refused')
+        return_to_greeter()
+        require(not sessions(uid), 'console-not-refused')
+        return {'result': 'refused'}
+
+    def signed_in():
+        current = [key for key, props in sessions(uid).items()
+                   if props.get('Service') == 'login' and props.get('TTY') == TTY
+                   and props.get('Type') == 'tty' and props.get('Remote') == 'no']
+        require(len(current) <= 1, 'ambiguous-console-session')
+        return current[0] if current else None
+
+    identity = wait_for(signed_in, 'console-not-signed-in')
+    run(['/usr/bin/loginctl', 'terminate-session', identity])
+    wait_for(lambda: identity not in sessions(), 'console-sign-out-incomplete')
+    return_to_greeter()
+    return {'result': 'signed-in', 'signed_out': True}
+
+
+# Guest entry and controller leaf ---------------------------------------------
+
+def guest_main(packet):
+    try:
+        binding = packet.get('binding')
+        require(binding in BINDINGS and os.geteuid() == 0, 'binding')
+        role, action, desktop = BINDINGS[binding]
+        require(set(packet) == ({'binding', 'password'} if action in SSH_PASSWORD_ACTIONS
+                                else {'binding'}), 'packet')
+        # The transport's marker guard binds every command to the owned run and
+        # VM; the system-test guard would also demand the package, which case 139 removes.
+        result = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
+        if action == 'capability':
+            return {**result, **capability()}
+        if action == 'ssh-root':
+            # The transport itself is the administrator's SSH login; it keeps working.
+            require(len(os.environ.get('SSH_CONNECTION', '').split()) == 4, 'root-ssh')
+            return {**result, 'result': 'root-signed-in'}
+        account = pwd.getpwnam(ACCOUNTS[role])
+        require(account.pw_uid >= 1000, 'fixture-identity')
+        if action in SSH_PASSWORD_ACTIONS:
+            return {**result, **ssh_attempt(account, action[4:], packet['password'])}
+        if action.startswith('vt-'):
+            return {**result, **vt_attempt(role, account, action[3:])}
+        return {**result, **desktop_attempt(account, action, desktop)}
+    except SignInError as error:
+        return {'error': str(error)}
+    except Exception as error:
+        # Account names and command output stay out of shared evidence; the
+        # exception type and a failed program's name are fixed identifiers.
+        detail = type(error).__name__
+        if isinstance(error, subprocess.SubprocessError) and getattr(error, 'cmd', None):
+            detail += '-' + Path(str(error.cmd[0])).name
+        return {'error': 'sign-in:unexpected-' + re.sub(r'[^a-z0-9]+', '-', detail.lower()).strip('-')[:64]}
+
+
+def expected_reply(result, role, action, desktop):
+    """Whether a guest reply has exactly the shape this binding declares."""
+    body = {key: value for key, value in result.items()
+            if key not in ('operation', 'outcome', 'interface')}
+    value = body.get('result')
+    if action == 'capability':
+        return body.keys() == {'result', 'x11'} and value == 'capable' and type(body['x11']) is bool
+    if action == 'saved':
+        return body.keys() == {'result', 'session'} and value == 'saved' and type(body['session']) is str
+    if desktop is not None and value == 'not-applicable':
+        return body.keys() == {'result', 'reason'} and (
+            body['reason'] == 'gdm-x11-unavailable' and DESKTOPS[desktop][1] == 'x11'
+            or body['reason'] == desktop + '-not-installed' and action == 'visit')
+    if action == 'refused':
+        return body == {'result': 'refused',
+                        'record': 'pam-x11' if DESKTOPS[desktop][1] == 'x11' else 'session-gate'}
+    if action in ('runs', 'visit'):
+        session, kind, names = DESKTOPS[desktop]
+        return (body.keys() == {'result', 'type', 'processes', 'signed_out'}
+                and value == 'ran' and body['type'] == kind and body['signed_out'] is True
+                and type(body['processes']) is list and body['processes']
+                and set(body['processes']) <= set(names))
+    if action in ('vt-login-ready', 'vt-password-ready'):
+        prompt = action[3:].removesuffix('-ready')
+        return body == {'result': action[3:], 'vt_recipient': {
+            'role': WORKER_ROLES[role], 'console': TTY, 'prompt': prompt,
+            **({'echo_disabled': True} if prompt == 'password' else {})}}
+    return body == {'ssh-root': {'result': 'root-signed-in'}, 'ssh-refused': {'result': 'refused'},
+                    'ssh-signed-in': {'result': 'signed-in'}, 'vt-refused': {'result': 'refused'},
+                    'vt-signed-in': {'result': 'signed-in', 'signed_out': True}}[action]
+
+
+def observe(transport, binding):
+    """Shared controller leaf; the transport already binds the owned VM and attempt."""
+    import watch_activity
+    from private_artifacts import require as expect
+
+    expect(binding in BINDINGS, 'sign-in:binding')
+    role, action, desktop = BINDINGS[binding]
+    packet = {'program': Path(__file__).read_text(), 'binding': binding}
+    if action in SSH_PASSWORD_ACTIONS:
+        from test_account_password import read_password
+        packet['password'] = read_password()
+        watch_activity.secret(packet['password'])
+    detail = ', '.join(value for value in (role, desktop) if value)
+    with watch_activity.operation(LABELS[action] + (f' [{detail}]' if detail else '')):
+        raw = transport.call(['/usr/bin/python3', '-I', '-c', BOOTSTRAP],
+                             input=json.dumps(packet).encode('ascii'), timeout=TIMEOUT_SECONDS)
+    expect(type(raw) is bytes and 0 < len(raw) <= 2048, 'sign-in:response-bound')
+    result = json.loads(raw)
+    expect(type(result) is dict, 'sign-in:response')
+    if 'error' in result:
+        # Only fixed guest codes, optionally with the fixed refresh guidance.
+        code, _, guidance = str(result['error']).partition('; ')
+        expect(False, str(result['error']) if re.fullmatch(r'sign-in:[a-z0-9-]+', code)
+               and guidance in ('', REFRESH) else 'sign-in:operation-failed')
+    common = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
+    expect({key: result.get(key) for key in common} == common
+           and expected_reply(result, role, action, desktop), 'sign-in:response')
+    return result

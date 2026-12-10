@@ -48,6 +48,16 @@ if [ "$1" = remove ]; then
             exit 1
         fi
     fi
+    # Remove the desktop session gate first: overrides left without the gate
+    # program would stop every non-GNOME desktop for every account. Stop the
+    # watch before deleting, so it cannot write them again.
+    if [ -d /run/systemd/system ]; then
+        systemctl stop oh-no-parent-control-session-gate.path \
+            oh-no-parent-control-session-gate.service >/dev/null
+    fi
+    systemctl disable oh-no-parent-control-session-gate.path \
+        oh-no-parent-control-session-gate.service >/dev/null
+    /usr/libexec/oh-no-parent-control-session-gate-sync --remove
     # Stopping a D-Bus service does not prevent clients from activating it again.
     # Record ownership so abort-remove never removes an administrator's mask.
     if [ -d /run/systemd/system ]; then

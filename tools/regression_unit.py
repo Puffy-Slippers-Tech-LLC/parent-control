@@ -154,6 +154,12 @@ Kiosk display-config checks parse fixed XML with process-local Mutter state
 tuples and read only pytest-private home trees; they open no bus, display,
 service, child process or shared path. Compatible unit overlap applies; the
 module has no cleanup or UI inventory membership.
+
+Session gate checks compile one small program with a bounded, waited compiler
+child and run it against a stand-in check in pytest-private directories; like
+pam_runtime_cap, its refusals reach the host journal only. Session gate sync
+checks use pytest-private session directories and a syslog double. Neither
+acquires a service, display or shared path; compatible unit overlap applies.
 """
 
 from pathlib import PurePosixPath
@@ -243,6 +249,8 @@ request_time_estimate
 rpm_packaging
 service_contract
 session_limit_check
+session_gate
+session_gate_sync
 system_guest
 system_info
 systemd_unit

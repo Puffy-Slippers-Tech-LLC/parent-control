@@ -2018,3 +2018,8 @@ msgstr "Otwórz pomoc dotyczącą obsługiwanych platform."
 
 msgid "Close the unsupported platform notice."
 msgstr "Zamknij powiadomienie o nieobsługiwanej platformie."
+
+#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
+#. the desktop's name, unchanged.
+msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "Przy limicie czasu przed ekranem to dziecko może logować się tylko do GNOME. Jeśli jest teraz zalogowane w innym środowisku pulpitu, zmiana zacznie obowiązywać po jego wylogowaniu."

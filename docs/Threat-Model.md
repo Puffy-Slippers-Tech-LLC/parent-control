@@ -141,6 +141,10 @@ Compromised
 root, modified kernel policy and administrator credentials remain outside the
 attacker model; ordinary-user broker or service API bypasses remain in scope.
 
+A child with screen-time control on can sign in only through GDM and only to
+GNOME. The [session gate](SystemDesign/Screen-Time.md#session-gate) lists its
+accepted limits, including own-UID tampering before the gate decides.
+
 The following are release blockers, not acceptable limitations:
 
 - a denied, cancelled, disconnected, invalid, or partially failed request can grant time or relax policy;
@@ -198,6 +202,7 @@ qualification remains separate. Audit current run evidence before claiming cover
 | TM-25 | Install, upgrade, activation, migration, or uninstall leaves unsafe/stale policy. | Unit installer/migration/activation/uninstall tests; clean-install and upgrade VM jobs. |
 | TM-26 | The kiosk gains a desktop or arbitrary execution through late GDM selection, its user manager, an interpreter/plugin, an executable FD or writable mount/configuration. | Unit routing, fixed-launcher and ownership recovery tests; Ubuntu AppArmor and Fedora SELinux installed allow/deny, policy-loss, reexec and upgrade checks; public kiosk entry, approval, notifications, wellbeing and feedback workflows. |
 | TM-27 | A saved-time action changes another child's balance, adds unapproved time or reuses a withdrawn balance. | Grant-store and broker authorization/recovery checks, installed lock/capture and lifecycle checks, and [customer cases 267–276](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk). |
+| TM-28 | A child with screen-time control on avoids GNOME's enforcement through another desktop, an X11 session, a text console, SSH or another sign-in route. | Unit PAM predicate/service, gate and override-sync tests; VM customer cases 278 (desktops, saved choice, later-installed desktop) and 279 (console and SSH, with root SSH kept). |
 
 Each applicable threat must map to executable tests and accepted evidence in
 the declared supported environment. A documentation owner or an existing file

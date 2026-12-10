@@ -304,6 +304,13 @@ a reinstall from reusing a pre-removal readiness result. Upgrade erasure skips
 this cleanup; the replacement package owns configuration. The owned canary rule
 is removed before rebuilding the remaining policy or restoring the baseline.
 
+The [session gate](SystemDesign/Screen-Time.md#session-gate) is shared. Its
+gate and sync ship in `/usr/libexec` and its units in the system unit
+directory, like the other helpers. `%posttrans` configuration enables the units
+and runs the sync once. Final erase, including the explicit purge, deletes the
+marked overrides before any other cleanup in `%preun`, under the shared
+[removal order](SystemDesign/Package-Removal.md#generated-integration-ownership).
+
 ## Local VM qualification
 
 The default test queue includes Ubuntu 26.04, Ubuntu 26.10, Fedora 44 and

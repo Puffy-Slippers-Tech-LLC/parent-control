@@ -2014,3 +2014,8 @@ msgstr "Отваряне на помощта за поддържаните пл�
 
 msgid "Close the unsupported platform notice."
 msgstr "Затваряне на известието за неподдържана платформа."
+
+#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
+#. the desktop's name, unchanged.
+msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "При ограничение на времето пред екрана това дете може да влиза само в GNOME. Ако в момента е влязло в друг работен плот, промяната ще влезе в сила, след като излезе."

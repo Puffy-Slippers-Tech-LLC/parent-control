@@ -150,6 +150,7 @@ this service neither collects passwords nor injects attachments into application
 | `parent-pages` | Get/set `screen-limits` or `app-limits` |
 | `parent-page-screen-limits`, `parent-page-app-limits` | Actual page toggles |
 | `parent-screen-limit-toggle` | Boolean get/set; normal policy save |
+| `parent-screen-limit-gnome-only-notice` | `getText` reads the notice under the switch: with screen time limits the child can sign in only to GNOME |
 | `parent-daily-limit-selector`, alias `parent-daily-limit` | Get/set offered duration such as `15m`, `60m`, or `custom`; `setText` also accepts exact offered `m`/`h` tokens; choices enumerate presets |
 | `parent-custom-daily-limit` | Text/value get/set and Enter activation; both setters normalize explicit whole-minute duration tokens to digits (`15m` to `15`); ordinary 0–1439 validation remains |
 | `parent-time-status` | Boolean expansion value. The row subtitle describes the read failure, saved-time availability or time left today. |

@@ -511,6 +511,9 @@ OPERATION_LABELS.update({
 })
 
 
+OPERATION_LABELS['parent-gnome-only-notice'] = 'Reading the GNOME-only sign-in notice beside the limit switch'
+
+
 OPERATION_LABELS.update({
     'feedback-open': 'Opening ordinary Parent feedback',
     'feedback-read': 'Reading the initial synthetic feedback draft',
@@ -3146,6 +3149,10 @@ class UiObservations:
                     and result['toggle'] == accessible_ui.TOGGLE_OPERATIONS[operation],
                     'ui:toggle-response')
             expected['toggle'] = accessible_ui.TOGGLE_OPERATIONS[operation]
+        if operation == 'parent-gnome-only-notice':
+            require(result.get('notice') == {'visible': True, 'text': accessible_ui.GNOME_ONLY_NOTICE},
+                    'ui:notice-response')
+            expected['notice'] = result['notice']
         if operation in accessible_ui.FILTER_OPERATIONS:
             kind, mask, action = accessible_ui.FILTER_OPERATIONS[operation]
             value = result.get('filter')

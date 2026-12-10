@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch desktop session files for the Oh No! Parent Control session gate
+Documentation=https://github.com/Puffy-Slippers-Tech-LLC/parent-control/blob/main/docs/SystemDesign/Screen-Time.md
+
+[Path]
+PathChanged=/usr/share/wayland-sessions
+PathChanged=/usr/local/share/wayland-sessions
+Unit=oh-no-parent-control-session-gate.service
+
+[Install]
+WantedBy=paths.target

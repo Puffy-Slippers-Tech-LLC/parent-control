@@ -32,6 +32,9 @@ DBUS_INTERFACE = "org.freedesktop.DBus"
 ACCOUNTS_NAME = "org.freedesktop.Accounts"
 ACCOUNTS_PATH = "/org/freedesktop/Accounts"
 ACCOUNTS_INTERFACE = "org.freedesktop.Accounts"
+ACCOUNTS_USER_INTERFACE = ACCOUNTS_INTERFACE + ".User"
+# The display manager's saved desktop choice. Each has a Set<name> method.
+SAVED_SESSION_PROPERTIES = ("Session", "XSession", "SessionType")
 NONINTERACTIVE_SHELLS = frozenset({"", "/bin/false", "/usr/bin/false",
                                   "/sbin/nologin", "/usr/sbin/nologin"})
 # systemd reserves this inclusive range for transient display-manager identities:
@@ -712,6 +715,19 @@ class AccountsService:
 
     def set_daily_schedule(self, uid: int, value: tuple[int, int]) -> None:
         self._set(uid, SESSION_LIMITS_INTERFACE, "DailySchedule", GLib.Variant("(uu)", value))
+
+    def get_saved_session(self, uid: int) -> dict[str, str]:
+        path = self._user_path(uid)
+        return {name: self._get_at_path(path, ACCOUNTS_USER_INTERFACE, name, value_type="s")
+                for name in SAVED_SESSION_PROPERTIES}
+
+    def set_saved_session(self, uid: int, name: str, value: str) -> None:
+        # These properties are read-only; AccountsService changes them only
+        # through their setter methods, which polkit allows for root.
+        if name not in SAVED_SESSION_PROPERTIES:
+            raise ValueError("unknown saved-session property")
+        self._call(self._user_path(uid), ACCOUNTS_USER_INTERFACE, "Set" + name,
+                   GLib.Variant("(s)", (value,)), "()")
 
 
 class TimerUsage:

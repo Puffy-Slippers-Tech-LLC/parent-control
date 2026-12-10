@@ -56,6 +56,7 @@ use onpc_set_allowance ();
 use onpc_fresh_thirty_allowance ();
 use onpc_app_restart ();
 use onpc_zero_total ();
+use onpc_sign_in_routes ();
 use onpc_app_rows ();
 use onpc_homework_game ();
 use onpc_family_routines ();
@@ -1903,6 +1904,23 @@ sub run {
         exchange('setup-detached', undef);
         onpc_app_restart::run(\&exchange);
         return;
+    }
+    for my $mode ('desktop_choice_case', 'console_refusal_case') {
+        if ($ready->{$mode}) {
+            console('sut')->disable();
+            exchange('setup-detached', undef);
+            onpc_sign_in_routes->can($mode)->(\&exchange, $ready->{invocations},
+                $ready->{challenge_bindings});
+            return;
+        }
+    }
+    for my $mode ('desktop_sign_in', 'console_sign_in') {
+        if ($ready->{$mode}) {
+            console('sut')->disable();
+            exchange('setup-detached', undef);
+            onpc_sign_in_routes->can($mode)->(\&exchange);
+            return;
+        }
     }
     if ($ready->{real_interval}) {
         console('sut')->disable();

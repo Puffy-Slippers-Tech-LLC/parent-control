@@ -1711,6 +1711,52 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(accounts.extension, (0, 0))
         self.assertEqual(extensions.calls, [(1001, False)])
 
+    def test_turning_limits_on_resets_only_a_gated_saved_desktop(self):
+        gated = {"Session": "plasma", "XSession": "xfce", "SessionType": "x11"}
+        for saved, expected in (
+                (gated, {"Session": "", "XSession": "", "SessionType": "wayland"}),
+                ({"Session": "ubuntu", "XSession": "gnome", "SessionType": "wayland"}, None),
+                # GNOME on X11 is refused for a limited child too.
+                ({"Session": "gnome-xorg", "XSession": "", "SessionType": "x11"},
+                 {"Session": "", "SessionType": "wayland"}),
+                ({"Session": "", "XSession": "", "SessionType": ""}, None)):
+            with self.subTest(saved=saved):
+                accounts, preferences = Accounts(), Preferences()
+                accounts.saved_session = dict(saved)
+                make_broker(accounts=accounts, preferences=preferences).set_parent_control(1003, 1001, True, 60)
+                self.assertEqual(accounts.saved_session, {**saved, **(expected or {})})
+                self.assertEqual(
+                    [event for event in accounts.events if event[0] == "set_saved_session"],
+                    [("set_saved_session", 1001, name, value) for name, value in (expected or {}).items()])
+        for enabled_before, enabled, target in ((True, True, 1001), (True, False, 1001), (False, True, 991)):
+            with self.subTest(enabled_before=enabled_before, enabled=enabled, target=target):
+                accounts, preferences = Accounts(), Preferences()
+                accounts.saved_session = dict(gated)
+                preferences.values[1001]["parent_control_enabled"] = enabled_before
+                broker = make_broker(accounts=accounts, preferences=preferences)
+                try:
+                    broker.set_parent_control(1003, target, enabled, 60)
+                except AccessDenied:
+                    self.assertEqual(target, 991)  # The kiosk account is never a target.
+                self.assertEqual(accounts.saved_session, gated)
+
+    def test_saved_desktop_reset_failure_keeps_limits_on(self):
+        accounts, preferences = Accounts(), Preferences()
+        accounts.limit_type = 0
+        accounts.saved_session = {"Session": "plasma", "XSession": "", "SessionType": "wayland"}
+        accounts.set_saved_session = mock.Mock(side_effect=RuntimeError(PRIVATE_DIAGNOSTIC_INPUT))
+        broker = make_broker(accounts=accounts, preferences=preferences)
+        with mock.patch(FAILURE_SINK) as failure, self.assertLogs("onpc.core", level="WARNING") as logs:
+            saved = broker.set_parent_control(1003, 1001, True, 60)
+        self.assertTrue(saved["parent_control_enabled"])
+        self.assertEqual(accounts.limit_type, 2)
+        accounts.set_saved_session.assert_called_once_with(1001, "Session", "")
+        failure.assert_not_called()
+        self.assertEqual([(event["event"], event["fields"]) for event in
+                          map(diagnostic_events.decode, (record.onpc_payload for record in logs.records))],
+                         [("core.saved-session-reset-failed", {"error_type": "RuntimeError"})])
+        self.assertNotIn("Private Name", "".join(logs.output))
+
     def test_parent_control_failure_restores_account_and_extension(self):
         accounts, preferences, extensions = Accounts(), Preferences(), Extensions()
         accounts.limit_type = 0

@@ -37,9 +37,19 @@ activate_broker() {
     fi
 }
 
+enable_session_gate() {
+    # A child with screen-time limits may start only GNOME. Gate every other
+    # installed desktop before the next sign-in, and watch for new ones.
+    systemctl enable oh-no-parent-control-session-gate.service \
+        oh-no-parent-control-session-gate.path >/dev/null
+    /usr/libexec/oh-no-parent-control-session-gate-sync
+    @service_command@ start oh-no-parent-control-session-gate.path >/dev/null
+}
+
 if [ "$1" = abort-remove ]; then
     release_removal_guard
     activate_broker start
+    enable_session_gate
 fi
 
 if [ "$1" = configure ]; then
@@ -291,6 +301,7 @@ if [ "$1" = configure ]; then
     if [ -f /var/lib/oh-no-parent-control/uninstall-enforcement.json ]; then
         /usr/libexec/oh-no-parent-control-uninstall --restore
     fi
+    enable_session_gate
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ commit
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ release
     # Migration stops the broker even on an unchanged reinstall. Ensure it is

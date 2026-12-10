@@ -359,6 +359,15 @@ class SessionLimitCheckTests(unittest.TestCase):
         check.return_value = False
         self.assertEqual(session_limit_check.main([]), 1)
 
+    @mock.patch.dict(os.environ, {"PAM_USER": "child"}, clear=True)
+    @mock.patch("tools.session_limit_check.limit_type")
+    def test_session_gate_separates_limited_from_unconfirmed(self, limit_type):
+        for value, status in ((0, 0), (1, 1), (3, 1), (None, 2)):
+            with self.subTest(value=value):
+                limit_type.return_value = value
+                self.assertEqual(session_limit_check.main(["--session-gate"]), status)
+                limit_type.assert_called_with("child")
+
     @mock.patch("tools.session_limit_check.pwd.getpwnam")
     def test_root_remains_a_recovery_path(self, getpwnam):
         getpwnam.return_value = SimpleNamespace(pw_name="root", pw_uid=0)

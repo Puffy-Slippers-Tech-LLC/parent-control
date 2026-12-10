@@ -2256,7 +2256,7 @@
                 const reading = group.querySelector('.percentage');
                 if (name === 'CPU' && data.text.endsWith('°C')) {
                     reading.textContent = data.text.slice(0, -2);
-                    element('sup', '', reading).textContent = '°C';
+                    element('sup', '', reading).textContent = '°';
                 } else {
                     reading.textContent = data.text;
                 }

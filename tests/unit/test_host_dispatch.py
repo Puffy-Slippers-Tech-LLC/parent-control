@@ -158,10 +158,12 @@ def test_source_transfer_uses_controller_working_bytes_without_touching_host_che
     controller.mkdir()
     (controller / 'tools').mkdir()
     (controller / 'config').mkdir()
+    (controller / 'data').mkdir()
     document = dict(agent='codex', hosts=[dict(name='fixture-host', transport='local',
         enabled='true', max_compute_unit=1)], branches=[dict(name='controller',
         host='fixture-host', repo_root=str(controller))], vm_configs={'test': dict(vm_tags='general')},
         families=[dict(family='ubuntu26.04-x86_64', package_format='deb', parent_config='test',
+        official_support=True,
         fixture_path='common/ubuntu/common', vms=[dict(name='Fixture-Guest', id=1,
         enabled='true', host='fixture-host', disk_anchor=str(tmp_path / 'guest.qcow2'))])])
     (controller / 'config/environment.json').write_text(json.dumps(document))
@@ -171,7 +173,8 @@ def test_source_transfer_uses_controller_working_bytes_without_touching_host_che
         'ROOT = Path(__file__).resolve().parents[1]\n'
         'BASE = ROOT / "output/test-runs"\n'
         f'Path({str(allocator_marker)!r}).write_text(str(ROOT))\n')
-    (controller / 'Makefile').write_text("package-source-files:\n\t@printf '%s\\n' payload.txt\n")
+    (controller / 'Makefile').write_text(
+        "package-source-files:\n\t@printf '%s\\n' payload.txt data/platform-support.json\n")
     (controller / '.gitignore').write_text('output/\nnode_modules/\n')
     (controller / 'payload.txt').write_text('committed controller source\n')
     system = controller / 'tests/system'

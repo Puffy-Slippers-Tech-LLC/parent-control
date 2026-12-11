@@ -1532,7 +1532,10 @@ controller's upstream fetch follows published tags into the fetched history. For
 Fedora targets, historical Fedora 44-only installers are adapted in a private
 build copy while retaining the Workstation, native PAM and minimum Shell
 requirements. Ubuntu binaries use the target series and retain the historical
-product and package revision. Existing fixed release-notes qualifications retain
+product and package revision. On Ubuntu 26.10 and later, the private build copy
+adds the missing `dbus-daemon` dependency to older DEBs so their broker can start
+a private session bus for signed-out children. Verification checks the binary's
+dependency before installation. Existing fixed release-notes qualifications retain
 their own historical input pair.
 
 For a parallel selection, VM workers on the same host share the current build

@@ -365,7 +365,8 @@ OPERATIONS |= NATURAL_REMINDER_OPERATIONS
 OPERATIONS |= {'child-natural-expiry-wrong-account-refused'}
 PANEL_ANIMATION_OPERATIONS = frozenset({'child-countdown-animation-read',
     'child-countdown-animation-on', 'child-countdown-animation-off'})
-CHILD_DESKTOP_OPERATIONS = (frozenset({'fresh-child-desktop', 'child-retained-unlock-diagnostic'}) | COUNTDOWN_OPERATIONS
+CHILD_DESKTOP_OPERATIONS = (frozenset({'fresh-child-desktop', 'fresh-child-desktop-provider',
+                                     'child-retained-unlock-diagnostic'}) | COUNTDOWN_OPERATIONS
                             | PANEL_ANIMATION_OPERATIONS | COUNTDOWN_SESSION_OPERATIONS
                             | {COUNTDOWN_FINAL_LOCK_OPERATION})
 OVERLAY_GRANT_FORMS = {'overlay-grant-form': (600, True), 'overlay-grant-480-form': (480, False)}
@@ -17098,16 +17099,13 @@ class AccessibleUI:
             else:
                 raise UiError('ui:countdown-wrong-account-accepted')
             result['refused'] = True
-        elif operation in ('fresh-parent-desktop', 'fresh-standard-desktop', 'fresh-child-desktop',
-                           'child-retained-unlock-diagnostic'):
-            if operation == 'child-retained-unlock-diagnostic':
-                self.retained_unlock_diagnostic()
-            else:
-                self.standard_shell_desktop(no_prompt=True)
-            if operation in ('fresh-child-desktop', 'child-retained-unlock-diagnostic'):
-                result['provider'] = self.shell_provider_metadata()
-        elif operation == 'parent-desktop-provider':
+        elif operation in ('fresh-parent-desktop', 'fresh-standard-desktop', 'fresh-child-desktop'):
             self.standard_shell_desktop(no_prompt=True)
+        elif operation in ('parent-desktop-provider', 'fresh-child-desktop-provider'):
+            self.standard_shell_desktop(no_prompt=True)
+            result['provider'] = self.shell_provider_metadata()
+        elif operation == 'child-retained-unlock-diagnostic':
+            self.retained_unlock_diagnostic()
             result['provider'] = self.shell_provider_metadata()
         elif operation == 'chinese-standard-desktop':
             require_active_launch_session()

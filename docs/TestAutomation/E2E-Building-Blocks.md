@@ -302,7 +302,10 @@ desktop switches to GDM; `onpc_gdm::sign_in_challenge` binds two fresh ordered
 `gdm-child-recipient` proofs to sealed single-use UI19 input.
 `gdm-child-list` selects the exact fixture; `fresh-child-desktop` reads
 `CHILD_ACCOUNTS[CHILD]` and requires two seconds of complete usable,
-prompt-free Shell observations. Stale/mixed/wrong-role proofs, uncertain input
+prompt-free Shell observations. The qualification uses
+`fresh-child-desktop-provider` to record the Shell version, locale and keyboard
+after the same usability check. Ordinary `fresh-child-desktop` observations
+finish at the usability check. Stale/mixed/wrong-role proofs, uncertain input
 and failed durable acknowledgement stop without replay.
 
 Qualified tuple: Ubuntu 26.04, GDM `50.1-0ubuntu0.1`, Shell

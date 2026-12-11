@@ -20,7 +20,12 @@ class AgentCapacityUnavailable(ValueError):
     """The provider explicitly failed a turn because its model is at capacity."""
 
 
+class AgentUsageLimited(AgentCapacityUnavailable):
+    """A batch session, which cannot wait for input, reached the account's usage limit."""
+
+
 CAPACITY_RETRY_DELAYS = (5, 10, 20, 40, 80)
+USAGE_LIMIT_RETRY_DELAY = 600
 
 
 def capacity_failure(failures, *, fallback_model, delays=CAPACITY_RETRY_DELAYS):

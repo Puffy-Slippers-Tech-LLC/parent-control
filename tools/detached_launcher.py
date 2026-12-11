@@ -326,6 +326,14 @@ class _GoalSession:
     def done(self):
         return self.protocol.done
 
+    @property
+    def waiting(self):
+        return self.question.waiting or self.session_view['status'] == 'waiting'
+
+    def publish(self, status):
+        self.session_view['status'] = status
+        _optional_observation(atomic, self.run / 'chat-state.json', self.session_view)
+
     def close(self):
         self.question.close()
         if 'model_session' not in self.session_view or self.session_view['status'] == 'finished':
@@ -364,10 +372,12 @@ class _GoalSession:
         if messages:
             text = '\n\n'.join(messages)
             self.protocol.steer(text)
+            if self.waiting:
+                self.publish('running')
             _optional_observation(self.renderer.message, text, 'You')
 
     def feed(self, data):
-        from launcher_chat import model_notice
+        from launcher_chat import model_notice, usage_limit_notice
         for event in self.protocol.feed(data):
             if event.kind == 'ready':
                 self.ready = True
@@ -378,6 +388,10 @@ class _GoalSession:
                 self.question.ask_native(event.data)
             elif event.kind == 'turn_completed':
                 self.question.close()
+            elif event.kind == 'failure' and event.data['usage_limit']:
+                self.question.close()
+                _optional_observation(usage_limit_notice, self.renderer, event.data)
+                self.publish('waiting')
             elif event.kind in ('model_options', 'model_changed', 'skill_options'):
                 if self.done:
                     continue
@@ -398,18 +412,20 @@ class _GoalSession:
 def supervise(root, run, owner, kind, command, *, nested=False, hide_task_completion=False,
               on_usage=None, interactive=False, task=None, on_model=None, capacity_recovery=True,
               subagents_follow_model=False, session_state=None, fresh_transcript=False,
-              continue_result=None, chat_enabled=True):
+              continue_result=None):
     """Apply capacity recovery once per logical session, for every agent transport.
 
     Ordinary plans retain their checkpointed controller loop and opt out here.
     The owner stays pinned across attempts; each child receives its own duplicate.
+    A usage-limited batch session is retried until it runs or is cancelled.
     """
     if kind != 'agent' or not capacity_recovery:
         return _supervise_once(root, run, owner, kind, command, nested=nested,
             hide_task_completion=hide_task_completion, on_usage=on_usage,
             interactive=interactive, task=task, session_state=session_state,
-            fresh_transcript=fresh_transcript, continue_result=continue_result, chat_enabled=chat_enabled)
-    from launcher_runtime import AgentCapacityUnavailable, capacity_failure
+            fresh_transcript=fresh_transcript, continue_result=continue_result)
+    from launcher_runtime import (AgentCapacityUnavailable, AgentUsageLimited,
+                                  USAGE_LIMIT_RETRY_DELAY, capacity_failure)
     failures = 0
     previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
@@ -422,10 +438,12 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
                 return _supervise_once(root, run, os.dup(owner), kind, command, nested=nested,
                     hide_task_completion=hide_task_completion, on_usage=on_usage,
                     interactive=interactive, task=task, session_state=session_state,
-                    fresh_transcript=fresh_transcript, continue_result=continue_result, chat_enabled=chat_enabled)
+                    fresh_transcript=fresh_transcript, continue_result=continue_result)
             except AgentCapacityUnavailable as error:
-                failures += 1
-                delay, fallback, exhausted = capacity_failure(failures, fallback_model=fallback_model)
+                limited = isinstance(error, AgentUsageLimited)
+                failures += not limited
+                delay, fallback, exhausted = ((USAGE_LIMIT_RETRY_DELAY, False, False) if limited else
+                                              capacity_failure(failures, fallback_model=fallback_model))
                 if exhausted:
                     raise AgentCapacityUnavailable('model capacity recovery exhausted: ' + str(error)) from error
                 requested = False
@@ -447,7 +465,8 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
                     print(f'Model still at capacity; using {model} for this session only '
                           'with the same reasoning effort.', flush=True)
                 else:
-                    print(f'Model at capacity; retrying this session after {delay} seconds.', flush=True)
+                    print(f"{'Usage limit reached' if limited else 'Model at capacity'}; "
+                          f'retrying this session after {delay} seconds.', flush=True)
                 deadline = time.monotonic() + delay
                 # The parent's pipe remains a liveness lease during backoff.
                 with selectors.DefaultSelector() as parent:
@@ -460,14 +479,16 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
                             break
                         parent.select(min(.1, remaining))
                 prompt = getattr(error, 'prompt', (run / 'prompt.txt').read_text())
-                prompt += ('\n\nThe preceding attempt failed with an explicit model capacity error. '
-                           'Inspect and reconcile partial work before continuing the same task. '
-                           'Preserve unrelated work, acceptance requirements and all permission, '
-                           'delegation and cleanup boundaries. No preceding result is accepted. '
-                           f'The coordinator model for this attempt is {command.request.model}; '
-                           'this overrides earlier coordinator model labels only. Reasoning effort '
-                           'is unchanged. Any capacity fallback applies only to this logical session; '
-                           'the next session returns to the configured model.\n')
+                note = ('\n\nThe preceding attempt failed with an explicit model capacity or usage limit error. '
+                        'Inspect and reconcile partial work before continuing the same task. '
+                        'Preserve unrelated work, acceptance requirements and all permission, '
+                        'delegation and cleanup boundaries. No preceding result is accepted. '
+                        f'The coordinator model for this attempt is {command.request.model}; '
+                        'this overrides earlier coordinator model labels only. Reasoning effort '
+                        'is unchanged. Any capacity fallback applies only to this logical session; '
+                        'the next session returns to the configured model.\n')
+                if note not in prompt:
+                    prompt += note
                 (run / 'prompt.txt').write_text(prompt)
                 (run / 'agent-result.json').unlink(missing_ok=True)
                 if nested:
@@ -481,7 +502,7 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
 
 def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_completion=False,
                     on_usage=None, interactive=False, task=None, session_state=None,
-                    fresh_transcript=False, continue_result=None, chat_enabled=True):
+                    fresh_transcript=False, continue_result=None):
     """Own one child until it is reaped; EOF means the loop worker died.
 
     Tests get the runner's Ctrl+C path with unlimited time for guarded cleanup.
@@ -531,8 +552,7 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
         if usage_callback is not None:
             on_usage = lambda usage: usage_callback(dict(usage or {}, **provenance))
         session_view = dict(session=uuid.uuid4().hex, status='running',
-            started_at=time.time(), interactive=plain or (interactive and chat_enabled),
-            **provenance)
+            started_at=time.time(), interactive=plain or interactive, **provenance)
         fresh_transcript = fresh_transcript or run.parent.name in ('fix-tests', 'fix-tests-host')
         session_view['fresh_transcript'] = fresh_transcript
         if plain and fresh_transcript and hasattr(command.protocol, 'list_models'):
@@ -579,8 +599,7 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
                 thread_id = retained['thread_id']
         command = command.revised(interactive=True, thread_id=thread_id)
         conversation = AppSession(root, run, command, renderer, on_interrupted=interrupted_cleanup,
-                                  session_state=session_state,
-                                  view_identity=session_view['session'] if chat_enabled else None,
+                                  session_state=session_state, view_identity=session_view['session'],
                                   continue_result=continue_result)
     goal_session = _GoalSession(command, run, renderer, session_view) if plain else None
     transport = goal_session or conversation
@@ -641,7 +660,7 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
             output_open = 2 if renderer else 1
             while not exited or output_open:
                 requested = requested or (run / 'cancel').exists()
-                if (not requested and transport and transport.question.waiting
+                if (not requested and transport and transport.waiting
                         and (run / 'stop').exists() and accept_stop(run)):
                     (run / 'cancel').touch(mode=0o600)
                     requested = True
@@ -739,17 +758,17 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
                 compact_log(run / 'agent-commands.log')
         nested_active = nested and finish_nested(root, run)
         if renderer and not conversation and status and not requested:
-            from launcher_runtime import AgentCapacityUnavailable
+            from launcher_runtime import AgentCapacityUnavailable, AgentUsageLimited
             error = renderer.failure
-            if error is not None and error['capacity']:
+            if error is not None and (error['capacity'] or error['usage_limit']):
                 message = str(error.get('message', 'Model at capacity'))
-                details = dict(message=message, context=error['context'], capacity=True,
+                details = dict(message=message, context=error['context'], capacity=error['capacity'],
                                **error['details'])
                 if plain:
                     _optional_observation(atomic, run / 'agent-error.json', details)
                 else:
                     atomic(run / 'agent-error.json', details)
-                raise AgentCapacityUnavailable(message)
+                raise (AgentUsageLimited if error['usage_limit'] else AgentCapacityUnavailable)(message)
         if nested_active and not plain:
             status = status or 1
         if conversation and not requested and not conversation.done and status == 0:

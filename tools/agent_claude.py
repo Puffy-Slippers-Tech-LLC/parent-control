@@ -194,7 +194,8 @@ def failure(category, message):
     return SessionEvent('failure', {
         'message': message, 'context': 'turn failed',
         'details': {'agent': 'claude', 'category': category},
-        'task_error': message, 'capacity': category == 'capacity'})
+        'task_error': message, 'capacity': category == 'capacity',
+        'usage_limit': category == 'rate_limit'})
 
 
 def result_event(packet, *, structured):
@@ -538,7 +539,8 @@ class ClaudeProtocol(ClaudeStream):
     command moves to the background for the input, so only other tool calls such
     as helpers delay it; the moved command's completion also starts a turn. A
     result is therefore final only once the CLI is idle with every steered
-    message read and no background command left. An interrupt stops background
+    message read and no background command left. A usage limit waits for the same
+    boundary and leaves the conversation open. An interrupt stops background
     commands, withdraws unread messages, which return through retry_input after
     cleanup, and discards the candidate.
     Model choices come from the initialize catalog; changes apply to later turns.
@@ -750,7 +752,8 @@ class ClaudeProtocol(ClaudeStream):
         # A turn that only waits for a background command has no result to give yet.
         self.candidate = result_event(packet, structured=self.structured and not self.background
                                       and self.question is None)
-        if self.candidate is not None and self.candidate.kind == 'failure':
+        if (self.candidate is not None and self.candidate.kind == 'failure'
+                and not self.candidate.data['usage_limit']):
             self.active_turn = False
             yield from self.settle(self.candidate)
 
@@ -775,8 +778,9 @@ class ClaudeProtocol(ClaudeStream):
 class ClaudeGoalProtocol(ClaudeProtocol):
     """One fresh plain assignment, steered by developer input.
 
-    The session ends when a successful turn leaves no unread input. There is
-    no output schema; the runner's own results decide what remains.
+    The session ends when a successful turn leaves no unread input. A usage
+    limit keeps it open for developer input. There is no output schema; the
+    runner's own results decide what remains.
     """
 
     structured = False
@@ -797,7 +801,7 @@ class ClaudeGoalProtocol(ClaudeProtocol):
         super().start_turn(text)
 
     def settle(self, event):
-        self.done = True
+        self.done = event is None or not event.data['usage_limit']
         self.status = 0 if event is None else 1
         yield from super().settle(event)
 

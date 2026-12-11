@@ -648,6 +648,16 @@ the exact provider message `Selected model is at capacity. Please try a differen
 may substitute for the code. A different explicit code overrides that message.
 Arbitrary output, partial message matches and unexplained process exits cannot
 trigger retry. Successful owned cleanup is required before every retry.
+A provider usage limit never fails a launcher session or uses another session.
+For both agents, plan, test repair and translation sessions stay open like an
+interactive CLI. Watch shows them as waiting, without a deadline or automatic
+continuation. A chat message continues the same conversation; `/model` can select
+another model first. A boundary stop or cancellation ends the wait. A Claude
+background command that finishes meanwhile can still continue the session.
+Batch commit and worktree-conflict helpers accept no input, so the shared supervisor
+retries them every 10 minutes until they run or are cancelled. `codex exec` omits
+the limit code, so a terminal `turn.failed` is matched by its "hit your usage limit"
+message. Pull recovery outside the supervisor keeps its own time limit.
 Provider refusals, other failed agent processes, missing grants, ownership/cleanup
 failures and Git close-out failures retain their explicit stop/recovery policies;
 they are never converted into automatic response retries.

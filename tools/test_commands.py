@@ -505,8 +505,9 @@ Aggregate aliases (no suite selectors)
   pair without a VM probe; installed-baseline compatibility still needs preflight.
   system --upgrade-inputs prepares verified release-to-main inputs per attempt
   and supplies --artifacts/--previous-artifacts to the installed runner.
-  Each family's min_product_version limits eligible sources. If main is already
-  at that minimum, automatic upgrade testing skips the family.
+  System upgrade testing requires each family's min_product_version. It skips
+  families whose minimum is above main. Automatic selection also skips a family
+  when main is already at its minimum.
   Use --upgrade-from=vX.Y to focus the run on one supported source release.
   It requires the VM's declared format to match its verified baseline; no format defaults.
   Explicit artifact paths cannot be combined with system --upgrade-inputs.

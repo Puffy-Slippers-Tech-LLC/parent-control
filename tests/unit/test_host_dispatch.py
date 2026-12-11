@@ -43,6 +43,7 @@ def test_command_host_matrix(tmp_path, monkeypatch, names, controller, targets, 
         for index, name in enumerate(names)], branches=branches,
         vm_configs={'test': dict(vm_tags='general')},
         families=[dict(family='ubuntu26.04-x86_64', package_format='deb', parent_config='test',
+            min_product_version='1.0',
             fixture_path='common/ubuntu/common', vms=[dict(name='Guest-' + str(index),
                 id=index + 1, enabled='true', host=names[index],
                 disk_anchor=str(tmp_path / ('guest-' + str(index) + '.qcow2')))
@@ -163,7 +164,7 @@ def test_source_transfer_uses_controller_working_bytes_without_touching_host_che
         enabled='true', max_compute_unit=1)], branches=[dict(name='controller',
         host='fixture-host', repo_root=str(controller))], vm_configs={'test': dict(vm_tags='general')},
         families=[dict(family='ubuntu26.04-x86_64', package_format='deb', parent_config='test',
-        official_support=True,
+        official_support=True, min_product_version='1.0',
         fixture_path='common/ubuntu/common', vms=[dict(name='Fixture-Guest', id=1,
         enabled='true', host='fixture-host', disk_anchor=str(tmp_path / 'guest.qcow2'))])])
     (controller / 'config/environment.json').write_text(json.dumps(document))

@@ -204,7 +204,7 @@ def backup_rig(rig, tmp_path, monkeypatch):
          'backup_root': '/remote/backups'}],
         'vm_configs': {'test': {'vm_tags': 'general'}},
         'families': [{'family': 'ubuntu26.04-x86_64', 'package_format': 'deb', 'parent_config': 'test',
-                      'fixture_path': 'common/ubuntu/common',
+                      'fixture_path': 'common/ubuntu/common', 'min_product_version': '1.0',
         'vms': [{'id': 9, 'name': 'Backup-guest', 'host': 'local',
                  'disk_anchor': str(rig.anchor), 'enabled': 'true'},
                 {'id': 12, 'name': 'Other-guest', 'host': 'local',
@@ -987,6 +987,7 @@ def test_backup_root_validation_is_shared_with_other_registry_consumers(tmp_path
         {'name': 'local', 'transport': 'local', 'enabled': 'true', 'max_compute_unit': 2,
          'backup_root': value}], 'vm_configs': {'test': {'vm_tags': 'general'}}, 'families': [
         {'family': 'fixture', 'package_format': 'deb', 'parent_config': 'test', 'fixture_path': 'common/ubuntu/common',
+         'min_product_version': '1.0',
          'vms': [{'id': 1, 'name': 'Guest', 'host': 'local', 'disk_anchor': '/disk'}]}]}))
     with pytest.raises(ValueError, match='backup_root'):
         vm_config.registry(config)
@@ -1004,6 +1005,10 @@ def test_optional_backup_root_allows_non_backup_registry_consumers(tmp_path, mon
     document = {'vm_configs': {'test': {'vm_tags': 'general', 'host': 'local'}}, 'families': [
         {'family': 'fixture', 'package_format': 'deb', 'parent_config': 'test', 'fixture_path': 'common/ubuntu/common',
          'vms': [{'id': 1, 'name': 'Guest', 'disk_anchor': '/disk'}]}]}
+    config.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match='requires min_product_version'):
+        vm_config.registry(config)
+    document['families'][0]['min_product_version'] = '1.0'
     config.write_text(json.dumps(document))
     assert vm_config.registry(config)['Guest'].name == 'Guest'
     with pytest.raises(ValueError, match='backup_root is required'):

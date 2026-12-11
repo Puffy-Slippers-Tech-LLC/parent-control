@@ -92,8 +92,11 @@ def _plan(root, argv, *, targets=None):
     guest_selection = selections(root, guest_args) if guest_args else []
     families = collect_families(root, vms, guest_selection, area_retry='--resume-area-only' in guest_args)
     replay = next((arg.partition('=')[2] for arg in guest_args if arg.startswith('--resume-case=')), None)
+    replay_families = families.keys()
     if replay and len(guest_selection) == 1:
         from upgrade_history import upgrade_from
+        if guest_selection[0][0] == 'system' and '--upgrade-inputs' in guest_selection[0][1]:
+            replay_families = [family for family, items in families.items() if items]
         if upgrade_from(guest_selection[0][1]):
             matches = {case for items in families.values() for work in items
                        if (case := replay_case(work, replay)) is not None}
@@ -102,7 +105,7 @@ def _plan(root, argv, *, targets=None):
                 guest_args[guest_args.index('--resume-case=' + replay)] = '--resume-case=' + current
                 replay = current
     if replay and (len(guest_selection) != 1 or any(
-            not any(replay in work['cases'] for work in items) for items in families.values())):
+            not any(replay in work['cases'] for work in families[family]) for family in replay_families)):
         raise ValueError('case retry requires one category and a selected case')
     return snapshot, vms, host_args, guest_args, guest_selection, families
 
@@ -230,7 +233,9 @@ class PassGroup:
         self.checkpoint = stack.enter_context(PassCheckpoint(root, [['_host', host_args], ['_guest', self.args]],
             self.targets, self.families, resume='--resume' in (*host_args, *self.args), scope=scope))
         if self.replay:
-            for family in self.families:
+            for family, items in self.families.items():
+                if not items:
+                    continue
                 if family in self.split_areas:
                     # An older durable case pass cannot validate this operation.
                     # A source refresh can carry forward this invocation's own passes.

@@ -90,7 +90,7 @@ def supported_releases(root, package_format, *, revision=None, min_product_versi
 def upgrade_matrix(root, package_format, *, today=None, revision=None, min_product_version=None):
     current, previous = supported_releases(root, package_format, revision=revision,
                                            min_product_version=min_product_version)
-    if current == min_product_version:
+    if min_product_version is not None and version_key(current) <= version_key(min_product_version):
         return current, []
     today = date.today() if today is None else today
     year, month = divmod(today.year * 12 + today.month - 3, 12)
@@ -110,12 +110,16 @@ def vm_upgrade_sources(root, vm, *, revision, source=None):
         return upgrade_matrix(root, package_format, **options)
     # Explicit replays keep their source after it ages out of the date window.
     current, history = supported_releases(root, package_format, **options)
+    if version_key(current) < version_key(vm.min_product_version):
+        return current, []
     if source not in {'v' + version for version, _ in history}:
         raise ValueError(f'{source} is not a supported earlier release on {vm.family}')
     return current, [source[1:]]
 
 
 def no_upgrade_source(vm, current):
+    if current != vm.min_product_version:
+        return f'{vm.family}: the product will be supported in a future release, v{vm.min_product_version}.'
     return (f'{vm.family}: v{current} is already the minimum supported product version. '
             'There is no earlier supported release to upgrade from.')
 

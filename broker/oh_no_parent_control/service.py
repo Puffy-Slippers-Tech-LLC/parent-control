@@ -46,6 +46,7 @@ from .dependency_diagnostics import (
 from .logs import DailyLogWriter, configure_broker_logging
 from .grant_store import GrantStore
 from .preferences import PreferenceStore, decode_preferences
+from .sddm_return import SddmReturnEvidence
 
 LOG = get_logger("service")
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
@@ -219,6 +220,21 @@ INTROSPECTION_XML = f"""
     <method name="PrepareOwnSession">
       <arg name="reconciled" type="b" direction="out"/>
     </method>
+    <method name="ObserveSddmReturn">
+      <arg name="daemon_pid" type="u" direction="in"/>
+      <arg name="observed" type="b" direction="out"/>
+    </method>
+    <method name="GetSddmReturn">
+      <arg name="uid" type="u" direction="in"/>
+      <arg name="username" type="s" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="daemon_pid" type="u" direction="in"/>
+      <arg name="helper_started_boottime_ns" type="t" direction="in"/>
+      <arg name="verified_uid" type="u" direction="out"/>
+      <arg name="verified_service" type="s" direction="out"/>
+      <arg name="session_id" type="s" direction="out"/>
+      <arg name="session_started_monotonic" type="t" direction="out"/>
+    </method>
     <method name="SetPreferences">
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="preferences_json" type="s" direction="in"/>
@@ -368,6 +384,7 @@ class Service:
         self._startup_times = {"started_ns": time.monotonic_ns()}
         self.connection = connection
         self.diagnostics_only = diagnostics_only
+        self._sddm_return = SddmReturnEvidence(connection)
         self._diagnostic_export_lock = threading.Lock()
         self._saved_time_slots = threading.BoundedSemaphore(MAX_SAVED_TIME_WORKERS)
         self._soft_app_lock_slot = threading.Lock()
@@ -644,6 +661,7 @@ class Service:
 
     def close(self):
         """Release transport resources owned by this service instance."""
+        self._sddm_return.close()
         with self._grant_recovery_lock:
             recovery_executor = self._grant_recovery_executor
             self._grant_recovery_executor = None
@@ -872,6 +890,13 @@ class Service:
                     args=(invocation, method, caller_uid, *parameters.unpack()),
                     daemon=True,
                 ).start()
+            elif method in ("ObserveSddmReturn", "GetSddmReturn"):
+                if caller_uid != 0:
+                    invocation.return_dbus_error(f"{BUS_NAME}.Error.AccessDenied", "root required")
+                    return
+                deferred_reply = True
+                threading.Thread(target=self._sddm_return_worker,
+                                 args=(invocation, method, parameters.unpack()), daemon=True).start()
             elif method == "SetPreferences":
                 target_uid, encoded = parameters.unpack()
                 try:
@@ -1170,6 +1195,22 @@ class Service:
             GLib.idle_add(
                 self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
             )
+
+    def _sddm_return_worker(self, invocation, method, args):
+        if method == "ObserveSddmReturn":
+            try:
+                observed = self._sddm_return.observe(*args)
+            except (GLib.Error, KeyError, TypeError, ValueError):
+                observed = False
+            value = GLib.Variant("(b)", (observed,))
+        else:
+            try:
+                result = self._sddm_return.lookup(*args)
+            except (GLib.Error, KeyError, TypeError, ValueError):
+                result = None
+            fields = (result.uid, result.service, result.session_id, result.started_monotonic) if result else (0, "", "", 0)
+            value = GLib.Variant("(usst)", fields)
+        GLib.idle_add(self._return_value_variant, invocation, value)
 
     @staticmethod
     def _return_value(invocation, result):

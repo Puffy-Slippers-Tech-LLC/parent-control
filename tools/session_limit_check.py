@@ -17,6 +17,7 @@ from gi.repository import Gio, GLib, Malcontent
 
 sys.path.append("/usr/lib/oh-no-parent-control/broker")
 from oh_no_parent_control.desktops import login_manager, paired_session  # noqa: E402
+from oh_no_parent_control.sddm_return import observe_greeter  # noqa: E402
 
 
 ACCOUNTS_NAME = "org.freedesktop.Accounts"
@@ -337,6 +338,16 @@ STEP_LABELS = {AUTHENTICATE: "authentication", ACCOUNT: "account", ENTER: "entry
 
 def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments == ["--observe-sddm-greeter"]:
+        # An optional root pam_exec session hook after greeter registration.
+        # Its failure prevents verified returns, while the greeter can start.
+        if (os.environ.get("PAM_SERVICE"), os.environ.get("PAM_TYPE"), os.environ.get("PAM_USER")) != (
+                "sddm-greeter", "open_session", "sddm"):
+            return 1
+        try:
+            return 0 if observe_greeter(Gio.bus_get_sync(Gio.BusType.SYSTEM, None)) else 1
+        except (GLib.Error, OSError, ValueError):
+            return 1
     if len(arguments) == 1 and arguments[0] in STEPS:
         step = STEPS[arguments[0]]
         outcome = desktop_outcome(os.environ.get("PAM_USER", ""), os.environ.get("PAM_SERVICE", ""),

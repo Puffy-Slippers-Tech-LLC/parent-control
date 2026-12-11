@@ -125,6 +125,39 @@ target.
 
 [SDDM session reuse](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L428) · [SDDM autologin failure](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L271-L282)
 
+### Evidence for a return through SDDM
+
+SDDM keeps the chosen session ID in the daemon. The optional root
+`sddm-greeter` session hook runs the session-limit helper with
+`--observe-sddm-greeter` after logind registers the greeter and before it
+starts. The broker snapshots the sessions from every seat, including
+inactive and closing SDDM sessions. It then reads the daemon's public
+`org.freedesktop.DisplayManager.Seats` property on the same main thread that
+chooses the session and starts each sign-in helper. The snapshot applies to
+helpers started after that read, regardless of which greeter requested them.
+An earlier selection cannot borrow a later greeter's snapshot.
+
+The broker observes logind removals before collecting the snapshot. A removal
+invalidates the snapshot because a competing session can become eligible and
+disappear before PAM sees it, and logind can reuse session IDs. After
+authentication, `verified_return` checks the helper's user and launch mode.
+Exactly one possible target must have been observed for the account, it must
+remain the only candidate, and its UID, service, session ID, start time and
+paired desktop must still match. A broker restart or change of logind or
+display manager owner loses the observation. A later greeter can establish
+fresh evidence.
+The return check fails closed when evidence is missing. Ordinary and station
+sign-in do not depend on it. [Return evidence](../../broker/oh_no_parent_control/sddm_return.py) · [SDDM selection and helper start](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L479) · [SDDM desktop manager properties](https://github.com/sddm/sddm/blob/4fe234b/data/interfaces/org.freedesktop.DisplayManager.xml)
+
+After a failed fresh sign-in, the same greeter can pass its previous launch command to
+the root helper during a return. A launch command together with an existing
+SDDM session leaves the destination uncertain, so the hook refuses the
+attempt before starting saved time. Retrying on that greeter can give the
+same result. Signing in to another account, letting the greeter close, then
+choosing **Switch User** opens a fresh greeter if the seat has none. Qualify
+that recovery with the child's desktop retained during installed testing.
+[SDDM command selection](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L471-L476) · [Greeter selection](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/SeatManager.cpp#L149-L174)
+
 The time-limit reason already travels in the PAM conversation, the supported
 way to show text at a greeter or locker, and needs no product change.
 KScreenLocker displayed it in the probe. SDDM forwards such text to its theme

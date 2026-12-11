@@ -2,202 +2,317 @@
 
 [System design overview](../System-Design.md)
 
-**Proposed design. Kubuntu 26.04 LTS is the first Plasma target**, with SDDM
-and a Plasma Wayland desktop. The [Kubuntu probes](#kubuntu-feasibility-evidence)
-demonstrated the main platform mechanisms. Product integration and installed
-qualification are pending. Fedora KDE Plasma Desktop 44 and 45 are follow-on
-targets for the same Plasma code. Other Plasma distributions can be added when
-their native integration is understood and qualified. The current
-[specification](../Specification.md) and GNOME session gate describe today's
-product.
+Status: proposed, not implemented. This does not change the current
+[specification](../Specification.md) or claim installed acceptance.
+**Kubuntu 26.04 LTS is the first Plasma target.** A child with
+screen-time limits would sign in through SDDM to Plasma Wayland. The
+Kubuntu probes exercised individual mechanisms. Packaged integration and
+installed qualification are pending. Fedora KDE Plasma Desktop is out of
+scope. [Later Plasma targets](#later-plasma-targets) states what keeps it
+reachable without rewriting, duplicating or reverting this work. The shipping
+product admits limited children to GNOME through GDM. [Current session gate](Screen-Time.md#session-gate) · [Kubuntu feasibility evidence](#kubuntu-feasibility-evidence)
 
 ## Component boundaries
 
-| Component | Responsibility |
-| --- | --- |
-| Shared broker and state | Own allowance and grant decisions, saved time, authorization, app-policy reconciliation and expiry decisions. Reuse the existing AccountsService, Malcontent and fapolicyd paths and the same saved data. |
-| Shared Plasma adapter | Observe validated local Plasma sessions, supply usage intervals, coordinate native locking and confirm input is blocked at expiry. The broker owns its lifetime and recovery. Use narrowly scoped helpers where native operations need different credentials. |
-| Login-manager integration | Bind fresh and retained admissions to the actual session and hold access pending the broker decision. Route the reserved account to the existing request-only session. SDDM and Plasma Login Manager each supply their own wiring to the same broker and session checks. KScreenLocker integration is shared wherever the installed PAM path supports it. |
-| Shared Plasma widget and GTK form | Show time until lock, deliver child reminders and open the existing in-session request overlay. The separate request station uses the same GTK form in GNOME Kiosk. |
-| Distribution packaging | Supply dependencies, PAM placement, system-bus policy, service configuration and any required AppArmor or SELinux integration. Own checks, activation, upgrade and removal of those inputs. |
+Keep one behaviour and one code path across distributions and desktops. Where
+one platform has a hard limit, every platform follows it. A difference in
+mechanism is allowed only where the platform forces it, and it lives in the
+part that owns that dependency. Each part depends on one thing that differs
+between targets. A new target replaces only the parts whose dependency
+changed.
 
-Choose the desktop adapter from a validated session and the login integration
-from the actual display manager. Resolve the selected session through trusted
-system entries and corroborate live identity through logind. Display-manager
-service names, configured session directories and greeter settings belong to
-their integration. A distribution with a qualified provider can reuse its
-integration as well as the Plasma code. Shared policy stays in the broker and
-continues to use the [existing authorization and transaction rules](Broker.md#authorization-and-grant-transactions).
+| Part | Depends on | Responsibility | A later Plasma target |
+| --- | --- | --- | --- |
+| Product broker and GTK front ends | Nothing desktop-specific | Keep one implementation of authorization, allowance and grant arithmetic, saved time, app policy and expiry decisions. Route every desktop through the existing D-Bus methods, preference and grant stores, AccountsService, Malcontent and fapolicyd. Keep the GTK Parent App, child overlay and request-station form. | Unchanged |
+| Session adapter | logind, Malcontent and systemd | Supply activity intervals for a desktop that has no native recorder, lock it at expiry and confirm the lock. It is part of the broker, which owns monitoring and recovery. Use a fixed-purpose helper where a native operation requires different credentials. | Reused |
+| Plasma integration | Plasma 6 | Integrate direct unlock with KScreenLocker. One widget presents the countdown and reminders and launches the overlay. Supply the child's saved display layout to the station. | Reused |
+| Login manager integration | SDDM | Identify the effective session on fresh sign-in, bind a greeter return to its retained session, and route the reserved account to GNOME Kiosk. | A new row and hooks for its manager. SDDM's are reused where a system keeps SDDM. |
+| Distribution packaging | DEB or RPM | Supply native dependencies, PAM stack placement, service configuration and AppArmor or SELinux policy through the existing lifecycle. | Its package format through the same lifecycle |
 
-The broker and privileged Plasma integration keep accounting, expiry, admission,
-app restrictions and the request station working with the widget absent or
-failed. Widget health affects the in-session features and their diagnostics.
-The broker's readiness decision for an enforced session depends on its trusted
-integration. [Trust boundaries](../Threat-Model.md#trust-boundaries)
+## Login manager and desktop pairing
+
+Admit a limited child only through a login manager and a desktop that have a
+working integration together. The first new pairing is **SDDM with Plasma
+Wayland**. Every check reads the manager from the route it is deciding: the
+PAM service at sign-in, and logind's `Service` for a live session. A package
+installed on disk, the configured display manager and a desktop name supplied
+by the child establish nothing. A computer with both managers or both
+desktops installed therefore needs no rule of its own. Bind a fresh sign-in to
+the manager's effective system-owned session entry and type. For a retained
+desktop, verify the local logind session, its UID and its start time.
+[Session gate](Screen-Time.md#session-gate) · [Trust boundaries](../Threat-Model.md#trust-boundaries)
+
+Today the GDM and GNOME names are tested separately in the PAM module, the
+session-limit helper, the broker's session lookup and runtime-cap cleanup, and
+the gate sync. Replace those tests with one table in the shared desktop
+module, holding a row per login manager. The native PAM module takes its
+answer from the helper it already runs, so C keeps no second list. A row
+takes effect only where the package has installed that manager's hooks. A
+later manager adds a row and its hooks. [PAM module](../../tools/pam_oh_no_parent_control.c) · [Session-limit helper](../../tools/session_limit_check.py) · [Desktop IDs](../../broker/oh_no_parent_control/desktops.py) · [Broker session lookup and cap cleanup](../../broker/oh_no_parent_control/adapters.py) · [Gate sync](../../tools/session_gate_sync.py)
+
+| Rule | GDM, shipping | SDDM, Kubuntu |
+| --- | --- | --- |
+| Sign-in services | `gdm-*`, without the greeter's `gdm-launch-environment` and without `gdm-autologin` | `sddm`, without the greeter's `sddm-greeter` and without `sddm-autologin` |
+| Desktops for a limited child | The GNOME Wayland entries | `plasma` on Wayland |
+| What PAM learns at a fresh sign-in | The session type | The entry in `DESKTOP_SESSION` and the session type |
+| Where another desktop is refused | The gate in the entry's override | The root `open_session` step |
+| logind `Desktop` of the session | The entry id, at times empty at first | The entry's `DesktopNames`, which is `KDE` for the stock Plasma entry |
+| Remembered desktop | Saved per account in AccountsService and reset when limits turn on | One last-used entry for the whole greeter, so nothing to reset per child |
+| Return to a locked desktop | GNOME's unlock, through the same services | The greeter unlocks and activates the session through logind, or KScreenLocker authenticates through `kde` |
+
+These rows are the only differences between the two managers, and each
+follows from how the manager works. The SDDM column comes from the probed
+SDDM source and the autologin probe. The development sign-in fixture relies
+on the same entry and type at a password sign-in. Confirm logind's `Desktop`
+on the installed system. [Development sign-in fixture](../../tests/integration/baseline_kde_login.py) · [SDDM PAM services](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L220-L226) · [SDDM session environment](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L446-L460) · [SDDM last session](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L498-L508)
+
+- **Automatic sign-in.** A limited child signs in at the greeter on every
+  login manager. SDDM cannot return a child to a desktop it started by
+  automatic sign-in, so that route is refused for a limited child. GDM could
+  return, but follows the same rule so the behaviour is one. This changes the
+  shipping GNOME product, where a limited child's automatic sign-in works
+  today: after the update that child lands on the sign-in screen and needs
+  their password. It also removes the route the system and E2E tests use to
+  sign a limited child in. They need another command-driven sign-in before
+  the product change lands. [Return through SDDM](#admission-and-retained-sessions)
+- **Shared override directory.** SDDM's default session directories start
+  with `/usr/local/share/wayland-sessions`, where the gate sync writes GDM's
+  overrides. `plasma` stays out of the global ungated list, or GDM would admit
+  it too. SDDM therefore starts the gated copy of the Plasma entry, as the
+  development sign-in fixture already found. The gate
+  reads the manager from its own logind session, like every other check, and
+  refuses a limited child only under GDM. SDDM's `open_session` step has
+  already decided the rest. [SDDM session directories](https://github.com/sddm/sddm/blob/4fe234b/src/common/Configuration.h#L82-L83) · [SDDM entry lookup](https://github.com/sddm/sddm/blob/4fe234b/src/common/Session.cpp#L221-L230)
+- **Runtime cap.** The same row tells the PAM account step and the broker's
+  startup cleanup where to clear Malcontent's session runtime cap, so expiry
+  locks the desktop with its apps intact.
+- **Child component activation.** Keep the saved screen-time toggle and the
+  broker's existing transaction and rollback. At startup, on a toggle and
+  during grant recovery, dispatch desktop-specific work to the GNOME extension
+  or the Plasma integration. With the child signed out, retain the choice for
+  the next eligible session. If live activation fails while enabling control,
+  the Parent App must report a failed save. A later widget failure is reported
+  through child diagnostics while privileged accounting, locking, admission
+  and station requests continue. [Broker transactions](Broker.md#authorization-and-grant-transactions) · [Broker readiness](Lifecycle.md#broker-readiness)
 
 ## Admission and retained sessions
 
-The same admission contract covers every supported credential route. After all
-configured authentication factors succeed, bind the authorized account and
-actual session, verify usable time, and use the broker's existing
-[`EnterDesktop` contract](Broker.md#authorization-and-grant-transactions) for
-saved-time activation and [app-policy reconciliation](Applications.md#session-entry-reconciliation).
-Keep `EnterDesktop` root-only. Revalidate the session identity and time before
-releasing desktop input. Refuse managed entry on confirmed exhaustion or an
-unverifiable required check. Preserve existing administrator, unmanaged-account
-and recovery routes. Confirmed exhaustion needs the explanation required by the
-[screen-time specification](../Specification.md#screen-time-setup-and-enforcement).
+After native authentication and the required account checks succeed, the
+privileged hook binds the authenticated UID to the selected entry or retained
+session. It then calls the existing root-only `EnterDesktop(uid)`. The hook
+owns the session binding and holds input. The broker owns the usable-time
+decision, saved-time activation and app-policy reconciliation. Recheck the
+session identity and time before releasing input. Refuse limited-child entry
+on exhaustion or an unverifiable required check, and explain confirmed
+exhaustion where the greeter or locker can show it. Administrators, children
+without limits and the station keep their own admission rules. [Broker transactions](Broker.md#authorization-and-grant-transactions) · [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Screen-time requirements](../Specification.md#screen-time-setup-and-enforcement)
 
-| Route | Admission boundary |
+The two SDDM routes belong to the login manager integration. The
+KScreenLocker route belongs to the Plasma integration and serves every Plasma
+target.
+
+| Route | Binding |
 | --- | --- |
-| Fresh SDDM session | A read-only time check can refuse exhausted accounts in `account`. Validate the effective administrator-controlled Plasma Wayland entry in `open_session`, where SDDM makes the selected entry and session type available. Perform the mutating broker entry check after binding that entry and before the desktop command runs. |
-| Return through SDDM | Gate in the root authentication/account flow before SDDM unlocks and activates the retained session. This route skips `open_session`. Use the retained session's verified identity. Qualify the effective PAM stack so success and early-return paths reach the check after required authentication and account validation. |
-| Direct KScreenLocker unlock | Use the PAM authentication flow, including every enabled factor. The privileged authentication path verifies the credentials and binds the result to the retained session before invoking the root-only broker check. The child's UID establishes account identity alone. Credentials stay within native authentication. |
-| Child-originated session state changes | Use scoped system-bus policy to prevent managed child processes from unlocking directly through logind or overriding the adapter's idle hint. Confirm effective policy while retaining authorized lock, read and privileged recovery operations. |
+| Fresh SDDM session | A read-only time check can refuse exhausted accounts in `account`. Bind the effective Plasma Wayland entry in `open_session`, then call `EnterDesktop` before the desktop command runs. The probe observed the entry and type on autologin, and the development sign-in fixture relies on both at a password sign-in. |
+| Return through SDDM | Gate in the root authentication/account flow before SDDM unlocks and activates the retained session. This route skips `open_session`. Use the retained session's verified identity. Qualify the effective PAM stack so success and early-return paths reach the check after required authentication and account validation. SDDM reuses only an online session whose logind service is `sddm`. A child signed in by autologin would get a second desktop on return, with the first left locked. Automatic sign-in is therefore refused for a limited child on every login manager. SDDM then shows the greeter and the child signs in there. |
+| Direct KScreenLocker unlock | Bind successful native authentication to the retained session through a privileged path. The child's UID alone cannot attest authentication. Credentials stay within PAM and the native locker. Qualify every enabled authentication path, including fingerprint or smart card where configured. |
 
-On retained entry after soft-app time has ended, restore effective app blocks
-and finish closing matching child-owned apps before input returns. Failed or
-cancelled credentials leave the grant and apps alone. A rule compile or reload
-request does not witness active enforcement. Carry forward the
-[acknowledgement limit](Applications.md#notification-recovery-and-acknowledgement-limit)
-when selecting a production readiness check.
+[SDDM session reuse](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L428) · [SDDM autologin failure](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L271-L282)
+
+The time-limit reason already travels in the PAM conversation, the supported
+way to show text at a greeter or locker, and needs no product change.
+KScreenLocker displayed it in the probe. SDDM forwards such text to its theme
+as an information message, but the stock Plasma theme shows only **Login
+Failed**. Accept that at the SDDM greeter: do not patch or replace the theme
+and add no second channel. Record the limit against `ONPC-CORE-TIME-008` when
+the route is added. [SDDM PAM messages](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L312-L318) · [SDDM information message](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L519-L537) · [Plasma SDDM theme](https://github.com/KDE/plasma-desktop/blob/v6.6.5/sddm-theme/Main.qml#L513-L516)
+
+Scope system-bus policy to prevent managed child processes from unlocking
+directly or overriding the adapter's idle hint. Preserve permitted lock, read
+and recovery operations. On retained entry after soft-app time ends, restore the
+effective app blocks and finish closing matching child-owned apps before
+input returns. Failed or cancelled authentication leaves grants and apps
+alone. A production check must account for the gap between rule compilation
+and active enforcement. The child component repeats reconciliation after
+sign-in and unlock with the existing caller-scoped `PrepareOwnSession`. [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Enforcement acknowledgement limit](Applications.md#notification-recovery-and-acknowledgement-limit)
 
 ## Usage, expiry and recovery
 
-Use logind session state and the native lock to identify use. Charge an eligible
-active, unlocked desktop including time when it is unattended. Pause daily
-usage on lock, switch away or suspend according to the shared
-[usage contract](Screen-Time.md#grant-arithmetic-and-usage-identities). Report
-open use through logind and record completed intervals through Malcontent's
-`RecordUsage` using the child's authenticated bus identity under privileged
-control. The broker combines open and completed intervals under the existing
-arithmetic. Preserve interval boundaries across restart, sleep and resume so an
-interval is charged once. A running grant continues on its existing elapsed
-timer across those transitions.
-[Malcontent usage API](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent-timer/org.freedesktop.MalcontentTimer1.Child.xml) · [logind session API](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
+The session adapter uses only logind, Malcontent and systemd. It holds no
+Plasma, SDDM or distribution code and serves every Plasma target unchanged.
+It records use only for the child's sessions that the
+[pairing table](#login-manager-and-desktop-pairing) admits without a native
+recorder. Charge an active, unlocked desktop even when unattended. Close the
+interval on lock, switch away or suspend. The adapter sets the session's
+logind idle hint to expose the open interval. For completed intervals it
+calls Malcontent's `RecordUsage` using the child's authenticated bus identity.
+GNOME retains its native recorder. The broker's daily arithmetic stays as it
+is. It already takes the open stretch from the idle hint and completed use
+from Malcontent, and clips and merges intervals per child. On restart or
+resume, reconcile the open interval with recorded use so it is charged once.
+A running grant keeps its original expiry across those transitions. [Usage and grant arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities) · [Malcontent usage API](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent-timer/org.freedesktop.MalcontentTimer1.Child.xml) · [logind session API](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
 
-At zero usable time, the broker-directed adapter locks and protects the retained
-desktop without ending its apps or interrupting another user's foreground
-session. Confirm the native lock and, where the integration uses it, the cgroup
-freeze before recording that input is blocked. Use the existing broker
-[soft-app end](Applications.md#soft-app-end) behavior when game time ends. A
-grant ending while daily time remains follows the same rules as on GNOME.
-Keep enforcement effective across helper or broker interruption and restore
-monitoring from current session and grant state.
+At the deadline, recheck usable time and session identity. At zero the
+adapter locks the retained desktop, keeps its apps open and leaves other
+users' sessions usable. Reuse what the broker does at a soft-app end: the
+usable-time deadline joins the pass that already wakes for that end, and the
+lock goes through logind and waits for the session's locked hint. Confirm the
+native lock before recording that input is blocked. Expiry locks and nothing
+more, as on GNOME: the session is not frozen and no second barrier is added.
+A lock that cannot be confirmed is retried on the next pass and reported.
+Keep the desktop protected at expiry across a helper or broker interruption
+and restore monitoring from current session and grant state. The broker's
+existing soft-app end check still applies. Expiry of a grant alone permits use
+while daily time remains. [Soft-app end](Applications.md#soft-app-end)
 
-Recovery keeps the native locker in control while any frozen processes needed
-for approval or entry are thawed. This ordering keeps the child's session-bus
-services available to the broker while access remains gated. Release the same
-validated session only after authentication and the broker entry check. A
-passing recovery check requires usable input in the retained desktop. Treat
-greeter backend selection as a login-manager configuration choice. The Kubuntu
-candidate uses SDDM's documented X11 greeter setting with a Plasma Wayland
-desktop, subject to packaged validation.
+The locked desktop keeps running, so the child's session-bus services stay
+available to the broker during approval and entry. Release the same validated
+session after authentication and the broker entry check. Confirm recovery with
+usable input in the retained desktop.
 
 ## Request station and child panel
 
 Selecting the reserved account at the greeter must open the confined GNOME
 Kiosk session without a password or a manual session-menu change, including on
 first use and after an ordinary user signs out. Bind that account to the fixed
-product entry and keep its password locked. Preserve ordinary accounts' chosen
-session commands and the [station's admission and confinement rules](Kiosk-Confinement.md#graphical-session-selection).
-Kubuntu's SDDM integration can use the documented Wayland `SessionCommand`
-configuration with a product-owned launcher. The PAM gate verifies the
-effective route before admitting the station and refuses when the fixed entry
-cannot be enforced. Exit returns to the active greeter and leaves other sessions
-usable. [SDDM session-command configuration](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#SessionCommand=~2) · [Kiosk entry](../../tools/kiosk_entry.c)
+product entry before admission and keep its password locked. Preserve ordinary
+accounts' chosen session commands. Exit returns to the active greeter and
+leaves other sessions usable. [Station admission and confinement](Kiosk-Confinement.md#graphical-session-selection) · [Kiosk entry](../../tools/kiosk_entry.c)
 
-Use one Plasma 6 panel widget with visible text and a primary action that opens
-the shared fullscreen GTK child overlay. Use supported Plasma panel APIs to
-provision one instance for controlled children, preserving their existing
-layout. Show the control on the unlocked desktop with usable time, and tie
-presentation to the saved screen-time toggle. Report activation failures
-through the normal child diagnostics. [KDE panel scripting](https://develop.kde.org/docs/plasma/scripting/api/)
+Provision one widget on the child's panel through Plasma's scripting API.
+Reapplying the saved toggle must preserve the panel layout and avoid duplicate
+instances. Show the countdown on the unlocked desktop with usable time.
+Use the existing JavaScript time formatter and reminder scheduler from both
+the GNOME extension and the QML widget. They take plain values and have no
+Shell imports. Keep a single source for each module and use the child's
+existing language and reminder preferences. Panel rendering, notifications
+and window activation use the native desktop APIs. [Countdown functions](../../child/indicatorLogic.mjs) · [Reminder functions](../../child/notificationLogic.mjs) · [QML JavaScript imports](https://doc.qt.io/qt-6/qtqml-javascript-imports.html) · [KDE panel scripting](https://develop.kde.org/docs/plasma/scripting/api/)
 
-Start with the broker's own-account status reads for usable and running soft-app
-time, including `GetTimeStatus(child_uid, 0)` and `GetOwnSoftAppLockSeconds`.
-Count locally on a monotonic clock from a verified time sample, and refresh on
-grant or session changes and after overlay actions or close. Use the existing
-[time-until-lock display contract](Screen-Time.md#time-until-lock)
-for the countdown and reminders. Reuse the overlay's desktop entry and pass the
-Wayland activation token through the native launch path so the click can focus
-one foreground window. Verify monitor selection under KWin, since the current
-GTK primary-monitor helper uses Mutter and falls back to compositor placement.
-[KDE widget guide](https://develop.kde.org/docs/plasma/widget/setup/) · [Wayland activation](https://wayland.app/protocols/xdg-activation-v1) · [Child request desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop) · [GTK display helper](../../kiosk/oh_no_parent_control_kiosk/display_config.py)
+Read usable time with `GetTimeStatus(child_uid, 0)` and running soft-app time
+with `GetOwnSoftAppLockSeconds`. Count down locally on a monotonic clock and
+refresh on grant or session changes and after overlay actions or close. The
+panel's primary action launches the shared fullscreen GTK overlay through its
+desktop entry. Pass the click's Wayland activation token and let the existing
+GTK application present its open window on repeated clicks. [Time until lock](Screen-Time.md#time-until-lock) · [Child request desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop) · [Wayland activation](https://wayland.app/protocols/xdg-activation-v1)
+
+Two display operations need Plasma integration. The GTK overlay currently asks
+Mutter for the primary monitor and falls back to compositor placement. Verify
+placement under KWin. The station reads the selected child's saved Mutter
+`monitors.xml` and applies a matching layout inside GNOME Kiosk. KWin saves a
+Plasma child's layout as `kwinoutputconfig.json` in the same configuration
+directory, readable while the child is signed out. Reuse the broker's bounded
+reader for that file and the station's matching and apply code. Add one
+parser from KWin's format into the form the station already matches, and
+refactor the existing code where that lets both formats share it. [GTK display helper](../../kiosk/oh_no_parent_control_kiosk/display_config.py) · [Broker layout reader](../../broker/oh_no_parent_control/display_config.py) · [Station display requirement](../Specification.md#request-station) · [KWin saved layout](https://github.com/KDE/kwin/blob/v6.6.5/src/outputconfigurationstore.cpp#L891-L896)
 
 ## Distribution integration
 
+A distribution that ships the same desktop and login manager can reuse both
+integrations. Use the existing payload map, lifecycle templates and activation
+classifier for both package formats. Preserve the active display manager and
+install its hooks through supported configuration. Track owned PAM, service
+and greeter changes so upgrades can retry and removal preserves administrator
+settings. Distribution identity, version and edition remain outside the
+runtime admission decision. [Shared packaging](../Fedora-Packaging.md#shared-packaging-authority) · [Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle)
+
 ### Kubuntu 26.04 LTS
 
-Retain SDDM as the display manager and Plasma Wayland as the managed desktop.
-The Kubuntu image lacks Malcontent, fapolicyd and GNOME Kiosk, which come from
-Ubuntu's archive as product dependencies. The Plasma installation path needs
-GNOME Session and GNOME Kiosk for the station, while the current DEB also
-requires GDM and GNOME Shell for its GNOME integration. Adapt dependency and
-readiness selection to the native integration in use. Reuse the product's
-shared package lifecycle and track owned PAM inputs, service dependencies and
-greeter configuration through install, upgrade and removal. Keep existing
-GNOME support on its own integration path.
-[Kubuntu image manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest) · [Current DEB dependencies](../../debian/control) · [Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle)
+Kubuntu already maps to the Ubuntu 26.04 DEB build. One DEB serves both
+desktops, with no Plasma flavour package. The current DEB unconditionally
+requires GDM and GNOME Shell. Express the login and desktop dependencies as
+alternatives so the stock SDDM and Plasma installation can satisfy them. The
+DEB installs the SDDM hooks, which switch on SDDM's row. Keep Malcontent and
+fapolicyd for enforcement and GNOME Session and GNOME Kiosk for the station.
+Apply the Ubuntu PAM integration through the existing `pam-auth-update` path. Check SDDM, Plasma enforcement and station readiness
+on Kubuntu. GNOME Shell extension recovery belongs to the GNOME desktop
+integration. [Build target mapping](../../tools/build_targets.py) · [DEB dependencies](../../debian/control) · [Distro PAM integration](../../packaging/distro_pam.py) · [Kubuntu image manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest)
 
-### Fedora KDE Plasma Desktop 44 and 45
+For station routing, use SDDM's documented Wayland `SessionCommand` hook to
+select the fixed kiosk entry for the reserved account and pass ordinary
+accounts' commands through. The successful retained-input probe used
+`DisplayServer=x11` for the **greeter**. Keep that choice local to the Kubuntu
+integration pending packaged validation. The managed child's desktop is
+Wayland throughout. [SDDM Wayland session command](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L179-L183) · [SDDM greeter backend](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L39-L47)
 
-Both releases meet the Malcontent 0.14.0 floor and ship the timer service. Fedora
-43 ships 0.13.1 and is end of life. The repo already has x86_64 RPM build targets
-for 44 and 45. Keep the existing RPM execution-policy dependencies, including
-the Fedora 45 fapolicyd floor, when adding the KDE integration.
-[Fedora Malcontent packages](https://packages.fedoraproject.org/pkgs/malcontent/malcontent/) · [Fedora end-of-life releases](https://docs.fedoraproject.org/en-US/releases/eol/) · [RPM dependencies](../../rpm/oh-no-parent-control.spec.in) · [Fedora packaging](../Fedora-Packaging.md)
+## Later Plasma targets
 
-Clean Fedora KDE installs use Plasma Login Manager starting with 44. Upgrades
-from older releases can retain SDDM. Qualify clean, updated installations with
-Plasma Login Manager first. Fedora 44 launched with Plasma 6.6 and Fedora 45
-with 6.8. The stable Plasma Login Manager updates reviewed for both are 6.8.4.
-Share the adapter and widget, and qualify the installed `plasmalogin` and
-KScreenLocker PAM paths, system-bus policy and SELinux enforcement on each
-release. Existing RPM dependencies and broker session recognition are
-GDM-specific and need provider-aware wiring. Preserve the active provider on
-upgrades. Support for a retained SDDM installation needs its own qualification.
-[Fedora login-manager change](https://docs.fedoraproject.org/en-US/release-notes/f44/#_kde_plasma_login_manager) · [Fedora 44 Plasma package](https://packages.fedoraproject.org/pkgs/plasma-workspace/plasma-workspace/fedora-44.html) · [Fedora 45 Plasma release notes](https://docs.fedoraproject.org/en-US/release-notes/f45/#kde-plasma-6-8) · [Plasma Login Manager packages](https://packages.fedoraproject.org/pkgs/plasma-login-manager/plasma-login-manager/) · [Broker session recognition](../../broker/oh_no_parent_control/adapters.py#L228)
+Fedora KDE Plasma Desktop is out of scope for this design. A later target must
+be reachable by adding to the parts above, without rewriting, duplicating or
+reverting what Kubuntu ships. Reasonable refactoring remains acceptable. These
+rules keep that true:
 
-Plasma Login Manager checks authentication and account state before opening a
-fresh session. Its retained path reactivates the existing session through
-logind. The Fedora package selects `/etc/plasmalogin/wayland-session` at build
-time. Its configuration differs from SDDM's `SessionCommand` setting. On the
-reviewed 6.8 release, the greeter remembers sessions per account after login.
-That leaves first-use station routing under the stock greeter open, alongside
-the live expiry-and-return check with its KWin Wayland greeter.
-[PAM flow](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L212-L277) · [Retained activation](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp#L95-L124) · [Fedora package source](https://src.fedoraproject.org/rpms/plasma-login-manager/blob/f45/f/plasma-login-manager.spec) · [Per-account session history](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/GreeterState.qml#L174-L220) · [Wayland greeter unit](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/startkde/plasma-login-kwin_wayland.service.in)
+- **Names live in one place.** Login-manager, desktop and distribution names
+  appear only in the pairing table, in a manager's own hooks and in packaging.
+  Shared code asks the table.
+- **Hooks stay thin.** A login-manager hook gathers that manager's facts and
+  calls the shared admission check. Time, grant, app-policy and station
+  admission decisions stay in shared code.
+- **Same code in both packages.** The DEB and RPM build from the same sources.
+  A manager's row takes effect only where the package installs that manager's
+  hooks. The RPM installs none for SDDM yet, so Fedora keeps a limited child
+  on GNOME through GDM until its own hooks ship.
+- **Plasma code assumes only Plasma 6.** The session adapter and the Plasma
+  integration use public Plasma 6, logind, Malcontent and systemd interfaces.
+  They assume no login manager, distribution, security module or Plasma minor
+  version.
+- **Packaging goes through the shared lifecycle.** New PAM placement, bus
+  policy and security policy use the existing lifecycle and distro PAM owner,
+  where Fedora's `authselect` and SELinux paths already live.
+- **Tests follow the same split.** Journeys are shared. A login manager
+  supplies its own sign-in helper behind the shared sign-in block.
+
+Each known Fedora KDE difference lands in one part:
+
+| Known difference | Part that absorbs it |
+| --- | --- |
+| Clean installations use Plasma Login Manager from 44. Upgrades can keep SDDM. | Login manager integration: a new row and hooks. SDDM's ship in the RPM unchanged. |
+| Plasma Login Manager remembers a session per account, and Fedora fixes `/etc/plasmalogin/wayland-session` at build time. Station routing before any session history needs its own supported way. | Login manager integration |
+| It reactivates a retained session through logind. Where it can hold that return for the broker decision is not known yet. | Login manager integration |
+| The RPM requires GDM and GNOME Shell. `plasmalogin` and the locker need `authselect` placement, and system-bus policy must hold with SELinux enforcing. | Distribution packaging |
+| Its Plasma 6 minor version can differ from Kubuntu 26.04's. | None. The Plasma integration has no minor-version gate. |
+
+The RPM keeps its Malcontent minimum and the Fedora 45 fapolicyd floor. A
+later target runs the same installed journeys with its own login manager and
+security policy. Existing Fedora Workstation results cover GNOME only. [Fedora login-manager change](https://docs.fedoraproject.org/en-US/release-notes/f44/#_kde_plasma_login_manager) · [Plasma Login Manager packages](https://packages.fedoraproject.org/pkgs/plasma-login-manager/plasma-login-manager/) · [Fresh PAM flow](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L212-L277) · [Retained activation](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp#L95-L124) · [Per-account session history](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/GreeterState.qml#L174-L220) · [Fedora package source](https://src.fedoraproject.org/rpms/plasma-login-manager/blob/f45/f/plasma-login-manager.spec) · [RPM dependencies](../../rpm/oh-no-parent-control.spec.in) · [Fedora lifecycle](../Fedora-Packaging.md#fedora-lifecycle)
 
 ## Installed qualification
 
-Qualify the packaged integration on Kubuntu 26.04 first. Use native interfaces
-and supported configuration, preserve the stock components and broker trust
-boundary, and observe the customer outcomes in the
-[test automation contracts](../TestAutomation/E2E-Building-Blocks.md#functional-validation).
+Qualify the packaged product on a clean Kubuntu 26.04 installation first.
+Reuse the existing broker and GTK behavior checks. Exercise the following
+desktop and login-manager boundaries on the installed system. When adding
+the route, update the GNOME-only sign-in requirement (`ONPC-CORE-TIME-013`)
+and the Parent App's explanation to describe the admitted desktop and sign-in
+on that system. [Screen-time requirements](../Specification.md#screen-time-setup-and-enforcement) · [Installed validation](../TestAutomation/E2E-Building-Blocks.md#functional-validation)
 
 - Exercise fresh sign-in, direct unlock and return through the greeter at zero
-  time and after a real grant. Exercise alternative desktop selection,
-  child-originated unlock, and the enabled authentication factors. Confirm
-  failed credentials make no policy or grant changes and expired app blocks
-  take effect before successful retained entry.
+  time and after a real grant, using the enabled authentication factors. At
+  zero the Plasma lock screen must explain the time limit. The SDDM greeter
+  may show only **Login Failed**. A refused desktop selection or failed
+  authentication
+  must leave a saved grant unstarted. After soft-app time ends, verify the
+  blocks take effect and matching apps close before input returns. With
+  automatic sign-in set for a limited child, verify on SDDM and on GDM that
+  the greeter appears and the child signs in there.
 - Let usable time expire with the widget absent. Confirm the lock, the correct
   balance and uninterrupted use by another account. Approve from the station
   through the graphical Polkit prompt and return to the same unsaved draft with
   working input. Exercise lock, switch, suspend and restart accounting under
   the shared time contract.
-- From a clean station account, select it with the session menu left on Plasma.
-  Confirm the request form and return to the greeter, verify refusal of an
-  alternate station desktop, and preserve an ordinary user's sign-in.
-- With the widget present, verify the countdown and reminders, one focused
-  overlay on repeated activation, and refresh after a grant change or overlay
-  close. Verify startup, upgrade and removal of the owned integrations through
-  the normal package lifecycle.
-
-For Fedora 44 and 45, start with stock Plasma Login Manager station entry and
-expiry, approval and retained keyboard recovery. Then qualify their installed
-admission paths and security policy using the same customer checks. Package
-availability and source review establish the candidate design. Record actual
-results per provider and distribution before claiming support.
+- Select a fresh station account with the session menu left on Plasma. Verify
+  the confined form, the selected child's matching resolution and scale, and
+  return to the greeter. Verify refusal of an alternate station desktop and a
+  successful ordinary-user sign-in.
+- Enable and disable screen-time control in a live Plasma session. Confirm
+  the countdown and reminders, one focused overlay on repeated clicks, and
+  refreshed time after an approval or close. Re-enable and verify one panel
+  instance and the original layout.
+- Verify install, upgrade and removal preserve the active display manager and
+  administrator settings. On GDM with both desktops installed, a limited
+  child must still be able to enter GNOME and be refused entry to Plasma.
+  Through SDDM with the gate overrides present, a limited child must enter
+  Plasma and be refused GNOME and every other desktop.
+  In installed engineering checks, verify that child-originated unlock and
+  idle changes cannot override enforcement.
 
 ## Kubuntu feasibility evidence
 
@@ -225,8 +340,8 @@ The locker probe refused the fixture's fingerprint and smart-card paths for the
 managed child. An administrator-immutable KDE configuration took precedence
 over the fixture's conflicting password and grace settings. Production must
 qualify the configured factor paths for each supported target. The direct
-locker displayed an exhaustion reason. The required explanation at the SDDM
-greeter remains open.
+locker displayed an exhaustion reason. The SDDM greeter's **Login Failed** is
+an [accepted limit](#admission-and-retained-sessions).
 [KScreenLocker PAM flow](https://github.com/KDE/kscreenlocker/blob/v6.6.5/greeter/pamauthenticator.cpp#L175-L191) · [SDDM PAM ordering](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L217-L281) · [SDDM retained session](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L464-L497) · [KDE configuration policy](https://develop.kde.org/docs/administration/kiosk/introduction/#kdes-configuration-file-structure-and-hierarchy)
 
 In the first app check, KCalc could still start after compilation and before
@@ -255,7 +370,8 @@ Keeping the whole child slice frozen through approval timed out on the child
 bus. The successful probe thawed behind the stock locker with a temporary PAM
 hold and released access after `EnterDesktop`. It used the station-role broker
 request and Polkit's text agent. The complete graphical approval-to-return
-journey remains an installed check.
+journey remains an installed check. The design locks without freezing, so the
+freeze and thaw results are background only.
 [SDDM greeter setting](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#DisplayServer=) · [systemd freezer](https://manpages.ubuntu.com/manpages/resolute/en/man1/systemctl.1.html)
 
 ### Passwordless station and remembered selection

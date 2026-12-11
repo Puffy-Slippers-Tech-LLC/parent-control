@@ -26,7 +26,7 @@ from gi.repository import Gio, GLib
 
 from . import config
 from .adapters import (
-    ACCOUNTS_NAME, APP_FILTER_INTERFACE, PROPERTIES_INTERFACE,
+    ACCOUNTS_NAME, APP_FILTER_INTERFACE, LOGIN_NAME, PROPERTIES_INTERFACE,
     AccountsService, CallerCredentials, LogindSessions, TimerUsage,
 )
 from .authorization import PolkitAuthorizer
@@ -39,6 +39,7 @@ from .core import (
 from .extension_manager import ExtensionManager
 from .extension_monitor import ExtensionMonitor
 from .execution_policy import FapolicydPolicy, originally_permissive_policy
+from .desktops import broker_counts_any
 from .dependency_diagnostics import (
     collect_dependency_diagnostics, collect_kiosk_admission_diagnostics, collect_kiosk_diagnostics,
 )
@@ -393,6 +394,7 @@ class Service:
         self._registration_id = None
         self._app_filter_signal_id = None
         self._grant_signal_id = None
+        self._login_signal_id = None
         self._policy_rescan_thread = None
         self._extension_monitor = None
         if diagnostics_only:
@@ -458,6 +460,11 @@ class Service:
             dependencies.policy_rescan_interval_seconds
         )
         if self._policy_rescan_interval_seconds is not None:
+            # Desktop locks, switches, sign-ins, sign-outs and sleep wake the
+            # pass that counts desktop use.
+            self._login_signal_id = self.connection.signal_subscribe(
+                LOGIN_NAME, None, None, None, None, Gio.DBusSignalFlags.NONE, self._login_changed,
+            )
             self._policy_rescan_thread = threading.Thread(
                 target=self._periodic_policy_rescan,
                 name="broker-policy-rescan",
@@ -478,28 +485,51 @@ class Service:
             )
 
     def _periodic_policy_rescan(self):
-        """Run the 30-second pass. It wakes early for the next soft-app end time.
+        """Run the 30-second pass. It wakes early for the next soft-app end time or usable-time deadline.
 
         Its first step applies soft-app end times that passed while the broker
-        was stopped. A grant change that sets a new end wakes it to wait again.
+        was stopped, and counts desktop use from the current sessions and grants.
+        A grant change that sets a new end, or a logind change, wakes it.
+        Deadlines come first after each wake, because sleep and shutdown wait
+        only briefly for the use record.
         """
         interval = self._policy_rescan_interval_seconds
+        woken = False
         while not self._policy_rescan_stop.is_set():
-            delay = self._apply_soft_app_ends()
-            self._policy_pass_wake.wait(interval if delay is None else min(interval, delay))
-            self._policy_pass_wake.clear()
-            if not self._policy_rescan_stop.is_set():
+            delay = self._apply_deadlines()
+            if woken:
                 self._sync_execution_policy_after_signal()
                 self._observe_grants()
+            self._policy_pass_wake.wait(interval if delay is None else min(interval, delay))
+            self._policy_pass_wake.clear()
+            woken = True
 
     @operation_scope
-    def _apply_soft_app_ends(self):
+    def _apply_deadlines(self):
         try:
-            return self.broker.apply_soft_app_ends()
+            soft_app = self.broker.apply_soft_app_ends()
         except Exception as error:
             LOG.warning("service.soft-app-end-failed", error_type=error_code(error))
             record_exception(error)
-            return None
+            soft_app = None
+        try:
+            usable = self.broker.apply_usable_time()
+        except Exception as error:
+            LOG.warning("service.usable-time-failed", error_type=error_code(error))
+            record_exception(error)
+            usable = None
+        return min((delay for delay in (soft_app, usable) if delay is not None), default=None)
+
+    def _login_changed(self, _connection, _sender, _path, _interface, member, parameters, *_args):
+        # Only a desktop the broker counts needs the wake-up; GNOME records its own use.
+        if not broker_counts_any():
+            return
+        # Logind announces the active and locked state of a session; idle hints change too often.
+        if member == "PropertiesChanged":
+            _interface_name, changed, invalidated = parameters.unpack()
+            if not {"Active", "LockedHint"} & {*changed, *invalidated}:
+                return
+        self._policy_pass_wake.set()
 
     def _app_filter_changed(self, *_args):
         # Mirror supported AccountsService changes regardless of which broker
@@ -631,6 +661,9 @@ class Service:
         if self._grant_signal_id is not None:
             self.connection.signal_unsubscribe(self._grant_signal_id)
             self._grant_signal_id = None
+        if self._login_signal_id is not None:
+            self.connection.signal_unsubscribe(self._login_signal_id)
+            self._login_signal_id = None
         if self._app_filter_signal_id is not None:
             self.connection.signal_unsubscribe(self._app_filter_signal_id)
             self._app_filter_signal_id = None

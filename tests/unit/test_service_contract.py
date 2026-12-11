@@ -900,7 +900,7 @@ def test_login_recovery_dispatch_uses_bus_identity_and_worker_errors():
         service._extension_monitor.recovered.assert_not_called()
 
 
-def test_the_policy_pass_applies_soft_app_ends_first_and_wakes_for_the_next_one():
+def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one():
     service = Service.__new__(Service)
     service._policy_rescan_interval_seconds = 30
     service._policy_rescan_stop = threading.Event()
@@ -916,13 +916,56 @@ def test_the_policy_pass_applies_soft_app_ends_first_and_wakes_for_the_next_one(
     service.broker = mock.Mock()
     # Startup applies any overdue end before the first wait. A failed pass waits the usual 30 seconds.
     service.broker.apply_soft_app_ends.side_effect = [12.5, None, RuntimeError("private"), 45.0]
+    service.broker.apply_usable_time.side_effect = [20.0, 8.0, None, RuntimeError("private")]
+    order = mock.Mock()
+    order.attach_mock(service.broker, "broker")
+    order.attach_mock(service.accounts, "accounts")
 
     service._periodic_policy_rescan()
 
-    assert waits == [12.5, 30, 30, 30]
+    # After a wake, deadlines come before the policy sync, so sleep waits only for the use record.
+    assert [name for name, *_ in order.mock_calls[:6]] == [
+        "broker.apply_soft_app_ends", "broker.apply_usable_time",
+        "broker.apply_soft_app_ends", "broker.apply_usable_time",
+        "accounts.sync_execution_policy", "broker.observe_grants"]
+    assert waits == [12.5, 8.0, 30, 30]
     assert service._policy_pass_wake.clear.call_count == 4
-    assert service.broker.apply_soft_app_ends.call_count == 4
+    assert service.broker.apply_soft_app_ends.call_count == service.broker.apply_usable_time.call_count == 4
     assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3
+
+
+def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks):
+    from gi.repository import GLib
+
+    service = Service.__new__(Service)
+    service._policy_pass_wake = threading.Event()
+
+    def wakes(member, parameters):
+        service._policy_pass_wake.clear()
+        service._login_changed(None, ":1.1", "/org/freedesktop/login1/session/c7", None, member, parameters)
+        return service._policy_pass_wake.is_set()
+
+    def properties(changed, invalidated=()):
+        return GLib.Variant("(sa{sv}as)", ("org.freedesktop.login1.Session", changed, list(invalidated)))
+
+    # GNOME records its own use, so only Plasma's hooks need the wake-up.
+    assert not wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
+    sddm_hooks.touch()
+    assert wakes("PropertiesChanged", properties({"LockedHint": GLib.Variant("b", True)}))
+    assert wakes("PropertiesChanged", properties({}, ["Active"]))
+    # The broker's own idle hints do not wake it again.
+    assert not wakes("PropertiesChanged", properties({"IdleHint": GLib.Variant("b", True)}))
+    assert wakes("SessionRemoved", GLib.Variant("(so)", ("c7", "/org/freedesktop/login1/session/c7")))
+    assert wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
+
+    service.connection = mock.Mock()
+    service._grant_recovery_lock = threading.Lock()
+    service._grant_recovery_executor = service._extension_monitor = service._policy_rescan_thread = None
+    service._grant_signal_id = service._app_filter_signal_id = service._registration_id = None
+    service._policy_rescan_stop = threading.Event()
+    service._login_signal_id = 7
+    service.close()
+    service.connection.signal_unsubscribe.assert_called_once_with(7)
 
 
 def signatures(xml):

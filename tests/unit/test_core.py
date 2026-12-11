@@ -3968,6 +3968,313 @@ def test_a_restarted_broker_applies_a_soft_app_end_that_passed_while_it_was_stop
     state.sessions.lock.assert_called_once()
 
 
+class PlasmaLogind:
+    """Logind holding the child's Plasma desktop, which records no use itself."""
+
+    def __init__(self, state):
+        self.state = state
+        # Signed in just now. Logind starts every session with the idle hint clear.
+        self.desktop = local_session("plasma", 1001, service="sddm", desktop="KDE", idle=False,
+                                     started_monotonic=int(state.monotonic() * 1_000_000))
+        self.sessions = {self.desktop.path: self.desktop}
+        self.stopping = False  # About to sleep or shut down
+        self.delays = []
+        self.on_lock = None
+        self.hint_error = None
+
+    def update(self, path, **changes):
+        self.sessions[path] = replace(self.sessions[path], **changes)
+
+    def resolve(self, _sender, **_bounds):
+        return None
+
+    def for_user(self, uid, *, timeout_seconds):
+        return tuple(session for session in self.sessions.values() if uid in (None, session.uid))
+
+    def get(self, path, *, timeout_seconds):
+        return self.sessions[path]
+
+    def set_idle_hint(self, path, idle, *, timeout_seconds):
+        if self.hint_error is not None:
+            raise self.hint_error
+        if self.sessions[path].idle != idle:  # Logind keeps the time of an unchanged hint.
+            self.update(path, idle=idle, idle_since_monotonic=int(self.state.monotonic() * 1_000_000))
+
+    def lock(self, session_id, *, timeout_seconds):
+        path = next(path for path, session in self.sessions.items() if session.session_id == session_id)
+        if self.on_lock is None:
+            self.update(path, locked=True)
+        else:
+            self.on_lock(path)
+
+    def preparing_for_sleep_or_shutdown(self, *, timeout_seconds):
+        return self.stopping
+
+    def delay_sleep_and_shutdown(self, *, timeout_seconds):
+        self.delays.append(mock.Mock())
+        return self.delays[-1]
+
+
+@pytest.fixture
+def plasma(pause_transaction, sddm_hooks):
+    """The child signed in to Plasma through SDDM with two minutes of daily time and no grant."""
+    state = pause_transaction
+    sddm_hooks.touch()
+    state.accounts.extension = (0, 0)
+    state.logind = state.sessions = PlasmaLogind(state)
+    state.path = state.logind.desktop.path
+    records = state.records = []
+    state.usage.query_usage.side_effect = lambda _uid, **_bounds: tuple(records)
+    state.usage.record_usage.side_effect = lambda _uid, start, end: records.append((start, end))
+    state.restart()
+    return state
+
+
+@pytest.mark.parametrize("end", ("lock", "switch away", "sleep or shut down", "sign out",
+                                 "sign out, still closing"))
+def test_plasma_use_counts_while_the_desktop_is_active_and_unlocked(plasma, end):
+    state, logind = plasma, plasma.logind
+    # Nobody needs to be at the desktop: an active, unlocked desktop counts.
+    assert state.broker.apply_usable_time() == 120
+    assert len(logind.delays) == 1 and not logind.delays[0].close.called
+    state.sleep(30)
+    assert daily_left(state) == 90
+
+    if end == "lock":
+        logind.update(state.path, locked=True)
+    elif end == "switch away":
+        logind.update(state.path, active=False, state="online")
+    elif end == "sleep or shut down":
+        logind.stopping = True
+    elif end == "sign out":
+        del logind.sessions[state.path]
+    else:
+        logind.update(state.path, state="closing")
+    assert state.broker.apply_usable_time() is None
+    # The finished stretch is recorded as the child, and only then may the computer sleep or shut down.
+    assert state.records == [(state.epoch, state.epoch + 30)]
+    state.usage.record_usage.assert_called_once_with(1001, state.epoch, state.epoch + 30)
+    logind.delays[0].close.assert_called_once()
+    state.sleep(60)
+    assert daily_left(state) == 90
+    if end.startswith("sign out"):
+        return
+
+    assert logind.sessions[state.path].idle
+    logind.update(state.path, locked=False, active=True, state="active")
+    logind.stopping = False
+    assert state.broker.apply_usable_time() == 90
+    state.sleep(20)
+    assert daily_left(state) == 70
+
+
+@pytest.mark.parametrize("desktop", ("GNOME", "Plasma before the SDDM hooks are installed"))
+def test_a_desktop_that_records_its_own_use_is_left_to_it(pause_transaction, sddm_hooks, desktop):
+    state = pause_transaction
+    logind = state.sessions = PlasmaLogind(state)
+    if desktop == "GNOME":
+        sddm_hooks.touch()
+        logind.update(logind.desktop.path, service="gdm-password", desktop="ubuntu")
+    state.restart()
+    before = dict(logind.sessions)
+
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions == before and logind.delays == []
+    state.usage.record_usage.assert_not_called()
+
+
+@pytest.mark.parametrize("interruption", ("none", "locked while stopped", "record failed", "idle hint failed"))
+def test_a_restarted_broker_charges_each_stretch_once(plasma, interruption):
+    state, logind = plasma, plasma.logind
+    state.broker.apply_usable_time()
+    state.sleep(30)
+    if interruption in ("record failed", "idle hint failed"):
+        logind.update(state.path, locked=True)
+        if interruption == "record failed":
+            state.usage.record_usage.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+        else:
+            logind.hint_error = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+        with mock.patch(FAILURE_SINK) as reported:
+            state.broker.apply_usable_time()
+        reported.assert_called_once()
+        # The stretch stays open, so the daily arithmetic still charges it, once.
+        assert not logind.sessions[state.path].idle
+        assert daily_left(state) == 90
+        state.usage.record_usage.side_effect = lambda _uid, start, end: state.records.append((start, end))
+        logind.hint_error = None
+
+    state.restart()
+    if interruption == "locked while stopped":
+        logind.update(state.path, locked=True)
+    state.sleep(10)
+    state.broker.apply_usable_time()
+    if interruption == "none":
+        # The new broker carries on with the open stretch.
+        assert state.records == [] and daily_left(state) == 80
+        logind.update(state.path, locked=True)
+        state.broker.apply_usable_time()
+
+    assert state.records[-1] == (state.epoch, state.epoch + 40)
+    assert logind.sessions[state.path].idle
+    assert daily_left(state) == 80
+
+
+@pytest.mark.parametrize("session", ("gone", "still closing"))
+def test_a_signed_out_stretch_is_recorded_up_to_the_sign_out_when_a_retry_succeeds(plasma, session):
+    state, logind = plasma, plasma.logind
+    state.broker.apply_usable_time()
+    state.sleep(30)
+    if session == "gone":
+        del logind.sessions[state.path]
+    else:
+        logind.update(state.path, state="closing")
+    record = state.usage.record_usage.side_effect
+    while_recording = []
+
+    def fail(*_args):
+        while_recording.append(daily_left(state))
+        raise OSError(PRIVATE_DIAGNOSTIC_INPUT)
+
+    state.usage.record_usage.side_effect = fail
+    with mock.patch(FAILURE_SINK) as reported:
+        state.broker.apply_usable_time()
+    reported.assert_called_once()
+    # Until the stretch is recorded, it still counts, up to the sign-out.
+    state.sleep(60)
+    assert daily_left(state) == 90
+
+    def succeed(*args):
+        while_recording.append(daily_left(state))
+        record(*args)
+
+    state.usage.record_usage.side_effect = succeed
+    state.broker.apply_usable_time()
+    assert state.records == [(state.epoch, state.epoch + 30)]
+    # It counts while each record is tried, too.
+    assert while_recording == [90, 90] and daily_left(state) == 90
+
+
+def test_a_stretch_hidden_by_another_program_is_recorded_before_counting_resumes(plasma):
+    state, logind = plasma, plasma.logind
+    state.broker.apply_usable_time()
+    state.sleep(30)
+    logind.set_idle_hint(state.path, True, timeout_seconds=1)  # Not the broker
+    state.broker.apply_usable_time()
+    assert state.records == [(state.epoch, state.epoch + 30)]
+    assert not logind.sessions[state.path].idle
+    state.sleep(10)
+    assert daily_left(state) == 80
+
+
+def test_a_record_the_child_sends_itself_does_not_hide_the_open_stretch(plasma):
+    state = plasma
+    state.broker.apply_usable_time()
+    state.sleep(30)
+    now = int(state.clock().timestamp())
+    state.records.append((now - 1, now))
+    state.sleep(10)
+    assert daily_left(state) == 80
+
+
+def test_the_desktop_locks_when_usable_time_runs_out(plasma, saved_time_events):
+    state, logind = plasma, plasma.logind
+    # An administrator and a child without limits share the computer.
+    for uid in (1002, 1003):
+        other = local_session(f"other{uid}", uid, service="sddm", desktop="KDE", idle=False, started_monotonic=1)
+        logind.sessions[other.path] = other
+    assert state.broker.apply_usable_time() == 120
+    state.sleep(120)
+    assert state.broker.apply_usable_time() is None
+
+    assert logind.sessions[state.path].locked
+    saved_time_events(("grant.lock", {"operation": "usable-time-end", "surface": "other", "outcome": "locked"}),
+                      ("core.usable-time-end", {"outcome": "locked"}))
+    # Locking is the only action: the apps keep running and the other sessions stay usable.
+    assert state.running_apps.calls == []
+    assert not any(logind.sessions[f"/org/freedesktop/login1/session/other{uid}"].locked for uid in (1002, 1003))
+    # The lock ends the stretch on the next pass. The child without limits was never charged.
+    state.broker.apply_usable_time()
+    assert state.records == [(state.epoch, state.epoch + 120)]
+    assert {call.args[0] for call in state.usage.record_usage.call_args_list} == {1001}
+    assert daily_left(state) == 0
+
+
+@pytest.mark.parametrize("change", ("grant ends with daily time left", "allowance renewed",
+                                    "approval while the pass waits"))
+def test_a_deadline_with_usable_time_left_does_not_lock(plasma, saved_time_events, change):
+    state, logind = plasma, plasma.logind
+    if change.startswith("grant"):
+        state.accounts.extension = (state.epoch, 60)
+    assert state.broker.apply_usable_time() == 120
+    state.sleep(60 if change.startswith("grant") else 120)
+    acquire = state.broker._acquire_request_lock
+
+    def approve_first(kind, **kwargs):
+        if kind == "usable-time-end":
+            state.accounts.extension = (int(state.clock().timestamp()), 300)
+        return acquire(kind, **kwargs)
+
+    if change == "allowance renewed":
+        state.preferences.values[1001]["daily_time_limit_minutes"] = 3
+    with mock.patch.object(state.broker, "_acquire_request_lock", side_effect=approve_first):
+        wait = state.broker.apply_usable_time()
+
+    assert not logind.sessions[state.path].locked
+    assert wait == {"grant ends with daily time left": 60, "allowance renewed": 60,
+                    "approval while the pass waits": None}[change]
+    if change == "approval while the pass waits":
+        saved_time_events(("core.usable-time-end", {"outcome": "superseded"}))
+        assert state.broker.apply_usable_time() == 300
+
+
+@pytest.mark.parametrize("failure", ("lock unconfirmed", "session replaced"))
+def test_an_unconfirmed_lock_is_reported_and_tried_again_on_the_next_pass(plasma, saved_time_events, failure):
+    state, logind = plasma, plasma.logind
+    state.broker.apply_usable_time()
+    state.sleep(120)
+    replacement = replace(logind.desktop, path="/org/freedesktop/login1/session/new", session_id="new",
+                          started_monotonic=int(state.monotonic() * 1_000_000))
+
+    def replace_session(path):
+        del logind.sessions[path]
+        logind.sessions[replacement.path] = replacement
+
+    logind.on_lock = (lambda _path: None) if failure == "lock unconfirmed" else replace_session
+    with mock.patch(FAILURE_SINK) as reported:
+        assert state.broker.apply_usable_time() is None
+    reported.assert_called_once()
+    assert not any(session.locked for session in logind.sessions.values())
+
+    logind.on_lock = None
+    assert state.broker.apply_usable_time() is None
+    locked, = logind.sessions.values()
+    assert locked.locked and locked.path == (state.path if failure == "lock unconfirmed" else replacement.path)
+    # The replaced desktop's stretch is recorded once.
+    if failure == "session replaced":
+        assert state.records == [(state.epoch, state.epoch + 120)]
+    saved_time_events(
+        ("grant.lock", {"operation": "usable-time-end", "surface": "other", "outcome": "lock-unconfirmed"}),
+        ("core.usable-time-end", {"outcome": "failed"}),
+        ("grant.lock", {"operation": "usable-time-end", "surface": "other", "outcome": "locked"}),
+        ("core.usable-time-end", {"outcome": "locked"}))
+
+
+def test_a_verified_deadline_holds_while_usage_reads_fail(plasma):
+    state, logind = plasma, plasma.logind
+    assert state.broker.apply_usable_time() == 120
+    state.usage.query_usage.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+    state.sleep(60)
+    assert state.broker.apply_usable_time() is None
+    assert not logind.sessions[state.path].locked
+    state.sleep(60)
+    state.broker.apply_usable_time()
+    assert logind.sessions[state.path].locked
+    # Unlocking does not reset the deadline while reads still fail.
+    logind.update(state.path, locked=False)
+    state.broker.apply_usable_time()
+    assert logind.sessions[state.path].locked
+
+
 @pytest.mark.parametrize("tracking", (
     "fixed", "deadline", "replaced fixed", "fixed without credit", "deadline beside paused saved time",
 ))

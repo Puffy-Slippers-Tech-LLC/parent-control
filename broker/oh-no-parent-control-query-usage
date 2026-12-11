@@ -1,5 +1,10 @@
 #!/usr/bin/python3 -I
-"""Query Malcontent usage as the Unix identity selected by the broker."""
+"""Query or record Malcontent usage as the Unix identity selected by the broker.
+
+``UID`` prints that account's recorded login-session usage. ``--record START
+END`` records a finished stretch of the calling account's own use, for a
+desktop that has no usage recorder of its own.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ from gi.repository import Gio, GLib
 TIMER_NAME = "org.freedesktop.MalcontentTimer1"
 TIMER_PATH = "/org/freedesktop/MalcontentTimer1"
 TIMER_PARENT_INTERFACE = "org.freedesktop.MalcontentTimer1.Parent"
+TIMER_CHILD_INTERFACE = "org.freedesktop.MalcontentTimer1.Child"
 # Leave time for interpreter startup and serialization inside the broker's
 # 30-second subprocess deadline. All attempts share this budget.
 QUERY_BUDGET_MS = 25_000
@@ -26,6 +32,7 @@ BUSY_RETRY_DELAYS_SECONDS = (0.1, 0.25, 0.5, 1.0, 2.0)
 MAX_ATTEMPTS = len(BUSY_RETRY_DELAYS_SECONDS) + 1
 RETRY_DELAY_SECONDS = 0.2
 UINT32_MAX = (1 << 32) - 1
+UINT64_MAX = (1 << 64) - 1
 # Private exit-status contract with adapters.TimerUsage. Never return exception
 # text, remote names, usage records or account identities as failure metadata.
 ERROR_EXIT_CODES = {
@@ -35,8 +42,8 @@ ERROR_EXIT_CODES = {
 }
 
 
-def timer_error_category(error):
-    if Gio.DBusError.get_remote_error(error) == "org.freedesktop.MalcontentTimer1.Parent.Error.Busy":
+def timer_error_category(error, interface=TIMER_PARENT_INTERFACE):
+    if Gio.DBusError.get_remote_error(error) == interface + ".Error.Busy":
         return "busy"
     for code, category in (
             (Gio.DBusError.NO_REPLY, "no-reply"),
@@ -58,6 +65,20 @@ def timer_error_category(error):
 
 def query_usage(connection, target_uid, *, monotonic=time.monotonic, sleep=time.sleep):
     """Bound transient read retries while retaining the original final error."""
+    intervals, = call_timer(connection, TIMER_PARENT_INTERFACE, "QueryUsage",
+                            GLib.Variant("(uss)", (target_uid, "login-session", "")), "(a(tt))",
+                            monotonic=monotonic, sleep=sleep)
+    return intervals
+
+
+def record_usage(connection, start, end, *, monotonic=time.monotonic, sleep=time.sleep):
+    """Record one stretch; Malcontent merges a repeated stretch with the saved one."""
+    call_timer(connection, TIMER_CHILD_INTERFACE, "RecordUsage",
+               GLib.Variant("(a(ttss))", ([(start, end, "login-session", "")],)), "()",
+               monotonic=monotonic, sleep=sleep)
+
+
+def call_timer(connection, interface, method, parameters, reply_type, *, monotonic, sleep):
     deadline = monotonic() + QUERY_BUDGET_MS / 1000
     last_error = None
     for attempt in range(MAX_ATTEMPTS):
@@ -68,17 +89,14 @@ def query_usage(connection, target_uid, *, monotonic=time.monotonic, sleep=time.
             raise GLib.Error.new_literal(
                 Gio.io_error_quark(), "Usage query timed out", Gio.IOErrorEnum.TIMED_OUT)
         try:
-            reply = connection.call_sync(
-                TIMER_NAME, TIMER_PATH, TIMER_PARENT_INTERFACE, "QueryUsage",
-                GLib.Variant("(uss)", (target_uid, "login-session", "")),
-                GLib.VariantType.new("(a(tt))"), Gio.DBusCallFlags.NONE,
+            return connection.call_sync(
+                TIMER_NAME, TIMER_PATH, interface, method, parameters,
+                GLib.VariantType.new(reply_type), Gio.DBusCallFlags.NONE,
                 min(CALL_TIMEOUT_MS, remaining_ms), None,
-            )
-            intervals, = reply.unpack()
-            return intervals
+            ).unpack()
         except GLib.Error as error:
             last_error = error
-            category = timer_error_category(error)
+            category = timer_error_category(error, interface)
             delay = (BUSY_RETRY_DELAYS_SECONDS[attempt] if category == "busy" and
                      attempt < len(BUSY_RETRY_DELAYS_SECONDS) else
                      RETRY_DELAY_SECONDS if category in (
@@ -91,14 +109,30 @@ def query_usage(connection, target_uid, *, monotonic=time.monotonic, sleep=time.
             sleep(delay)
 
 
-def main() -> int:
-    if os.geteuid() == 0 or len(sys.argv) != 2:
-        return 64
+def decimal(text, maximum):
+    """Return the canonical decimal integer from 0 to maximum, or None."""
     try:
-        target_uid = int(sys.argv[1], 10)
+        value = int(text, 10)
     except ValueError:
+        return None
+    return value if 0 <= value <= maximum and str(value) == text else None
+
+
+def main() -> int:
+    if os.geteuid() == 0:
         return 64
-    if not 0 <= target_uid <= UINT32_MAX or str(target_uid) != sys.argv[1]:
+    arguments = sys.argv[1:]
+    if len(arguments) == 3 and arguments[0] == "--record":
+        interface = TIMER_CHILD_INTERFACE
+        start, end = (decimal(text, UINT64_MAX) for text in arguments[1:])
+        if start is None or end is None or start >= end:
+            return 64
+    elif len(arguments) == 1:
+        interface = TIMER_PARENT_INTERFACE
+        target_uid = decimal(arguments[0], UINT32_MAX)
+        if target_uid is None:
+            return 64
+    else:
         return 64
 
     try:
@@ -106,14 +140,17 @@ def main() -> int:
     except GLib.Error:
         return 69
     try:
+        if interface == TIMER_CHILD_INTERFACE:
+            record_usage(connection, start, end)
+            return 0
         intervals = query_usage(connection, target_uid)
     except GLib.Error as error:
-        return ERROR_EXIT_CODES.get(timer_error_category(error), 69)
+        return ERROR_EXIT_CODES.get(timer_error_category(error, interface), 69)
 
     if any(
             type(start) is not int or type(end) is not int or
-            not 0 <= start <= (1 << 64) - 1 or
-            not 0 <= end <= (1 << 64) - 1
+            not 0 <= start <= UINT64_MAX or
+            not 0 <= end <= UINT64_MAX
             for start, end in intervals):
         return 70
     try:

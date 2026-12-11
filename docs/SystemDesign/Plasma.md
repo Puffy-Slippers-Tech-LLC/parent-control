@@ -14,20 +14,22 @@ product admits limited children to GNOME through GDM. [Current session gate](Scr
 
 ## Component boundaries
 
-Keep one behaviour and one code path across distributions and desktops. Where
-one platform has a hard limit, every platform follows it. A difference in
-mechanism is allowed only where the platform forces it, and it lives in the
-part that owns that dependency. Each part depends on one thing that differs
-between targets. A new target replaces only the parts whose dependency
-changed.
+Both desktops follow the same product rules, including sign-in restrictions.
+Use the existing broker to enforce them and the pairing table to identify
+the sign-in route. Keep calls to public desktop and login-manager APIs in
+their native integrations, and distribution-specific setup in packaging.
+Extract shared code when it removes duplication or
+keeps an enforcement decision in one place. Scope refactoring to the routes
+Kubuntu needs and the GNOME behavior they already share.
 
-| Part | Depends on | Responsibility | A later Plasma target |
-| --- | --- | --- | --- |
-| Product broker and GTK front ends | Nothing desktop-specific | Keep one implementation of authorization, allowance and grant arithmetic, saved time, app policy and expiry decisions. Route every desktop through the existing D-Bus methods, preference and grant stores, AccountsService, Malcontent and fapolicyd. Keep the GTK Parent App, child overlay and request-station form. | Unchanged |
-| Session adapter | logind, Malcontent and systemd | Supply activity intervals where the paired desktop needs a recorder. Independently, run the broker's deadline, lock confirmation and recovery for pairings that use broker-enforced expiry. Use a fixed-purpose helper where a native operation requires different credentials. | Reused |
-| Plasma integration | Plasma 6 | Integrate direct unlock with KScreenLocker. One widget presents the countdown and reminders and launches the overlay. Supply the child's saved display layout to the station. | Reused |
-| Login manager integration | SDDM | Identify the effective session on fresh sign-in, bind a greeter return to its retained session, and route the reserved account to GNOME Kiosk. | A new row and hooks for its manager. SDDM's are reused where a system keeps SDDM. |
-| Distribution packaging | DEB or RPM | Supply native dependencies, PAM stack placement, service configuration and AppArmor or SELinux policy through the existing lifecycle. | Its package format through the same lifecycle |
+| Component | Responsibility |
+| --- | --- |
+| Broker | Own authorization, allowance and grant arithmetic, saved time, app rules and expiry decisions. Reuse the existing D-Bus methods, stores, AccountsService, Malcontent and fapolicyd. |
+| Broker session adapter | Record usage where the desktop needs a recorder. Use the broker's existing deadline pass to request and confirm locks through logind. Use a fixed-purpose helper where an operation requires different credentials. |
+| GTK front ends | Share the Parent App and the request form used by the child overlay and the kiosk. |
+| Plasma | Integrate native unlock with KScreenLocker and read the child's saved display layout. The panel widget shows time and reminders and opens the shared overlay. |
+| SDDM | Bind fresh sign-in and greeter return to the correct session. Route the reserved account to GNOME Kiosk. |
+| Packaging | Install dependencies, PAM hooks, service configuration and AppArmor or SELinux policy through the existing DEB or RPM lifecycle. |
 
 ## Login manager and desktop pairing
 
@@ -143,16 +145,14 @@ sign-in and unlock with the existing caller-scoped `PrepareOwnSession`. [Session
 
 ## Usage, expiry and recovery
 
-The session adapter uses only logind, Malcontent and systemd. It holds no
-Plasma, SDDM or distribution code and serves every Plasma target unchanged.
-The pairing identifies who records usage and who enforces the usable-time
-deadline. The recording choice governs interval writes and idle-hint ownership.
-The expiry choice governs session wake-ups, scheduling, the final entitlement
-check and confirmed locking. Plasma uses both broker paths. GNOME uses its
-existing recorder and expiry path. Each session has one usage recorder.
-The broker records use only for the child's sessions that the
-[pairing table](#login-manager-and-desktop-pairing) admits without a native
-recorder. Charge an active, unlocked desktop even when unattended. Close the
+The session adapter uses logind, Malcontent and systemd. Keep usage recording
+and expiry handling separate within the existing broker pass. Recording owns
+interval writes and idle hints. Expiry uses the verified balance and session
+identity to request and confirm a lock. The [pairing table](#login-manager-and-desktop-pairing)
+selects both operations for Plasma. GNOME uses its existing recording and
+expiry paths. Each session has one recorder.
+
+Charge an active, unlocked desktop even when unattended. Close the
 interval on lock, switch away, sign-out, suspend or shutdown. The adapter clears the
 session's logind idle hint to expose the open interval. For a completed
 interval the usage helper's record mode calls Malcontent's `RecordUsage` as
@@ -163,7 +163,7 @@ recorded. Counting and expiry treat a session that logind reports as closing
 as signed out; installed qualification must confirm that such a session leaves
 the child no usable input. While a desktop is in use the broker holds a logind sleep and
 shutdown delay, so suspend and shutdown wait for its record. An unclean stop,
-such as power loss, loses the open interval. GNOME retains its native recorder.
+such as power loss, loses the open interval.
 The broker's daily arithmetic takes the open stretch from the idle hint and
 completed use from Malcontent, and clips and merges intervals per child. Unlike
 GNOME, the adapter records only finished intervals, so on its desktops no
@@ -262,32 +262,12 @@ Wayland throughout. [SDDM Wayland session command](https://github.com/sddm/sddm/
 
 ## Later Plasma targets
 
-Fedora KDE Plasma Desktop is out of scope for this design. A later target must
-be reachable by adding to the parts above, without rewriting, duplicating or
-reverting what Kubuntu ships. Reasonable refactoring remains acceptable. These
-rules keep that true:
-
-- **Names live in one place.** Login-manager, desktop and distribution names
-  appear only in the pairing table, in a manager's own hooks and in packaging.
-  Shared code asks the table.
-- **Hooks stay thin.** A login-manager hook gathers that manager's facts and
-  calls the shared admission check. Time, grant, app-policy and station
-  admission decisions stay in shared code.
-- **Same code in both packages.** The DEB and RPM build from the same sources.
-  A manager's row takes effect only where the package installs that manager's
-  hooks. The RPM installs none for SDDM yet, so Fedora keeps a limited child
-  on GNOME through GDM until its own hooks ship.
-- **Plasma code assumes only Plasma 6.** The session adapter and the Plasma
-  integration use public Plasma 6, logind, Malcontent and systemd interfaces.
-  They assume no login manager, distribution, security module or Plasma minor
-  version.
-- **Packaging goes through the shared lifecycle.** New PAM placement, bus
-  policy and security policy use the existing lifecycle and distro PAM owner,
-  where Fedora's `authselect` and SELinux paths already live.
-- **Tests follow the same split.** Journeys are shared. A login manager
-  supplies its own sign-in helper behind the shared sign-in block.
-
-Each known Fedora KDE difference lands in one part:
+Fedora KDE Plasma Desktop is a possible later target. DEB and RPM build from
+the same sources. A package enables a pairing when it installs that manager's
+hooks. The current RPM enables GNOME through GDM. A later Plasma target can
+reuse the shared broker, Plasma 6 integration and customer journeys, adding
+its native sign-in and packaging details at the [component boundaries](#component-boundaries).
+The known Fedora differences are listed below.
 
 | Known difference | Part that absorbs it |
 | --- | --- |

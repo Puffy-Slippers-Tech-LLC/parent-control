@@ -311,12 +311,14 @@ class _GoalSession:
     """Attach one prompt to a fresh native session, without a workflow result."""
 
     def __init__(self, command, run, renderer, session_view):
+        from launcher_question import SessionQuestion
         self.protocol, self.renderer = command.protocol, renderer
         self.run = run
         self.session_view = session_view
         self.ready = False
         self.prompt = (run / 'prompt.txt').read_text()
         self.outgoing = self.protocol.outgoing
+        self.question = SessionQuestion(run, renderer)
         _optional_observation(atomic, run / 'chat-state.json', self.session_view)
         self.protocol.start()
 
@@ -325,6 +327,7 @@ class _GoalSession:
         return self.protocol.done
 
     def close(self):
+        self.question.close()
         if 'model_session' not in self.session_view or self.session_view['status'] == 'finished':
             return
         from launcher_chat import close_model_input
@@ -337,6 +340,9 @@ class _GoalSession:
         notice = self.protocol.poll()
         if notice is not None:
             _optional_observation(self.renderer.event, notice)
+        if self.question.waiting:
+            self.question.poll()
+            return
         if self.done:
             _optional_observation(self.close)
             return
@@ -368,6 +374,10 @@ class _GoalSession:
                 self.protocol.start_turn(self.prompt)
                 if 'model_session' in self.session_view:
                     self.protocol.list_models()
+            elif event.kind == 'question':
+                self.question.ask_native(event.data)
+            elif event.kind == 'turn_completed':
+                self.question.close()
             elif event.kind in ('model_options', 'model_changed', 'skill_options'):
                 if self.done:
                     continue
@@ -387,7 +397,8 @@ class _GoalSession:
 
 def supervise(root, run, owner, kind, command, *, nested=False, hide_task_completion=False,
               on_usage=None, interactive=False, task=None, on_model=None, capacity_recovery=True,
-              subagents_follow_model=False, session_state=None, fresh_transcript=False):
+              subagents_follow_model=False, session_state=None, fresh_transcript=False,
+              continue_result=None, chat_enabled=True):
     """Apply capacity recovery once per logical session, for every agent transport.
 
     Ordinary plans retain their checkpointed controller loop and opt out here.
@@ -397,7 +408,7 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
         return _supervise_once(root, run, owner, kind, command, nested=nested,
             hide_task_completion=hide_task_completion, on_usage=on_usage,
             interactive=interactive, task=task, session_state=session_state,
-            fresh_transcript=fresh_transcript)
+            fresh_transcript=fresh_transcript, continue_result=continue_result, chat_enabled=chat_enabled)
     from launcher_runtime import AgentCapacityUnavailable, capacity_failure
     failures = 0
     previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
@@ -411,7 +422,7 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
                 return _supervise_once(root, run, os.dup(owner), kind, command, nested=nested,
                     hide_task_completion=hide_task_completion, on_usage=on_usage,
                     interactive=interactive, task=task, session_state=session_state,
-                    fresh_transcript=fresh_transcript)
+                    fresh_transcript=fresh_transcript, continue_result=continue_result, chat_enabled=chat_enabled)
             except AgentCapacityUnavailable as error:
                 failures += 1
                 delay, fallback, exhausted = capacity_failure(failures, fallback_model=fallback_model)
@@ -470,7 +481,7 @@ def supervise(root, run, owner, kind, command, *, nested=False, hide_task_comple
 
 def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_completion=False,
                     on_usage=None, interactive=False, task=None, session_state=None,
-                    fresh_transcript=False):
+                    fresh_transcript=False, continue_result=None, chat_enabled=True):
     """Own one child until it is reaped; EOF means the loop worker died.
 
     Tests get the runner's Ctrl+C path with unlimited time for guarded cleanup.
@@ -520,7 +531,7 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
         if usage_callback is not None:
             on_usage = lambda usage: usage_callback(dict(usage or {}, **provenance))
         session_view = dict(session=uuid.uuid4().hex, status='running',
-            started_at=time.time(), interactive=interactive or plain,
+            started_at=time.time(), interactive=plain or (interactive and chat_enabled),
             **provenance)
         fresh_transcript = fresh_transcript or run.parent.name in ('fix-tests', 'fix-tests-host')
         session_view['fresh_transcript'] = fresh_transcript
@@ -568,7 +579,9 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
                 thread_id = retained['thread_id']
         command = command.revised(interactive=True, thread_id=thread_id)
         conversation = AppSession(root, run, command, renderer, on_interrupted=interrupted_cleanup,
-                                  session_state=session_state, view_identity=session_view['session'])
+                                  session_state=session_state,
+                                  view_identity=session_view['session'] if chat_enabled else None,
+                                  continue_result=continue_result)
     goal_session = _GoalSession(command, run, renderer, session_view) if plain else None
     transport = goal_session or conversation
     source = (run / 'prompt.txt').open('rb') if kind == 'agent' and transport is None else None
@@ -628,6 +641,10 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
             output_open = 2 if renderer else 1
             while not exited or output_open:
                 requested = requested or (run / 'cancel').exists()
+                if (not requested and transport and transport.question.waiting
+                        and (run / 'stop').exists() and accept_stop(run)):
+                    (run / 'cancel').touch(mode=0o600)
+                    requested = True
                 if transport and not requested and not transport.done:
                     transport.poll()
                 if transport and not requested and not child.stdin.closed and not exited:
@@ -769,6 +786,7 @@ def _supervise_once(root, run, owner, kind, command, *, nested=False, hide_task_
             if nested:
                 finish_nested(root, run)  # Exceptions, rather than active owners, mean cleanup failed.
             if conversation:
+                conversation.question.close()
                 conversation.clear_preview()
         finally:
             try:

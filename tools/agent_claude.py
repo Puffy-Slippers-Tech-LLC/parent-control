@@ -21,6 +21,7 @@ import uuid
 from agent_adapter import (BACKEND_REVIEW_INSTRUCTIONS, ROLES, SESSION_GOAL, AgentSelection,
                            ModelProfile, PreparedSession, SessionEvent, helper_profile,
                            model_choice, resolve_capacity_fallback, resolve_role_profile, run_cli_update)
+from launcher_question import CLAUDE_QUESTION_INSTRUCTIONS, question_from_text
 
 
 SANDBOX_TOOLS = ('bwrap', 'socat')
@@ -178,6 +179,8 @@ def session_instructions(request, roles, *, interactive=False):
         if interactive:
             text += BACKGROUND_GUIDANCE + '\n\n'
     text += request.instructions
+    if interactive:
+        text += CLAUDE_QUESTION_INSTRUCTIONS
     if roles:
         text += (f'Delegate only to the configured {", ".join(sorted(roles))} agents, within '
                  "the launcher's existing delegation policy. Each helper starts with fresh "
@@ -559,6 +562,7 @@ class ClaudeProtocol(ClaudeStream):
         self.background = {}  # Running background task ID to its displayed command, if any.
         self.idle = True
         self.candidate = None
+        self.question = None
         self.requests = 0
 
     def send(self, packet):
@@ -664,6 +668,11 @@ class ClaudeProtocol(ClaudeStream):
             yield from super().packet(packet)
 
     def block(self, packet, index, block):
+        if self.active_turn and packet['type'] == 'assistant' and block.get('type') == 'text':
+            question = question_from_text(block.get('text', ''))
+            if question is not None:
+                self.question = question
+                return
         result = packet.get('tool_use_result')
         task = result.get('backgroundTaskId') if isinstance(result, dict) else None
         if (block.get('type') == 'tool_result' and task in self.background
@@ -695,7 +704,14 @@ class ClaudeProtocol(ClaudeStream):
     def settle_idle(self):
         if self.active_turn and self.idle and not self.unread and not self.background:
             self.active_turn = False
+            question, self.question = self.question, None
+            if question is not None and not self.interrupted:
+                yield SessionEvent('question', {'blocker': question, 'reply': self.answer_question})
+                return
             yield from self.settle(None if self.interrupted else self.candidate)
+
+    def answer_question(self, text, *, success=True):
+        ClaudeProtocol.start_turn(self, 'Reply to your developer question:\n' + text)
 
     def control(self, response):
         request = str(response.get('request_id', ''))
@@ -732,7 +748,8 @@ class ClaudeProtocol(ClaudeStream):
         if self.interrupted:
             return
         # A turn that only waits for a background command has no result to give yet.
-        self.candidate = result_event(packet, structured=self.structured and not self.background)
+        self.candidate = result_event(packet, structured=self.structured and not self.background
+                                      and self.question is None)
         if self.candidate is not None and self.candidate.kind == 'failure':
             self.active_turn = False
             yield from self.settle(self.candidate)

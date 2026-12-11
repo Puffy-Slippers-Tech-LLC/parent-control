@@ -14,6 +14,7 @@ from agent_adapter import SessionEvent
 import detached_launcher as launcher
 from launcher_render import SCROLLBACK_CHARACTERS, STATUS_PREFIX, clean, status_records
 from launcher_progress import read_progress
+from launcher_question import QUESTION_MARKER, SessionQuestion
 from launcher_runtime import AgentCapacityUnavailable
 
 MAX_INPUT = 64 * 1024
@@ -215,14 +216,15 @@ def close_model_input(run, state):
 
 class AppSession:
     def __init__(self, root, run, command, renderer, *, on_interrupted=None,
-                 session_state=None, view_identity=None):
+                 session_state=None, view_identity=None, continue_result=None):
         self.root, self.run, self.renderer = root, run, renderer
         state = (session_state if session_state is not None else
                  json.loads((run / 'checkpoint.json').read_text()))
         self.session = state.get('total_sessions', state['task_sessions'])
         self.task_session = state['task_sessions']
         self.task = state['task_id']
-        update_task_info(run, self.task, {})
+        if self.task is not None:
+            update_task_info(run, self.task, {})
         self.model = command.request.model
         self.effort = command.request.effort
         self.agent = command.adapter.name
@@ -247,6 +249,8 @@ class AppSession:
         self.interrupt_requested = False
         self.interrupting = False
         self.on_interrupted = on_interrupted
+        self.question = SessionQuestion(run, renderer)
+        self.continue_result = continue_result
         progress = read_progress(run)
         self.progress_key = progress[-1]['key'] if progress else None
         self.started_at = time.time()
@@ -282,12 +286,15 @@ class AppSession:
         launcher.atomic(self.run / 'chat-state.json', state)
 
     def start_turn(self, text):
+        self.begin_turn()
+        self.protocol.start_turn(text)
+
+    def begin_turn(self):
         self.final = None
         self.final_text = ''
         self.completed = False
         self.turn_started_at = time.time()
         self.publish('running')
-        self.protocol.start_turn(text)
 
     def preview(self, *, force=False):
         now = time.monotonic()
@@ -298,7 +305,7 @@ class AppSession:
         text = self.streaming_text
         # Status metadata and workflow results are interpreted only after item
         # completion. Withhold incomplete status prefixes as well as payloads.
-        if text.lstrip().startswith(('{', '```')):
+        if text.lstrip().startswith(('{', '```', QUESTION_MARKER)):
             text = ''
         else:
             text = text.split(STATUS_PREFIX, 1)[0]
@@ -322,6 +329,9 @@ class AppSession:
         notice = self.protocol.poll()
         if notice is not None:
             self.event(notice)
+        if self.question.waiting:
+            self.question.poll()
+            return
         for entry in take_input(self.run):
             if entry['kind'] == 'model':
                 model_input(self.protocol, self.renderer, entry, self.model_session)
@@ -384,6 +394,7 @@ class AppSession:
             elif self.messages:
                 return
             else:
+                continuation = None
                 # Serialize the final mailbox check and acceptance against
                 # send_input(), including input arriving after take_input().
                 with launcher.lock(self.run / 'chat-gate') as gate:
@@ -391,16 +402,27 @@ class AppSession:
                     inbox = self.run / 'chat-inbox.json'
                     if inbox.exists() and json.loads(inbox.read_text()):
                         return
-                    if self.final is not None:
-                        launcher.atomic(self.run / 'agent-result.json', self.final)
-                    else:
-                        # A successful turn without a usable result belongs to
-                        # the shared response-recovery gate, not an idle chat
-                        # that needs developer input to make progress.
-                        (self.run / 'agent-result.json').write_text(self.final_text, encoding='utf-8')
-                    self.publish_locked('finished')
-                    self.done = True
+                    if self.continue_result is not None:
+                        continuation = self.continue_result(self.final)
+                    if continuation is not None and (self.run / 'stop').exists() and launcher.accept_stop(self.run):
+                        continuation = None
+                    if isinstance(continuation, dict):
+                        self.question.ask(continuation, self.answer_question)
+                        self.publish_locked('blocked')
+                    elif continuation is None:
+                        if self.final is not None:
+                            launcher.atomic(self.run / 'agent-result.json', self.final)
+                        else:
+                            # Missing output belongs to the response-recovery gate.
+                            (self.run / 'agent-result.json').write_text(self.final_text, encoding='utf-8')
+                        self.publish_locked('finished')
+                        self.done = True
+                if isinstance(continuation, str):
+                    self.start_turn(continuation)
             self.completed = False
+
+    def answer_question(self, answer):
+        self.start_turn('Reply to your developer question:\n' + answer)
 
     def feed(self, data):
         for event in self.protocol.feed(data):
@@ -415,7 +437,8 @@ class AppSession:
         launcher.atomic(self.run / 'agent-error.json', {
             'message': message, 'context': failure['context'], 'capacity': failure['capacity'],
             **failure['details']})
-        update_task_info(self.run, self.task, {'last_error': clean(failure['task_error'])})
+        if self.task is not None:
+            update_task_info(self.run, self.task, {'last_error': clean(failure['task_error'])})
         self.publish('finished')
         if failure['capacity']:
             failure = AgentCapacityUnavailable(message)
@@ -467,10 +490,15 @@ class AppSession:
             self.streaming_dirty = True
         elif kind == 'text':
             self.text(data)
+        elif kind == 'question':
+            self.clear_preview()
+            self.question.ask_native(data, on_answer=self.begin_turn)
+            self.publish('blocked')
         elif kind in ('item', 'diagnostic', 'command_output', 'usage', 'notice'):
             self.renderer.event(event)
         elif kind == 'turn_completed':
             self.clear_preview()
+            self.question.close()
             if data['interrupted']:
                 self.interrupt_requested = True
                 self.final = None
@@ -491,11 +519,11 @@ class AppSession:
             return
         # Completed text is authoritative; provisional output cannot be a result.
         self.clear_preview()
-        text = task_message(self.run, self.task, data['text'])
+        text = data['text'] if self.task is None else task_message(self.run, self.task, data['text'])
         if not text:
             return
         value = self.protocol.finalize_result(text)
         self.final_text = text
-        self.final = (value if value is not None and value.get('task_id') == self.task
-                      and 'status' in value else None)
+        self.final = (value if self.task is None or (value is not None
+                      and value.get('task_id') == self.task and 'status' in value) else None)
         self.renderer.event(SessionEvent('text', dict(data, text=text)))

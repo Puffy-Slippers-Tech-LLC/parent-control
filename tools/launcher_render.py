@@ -566,7 +566,8 @@ class AgentRenderer:
                         'blocked', 'stalled', 'continue', 'prerequisite_required') else 'green')
                     text = result['summary']
                     descriptive = True
-                    if isinstance(result.get('handoff'), str):
+                    if (isinstance(result.get('handoff'), str)
+                            and not (self.hide_task_completion and result['status'] == 'continue')):
                         text += '\n\nNext session prompt:\n\n' + result['handoff']
                 elif isinstance(result, dict):
                     title, style = 'Agent result', 'default'

@@ -185,8 +185,11 @@ watch, and tries to open each blocked file that has a rule. It counts only a
 regular file that still opens; a refused, unreadable or missing file, a link
 or any other object gives no app to start. Each try ends within two seconds,
 and entry waits up to ten seconds until no blocked file opens. Otherwise it
-still closes the apps under the saved blocks, keeps them, and fails the
-entry. Wildcard guards and Flatpak refs have no single file to try. This
+still attempts to close the matching apps and keeps the saved blocks. The
+current broker returns an error to the caller. The [entry requirement](../Specification.md#application-access)
+allows an otherwise authorized sign-in or unlock on verified time, reports
+the app failure and retries enforcement in the child's session.
+Wildcard guards and Flatpak refs have no single file to try. This
 shows that the probed rules are enforced, not which generation is active.
 
 ### Generation witness design gate
@@ -251,11 +254,11 @@ replacement/PID-reuse resistance or full policy attribution.
 
 `EnterDesktop` runs session-entry reconciliation when the sign-in check lets
 the child in, after starting any saved grant. The check calls it after
-authentication and account validation, once it has bound the fresh session or
-the retained one, and holds input until it returns. Matching apps close before
-the desktop appears, and a wrong password or a refused session type closes
-nothing. A saved grant without soft-app time closes the apps as it starts,
-after the same refusal wait.
+authentication and account validation. The caller verifies the actual desktop
+before releasing input and holds input through the admission result. Matching apps
+can close before a login manager makes its final desktop choice. Failed or
+cancelled authentication closes nothing. A saved grant without soft-app time
+closes the apps as it starts, after the same refusal wait.
 `PrepareOwnSession`, which derives the child from bus credentials after the
 child extension starts or the desktop unlocks, is the second pass on the same
 code: it retries and reports a failure that GDM ignored at an unlock. Both

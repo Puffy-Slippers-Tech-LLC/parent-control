@@ -16,6 +16,7 @@ SCREENS = {
     'wrong-refused': 'ui:gdm-child-wrong-recipient-refused',
     'wrong-returned': 'ui:gdm-navigation-returned',
     **{'fresh-' + stage: operation for stage, operation in fresh_desktop('child').items()},
+    'fresh-desktop': 'ui:fresh-child-desktop-provider',
 }
 PLAN = JourneyPlan(
     prefix='fresh-child-allowed', worker_mode='fresh_child_allowed', screen_tags=SCREENS,

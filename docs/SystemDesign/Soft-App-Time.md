@@ -301,6 +301,8 @@ reports the unlock
 observed that a change made in the step is in force within the same second.
 The child extension's `PrepareOwnSession` after unlock is the second pass and
 shares the same code. Soft-app time needs no PAM gate of its own.
+The [entry requirement](../Specification.md#application-access)
+allows an otherwise authorized desktop with verified time when only app enforcement fails.
 
 **Time until lock.** One own-session query serves the panel and the reminders.
 It returns the soft-app time left on the running grant, otherwise zero. It

@@ -107,8 +107,9 @@ privileged hook binds the authenticated UID to the selected entry or retained
 session. It then calls the existing root-only `EnterDesktop(uid)`. The hook
 owns the session binding and holds input. The broker owns the usable-time
 decision, saved-time activation and app-policy reconciliation. Recheck the
-session identity and time before releasing input. Refuse limited-child entry
-on exhaustion or an unverifiable required check, and explain confirmed
+session identity and time before releasing input. An app enforcement failure
+alone allows sign-in or unlock with verified usable time. Refuse limited-child
+entry on exhaustion or an unverifiable account, session or time check, and explain confirmed
 exhaustion where the greeter or locker can show it. Administrators, children
 without limits and the station keep their own admission rules. [Broker transactions](Broker.md#authorization-and-grant-transactions) · [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Screen-time requirements](../Specification.md#screen-time-setup-and-enforcement)
 
@@ -137,8 +138,9 @@ directly or overriding the adapter's idle hint. Counting and expiry also trust
 the session's locked hint, which its owner and KScreenLocker both set; the
 policy must keep a forged locked hint from stopping either. Preserve permitted
 lock, read and recovery operations. On retained entry after soft-app time ends, restore the
-effective app blocks and finish closing matching child-owned apps before
-input returns. Failed or cancelled authentication leaves grants and apps
+effective app blocks and close matching child-owned apps before input returns
+on the normal path. Report an app-only failure and retry in the child's
+session. Failed or cancelled authentication leaves grants and apps
 alone. A production check must account for the gap between rule compilation
 and active enforcement. The child component repeats reconciliation after
 sign-in and unlock with the existing caller-scoped `PrepareOwnSession`. [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Enforcement acknowledgement limit](Applications.md#notification-recovery-and-acknowledgement-limit)
@@ -293,9 +295,9 @@ on that system. [Screen-time requirements](../Specification.md#screen-time-setup
 - Exercise fresh sign-in, direct unlock and return through the greeter at zero
   time and after a real grant, using the enabled authentication factors. At
   zero the Plasma lock screen must explain the time limit. The SDDM greeter
-  may show only **Login Failed**. A refused desktop selection or failed
-  authentication
-  must leave a saved grant unstarted. After soft-app time ends, verify the
+  may show only **Login Failed**. Failed or cancelled authentication must
+  leave a saved grant unstarted. If the desktop choice is refused after the
+  timer starts, verify the child returns to the greeter. After soft-app time ends, verify the
   blocks take effect and matching apps close before input returns. With
   automatic sign-in set for a limited child, verify on SDDM and on GDM that
   the greeter appears and the child signs in there.

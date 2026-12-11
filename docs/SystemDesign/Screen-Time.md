@@ -1106,6 +1106,18 @@ states the rule under the screen-time switch.
 - A child who already had limits before this release keeps a non-GNOME saved
   desktop until they pick GNOME once; the reset runs when limits turn on.
 
+### GDM entry binding
+
+After successful authentication and account validation, both starting saved
+time and closing the child's matching apps whose permission has ended are
+accepted effects of the ordinary entry check, even on a later refusal.
+
+Admission still depends on authentication, account access, the permitted
+desktop and verified usable time. GDM's handling of an app error at unlock
+is compatible with that rule. A fresh GDM sign-in can currently be refused
+for the same error. The shared entry check must allow it when only app
+enforcement failed. [Admission contract](Plasma.md#admission-and-retained-sessions) · [App limits](../Specification.md#application-access)
+
 ## Related design
 
 - For authorization and grant commit/rollback order, read [Broker](Broker.md#authorization-and-grant-transactions).

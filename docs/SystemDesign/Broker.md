@@ -421,14 +421,18 @@ remaining time after recovery before accepting admission.
 `EnterDesktop(u) -> (b)` starts a saved grant when the child gets into the
 desktop. The root PAM helper calls it in the `session` step of a fresh sign-in
 and in the `account` step of a return to a retained desktop, and holds the
-sign-in until it returns. Only root may call it. The broker
+sign-in until it returns. Only root may call it. The caller verifies the
+desktop before releasing input. The broker
 waits up to 30 seconds for the transaction lock, recovers the grant record and
 refuses entry with an error if the record cannot be read. With daily allowance
 left and a one-time grant saved, it starts the whole grant and its saved
 soft-app time with the same activation as **Use saved time**. With time left it
 then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation)
 before returning true, so apps whose soft-app time has ended close before the
-desktop appears; a failure there is an error. With no time left it changes
+desktop appears. The current broker propagates app errors to the caller.
+The [entry requirement](../Specification.md#application-access) calls for
+admitting the child on independently verified usable time if only app
+enforcement failed. With no time left it changes
 nothing and returns false. An account that is not an eligible child, or has its
 saved control off, is allowed. Entry and **Use saved time** re-read the same record under the
 same lock, so the grant starts only once. If the station starts it first, entry

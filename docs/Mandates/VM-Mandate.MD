@@ -217,9 +217,10 @@ and [blank creation](../../tests/integration/Environment.md#creating-a-blank-vm)
 Both define a fresh powered-off VM and register it with the selected profile's
 `enabled` setting. Blank creation leaves the guest off and creates no snapshots.
 One explicit red confirmation per request, covering every selected VM, may
-replace existing registry entries and recreate powered-off libvirt VMs, erasing
-their disks and internal snapshots under the creation contract's layout, reference and
-recorded-state guards. Replacement
+replace existing registry entries and recreate powered-off libvirt VMs. If an ID
+is reassigned to a different name or host, the same confirmation covers removal
+of the old domain and disk. Disk and internal snapshot erasure follow the
+creation contract's layout, reference and recorded-state guards. Replacement
 holds the host's shared UUID checkout through the finite operation; the fixed
 `pool-provision` helper grants only that checkout, with no guest execution or
 lifecycle authority. Blank creation may target a disabled host or VM.

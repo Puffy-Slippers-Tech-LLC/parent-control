@@ -273,6 +273,9 @@ def prepare(suite, directory, assets, selection, *, root, overwrite=True, mode='
         with timed_stage('snapshot-reboot-and-verify'):
             transport.reboot()
             transport.call(system.guest_command(lease.state['run'], 'verify-snapshot'), timeout=660)
+    import baseline_kde_login
+    if baseline_kde_login.enabled(system.baseline.guest_contract.vm_config.selected()):
+        transport.call([str(baseline_kde_login.HELPER), '--verify-installed'], timeout=30)
     lease.guard()
     verified.recheck()
     if mode == 'offline':

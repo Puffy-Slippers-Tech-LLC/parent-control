@@ -700,6 +700,8 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
     with operation('Configuring the permanent developer share'):
         checkout = developer_checkout()
         with mounted(guestfs, capture) as g:
+            import baseline_kde_login
+            baseline_kde_login.verify(g, baseline_kde_login.enabled(prepare_vm.vm_config.selected()))
             configured = configure_developer_mount(g, checkout)
         if configured:
             publish_developer_share(capture, checkout)

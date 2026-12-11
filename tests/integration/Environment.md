@@ -545,6 +545,30 @@ Use `tools/test-vm --vm NAME start` and `exec` for owned guest investigation,
 then `stop` to restore the baseline.
 [Maintenance commands](../../docs/Approval-Tools.md#the-configured-test-vms)
 
+### Kubuntu development sign-in
+
+`tools/prepare-vm` automatically enables the development sign-in fixture on
+registered Kubuntu VMs. Use `tools/prepare-vm --vm NAME --mode manual` on a
+powered-off, product-free guest to prepare both the baseline and current product
+snapshot. Use `--baseline-only` when you only need the baseline. Preparation
+replaces old snapshots under the normal confirmation rules.
+
+For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
+the default display manager if prompted, and reboot when the package requests
+it. The product snapshot created from that baseline already carries the same
+VM-local fixture. In SDDM choose **Plasma (Wayland)** and sign in as one of
+the prepared test children with available time. The fixture keeps password
+authentication and the Malcontent account check. It leaves the GNOME-based
+countdown, lock and unlock behavior outside its scope.
+
+The fixture lives in
+[`baseline_kde_login.py`](baseline_kde_login.py). Product package sources and
+install payloads exclude it. To retire the fixture for release, disable it in
+`baseline_kde_login.enabled` and reprepare the affected baselines first.
+Preparation removes the owned PAM profile and SDDM drop-in and replaces the
+derived product snapshots. Then delete the fixture and its preparation and
+snapshot verification calls.
+
 ## Reusable preparation ownership
 
 Set `snap_is_healthy` to `false` in `config/environment.json` during a Snap Store

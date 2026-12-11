@@ -541,14 +541,14 @@ def pam_service_path(name):
     return local if local.exists() else Path('/usr/lib/pam.d') / name
 
 
-def pam_service_state():
+def pam_service_state(display_pam='gdm-password'):
     """Measure the original service bytes and local/vendor selection independently.
 
     These fixed, root-owned files are read before installation and again after
     removal. Product restoration records are deliberately not the oracle.
     """
     services = {}
-    for name in ('gdm-password', 'systemd-user'):
+    for name in (display_pam, 'systemd-user'):
         path = pam_service_path(name)
         source = 'local' if path.parent == Path('/etc/pam.d') else 'vendor'
         try:
@@ -567,7 +567,7 @@ def pam_service_state():
     return services
 
 
-def before_install():
+def before_install(display_pam='gdm-password'):
     marker = guard()
     status = run(['rpm', '-qa', '--queryformat', '%{NAME}\n'] if package_path().suffix == '.rpm'
                  else ['dpkg-query', '-W', '-f=${Package}\t${db:Status-Abbrev}\n'])
@@ -578,13 +578,13 @@ def before_install():
     (PAYLOAD / 'before.json').write_text(json.dumps({
         'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
         'package_sha256': marker['package_sha256'], 'baseline_sha256': marker['baseline_sha256'],
-        'pam_services': pam_service_state(),
+        'pam_services': pam_service_state(display_pam),
     }))
     print('onpc-system: stage=pre-install outcome=passed', flush=True)
 
 
-def install():
-    before_install()
+def install(display_pam='gdm-password'):
+    before_install(display_pam)
     install_package()
 
 
@@ -1386,7 +1386,8 @@ def install_setup():
     marker = guard()
     require(sha(PAYLOAD / 'selected-inputs.json') == marker['selected_inputs_sha256'],
             'selected-inputs-digest')
-    install()
+    display_manager = unit_properties(DISPLAY, 'Id')['Id']
+    install('sddm' if display_manager == 'sddm.service' else 'gdm-password')
 
 
 def install_suite():

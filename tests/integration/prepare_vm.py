@@ -82,6 +82,7 @@ SCRIPT_FILES = tuple(path for path in LEGACY_SCRIPT_FILES
                          'tests/integration/baseline_fixtures.py', 'tests/fixtures/native_trust.py',
                          'tests/fixtures/native_assets.py')) + (
     'tests/integration/baseline_guest.py', 'tests/integration/prepare_baseline.py',
+    'tests/integration/baseline_kde_login.py',
     'tests/integration/guest_updates.py',
     'tools/build_targets.py',
     'tests/__init__.py', 'tests/fixtures/__init__.py',
@@ -1109,7 +1110,7 @@ def preserve_keyrings(identity, *, lookup_user=pwd.getpwnam, homes=Path('/home')
 
 def main(password=None) -> int:
     try:
-        vm_config.selected(local=False)
+        vm = vm_config.selected(local=False)
         from test_account_password import validate
         password = validate(password)
         print("prepare-vm: [stage:guard] validating configured source guest", file=sys.stderr)
@@ -1149,6 +1150,11 @@ def main(password=None) -> int:
         display_manager = runner.run([
             'systemctl', 'show', '--property=Id', '--value', 'display-manager.service',
         ]).stdout.strip()
+        import baseline_kde_login
+        kde_login = baseline_kde_login.enabled(vm)
+        if kde_login and (guest.os_id != 'ubuntu' or display_manager != 'sddm.service'):
+            raise PreparationError('guest-tools:kde-login', 'the KDE login fixture requires a Kubuntu SDDM guest')
+        baseline_kde_login.reconcile(kde_login, runner=runner)
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
                                       version=guest.version, gnome_desktop=display_manager != 'sddm.service')
         password = ""

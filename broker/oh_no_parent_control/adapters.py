@@ -26,6 +26,7 @@ from .core import (
     SessionState, UserAccount,
 )
 from .desktops import login_manager
+from .execution_policy import ExecutionPolicyError, native_confirmation_inputs
 
 DBUS_NAME = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
@@ -652,10 +653,14 @@ class AccountsService:
         """Make native execution rules match every current app blocklist."""
         self._sync_execution_policy()
 
-    def confirm_blocked(self, target_uid: int, targets: tuple[str, ...]) -> None:
+    def confirm_blocked(self, target_uid: int, targets: tuple[str, ...],
+                        patterns: tuple[str, ...]) -> None:
         """Wait until native execution rules refuse the child these blocked files."""
-        if self._execution_policy is not None:
-            self._execution_policy.confirm_blocked(target_uid, targets)
+        if self._execution_policy is None:
+            if any(native_confirmation_inputs(targets, patterns)):
+                raise ExecutionPolicyError("native execution policy is unavailable")
+            return
+        self._execution_policy.confirm_blocked(target_uid, targets, patterns)
 
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None:
         """Render the candidate aggregate without changing account or rule state."""

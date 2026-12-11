@@ -236,11 +236,10 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
     GDM refuses an unlock only on an authentication failure, so that step
     waits for a change or recovery in progress and checks the time left. The
     account step follows a successful authentication. It enters a retained
-    desktop at once. Before a fresh session it only checks the time, so a
-    desktop or session type refused later starts nothing; the session step
-    enters once the selection has passed the checks before it. Entering holds
-    input until the broker has started a saved grant and enforced the app
-    blocks; then the session and the time are checked again.
+    desktop at once. Before a fresh session it only checks the time. The
+    session step calls the broker after the session type check. The desktop
+    gate can still refuse the final selection. After the broker attempts app
+    enforcement, the helper rechecks the retained session and usable time.
     """
     if login_manager(service) is None:
         return AuthenticationOutcome.UNPAIRED

@@ -189,11 +189,12 @@ place of the hints to sign in or pause in every state with a timer
 When the child enters the desktop with daily allowance left and a one-time
 grant saved, the grant starts. A new sign-in, an unlock and coming back through
 the sign-in screen behave the same (G17). Password, automatic, fingerprint and
-smart-card sign-in behave the same too. A wrong password or cancelled
+smart-card sign-in have the same requirement. A wrong password or cancelled
 authentication leaves the grant saved. After successful authentication and
 account validation, a saved timer may already be running when the login
 manager refuses the selected desktop and returns the child to the greeter.
-It is in force when the desktop appears (G18).
+G18 observed the grant in force when the desktop appeared.
+[Current GDM entry binding](Screen-Time.md#gdm-entry-binding)
 
 It starts exactly as **Use saved time** starts it: the one-time grant ends at
 that moment + daily allowance left + the amount of the one-time grant saved.

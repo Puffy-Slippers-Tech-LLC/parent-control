@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [x] | 001 | Share the rules for which desktops children can enter | Baseline | One pairing table used by PAM, the session gate and the broker | Done: shared table; unit checks, review and DEB build passed |
 | [x] | 002 | Count Plasma screen time and lock at zero | 001 | Privileged usage recording, deadline handling and recovery | Done: broker counting and expiry lock; unit and component checks, review and DEB build passed |
-| [ ] | 003 | [Honor screen limits when app blocking fails](Kubuntu-26.04-Tasks/003.md) | 001 | Shared sign-in and unlock decision, app blocking and retry | 2–4 h |
+| [x] | 003 | Honor screen limits when app blocking fails | 001 | Shared sign-in and unlock decision, app blocking and retry | Verified time decides entry after app errors. Host checks, review and DEB build passed. |
 | [ ] | 004 | [Check access at the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/004.md) | 001, 003 | SDDM admission for fresh sign-in and return to a retained desktop | 2–4 h |
 | [ ] | 005 | [Protect and unlock the retained Plasma desktop](Kubuntu-26.04-Tasks/005.md) | 002, 003 | KScreenLocker admission and managed-child system-bus restrictions | 2–4 h |
 | [ ] | 006 | [Open the request station from the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/006.md) | 004 | Passwordless station routing, confinement and the child's saved display layout | 2–3 h |

@@ -989,6 +989,40 @@ def test_failed_saved_start_before_publication_keeps_full_credit_after_recovery(
     assert grant_status(state.client)[3:7] == (900, 1020, 900, 0)
 
 
+@pytest.mark.parametrize("active_grant", [False, True], ids=["daily-time", "active-grant"])
+def test_fresh_entry_survives_app_failure_and_child_retries_over_dbus(saved_time_bus, active_grant):
+    state = saved_time_bus
+    root = state.client_for(0)
+    child_session = state.sessions.pop(CHILD_UID)
+    state.accounts.extension = (state.epoch - 120, 60)
+    if active_grant:
+        state.accounts.daily_limit = 0
+        state.preferences.values[CHILD_UID]["daily_time_limit_minutes"] = 0
+        grant = state.accounts.extension = (state.epoch - 120, 720)
+        state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(
+            grant, soft_app_end=state.epoch - 60, credit_seconds=720)))
+    state.accounts.filter = (False, ("org.example.Game",))
+    running_apps = state.broker._running_apps
+    running_apps.error = OSError("game closure temporarily failed")
+    targets = ("/usr/bin/game", "org.example.Game")
+    closure = ("terminate", CHILD_UID, targets, ())
+
+    entry = GLib.Variant("(u)", (CHILD_UID,))
+    assert_bus_refusal(state.client, "EnterDesktop", entry, "(b)", AccessDenied.dbus_name)
+    assert call(root, "EnterDesktop", entry, "(b)").unpack() == (True,)
+    assert state.accounts.filter == (False, targets)
+
+    other_entry = GLib.Variant("(u)", (OTHER_CHILD_UID,))
+    assert call(root, "EnterDesktop", other_entry, "(b)").unpack() == (True,)
+    assert [attempt for attempt in running_apps.calls if attempt[0] == "terminate"] == [closure]
+
+    state.sessions[CHILD_UID] = child_session
+    running_apps.error = None
+    running_apps.terminated = 1
+    assert call(state.client, "PrepareOwnSession", None, "(b)").unpack() == (True,)
+    assert [attempt for attempt in running_apps.calls if attempt[0] == "terminate"] == [closure, closure]
+
+
 def test_disabled_control_allows_reading_status_and_refuses_new_mutations(saved_time_bus):
     state = saved_time_bus
     kiosk = state.client_for(KIOSK_UID)

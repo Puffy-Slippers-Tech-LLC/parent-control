@@ -137,10 +137,51 @@ class _GrantAccountInvalidated(AccessDenied):
     """The previous account's transaction must stop without retry or rollback."""
 
 
+class _GrantRecordSuperseded(Stale):
+    """A newer durable grant record owns the account's state."""
+
+
+class _EntryDailyExhausted(BrokerError):
+    """Desktop entry no longer qualifies to start saved time."""
+
+
+class _EntrySavedGrantNotStarted(BackendFailure):
+    """The grant was never issued and redemption recovered the saved time."""
+
+    strict_policy_checked: bool = False
+    close_against: tuple[GrantRecord, GrantTuple] | None = None
+
+
+class _UnpublishedGrantExpired(BackendFailure):
+    """The grant's planned end time passed before it could be issued."""
+
+
+class _EntryAppFailure(BackendFailure):
+    """Only app enforcement failed; usable time must still be checked."""
+
+    retry: tuple[GrantRecord, GrantTuple] | None = None
+    close_against: tuple[GrantRecord, GrantTuple] | None = None
+    strict_policy_checked: bool = False
+
+
+class _EntryReceiptPending(RecoveryPending):
+    """A verified entry publication is waiting for durable receipt storage."""
+
+
 def emit_backend_failure(error: BrokerError, *, original=None) -> None:
     if (isinstance(error, RollbackFailure) or
             (isinstance(error, BackendFailure) and not error.expected)):
         emit_failure_once("broker", "backend", error, original=original)
+
+
+@contextmanager
+def _entry_app_operation(message):
+    try:
+        yield
+    except (AccessDenied, Stale, RecoveryPending, RollbackFailure, _EntryAppFailure):
+        raise
+    except Exception as error:
+        raise _EntryAppFailure(message) from error
 
 
 @contextmanager
@@ -264,6 +305,9 @@ class _RedeemAttempt:
     external: GrantTuple | None = None
     termination_may_have_changed_processes: bool = False
     original_filter: tuple[bool, tuple[str, ...]] | None = None
+    keep_entry_filter: bool = False
+    entry_closure_attempted: bool = False
+    entry_restore_failure: _EntryAppFailure | None = None
     publication_uncertain: bool = field(init=False)
 
     def __post_init__(self):
@@ -303,7 +347,7 @@ class Accounts(Protocol):
     def get_filter(self, target_uid: int) -> tuple[bool, tuple[str, ...]]: ...
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
     def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
-    def confirm_blocked(self, target_uid: int, targets: tuple[str, ...]) -> None: ...
+    def confirm_blocked(self, target_uid: int, targets: tuple[str, ...], patterns: tuple[str, ...]) -> None: ...
     def get_extension(self, target_uid: int, *, deadline: float | None = None) -> GrantTuple: ...
     def set_extension(self, target_uid: int, value: GrantTuple, *,
                       deadline: float | None = None, wall_deadline: float | None = None) -> None: ...
@@ -475,6 +519,12 @@ class Broker:
         # Each counting child's last verified usable-time deadline, in monotonic seconds.
         self._usable_deadlines: dict[int, float] = {}
         self._request_lock = threading.Lock()
+        # Native entry publications whose exact grant revision could not be
+        # updated durably. Access is serialized by the request lock.
+        self._entry_receipts: dict[int, GrantRecord] = {}
+        # A replaced timer cannot revive its old app retry while clearing the
+        # marker is unavailable. These exact records are scoped to this lock.
+        self._entry_retry_invalidations: dict[int, GrantRecord] = {}
         self._approval_lock = threading.Lock()
         self._grant_fence_lock = threading.Lock()
         self._grant_fences: dict[int, tuple[int, int]] = {}
@@ -836,8 +886,8 @@ class Broker:
     def prepare_own_session(self, caller_uid: int) -> bool:
         """Repeat session-entry reconciliation after the child extension starts or unlocks.
 
-        EnterDesktop runs it first. This second pass retries and reports a
-        failure there, which GDM ignores at an unlock.
+        EnterDesktop runs it first. This second pass retries and reports app
+        enforcement failures for the caller's own account.
         """
         if not self._acquire_request_lock("session-prepare"):
             if (not self._wait_for_active_pause(caller_uid) or
@@ -849,7 +899,7 @@ class Broker:
         finally:
             self._release_request_lock()
 
-    def _reconcile_session_entry_locked(self, target: UserAccount) -> bool:
+    def _reconcile_session_entry_locked(self, target: UserAccount, *, consume_retry=True) -> bool:
         """Restore app policy when a child enters after soft-app time ended.
 
         That is a passed soft-app end time on the running grant, or a paused or
@@ -860,96 +910,121 @@ class Broker:
         """
         record = self._recover_grant_record_locked(target)
         live = self._read_live_grant(target.uid)
+        if record is not None:
+            record = self._discard_replaced_entry_retry(record, live)
         now = int(self._now().timestamp())
         state = self._soft_app_entry_state(record, live, now)
-        if state == "none":
+        retry = record is not None and record.entry_app_retry == live
+        if state == "none" and not retry:
             LOG.info("core.002")
             return False
-        if state == "current":
+        if state == "current" and not retry:
             LOG.info("core.003")
             return False
 
         preferences = self._load_request_preferences(target.uid)
-        desired_filter = (False, blocked_targets(preferences, False))
-        termination_patterns = blocked_patterns(preferences, False)
-        terminate_blocked_apps = bool(desired_filter[1] or termination_patterns)
-        if terminate_blocked_apps:
-            if self._running_apps is None:
-                raise BackendFailure("blocked application termination is unavailable")
-            try:
-                self._running_apps.preflight(
-                    target.uid, desired_filter[1], termination_patterns,
-                )
-            except Exception as error:
-                raise BackendFailure(
-                    "blocked applications could not be stopped"
-                ) from error
+        if retry and not preferences["parent_control_enabled"]:
+            self._set_entry_app_retry(record, None)
+            return False
+        allow_soft = state == "current" and record is not None and now < self._soft_app_end(
+            record, live, running_mode(record, live, remaining_seconds(live, now)),
+        )
+        desired_filter = (False, blocked_targets(preferences, allow_soft))
+        termination_patterns = () if allow_soft else blocked_patterns(preferences, False)
+        terminate_blocked_apps = not allow_soft and bool(desired_filter[1] or termination_patterns)
 
-        old_filter = self._accounts.get_filter(target.uid)
-        filter_changed = False
+        def check_account():
+            if record is not None:
+                self._check_current_grant_record(record)
+            else:
+                self._check_grant_account(self._load_config(), target)
+
+        def check_entry(expected_filter):
+            current = self._read_live_grant(target.uid)
+            if current != live:
+                if record is not None:
+                    self._discard_replaced_entry_retry(record, current)
+                raise Stale("the live grant changed during session entry")
+            failure = None
+            try:
+                self._check_entry_app_policy(target.uid, preferences, expected_filter)
+            except _EntryAppFailure as error:
+                failure = error
+            check_account()
+            return failure
+
         termination_started = False
         try:
-            LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
-            self._accounts.set_filter(target.uid, desired_filter)
-            filter_changed = True
-            if self._accounts.get_filter(target.uid) != desired_filter:
-                raise BackendFailure("app-filter verification failed")
-            unconfirmed = self._confirm_blocked(target.uid, desired_filter[1])
-            if terminate_blocked_apps:
-                termination_started = True
-                terminated = self._running_apps.terminate(
-                    target.uid, desired_filter[1], termination_patterns,
-                )
-                if type(terminated) is not int or terminated < 0:
-                    raise BackendFailure("blocked application termination failed")
-                LOG.info("core.005", count=terminated)
-            if unconfirmed is not None:
-                raise unconfirmed
+            with self._accounts.bind_grant_mutations(target.uid, target.username):
+                check_account()
+                LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
+                failure = self._restore_entry_filter(target.uid, desired_filter)
+                expected_filter = None if failure is not None else desired_filter
+                if failure is None:
+                    failure = self._confirm_blocked(target.uid, desired_filter[1], termination_patterns)
+                # Closure follows the current saved policy even when restoring
+                # or confirming the live filter failed.
+                if terminate_blocked_apps:
+                    with _entry_app_operation("blocked applications could not be stopped"):
+                        self._preflight_blocked_apps(target.uid, desired_filter[1], termination_patterns)
+                    verification_failure = check_entry(expected_filter)
+                    failure = failure or verification_failure
+                    termination_started = True
+                    with _entry_app_operation("blocked applications could not be stopped"):
+                        terminated = self._stop_blocked_apps(target.uid, desired_filter[1], termination_patterns)
+                    LOG.info("core.005", count=terminated)
+                verification_failure = check_entry(expected_filter)
+                failure = failure or verification_failure
+                if failure is not None:
+                    raise failure
             # Entering after the soft-app end applied it, as when the pass runs
             # late after a suspend, so the pass does not lock this desktop again.
             known = self._soft_app_ends.get(target.uid)
             if known is not None and known[1] <= now:
                 self._soft_app_ends[target.uid] = (*known[:2], True)
+            if retry and consume_retry:
+                self._set_entry_app_retry(record, None)
             LOG.info("core.006")
-            return True
+            return not allow_soft
         except Exception as error:
             public_error = error if isinstance(error, BrokerError) else BackendFailure(
                 "session application policy could not be prepared")
+            if isinstance(error, _EntryAppFailure):
+                error.strict_policy_checked = not allow_soft
             emit_backend_failure(public_error, original=error)
-            # Once termination starts, processes cannot be restored. Keep
-            # the canonical strict filter active. Before that point,
-            # preserve the exact policy that preceded reconciliation.
             record_exception(error)
-            if filter_changed and not termination_started:
-                try:
-                    self._accounts.set_filter(target.uid, old_filter)
-                    if self._accounts.get_filter(target.uid) != old_filter:
-                        raise RuntimeError("app-filter rollback read-back mismatch")
-                except Exception as rollback_error:
-                    failure = RollbackFailure("session app-filter rollback could not be verified")
-                    emit_backend_failure(failure, original=rollback_error)
-                    LOG.critical("core.007", error_type=error_code(rollback_error))
-                    raise failure from rollback_error
             LOG.warning(
                 "core.008",
-                error_type=error_code(error),
+                error_type=error_code(error.__cause__ if isinstance(error, _EntryAppFailure) else error),
                 strict_filter=termination_started,
             )
             if public_error is error:
                 raise
             raise public_error from error
 
-    def _confirm_blocked(self, uid: int, targets: tuple[str, ...]) -> Exception | None:
-        """Wait until the restored blocks refuse the child; return a failure rather than raise.
+    def _check_entry_app_policy(self, uid: int, preferences: dict,
+                                desired_filter: tuple[bool, tuple[str, ...]] | None) -> None:
+        if self._load_request_preferences(uid) != preferences:
+            raise Stale("application policy changed during session entry")
+        if desired_filter is not None:
+            with _entry_app_operation("app-filter verification failed"):
+                if self._accounts.get_filter(uid) != desired_filter:
+                    raise Stale("application policy changed during session entry")
 
-        Compiling and reloading the rules does not enforce them yet, and an app
-        closed before then could start again. Entry closes the apps after this
-        wait either way, so an unconfirmed result is never weaker than closing
-        them at once; entry then fails.
-        """
+    def _restore_entry_filter(self, uid, desired_filter) -> _EntryAppFailure | None:
         try:
-            self._accounts.confirm_blocked(uid, targets)
-        except Exception as error:
+            with _entry_app_operation("session application policy could not be restored"):
+                self._set_verified_filter(uid, desired_filter)
+        except _EntryAppFailure as error:
+            return error
+        return None
+
+    def _confirm_blocked(self, uid: int, targets: tuple[str, ...], patterns: tuple[str, ...]) -> _EntryAppFailure | None:
+        """Wait until the restored blocks refuse the child, then let closure run."""
+        try:
+            with _entry_app_operation("session application blocks could not be confirmed"):
+                self._accounts.confirm_blocked(uid, targets, patterns)
+        except _EntryAppFailure as error:
             return error
         return None
 
@@ -1361,7 +1436,9 @@ class Broker:
         try:
             preferences = self._preferences.load(target.uid)
             use = self._read_daily_use(target.uid)
-            live = self._read_live_grant(target.uid)
+            record, live, transaction_revision = self._sample_grant_for_status(
+                record, transaction_revision, schedule_recovery,
+            )
             now = self._now()
         except BrokerError:
             raise
@@ -1406,16 +1483,24 @@ class Broker:
         if requested_seconds and fixed_credit_fits(beyond_daily + saved, requested_seconds):
             estimate = daily + beyond_daily + saved + requested_seconds
         if retire_expired:
-            record = self._retire_expired_grant_for_status(record, live, transaction_revision, schedule_recovery)
+            record, _, _ = self._sample_grant_for_status(
+                record, transaction_revision, schedule_recovery, expiring=live,
+            )
             LOG.info("core.grant-expiry-settled")
         else:
-            current_target, _ = self._read_grant_record_for_status(
-                config, target_uid, schedule_recovery=schedule_recovery,
-                expected_revision=record.revision,
+            if record.entry_app_retry is None:
+                current_target, current_record = self._read_grant_record_for_status(
+                    config, target_uid, schedule_recovery=schedule_recovery,
+                    expected_revision=record.revision,
+                )
+                if current_target.username != target.username:
+                    raise Busy("selected account changed during the status read")
+                if current_record != record:
+                    raise Busy("grant record changed during the status read")
+            _, current_live, transaction_revision = self._sample_grant_for_status(
+                record, transaction_revision, schedule_recovery,
             )
-            if current_target.username != target.username:
-                raise Busy("selected account changed during the status read")
-            if self._read_live_grant(target.uid) != live:
+            if current_live != live:
                 schedule_recovery(target_uid)
                 raise Busy("the native grant changed during the status read")
             self._check_time_status_transaction(transaction_revision)
@@ -1482,12 +1567,14 @@ class Broker:
             error = SoftAppsDeadlineRunning if mode == "deadline" else SoftAppsGrantRunning
             raise error("soft-app time is running")
 
-    def _retire_expired_grant_for_status(
-            self, record: GrantRecord, live: GrantTuple, transaction_revision: int,
-            schedule_recovery: Callable[[int], None],
-    ) -> GrantRecord:
-        # Retire credit before returning a revision: a later wall-clock
-        # correction can make the native tuple current again.
+    def _sample_grant_for_status(
+            self, record: GrantRecord, transaction_revision: int,
+            schedule_recovery: Callable[[int], None], *, expiring: GrantTuple | None = None,
+    ) -> tuple[GrantRecord, GrantTuple, int]:
+        if record.entry_app_retry is None and expiring is None:
+            return record, self._read_live_grant(record.uid), transaction_revision
+        # A timer replacing an app retry must be sampled and settled together.
+        # A later read could see the old timer tuple again.
         if not self._acquire_request_lock("grant-recovery"):
             raise Busy("another request is already in progress")
         recovery_requested = False
@@ -1506,12 +1593,20 @@ class Broker:
             if current != record:
                 raise Busy("grant record changed during the status read")
             with self._accounts.bind_grant_mutations(record.uid, record.username):
-                if self._read_live_grant(record.uid) != live:
+                live = self._read_live_grant(record.uid)
+                if expiring is not None and live == expiring and self._now().timestamp() >= sum(live):
+                    return self._retire_grant_tracking(record), live, self._transaction_revision
+                try:
+                    settled = self._discard_replaced_entry_retry(record, live)
+                except RecoveryPending:
                     request_recovery(record.uid)
-                    raise Busy("the native grant changed during the status read")
-                if self._now().timestamp() < sum(live):
+                    raise
+                if expiring is not None:
+                    if live != expiring:
+                        request_recovery(record.uid)
+                        raise Busy("the native grant changed during the status read")
                     raise Busy("the grant is no longer expired")
-                return self._retire_grant_tracking(record)
+                return settled, live, self._transaction_revision
         except GrantAccountChanged:
             self._reject_invalid_grant(record)
         except GrantStoreError as error:
@@ -2084,10 +2179,9 @@ class Broker:
         """Let the child in once the sign-in check has bound the desktop it enters.
 
         The check holds input until this returns. Start a saved grant, then run
-        session-entry reconciliation, so the blocks are enforced and apps close
-        before the child gets control. Return whether any time is left. With
-        the daily allowance used up the saved grant waits for Use saved time at
-        the request station.
+        session-entry reconciliation. App enforcement errors are reported and
+        retried in the child's session. Admission still requires verified
+        usable time at handoff. An unstarted saved grant counts for nothing.
         """
         if caller_uid != 0:
             raise AccessDenied("only the sign-in check can enter a desktop")
@@ -2105,29 +2199,65 @@ class Broker:
             use = self._read_daily_use(target.uid)
             now = self._now()
             daily = self._daily_remaining(preferences, use, now)
+            saved_app_failure = None
+            close_against = None
+            apps_checked = False
             if daily and record is not None and record.saved is not None:
-                # Without soft-app time, the grant closes blocked apps as it starts.
-                unconfirmed = []
-                with (self._accounts.bind_grant_mutations(record.uid, record.username),
-                      self._log_redemption("entry", record)):
-                    try:
+                try:
+                    with (self._accounts.bind_grant_mutations(record.uid, record.username),
+                          self._log_redemption("entry", record)):
                         self._start_saved_grant(target, record, preferences, daily, int(now.timestamp()),
                                                 lambda: self._check_record_account(record),
-                                                activate_child_extension=True,
-                                                before_termination=lambda targets: unconfirmed.append(
-                                                    self._confirm_blocked(target.uid, targets)))
-                    except GrantAccountChanged:
-                        self._reject_invalid_grant(record)
-                if unconfirmed and unconfirmed[0] is not None:
-                    failure = BackendFailure("blocked applications are not refused yet")
-                    emit_backend_failure(failure, original=unconfirmed[0])
-                    raise failure from unconfirmed[0]
+                                                activate_child_extension=True, entry=True)
+                except GrantAccountChanged:
+                    self._reject_invalid_grant(record)
+                except _EntryDailyExhausted:
+                    return False
+                except _EntrySavedGrantNotStarted as error:
+                    apps_checked = error.strict_policy_checked
+                    close_against = error.close_against
+                except _EntryAppFailure as error:
+                    emit_backend_failure(error, original=error.__cause__)
+                    saved_app_failure = error
+                    apps_checked = error.strict_policy_checked
+                    close_against = error.close_against
             elif not (daily or remaining_seconds(self._read_live_grant(target.uid), int(now.timestamp()))):
                 return False
-            self._reconcile_session_entry_locked(target)
-            return True
+            if close_against is not None:
+                self._set_entry_app_retry(*close_against)
+            if not apps_checked:
+                apps_checked = self._check_entry_apps(target)
+            if close_against is None and saved_app_failure is not None and saved_app_failure.retry is not None:
+                self._set_entry_app_retry(*saved_app_failure.retry)
+            allowed, apps_due = self._verify_desktop_handoff(target, check_app_expiry=not apps_checked)
+            if allowed and apps_due:
+                # The final time check can cross the soft-app deadline after
+                # the first pass found an active grant. Reconcile once more.
+                self._check_entry_apps(target)
+                allowed, _ = self._verify_desktop_handoff(target, check_app_expiry=False)
+            return allowed
         finally:
             self._release_request_lock()
+
+    def _check_entry_apps(self, target: UserAccount) -> bool:
+        """Return whether entry attempted the full app blocks and closure."""
+        try:
+            return self._reconcile_session_entry_locked(target, consume_retry=False)
+        except _EntryAppFailure as error:
+            return error.strict_policy_checked  # Reconciliation reported the failure.
+
+    def _verify_desktop_handoff(self, target: UserAccount, *, check_app_expiry: bool) -> tuple[bool, bool]:
+        use = self._read_daily_use(target.uid)
+        preferences = self._load_request_preferences(target.uid)
+        record = self._load_saved_time_record(target) if self._grant_store is not None else None
+        live = self._read_live_grant(target.uid)
+        self._check_grant_account(self._load_config(), target)
+        if record is not None:
+            record = self._discard_replaced_entry_retry(record, live)
+        now = self._now()
+        epoch = int(now.timestamp())
+        allowed = bool(self._daily_remaining(preferences, use, now) or remaining_seconds(live, epoch))
+        return allowed, check_app_expiry and self._soft_app_entry_state(record, live, epoch) == "ended"
 
     def _redeem_saved_time_locked(self, context: SavedTimeContext, record: GrantRecord) -> None:
         self._recheck_saved_time_context(context, record)
@@ -2142,7 +2272,7 @@ class Broker:
                                 activate_child_extension=context.request_kind == "kiosk")
 
     def _start_saved_grant(self, target, record, preferences, daily, issued_at, recheck, *,
-                           activate_child_extension, before_termination=None):
+                           activate_child_extension, entry=False):
         """Start the whole saved grant beyond ``daily``, and its soft-app time with it."""
         def admit():
             recheck()
@@ -2153,27 +2283,27 @@ class Broker:
         if not 0 < issued_at <= UINT64_MAX:
             raise BackendFailure("redemption issuance is outside the supported range")
         soft = record.saved.soft_app_seconds
-        desired_filter, patterns = self._approval_app_policy(record.uid, preferences, bool(soft))
+        desired_filter, patterns = self._approval_app_policy(record.uid, preferences, bool(soft), entry=entry)
         source = self._read_live_grant(record.uid)
         if remaining_seconds(source, issued_at):
             raise RecoveryPending("a native grant conflicts with saved time")
-        # The intent keeps this end time, so a retry or restart starts nothing new.
+        # An interrupted entry must roll back until refusal and closure have
+        # completed. The journal clears this guard when dispatching the grant.
         intent = RedeemIntent(source, self._activation_tuple(source, issued_at, daily + record.saved.seconds),
                               issued_at + soft if soft else 0, True,
                               activate_child_extension=activate_child_extension,
-                              fixed_credit_seconds=record.saved.seconds)
-        self._start_grant(record, intent, preferences, desired_filter, patterns, str(uuid.uuid4()), admit,
-                          before_termination)
+                              fixed_credit_seconds=record.saved.seconds,
+                              restore_source=entry, desktop_entry="pending" if entry else None)
+        self._start_grant(record, intent, preferences, desired_filter, patterns, str(uuid.uuid4()), admit)
 
-    def _start_grant(self, record, intent, preferences, desired_filter, patterns, correlation_id, admit,
-                     before_termination=None):
+    def _start_grant(self, record, intent, preferences, desired_filter, patterns, correlation_id, admit):
         attempt = _RedeemAttempt(record, intent)
         try:
             if not self._apply(record.uid, preferences, desired_filter, intent.destination, correlation_id,
                                patterns, admit=admit, activate_child_extension=intent.activate_child_extension,
-                               redeem=attempt, before_termination=before_termination):
+                               redeem=attempt):
                 return False
-        except _GrantAccountInvalidated:
+        except (_GrantAccountInvalidated, _GrantRecordSuperseded):
             raise
         except BrokerError as error:
             if attempt.record.intent is None:
@@ -2183,14 +2313,47 @@ class Broker:
             if isinstance(error, RecoveryPending) and attempt.publication_uncertain and not attempt.intent.restore_source:
                 raise
             try:
-                _, committed = self._resolve_redeem_intent(attempt, correlation_id)
+                resolved, committed = self._resolve_redeem_intent(attempt, correlation_id)
             except RecoveryPending as recovery_error:
                 if isinstance(error, RollbackFailure):
                     raise error from recovery_error
                 raise
             if not committed:
+                failure = attempt.entry_restore_failure
+                if failure is not None:
+                    failure.retry = (resolved, intent.source)
+                elif isinstance(error, _EntryAppFailure):
+                    error.retry = (resolved, intent.source)
+                    failure = error
+                elif (intent.desktop_entry and isinstance(error, (NativeGrantRefused, _UnpublishedGrantExpired)) and
+                      not attempt.publication_uncertain and resolved.saved is not None):
+                    failure = _EntrySavedGrantNotStarted("saved time could not be started at entry")
+                if failure is not None:
+                    failure.strict_policy_checked = attempt.entry_closure_attempted and attempt.entry_restore_failure is None
+                    if (resolved.saved is not None and not attempt.publication_uncertain and
+                            not failure.strict_policy_checked and
+                            (not intent.soft_app_end or isinstance(error, _UnpublishedGrantExpired))):
+                        failure.close_against = (resolved, intent.source)
+                    if failure is attempt.entry_restore_failure:
+                        raise failure
+                    if failure is not error:
+                        raise failure from error
                 raise error
         else:
+            # Publication is already accounted for by the live tuple and
+            # durable intent. A changed policy now blocks handoff, leaving
+            # recovery to recheck it without overwriting the external edit.
+            if intent.desktop_entry and self._redeem_current(intent):
+                try:
+                    self._check_redeem_entry(attempt, preferences, desired_filter, intent.destination)
+                except _EntryAppFailure as error:
+                    # The grant was verified before this app-only read failure.
+                    resolved = self._finish_redeem_intent(attempt.record, committed=True,
+                                                          entry_app_retry=intent.destination)
+                    error.retry = (resolved, intent.destination)
+                    error.strict_policy_checked = attempt.entry_closure_attempted
+                    record_exception(error)
+                    raise
             self._finish_redeem_intent(attempt.record, committed=True)
         return True
 
@@ -2257,7 +2420,9 @@ class Broker:
         try:
             written = self._grant_store.write(replacement)
         except GrantStoreError as error:
-            successor = replace(replacement, revision=previous.revision + 1)
+            retry = replacement.entry_app_retry
+            successor = replace(replacement, revision=previous.revision + 1,
+                                entry_app_retry=None if retry == previous.entry_app_retry else retry)
             if self._note_grant_publication(previous, successor.revision, uncertain=True):
                 # An unsuccessful directory sync can leave our successor
                 # visible. Block both possible revisions until we can read it.
@@ -2272,10 +2437,33 @@ class Broker:
             raise
         if self._note_grant_publication(previous, written.revision):
             self._reject_invalid_grant(written)
+        self._entry_receipts.pop(written.uid, None)
+        self._entry_retry_invalidations.pop(written.uid, None)
         end = self._tracked_soft_app_end(written)
         if end is not None and end != self._tracked_soft_app_end(previous):
             self._on_soft_app_end()
         return written
+
+    def _set_entry_app_retry(self, record: GrantRecord, live: GrantTuple | None) -> GrantRecord:
+        if live == record.entry_app_retry:
+            return record
+        self._check_current_grant_record(record)
+        if live is not None and self._read_live_grant(record.uid) != live:
+            return record  # The retry cannot attach to a replacement timer.
+        try:
+            return self._write_grant_record(record, replace(record, entry_app_retry=live))
+        except GrantStoreError as error:
+            raise RecoveryPending("session app retry could not be stored") from error
+
+    def _discard_replaced_entry_retry(self, record: GrantRecord, live: GrantTuple) -> GrantRecord:
+        invalidated = self._entry_retry_invalidations.get(record.uid) == record
+        if record.entry_app_retry is not None and (invalidated or record.entry_app_retry != live):
+            self._entry_retry_invalidations[record.uid] = record
+            return self._set_entry_app_retry(record, None)
+        # A different record can be a visible successor of the failed write
+        # or an independent replacement. Neither inherits the invalidation.
+        self._entry_retry_invalidations.pop(record.uid, None)
+        return record
 
     def _read_grant_record_for_status(
             self, config: Configuration, target_uid: int, *, schedule_recovery: Callable[[int], None],
@@ -2380,6 +2568,9 @@ class Broker:
             self._check_grant_account(self._load_config(), target)
             changed = True
         else:
+            receipt = self._entry_receipts.get(target.uid)
+            if receipt is not None and receipt != record:
+                self._entry_receipts.pop(target.uid, None)
             if revision is not None and record.revision != revision:
                 raise Stale("grant record changed since it was read")
             changed = any((record.intent, record.bridge_repair, record.daily_credit_edit))
@@ -2400,6 +2591,7 @@ class Broker:
 
     def _reconcile_grant_locked(self, target: UserAccount, record: GrantRecord) -> GrantRecord:
         live = self._read_live_grant(target.uid)
+        record = self._discard_replaced_entry_retry(record, live)
         now = self._now()
         evaluated = int(now.timestamp())
         remaining = remaining_seconds(live, evaluated)
@@ -2424,6 +2616,7 @@ class Broker:
                     # A new native timer cannot run alongside a paused product grant.
                     if self._read_live_grant(record.uid) != live:
                         raise RecoveryPending("the native grant changed during recovery")
+                    self._check_current_grant_record(record)
                     self._write_extension(record.uid, (0, 0))
                     if record.legacy_saved:
                         return self._write_grant_record(record, replace(record, legacy_saved=False))
@@ -2452,7 +2645,8 @@ class Broker:
     @staticmethod
     def _without_expired_timer(record: GrantRecord) -> GrantRecord:
         fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
-        return replace(record, fixed=fixed, deadline=None, deadline_soft_app_end=0, legacy_saved=False)
+        return replace(record, fixed=fixed, deadline=None, deadline_soft_app_end=0, legacy_saved=False,
+                       entry_app_retry=None)
 
     def _retire_grant_tracking(self, record: GrantRecord) -> GrantRecord:
         return self._write_grant_record(record, self._without_expired_timer(record))
@@ -2497,6 +2691,8 @@ class Broker:
             record = self._grant_store.clear(uid, username)
         except GrantStoreError as error:
             raise BackendFailure("saved-time record could not be cleared") from error
+        self._entry_receipts.pop(uid, None)
+        self._entry_retry_invalidations.pop(uid, None)
         with self._grant_fence_lock:
             self._grant_publications += 1
             for observation in self._grant_observations.get(uid, ()):
@@ -2552,7 +2748,7 @@ class Broker:
             preferences = self._load_request_preferences(record.uid)
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 self._reconcile_redeem_time_state(record, preferences, destination=None, bridge_only=True)
-            return self._clear_saved_time(record.uid, record.username)
+            return self._write_grant_record(record, replace(record, bridge_repair=None))
         except GrantAccountChanged:
             self._reject_invalid_grant(record)
         except _GrantAccountInvalidated:
@@ -4213,7 +4409,8 @@ class Broker:
                 return correlation_id, outcome, 0
 
             with self._transaction(diagnostic, timeout=TRANSACTION_WAIT_SECONDS):
-                if record is not None and not remaining_seconds(source, int(self._now().timestamp())):
+                if (record is not None and remaining and mode in ("fixed", "deadline") and
+                        not remaining_seconds(source, int(self._now().timestamp()))):
                     # A status read can settle a timer that expired during the prompt.
                     settled = replace(self._without_expired_timer(record), revision=record.revision + 1)
                     if self._load_saved_time_record(target) == settled:
@@ -4376,21 +4573,31 @@ class Broker:
         except (OSError, PreferencesError) as error:
             raise BackendFailure("preferences are unavailable") from error
 
-    def _approval_app_policy(self, uid: int, preferences: dict, allow_soft: bool
+    def _approval_app_policy(self, uid: int, preferences: dict, allow_soft: bool, *, entry=False
                              ) -> tuple[tuple[bool, tuple[str, ...]], tuple[str, ...] | None]:
         desired_filter = (False, blocked_targets(preferences, allow_soft))
         patterns = () if allow_soft else blocked_patterns(preferences, False)
         if allow_soft or not (desired_filter[1] or patterns):
             return desired_filter, None
+        if not entry:
+            self._preflight_blocked_apps(uid, desired_filter[1], patterns)
+        return desired_filter, patterns
+
+    def _preflight_blocked_apps(self, uid, targets, patterns):
         if self._running_apps is None:
             raise BackendFailure("blocked application termination is unavailable")
         try:
-            self._running_apps.preflight(uid, desired_filter[1], patterns)
+            self._running_apps.preflight(uid, targets, patterns)
         except GrantAccountChanged:
             raise
         except Exception as error:
             raise BackendFailure("blocked applications could not be stopped") from error
-        return desired_filter, patterns
+
+    def _stop_blocked_apps(self, uid, targets, patterns) -> int:
+        terminated = self._running_apps.terminate(uid, targets, patterns)
+        if type(terminated) is not int or terminated < 0:
+            raise BackendFailure("blocked application termination failed")
+        return terminated
 
     def _set_verified_filter(self, uid: int, desired_filter: tuple[bool, tuple[str, ...]]) -> None:
         # The adapter reconciles execution rules after setting the account
@@ -4402,21 +4609,29 @@ class Broker:
     def _terminate_approval_apps(self, uid: int, targets: tuple[str, ...],
                                  patterns: tuple[str, ...], correlation_id: str,
                                  *, redeem: _RedeemAttempt | None = None,
-                                 expected: tuple[GrantTuple, ...] = ()) -> int:
+                                 expected: tuple[GrantTuple, ...] = (),
+                                 check_entry: Callable[[], object] | None = None) -> int:
         LOG.info("core.036", request=correlation_id)
         if redeem is not None:
             self._require_redeem_live(redeem, *expected)
             if not self._redeem_current(redeem.intent):
                 return 0
             self._write_redeem_intent(redeem, replace(redeem.intent, termination_started=True))
-            self._require_redeem_live(redeem, *expected)
+            if check_entry is not None:
+                check_entry()
+            else:
+                self._require_redeem_live(redeem, *expected)
             if not self._redeem_current(redeem.intent):
                 return 0
             prior_termination = redeem.termination_may_have_changed_processes
             redeem.termination_may_have_changed_processes = True
-        terminated = self._running_apps.terminate(uid, targets, patterns)
-        if type(terminated) is not int or terminated < 0:
-            raise BackendFailure("blocked application termination failed")
+            if check_entry is not None:
+                redeem.entry_closure_attempted = True
+        if check_entry is None:
+            terminated = self._stop_blocked_apps(uid, targets, patterns)
+        else:
+            with _entry_app_operation("blocked applications could not be stopped"):
+                terminated = self._stop_blocked_apps(uid, targets, patterns)
         if redeem is not None:
             redeem.termination_may_have_changed_processes = prior_termination or terminated > 0
         LOG.info("core.037", request=correlation_id, count=terminated)
@@ -4433,8 +4648,17 @@ class Broker:
             self._reject_invalid_grant(record)
         return target
 
+    def _check_current_grant_record(self, record: GrantRecord) -> None:
+        target = self._check_record_account(record)
+        try:
+            current = self._load_saved_time_record(target)
+        except Stale as error:
+            raise _GrantRecordSuperseded("the grant record changed during the transaction") from error
+        if current != record:
+            raise _GrantRecordSuperseded("the grant record changed during the transaction")
+
     def _redeem_preferences(self, record: GrantRecord) -> dict:
-        self._check_record_account(record)
+        self._check_current_grant_record(record)
         preferences = self._load_request_preferences(record.uid)
         if (not preferences["parent_control_enabled"] and
                 not (isinstance(record.intent, RedeemIntent) and record.intent.approved_request)):
@@ -4477,15 +4701,15 @@ class Broker:
                         self._reconcile_redeem_time_state(
                             attempt.record, preferences, destination=None,
                         )
-                    except (GrantAccountChanged, _GrantAccountInvalidated):
+                    except (GrantAccountChanged, _GrantAccountInvalidated, _GrantRecordSuperseded):
                         repair_filter = False
                         raise
                     finally:
-                        if repair_filter:
-                            self._set_redeem_strict_filter(attempt.record, preferences)
+                        if repair_filter and attempt.intent.desktop_entry != "published":
+                            self._restore_grant_source_policy(attempt, preferences, keep_strict=True)
                     raise
 
-            if attempt.original_filter is None:
+            if attempt.original_filter is None and self._entry_receipts.get(uid) != attempt.record:
                 # An earlier replacement can be visible even when its
                 # directory sync failed. Confirm durability before replay.
                 try:
@@ -4504,9 +4728,11 @@ class Broker:
                     )
                     raise
             live = read_live()
+            intent = attempt.intent
             if intent.restore_source and attempt.external is None:
                 return self._restore_grant_source(attempt, preferences, live), False
-            if live == intent.source:
+            if (live == intent.source and intent.desktop_entry != "published" and
+                    not (intent.desktop_entry and not self._redeem_current(intent))):
                 if (not attempt.publication_uncertain and
                         (intent.approved_request or not self._redeem_current(intent))):
                     self._write_redeem_intent(attempt, replace(intent, restore_source=True))
@@ -4515,11 +4741,13 @@ class Broker:
                 # active. Restore bounded time before app preflight can fail.
                 destination = None if self._source_grant_write_unresolved(attempt) else False
                 self._reconcile_redeem_time_state(attempt.record, preferences, destination=destination)
-                if attempt.original_filter is None:
+                if attempt.original_filter is None and not intent.desktop_entry:
                     # After a restart the current filter may be the one the
                     # interrupted attempt installed before writing the grant.
                     self._set_redeem_strict_filter(attempt.record, preferences)
                 desired_filter, patterns = self._redeem_app_policy(attempt, preferences)
+                if intent.desktop_entry:
+                    self._entry_policy_for_recovery(attempt, preferences, desired_filter)
 
                 def recheck():
                     if self._redeem_preferences(attempt.record) != preferences:
@@ -4530,15 +4758,18 @@ class Broker:
                     self._apply(uid, preferences, desired_filter, intent.destination,
                                 correlation_id, patterns, admit=recheck, redeem=attempt,
                                 activate_child_extension=intent.activate_child_extension)
-                except _GrantAccountInvalidated:
+                except (_GrantAccountInvalidated, _GrantRecordSuperseded):
                     raise
                 except BrokerError:
                     live = read_live()
-                    if attempt.intent.restore_source and attempt.external is None:
+                    intent = attempt.intent
+                    if intent.restore_source and attempt.external is None:
                         return self._restore_grant_source(attempt, preferences, live), False
-                    if live == intent.source:
+                    if live == intent.source and intent.desktop_entry != "published":
                         raise
                 else:
+                    if intent.desktop_entry and self._redeem_current(intent):
+                        self._check_redeem_entry(attempt, preferences, desired_filter, intent.destination)
                     return self._finish_redeem_intent(attempt.record, committed=True), True
 
             if live == intent.destination and attempt.external is None:
@@ -4546,27 +4777,29 @@ class Broker:
                     self._repair_redeem_destination(attempt, correlation_id)
                 except GrantAccountChanged:
                     self._reject_invalid_grant(attempt.record)
-                except _GrantAccountInvalidated:
+                except (_GrantAccountInvalidated, _GrantRecordSuperseded):
                     raise
                 except Exception:
                     live = read_live()
                     if attempt.intent.restore_source and attempt.external is None:
                         return self._restore_grant_source(attempt, preferences, live), False
                     if live in (intent.source, intent.destination):
-                        if not self._redeem_current(intent):
-                            self._set_redeem_strict_filter(
-                                attempt.record, self._redeem_preferences(attempt.record),
-                            )
-                        raise
+                        if live == intent.destination or attempt.intent.desktop_entry != "published":
+                            if not intent.desktop_entry and not self._redeem_current(intent):
+                                self._set_redeem_strict_filter(
+                                    attempt.record, self._redeem_preferences(attempt.record),
+                                )
+                            raise
                 else:
                     return self._finish_redeem_intent(attempt.record, committed=True), True
 
             preferences = self._redeem_preferences(attempt.record)
-            self._reconcile_redeem_time_state(attempt.record, preferences, destination=False)
+            self._reconcile_redeem_time_state(attempt.record, preferences, destination=False,
+                                              bridge_only=bool(intent.desktop_entry))
             source_retained = not attempt.publication_uncertain
             if source_retained:
                 self._restore_grant_source_policy(attempt, preferences)
-            else:
+            elif not intent.desktop_entry:
                 self._set_redeem_strict_filter(attempt.record, preferences)
             record = self._finish_redeem_intent(attempt.record, committed=False,
                                                source_retained=source_retained)
@@ -4575,13 +4808,13 @@ class Broker:
             return record, False
         except GrantAccountChanged:
             self._reject_invalid_grant(attempt.record)
-        except (RecoveryPending, RollbackFailure, _GrantAccountInvalidated):
+        except (RecoveryPending, RollbackFailure, _GrantAccountInvalidated, _GrantRecordSuperseded):
             raise
         except Exception as error:
             raise RecoveryPending("saved-time redemption could not be resolved") from error
 
     def _finish_redeem_intent(self, record: GrantRecord, *, committed: bool,
-                              source_retained: bool = False) -> GrantRecord:
+                              source_retained: bool = False, entry_app_retry: GrantTuple | None = None) -> GrantRecord:
         intent = record.intent
         assert isinstance(intent, RedeemIntent)
         fixed = None
@@ -4594,7 +4827,7 @@ class Broker:
         if not committed:
             try:
                 self._redeem_preferences(record)
-            except _GrantAccountInvalidated:
+            except (_GrantAccountInvalidated, _GrantRecordSuperseded):
                 raise
             except BrokerError as error:
                 raise RecoveryPending("redemption account could not be revalidated") from error
@@ -4610,12 +4843,14 @@ class Broker:
                       replace(record, fixed=fixed, saved=None, intent=None, deadline=deadline,
                               deadline_soft_app_end=intent.soft_app_end if deadline is not None else 0,
                               legacy_saved=False))
-            return self._write_grant_record(record, result)
+            return self._write_grant_record(record, replace(result, entry_app_retry=entry_app_retry))
         except GrantStoreError as error:
             raise RecoveryPending("redemption result durability is uncertain") from error
 
     def _read_redeem_live(self, attempt: _RedeemAttempt) -> GrantTuple:
         self._check_record_account(attempt.record)
+        if self._entry_receipts.get(attempt.record.uid) == attempt.record:
+            self._store_entry_receipt(attempt)
         if attempt.external is not None:
             return attempt.external
         try:
@@ -4626,12 +4861,17 @@ class Broker:
              not attempt.intent.matches_rollback(live)) or
                 (live == attempt.intent.destination and not attempt.publication_uncertain)):
             attempt.external = live
+        elif live == attempt.intent.destination and attempt.intent.desktop_entry == "pending":
+            # Remember the acknowledgement before rechecking the account or
+            # attempting the durable write. Either operation can fail.
+            self._entry_receipts[attempt.record.uid] = attempt.record
+            self._store_entry_receipt(attempt)
         return live
 
     def _require_redeem_live(self, attempt: _RedeemAttempt, *expected: GrantTuple) -> None:
         if self._read_redeem_live(attempt) not in expected or attempt.external is not None:
             raise BackendFailure("the live grant changed during redemption")
-        self._check_record_account(attempt.record)
+        self._check_current_grant_record(attempt.record)
 
     def _redeem_current(self, intent: RedeemIntent) -> bool:
         return self._now().timestamp() < sum(intent.destination)
@@ -4641,6 +4881,7 @@ class Broker:
         if self._redeem_current(attempt.intent):
             return self._approval_app_policy(
                 attempt.record.uid, preferences, self._now().timestamp() < attempt.intent.soft_app_end,
+                entry=bool(attempt.intent.desktop_entry),
             )
         return (False, blocked_targets(preferences, False)), None
 
@@ -4667,33 +4908,58 @@ class Broker:
             raise RecoveryPending("redemption intent durability is uncertain") from error
         attempt.intent = intent
 
-    def _write_redeem_extension(self, attempt: _RedeemAttempt) -> None:
-        intent = attempt.intent
+    def _write_redeem_extension(
+            self, attempt: _RedeemAttempt, *,
+            check_entry_time: Callable[[DailyUse | None], tuple[DailyUse, int | None]] | None = None,
+    ) -> None:
         live = self._read_redeem_live(attempt)
+        intent = attempt.intent
+        if live == intent.source and intent.desktop_entry == "published":
+            raise BackendFailure("the live grant changed after publication")
         if live == intent.source:
             self._check_unpublished_deadline(attempt)
+            entry_use, entry_deadline = check_entry_time(None) if check_entry_time is not None else (None, None)
             if not intent.publication_started:
-                self._write_redeem_intent(attempt, replace(intent, publication_started=True))
+                self._write_redeem_intent(attempt, replace(intent, publication_started=True, restore_source=False))
                 self._require_redeem_live(attempt, intent.source)
-            self._check_record_account(attempt.record)
+            if check_entry_time is not None:
+                try:
+                    # Open counting stretches consume time while writing the
+                    # intent too. Reuse the fresh sample at the dispatch clock.
+                    _, entry_deadline = check_entry_time(entry_use)
+                except (GrantAccountChanged, _GrantAccountInvalidated, _GrantRecordSuperseded):
+                    raise
+                except Exception:
+                    if not attempt.publication_uncertain:
+                        self._record_definite_nonpublication(attempt)
+                    raise
+            else:
+                self._check_current_grant_record(attempt.record)
             self._check_unpublished_deadline(attempt)
             previous_uncertainty = attempt.publication_uncertain
             attempt.publication_uncertain = True
+            publication_deadline = None if previous_uncertainty else sum(intent.destination)
+            if entry_deadline is not None:
+                publication_deadline = min(entry_deadline, sum(intent.destination))
             try:
+                expected = {"expected_extension": intent.source} if check_entry_time is not None else {}
                 with self._accounts.bind_grant_mutations(
                     attempt.record.uid, attempt.record.username,
-                    publication_deadline=None if previous_uncertainty else sum(intent.destination),
+                    publication_deadline=publication_deadline,
+                    **expected,
                 ):
                     self._write_extension(attempt.record.uid, intent.destination,
                                           readback=lambda: self._read_redeem_live(attempt))
             except GrantAccountChanged:
                 self._reject_invalid_grant(attempt.record)
-            except _GrantAccountInvalidated:
+            except (_GrantAccountInvalidated, RecoveryPending):
                 raise
-            except NativeGrantRefused:
+            except NativeGrantRefused as error:
                 if not previous_uncertainty:
                     attempt.publication_uncertain = False
                     self._record_definite_nonpublication(attempt)
+                    if entry_deadline is not None and self._now().timestamp() >= entry_deadline:
+                        raise _EntryDailyExhausted("the daily allowance ended during session entry") from error
                 raise
             except Exception as error:
                 # A dispatched write can land even when Set or read-back fails.
@@ -4708,7 +4974,7 @@ class Broker:
     def _check_unpublished_deadline(self, attempt):
         if not attempt.publication_uncertain and not self._redeem_current(attempt.intent):
             self._record_definite_nonpublication(attempt)
-            raise BackendFailure("the destination expired before the timer could start", expected=True)
+            raise _UnpublishedGrantExpired("the destination expired before the timer could start", expected=True)
 
     def _record_definite_nonpublication(self, attempt):
         # This only journals the outcome against the bound record revision.
@@ -4738,13 +5004,13 @@ class Broker:
         # first and retain any daily enforcement while repairing the cap.
         schedule = self._accounts.get_daily_schedule(uid)
         if schedule != state.daily_schedule and (not bridge_only or schedule == FULL_DAY_SCHEDULE):
-            self._check_record_account(record)
+            self._check_current_grant_record(record)
             self._accounts.set_daily_schedule(uid, state.daily_schedule)
             if self._accounts.get_daily_schedule(uid) != state.daily_schedule:
                 raise BackendFailure("daily-schedule recovery verification failed")
         current_type = self._accounts.get_limit_type(uid)
         if current_type != limit_type and (not bridge_only or current_type == DAILY_SCHEDULE_FLAG):
-            self._check_record_account(record)
+            self._check_current_grant_record(record)
             self._accounts.set_limit_type(uid, limit_type)
             if self._accounts.get_limit_type(uid) != limit_type:
                 raise BackendFailure("limit-type recovery verification failed")
@@ -4767,22 +5033,59 @@ class Broker:
         daily_limit = (state.daily_limit if restoring_source or
                        (not destination and state.limit_type) else configured_daily)
         if current_daily != daily_limit:
-            self._check_record_account(record)
+            self._check_current_grant_record(record)
             self._accounts.set_daily_limit(uid, daily_limit)
             if self._accounts.get_daily_limit(uid) != daily_limit:
                 raise BackendFailure("daily-limit recovery verification failed")
 
     def _set_redeem_strict_filter(self, record: GrantRecord, preferences: dict) -> None:
-        self._check_record_account(record)
+        self._check_current_grant_record(record)
         self._set_verified_filter(record.uid, (False, blocked_targets(preferences, False)))
 
-    def _restore_grant_source_policy(self, attempt, preferences):
+    def _restore_grant_source_policy(self, attempt, preferences, *, keep_strict=False):
         previous_filter = attempt.original_filter or attempt.intent.original_filter
-        if previous_filter is None or attempt.termination_may_have_changed_processes:
-            self._set_redeem_strict_filter(attempt.record, preferences)
+        intent = attempt.intent
+        if attempt.keep_entry_filter and (not intent.soft_app_end or previous_filter is None):
+            return  # Entry attempted only the full saved blocklist. Retry it in the child's session.
+        if intent.desktop_entry and previous_filter is not None:
+            # Entry can wait with its policy installed before publication.
+            # Preserve an external edit, including during restart recovery.
+            strict_filter = False, blocked_targets(preferences, False)
+            attempted_filter = False, blocked_targets(preferences, bool(intent.soft_app_end))
+            try:
+                with _entry_app_operation("app-filter verification failed"):
+                    current_filter = self._accounts.get_filter(attempt.record.uid)
+            except _EntryAppFailure as error:
+                if not attempt.keep_entry_filter:
+                    raise
+                record_exception(error)
+                return
+            if current_filter not in (previous_filter, attempted_filter, strict_filter):
+                return
+            if current_filter == strict_filter and attempt.entry_closure_attempted:
+                return  # Entry already applied and confirmed these rules before the grant write.
+        if attempt.keep_entry_filter:
+            # A failed start must not retain the unissued grant's soft-app
+            # permission. Attempt the full saved blocklist without making
+            # restored time accounting depend on a second app write.
+            self._check_current_grant_record(attempt.record)
+            failure = self._restore_entry_filter(attempt.record.uid, strict_filter)
+            if failure is not None:
+                record_exception(failure)
+            return
+        # A completed entry closure needs verified launch blocks even when no
+        # running app matched or the saved grant could not start.
+        if (keep_strict or previous_filter is None or attempt.termination_may_have_changed_processes
+                or attempt.entry_closure_attempted):
+            restored_filter = False, blocked_targets(preferences, False)
         else:
-            self._check_record_account(attempt.record)
-            self._set_verified_filter(attempt.record.uid, previous_filter)
+            restored_filter = previous_filter
+        self._check_current_grant_record(attempt.record)
+        if intent.desktop_entry:
+            with _entry_app_operation("session application policy could not be restored"):
+                self._set_verified_filter(attempt.record.uid, restored_filter)
+        else:
+            self._set_verified_filter(attempt.record.uid, restored_filter)
 
     def _restore_grant_source(self, attempt, preferences, live):
         intent = attempt.intent
@@ -4796,8 +5099,21 @@ class Broker:
             self._require_redeem_live(attempt, intent.source)
         record = attempt.record
         self._reconcile_redeem_time_state(record, preferences, destination=False)
-        self._restore_grant_source_policy(attempt, preferences)
-        return self._finish_redeem_intent(record, committed=False, source_retained=True)
+        retry = None
+        try:
+            self._restore_grant_source_policy(attempt, preferences)
+        except _EntryAppFailure as error:
+            if not (intent.desktop_entry == "pending" and not intent.publication_started and
+                    not attempt.publication_uncertain and live == intent.source):
+                raise
+            # Source accounting is complete. Check it again independently of
+            # the app fault before recording the retry alongside the balance.
+            self._require_redeem_live(attempt, intent.source)
+            attempt.entry_restore_failure = error
+            retry = intent.source
+            emit_backend_failure(error, original=error.__cause__)
+            record_exception(error)
+        return self._finish_redeem_intent(record, committed=False, source_retained=True, entry_app_retry=retry)
 
     def _stop_failed_activation(self, attempt, live):
         intent = attempt.intent
@@ -4817,7 +5133,7 @@ class Broker:
                 raise RecoveryPending("activation rollback cutover is no longer current")
             deadline = self._monotonic() + remaining
             stopped = (issued_at, cutover - issued_at)
-            self._check_record_account(attempt.record)
+            self._check_current_grant_record(attempt.record)
             self._write_extension(attempt.record.uid, stopped, deadline=deadline, wall_deadline=cutover,
                                   readback=lambda: self._read_redeem_live(attempt))
             self._wait_for_pause_boundary(cutover, deadline)
@@ -4835,30 +5151,115 @@ class Broker:
                 intent.time_state is not None and not intent.time_state.limit_type)
 
     def _repair_redeem_destination(self, attempt: _RedeemAttempt, correlation_id: str) -> None:
-        intent = attempt.intent
-        record = attempt.record
+        self._require_redeem_live(attempt, attempt.intent.destination)
+        intent, record = attempt.intent, attempt.record
         preferences = self._redeem_preferences(record)
-        self._require_redeem_live(attempt, intent.destination)
         self._reconcile_redeem_time_state(record, preferences, destination=True)
+        if intent.desktop_entry and not self._redeem_current(intent):
+            return  # Account for the published grant without changing policy after expiry.
         desired_filter, patterns = self._redeem_app_policy(attempt, preferences)
         if self._redeem_preferences(record) != preferences:
             raise AccessDenied("preferences changed during redemption recovery")
         self._require_redeem_live(attempt, intent.destination)
         applied_filter = None
         if self._redeem_current(intent):
-            self._set_verified_filter(record.uid, desired_filter)
+            if not intent.desktop_entry or self._entry_policy_for_recovery(attempt, preferences, desired_filter):
+                self._set_verified_filter(record.uid, desired_filter)
             applied_filter = desired_filter
             if patterns is not None:
-                self._terminate_approval_apps(record.uid, desired_filter[1], patterns, correlation_id,
-                                              redeem=attempt, expected=(intent.destination,))
+                if intent.desktop_entry:
+                    def check_entry():
+                        self._check_redeem_entry(attempt, preferences, desired_filter, intent.destination)
+
+                    self._terminate_redeem_entry_apps(attempt, desired_filter[1], patterns,
+                                                      correlation_id, intent.destination, check_entry)
+                else:
+                    self._terminate_approval_apps(record.uid, desired_filter[1], patterns, correlation_id,
+                                                  redeem=attempt, expected=(intent.destination,))
         self._complete_redeem_effects(attempt, applied_filter)
+        if intent.desktop_entry and self._redeem_current(intent):
+            self._check_redeem_entry(attempt, preferences, desired_filter, intent.destination)
+
+    def _entry_policy_for_recovery(self, attempt, preferences, desired_filter) -> bool:
+        """Allow recovery to tighten an installed soft-app policy it still owns."""
+        current = self._accounts.get_filter(attempt.record.uid)
+        if current == desired_filter:
+            return False
+        original = False, blocked_targets(preferences, bool(attempt.intent.soft_app_end))
+        if current != original:
+            raise Stale("application policy changed during session entry")
+        return True
+
+    def _check_redeem_entry(self, attempt, preferences, desired_filter, expected_grant) -> None:
+        failure = None
+        try:
+            self._check_entry_app_policy(attempt.record.uid, preferences, desired_filter)
+        except _EntryAppFailure as error:
+            failure = error
+        self._require_redeem_live(attempt, expected_grant)
+        if failure is not None:
+            raise failure
+
+    def _store_entry_receipt(self, attempt: _RedeemAttempt) -> None:
+        uid = attempt.record.uid
+        published = replace(attempt.intent, desktop_entry="published")
+        try:
+            try:
+                self._write_redeem_intent(attempt, published)
+            except RecoveryPending:
+                # Retain the positive acknowledgement across a transient
+                # journal failure without sampling or reissuing the timer.
+                self._write_redeem_intent(attempt, published)
+        except Exception as error:
+            # The verified grant can already be running. Remove the owned
+            # time bridge without changing the timer or app policy.
+            record = attempt.record
+            try:
+                self._check_current_grant_record(record)
+                preferences = self._load_request_preferences(uid)
+                self._reconcile_redeem_time_state(record, preferences, destination=True, bridge_only=True)
+            except GrantAccountChanged:
+                self._entry_receipts.pop(uid, None)
+                self._reject_invalid_grant(record)
+            except Exception as cleanup_error:
+                if isinstance(cleanup_error, (_GrantAccountInvalidated, _GrantRecordSuperseded)):
+                    self._entry_receipts.pop(uid, None)
+                record_exception(cleanup_error)
+            if isinstance(error, RecoveryPending):
+                raise _EntryReceiptPending("desktop entry receipt could not be stored") from error
+            raise
+        finally:
+            # A failed sync may leave the exact successor visible. Keep its
+            # revision, unless a durable write or account invalidation cleared it.
+            if uid in self._entry_receipts:
+                self._entry_receipts[uid] = attempt.record
+
+    def _terminate_redeem_entry_apps(self, attempt, targets, patterns, correlation_id, expected_grant, check_entry,
+                                    *, filter_failure=None):
+        failure = filter_failure
+        if failure is None:
+            failure = self._confirm_blocked(attempt.record.uid, targets, patterns)
+        with _entry_app_operation("blocked applications could not be stopped"):
+            self._preflight_blocked_apps(attempt.record.uid, targets, patterns)
+
+        def verify_entry():
+            nonlocal failure
+            try:
+                check_entry()
+            except _EntryAppFailure as error:
+                failure = failure or error
+
+        self._terminate_approval_apps(attempt.record.uid, targets, patterns, correlation_id,
+                                      redeem=attempt, expected=(expected_grant,), check_entry=verify_entry)
+        if failure is not None:
+            raise failure
 
     def _complete_redeem_effects(
             self, attempt: _RedeemAttempt,
             applied_filter: tuple[bool, tuple[str, ...]] | None,
     ) -> None:
+        self._require_redeem_live(attempt, attempt.intent.destination)
         intent = attempt.intent
-        self._require_redeem_live(attempt, intent.destination)
         if intent.activate_child_extension and self._redeem_current(intent):
             if self._extensions is None:
                 raise BackendFailure("extension management is unavailable")
@@ -4873,37 +5274,38 @@ class Broker:
         if not self._redeem_current(intent):
             strict_filter = False, blocked_targets(preferences, False)
             if applied_filter != strict_filter:
-                self._set_redeem_strict_filter(attempt.record, preferences)
+                if not intent.desktop_entry or self._accounts.get_filter(attempt.record.uid) == applied_filter:
+                    self._set_redeem_strict_filter(attempt.record, preferences)
         # Validate eligibility before the final live read. A replacement
         # during that validation must still enter tuple recovery.
         if self._read_redeem_live(attempt) != intent.destination:
             raise BackendFailure("the live grant changed before redemption committed")
 
     def _restore_redeem_attempt(self, attempt: _RedeemAttempt) -> None:
-        record = attempt.record
-        intent = attempt.intent
-        preferences = self._redeem_preferences(record)
+        preferences = self._redeem_preferences(attempt.record)
         try:
             live = self._read_redeem_live(attempt)
         except BackendFailure:
             # A time read failure leaves publication uncertain. Remove the
             # bridge and keep full app policy until recovery verifies the tuple.
             live = None
+        record = attempt.record
+        intent = attempt.intent
         unknown = live is None or (live == intent.source and self._source_grant_write_unresolved(attempt))
         destination = None if unknown else live == intent.destination
         repair_filter = True
         try:
-            self._reconcile_redeem_time_state(record, preferences, destination=destination)
-        except (GrantAccountChanged, _GrantAccountInvalidated):
+            self._reconcile_redeem_time_state(record, preferences, destination=destination,
+                                              bridge_only=intent.desktop_entry == "published" and not destination)
+        except (GrantAccountChanged, _GrantAccountInvalidated, _GrantRecordSuperseded):
             repair_filter = False
             raise
         finally:
             current = self._redeem_current(intent)
-            if repair_filter and (not current or not destination):
-                if live == intent.source and current and not unknown:
-                    self._restore_grant_source_policy(attempt, preferences)
-                else:
-                    self._set_redeem_strict_filter(record, preferences)
+            if repair_filter and intent.desktop_entry != "published" and (not current or not destination):
+                self._restore_grant_source_policy(
+                    attempt, preferences, keep_strict=live != intent.source or not current or unknown,
+                )
 
     def _apply(self, target_uid: int,
                preferences: dict, desired_filter: tuple[bool, tuple[str, ...]],
@@ -4911,15 +5313,44 @@ class Broker:
                termination_patterns: tuple[str, ...] | None = None,
                *, admit: Callable[[], bool],
                activate_child_extension: bool = False,
-               redeem: _RedeemAttempt | None = None,
-               before_termination: Callable[[tuple[str, ...]], None] | None = None) -> bool:
+               redeem: _RedeemAttempt | None = None) -> bool:
         old_limit_type = old_daily_limit = old_daily_schedule = old_filter = old_extension = None
         snapshot_complete = False
         termination_may_have_changed_processes = False
+        gated_entry = redeem is not None and redeem.intent.desktop_entry
+        entry_filter_failure = None
 
         def check_account():
             if redeem is not None:
-                self._check_record_account(redeem.record)
+                self._check_current_grant_record(redeem.record)
+
+        def check_entry():
+            expected_filter = None if entry_filter_failure is not None else desired_filter
+            self._check_redeem_entry(redeem, preferences, expected_filter, redeem.intent.source)
+
+        def check_entry_time(use: DailyUse | None = None) -> tuple[DailyUse, int | None]:
+            if use is None:
+                use = self._read_daily_use(target_uid)
+            failure = None
+            try:
+                check_entry()
+            except _EntryAppFailure as error:
+                failure = error
+            now = self._now()
+            remaining = self._daily_remaining(preferences, use, now)
+            if not remaining:
+                raise _EntryDailyExhausted("the daily allowance ended during session entry")
+            if failure is not None:
+                raise failure
+            deadline = int(now.timestamp()) + remaining if use.open_since is not None else None
+            return use, deadline
+
+        def prepare_time():
+            LOG.info("core.034", request=correlation_id)
+            self._prepare_time_state(
+                target_uid, old_limit_type or DAILY_LIMIT_FLAG, desired_daily_limit,
+                check_account=check_account,
+            )
 
         try:
             if (activate_child_extension and self._extensions is None and
@@ -4931,7 +5362,14 @@ class Broker:
             old_limit_type = self._accounts.get_limit_type(target_uid)
             old_daily_limit = self._accounts.get_daily_limit(target_uid)
             old_daily_schedule = self._accounts.get_daily_schedule(target_uid)
-            old_filter = self._accounts.get_filter(target_uid)
+            if gated_entry:
+                try:
+                    with _entry_app_operation("app-filter verification failed"):
+                        old_filter = self._accounts.get_filter(target_uid)
+                except _EntryAppFailure as error:
+                    entry_filter_failure = error
+            else:
+                old_filter = self._accounts.get_filter(target_uid)
             if redeem is None:
                 old_extension = self._accounts.get_extension(target_uid)
             elif self._read_redeem_live(redeem) != redeem.intent.source:
@@ -4962,31 +5400,42 @@ class Broker:
                                                           original_filter=original_filter))
                 self._require_redeem_live(redeem, redeem.intent.source)
             snapshot_complete = True
-            if initialize_time:
-                LOG.info("core.034", request=correlation_id)
-                self._prepare_time_state(
-                    target_uid, old_limit_type or DAILY_LIMIT_FLAG, desired_daily_limit,
-                    check_account=check_account,
-                )
+            if initialize_time and not gated_entry:
+                prepare_time()
             if redeem is not None:
                 self._require_redeem_live(redeem, redeem.intent.source, extension)
                 if not self._redeem_current(redeem.intent):
                     desired_filter = False, blocked_targets(preferences, False)
                     termination_patterns = None
             LOG.info("core.035", request=correlation_id)
-            self._set_verified_filter(target_uid, desired_filter)
+            if gated_entry:
+                if entry_filter_failure is None:
+                    entry_filter_failure = self._restore_entry_filter(target_uid, desired_filter)
+            else:
+                self._set_verified_filter(target_uid, desired_filter)
             if termination_patterns is not None:
-                if before_termination is not None:
-                    before_termination(desired_filter[1])
-                termination_may_have_changed_processes = True
-                terminated = self._terminate_approval_apps(
-                    target_uid, desired_filter[1], termination_patterns, correlation_id, redeem=redeem,
-                    expected=() if redeem is None else (redeem.intent.source, extension),
-                )
-                termination_may_have_changed_processes = terminated > 0
+                if gated_entry:
+                    self._terminate_redeem_entry_apps(redeem, desired_filter[1], termination_patterns,
+                                                      correlation_id, redeem.intent.source, check_entry_time,
+                                                      filter_failure=entry_filter_failure)
+                else:
+                    termination_may_have_changed_processes = True
+                    terminated = self._terminate_approval_apps(
+                        target_uid, desired_filter[1], termination_patterns, correlation_id, redeem=redeem,
+                        expected=() if redeem is None else (redeem.intent.source, extension),
+                    )
+                    termination_may_have_changed_processes = terminated > 0
+            if entry_filter_failure is not None:
+                raise entry_filter_failure
             LOG.info("core.038", request=correlation_id)
             if redeem is not None:
-                self._write_redeem_extension(redeem)
+                if gated_entry:
+                    check_entry()
+                    # Keep the temporary time settings out of the enforcement
+                    # wait and app closure. They are needed only for publication.
+                    if initialize_time:
+                        prepare_time()
+                self._write_redeem_extension(redeem, check_entry_time=check_entry_time if gated_entry else None)
                 self._require_redeem_live(redeem, extension)
                 if initialize_time:
                     self._finalize_time_state(
@@ -5012,7 +5461,7 @@ class Broker:
         except Exception as error:
             if isinstance(error, GrantAccountChanged) and redeem is not None:
                 self._reject_invalid_grant(redeem.record)
-            if isinstance(error, _GrantAccountInvalidated):
+            if isinstance(error, (_GrantAccountInvalidated, _GrantRecordSuperseded, _EntryReceiptPending)):
                 raise
             public_error = error if isinstance(error, BrokerError) else BackendFailure(
                 "account update failed", expected=isinstance(error, ChildExtensionSessionLost))
@@ -5023,17 +5472,23 @@ class Broker:
             if not snapshot_complete:
                 LOG.warning("core.039", request=correlation_id, error_type=error_code(error))
             elif redeem is not None:
-                try:
-                    self._restore_redeem_attempt(redeem)
-                except GrantAccountChanged:
-                    self._reject_invalid_grant(redeem.record)
-                except _GrantAccountInvalidated:
-                    raise
-                except Exception as rollback_error:
-                    failure = RollbackFailure("redemption rollback could not be verified")
-                    emit_backend_failure(failure, original=rollback_error)
-                    LOG.critical("core.041", request=correlation_id)
-                    raise failure from rollback_error
+                if gated_entry and isinstance(error, _EntryAppFailure) and not redeem.intent.publication_started:
+                    redeem.keep_entry_filter = True
+                # Definite nonpublication already has a durable source repair
+                # intent. Its caller settles that intent once, including apps.
+                if not (gated_entry and redeem.intent.restore_source and not redeem.intent.publication_started and
+                        not redeem.publication_uncertain and isinstance(error, (NativeGrantRefused, _UnpublishedGrantExpired))):
+                    try:
+                        self._restore_redeem_attempt(redeem)
+                    except GrantAccountChanged:
+                        self._reject_invalid_grant(redeem.record)
+                    except (_GrantAccountInvalidated, _GrantRecordSuperseded, RecoveryPending):
+                        raise
+                    except Exception as rollback_error:
+                        failure = RollbackFailure("redemption rollback could not be verified")
+                        emit_backend_failure(failure, original=rollback_error)
+                        LOG.critical("core.041", request=correlation_id)
+                        raise failure from rollback_error
             elif termination_may_have_changed_processes:
                 # A killed process cannot be restored. Keep the canonical
                 # hard+soft block filter active and restore the time state.

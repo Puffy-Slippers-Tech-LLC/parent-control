@@ -178,19 +178,32 @@ the cache's assumptions. The boot canary proves initial enforcement only.
 A ruleset digest emitted before parsing, rule listings and performance statistics
 cannot certify an active generation.
 
-[Session-entry reconciliation](#session-entry-reconciliation) closes apps only
-after the restored rules refuse the child. A short-lived system service runs
-as the child, outside the broker's private mounts that fapolicyd does not
-watch, and tries to open each blocked file that has a rule. It counts only a
-regular file that still opens; a refused, unreadable or missing file, a link
-or any other object gives no app to start. Each try ends within two seconds,
-and entry waits up to ten seconds until no blocked file opens. Otherwise it
-still attempts to close the matching apps and keeps the saved blocks. The
-current broker returns an error to the caller. The [entry requirement](../Specification.md#application-access)
-allows an otherwise authorized sign-in or unlock on verified time, reports
-the app failure and retries enforcement in the child's session.
-Wildcard guards and Flatpak refs have no single file to try. This
-shows that the probed rules are enforced, not which generation is active.
+[Session-entry reconciliation](#session-entry-reconciliation) checks that the
+restored blocks are effective before closing apps. A short-lived system
+service starts outside the broker's private mounts and drops to the selected
+child's UID and groups before inspecting any target. It must open a fixed
+unaffected file and receive the kernel's `EPERM` refusal when opening each
+present concrete native target and each present ELF match for a native
+wildcard. It opens the resolved file for a concrete symlink and scans only
+regular entries for wildcards. Missing payloads and wildcard directories can
+remain absent. A readable non-ELF wildcard match leaves entry unconfirmed when
+the child's effective permissions allow execution. The open check cannot
+verify the separate execute guard for those files. Ordinary non-executable
+documents may still open. An omitted rule for a present payload that needs it,
+unexpected object or filesystem error, inaccessible control or service failure
+also leaves entry unconfirmed. Refusals from FUSE mounts cannot confirm
+enforcement. The service has finite queue, start, runtime and stop limits.
+The broker retries for up to ten seconds and rejects results returned after
+that deadline. If confirmation fails, the broker still attempts to close the
+matching apps under the child's current policy and reports the app failure.
+The broker checks usable screen time again before returning its sign-in or
+unlock decision. [Entry requirement](../Specification.md#application-access)
+
+Flatpak uses its integrated filter and Snap retains its documented limitation.
+Native evidence is limited to opening current payloads in the service's mount
+namespace. It cannot establish the active policy generation, identify the
+responsible rule or verify future matches, unsupported storage or alternate
+execution routes.
 
 ### Generation witness design gate
 
@@ -252,16 +265,20 @@ replacement/PID-reuse resistance or full policy attribution.
 
 ## Session-entry reconciliation
 
-`EnterDesktop` runs session-entry reconciliation when the sign-in check lets
-the child in, after starting any saved grant. The check calls it after
-authentication and account validation. The caller verifies the actual desktop
-before releasing input and holds input through the admission result. Matching apps
+`EnterDesktop` is the root-only admission step. The caller must complete
+authentication and account validation, verify the actual desktop before
+releasing input, and hold input through the admission result. See the current
+[GDM entry binding](Screen-Time.md#gdm-entry-binding) limits. Within admission,
+`EnterDesktop` starts any saved grant and reconciles enforcement. Matching apps
 can close before a login manager makes its final desktop choice. Failed or
 cancelled authentication closes nothing. A saved grant without soft-app time
 closes the apps as it starts, after the same refusal wait.
 `PrepareOwnSession`, which derives the child from bus credentials after the
-child extension starts or the desktop unlocks, is the second pass on the same
-code: it retries and reports a failure that GDM ignored at an unlock. Both
+child extension starts or the desktop unlocks, repeats reconciliation and
+reports any continuing failure. If a saved timer failed to start and the
+native timer alone cannot identify the pending retry, the grant record
+remembers which timer to retry against. This survives a broker restart.
+A replacement grant cancels the old retry. Both entry calls
 serialize with approval/revocation. Under that lock reconciliation re-reads
 authoritative `ActiveExtension` and decides by
 [soft-app time](Soft-App-Time.md#broker-design):

@@ -62,7 +62,7 @@ def pam_modules(tmp_path_factory, entry_check):
     return modules
 
 
-def run_pam(confdir, service="gdm-password", session_type=None):
+def run_pam(confdir, service="gdm-password", session_type=None, *, open_session=True):
     """Load only our two test-local modules; never open a real login session."""
     pam = load_private_pam(confdir)
 
@@ -86,7 +86,7 @@ def run_pam(confdir, service="gdm-password", session_type=None):
             assert pam.pam_putenv(handle, f"XDG_SESSION_TYPE={session_type}".encode()) == 0
         account_result = pam.pam_acct_mgmt(handle, 0)
         session_result = None
-        if account_result == 0:
+        if account_result == 0 and open_session:
             session_result = pam.pam_open_session(handle, 0)
             if session_result == 0:
                 assert pam.pam_close_session(handle, 0) == 0
@@ -127,6 +127,19 @@ def test_account_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, s
         f"account required {product}\n"
     )
     assert run_pam(tmp_path) == (expected, None)
+    assert entry_check.calls == ["--account gdm-password private-account-canary"]
+
+
+def test_retained_entry_admits_in_the_account_step(pam_modules, entry_check, tmp_path):
+    product, fixture = pam_modules
+    (tmp_path / "gdm-password").write_text(
+        f"account required {fixture} memory seed=1\n"
+        f"account required {product}\n"
+        f"session required {product} kiosk\n"
+    )
+    # A return to an existing desktop reaches pam_acct_mgmt without pam_open_session.
+    assert run_pam(tmp_path, open_session=False) == (0, None)
+    assert entry_check.calls == ["--account gdm-password private-account-canary"]
 
 
 PAM_PERM_DENIED, PAM_SESSION_ERR = 6, 14
@@ -173,12 +186,17 @@ def test_polkit_keeps_the_limited_child_runtime_cap(pam_modules, entry_check, tm
 @pytest.mark.parametrize("seed,session_type,expected,steps", [
     ("seed=1", "x11", PAM_SESSION_ERR, ["--account"]),
     ("seed=1", "wayland", 0, ["--account", "--enter"]),
-    ("seed=1", None, 0, ["--account", "--enter"]),
+    ("seed=1", None, PAM_SESSION_ERR, ["--account"]),
+    ("seed=1", "", PAM_SESSION_ERR, ["--account"]),
+    ("seed=1", "unknown", PAM_SESSION_ERR, ["--account"]),
+    ("seed=1", "tty", PAM_SESSION_ERR, ["--account"]),
     ("", "x11", 0, []),
+    ("", None, 0, []),
+    ("", "unknown", 0, []),
 ])
-def test_limited_child_enters_only_a_session_type_that_is_not_refused(
+def test_fresh_session_requires_wayland_only_for_limited_children(
         pam_modules, entry_check, tmp_path, seed, session_type, expected, steps):
-    """The account step only checks the time; a refused X11 session starts nothing."""
+    """A refused session type never reaches the session step's entry helper."""
     product, fixture = pam_modules
     (tmp_path / "gdm-password").write_text(
         f"account required {fixture} memory {seed}\n"

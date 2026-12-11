@@ -418,26 +418,34 @@ authentication attempt. It creates no
 grant and changes no saved preference. PAM checks current
 remaining time after recovery before accepting admission.
 
-`EnterDesktop(u) -> (b)` starts a saved grant when the child gets into the
-desktop. The root PAM helper calls it in the `session` step of a fresh sign-in
-and in the `account` step of a return to a retained desktop, and holds the
-sign-in until it returns. Only root may call it. The caller verifies the
-desktop before releasing input. The broker
+`EnterDesktop(u) -> (b)` requires a root caller that has validated native
+authentication and account access. The caller must hold input through the
+result and verify the desktop before releasing input. GDM's current hooks have a
+[session binding and unlock limitation](Screen-Time.md#gdm-entry-binding). The broker
 waits up to 30 seconds for the transaction lock, recovers the grant record and
 refuses entry with an error if the record cannot be read. With daily allowance
 left and a one-time grant saved, it starts the whole grant and its saved
 soft-app time with the same activation as **Use saved time**. With time left it
-then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation)
-before returning true, so apps whose soft-app time has ended close before the
-desktop appears. The current broker propagates app errors to the caller.
-The [entry requirement](../Specification.md#application-access) calls for
-admitting the child on independently verified usable time if only app
-enforcement failed. With no time left it changes
-nothing and returns false. An account that is not an eligible child, or has its
+then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation).
+If applying or confirming the blocks or closing a matching app fails, it
+reports the failure. Before handoff it checks usable time again. A positive
+balance allows entry, a zero balance returns false and an unverifiable balance
+raises an error. An account that is not an eligible child, or has its
 saved control off, is allowed. Entry and **Use saved time** re-read the same record under the
 same lock, so the grant starts only once. If the station starts it first, entry
 uses the running grant without starting it again. If entry starts it first, the
-station's original revision is stale and the form refreshes its status. See
+station's original revision is stale and the form refreshes its status.
+
+For saved time started at entry, the redemption intent records whether the
+native grant has been observed. Entry rechecks daily time before closing
+apps and before issuing the grant. When recovery confirms the grant never
+started, the balance stays saved. Entry applies the policy for the child's
+current permission and decides on time already usable. If the grant has already
+started and the filter changes during activation, entry fails. Recovery
+preserves the external change and accounts for the grant already issued.
+If the native timer has been cleared and both the broker's observation and
+its durable receipt are lost, recovery cannot establish whether it started.
+Older records without the entry marker retain their existing recovery rules. See
 [sign-in and unlock enforcement](Screen-Time.md#countdown-and-expiry-enforcement).
 
 The Parent App uses the same recovery method while loading the selected child's

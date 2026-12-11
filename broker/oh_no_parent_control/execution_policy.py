@@ -9,37 +9,24 @@ from common.oh_no_parent_control_ui.diagnostic_events import (
     emit_failure, emit_failure_once, error_code, get_logger, record_exception,
 )
 import os
-import pwd
 import stat
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
 from .dependency_diagnostics import notification_error_reason
+from .execution_refusal_probe import OPENED, REFUSED
 
 LOG = get_logger("execution-policy")
 
 SYSTEMD_RUN = "/usr/bin/systemd-run"
+SYSTEM_PYTHON = "/usr/bin/python3"
+REFUSAL_PROBE = "/usr/lib/oh-no-parent-control/broker/oh_no_parent_control/execution_refusal_probe.py"
 ENFORCEMENT_WAIT_SECONDS = 10
 ENFORCEMENT_RETRY_SECONDS = 0.1
 PROBE_SECONDS = 2
-# Runs as the child. Exit 1 if a blocked file opens. fapolicyd refuses it with
-# EPERM; a file the child cannot read, a link or any other kind of object
-# gives no evidence either way.
-REFUSAL_PROBE = (
-    "import os, stat, sys\n"
-    "for path in sys.argv[1:]:\n"
-    "    try:\n"
-    "        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)\n"
-    "    except OSError:\n"
-    "        continue\n"
-    "    regular = stat.S_ISREG(os.fstat(descriptor).st_mode)\n"
-    "    os.close(descriptor)\n"
-    "    if regular:\n"
-    "        sys.exit(1)\n"
-)
+PROBE_CLIENT_SECONDS = 5
 
 # fapolicyd classifies ELF objects itself, including PIE runtimes, rather than
 # relying on filename extensions or libmagic's AppImage classification. Include
@@ -50,6 +37,19 @@ ELF_OBJECT_TYPES = "application/x-executable,application/x-sharedlib,application
 
 class ExecutionPolicyError(RuntimeError):
     """The execution policy could not be generated or activated safely."""
+
+
+def native_confirmation_inputs(targets: tuple[str, ...], patterns: tuple[str, ...]):
+    """Keep only the native identities covered by session-entry confirmation."""
+    # Catalog imports core, which imports this module. Resolve the shared Snap
+    # directories after module initialization.
+    from .catalog import SNAP_COMMAND_DIRS
+
+    def native(paths):
+        return tuple(path for path in paths
+                     if path.startswith('/') and Path(path).parent not in SNAP_COMMAND_DIRS)
+
+    return native(targets), native(patterns)
 
 
 def _read_policy_mode_file(path: Path, *, mode: int, limit=4096) -> bytes | None:
@@ -401,58 +401,62 @@ class FapolicydPolicy:
             # Identities stay local; automatic diagnostics contain counts only.
             LOG.error("execution-policy.rules-omitted", rule_count=len(self._rule_issues))
 
-    def confirm_blocked(self, uid: int, targets: tuple[str, ...]) -> None:
-        """Wait until fapolicyd refuses the child every blocked file it can read.
-
-        Neither command's success shows the daemon enforcing the new rules. A
-        probe that starts as the child is the unaffected control: a file it can
-        still open means enforcement has not caught up. Wildcard guards and
-        Flatpak refs have no single file to try. Raise once the bounded wait
-        ends without that evidence.
-        """
-        omitted = {rule for owner, kind, rule in self.rule_issues if owner == uid and kind == "target"}
-        paths = tuple(target for target in targets if target.startswith("/") and target not in omitted)
-        if not paths:
-            return
-        try:
-            identity = pwd.getpwuid(uid)
-        except KeyError as error:
-            raise ExecutionPolicyError("blocked-application account is unavailable") from error
+    def confirm_blocked(self, uid: int, targets: tuple[str, ...], patterns: tuple[str, ...]) -> None:
+        """Require refusal for present native targets before allowing entry."""
         deadline = time.monotonic() + ENFORCEMENT_WAIT_SECONDS
-        attempts = 1
-        while (probe := self._probe_as_child(identity, paths)) != "refused":
-            if time.monotonic() >= deadline:
-                LOG.error("execution-policy.enforcement", outcome="unconfirmed", probe=probe, attempts=attempts)
-                raise ExecutionPolicyError("blocked applications are not refused yet")
-            time.sleep(ENFORCEMENT_RETRY_SECONDS)
+        targets, patterns = native_confirmation_inputs(targets, patterns)
+        if not targets and not patterns:
+            return
+        attempts = 0
+        probe = "failed"
+        while (remaining := deadline - time.monotonic()) > 0:
+            # This tuple is replaced as one immutable value on publication.
+            # Reading it must not wait behind a concurrent policy reload.
+            issues = self._rule_issues
+            request = (uid, deadline, targets, patterns,
+                       [rule for owner, kind, rule in issues if owner == uid and kind == "target"],
+                       [rule for owner, kind, rule in issues if owner == uid and kind == "pattern"])
             attempts += 1
-        LOG.info("execution-policy.enforcement", outcome="confirmed", probe=probe, attempts=attempts)
+            probe = self._probe_as_child(request, min(remaining, PROBE_CLIENT_SECONDS))
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            if probe == "refused":
+                LOG.info("execution-policy.enforcement", outcome="confirmed", probe=probe, attempts=attempts)
+                return
+            time.sleep(min(remaining, ENFORCEMENT_RETRY_SECONDS))
+        LOG.error("execution-policy.enforcement", outcome="unconfirmed", probe=probe, attempts=attempts)
+        raise ExecutionPolicyError("blocked applications are not refused yet")
 
     @staticmethod
-    def _probe_as_child(identity, paths: tuple[str, ...]) -> str:
+    def _probe_as_child(request, timeout: float) -> str:
         """Run the probe as a transient system service: refused, opened or failed.
 
         fapolicyd marks the mounts it sees. The broker's private mount
         namespace has copies of them that it does not watch, so the probe runs
-        outside it. Its time limit also ends a probe the child has stopped.
+        outside it. Bound both the systemd job and the service lifetime.
         """
         try:
+            # Paths travel over stdin, keeping unit metadata and argv redacted.
             completed = subprocess.run(
-                (SYSTEMD_RUN, "--quiet", "--wait", "--collect", "--service-type=exec",
-                 "--expand-environment=no", f"--uid={identity.pw_uid}", f"--gid={identity.pw_gid}",
-                 "--working-directory=/", f"--property=RuntimeMaxSec={PROBE_SECONDS}",
+                (SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
+                 "--description=Oh No! Parent Control app refusal check", "--expand-environment=no",
+                 "--no-ask-password", "--working-directory=/", f"--property=JobTimeoutSec={PROBE_SECONDS}",
+                 f"--property=TimeoutStartSec={PROBE_SECONDS}", f"--property=RuntimeMaxSec={PROBE_SECONDS}",
+                 "--property=TimeoutStopSec=1", "--property=KillSignal=SIGKILL",
+                 "--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID", "--property=LimitCORE=0",
                  "--property=NoNewPrivileges=yes",
-                 "--", sys.executable, "-I", "-S", "-c", REFUSAL_PROBE, *paths),
-                stdin=subprocess.DEVNULL,
+                 "--", SYSTEM_PYTHON, "-I", "-S", REFUSAL_PROBE),
+                input=json.dumps(request).encode("ascii"),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=False,
                 env={"LC_ALL": "C"},
-                timeout=PROBE_SECONDS + 3,
+                timeout=timeout,
             )
         except (OSError, subprocess.SubprocessError):
             return "failed"
-        return {0: "refused", 1: "opened"}.get(completed.returncode, "failed")
+        return {REFUSED: "refused", OPENED: "opened"}.get(completed.returncode, "failed")
 
     def remove(self) -> None:
         """Remove the product rule file and activate that absence safely."""

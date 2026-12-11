@@ -14,6 +14,7 @@ import stat
 import threading
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
 from .config import UINT32_MAX
 from .data_migration import (
@@ -97,6 +98,7 @@ class RedeemIntent:
     restore_source: bool = False
     original_filter: tuple[bool, tuple[str, ...]] | None = None
     rollback_cutover: int | None = None
+    desktop_entry: Literal["pending", "published"] | None = None
 
     def matches_rollback(self, live: GrantTuple) -> bool:
         return (self.rollback_cutover is not None and live[0] == self.destination[0] and
@@ -135,6 +137,7 @@ class GrantRecord:
     deadline: GrantTuple | None = None
     deadline_soft_app_end: int = 0
     daily_credit_edit: DailyCreditEdit | None = None
+    entry_app_retry: GrantTuple | None = None
 
     @property
     def has_state(self) -> bool:
@@ -175,6 +178,8 @@ class GrantRecord:
                 document["daily_credit_edit"]["clear_verified"] = edit.clear_verified
             if edit.daily_undo is not None:
                 document["daily_credit_edit"]["daily_undo"] = edit.daily_undo
+        if self.entry_app_retry is not None:
+            document["entry_app_retry"] = _tuple_document(self.entry_app_retry)
         return document
 
 
@@ -212,7 +217,8 @@ def _intent_document(intent: PauseIntent | RedeemIntent | None) -> dict | None:
             "restore_source": intent.restore_source,
             "original_filter": None if intent.original_filter is None else
             [intent.original_filter[0], list(intent.original_filter[1])],
-            "rollback_cutover": intent.rollback_cutover}
+            "rollback_cutover": intent.rollback_cutover,
+            **({"desktop_entry": intent.desktop_entry} if intent.desktop_entry is not None else {})}
 
 
 def _object(raw: object, keys: set[str], name: str) -> dict:
@@ -302,6 +308,8 @@ def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
         else:
             keys.update(("soft_app_end", "fixed_credit_seconds", "approved_request", "publication_started",
                          "restore_source", "original_filter", "rollback_cutover"))
+            if "desktop_entry" in raw:
+                keys.add("desktop_entry")
         raw = _object(raw, keys, "redemption intent")
         destination = _parse_tuple(raw["destination"], "redemption destination", running=True)
         if not destination[0] or (legacy and destination[1] > _V1_MAX_GRANT_SECONDS):
@@ -315,6 +323,12 @@ def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
             raise GrantStoreError("grant record has an invalid redemption destination end")
         publication_started = _boolean(raw.get("publication_started", True), "publication phase")
         restore_source = _boolean(raw.get("restore_source", False), "activation rollback phase")
+        desktop_entry = raw.get("desktop_entry")
+        activate_child_extension = _boolean(raw["activate_child_extension"], "redemption activation flag")
+        if "desktop_entry" in raw and (
+                desktop_entry not in ("pending", "published") or approved_request or not fixed or
+                not activate_child_extension or (desktop_entry == "published" and not publication_started)):
+            raise GrantStoreError("grant record has an invalid desktop entry phase")
         if restore_source and publication_started and not approved_request:
             raise GrantStoreError("grant record has an invalid activation rollback phase")
         original_filter = raw.get("original_filter")
@@ -331,11 +345,11 @@ def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
             _parse_soft_app_end(raw, destination, "redemption", legacy=legacy),
             fixed,
             _boolean(raw["termination_started"], "redemption termination phase"),
-            _boolean(raw["activate_child_extension"], "redemption activation flag"),
+            activate_child_extension,
             _parse_redeem_time_state(raw["time_state"]),
             credit,
             approved_request, publication_started, restore_source, original_filter,
-            raw.get("rollback_cutover"))
+            raw.get("rollback_cutover"), desktop_entry)
     raise GrantStoreError("grant record has an invalid intent kind")
 
 
@@ -360,6 +374,8 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
             keys.add("deadline")
         if isinstance(raw, dict) and "daily_credit_edit" in raw:
             keys.add("daily_credit_edit")
+        if isinstance(raw, dict) and "entry_app_retry" in raw:
+            keys.add("entry_app_retry")
     raw = _object(raw, keys, "top-level")
     if type(raw["version"]) is not int or raw["version"] != version:
         raise GrantStoreError("grant record has an unsupported schema version")
@@ -467,6 +483,13 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
             clear_verified=clear_verified,
             daily_undo=daily_undo,
         )
+    entry_app_retry = None
+    if "entry_app_retry" in raw:
+        entry_app_retry = _parse_tuple(raw["entry_app_retry"], "session app retry", running=False)
+        if (intent is not None or bridge_repair is not None or daily_credit_edit is not None or
+                (saved is None and entry_app_retry not in (None if fixed is None else fixed.grant, deadline)) or
+                sum(entry_app_retry) > UINT64_MAX):
+            raise GrantStoreError("grant record has an invalid session app retry")
     return GrantRecord(
         uid=_integer(raw["uid"], 0, UINT32_MAX, "UID"),
         username=username,
@@ -479,6 +502,7 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
         deadline=deadline,
         deadline_soft_app_end=deadline_soft_app_end,
         daily_credit_edit=daily_credit_edit,
+        entry_app_retry=entry_app_retry,
     )
 
 
@@ -650,6 +674,9 @@ class GrantStore:
         revision = 1 if current is None else current.revision + 1
         if revision > UINT64_MAX:
             raise GrantStoreError("grant record revision is exhausted")
+        # A retry authorizes effects for one settled record revision only.
+        if record.entry_app_retry is not None and current is not None and current.entry_app_retry == record.entry_app_retry:
+            record = replace(record, entry_app_retry=None)
         # Validate the complete result before anything reaches the disk.
         written = parse_grant_record(replace(record, revision=revision).document())
         path = self._path(record.uid)

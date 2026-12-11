@@ -3,7 +3,7 @@
 /* The ordinary-user time/status contract comes from
  * release 188be907c46b1cd0dabae06ac898c43e75beb05e. A child with screen-time
  * limits signs in only through a paired login manager, which the session-limit
- * helper decides from the shared table, and never to an X11 session.
+ * helper decides from the shared table, and only to a Wayland session.
  * Kiosk dispatch checks account identity, independently of saved routing.
  * The small shared lease preserves existing package-removal ownership only. */
 #include <errno.h>
@@ -401,11 +401,13 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
     (void) flags;
     if (argc != 1 || strcmp(argv[0], "kiosk") != 0) return PAM_SERVICE_ERR;
     if (runtime_cap(pamh) != NULL) {
-        /* X11 sessions start through Xsession, which runs the child's own
-         * startup files before the session command, so no gate can hold there. */
+        /* The manager supplies the transport before PAM opens the session.
+         * X11 runs the child's startup files before the session command can
+         * gate it. Wayland does not by itself identify that command. */
         type = pam_getenv(pamh, "XDG_SESSION_TYPE");
-        if (type != NULL && strcmp(type, "x11") == 0) {
-            pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=x11");
+        if (type == NULL || strcmp(type, "wayland") != 0) {
+            pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=%s",
+                       type != NULL && strcmp(type, "x11") == 0 ? "x11" : "unverified-type");
             return PAM_SESSION_ERR;
         }
         /* Enter only after every refusal above, before the desktop command

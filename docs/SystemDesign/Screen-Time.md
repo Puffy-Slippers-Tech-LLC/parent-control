@@ -883,20 +883,22 @@ profile therefore splits its check, for every `gdm-*` service except
   child extension and the grant record through
   [`RecoverChildExtension`](Broker.md#authorization-and-grant-transactions), and
   checks the time again. It can refuse a sign-in and an unlock alike.
-- The `account` step runs after the sign-in is accepted and repeats
-  Malcontent's check. When the child already has a live local desktop from the
-  same login manager, GDM returns to it, as at an unlock, and the step enters
-  that retained session. Before a fresh session it only checks the time.
-- The `session` step enters a fresh session after the X11 refusal below,
-  before the desktop command runs.
+- The `account` step follows native authentication and repeats Malcontent's
+  check. If logind lists a local paired desktop for the UID, the helper calls
+  `EnterDesktop` and checks its session ID and start time again. Otherwise it
+  only checks the time. This lookup can select a different session from the
+  one GDM will activate.
+- The `session` step checks the type before calling `EnterDesktop`. GDM
+  chooses the command to launch later.
 
 Entering calls `EnterDesktop`, which
 [starts a saved grant](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
 and then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation).
-The sign-in waits for it. The check then confirms that the retained session
-has the same ID and start time and checks the time again. With no time left it
-refuses, and the saved grant waits for **Use saved time** at the station. A
-failure refuses a fresh sign-in; GDM ignores it at an unlock.
+The helper waits for that operation and checks the time again. With daily
+allowance exhausted, the saved grant waits for **Use saved time** at the
+station. A session-hook failure refuses a fresh sign-in. The
+[GDM entry binding](#gdm-entry-binding) still limits when the broker can be
+called and whether its failure holds input at unlock.
 
 A confirmed zero-time
 result uses PAM's public `PAM_ACCT_EXPIRED` status, which GDM renders as its
@@ -1015,9 +1017,9 @@ including the VM transport's root SSH, is never affected.
 
 **X11 sessions.** GDM starts an X11 session through its `Xsession` script, which
 sources the child's own `~/.xprofile` before the session command, so no gate in
-that command can hold. The module's session phase therefore refuses
-`XDG_SESSION_TYPE=x11` for a limited child with the same predicate; GDM sets the
-type before it opens the session. The journal records
+that command can hold. The module's session phase therefore requires
+`XDG_SESSION_TYPE=wayland` for a limited child. GDM sets the type before it
+opens the session. Missing and unrecognized types are refused. For X11 the journal records
 `onpc.pam limited sign-in outcome=denied route=x11`. Every X11 session is
 refused, GNOME's included where a release still ships one; GNOME 50 ships none.
 The station runs Wayland and is never limited, so this shared session hook
@@ -1100,23 +1102,33 @@ states the rule under the screen-time switch.
   not gated.
 - The station account itself is not gated; its own
   [admission](Kiosk-Confinement.md#admission-and-account-integrity) applies.
-- GDM tells the `session` step only the session type. A refused X11 session
-  starts nothing, but a waiting saved grant starts before the gate refuses
-  another Wayland desktop.
 - A child who already had limits before this release keeps a non-GNOME saved
   desktop until they pick GNOME once; the reset runs when limits turn on.
 
 ### GDM entry binding
 
+At a fresh sign-in GDM sends the session type before it opens the PAM
+session. Its worker attempts to save the account's desktop preference, but
+a failed save only logs a warning. After PAM returns, GDM can switch to a
+retained session or resolve the chosen desktop command and send its environment
+to the worker. The current session hook can therefore start saved time and
+close apps before the gate returns the child to the greeter for choosing an
+unsupported Wayland desktop.
 After successful authentication and account validation, both starting saved
 time and closing the child's matching apps whose permission has ended are
 accepted effects of the ordinary entry check, even on a later refusal.
+[Session open](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-session.c#L2906-L2924) · [Command selection](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-session.c#L3022-L3061) · [Saving the preference](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-session-worker.c#L2536-L2552) · [Retained-session switch](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-manager.c#L1580-L1614)
 
-Admission still depends on authentication, account access, the permitted
-desktop and verified usable time. GDM's handling of an app error at unlock
-is compatible with that rule. A fresh GDM sign-in can currently be refused
-for the same error. The shared entry check must allow it when only app
-enforcement failed. [Admission contract](Plasma.md#admission-and-retained-sessions) · [App limits](../Specification.md#application-access)
+At unlock GDM waits for the PAM account stack but ignores its final result.
+A required module can also run while an earlier account denial is pending.
+Finding a paired session under the UID cannot establish that account
+validation succeeded or identify the destination of this unlock.
+[GDM reauthentication](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-session-worker.c#L1369-L1402)
+
+The shared entry check reports app enforcement failures and admits an
+otherwise authorized child to an allowed desktop when usable time is verified
+at handoff. The same decision applies to fresh sign-in and unlock.
+[Admission contract](Plasma.md#admission-and-retained-sessions) · [App limits](../Specification.md#application-access)
 
 ## Related design
 

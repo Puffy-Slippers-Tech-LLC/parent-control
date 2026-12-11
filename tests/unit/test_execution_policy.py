@@ -1,14 +1,17 @@
+import errno
 import hashlib
 import json
 import os
 import stat
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from oh_no_parent_control.catalog import suggested_patterns
+from oh_no_parent_control import execution_refusal_probe as refusal
 from oh_no_parent_control.execution_policy import (
     ExecutionPolicyError, FapolicydPolicy, originally_permissive_policy,
     _read_policy_mode_file,
@@ -843,82 +846,127 @@ class ExecutionPolicyTests(unittest.TestCase):
 class EnforcementConfirmationTests(unittest.TestCase):
     """Rules compile and reload before fapolicyd enforces them for the child."""
 
-    CHILD = SimpleNamespace(pw_uid=1001, pw_gid=1001)
-
     def confirm(self, results, targets=("/usr/bin/game", "app/org.example.Game/x86_64/stable"),
-                policy=None):
+                patterns=(), policy=None, run_seconds=0):
         clock = [100.0]
         runs = []
 
         def run(command, **options):
             runs.append((command, options))
             result = results.pop(0) if len(results) > 1 else results[0]
+            clock[0] += run_seconds
             if isinstance(result, Exception):
                 raise result
             return SimpleNamespace(returncode=result)
 
         policy = policy or FapolicydPolicy()
-        with (mock.patch("oh_no_parent_control.execution_policy.pwd.getpwuid", return_value=self.CHILD),
-              mock.patch("oh_no_parent_control.execution_policy.subprocess.run", side_effect=run),
+        with (mock.patch("oh_no_parent_control.execution_policy.subprocess.run", side_effect=run),
               mock.patch("oh_no_parent_control.execution_policy.time.monotonic", lambda: clock[0]),
               mock.patch("oh_no_parent_control.execution_policy.time.sleep",
                          lambda seconds: clock.__setitem__(0, clock[0] + seconds))):
             try:
-                policy.confirm_blocked(1001, targets)
+                policy.confirm_blocked(1001, targets, patterns)
             finally:
                 self.elapsed = clock[0] - 100.0
         return runs
 
     def test_waits_until_the_child_cannot_open_a_blocked_file(self):
-        runs = self.confirm([1, 1, 0])
+        runs = self.confirm([refusal.OPENED, 0, refusal.REFUSED], patterns=("/apps/Game*.AppImage",))
         self.assertEqual(len(runs), 3)
         command, options = runs[0]
-        # A system service runs as the child outside the broker's private mounts.
         self.assertEqual(command[0], "/usr/bin/systemd-run")
-        for option in ("--uid=1001", "--gid=1001", "--wait", "--expand-environment=no",
-                       "--property=RuntimeMaxSec=2", "--property=NoNewPrivileges=yes"):
+        for option in ("--pipe", "--wait", "--property=NoNewPrivileges=yes",
+                       "--property=JobTimeoutSec=2", "--property=TimeoutStartSec=2",
+                       "--property=RuntimeMaxSec=2", "--property=TimeoutStopSec=1"):
             self.assertIn(option, command[:command.index("--")])
-        # Only native files carry a rule; Flatpak enforces its own refs.
-        self.assertEqual(command[-1], "/usr/bin/game")
-        self.assertNotIn("app/org.example.Game/x86_64/stable", command)
+        self.assertEqual(command[-4:-1], ("/usr/bin/python3", "-I", "-S"))
+        self.assertNotIn("/usr/bin/game", command)
+        self.assertEqual(json.loads(options["input"]),
+                         [1001, 110.0, ["/usr/bin/game"], ["/apps/Game*.AppImage"], [], []])
         self.assertEqual((options["env"], options["timeout"]), ({"LC_ALL": "C"}, 5))
 
     def test_unconfirmed_enforcement_fails_within_its_bound(self):
         # Still opened, the service failed, or the service never started.
-        for result in (1, 2, OSError("refused probe start")):
+        for result in (refusal.OPENED, 0, OSError("refused probe start")):
             with self.subTest(result=result), self.assertLogs("onpc.execution-policy", level="ERROR"):
                 with self.assertRaises(ExecutionPolicyError):
                     self.confirm([result])
-                self.assertLessEqual(self.elapsed, 10.2)
+                self.assertEqual(self.elapsed, 10)
+
+    def test_late_positive_result_cannot_confirm_enforcement(self):
+        with self.assertRaises(ExecutionPolicyError):
+            self.confirm([refusal.OPENED, refusal.REFUSED], run_seconds=5)
 
     def test_no_native_rule_needs_no_probe(self):
-        self.assertEqual(self.confirm([1], targets=("app/org.example.Game/x86_64/stable",)), [])
-        policy = FapolicydPolicy()
-        policy._rule_issues = ((1001, "target", "/usr/bin/game"), (1002, "target", "/usr/bin/other"))
-        # An omitted rule refuses nothing; another account's omission is irrelevant.
-        self.assertEqual(self.confirm([1], targets=("/usr/bin/game",), policy=policy), [])
-        self.assertEqual(len(self.confirm([0], targets=("/usr/bin/other",), policy=policy)), 1)
+        self.assertEqual(self.confirm([1], targets=("app/org.example.Game/x86_64/stable",
+                                                     "/snap/bin/example")), [])
 
-    def test_probe_counts_only_a_file_that_still_opens(self):
-        import subprocess
-        import sys
-        from oh_no_parent_control.execution_policy import REFUSAL_PROBE
+    def test_omissions_are_forwarded_with_native_requests_for_the_selected_child(self):
+        policy = FapolicydPolicy()
+        policy._rule_issues = ((1001, "target", "/apps/Game.AppImage"),
+                               (1001, "pattern", "/apps/Game*.AppImage"),
+                               (1002, "target", "/usr/bin/game"))
+        (_command, options), = self.confirm([refusal.REFUSED], policy=policy,
+                                            patterns=("/apps/Game*.AppImage",))
+        self.assertEqual(json.loads(options["input"])[4:],
+                         [["/apps/Game.AppImage"], ["/apps/Game*.AppImage"]])
+
+    def test_real_probe_checks_current_targets_and_live_wildcard_matches(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            readable = directory / "game"
-            readable.write_bytes(b"game")
-            (directory / "link").symlink_to(readable)
-            os.mkfifo(directory / "pipe")
+            match = directory / "Game-2.AppImage"
+            match.write_bytes(b"\x7fELF")
+            exact = directory / "selected-game"
+            exact.symlink_to(match)
+            missing = directory / "Game-1.AppImage"
+            (directory / "Game-readme").write_text("guide")
+            os.mkfifo(directory / "Game-pipe")
+            patterns = (str(directory / "Game-*"),)
+            real_open = os.open
 
-            def probe(*paths):
-                return subprocess.run((sys.executable, "-I", "-S", "-c", REFUSAL_PROBE, *paths),
-                                      check=False, timeout=30).returncode
+            def check(*, denial=None, exact_paths=(), omitted_targets=(), omitted_patterns=(),
+                      control_denied=False):
+                def open_path(path, flags):
+                    if control_denied and path == "/usr/bin/python3":
+                        raise PermissionError(errno.EPERM, "unavailable control")
+                    if path.startswith("/proc/self/fd/") and os.readlink(path) == str(match) and denial:
+                        raise OSError(denial, "probe denial")
+                    return real_open(path, flags)
 
-            # Links, missing files and other objects in place of a blocked file
-            # match no app and give no evidence that it still opens.
-            self.assertEqual(probe(*(str(directory / name) for name in ("link", "missing", "pipe")),
-                                   temporary), 0)
-            self.assertEqual(probe(str(directory / "missing"), str(readable)), 1)
+                request = (1001, time.monotonic() + 10, exact_paths, patterns,
+                           omitted_targets, omitted_patterns)
+                with (mock.patch.object(refusal, "_become_child"),
+                      mock.patch.object(refusal.os, "open", side_effect=open_path),
+                      mock.patch.object(refusal.json, "load", return_value=request)):
+                    return refusal.main()
+
+            self.assertEqual(check(exact_paths=(str(missing),)), refusal.OPENED)
+            self.assertEqual(check(denial=errno.EPERM, exact_paths=(str(exact),)), refusal.REFUSED)
+            self.assertEqual(check(denial=errno.EPERM), refusal.REFUSED)
+            self.assertEqual(check(denial=errno.EACCES, exact_paths=(str(exact),)), refusal.FAILED)
+            self.assertEqual(check(denial=errno.EPERM, exact_paths=(str(exact),),
+                                   omitted_targets=(str(exact),)), refusal.FAILED)
+            self.assertEqual(check(denial=errno.EPERM, omitted_patterns=patterns), refusal.FAILED)
+            self.assertEqual(check(denial=errno.EPERM, control_denied=True), refusal.FAILED)
+            match.unlink()
+            self.assertEqual(check(exact_paths=(str(exact), str(missing)),
+                                   omitted_targets=(str(missing),),
+                                   omitted_patterns=patterns), refusal.REFUSED)
+            script = directory / "Game-script"
+            script.write_text("#!/bin/sh\nexit 0\n")
+            script.chmod(0o700)
+            script_access = False
+
+            def effective_execute_access(path, mode, *, effective_ids):
+                self.assertEqual(mode, os.X_OK)
+                self.assertTrue(effective_ids)
+                return os.readlink(path) == str(script) and script_access
+
+            with mock.patch.object(refusal.os, "access", side_effect=effective_execute_access):
+                self.assertEqual(check(), refusal.REFUSED)
+                script_access = True
+                self.assertEqual(check(), refusal.FAILED)
+                self.assertEqual(check(omitted_patterns=patterns), refusal.FAILED)
 
 
 if __name__ == "__main__":

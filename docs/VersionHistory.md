@@ -17,6 +17,7 @@
 - **Child App:** Time reminders and the time request screen now always appear on the Primary Display, like other GNOME notifications.
 
 ### Robustness and Reliability Improvements
+- **Screen Time:** Children with screen time left can still sign in if blocking a game fails.
 - **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.
 - **Child App:** Retries saving recent screen time when the parental controls timer is briefly busy, so active use is not lost from the child's countdown.
 - **Child App:** Retries slow clock checks so the countdown can load after sign-in on busy computers.

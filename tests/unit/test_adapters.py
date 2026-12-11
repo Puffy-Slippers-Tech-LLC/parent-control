@@ -16,6 +16,7 @@ from oh_no_parent_control.core import (
     AccountMissing, BackendFailure, GrantAccountChanged, NativeGrantRefused,
     SessionState, UserAccount,
 )
+from oh_no_parent_control.execution_policy import ExecutionPolicyError
 from oh_no_parent_control.grant_store import GrantRecord, GrantStore, SavedBalance
 from tests.support.broker import make_broker
 
@@ -793,6 +794,13 @@ class PolkitAdapterTests(unittest.TestCase):
             accounts.sync_execution_policy()
 
         policy.reconcile.assert_called_once_with({1001: ()})
+
+    def test_native_confirmation_cannot_succeed_without_the_backend(self):
+        accounts = AccountsService(object())
+        accounts.confirm_blocked(1001, ("app/org.game/x86_64/stable", "/snap/bin/example"), ())
+        for targets, patterns in ((("/apps/Game.AppImage",), ()), ((), ("/apps/Game*.AppImage",))):
+            with self.subTest(targets=targets, patterns=patterns), self.assertRaises(ExecutionPolicyError):
+                accounts.confirm_blocked(1001, targets, patterns)
 
     def test_candidate_validation_uses_proposed_filter_and_retains_other_accounts(self):
         policy, preferences = mock.Mock(), mock.Mock()

@@ -3734,7 +3734,7 @@ def test_session_entry_closes_soft_apps_only_after_soft_app_time_ends(pause_tran
     assert state.running_apps.calls == (
         [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())] if closes else [])
     assert [event for event in state.accounts.events if event[0] == "confirm_blocked"] == (
-        [("confirm_blocked", 1001, STRICT)] if closes else [])
+        [("confirm_blocked", 1001, STRICT, ())] if closes else [])
     # The one-time grant keeps running.
     assert state.record() == before and state.accounts.extension == state.source
 
@@ -3743,47 +3743,160 @@ def test_session_entry_closes_apps_only_once_the_blocks_are_enforced(pause_trans
     """Reloaded rules take effect later; an app closed before that could start again."""
     state = pause_transaction
     state.running_apps.events = state.accounts.events
+    patterns = ("/usr/bin/game-*",)
+    state.preferences.values[1001]["apps"]["soft.desktop"]["patterns"] = list(patterns)
     seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
 
-    assert state.broker.enter_desktop(0, 1001)
+    def delay_confirmation(uid, targets, patterns):
+        confirm(uid, targets, patterns)
+        state.sleep(1)
+
+    confirm = state.accounts.confirm_blocked
+    with mock.patch.object(state.accounts, "confirm_blocked", side_effect=delay_confirmation):
+        assert state.broker.enter_desktop(0, 1001)
 
     names = [event[0] for event in state.accounts.events]
     assert names.index("set_filter") < names.index("confirm_blocked") < names.index("terminate_apps")
+    assert ("confirm_blocked", 1001, STRICT, patterns) in state.accounts.events
+    assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, patterns)
 
 
-def test_unconfirmed_enforcement_still_closes_apps_and_refuses_entry(pause_transaction):
+@pytest.mark.parametrize("change", ("account", "role", "record", "grant", "filter", "preference"))
+def test_session_entry_rejects_state_that_changed_during_the_refusal_probe(pause_transaction, change):
     state = pause_transaction
     seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    replacement_filter = (False, ("/usr/bin/different",))
 
-    with (mock.patch.object(state.accounts, "confirm_blocked",
-                            side_effect=ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)),
-          mock.patch(FAILURE_SINK) as reported, pytest.raises(BackendFailure)):
+    def changed(uid, _targets, _patterns):
+        if change == "account":
+            state.accounts.users[uid] = replace(state.accounts.users[uid], username="replacement")
+        elif change == "role":
+            state.accounts.users[uid] = replace(state.accounts.users[uid], is_admin=True)
+        elif change == "record":
+            seed_record(state.store, fixed=FixedGrant(state.source, state.epoch + 120))
+        elif change == "grant":
+            state.accounts.extension = (state.epoch, 120)
+        elif change == "filter":
+            state.accounts.filter = replacement_filter
+        else:
+            state.preferences.values[uid]["apps"]["soft.desktop"]["state"] = "allowed"
+
+    with (mock.patch.object(state.accounts, "confirm_blocked", side_effect=changed),
+          pytest.raises(AccessDenied if change in ("account", "role") else Stale)):
         state.broker.enter_desktop(0, 1001)
-    reported.assert_called_once()
-    # Never weaker than closing the apps at once: the saved blocks stay in force.
-    assert state.accounts.filter == (False, STRICT)
-    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
 
-    # The child component's second pass tries again.
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ())]
+    assert state.accounts.filter == (replacement_filter if change == "filter" else (False, STRICT))
+
+
+@pytest.mark.parametrize(("time", "failure"), (
+    ("daily", "confirmation"), ("grant", "apply"), ("grant", "readback"),
+    ("grant", "post-probe readback"), ("grant", "close"),
+))
+def test_app_failure_is_reported_and_retried_when_the_child_enters_with_time(pause_transaction, time, failure):
+    state = pause_transaction
+    if time == "daily":
+        state.accounts.extension = (state.epoch - 60, 60)
+    else:
+        state.use_up_daily()
+    seed_record(state.store, fixed=FixedGrant(state.accounts.extension, state.epoch))
+    problem = ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)
+    probe_completed = False
+    read_filter = state.accounts.get_filter
+    set_filter = state.accounts.set_filter
+
+    def confirm(*_args):
+        nonlocal probe_completed
+        probe_completed = True
+        if failure == "confirmation":
+            raise problem
+
+    def read(uid):
+        if failure == "readback" or (failure == "post-probe readback" and probe_completed):
+            raise problem
+        return read_filter(uid)
+
+    def apply(uid, value):
+        if failure == "apply":
+            raise problem
+        set_filter(uid, value)
+
+    set_close_failure = mock.patch.object(state.running_apps, "error", problem if failure == "close" else None)
+    with (mock.patch.object(state.accounts, "set_filter", side_effect=apply), set_close_failure,
+          mock.patch.object(state.accounts, "confirm_blocked", side_effect=confirm),
+          mock.patch.object(state.accounts, "get_filter", side_effect=read), mock.patch(FAILURE_SINK) as reported):
+        assert state.broker.enter_desktop(0, 1001)
+    reported.assert_called_once()
+    effects = [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    assert state.running_apps.calls == effects
+    assert state.accounts.filter == (False, ("org.example.Game",) if failure == "apply" else STRICT)
+
     assert state.broker.prepare_own_session(1001)
+    assert state.accounts.filter == (False, STRICT)
+    assert state.running_apps.calls == effects * 2
+
+
+@pytest.mark.parametrize(("time", "confirmation"), (
+    ("last daily second", "works"), ("last grant second", "fails"), ("unavailable", "works"),
+    ("unavailable", "fails"),
+))
+def test_desktop_entry_rechecks_usable_time_after_the_app_check(pause_transaction, time, confirmation):
+    state = pause_transaction
+    if time == "last daily second":
+        state.accounts.extension = (state.epoch - 60, 60)
+        state.usage.query_usage.return_value = ((state.epoch - 119, state.epoch),)
+        state.sessions.for_user.side_effect = None
+        state.sessions.for_user.return_value = (counting(state, 100, locked=True),)
+    elif time == "last grant second":
+        state.accounts.extension = (state.epoch - 60, 61)
+        state.use_up_daily()
+    seed_record(state.store, fixed=FixedGrant(state.accounts.extension, state.epoch))
+
+    def check_blocks(*_args):
+        state.sleep(1)
+        if time == "unavailable":
+            state.usage.query_usage.side_effect = OSError("the time sample is unavailable")
+        if confirmation == "fails":
+            raise ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)
+
+    with mock.patch.object(state.accounts, "confirm_blocked", side_effect=check_blocks):
+        if time == "unavailable":
+            with pytest.raises(BackendFailure, match="completed usage is unavailable"):
+                state.broker.enter_desktop(0, 1001)
+        else:
+            assert state.broker.enter_desktop(0, 1001) is False
     assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
 
 
-def test_a_failed_close_at_desktop_entry_is_reported_and_tried_again_after_unlock(pause_transaction):
+@pytest.mark.parametrize("grant_expires_during_closure", (False, True))
+def test_entry_closes_apps_if_soft_app_time_ends_during_the_final_time_read(
+        pause_transaction, grant_expires_during_closure):
     state = pause_transaction
-    state.running_apps.error = OSError(PRIVATE_DIAGNOSTIC_INPUT)
-    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    state.accounts.extension = (state.epoch - 60, 62)
+    seed_record(state.store, fixed=FixedGrant(state.accounts.extension, state.epoch + 1))
+    state.use_up_daily()
+    used = state.usage.query_usage.return_value
+    reads = 0
 
-    # A fresh sign-in is refused. GDM ignores the refusal at an unlock.
-    with mock.patch(FAILURE_SINK) as reported, pytest.raises(BackendFailure):
-        state.broker.enter_desktop(0, 1001)
-    reported.assert_called_once()
-    # Termination had started, so the saved blocks stay in force.
+    def read_usage(*_args, **_kwargs):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            state.sleep(1)
+        return used
+
+    def confirm(*_args):
+        assert state.elapsed() == 1
+        if grant_expires_during_closure:
+            state.sleep(1)
+
+    state.usage.query_usage.side_effect = read_usage
+    with mock.patch.object(state.accounts, "confirm_blocked", side_effect=confirm) as blocked:
+        assert state.broker.enter_desktop(0, 1001) is not grant_expires_during_closure
+    blocked.assert_called_once_with(1001, STRICT, ())
+    assert reads == 3
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
     assert state.accounts.filter == (False, STRICT)
-
-    state.running_apps.error = None
-    assert state.broker.prepare_own_session(1001)
-    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())] * 2
 
 
 @pytest.mark.parametrize("app", ("none open", "open", "unknown"))
@@ -4349,6 +4462,115 @@ def test_expired_grant_status_returns_a_settled_revision_for_deferred_approval(
     assert queued == state.writes == state.running_apps.calls == []
 
 
+@pytest.mark.parametrize("changed", (
+    "first timer sample", "second timer sample", "grant record", "clear fails",
+    "clear fails before replacement", "clear fails after publication",
+))
+def test_grant_status_clears_only_its_own_app_retry_when_it_observes_a_replacement(pause_transaction, changed):
+    state = pause_transaction
+    state.accounts.extension = (0, 0)
+    saved = SavedBalance(300)
+    before = seed_record(state.store, saved=saved, entry_app_retry=(0, 0))
+    assert grant_status(state).revision == before.revision
+    assert state.record() == before
+
+    expired = (state.epoch - 60, 60)
+    queued = []
+    if changed.startswith("clear fails"):
+        state.accounts.extension = expired
+        write = state.store.write
+        cleared = replace(before, revision=before.revision + 1, entry_app_retry=None)
+
+        def fail_clear(record):
+            assert record == replace(before, entry_app_retry=None)
+            if changed == "clear fails after publication":
+                write(record)
+            raise GrantStoreError(PRIVATE_DIAGNOSTIC_INPUT)
+
+        with mock.patch.object(state.store, "write", side_effect=fail_clear) as failed:
+            with pytest.raises(RecoveryPending, match="session app retry could not be stored"):
+                state.broker.get_grant_status(1001, 1001, schedule_recovery=queued.append)
+            assert queued == [1001]
+            state.accounts.extension = (0, 0)
+            if changed == "clear fails before replacement":
+                assert state.record() == before
+                # The new record authorizes its own retry, even while writes
+                # by the broker are still unavailable.
+                state.accounts.extension = (state.epoch, 0)
+                replacement = write(replace(before, saved=SavedBalance(600), entry_app_retry=state.accounts.extension))
+                state.broker.recover_grant(queued[0])
+                assert grant_status(state).revision == replacement.revision
+                assert state.record() == replacement
+                cleared = replace(replacement, revision=replacement.revision + 1, entry_app_retry=None)
+                failed.assert_called_once()
+            elif changed == "clear fails after publication":
+                assert state.record() == cleared
+                state.broker.recover_grant(queued[0])
+                assert not state.broker.prepare_own_session(1001)
+                failed.assert_called_once()
+            else:
+                state.broker.recover_grant(queued[0])
+                with pytest.raises(RecoveryPending, match="session app retry could not be stored"):
+                    state.broker.prepare_own_session(1001)
+                assert state.record() == before and failed.call_count == 3
+
+        state.accounts.extension = (0, 0)
+        assert not state.broker.prepare_own_session(1001)
+        assert state.record() == cleared
+        assert state.writes == state.running_apps.calls == []
+        return
+    if changed == "second timer sample":
+        # A replacement at the second sample invalidates the retry before
+        # returning Busy for the changed time status.
+        with mock.patch.object(state.accounts, "get_extension", side_effect=((0, 0), expired)):
+            with pytest.raises(Busy, match="native grant changed"):
+                state.broker.get_grant_status(1001, 1001, schedule_recovery=queued.append)
+        assert queued == [1001]
+    elif changed == "grant record":
+        state.accounts.extension = expired
+        used = state.usage.query_usage.return_value
+        replacement = None
+
+        def replace_before_sampling(*_args, **_kwargs):
+            nonlocal replacement
+            assert not state.broker._request_lock.locked()
+            replacement = seed_record(state.store, saved=SavedBalance(600), entry_app_retry=expired)
+            return used
+
+        with (mock.patch.object(state.usage, "query_usage", side_effect=replace_before_sampling),
+              mock.patch.object(state.accounts, "get_extension") as native_sample):
+            with pytest.raises(Busy):
+                state.broker.get_grant_status(1001, 1001, schedule_recovery=queued.append)
+        native_sample.assert_not_called()
+        assert replacement is not None and state.record() == replacement
+        assert queued == []
+    else:
+        state.accounts.extension = expired
+        read_live = state.accounts.get_extension
+        contested = False
+
+        def attempt_other_child_entry(uid, **kwargs):
+            nonlocal contested
+            if not contested:
+                contested = True
+                with pytest.raises(Busy):
+                    state.broker.prepare_own_session(1002)
+            return read_live(uid, **kwargs)
+
+        with mock.patch.object(state.accounts, "get_extension", side_effect=attempt_other_child_entry):
+            status = state.broker.get_grant_status(1001, 1001, schedule_recovery=queued.append)
+        assert contested
+        assert status.revision == before.revision + 1 and status.saved_seconds == saved.seconds
+        assert queued == []
+    if changed != "grant record":
+        assert state.record() == replace(before, revision=before.revision + 1, entry_app_retry=None)
+
+    state.accounts.extension = (0, 0)
+    assert not state.broker.prepare_own_session(1001)
+    assert state.record().entry_app_retry is None
+    assert state.writes == state.running_apps.calls == []
+
+
 @pytest.mark.parametrize("change", ("native tuple", "wall clock", "persistence failure"))
 def test_grant_status_requires_verified_expiry_retirement(pause_transaction, monkeypatch, saved_time_events, change):
     state = pause_transaction
@@ -4669,17 +4891,36 @@ def test_deferred_approval_revalidates_after_the_prompt(pause_transaction, chang
     state.sessions.lock.assert_not_called()
 
 
-def test_deferred_approval_accepts_a_timer_settled_after_expiring_during_the_prompt(pause_transaction):
+@pytest.mark.parametrize("change", ("expiry only", "competing save", "retry only"))
+def test_deferred_approval_accepts_expiry_only_settlement_during_the_prompt(pause_transaction, change):
     state = pause_transaction
     state.preferences.values[1001]["daily_time_limit_minutes"] = 15  # The grant adds nothing.
-    before = seed_record(state.store, fixed=FixedGrant(state.source))
+    saved = SavedBalance(120)
+    if change == "retry only":
+        state.accounts.extension = (0, 0)
+        before = seed_record(state.store, saved=saved, entry_app_retry=(0, 0))
+    else:
+        before = seed_record(state.store, fixed=FixedGrant(state.source), entry_app_retry=state.source)
 
-    def expire():
+    def during_prompt():
+        if change == "retry only":
+            assert state.broker.prepare_own_session(1001)
+            assert state.record() == replace(before, revision=before.revision + 1, entry_app_retry=None)
+            return
         state.sleep(sum(state.source) - state.epoch)
-        assert grant_status(state).running_mode == "none"
-        assert state.record() == GrantRecord(1001, "child", before.revision + 1)
+        if change == "competing save":
+            changed = seed_record(state.store, fixed=None, saved=saved)
+            assert changed.revision == before.revision + 1 and changed.entry_app_retry is None
+        else:
+            assert grant_status(state).running_mode == "none"
+            assert state.record() == GrantRecord(1001, "child", before.revision + 1)
 
-    state.broker._authorizer.callback = expire
+    state.broker._authorizer.callback = during_prompt
+    if change != "expiry only":
+        with pytest.raises(Stale, match="grant record changed during authorization"):
+            state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, False, before.revision)
+        assert state.record().saved == saved
+        return
     result = state.broker.request_deferred_access(991, ":1.42", 1001, 1003, 300, False, before.revision)
     assert (result.result_code, state.record().saved) == ("saved", SavedBalance(300))
 
@@ -5890,22 +6131,709 @@ def test_entering_the_desktop_starts_the_saved_grant_exactly_once(redemption, sa
         ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}))
 
 
-def test_a_saved_grant_with_unconfirmed_blocks_closes_apps_and_refuses_entry(redemption, saved_time_events):
+@pytest.mark.parametrize("failure", ("apply", "confirmation", "close"))
+def test_an_app_failure_before_grant_publication_allows_entry_on_daily_time(redemption, saved_time_events, failure):
     state = redemption
-    seed_record(state.store, saved=SavedBalance(300))
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
     state.usage.query_usage.return_value = ((state.epoch - 20, state.epoch),)
 
-    with (mock.patch.object(state.accounts, "confirm_blocked",
-                            side_effect=ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)),
-          mock.patch(FAILURE_SINK) as reported, pytest.raises(BackendFailure)):
-        state.broker.enter_desktop(0, 1001)
+    owner, operation = {
+        "apply": (state.accounts, "set_filter"), "confirmation": (state.accounts, "confirm_blocked"),
+        "close": (state.running_apps, "terminate"),
+    }[failure]
+    with (mock.patch.object(owner, operation, side_effect=ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)) as fail,
+          mock.patch(FAILURE_SINK) as reported):
+        assert state.broker.enter_desktop(0, 1001)
+        fail.assert_called_once()
     reported.assert_called_once()
-    # The grant started under the saved blocks and closed the apps as usual.
-    assert state.accounts.extension == (state.epoch, 400)
-    assert state.accounts.filter == (False, STRICT)
+    assert state.accounts.extension == (0, 0)
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    if failure != "close":
+        assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
+    assert state.extensions.recoveries == []
+
+    # The caller-scoped retry applies the current policy without spending saved time.
+    assert state.broker.prepare_own_session(1001)
     assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
+    assert state.accounts.filter == (False, STRICT)
+    assert state.record().saved == saved and state.accounts.extension == (0, 0)
+
+    # The next entry must prove refusal before it can consume the saved grant.
+    state.sleep(10)
+    state.accounts.events.clear()
+    assert state.broker.enter_desktop(0, 1001)
+    events = [event[0] for event in state.accounts.events]
+    assert events.index("confirm_blocked") < events.index("terminate_apps") < events.index("set_extension")
+    assert state.accounts.extension == (state.epoch + 10, 400)
     saved_time_events(
-        ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}))
+        ("grant.recovery", {"stage": "redemption", "outcome": "superseded"}),
+        ("grant.redemption", {"surface": "entry", "outcome": "failed", "redeemed_seconds": 0}),
+        ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}),
+    )
+
+
+@pytest.mark.parametrize("paused_without_soft_time", (False, True))
+def test_saved_entry_uses_daily_time_after_the_native_service_refuses_issuance(redemption, paused_without_soft_time):
+    state = redemption
+    fixed = None
+    if paused_without_soft_time:
+        state.accounts.extension = (state.epoch - 60, 60)
+        fixed = FixedGrant(state.accounts.extension, ended_by_pause=True)
+        state.accounts.filter = (False, ("org.example.Game",))
+        state.running_apps.terminated = 0
+    else:
+        state.accounts.filter = (False, STRICT)
+    source = state.accounts.extension
+    saved = SavedBalance(300, 0 if paused_without_soft_time else 120)
+    seed_record(state.store, saved=saved, fixed=fixed)
+
+    with mock.patch.object(state.accounts, "set_extension", side_effect=NativeGrantRefused("grant was refused")):
+        assert state.broker.enter_desktop(0, 1001)
+
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    assert state.accounts.extension == source
+    assert state.accounts.filter == (False, STRICT)
+    assert state.extensions.recoveries == []
+    effects = [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    assert state.running_apps.calls == (effects if paused_without_soft_time else [])
+
+
+@pytest.mark.parametrize("restoration_recovers", (False, True))
+def test_refused_saved_grant_keeps_daily_entry_and_retries_source_app_restoration(redemption, restoration_recovers):
+    state = redemption
+    saved = SavedBalance(300)
+    source = (state.epoch - 60, 60)
+    relaxed = (False, ("org.example.Game",))
+    seed_record(state.store, saved=saved, fixed=FixedGrant(source, ended_by_pause=True))
+    state.accounts.extension = source
+    state.accounts.filter = relaxed
+    state.running_apps.terminated = 0
+    real_set_filter = state.accounts.set_filter
+    refused = False
+    failed_restorations = 0
+
+    def refuse_issuance(*_args, **_kwargs):
+        nonlocal refused
+        assert state.accounts.filter == (False, STRICT)
+        state.accounts.filter = relaxed
+        refused = True
+        raise NativeGrantRefused("grant was refused")
+
+    def set_filter(uid, value):
+        nonlocal failed_restorations
+        if refused and (not restoration_recovers or failed_restorations == 0):
+            failed_restorations += 1
+            raise ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)
+        real_set_filter(uid, value)
+
+    with (mock.patch.object(state.accounts, "set_extension", side_effect=refuse_issuance) as issue,
+          mock.patch.object(state.accounts, "set_filter", side_effect=set_filter)):
+        assert state.broker.enter_desktop(0, 1001)
+    issue.assert_called_once()
+    assert failed_restorations == (1 if restoration_recovers else 2)
+    assert (state.record().saved, state.record().intent, state.record().entry_app_retry) == (saved, None, source)
+    assert state.accounts.extension == source
+    assert state.accounts.filter == ((False, STRICT) if restoration_recovers else relaxed)
+
+    state.restart()
+    assert state.broker.prepare_own_session(1001)
+    assert state.accounts.filter == (False, STRICT)
+    assert state.record().entry_app_retry is None
+    assert state.record().saved == saved and state.accounts.extension == source
+
+
+@pytest.mark.parametrize("after_restart", ("no failure", "unchanged", "record replaced", "timer replaced"))
+def test_saved_entry_closes_apps_when_the_unissued_grant_expires_during_enforcement(
+        redemption, after_restart):
+    state = redemption
+    confirmation_fails = after_restart != "no failure"
+    saved = SavedBalance(1)
+    seed_record(state.store, saved=saved)
+    state.usage.query_usage.return_value = ((state.epoch - 119, state.epoch),)
+
+    def confirm(*_args):
+        if state.elapsed() == 0:
+            state.sleep(3)  # The two-second planned grant ends, but daily time stands still.
+            if confirmation_fails:
+                raise ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)
+
+    with (mock.patch.object(state.accounts, "confirm_blocked", side_effect=confirm),
+          mock.patch.object(state.accounts, "set_extension") as issued, mock.patch(FAILURE_SINK) as reported):
+        assert state.broker.enter_desktop(0, 1001)
+    issued.assert_not_called()
+    assert reported.call_count == int(confirmation_fails)
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    assert state.accounts.extension == (0, 0)
+    assert state.accounts.filter == (False, STRICT)
+    assert [call for call in state.running_apps.calls if call[0] == "terminate"] == [("terminate", 1001, STRICT, ())]
+    if confirmation_fails:
+        assert state.record().entry_app_retry == (0, 0)
+        state.restart()
+        if after_restart == "record replaced":
+            seed_record(state.store, saved=SavedBalance(120, 120))
+        if after_restart == "timer replaced":
+            state.accounts.extension = (state.epoch, 600)
+        state.running_apps.calls.clear()
+        assert state.broker.prepare_own_session(1001) is (after_restart == "unchanged")
+        effects = [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+        assert state.running_apps.calls == (effects if after_restart == "unchanged" else [])
+        assert state.record().entry_app_retry is None
+        state.accounts.extension = (0, 0)
+        assert not state.broker.prepare_own_session(1001)
+
+
+@pytest.mark.parametrize("paused_with_game_open", (False, True))
+def test_saved_entry_does_not_depend_on_restoring_the_filter_for_an_unissued_soft_app_grant(
+        redemption, paused_with_game_open):
+    state = redemption
+    saved = SavedBalance(300, 120)
+    if paused_with_game_open:
+        state.accounts.extension = (state.epoch - 60, 60)
+        fixed = FixedGrant(state.accounts.extension, ended_by_pause=True)
+        state.running_apps.running = True
+    else:
+        fixed = None
+    source = state.accounts.extension
+    seed_record(state.store, saved=saved, fixed=fixed)
+    state.accounts.filter = (False, STRICT)
+    set_filter = state.accounts.set_filter
+
+    def apply_without_confirmation(uid, value):
+        set_filter(uid, value)
+        if not paused_with_game_open or value != (False, STRICT):
+            raise ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)
+
+    with (mock.patch.object(state.accounts, "set_filter", side_effect=apply_without_confirmation),
+          mock.patch(FAILURE_SINK) as reported):
+        assert state.broker.enter_desktop(0, 1001)
+    reported.assert_called_once()
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    assert state.accounts.extension == source
+    assert state.accounts.filter == (False, STRICT)
+    effects = [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    assert state.running_apps.calls == (effects if paused_with_game_open else [])
+    assert state.broker.prepare_own_session(1001)
+    assert state.running_apps.calls == effects * (2 if paused_with_game_open else 1)
+
+
+@pytest.mark.parametrize("replaced", (False, True))
+def test_an_app_read_failure_after_grant_publication_preserves_the_grant_and_scopes_retry(redemption, replaced):
+    state = redemption
+    seed_record(state.store, saved=SavedBalance(300))
+    read_filter = state.accounts.get_filter
+
+    def read(uid):
+        if state.accounts.extension[1]:
+            raise OSError(PRIVATE_DIAGNOSTIC_INPUT)
+        return read_filter(uid)
+
+    with mock.patch.object(state.accounts, "get_filter", side_effect=read), mock.patch(FAILURE_SINK) as reported:
+        assert state.broker.enter_desktop(0, 1001)
+    reported.assert_called_once()
+    result = state.record()
+    assert (result.saved, result.intent) == (None, None)
+    assert result.fixed.grant == state.accounts.extension == (state.epoch, 420)
+    assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
+    state.restart()
+
+    if replaced:
+        state.accounts.extension = (state.epoch, 600)
+        state.accounts.filter = (False, ("org.example.Game",))
+        seed_record(state.store, fixed=FixedGrant(state.accounts.extension, state.epoch + 300))
+    state.running_apps.calls.clear()
+    assert state.broker.prepare_own_session(1001) is not replaced
+    expected = [] if replaced else [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    assert state.running_apps.calls == expected
+    assert state.accounts.filter == (False, ("org.example.Game",) if replaced else STRICT)
+
+
+@pytest.mark.parametrize("interrupt", ("external filter while probing", "after closing apps"))
+def test_recovering_an_interrupted_saved_entry_leaves_the_grant_for_the_next_entry(redemption, interrupt):
+    state = redemption
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    terminate = state.running_apps.terminate
+    external_filter = (False, ("/usr/bin/external",))
+    during_probe = interrupt == "external filter while probing"
+
+    def stop(uid, targets, patterns):
+        if during_probe:
+            state.accounts.filter = external_filter
+        else:
+            terminate(uid, targets, patterns)
+        raise SystemExit
+
+    with (mock.patch.object(state.accounts if during_probe else state.running_apps,
+                            "confirm_blocked" if during_probe else "terminate", side_effect=stop),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, 1001)
+
+    assert state.record().intent is not None
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    assert state.accounts.extension == (0, 0)
+    assert state.accounts.filter == (external_filter if during_probe else (False, STRICT))
+    assert state.extensions.recoveries == []
+
+    assert state.broker.enter_desktop(0, 1001)
+    assert state.accounts.extension == (state.epoch, 420)
+    assert state.record().saved is None
+
+
+@pytest.mark.parametrize("phase", ("retained closure", "saved closure", "saved publication"))
+def test_session_entry_refuses_a_filter_changed_after_confirmation(redemption, phase):
+    state = redemption
+    saved = None if phase == "retained closure" else SavedBalance(300)
+    live = (state.epoch - 60, 660) if saved is None else (0, 0)
+    fixed = FixedGrant(live, state.epoch) if saved is None else None
+    before = seed_record(state.store, fixed=fixed, saved=saved)
+    state.accounts.extension = live
+    foreign_filter = (False, ("/usr/bin/external",))
+    terminate = state.running_apps.terminate
+    write = state.store.write
+
+    def close_then_edit(uid, targets, patterns):
+        count = terminate(uid, targets, patterns)
+        state.accounts.filter = foreign_filter
+        return count
+
+    def journal_then_edit(record):
+        written = write(record)
+        if isinstance(written.intent, RedeemIntent) and written.intent.publication_started:
+            state.accounts.filter = foreign_filter
+        return written
+
+    edit = (mock.patch.object(state.store, "write", side_effect=journal_then_edit)
+            if phase == "saved publication" else
+            mock.patch.object(state.running_apps, "terminate", side_effect=close_then_edit))
+    with edit, pytest.raises(Stale):
+        state.broker.enter_desktop(0, 1001)
+
+    assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
+    assert state.accounts.filter == foreign_filter
+    assert state.accounts.extension == live
+    assert state.record() == replace(before, revision=state.record().revision)
+    assert not any(event[0] == "set_extension" for event in state.accounts.events)
+
+
+@pytest.mark.parametrize("phase", ("probe", "rollback recovery"))
+def test_saved_entry_cannot_undo_a_replacement_grant_record(redemption, phase):
+    state = redemption
+    seed_record(state.store, saved=SavedBalance(300))
+    state.accounts.daily_limit = 60
+    replacement = None
+    replacement_schedule = (60, 7200)
+
+    def replace_grant(*_args):
+        nonlocal replacement
+        assert state.accounts.filter == (False, STRICT)
+        assert state.accounts.extension == (0, 0)
+        replacement = seed_record(state.store, saved=SavedBalance(900), intent=None)
+        state.accounts.daily_schedule = replacement_schedule
+        state.accounts.daily_limit = 180
+        state.accounts.events.clear()
+        return replacement_schedule
+
+    if phase == "probe":
+        with (mock.patch.object(state.accounts, "confirm_blocked", side_effect=replace_grant),
+              pytest.raises(Stale)):
+            state.broker.enter_desktop(0, 1001)
+    else:
+        with (mock.patch.object(state.accounts, "confirm_blocked", side_effect=SystemExit),
+              pytest.raises(SystemExit)):
+            state.broker.enter_desktop(0, 1001)
+        state.restart()
+        with (mock.patch.object(state.accounts, "get_daily_schedule", side_effect=replace_grant),
+              pytest.raises(Stale)):
+            recover_redemption(state)
+
+    assert replacement is not None and state.record() == replacement
+    assert (state.accounts.daily_schedule, state.accounts.daily_limit) == (replacement_schedule, 180)
+    assert state.accounts.filter == (False, STRICT)
+    assert state.accounts.extension == (0, 0)
+    assert not any(event[0].startswith(("set_", "terminate")) for event in state.accounts.events)
+
+
+@pytest.mark.parametrize("soft", (0, 120))
+def test_saved_entry_leaves_the_grant_at_the_station_when_daily_time_ends_during_preparation(redemption, soft):
+    state = redemption
+    saved = SavedBalance(300, soft)
+    seed_record(state.store, saved=saved)
+    state.usage.query_usage.return_value = ((state.epoch - 119, state.epoch),)
+    state.sessions.for_user.side_effect = None
+    state.sessions.for_user.return_value = (counting(state, 100, locked=True),)
+    set_filter = state.accounts.set_filter
+
+    def wait_to_confirm(_uid, _targets, _patterns):
+        state.sleep(1)
+
+    def wait_to_publish_filter(uid, value):
+        set_filter(uid, value)
+        state.sleep(1)
+
+    delay = (mock.patch.object(state.accounts, "set_filter", side_effect=wait_to_publish_filter) if soft else
+             mock.patch.object(state.accounts, "confirm_blocked", side_effect=wait_to_confirm))
+    with delay:
+        assert state.broker.enter_desktop(0, 1001) is False
+
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    assert state.accounts.extension == (0, 0)
+    assert not any(call[0] == "terminate" for call in state.running_apps.calls)
+    assert state.extensions.recoveries == []
+
+    state.use(state.record().revision, caller=991)
+    assert state.record().saved is None
+    assert state.accounts.extension[1] == saved.seconds
+
+
+def test_saved_entry_daily_deadline_bounds_the_native_write_after_account_lookup(redemption):
+    from oh_no_parent_control.adapters import AccountsService
+
+    state = redemption
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    state.usage.query_usage.return_value = ((state.epoch - 119, state.epoch),)
+    state.sessions.for_user.side_effect = None
+    state.sessions.for_user.return_value = (counting(state, 100, locked=True),)
+    native = AccountsService(mock.Mock())
+
+    def delayed_lookup(*_args, **_kwargs):
+        state.sleep(1)
+        return state.accounts.users[1001]
+
+    with (mock.patch.object(state.accounts, "bind_grant_mutations", native.bind_grant_mutations),
+          mock.patch.object(state.accounts, "set_extension", native.set_extension),
+          mock.patch.object(native, "_grant_checked_user_path", return_value="/org/freedesktop/Accounts/User1001"),
+          mock.patch.object(native, "_account_from_path", side_effect=delayed_lookup) as account_lookup,
+          mock.patch.object(native, "_get_at_path", return_value=(0, 0)),
+          mock.patch.object(native, "_call") as native_call,
+          mock.patch("oh_no_parent_control.adapters.time.time", side_effect=lambda: state.clock().timestamp())):
+        assert state.broker.enter_desktop(0, 1001) is False
+    account_lookup.assert_called_once()
+    native_call.assert_not_called()
+    assert (state.record().saved, state.record().intent) == (saved, None)
+    assert state.accounts.extension == (0, 0)
+    state.use(state.record().revision, caller=991)
+    assert state.accounts.extension[1] == saved.seconds
+
+
+@pytest.mark.parametrize("change", ("counting reaches the daily limit", "external app policy"))
+def test_saved_entry_rechecks_before_closure_after_journaling_termination(redemption, change):
+    state = redemption
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    state.usage.query_usage.return_value = ((state.epoch - 119, state.epoch),)
+    state.sessions.for_user.side_effect = None
+    state.sessions.for_user.return_value = (counting(state, 100, locked=True),)
+    foreign_filter = (False, ("/usr/bin/external",))
+    write = state.store.write
+
+    def journal_then_change(record):
+        written = write(record)
+        if isinstance(written.intent, RedeemIntent) and written.intent.termination_started:
+            if change == "external app policy":
+                state.accounts.filter = foreign_filter
+            else:
+                state.sleep(1)
+        return written
+
+    with mock.patch.object(state.store, "write", side_effect=journal_then_change):
+        if change == "external app policy":
+            with pytest.raises(Stale):
+                state.broker.enter_desktop(0, 1001)
+            assert state.accounts.filter == foreign_filter
+        else:
+            assert state.broker.enter_desktop(0, 1001) is False
+
+    assert not any(call[0] == "terminate" for call in state.running_apps.calls)
+    assert state.accounts.extension == (0, 0)
+    assert (state.record().saved, state.record().intent) == (saved, None)
+
+
+@pytest.mark.parametrize("failure", (
+    "no error", "lost Set reply", "lost Set reply and readback", "first journal write", "account lookup after readback",
+    "publication journal unavailable",
+))
+def test_saved_entry_never_reissues_after_observing_a_destination_that_is_then_cleared(redemption, failure):
+    state = redemption
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    destination = (state.epoch, 420)
+    set_extension = state.accounts.set_extension
+    get_extension = state.accounts.get_extension
+    get_user = state.accounts.get_user
+    write = state.store.write
+    journal_attempts = 0
+    failed_first_readback = False
+    delay_lookup = False
+
+    def set_grant(uid, grant, **kwargs):
+        set_extension(uid, grant, **kwargs)
+        if failure in ("lost Set reply", "lost Set reply and readback"):
+            raise OSError("the native reply was lost")
+
+    def observe_grant(uid, **kwargs):
+        nonlocal failed_first_readback, delay_lookup
+        if (failure == "lost Set reply and readback" and state.accounts.extension == destination and
+                not failed_first_readback):
+            failed_first_readback = True
+            raise OSError("the first native readback failed")
+        live = get_extension(uid, **kwargs)
+        if live == destination:
+            state.accounts.extension = (0, 0)
+            delay_lookup = failure == "account lookup after readback"
+        return live
+
+    def lookup(uid):
+        nonlocal delay_lookup
+        if delay_lookup:
+            delay_lookup = False
+            raise TimeoutError("account lookup after native observation timed out")
+        return get_user(uid)
+
+    def record_grant(record):
+        nonlocal journal_attempts
+        if isinstance(record.intent, RedeemIntent) and record.intent.desktop_entry == "published":
+            journal_attempts += 1
+            if failure == "publication journal unavailable" or (failure == "first journal write" and journal_attempts == 1):
+                raise GrantStoreError("the observed publication could not be stored")
+        return write(record)
+
+    unresolved = failure == "publication journal unavailable"
+    error = {"publication journal unavailable": RecoveryPending,
+             "account lookup after readback": InvalidRequest}.get(failure, BackendFailure)
+    with (mock.patch.object(state.accounts, "set_extension", side_effect=set_grant),
+          mock.patch.object(state.accounts, "get_extension", side_effect=observe_grant),
+          mock.patch.object(state.accounts, "get_user", side_effect=lookup),
+          mock.patch.object(state.store, "write", side_effect=record_grant),
+          pytest.raises(error)):
+        state.broker.enter_desktop(0, 1001)
+
+    if unresolved:
+        assert state.record().saved == saved and state.record().intent.publication_started
+        # Storage is available again in this broker. Its verified receipt
+        # settles the grant even though the native timer has been cleared.
+        state.broker.recover_grant(1001)
+    assert (state.record().saved, state.record().intent) == (None, None)
+    assert state.accounts.extension == (0, 0)
+    assert [event for event in state.accounts.events if event[0] == "set_extension"] == [
+        ("set_extension", 1001, destination),
+    ]
+
+
+@pytest.mark.parametrize("phase", (
+    "initial entry", "recovery", "account timeout during recovery", "record replaced during cleanup",
+))
+def test_saved_entry_closes_only_its_own_time_bridge_when_receipt_storage_fails(redemption, phase):
+    state = redemption
+    destination = (state.epoch, 420)
+    saved = SavedBalance(300)
+    original = RedeemTimeState(3, 480, (300, 60_000))
+    if phase == "initial entry":
+        seed_record(state.store, saved=saved)
+        state.accounts.limit_type = original.limit_type
+        state.accounts.daily_schedule = original.daily_schedule
+        state.accounts.daily_limit = original.daily_limit
+    else:
+        seed_record(state.store, saved=saved, intent=RedeemIntent(
+            (0, 0), destination, 0, True, activate_child_extension=True, time_state=original,
+            publication_started=True, desktop_entry="pending",
+        ))
+        state.accounts.extension = destination
+        state.accounts.limit_type = 1
+        state.accounts.daily_schedule = (0, 86_400)
+
+    read_schedule = state.accounts.get_daily_schedule
+    read_grant = state.accounts.get_extension
+    get_user = state.accounts.get_user
+    write = state.store.write
+    replacement = None
+    replacement_schedule = (900, 7200)
+    fail_receipt_lookup = False
+
+    def reject_receipt(record):
+        if (phase != "account timeout during recovery" and
+                isinstance(record.intent, RedeemIntent) and record.intent.desktop_entry == "published"):
+            raise GrantStoreError("the observed publication could not be stored")
+        return write(record)
+
+    def read_then_delay_account_lookup(uid, **kwargs):
+        nonlocal fail_receipt_lookup
+        grant = read_grant(uid, **kwargs)
+        if phase == "account timeout during recovery" and grant == destination:
+            fail_receipt_lookup = True
+        return grant
+
+    def lookup(uid):
+        nonlocal fail_receipt_lookup
+        if fail_receipt_lookup:
+            fail_receipt_lookup = False
+            raise TimeoutError("account lookup after native observation timed out")
+        return get_user(uid)
+
+    def read_then_replace(uid):
+        nonlocal replacement
+        schedule = read_schedule(uid)
+        if phase == "record replaced during cleanup":
+            replacement = seed_record(state.store, saved=SavedBalance(900), intent=None)
+            state.accounts.daily_schedule = replacement_schedule
+            state.accounts.events.clear()
+        return schedule
+
+    with (mock.patch.object(state.store, "write", side_effect=reject_receipt),
+          mock.patch.object(state.accounts, "get_extension", side_effect=read_then_delay_account_lookup),
+          mock.patch.object(state.accounts, "get_user", side_effect=lookup),
+          mock.patch.object(state.accounts, "get_daily_schedule", side_effect=read_then_replace)):
+        with pytest.raises(RecoveryPending):
+            if phase == "initial entry":
+                state.broker.enter_desktop(0, 1001)
+            else:
+                recover_redemption(state)
+
+    assert state.accounts.extension == destination
+    if phase == "record replaced during cleanup":
+        assert replacement is not None and state.record() == replacement
+        assert state.accounts.daily_schedule == replacement_schedule
+        assert not any(event[0].startswith("set_") for event in state.accounts.events)
+    else:
+        assert (state.accounts.limit_type, state.accounts.daily_schedule) == (original.limit_type, original.daily_schedule)
+        assert state.accounts.daily_limit == 120
+        assert state.record().saved == saved and state.record().intent.desktop_entry == "pending"
+
+
+@pytest.mark.parametrize("replace_record", (False, True))
+def test_account_change_at_the_receipt_cleanup_write_fences_only_the_original_record(redemption, replace_record):
+    state = redemption
+    original_user = state.accounts.users[1001]
+    destination = (state.epoch, 420)
+    seed_record(state.store, saved=SavedBalance(300), intent=RedeemIntent(
+        (0, 0), destination, 0, True, activate_child_extension=True,
+        time_state=RedeemTimeState(3, 480, (300, 60_000)), publication_started=True, desktop_entry="pending",
+    ))
+    state.accounts.extension = destination
+    state.accounts.limit_type = 1
+    state.accounts.daily_schedule = (0, 86_400)
+    write = state.store.write
+    invalidated = replacement = None
+
+    def reject_receipt(record):
+        if isinstance(record.intent, RedeemIntent) and record.intent.desktop_entry == "published":
+            raise GrantStoreError("the observed publication could not be stored")
+        return write(record)
+
+    def reject_schedule(uid, _value):
+        nonlocal invalidated, replacement
+        invalidated = state.record()
+        if replace_record:
+            replacement = seed_record(state.store, saved=SavedBalance(900), intent=None)
+        state.accounts.users[uid] = replace(original_user, is_admin=True)
+        raise GrantAccountChanged("bound native write confirmed that the account changed")
+
+    with (mock.patch.object(state.store, "write", side_effect=reject_receipt),
+          mock.patch.object(state.store, "clear", side_effect=GrantStoreError("clear unavailable")) as clear,
+          mock.patch.object(state.accounts, "set_daily_schedule", side_effect=reject_schedule)):
+        with pytest.raises(AccessDenied):
+            recover_redemption(state)
+        assert invalidated is not None
+        if replace_record:
+            clear.assert_not_called()
+        else:
+            clear.assert_called_once_with(1001, "child")
+            assert state.record() == invalidated
+
+    state.accounts.users[1001] = original_user
+    state.accounts.extension = (0, 0)
+    state.broker.recover_grant(1001)
+    if replace_record:
+        assert replacement is not None and state.record() == replacement
+    else:
+        assert state.record() == GrantRecord(1001, "child", invalidated.revision + 1)
+    assert not any(event[0].startswith("set_") for event in state.accounts.events)
+
+
+def test_another_users_receipt_does_not_discard_a_publication_across_a_wall_clock_correction(redemption):
+    state = redemption
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    state.store.write(GrantRecord(1002, "other", saved=saved))
+    state.preferences.values[1002] = state.preferences.load(1001)
+    write = state.store.write
+    initial_clock = state.clock()
+    wall_clock = initial_clock
+
+    def reject_receipt(record):
+        if isinstance(record.intent, RedeemIntent) and record.intent.desktop_entry == "published":
+            raise GrantStoreError("the observed publication could not be stored")
+        return write(record)
+
+    with mock.patch.object(state.broker, "_now", side_effect=lambda: wall_clock):
+        with mock.patch.object(state.store, "write", side_effect=reject_receipt):
+            with pytest.raises(RecoveryPending):
+                state.broker.enter_desktop(0, 1001)
+
+            state.accounts.extension = (0, 0)
+            wall_clock += timedelta(seconds=421)
+            with pytest.raises(RecoveryPending):
+                state.broker.enter_desktop(0, 1002)
+
+        state.accounts.extension = (0, 0)
+        wall_clock = initial_clock
+        state.broker.recover_grant(1001)
+
+    assert (state.record().saved, state.record().intent) == (None, None)
+    assert state.store.load(1002, "other").saved == saved
+    assert state.accounts.extension == (0, 0)
+    assert [event for event in state.accounts.events if event[0] == "set_extension"] == [
+        ("set_extension", 1001, (state.epoch, 420)),
+        ("set_extension", 1002, (state.epoch + 421, 420)),
+    ]
+
+
+@pytest.mark.parametrize("resolved_by", ("policy restored", "grant expired", "parent cleared the timer"))
+def test_saved_entry_keeps_a_published_grant_accounted_when_extension_activation_changes_policy(
+        redemption, resolved_by):
+    state = redemption
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    foreign_filter = (False, ("/usr/bin/external",))
+    destination = (state.epoch, 420)
+    activate = state.extensions.set_enabled
+
+    def activate_then_edit(uid, enabled, **kwargs):
+        activate(uid, enabled, **kwargs)
+        state.accounts.filter = foreign_filter
+
+    with (mock.patch.object(state.extensions, "set_enabled", side_effect=activate_then_edit),
+          pytest.raises(Stale)):
+        state.broker.enter_desktop(0, 1001)
+
+    assert state.accounts.extension == destination
+    assert state.accounts.filter == foreign_filter
+    assert state.record().intent.desktop_entry == "published"
+    state.restart()
+    state.accounts.events.clear()
+    with pytest.raises(RecoveryPending):
+        state.broker.enter_desktop(0, 1001)
+    assert not any(event[0] in {"set_filter", "set_extension", "terminate_apps"}
+                   for event in state.accounts.events)
+    assert state.accounts.filter == foreign_filter
+
+    if resolved_by == "policy restored":
+        state.accounts.filter = (False, STRICT)
+        assert state.broker.enter_desktop(0, 1001)
+        assert state.record().fixed.grant == destination
+    else:
+        if resolved_by == "grant expired":
+            state.sleep(421)
+        else:
+            state.accounts.extension = (0, 0)
+        state.broker.recover_grant(1001)
+        assert state.accounts.filter == foreign_filter
+        assert state.accounts.extension == (destination if resolved_by == "grant expired" else (0, 0))
+    assert (state.record().saved, state.record().intent) == (None, None)
+    assert not any(event[0] == "set_extension" for event in state.accounts.events)
 
 
 @pytest.mark.parametrize("soft", (0, 120))

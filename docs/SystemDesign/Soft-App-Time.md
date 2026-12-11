@@ -288,21 +288,14 @@ decides by soft-app time:
 | Soft-app end time passed, grant paused or grant expired | Restore and verify hard and soft blocks, then close matching apps. |
 | No grant (zero duration) | No transition. |
 
-`EnterDesktop` runs it when it lets the child in, after starting any saved
-grant. The PAM `session` step of a fresh sign-in and the `account` step of an
-unlock call it. Both follow accepted credentials, so a wrong password closes
-nothing (G17). Apps close once the restored rules
-[refuse the child](Applications.md#notification-recovery-and-acknowledgement-limit),
-or after a bounded wait that then fails the entry. GDM finishes each step before it starts the desktop or
-reports the unlock
-([worker](https://github.com/GNOME/gdm/blob/50.0/daemon/gdm-session-worker.c),
-[session](https://github.com/GNOME/gdm/blob/50.0/daemon/gdm-session.c),
-*source only*), so the apps are closed before the desktop appears. G18 only
-observed that a change made in the step is in force within the same second.
-The child extension's `PrepareOwnSession` after unlock is the second pass and
-shares the same code. Soft-app time needs no PAM gate of its own.
-The [entry requirement](../Specification.md#application-access)
-allows an otherwise authorized desktop with verified time when only app enforcement fails.
+`EnterDesktop` runs reconciliation during entry. After soft-app time ends,
+it waits for evidence that the restored blocks refuse the child, then closes
+matching apps. If enforcement stays unconfirmed, it attempts closure against
+the child's current policy and reports the failure. An otherwise authorized
+child can enter with verified usable time. [Entry requirement](../Specification.md#application-access)
+G18 observed the change in force within the same second. The child extension
+repeats reconciliation through `PrepareOwnSession` after unlock.
+[Enforcement check](Applications.md#notification-recovery-and-acknowledgement-limit) · [Current GDM admission limits](Screen-Time.md#gdm-entry-binding)
 
 **Time until lock.** One own-session query serves the panel and the reminders.
 It returns the soft-app time left on the running grant, otherwise zero. It

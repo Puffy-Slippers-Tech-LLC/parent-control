@@ -150,6 +150,37 @@ def test_approved_replacement_keeps_prior_saved_choice_and_effect_phase(director
     assert store.load(UID, USERNAME) == pending
 
 
+def test_saved_desktop_entry_keeps_its_publication_phase(directory):
+    store = GrantStore(directory)
+    saved = SavedBalance(30)
+    intent = RedeemIntent((0, 0), (40, 50), 0, True, activate_child_extension=True,
+                          desktop_entry="pending", restore_source=True)
+    pending = store.write(GrantRecord(UID, USERNAME, saved=saved, intent=intent))
+    assert GrantStore(directory).load(UID, USERNAME) == pending
+    published = store.write(replace(pending, intent=replace(intent, desktop_entry="published",
+                                                          restore_source=False, publication_started=True)))
+    assert GrantStore(directory).load(UID, USERNAME) == published
+    with pytest.raises(GrantStoreError, match="desktop entry phase"):
+        store.write(replace(published, intent=replace(published.intent, publication_started=False)))
+
+
+def test_session_app_retry_round_trips_only_for_its_settled_revision(directory):
+    store = GrantStore(directory)
+    previous = GrantRecord(UID, USERNAME, 1, saved=SavedBalance(30))
+    write_raw(directory, previous.document())
+    assert store.load(UID, USERNAME).entry_app_retry is None
+
+    waiting = store.write(replace(previous, entry_app_retry=(0, 0)))
+    assert GrantStore(directory).load(UID, USERNAME) == waiting
+    assert waiting.document()["entry_app_retry"] == {"issued_at": 0, "duration": 0}
+    replacement = store.write(replace(waiting, saved=SavedBalance(40)))
+    assert replacement.entry_app_retry is None
+    assert "entry_app_retry" not in replacement.document()
+
+    with pytest.raises(GrantStoreError, match="session app retry"):
+        store.write(replace(replacement, saved=None, entry_app_retry=(0, 0)))
+
+
 def test_stale_revision_is_refused_without_changing_the_record(directory):
     store = GrantStore(directory)
     first = store.write(paused_record(store))

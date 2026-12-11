@@ -260,9 +260,13 @@ def gdm(monkeypatch):
         return GLib.Variant(signature, value if isinstance(value, tuple) else (value,))
 
     connection = mock.Mock(call_sync=call)
+    monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", lambda *_args: connection)
+    monkeypatch.setattr(session_limit_check.syslog, "syslog", mock.Mock())
 
     def outcome(*, step=AUTHENTICATE, service="gdm-password"):
-        return session_limit_check.desktop_outcome("child", service, connection, step=step).name
+        monkeypatch.setenv("PAM_USER", "child")
+        monkeypatch.setenv("PAM_SERVICE", service)
+        return session_limit_check.AuthenticationOutcome(session_limit_check.main([f"--{step}"])).name
 
     state.outcome = outcome
     return state
@@ -348,7 +352,7 @@ def test_an_unverifiable_retained_desktop_is_refused_before_entering(gdm):
     assert gdm.calls == ["GetUser"]
 
 
-# ERROR: the broker could not start the saved grant or enforce ended soft-app time's blocks.
+# A failed broker call leaves the helper unable to verify admission.
 @pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])
 def test_entering_a_fresh_session_starts_the_saved_grant_once(gdm, entry, expected):
     gdm.entry = entry
@@ -356,11 +360,23 @@ def test_entering_a_fresh_session_starts_the_saved_grant_once(gdm, entry, expect
     assert gdm.calls == ["EnterDesktop"] + ["GetTimeStatus"] * (entry is True)
 
 
-def test_entry_rechecks_the_time_at_handoff(gdm):
-    """The broker's wait can outlast the daily allowance."""
-    gdm.time = (0, 0, 0, 0)
-    assert gdm.outcome(step=ENTER) == "DENIED"
+@pytest.mark.parametrize("status,expected", [((0, 0, 0, 0), "DENIED"), (None, "ERROR")])
+def test_entry_rechecks_the_time_at_handoff(gdm, status, expected):
+    """After the broker's wait, daily time may be used up or unavailable."""
+    gdm.time = status
+    assert gdm.outcome(step=ENTER) == expected
     assert gdm.calls == ["EnterDesktop", "GetTimeStatus"]
+
+
+@pytest.mark.parametrize("handoff,expected", [
+    ((True, 60, True, True), "ALLOWED"),
+    ((False, 0, True, False), "DENIED"),
+])
+def test_entry_rechecks_the_active_grant_at_handoff(gdm, handoff, expected):
+    # Malcontent can verify grant-only admission without a separate daily usage call.
+    gdm.malcontent = [(True, 120, True, True), handoff]
+    assert gdm.outcome(step=ENTER) == expected
+    assert gdm.calls == ["EnterDesktop"]
 
 
 @pytest.mark.parametrize("step", [AUTHENTICATE, ACCOUNT, ENTER])

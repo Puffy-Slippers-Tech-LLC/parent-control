@@ -5366,8 +5366,8 @@ convenient expected result after failure.
 
 Each repeated-routine row has its own immutable public observations and unique
 checkpoint names (case/cycle/row/child). Preserve the complete prefix of a failed
-run in existing runner artifacts; there is no resume from cycle 2 and no terminal
-state that can substitute for a missing cycle. Limits, permissions and window
+run in existing runner artifacts; there is no resume within a case and no terminal
+state that can substitute for a missing row. Limits, permissions and window
 lifetimes come from that case's public actions. Read-only observation does not
 include switching users: a return after grant expiry may itself restore blocks.
 FLOW13 uses the [explicit time preparation table](E2E-Scenario-Recipes.md#explicit-time-preparation);

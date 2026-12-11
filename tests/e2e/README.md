@@ -818,7 +818,7 @@ titles, steps, variants or readiness. Edit the source inventory, not that docume
 
 The [customer recipes](../../docs/TestAutomation/E2E-Scenario-Recipes.md) bind
 all customer steps to public actions, finite matrices and independent setup.
-The inventory has 247 cases: 246 customer cases and one harness case. Retired
+The inventory has 197 cases: 196 customer cases and one harness case. Retired
 E2E IDs 140–150 remain engineering system-test obligations outside this UI
 inventory. Displaced backend assertions remain under the [engineering
 reconciliation](../../docs/TestAutomation/E2E-Building-Blocks.md#inventory-reconciliation).

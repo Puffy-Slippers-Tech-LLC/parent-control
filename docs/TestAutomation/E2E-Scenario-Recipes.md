@@ -2726,17 +2726,22 @@ declared route.
 
 ### E2E-050
 
-Both two-cycle bindings use `homework_game_case.HomeworkGameJourney` /
-`onpc_homework_game::run`, with explicit retained or fresh departures.
+All four one-cycle bindings use `homework_game_case.HomeworkGameJourney` /
+`onpc_homework_game::run`, with explicit retained or fresh departures and the
+windowed or fullscreen cycle.
 Current executable bindings live in the [scenario inventory](../../tests/e2e/scenarios.json).
 
-**Alternate homework, games and time sources over repeated sessions.** Cases 247–248.
+**Alternate homework, games and time sources over repeated sessions.** Cases 247, 248, 280 and 281.
 
-Bindings: surface-order = overlay-first; departure = retained / fresh.
-Order is overlay-first-retained, overlay-first-fresh. Removed starting-order
-copies 249/250 must not be reused. Each case is one uninterrupted attempt
-with **two complete cycles**, retaining every row and intermediate result.
-Budget: 5400 seconds including setup and cleanup. Use the shared
+Bindings: surface-order = overlay-first; departure = retained / fresh;
+cycle = windowed (cycle 1) / fullscreen (cycle 2). Order is
+overlay-first-retained, overlay-first-fresh (windowed), then
+overlay-first-retained-fullscreen and overlay-first-fresh-fullscreen. Removed
+starting-order copies 249/250 must not be reused. Each case is one
+uninterrupted attempt with **one complete cycle**, retaining every row and
+intermediate result. The cycles were once consecutive in one attempt; they are
+independent cases to bound each attempt, so continuity from one cycle into the
+next is no longer asserted. Budget: 5400 seconds including setup and cleanup. Use the shared
 [pre-test daytime clock preparation](#pre-test-clock-preparation), then verify
 enough time before local midnight to finish. Never adjust the clock after input.
 
@@ -2750,26 +2755,26 @@ qualification history.
  offline game, H Hard Blocked). Prepare Riley's unrestricted W activity with
  FLOW14. No grant exists. Stage a synthetic notes file for Jordan; FILE08
  opens it and FILE09 records each cycle's distinct text when access permits.
-2. Execute every row of the repeated-routine table below for cycle **1, 2**.
- `first` is overlay and `second` is kiosk. The six approvals in rows
- 2/3/4/5/7/8 use Jamie/Sam/Jamie/Sam/Jamie/Sam in cycle 1 and the reverse
- parents in cycle 2. Every request uses a fresh system prompt. Before editing,
+2. Execute every row of the repeated-routine table below for the variant's
+ cycle **N** (1 or 2). `first` is overlay and `second` is kiosk. The six
+ approvals in rows 2/3/4/5/7/8 use Jamie/Sam/Jamie/Sam/Jamie/Sam in cycle 1 and
+ the reverse parents in cycle 2. Every request uses a fresh system prompt. Before editing,
  REQUEST03 compares shared fields with that child's latest choices on either
  form, and the parent selector with this surface's own remembered parent.
 3. P → LIFE01(Parent) → PARENT02(Jordan) → PARENT03/PARENT09/PARENT12 reads
  enabled/zero allowance/zero grant and the original W/S/H choices. Make the
- second cycle's FLOW09 visit to Riley here, then end the attempt.
+ final FLOW09 visit to Riley here, then end the attempt.
 
 | Cycle row | Exact composition / finite input | Required result before the next row |
 | --- | --- | --- |
-| 1 Homework on daily time | FLOW16(on, allowance=60×cycle) → PARENT09 → C → FILE08(W file if not open) → FILE09(replace with `homework cycle N`, Save) → APP04 → FLOW08(S/H denied). | D≥300 seconds, G=0; usable work and blocked game. These are total daily allowances, including earlier cycle use. Reopen the saved file after a fresh sign-in; only retained entry compares an old window. |
+| 1 Homework on daily time | FLOW16(on, allowance=60×cycle) → PARENT09 → C(fresh entry) → FILE08(W file) → FILE09(replace with `homework cycle N`, Save) → APP04 → FLOW08(S/H denied). | D≥300 seconds, G=0; usable work and blocked game. Reopen the saved file after a fresh sign-in; only retained entry compares an old window. |
 | 2 Earn game time | request-entry(first) → FLOW20(10 minutes,include) → FLOW08(S usable) → APP05(windowed,level 1 in cycle 1; fullscreen,level 1 in cycle 2) → APP03 → APP04. | The approval adds ten minutes to usable time, accounting for elapsed time. W survives any retained return and the game is playable. |
 | 3 More game time | request-entry(second) → FLOW20(5 minutes,include); retained S: APP04 → APP03; S ended by declared sign-out: FLOW08(S usable) → APP05(cycle mode,level 1) → APP03 → APP04. Then FLOW08(H denied). | The second approval adds five minutes to usable time and to the game time left. Fresh departure ends old windows normally and requires a new playable game. |
 | 4 Return to homework | request-entry(first) → FLOW20(15 minutes,exclude) → TIME04(at the game deadline) → retained unlock → APP02(S closed) → FLOW08(S denied) → FILE09(W,`work again cycle N`,Save). | The approval keeps the game time left. Jordan's desktop locks at the game deadline while usable time remains. Unlocking closes the game and preserves the work. |
 | 5 Game break and refused allowance edit | request-entry(second) → FLOW20(8 minutes,include) → FLOW08(S usable) → APP04; P → PARENT09 → PARENT06(custom 60×cycle+1) → PARENT08(read and dismiss the refusal) → PARENT03/PARENT09 → C. | The explanation says the change must wait or the parent can pause or revoke. The saved allowance is unchanged, and the positive grant contribution falls only by elapsed time within the shared allowance. With game time still running, the retained case continues the same game and work. The fresh case reopens saved work and plays in a new game window. H is still blocked. |
 | 6 Turn limits off, then on | P → UI17(off) → PARENT08 → C → TIME01(absent) → FLOW08(H/S denied); P → UI17(on) → PARENT06(0) → PARENT08/PARENT09 → C(time denial). | Off removes time restriction but preserves app blocks. After turning limits on, save zero with no running grant. Correct credentials alone cannot enter. No hidden-app claim behind the lock. |
 | 7 Short approved visit to natural exhaustion | With W file, game route/mode and TIME04 observer ready, G → FLOW20(kiosk,8 minutes,include in cycle 1; exclude in cycle 2) → FILE08/APP04(W) → FLOW08(S expected) → APP03 → TIME04 → DESK08(time denial). | Require at least 300 seconds on child entry for the work/game checks. Actual activity ends in a natural lock at this original deadline. A retained work window is still not inspected behind that lock. |
-| 8 Recover, then finish this cycle | G → FLOW20(kiosk,20 minutes,opposite soft choice to row 7,retained unlock) → APP04(W captured in row 7) → APP03; APP02(S closed) when row 7 left S open and replacement excludes it; FLOW08(S expected,H denied). Then leave-child → P → PARENT17/PARENT18(confirm) → PARENT09 → C(time denial) → G. Visit Riley with FLOW09 after cycle 1 and after the final Parent read in cycle 2. | Both variants retain their row-7 work through this natural lock. Replacement permission has the declared game result; unused positive grant is explicitly revoked to leave D=G=0. Riley's same activity works. No grant is carried into the next cycle and no recovery-expiry wait is added. |
+| 8 Recover, then finish this cycle | G → FLOW20(kiosk,20 minutes,opposite soft choice to row 7,retained unlock) → APP04(W captured in row 7) → APP03; APP02(S closed) when row 7 left S open and replacement excludes it; FLOW08(S expected,H denied). Then leave-child → P → PARENT17/PARENT18(confirm) → PARENT09 → C(time denial) → G. Visit Riley with FLOW09 after cycle 1's revocation, and in every variant after the final Parent read. | Both variants retain their row-7 work through this natural lock. Replacement permission has the declared game result; unused positive grant is explicitly revoked to leave D=G=0. Riley's same activity works. No recovery-expiry wait is added. |
 
 At **each departure from Jordan to another account/station**, retained uses
 DESK03 and fresh uses DESK04 while access is positive. The latter case therefore

@@ -2,6 +2,7 @@
   "generated": "Generated from config/environment.json families[].official_support by tools/package_inputs.py when make build, tools/build_package.py or test automation selects package inputs. Do not edit manually.",
   "official_support": {
     "ubuntu26.04-x86_64": true,
+    "kubuntu26.04-x86_64": false,
     "ubuntu26.10-x86_64": false,
     "fedora44-x86_64": true,
     "fedora45-x86_64": true

@@ -351,9 +351,9 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
         return PAM_SUCCESS;
     if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
         return PAM_USER_UNKNOWN;
-    /* The helper decides the route from the shared pairing table. Entering a
-     * paired desktop starts a saved grant. */
-    result = run_session_limit_check(user, service, "--enter");
+    /* The helper decides the route from the shared pairing table. It enters a
+     * retained desktop here; a fresh session enters in the session step. */
+    result = run_session_limit_check(user, service, "--account");
     if (result == PAM_IGNORE) {
         pam_syslog(pamh, LOG_WARNING,
                    "onpc.pam limited sign-in outcome=denied route=non-gdm service=%s", service);
@@ -400,12 +400,26 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
     int result;
     (void) flags;
     if (argc != 1 || strcmp(argv[0], "kiosk") != 0) return PAM_SERVICE_ERR;
-    /* X11 sessions start through Xsession, which runs the child's own
-     * startup files before the session command, so no gate can hold there. */
-    type = pam_getenv(pamh, "XDG_SESSION_TYPE");
-    if (type != NULL && strcmp(type, "x11") == 0 && runtime_cap(pamh) != NULL) {
-        pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=x11");
-        return PAM_SESSION_ERR;
+    if (runtime_cap(pamh) != NULL) {
+        /* X11 sessions start through Xsession, which runs the child's own
+         * startup files before the session command, so no gate can hold there. */
+        type = pam_getenv(pamh, "XDG_SESSION_TYPE");
+        if (type != NULL && strcmp(type, "x11") == 0) {
+            pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=x11");
+            return PAM_SESSION_ERR;
+        }
+        /* Enter only after every refusal above, before the desktop command
+         * runs: a saved grant starts and ended soft-app time's blocks apply. */
+        if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0' ||
+            pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS ||
+            service == NULL || *service == '\0')
+            return PAM_SESSION_ERR;
+        result = run_session_limit_check(user, service, "--enter");
+        if (result != PAM_SUCCESS) {
+            pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=entry status=%d",
+                       result);
+            return PAM_SESSION_ERR;
+        }
     }
     result = kiosk_identity(pamh, &user, &service);
     if (result != PAM_SUCCESS) return result == PAM_IGNORE ? PAM_SUCCESS : PAM_SESSION_ERR;

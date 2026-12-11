@@ -3733,8 +3733,40 @@ def test_session_entry_closes_soft_apps_only_after_soft_app_time_ends(pause_tran
     assert state.accounts.filter == (False, STRICT if closes else ("org.example.Game",))
     assert state.running_apps.calls == (
         [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())] if closes else [])
+    assert [event for event in state.accounts.events if event[0] == "confirm_blocked"] == (
+        [("confirm_blocked", 1001, STRICT)] if closes else [])
     # The one-time grant keeps running.
     assert state.record() == before and state.accounts.extension == state.source
+
+
+def test_session_entry_closes_apps_only_once_the_blocks_are_enforced(pause_transaction):
+    """Reloaded rules take effect later; an app closed before that could start again."""
+    state = pause_transaction
+    state.running_apps.events = state.accounts.events
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+
+    assert state.broker.enter_desktop(0, 1001)
+
+    names = [event[0] for event in state.accounts.events]
+    assert names.index("set_filter") < names.index("confirm_blocked") < names.index("terminate_apps")
+
+
+def test_unconfirmed_enforcement_still_closes_apps_and_refuses_entry(pause_transaction):
+    state = pause_transaction
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+
+    with (mock.patch.object(state.accounts, "confirm_blocked",
+                            side_effect=ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)),
+          mock.patch(FAILURE_SINK) as reported, pytest.raises(BackendFailure)):
+        state.broker.enter_desktop(0, 1001)
+    reported.assert_called_once()
+    # Never weaker than closing the apps at once: the saved blocks stay in force.
+    assert state.accounts.filter == (False, STRICT)
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+
+    # The child component's second pass tries again.
+    assert state.broker.prepare_own_session(1001)
+    assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
 
 
 def test_a_failed_close_at_desktop_entry_is_reported_and_tried_again_after_unlock(pause_transaction):
@@ -5830,6 +5862,7 @@ def test_entering_the_desktop_starts_the_saved_grant_exactly_once(redemption, sa
     sessions = {"sign-in": (), "unlock": (replace(state.child, locked=True),),
                 "unlock after a key press": (counting(state, 100, locked=True),)}[entry]
     state.sessions.for_user.side_effect = lambda *_args, **_kwargs: sessions
+    state.running_apps.events = state.accounts.events
 
     assert state.broker.enter_desktop(0, 1001)
 
@@ -5844,11 +5877,33 @@ def test_entering_the_desktop_starts_the_saved_grant_exactly_once(redemption, sa
     assert state.running_apps.calls[-1] == ("terminate", 1001, state.accounts.filter[1], ())
     assert state.store.load(1002, "other") == other
     state.sessions.lock.assert_not_called()
+    # Without soft-app time the grant closes the apps, once the blocks refuse them.
+    names = [event[0] for event in state.accounts.events]
+    assert names.index("set_filter") < names.index("confirm_blocked") < names.index("terminate_apps")
+    assert names.count("confirm_blocked") == 1
 
     assert state.broker.enter_desktop(0, 1001)
     with pytest.raises(Stale):
         state.use(before.revision)
     assert state.record() == result and state.accounts.extension == destination
+    saved_time_events(
+        ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}))
+
+
+def test_a_saved_grant_with_unconfirmed_blocks_closes_apps_and_refuses_entry(redemption, saved_time_events):
+    state = redemption
+    seed_record(state.store, saved=SavedBalance(300))
+    state.usage.query_usage.return_value = ((state.epoch - 20, state.epoch),)
+
+    with (mock.patch.object(state.accounts, "confirm_blocked",
+                            side_effect=ExecutionPolicyError(PRIVATE_DIAGNOSTIC_INPUT)),
+          mock.patch(FAILURE_SINK) as reported, pytest.raises(BackendFailure)):
+        state.broker.enter_desktop(0, 1001)
+    reported.assert_called_once()
+    # The grant started under the saved blocks and closed the apps as usual.
+    assert state.accounts.extension == (state.epoch, 400)
+    assert state.accounts.filter == (False, STRICT)
+    assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
     saved_time_events(
         ("grant.redemption", {"surface": "entry", "outcome": "committed", "redeemed_seconds": 300}))
 

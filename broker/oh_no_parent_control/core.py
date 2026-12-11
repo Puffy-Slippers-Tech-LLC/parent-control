@@ -303,6 +303,7 @@ class Accounts(Protocol):
     def get_filter(self, target_uid: int) -> tuple[bool, tuple[str, ...]]: ...
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
     def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None: ...
+    def confirm_blocked(self, target_uid: int, targets: tuple[str, ...]) -> None: ...
     def get_extension(self, target_uid: int, *, deadline: float | None = None) -> GrantTuple: ...
     def set_extension(self, target_uid: int, value: GrantTuple, *,
                       deadline: float | None = None, wall_deadline: float | None = None) -> None: ...
@@ -893,6 +894,7 @@ class Broker:
             filter_changed = True
             if self._accounts.get_filter(target.uid) != desired_filter:
                 raise BackendFailure("app-filter verification failed")
+            unconfirmed = self._confirm_blocked(target.uid, desired_filter[1])
             if terminate_blocked_apps:
                 termination_started = True
                 terminated = self._running_apps.terminate(
@@ -901,6 +903,8 @@ class Broker:
                 if type(terminated) is not int or terminated < 0:
                     raise BackendFailure("blocked application termination failed")
                 LOG.info("core.005", count=terminated)
+            if unconfirmed is not None:
+                raise unconfirmed
             # Entering after the soft-app end applied it, as when the pass runs
             # late after a suspend, so the pass does not lock this desktop again.
             known = self._soft_app_ends.get(target.uid)
@@ -934,6 +938,20 @@ class Broker:
             if public_error is error:
                 raise
             raise public_error from error
+
+    def _confirm_blocked(self, uid: int, targets: tuple[str, ...]) -> Exception | None:
+        """Wait until the restored blocks refuse the child; return a failure rather than raise.
+
+        Compiling and reloading the rules does not enforce them yet, and an app
+        closed before then could start again. Entry closes the apps after this
+        wait either way, so an unconfirmed result is never weaker than closing
+        them at once; entry then fails.
+        """
+        try:
+            self._accounts.confirm_blocked(uid, targets)
+        except Exception as error:
+            return error
+        return None
 
     def apply_soft_app_ends(self) -> float | None:
         """Apply each passed soft-app end time once; return seconds until the next one.
@@ -2063,10 +2081,11 @@ class Broker:
 
     @buffer_saved_time_logs
     def enter_desktop(self, caller_uid: int, target_uid: int) -> bool:
-        """Let the child in from the PAM account step, after accepted credentials.
+        """Let the child in once the sign-in check has bound the desktop it enters.
 
-        Start a saved grant, then run session-entry reconciliation, so apps
-        close before the desktop appears. Return whether any time is left. With
+        The check holds input until this returns. Start a saved grant, then run
+        session-entry reconciliation, so the blocks are enforced and apps close
+        before the child gets control. Return whether any time is left. With
         the daily allowance used up the saved grant waits for Use saved time at
         the request station.
         """
@@ -2087,14 +2106,22 @@ class Broker:
             now = self._now()
             daily = self._daily_remaining(preferences, use, now)
             if daily and record is not None and record.saved is not None:
+                # Without soft-app time, the grant closes blocked apps as it starts.
+                unconfirmed = []
                 with (self._accounts.bind_grant_mutations(record.uid, record.username),
                       self._log_redemption("entry", record)):
                     try:
                         self._start_saved_grant(target, record, preferences, daily, int(now.timestamp()),
                                                 lambda: self._check_record_account(record),
-                                                activate_child_extension=True)
+                                                activate_child_extension=True,
+                                                before_termination=lambda targets: unconfirmed.append(
+                                                    self._confirm_blocked(target.uid, targets)))
                     except GrantAccountChanged:
                         self._reject_invalid_grant(record)
+                if unconfirmed and unconfirmed[0] is not None:
+                    failure = BackendFailure("blocked applications are not refused yet")
+                    emit_backend_failure(failure, original=unconfirmed[0])
+                    raise failure from unconfirmed[0]
             elif not (daily or remaining_seconds(self._read_live_grant(target.uid), int(now.timestamp()))):
                 return False
             self._reconcile_session_entry_locked(target)
@@ -2115,7 +2142,7 @@ class Broker:
                                 activate_child_extension=context.request_kind == "kiosk")
 
     def _start_saved_grant(self, target, record, preferences, daily, issued_at, recheck, *,
-                           activate_child_extension):
+                           activate_child_extension, before_termination=None):
         """Start the whole saved grant beyond ``daily``, and its soft-app time with it."""
         def admit():
             recheck()
@@ -2135,14 +2162,16 @@ class Broker:
                               issued_at + soft if soft else 0, True,
                               activate_child_extension=activate_child_extension,
                               fixed_credit_seconds=record.saved.seconds)
-        self._start_grant(record, intent, preferences, desired_filter, patterns, str(uuid.uuid4()), admit)
+        self._start_grant(record, intent, preferences, desired_filter, patterns, str(uuid.uuid4()), admit,
+                          before_termination)
 
-    def _start_grant(self, record, intent, preferences, desired_filter, patterns, correlation_id, admit):
+    def _start_grant(self, record, intent, preferences, desired_filter, patterns, correlation_id, admit,
+                     before_termination=None):
         attempt = _RedeemAttempt(record, intent)
         try:
             if not self._apply(record.uid, preferences, desired_filter, intent.destination, correlation_id,
                                patterns, admit=admit, activate_child_extension=intent.activate_child_extension,
-                               redeem=attempt):
+                               redeem=attempt, before_termination=before_termination):
                 return False
         except _GrantAccountInvalidated:
             raise
@@ -4882,7 +4911,8 @@ class Broker:
                termination_patterns: tuple[str, ...] | None = None,
                *, admit: Callable[[], bool],
                activate_child_extension: bool = False,
-               redeem: _RedeemAttempt | None = None) -> bool:
+               redeem: _RedeemAttempt | None = None,
+               before_termination: Callable[[tuple[str, ...]], None] | None = None) -> bool:
         old_limit_type = old_daily_limit = old_daily_schedule = old_filter = old_extension = None
         snapshot_complete = False
         termination_may_have_changed_processes = False
@@ -4946,6 +4976,8 @@ class Broker:
             LOG.info("core.035", request=correlation_id)
             self._set_verified_filter(target_uid, desired_filter)
             if termination_patterns is not None:
+                if before_termination is not None:
+                    before_termination(desired_filter[1])
                 termination_may_have_changed_processes = True
                 terminated = self._terminate_approval_apps(
                     target_uid, desired_filter[1], termination_patterns, correlation_id, redeem=redeem,

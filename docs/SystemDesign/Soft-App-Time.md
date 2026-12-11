@@ -289,9 +289,12 @@ decides by soft-app time:
 | No grant (zero duration) | No transition. |
 
 `EnterDesktop` runs it when it lets the child in, after starting any saved
-grant. That is the PAM `account` step, which follows accepted credentials, so
-a wrong password closes nothing (G17). GDM finishes the step before it reports
-the sign-in or the unlock
+grant. The PAM `session` step of a fresh sign-in and the `account` step of an
+unlock call it. Both follow accepted credentials, so a wrong password closes
+nothing (G17). Apps close once the restored rules
+[refuse the child](Applications.md#notification-recovery-and-acknowledgement-limit),
+or after a bounded wait that then fails the entry. GDM finishes each step before it starts the desktop or
+reports the unlock
 ([worker](https://github.com/GNOME/gdm/blob/50.0/daemon/gdm-session-worker.c),
 [session](https://github.com/GNOME/gdm/blob/50.0/daemon/gdm-session.c),
 *source only*), so the apps are closed before the desktop appears. G18 only

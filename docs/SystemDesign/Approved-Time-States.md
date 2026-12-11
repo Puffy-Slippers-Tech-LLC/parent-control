@@ -189,9 +189,11 @@ place of the hints to sign in or pause in every state with a timer
 When the child enters the desktop with daily allowance left and a one-time
 grant saved, the grant starts. A new sign-in, an unlock and coming back through
 the sign-in screen behave the same (G17). Password, automatic, fingerprint and
-smart-card sign-in behave the same too. The grant starts in the `account` step
-of the check, which runs only after the sign-in is accepted, so a wrong password
-starts nothing. It is in force when the desktop appears (G18).
+smart-card sign-in behave the same too. The grant starts only after the
+sign-in is accepted and the check has bound the desktop the child enters: a
+fresh session once its type is accepted, or the retained desktop. A wrong
+password or a refused session type starts nothing. It is in force when the
+desktop appears (G18).
 
 It starts exactly as **Use saved time** starts it: the one-time grant ends at
 that moment + daily allowance left + the amount of the one-time grant saved.

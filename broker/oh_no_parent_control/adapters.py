@@ -652,6 +652,11 @@ class AccountsService:
         """Make native execution rules match every current app blocklist."""
         self._sync_execution_policy()
 
+    def confirm_blocked(self, target_uid: int, targets: tuple[str, ...]) -> None:
+        """Wait until native execution rules refuse the child these blocked files."""
+        if self._execution_policy is not None:
+            self._execution_policy.confirm_blocked(target_uid, targets)
+
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None:
         """Render the candidate aggregate without changing account or rule state."""
         self._sync_execution_policy(candidate=(target_uid, value), validate_only=True)

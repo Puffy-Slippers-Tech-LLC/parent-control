@@ -269,6 +269,9 @@ class TimerUsage:
             raise self.error
         return self.entries
 
+    def record_usage(self, uid, start, end):
+        self.entries += ((start, end),)
+
 
 class SignedOut:
     """Logind with no child session, so GNOME counts no use."""

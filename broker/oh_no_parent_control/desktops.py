@@ -28,6 +28,7 @@ class LoginManager:
     live_desktops: frozenset[str]      # logind Desktop of those sessions
     gate_refuses: bool                 # the gate in the shared override refuses
                                        # other desktops; else the manager's own hook
+    records_use: bool = True           # the desktops record use; else the broker counts it
     hooks: Path | None = None          # installed hooks that switch the row on
 
     def signs_in(self, service: str) -> bool:
@@ -56,6 +57,7 @@ SDDM = LoginManager(
     desktops=frozenset({"plasma"}),
     live_desktops=frozenset({"KDE"}),  # the entry's DesktopNames
     gate_refuses=False,
+    records_use=False,  # Plasma has no usage recorder
     hooks=Path("/usr/libexec/oh-no-parent-control-sddm-session"),
 )
 LOGIN_MANAGERS = (GDM, SDDM)
@@ -79,3 +81,14 @@ def paired_session(service: str, desktop: str, kind: str, *, kiosk: bool = False
     if not desktop:
         return "" in manager.live_desktops
     return desktop == KIOSK_DESKTOP if kiosk else desktop in manager.live_desktops
+
+
+def broker_counts(service: str, desktop: str, kind: str) -> bool:
+    """Whether the broker counts use of this paired desktop, because it records none itself."""
+    manager = login_manager(service)
+    return manager is not None and not manager.records_use and paired_session(service, desktop, kind)
+
+
+def broker_counts_any() -> bool:
+    """Whether an installed manager pairs a desktop whose use the broker counts."""
+    return any(manager.active and not manager.records_use for manager in LOGIN_MANAGERS)

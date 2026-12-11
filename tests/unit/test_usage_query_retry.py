@@ -170,6 +170,33 @@ def test_terminal_helper_status_preserves_reviewed_cause_without_private_output(
     assert capsys.readouterr() == ("", "")
 
 
+def test_recording_retries_a_busy_child_timer_with_the_same_stretch():
+    connection = Mock()
+    connection.call_sync.side_effect = [
+        Gio.DBusError.new_for_dbus_error("org.freedesktop.MalcontentTimer1.Child.Error.Busy", "private"),
+        GLib.Variant("()", ()),
+    ]
+    sleep = Mock()
+    helper.record_usage(connection, 100, 160, sleep=sleep)
+    sleep.assert_called_once_with(0.1)
+    for invocation in connection.call_sync.call_args_list:
+        assert invocation.args[2:4] == ("org.freedesktop.MalcontentTimer1.Child", "RecordUsage")
+        assert invocation.args[4].unpack() == ([(100, 160, "login-session", "")],)
+
+
+@pytest.mark.parametrize("arguments, status", [
+    (["--record", "100", "160"], 0), (["--record", "160", "160"], 64),
+    (["--record", "+100", "160"], 64), (["--record", "100"], 64),
+])
+def test_record_mode_accepts_only_a_canonical_stretch(monkeypatch, arguments, status):
+    connection = Mock(call_sync=Mock(return_value=GLib.Variant("()", ())))
+    monkeypatch.setattr(helper.os, "geteuid", lambda: 1001)
+    monkeypatch.setattr(helper.sys, "argv", ["query-usage", *arguments])
+    monkeypatch.setattr(helper.Gio, "bus_get_sync", Mock(return_value=connection))
+    assert helper.main() == status
+    assert connection.call_sync.call_count == (status == 0)
+
+
 def test_helper_and_adapter_exit_status_contract_match():
     from oh_no_parent_control.adapters import USAGE_HELPER_ERROR_CATEGORIES
 

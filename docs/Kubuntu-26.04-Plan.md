@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **002 — [Count Plasma screen time and lock at zero](Kubuntu-26.04-Tasks/002.md)**.
+Next task: **003 — [Restore app blocks before the child gets control](Kubuntu-26.04-Tasks/003.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

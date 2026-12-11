@@ -129,8 +129,10 @@ and add no second channel. Record the limit against `ONPC-CORE-TIME-008` when
 the route is added. [SDDM PAM messages](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L312-L318) · [SDDM information message](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L519-L537) · [Plasma SDDM theme](https://github.com/KDE/plasma-desktop/blob/v6.6.5/sddm-theme/Main.qml#L513-L516)
 
 Scope system-bus policy to prevent managed child processes from unlocking
-directly or overriding the adapter's idle hint. Preserve permitted lock, read
-and recovery operations. On retained entry after soft-app time ends, restore the
+directly or overriding the adapter's idle hint. Counting and expiry also trust
+the session's locked hint, which its owner and KScreenLocker both set; the
+policy must keep a forged locked hint from stopping either. Preserve permitted
+lock, read and recovery operations. On retained entry after soft-app time ends, restore the
 effective app blocks and finish closing matching child-owned apps before
 input returns. Failed or cancelled authentication leaves grants and apps
 alone. A production check must account for the gap between rule compilation
@@ -144,25 +146,41 @@ Plasma, SDDM or distribution code and serves every Plasma target unchanged.
 It records use only for the child's sessions that the
 [pairing table](#login-manager-and-desktop-pairing) admits without a native
 recorder. Charge an active, unlocked desktop even when unattended. Close the
-interval on lock, switch away or suspend. The adapter sets the session's
-logind idle hint to expose the open interval. For completed intervals it
-calls Malcontent's `RecordUsage` using the child's authenticated bus identity.
-GNOME retains its native recorder. The broker's daily arithmetic stays as it
-is. It already takes the open stretch from the idle hint and completed use
-from Malcontent, and clips and merges intervals per child. On restart or
-resume, reconcile the open interval with recorded use so it is charged once.
-A running grant keeps its original expiry across those transitions. [Usage and grant arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities) · [Malcontent usage API](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent-timer/org.freedesktop.MalcontentTimer1.Child.xml) · [logind session API](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
+interval on lock, switch away, sign-out, suspend or shutdown. The adapter clears the
+session's logind idle hint to expose the open interval. For a completed
+interval the usage helper's record mode calls Malcontent's `RecordUsage` as
+the child, then the adapter sets the hint again. A failure in between leaves
+the arithmetic counting from the recorded end, and the next pass retries. A
+signed-out interval keeps its end for the retry and counts until it is
+recorded. Counting and expiry treat a session that logind reports as closing
+as signed out; installed qualification must confirm that such a session leaves
+the child no usable input. While a desktop is in use the broker holds a logind sleep and
+shutdown delay, so suspend and shutdown wait for its record. An unclean stop,
+such as power loss, loses the open interval. GNOME retains its native recorder.
+The broker's daily arithmetic takes the open stretch from the idle hint and
+completed use from Malcontent, and clips and merges intervals per child. Unlike
+GNOME, the adapter records only finished intervals, so on its desktops no
+record, including one the child sends itself, shortens the open stretch. On
+restart or resume, the pass reads the hint and recorded use afresh, so each
+interval is charged once. The adapter keeps the hint set on a child's desktop
+while limits are off, so enabling them starts a fresh interval; an
+administrator's logind idle action would then treat that desktop as idle. A
+running grant keeps its original expiry across those transitions. [Usage and grant arithmetic](Screen-Time.md#grant-arithmetic-and-usage-identities) · [Malcontent usage API](https://gitlab.freedesktop.org/pwithnall/malcontent/-/blob/0.14.0/libmalcontent-timer/org.freedesktop.MalcontentTimer1.Child.xml) · [logind session API](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
 
 At the deadline, recheck usable time and session identity. At zero the
 adapter locks the retained desktop, keeps its apps open and leaves other
 users' sessions usable. Reuse what the broker does at a soft-app end: the
 usable-time deadline joins the pass that already wakes for that end, and the
-lock goes through logind and waits for the session's locked hint. Confirm the
-native lock before recording that input is blocked. Expiry locks and nothing
-more, as on GNOME: the session is not frozen and no second barrier is added.
-A lock that cannot be confirmed is retried on the next pass and reported.
-Keep the desktop protected at expiry across a helper or broker interruption
-and restore monitoring from current session and grant state. The broker's
+lock goes through logind and waits for the session's locked hint. Logind lock,
+switch, session, sleep and shutdown signals also wake the pass, which applies
+deadlines before its policy sync. A deadline runs only
+while the desktop is in use; switching back rechecks it. Confirm the native
+lock before recording that input is blocked. Expiry locks and nothing more, as
+on GNOME: the session is not frozen and no second barrier is added. A lock that
+cannot be confirmed is retried on the next pass and reported. Keep the desktop
+protected at expiry across a helper or broker interruption and restore
+monitoring from current session and grant state. While usage reads fail, the
+last verified deadline still applies, including after an unlock. The broker's
 existing soft-app end check still applies. Expiry of a grant alone permits use
 while daily time remains. [Soft-app end](Applications.md#soft-app-end)
 

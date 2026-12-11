@@ -1,3 +1,4 @@
+import os
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -169,6 +170,49 @@ class LogindSessionsTests(unittest.TestCase):
         self.assertEqual((name, path, interface, method),
                          (LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE, "LockSession"))
         self.assertEqual(parameters.unpack(), ("c7",))
+
+    def test_listing_every_session_keeps_each_owner(self):
+        self.call.side_effect = [GLib.Variant("(a(susso))", ([
+            ("c8", 1002, "other", "seat0", self.OTHER_SESSION),
+            ("c7", 1001, "child", "seat0", self.SESSION),
+        ],)), self._snapshot(Id=GLib.Variant("s", "c8"), User=GLib.Variant("(uo)", (1002, self.USER))),
+            self._snapshot()]
+        self.assertEqual([(session.session_id, session.uid)
+                          for session in self.sessions.for_user(None, timeout_seconds=1)],
+                         [("c8", 1002), ("c7", 1001)])
+
+    def test_idle_hint_and_sleep_state_use_the_session_and_manager_objects(self):
+        def preparing(value):
+            return GLib.Variant("(v)", (GLib.Variant("b", value),))
+
+        self.call.side_effect = [GLib.Variant("()", ()), preparing(False), preparing(True)]
+        self.sessions.set_idle_hint(self.SESSION, False, timeout_seconds=1)
+        self.assertTrue(self.sessions.preparing_for_sleep_or_shutdown(timeout_seconds=1))
+        hint, sleep, shutdown = (call.args for call in self.call.call_args_list)
+        self.assertEqual((hint[1], hint[2], hint[3], hint[4].unpack()),
+                         (self.SESSION, "org.freedesktop.login1.Session", "SetIdleHint", (False,)))
+        self.assertEqual([(read[1], read[3], read[4].unpack()) for read in (sleep, shutdown)],
+                         [(LOGIN_PATH, "Get", (LOGIN_MANAGER_INTERFACE, "PreparingForSleep")),
+                          (LOGIN_PATH, "Get", (LOGIN_MANAGER_INTERFACE, "PreparingForShutdown"))])
+        with self.assertRaises(ValueError):
+            self.sessions.set_idle_hint("/org/freedesktop/login1/session/../user", True, timeout_seconds=1)
+
+    def test_sleep_and_shutdown_delay_lasts_until_its_file_is_closed(self):
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, writer)
+
+        def inhibit(*args):
+            self.assertEqual((args[1], args[3], args[4].unpack()[0], args[4].unpack()[3]),
+                             (LOGIN_PATH, "Inhibit", "shutdown:sleep", "delay"))
+            # Logind passes one end of a FIFO and releases the delay when it closes.
+            return GLib.Variant("(h)", (0,)), Gio.UnixFDList.new_from_array([reader])
+
+        sessions = LogindSessions(SimpleNamespace(call_with_unix_fd_list_sync=inhibit))
+        delay = sessions.delay_sleep_and_shutdown(timeout_seconds=1)
+        os.write(writer, b"x")
+        delay.close()
+        with self.assertRaises(BrokenPipeError):
+            os.write(writer, b"x")
 
 
 class PolkitAdapterTests(unittest.TestCase):
@@ -906,6 +950,28 @@ class PolkitAdapterTests(unittest.TestCase):
             self.assertIn(f"QueryUsage failed category={category}", output)
             self.assertNotIn("private", output)
             self.assertNotIn("1001", output)
+
+    def test_timer_usage_records_a_stretch_as_the_child(self):
+        identity = SimpleNamespace(pw_name="private-child-name", pw_gid=1201)
+        with mock.patch("oh_no_parent_control.adapters.pwd.getpwuid", return_value=identity), \
+                mock.patch("oh_no_parent_control.adapters.subprocess.run",
+                           side_effect=self._helper_result("")) as run:
+            TimerUsage(object()).record_usage(1001, 100, 160)
+            self.assertEqual(run.call_args.args[0], [
+                "/usr/libexec/oh-no-parent-control-query-usage", "--record", "100", "160"])
+            self.assertEqual((run.call_args.kwargs["user"], run.call_args.kwargs["group"]), (1001, 1201))
+            self.assertEqual(run.call_args.kwargs["extra_groups"], ())
+            # Malcontent cannot save a stretch that ends where it starts.
+            with self.assertRaises(ValueError):
+                TimerUsage(object()).record_usage(1001, 160, 160)
+            self.assertEqual(run.call_count, 1)
+        with mock.patch("oh_no_parent_control.adapters.pwd.getpwuid", return_value=identity), \
+                mock.patch("oh_no_parent_control.adapters.subprocess.run",
+                           side_effect=self._helper_result("private error details", 75)), \
+                self.assertLogs("onpc.adapters", level="WARNING") as logs, \
+                self.assertRaises(TimerUsageError):
+            TimerUsage(object()).record_usage(1001, 100, 160)
+        self.assertIn("RecordUsage failed category=busy", "\n".join(logs.output))
 
 
 if __name__ == "__main__":

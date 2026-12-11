@@ -390,7 +390,9 @@ itself. This is the daily arithmetic of `GetTimeStatus`, `GetGrantStatus`,
 approval, pause, **Use saved time** and session entry:
 
 1. Read logind first. GNOME is counting while any Wayland or X11 session of the
-   child that is not closing has `IdleHint` false. The stretch began at the
+   child that is not closing has `IdleHint` false. The broker sets that hint
+   itself for a [desktop without its own recorder](Plasma.md#usage-expiry-and-recovery).
+   The stretch began at the
    earliest of those sessions' last idle change, or at the session's start when
    it has never been idle. Logind's monotonic timestamps place it on the clock,
    so time asleep or a clock change adds no use.
@@ -399,8 +401,11 @@ approval, pause, **Use saved time** and session entry:
    within two seconds of the stretch, or until five seconds after the stretch
    ended.
 3. The open part runs from the latest of the stretch start, the end of the last
-   record and local midnight until now. Merge it with today's records and
-   subtract the total from the daily limit, never below zero.
+   record and local midnight until now. On a desktop the broker counts, records
+   never shorten the open part, because the broker records only finished
+   stretches; its signed-out stretches still waiting for a record count as
+   records. Merge it with today's records and subtract the total from the daily
+   limit, never below zero.
 
 An unavailable session or usage read is an error. The
 [design](Approved-Time-States.md#show-what-gnome-will-enforce) explains why
@@ -427,7 +432,10 @@ Authorization failures and malformed replies are not retried, and a failed
 read never becomes zero usage. Fixed private helper exit statuses retain the
 final reviewed timer category in `adapters.usage-query-failed`, while preserving
 the broker's backend-unavailable result. No raw exceptions, remote names or
-identities cross that diagnostic boundary. The helper
+identities cross that diagnostic boundary. Its record mode runs as the child
+and records one finished stretch through the timer's `Child.RecordUsage`, with
+the same retries for `Child.Error.Busy`; failures log
+`adapters.usage-record-failed`. The helper
 is loaded on its next invocation (`none` activation); adapter logging changes
 activate with the broker's `process-restart` classification.
 

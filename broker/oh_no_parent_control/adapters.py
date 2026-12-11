@@ -232,17 +232,18 @@ class LogindSessions:
             idle_since_monotonic=get("IdleSinceHintMonotonic", "t", 0),
         )
 
-    def for_user(self, uid: int, *, timeout_seconds: float) -> tuple[SessionState, ...]:
+    def for_user(self, uid: int | None, *, timeout_seconds: float) -> tuple[SessionState, ...]:
+        """Return the user's sessions, or every session for None."""
         deadline = _bounded_deadline(timeout_seconds)
         entries, = self._call(deadline, LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE,
                               "ListSessions", None, "(a(susso))").unpack()
         sessions = []
         seen_ids = set()
         for session_id, listed_uid, _user, _seat, path in entries:
-            if listed_uid != uid:
+            if uid is not None and listed_uid != uid:
                 continue
             session = self._get(path, deadline)
-            if session.uid != uid or session.session_id != session_id or session_id in seen_ids:
+            if session.uid != listed_uid or session.session_id != session_id or session_id in seen_ids:
                 raise RuntimeError("logind session listing changed")
             sessions.append(session)
             seen_ids.add(session_id)
@@ -253,6 +254,39 @@ class LogindSessions:
             raise ValueError("invalid logind session ID")
         self._call(_bounded_deadline(timeout_seconds), LOGIN_NAME, LOGIN_PATH,
                    LOGIN_MANAGER_INTERFACE, "LockSession", GLib.Variant("(s)", (session_id,)), "()")
+
+    def set_idle_hint(self, path: str, idle: bool, *, timeout_seconds: float) -> None:
+        """Set the session's idle hint, which root may do for any session."""
+        if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path) or type(idle) is not bool:
+            raise ValueError("invalid logind idle hint")
+        self._call(_bounded_deadline(timeout_seconds), LOGIN_NAME, path,
+                   LOGIN_SESSION_INTERFACE, "SetIdleHint", GLib.Variant("(b)", (idle,)), "()")
+
+    def preparing_for_sleep_or_shutdown(self, *, timeout_seconds: float) -> bool:
+        """Return whether the computer is about to sleep or shut down, until it has resumed."""
+        deadline = _bounded_deadline(timeout_seconds)
+
+        def preparing(name):
+            value, = self._call(deadline, LOGIN_NAME, LOGIN_PATH, PROPERTIES_INTERFACE, "Get",
+                                GLib.Variant("(ss)", (LOGIN_MANAGER_INTERFACE, name)), "(v)").unpack()
+            if type(value) is not bool:
+                raise RuntimeError("invalid logind sleep state")
+            return value
+
+        return preparing("PreparingForSleep") or preparing("PreparingForShutdown")
+
+    def delay_sleep_and_shutdown(self, *, timeout_seconds: float):
+        """Delay sleep and shutdown until the returned file is closed, or for logind's maximum delay."""
+        deadline = _bounded_deadline(timeout_seconds)
+        reply, descriptors = self.connection.call_with_unix_fd_list_sync(
+            self._name, LOGIN_PATH, LOGIN_MANAGER_INTERFACE, "Inhibit",
+            GLib.Variant("(ssss)", ("shutdown:sleep", "Oh No Parent Control", "Saving screen time", "delay")),
+            GLib.VariantType.new("(h)"), Gio.DBusCallFlags.NONE,
+            max(1, int((deadline - time.monotonic()) * 1000)), None, None,
+        )
+        index, = reply.unpack()
+        # The list keeps its own copy, which closes with the list.
+        return open(descriptors.get(index), "rb", buffering=0)
 
     def send_session_action(self, session: SessionState, method: str) -> None:
         if not self._name.startswith(":") or not LOGIN_SESSION_PATH.fullmatch(session.path):
@@ -766,10 +800,28 @@ class TimerUsage:
             raise TimerUsageError("approver-identity-changed")
         return self._query_usage_with_identity(uid, approver.uid, identity.pw_gid)
 
+    def record_usage(self, uid: int, start: int, end: int) -> None:
+        """Record a finished stretch of the child's use, in epoch seconds.
+
+        Malcontent charges RecordUsage to the calling account, so the helper
+        opens its fresh bus connection as that exact child.
+        """
+        if not all(type(value) is int for value in (start, end)) or not 0 <= start < end <= (1 << 64) - 1:
+            raise ValueError("invalid usage interval")
+        try:
+            identity = pwd.getpwuid(uid)
+        except KeyError as error:
+            raise TimerUsageError("child-unavailable") from error
+        self._run_helper(["--record", str(start), str(end)], uid, identity.pw_gid, recording=True)
+
     def _query_usage_with_identity(
             self, uid: int, reader_uid: int,
             reader_gid: int, *, deadline: float | None = None) -> tuple[tuple[int, int], ...]:
-        raw = self._query_helper(uid, reader_uid, reader_gid, deadline=deadline)
+        encoded = self._run_helper([str(uid)], reader_uid, reader_gid, deadline=deadline)
+        try:
+            raw = json.loads(encoded.decode("utf-8", errors="strict"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise TimerUsageError("invalid-helper-reply") from error
         if not isinstance(raw, list):
             raise TimerUsageError("invalid-helper-reply")
 
@@ -783,7 +835,7 @@ class TimerUsage:
         LOG.info("adapters.010", interval_count=len(intervals))
         return tuple(intervals)
 
-    def _query_helper(self, uid, reader_uid, reader_gid, *, deadline=None):
+    def _run_helper(self, arguments, reader_uid, reader_gid, *, deadline=None, recording=False) -> bytes:
         LOG.info("adapters.006")
         try:
             with tempfile.TemporaryFile() as output:
@@ -791,7 +843,7 @@ class TimerUsage:
                 if timeout <= 0:
                     raise TimerUsageError("timeout")
                 result = subprocess.run(
-                    [USAGE_HELPER, str(uid)],
+                    [USAGE_HELPER, *arguments],
                     stdin=subprocess.DEVNULL,
                     stdout=output,
                     stderr=subprocess.DEVNULL,
@@ -810,7 +862,9 @@ class TimerUsage:
                     raise TimerUsageError("timeout")
                 if result.returncode != 0:
                     timer_category = USAGE_HELPER_ERROR_CATEGORIES.get(result.returncode)
-                    if timer_category is not None:
+                    if timer_category is not None and recording:
+                        LOG.warning("adapters.usage-record-failed", category=timer_category)
+                    elif timer_category is not None:
                         LOG.warning("adapters.usage-query-failed", category=timer_category)
                     category = "backend-unavailable" if timer_category is not None else {
                         64: "invalid-request",
@@ -823,16 +877,10 @@ class TimerUsage:
                 if os.fstat(output.fileno()).st_size > MAX_USAGE_HELPER_OUTPUT_BYTES:
                     raise TimerUsageError("reply-too-large")
                 output.seek(0)
-                encoded = output.read(MAX_USAGE_HELPER_OUTPUT_BYTES + 1)
+                return output.read(MAX_USAGE_HELPER_OUTPUT_BYTES + 1)
         except subprocess.TimeoutExpired as error:
             LOG.warning("adapters.008")
             raise TimerUsageError("timeout") from error
         except OSError as error:
             LOG.warning("adapters.009", error_type=error_code(error))
             raise TimerUsageError("helper-unavailable") from error
-
-        try:
-            raw = json.loads(encoded.decode("utf-8", errors="strict"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
-            raise TimerUsageError("invalid-helper-reply") from error
-        return raw

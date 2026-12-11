@@ -23,11 +23,11 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Callable, Iterable, Protocol
+from typing import IO, Callable, Iterable, Protocol
 from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
-from .desktops import UNGATED_DESKTOPS, paired_session
+from .desktops import UNGATED_DESKTOPS, broker_counts, broker_counts_any, paired_session
 from .display_config import read_monitors_config
 from .grant_store import (
     MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
@@ -236,10 +236,12 @@ class DailyUse:
     """One reading of a child's use of the daily allowance.
 
     ``open_since`` is when GNOME's current stretch of use began, in epoch
-    seconds. It is None while GNOME is not counting.
+    seconds. It is None while GNOME is not counting. ``counted_by_broker``
+    marks a stretch on desktops whose use the broker counts and records.
     """
     recorded: UsageIntervals
     open_since: float | None = None
+    counted_by_broker: bool = False
 
 
 @dataclass(frozen=True)
@@ -336,6 +338,7 @@ class TimerUsage(Protocol):
                     timeout_seconds: float | None = None) -> UsageIntervals: ...
     def query_usage_as(
             self, uid: int, approver: UserAccount) -> UsageIntervals: ...
+    def record_usage(self, uid: int, start: int, end: int) -> None: ...
 
 
 class Sessions(Protocol):
@@ -343,8 +346,11 @@ class Sessions(Protocol):
                 timeout_seconds: float = SESSION_LOCK_TIMEOUT_SECONDS) -> SessionState | None: ...
     def get(self, path: str, *, timeout_seconds: float) -> SessionState: ...
     def find(self, path: str, *, timeout_seconds: float) -> SessionState | None: ...
-    def for_user(self, uid: int, *, timeout_seconds: float) -> tuple[SessionState, ...]: ...
+    def for_user(self, uid: int | None, *, timeout_seconds: float) -> tuple[SessionState, ...]: ...
     def lock(self, session_id: str, *, timeout_seconds: float) -> None: ...
+    def set_idle_hint(self, path: str, idle: bool, *, timeout_seconds: float) -> None: ...
+    def preparing_for_sleep_or_shutdown(self, *, timeout_seconds: float) -> bool: ...
+    def delay_sleep_and_shutdown(self, *, timeout_seconds: float) -> IO[bytes]: ...
     def pin(self, *, timeout_seconds: float) -> Sessions: ...
     def verify_owner(self, *, timeout_seconds: float) -> None: ...
     def send_session_action(self, session: SessionState, method: str) -> None: ...
@@ -461,6 +467,12 @@ class Broker:
         self._on_soft_app_end = on_soft_app_end
         # Each child's last seen soft-app end: its grant, end time and whether it is done.
         self._soft_app_ends: dict[int, tuple[GrantTuple, int, bool]] = {}
+        # Unrecorded stretches on desktops the broker counts: session path to
+        # child, start and, once the session is gone, end.
+        self._counted_stretches: dict[str, tuple[int, int, int | None]] = {}
+        self._sleep_delay = None
+        # Each counting child's last verified usable-time deadline, in monotonic seconds.
+        self._usable_deadlines: dict[int, float] = {}
         self._request_lock = threading.Lock()
         self._approval_lock = threading.Lock()
         self._grant_fence_lock = threading.Lock()
@@ -1053,6 +1065,196 @@ class Broker:
                          if entry["state"] == "conditional"}}
         return blocked_targets(soft, False), blocked_patterns(soft, False)
 
+    def apply_usable_time(self) -> float | None:
+        """Count use of desktops that record none themselves, and lock them at zero.
+
+        The periodic pass calls this beside the soft-app ends. Logind also wakes
+        it when a desktop locks, unlocks or switches, a session starts or ends,
+        or the computer prepares to sleep or shut down. Each pass reads
+        sessions, use and grants afresh, so a restarted broker carries on where
+        the last stopped. Return seconds until the soonest counting child could
+        run out.
+        """
+        if self._sessions is None or self._timer_usage is None or not broker_counts_any():
+            self._delay_sleep(False)
+            return None
+        try:
+            sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            stopping = self._sessions.preparing_for_sleep_or_shutdown(
+                timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        except Exception as error:
+            raise BackendFailure("desktop sessions are unavailable") from error
+        # A closing desktop has signed out, so its stretch ends as if it were gone.
+        counted = tuple(session for session in sessions
+                        if not session.remote and session.state != "closing"
+                        and broker_counts(session.service, session.desktop, session.kind))
+        config = self._load_config()
+        limits = {}  # Each child's screen-time switch; other accounts are left alone.
+        for uid in {session.uid for session in counted}:
+            try:
+                self._target(config, uid, unavailable_is_backend_failure=True)
+                limits[uid] = self._load_request_preferences(uid)["parent_control_enabled"]
+            except (AccessDenied, InvalidRequest):
+                pass  # Not a managed child.
+            except BrokerError as error:
+                # The child's desktops stay as they are until the next pass.
+                self._report_counted_use("limits", error)
+        # A desktop is in use while it is active and unlocked, even with nobody at it.
+        in_use = {session.path for session in counted
+                  if limits.get(session.uid) and session.active and not session.locked and not stopping}
+        self._count_desktop_use(counted, limits, in_use)
+
+        # A deadline runs only while the child's desktop is in use. Switching
+        # back to a desktop wakes the pass, which locks it if the time ran out.
+        upcoming = None
+        for uid in {session.uid for session in counted if session.path in in_use}:
+            usable = self._usable_seconds(uid)
+            if usable == 0:
+                self._end_usable_time(uid)
+            elif usable is not None:
+                upcoming = usable if upcoming is None else min(upcoming, usable)
+        return upcoming
+
+    def _count_desktop_use(self, sessions: tuple[SessionState, ...], limits: dict[int, bool],
+                           in_use: set[str]) -> None:
+        """Open a stretch while a limited child's desktop is in use, and record it when it ends.
+
+        Clearing the idle hint shows the open stretch to the daily arithmetic.
+        Locking, switching away, signing out, sleep and shutdown end it: the
+        stretch is recorded through Malcontent as the child, then the hint is
+        set. A failure in between leaves the arithmetic counting from the
+        record's end, so nothing is charged twice, and the next pass tries
+        again. Sleep and shutdown wait while a desktop is in use, so its
+        stretch is recorded first. A child without limits keeps the hint set,
+        so enabling them starts a fresh stretch.
+        """
+        if in_use:
+            self._delay_sleep(True)
+        now = int(self._now().timestamp())
+        present = {session.path for session in sessions}
+        for path, (uid, start, end) in tuple(self._counted_stretches.items()):
+            if path not in present:
+                # Signed out: the session is closing or gone. The end stays
+                # where the sign-out was seen, so a retry charges nothing after
+                # it, and the stretch counts until Malcontent has it.
+                end = now if end is None else end
+                self._counted_stretches[path] = (uid, start, end)
+                if self._record_stretch(uid, start, end):
+                    del self._counted_stretches[path]
+        offset = self._now().timestamp() - self._monotonic()
+        for session in sessions:
+            if session.uid not in limits:
+                continue
+            tracked = self._counted_stretches.get(session.path)
+            if session.idle is not False and tracked is not None:
+                # Another program set the hint: record the stretch it hid first.
+                if not self._record_stretch(session.uid, tracked[1], now):
+                    continue
+                del self._counted_stretches[session.path]
+            start = max(0, int((session.idle_since_monotonic or session.started_monotonic) / 1_000_000 + offset))
+            if session.path in in_use:
+                if session.idle is not False:
+                    if not self._set_idle_hint(session, False):
+                        continue
+                    start = now
+                    LOG.info("core.counted-use", stage="open", outcome="done", seconds=0)
+                self._counted_stretches[session.path] = (session.uid, start, None)
+            elif session.idle is False:
+                record = limits[session.uid] or session.path in self._counted_stretches
+                if (not record or self._record_stretch(session.uid, start, now)) and self._set_idle_hint(session, True):
+                    self._counted_stretches.pop(session.path, None)
+        if not in_use:
+            self._delay_sleep(False)
+
+    def _record_stretch(self, uid: int, start: int, end: int) -> bool:
+        try:
+            # Malcontent refuses a stretch that starts and ends in the same second.
+            if start < end:
+                self._timer_usage.record_usage(uid, start, end)
+        except Exception as error:
+            self._report_counted_use("record", error)
+            return False
+        LOG.info("core.counted-use", stage="record", outcome="done", seconds=min(UINT32_MAX, max(0, end - start)))
+        return True
+
+    def _set_idle_hint(self, session: SessionState, idle: bool) -> bool:
+        try:
+            self._sessions.set_idle_hint(session.path, idle, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        except Exception as error:
+            self._report_counted_use("close" if idle else "open", error)
+            return False
+        return True
+
+    def _delay_sleep(self, delay: bool) -> None:
+        """Hold logind's sleep and shutdown delay while a desktop is in use; release it after."""
+        if delay == (self._sleep_delay is not None):
+            return
+        if not delay:
+            self._sleep_delay.close()
+            self._sleep_delay = None
+            return
+        try:
+            self._sleep_delay = self._sessions.delay_sleep_and_shutdown(
+                timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        except Exception as error:
+            self._report_counted_use("sleep-delay", error)
+
+    @staticmethod
+    def _report_counted_use(stage: str, error: Exception) -> None:
+        LOG.warning("core.counted-use", stage=stage, outcome="failed", seconds=0)
+        emit_backend_failure(BackendFailure("desktop use could not be counted"), original=error)
+        record_exception(error)
+
+    def _usable_seconds(self, uid: int) -> int | None:
+        """Read the child's usable time, the larger of daily time and the running grant.
+
+        A failed read keeps the last verified deadline, as the GNOME countdown
+        does: once it passes, the time counts as used up. Return None while
+        the time is unknown.
+        """
+        try:
+            usable = self._time_status(uid, 0).calculated_active_extension_seconds
+        except BrokerError as error:
+            record_exception(error)
+            deadline = self._usable_deadlines.get(uid)
+            return 0 if deadline is not None and self._monotonic() >= deadline else None
+        self._usable_deadlines[uid] = self._monotonic() + usable
+        return usable
+
+    def _end_usable_time(self, uid: int) -> None:
+        """Lock the child's unlocked desktops once a recheck confirms zero usable time.
+
+        The recheck runs under the transaction lock, so an approval, a renewed
+        allowance or turning limits off wins. The native lock is the only
+        action: the desktop and its apps keep running, and other accounts'
+        sessions are untouched. An unconfirmed lock is reported and tried again
+        on the next pass.
+        """
+        if not self._acquire_request_lock("usable-time-end", timeout=TRANSACTION_WAIT_SECONDS):
+            return  # The next pass tries again.
+        outcome = "failed"
+        try:
+            try:
+                target = self._target(self._load_config(), uid, unavailable_is_backend_failure=True)
+            except (AccessDenied, InvalidRequest):
+                outcome = "superseded"  # No longer an eligible child.
+            else:
+                preferences = self._load_request_preferences(uid)
+                if not preferences["parent_control_enabled"] or self._usable_seconds(uid) != 0:
+                    outcome = "superseded"
+                else:
+                    self._lock_child_desktops(
+                        SavedTimeContext(0, "", "usable-time-end", target, preferences, None),
+                        operation="usable-time-end")
+                    outcome = "locked"
+        except Exception as error:
+            emit_backend_failure(error if isinstance(error, BrokerError) else
+                                 BackendFailure("usable time could not be ended"), original=error)
+            record_exception(error)
+        finally:
+            self._release_request_lock()
+            LOG.info("core.usable-time-end", outcome=outcome)
+
     def _wait_for_active_pause(self, caller_uid: int) -> bool:
         # Keep one session-entry worker for the same child across pause
         # recovery, including unlocks that exhaust the client's Busy retries.
@@ -1394,23 +1596,29 @@ class Broker:
 
         The sessions come first: a stretch that ends between the two reads is
         then in the record, and its end bounds the part still counted as open.
+        Stretches the broker has not recorded yet after a sign-out count too.
+        They are read before the record, which has any that are gone by then.
         """
         while True:
             try:
-                open_since, ended_at = self._current_stretch(uid)
+                open_since, ended_at, counted_by_broker = self._current_stretch(uid)
             except Exception as error:
                 raise BackendFailure("the child's activity is unavailable") from error
+            unrecorded = tuple((start, end) for owner, start, end in tuple(self._counted_stretches.values())
+                               if owner == uid and end is not None)
             recorded = self._completed_usage(uid, query)
             settled = ended_at is None or any(end >= ended_at - 2 for _, end in recorded)
             if open_since is not None or settled or self._now().timestamp() - ended_at >= USAGE_RECORD_SECONDS:
-                return DailyUse(recorded, open_since)
+                return DailyUse(recorded + unrecorded, open_since, counted_by_broker)
             self._sleep(ALLOWANCE_CHECK_INTERVAL)
 
-    def _current_stretch(self, uid: int) -> tuple[float | None, float | None]:
+    def _current_stretch(self, uid: int) -> tuple[float | None, float | None, bool]:
         """Return when GNOME began counting, or when it last stopped.
 
-        Logind's idle flag follows GNOME's counting state. A session that has
-        never been idle has counted since it started.
+        Logind's idle flag follows GNOME's counting state, or the broker's on a
+        desktop that records no use itself. A session that has never been idle
+        has counted since it started. The flag tells whether every counting
+        session is one the broker counts.
         """
         sessions = tuple(session for session in
                          self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
@@ -1420,12 +1628,14 @@ class Broker:
         # Use elapsed time, so the time asleep or a clock change adds no use. GNOME
         # also marks the session idle for a suspend, unless the screen does not lock.
         offset = self._now().timestamp() - self._monotonic()
-        counting = [session.idle_since_monotonic or session.started_monotonic
-                    for session in sessions if not session.idle]
+        counting = [session for session in sessions if not session.idle]
         if counting:
-            return min(counting) / 1_000_000 + offset, None
+            return (min(session.idle_since_monotonic or session.started_monotonic for session in counting)
+                    / 1_000_000 + offset, None,
+                    all(not session.remote and broker_counts(session.service, session.desktop, session.kind)
+                        for session in counting))
         ended = max((session.idle_since_monotonic for session in sessions), default=0)
-        return None, ended / 1_000_000 + offset if ended else None
+        return None, ended / 1_000_000 + offset if ended else None, False
 
     def _completed_usage(self, uid: int, query=None, *, timeout: float | None = None) -> UsageIntervals:
         if self._timer_usage is None:
@@ -1460,7 +1670,10 @@ class Broker:
         intervals = list(use.recorded)
         if use.open_since is not None:
             # GNOME records the stretch so far at every limit or grant change.
-            last_record = max((end for _, end in use.recorded if end <= now_seconds), default=0)
+            # The broker records only finished stretches, so on its desktops a
+            # record, even one the child sent itself, never shortens the open part.
+            last_record = 0 if use.counted_by_broker else max(
+                (end for _, end in use.recorded if end <= now_seconds), default=0)
             intervals.append((max(int(use.open_since), last_record), now_seconds))
         used = sum(end - start for start, end in _merge_usage_intervals(
             (max(start, today), min(end, now_seconds)) for start, end in intervals

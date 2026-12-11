@@ -20,7 +20,7 @@ import uuid
 
 from agent_adapter import (BACKEND_REVIEW_INSTRUCTIONS, ROLES, SESSION_GOAL, AgentSelection,
                            ModelProfile, PreparedSession, SessionEvent, helper_profile,
-                           model_choice, resolve_capacity_fallback, resolve_role_profile)
+                           model_choice, resolve_capacity_fallback, resolve_role_profile, run_cli_update)
 
 
 SANDBOX_TOOLS = ('bwrap', 'socat')
@@ -232,6 +232,11 @@ class ClaudeAdapter:
 
     def setup(self, root, *, headless=False):
         """Nothing to install: each session receives its policy as native options."""
+
+    def update(self, environment):
+        root = self.selection.root
+        environment = self.prepare_environment(root, environment)
+        run_cli_update(self.executable(environment), root, environment)
 
     def prepare_environment(self, root, environment):
         # The native installer's user-local path; do not source shell rc files.

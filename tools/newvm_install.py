@@ -49,14 +49,32 @@ def check_host():
     check(SETUP)
 
 
+def install_target(vm):
+    target = vm.require_build_target()
+    distribution = 'kubuntu' if vm.family.startswith('kubuntu') else target.distribution
+    return distribution, target.version
+
+
 def boot_options(iso, distribution, version):
     common = 'console=ttyS0,115200n8'
     info = command('xorriso', '-indev', str(iso), '-pvd_info')
     label = re.search(r'^Volume Id\s*:\s*(.+)$', info, re.MULTILINE)
-    if distribution == 'ubuntu':
-        if label is None or not label[1].startswith(f'Ubuntu {version}'):
-            raise ValueError(f'Expected Ubuntu {version} Desktop installation media: {iso}')
-        return '/casper/vmlinuz', '/casper/initrd', f'autoinstall ds=nocloud noprompt {common}'
+    if distribution in ('ubuntu', 'kubuntu'):
+        name = distribution.capitalize()
+        if label is None or not re.fullmatch(rf'{name} {re.escape(version)}(?:\.\d+)?(?: .+)?', label[1]):
+            raise ValueError(f'Expected {name} {version} Desktop installation media: {iso}')
+        if distribution == 'ubuntu':
+            arguments = 'autoinstall ds=nocloud noprompt'
+        else:
+            arguments = (
+                'boot=casper noprompt fsck.mode=skip systemd.unit=kernel-command-line.target '
+                'systemd.run="/usr/bin/udevadm settle" '
+                'systemd.run="/usr/bin/mkdir /run/onpc-install" '
+                'systemd.run="/usr/bin/mount -o ro LABEL=ONPCKU /run/onpc-install" '
+                'systemd.run="/bin/sh /run/onpc-install/install.sh" '
+                'systemd.run_success_action=poweroff systemd.run_failure_action=poweroff'
+            )
+        return '/casper/vmlinuz', '/casper/initrd', f'{arguments} {common}'
     expected = f'Fedora-E-dvd-x86_64-{version}'
     if label is None or label[1] != expected:
         raise ValueError(f'Expected Fedora {version} Everything netinstall media: {iso}')
@@ -101,6 +119,17 @@ WantedBy=multi-user.target
 def installer_answers(distribution, version, hostname, mac, identifier, password_hash):
     script = first_boot(distribution, version, hostname, identifier)
     installed = f"printf '%s\\n' 'ONPC-NEWVM-INSTALLED {identifier}' > /dev/ttyS0"
+    if distribution == 'kubuntu':
+        settings = {
+            'version': version, 'hostname': hostname, 'username': PROVISIONING_USER,
+            'real_name': REAL_NAME, 'password_hash': password_hash, 'timezone': TIMEZONE,
+            'identifier': identifier,
+        }
+        return 'ONPCKU', {
+            'install.sh': (ROOT / 'tools/newvm_kubuntu.sh').read_text(),
+            'settings': ''.join(f'{key}={shlex.quote(value)}\n' for key, value in settings.items()),
+            'first-boot.sh': script,
+        }
     if distribution == 'ubuntu':
         config = {
             'version': 1,
@@ -154,7 +183,7 @@ fedora-third-party
     return 'ONPCKS', {'ks.cfg': kickstart}
 
 
-def make_seed(stage, vm, target, mac, identifier):
+def make_seed(stage, vm, distribution, version, mac, identifier):
     from test_storage import scratch_descriptors, scratch_directory
 
     # Read from the VM host's private configuration and pass only the hash
@@ -162,8 +191,7 @@ def make_seed(stage, vm, target, mac, identifier):
     value = command('openssl', 'passwd', '-6', '-stdin', input=read_password() + '\n').strip()
     if re.fullmatch(r'\$6\$[./a-zA-Z0-9]{1,16}\$[./a-zA-Z0-9]{86}', value) is None:
         raise ValueError('Could not generate the installer password hash')
-    label, files = installer_answers(target.distribution, target.version, vm.hostname, mac,
-                                     identifier, value)
+    label, files = installer_answers(distribution, version, vm.hostname, mac, identifier, value)
     seed = stage / 'seed.iso'
     seed.touch(mode=0o600, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix='newvm-seed-', dir=scratch_directory()) as scratch:
@@ -245,7 +273,7 @@ def staging(disk, identifier):
 
 
 def install(vm, identifier):
-    target = vm.require_build_target()
+    distribution, version = install_target(vm)
     def require_off():
         if virsh('domstate', identifier).strip() != 'shut off':
             raise ValueError('Unattended installation requires the same powered-off VM')
@@ -263,7 +291,7 @@ def install(vm, identifier):
     if not extents or any(not extent['zero'] for extent in extents):
         raise ValueError('Unattended installation requires a blank disk')
     iso = Path(source.get('file'))
-    options = boot_options(iso, target.distribution, target.version)
+    options = boot_options(iso, distribution, version)
     interface_mac = original.find('./devices/interface/mac')
     mac = interface_mac.get('address', '') if interface_mac is not None else ''
     if re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', mac) is None:
@@ -272,7 +300,7 @@ def install(vm, identifier):
         for member, name in zip(options[:2], ('vmlinuz', 'initrd'), strict=True):
             command('xorriso', '-indev', str(iso), '-osirrox', 'on', '-extract',
                     member, str(stage / name))
-        seed = make_seed(stage, vm, target, mac, identifier)
+        seed = make_seed(stage, vm, distribution, version, mac, identifier)
         log = stage / 'serial.log'
         log.touch(mode=0o600, exist_ok=False)
         boot = copy.deepcopy(original)
@@ -300,7 +328,7 @@ def install(vm, identifier):
 
         installer = copy.deepcopy(boot)
         configure_install(installer, stage, seed, options)
-        print(f'newvm: installing {target.distribution} {target.version} on {vm.name}', flush=True)
+        print(f'newvm: installing {distribution} {version} on {vm.name}', flush=True)
         boot_and_wait(identifier, installer, log, 'ONPC-NEWVM-INSTALLED ' + identifier, 'OS installation')
         require_off()
         eject(original)
@@ -308,12 +336,13 @@ def install(vm, identifier):
         eject(boot)
         seed.unlink()
         print(f'newvm: booting {vm.name} from disk and applying updates', flush=True)
-        if target.distribution == 'ubuntu':
+        cleanup_kernels = distribution in ('ubuntu', 'kubuntu')
+        if cleanup_kernels:
             boot_and_wait(identifier, boot, log, 'ONPC-NEWVM-UPDATES-APPLIED ' + identifier,
                           'First-boot updates')
             print(f'newvm: booting {vm.name} again to clean up unused kernels', flush=True)
         boot_and_wait(identifier, boot, log, 'ONPC-NEWVM-UPDATED ' + identifier,
-                      'Kernel cleanup' if target.distribution == 'ubuntu' else 'First-boot updates')
+                      'Kernel cleanup' if cleanup_kernels else 'First-boot updates')
         actual = ET.fromstring(virsh('dumpxml', identifier, '--inactive'))
         if actual.find('./devices/disk[@device="cdrom"]/source') is not None:
             raise ValueError('Installer media is still attached after provisioning')

@@ -226,7 +226,7 @@ lifecycle authority. Blank creation may target a disabled host or VM.
 Unattended installation requires an online registered VM and takes its standard
 UUID checkout and host compute reservation before booting. The host disk slot
 covers installation and the guest's update boots, which use the update
-routines shared with auto baseline preparation. Ubuntu runs kernel cleanup
+routines shared with auto baseline preparation. Ubuntu and Kubuntu run kernel cleanup
 after a fresh boot. Successful unattended boots require their guest
 completion witness and an observed clean power-off.
 The disk slot is released before entering the existing manual preparation route

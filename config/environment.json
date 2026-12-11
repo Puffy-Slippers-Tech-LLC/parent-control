@@ -110,7 +110,9 @@
       "package_format": "deb",
       "fixture_path": "common/ubuntu/common",
       "vms": [
-        { "id": 42, "host": "local" }
+        { "id": 42, "host": "local" },
+        { "id": 44, "host": "local", "enabled": "false" },
+        { "id": 45, "host": "local" }
       ]
     },
     {

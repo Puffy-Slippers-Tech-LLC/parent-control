@@ -12,8 +12,10 @@ another baseline, download a new image, or create a replacement domain.
 Run `tools/newvm --id IDS --vmconfig PROFILE [--vmhost HOST]`
 from the checkout root. Full provisioning requires an enabled VM profile and
 host. It uses `install_iso` when the resolved profile defines it, otherwise
-`iso`. Ubuntu uses its Desktop ISO with Autoinstall. Fedora uses the
-release-matched Everything netinstall ISO with Kickstart to install Workstation.
+`iso`. Ubuntu uses its Desktop ISO with Autoinstall. The `ku26` family uses
+`--vmconfig vm_config_general_ku26` and deploys the Kubuntu Desktop ISO's
+filesystem on the BIOS VM's blank virtio disk. Fedora uses the release-matched
+Everything netinstall ISO with Kickstart to install Workstation.
 Place one matching ISO in the selected host's existing `ISO` directory. The
 Fedora installer fetches packages from the selected release's repositories.
 Install media can be reused across VMs. The launcher neither downloads media nor
@@ -30,17 +32,19 @@ After confirmed installer shutdown, the launcher ejects the installation media
 and boots from the new disk. That boot uses the same update routine as auto
 preparation for native packages, installed Snaps, system Flatpaks and Flatpaks
 installed by the provisioning account. It follows the
-[Snap health setting](#reusable-preparation-ownership). Ubuntu then boots again and removes
+[Snap health setting](#reusable-preparation-ownership). Ubuntu and Kubuntu then boot again and remove
 unused kernels after the upgraded kernel can take effect. The final update
-boot verifies the installed release, creates the provisioning account's GNOME
+boot verifies the installed release and shuts down. For Ubuntu and Fedora it
+creates the provisioning account's GNOME
 Initial Setup first-login marker and, on Ubuntu, its release upgrade marker,
-sets and checks GNOME's welcome-dialog preference before desktop login, and
-shuts down. The launcher then runs
+and sets and checks GNOME's welcome-dialog preference before desktop login.
+Kubuntu verifies SDDM and the Plasma Wayland session.
+The launcher then runs
 [manual preparation](#reusable-preparation-ownership) with
 [tagged apps](#tagged-third-party-apps)
-to capture the baseline and current app snapshot, then refreshes the test tool
-UUID pins and leaves the guest off.
-This preparation is part of the explicit full-provisioning request.
+to capture the baseline and current app snapshot for Ubuntu and Fedora.
+Kubuntu uses manual `--baseline-only` preparation for desktop feasibility work.
+Both paths refresh the test tool UUID pins and leave the guest off.
 
 Full provisioning also needs `xorriso`, `openssl` and the existing
 noninteractive test-pool and preparation grants on the selected VM host.
@@ -711,7 +715,8 @@ their own tag and get none of these. `tools/prepare-vm --mode auto|manual --inst
 adds an apps stage after the baseline: it restores `onpc_baseline` and boots once
 while a guest service installs only the missing apps, then powers off. When apps
 were added, manual-mode preparation accepts that guest as the new baseline.
-The single app snapshot follows. `tools/newvm` always passes `--installapps`.
+The single app snapshot follows. `tools/newvm` passes `--installapps` for
+Ubuntu and Fedora.
 
 `tools/installapps [--vm SELECTION] [--overwrite-baseline] [--y]` runs the apps
 stage alone; the selector defaults to `all`, and VMs whose tags have no apps are

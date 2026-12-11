@@ -182,7 +182,7 @@ At the start of every agentic session, including coordinators, workers, monitors
 advisers and reviewers, activate this goal using Codex's `/goal` command:
 
 ```text
-/goal Simple, lean, robust; do not overengineer. Prefer solutions that simplify the resulting codebase as a whole, not merely minimize the patch. Keep refactoring within the task’s scope.
+/goal Simple, lean, robust, unified across distros and DEs; do not overengineer. Prefer solutions that simplify the resulting codebase as a whole, not merely minimize the patch. Keep refactoring within the task’s scope.
 ```
 
 The launcher must set the session's actual Codex goal state, using the supported
@@ -198,13 +198,21 @@ the same setup requirement. Activation failure stops the session through its
 existing blocker/error route instead of falling back to advisory prompt text.
 Activation happens inside the assigned turn: setting an active goal on an idle
 thread can start an automatic turn before the launcher supplies its task.
-History-list recording and memories remain disabled. Ordinary plan sessions start
-with fresh context and a fresh Watch transcript. Queued chat messages carry over
-only within the same task. The [test repair loop](../tests/README.md#scripted-repair-loop)
+History-list recording and memories remain disabled. An ordinary plan task starts
+with fresh context and a fresh Watch transcript. A `continue` response starts
+another turn in that conversation. Queued chat messages carry over only within
+the same task. The [test repair loop](../tests/README.md#scripted-repair-loop)
 uses one fresh schema-free native goal session for the whole repair and validation.
-Native goal continuation stays in that session; the launcher does not resume old
-threads or submit corrective turns. Complete the goal after the assigned work
-has been verified.
+Complete the goal after verifying the assigned work.
+
+Execution plans, test repairs and release-note translation use the shared
+[developer-question handler](../tools/launcher_question.py). Watch displays the
+question in the agent's session and accepts one answer without a deadline. Codex
+waits inside the current tool call. Claude waits between turns and receives the
+answer as a new turn in the same conversation. The task retains its session
+number and transcript throughout. An explicit stop can close a waiting session.
+Controller reload waits for the current session boundary. Controller-owned Git
+decisions and automated Git recovery helpers follow their Git contracts.
 
 When `agent` is `claude`, there is no native goal API for headless sessions. The
 [Claude adapter](../tools/agent_claude.py) instead pins the same objective in the
@@ -217,10 +225,11 @@ when its current tool calls finish. A running command moves
 [to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running
 while Claude answers. A message that arrives too late for the turn, or a finished
 background command, starts a follow-up turn. Each fresh `claude -p` session ends
-when Claude is idle without unread developer input or a running background
-command; results given earlier are discarded. Plan sessions keep their structured
-result schema. Interrupting a turn stops background commands, withdraws unread
-messages and delivers them after owned cleanup.
+when Claude is idle without a pending question, unread developer input or a
+running background command, once the launcher has a result to hand to the
+workflow. Plan sessions keep their structured result schema. Interrupting a turn
+stops background commands, withdraws unread messages and delivers them after
+owned cleanup.
 Sessions do not persist or resume Claude conversations. Native roles are fixed
 per session: built-in agents and forks are disabled, helpers run in the foreground
 and are joined, and the delegation concurrency and depth limits are enforced
@@ -480,9 +489,10 @@ Git close-out and interrupted validation. It allows five more task implementatio
 sessions for that task. Ordinary-plan
 coordinator repairs use a separate allowance of **three sessions per task**.
 Git reconciliation and rejected response correction consume only that repair
-allowance. Report expiry causes no repair session. Normal task continuations
-consume only the implementation allowance. Both kinds retain unique turn identities
-and count toward total coordinator activity, but grant no task completion.
+allowance. Report expiry causes no repair session. A task's live continuation
+and replies in Watch stay within its admitted session. Fresh implementation and
+repair sessions each count toward total coordinator activity. Task completion
+depends on acceptance and close-out.
 The repair count survives reloads, fresh runs, prerequisite suspension and reviewed
 reconciliation; none resets or replenishes it. Only an explicit `--add-session`
 grant increases its allowance. Capacity retries keep the original

@@ -17,7 +17,7 @@ ProfileRole = Literal['implementation', 'backend_reviewer', 'monitor',
                       'worker', 'translator', 'commit_helper', 'conflict_resolver']
 
 # Shared policy text. Adapters render it through their native mechanisms.
-SESSION_GOAL = ('Simple, lean, robust; do not overengineer. Prefer solutions that simplify '
+SESSION_GOAL = ('Simple, lean, robust, unified across distros and DEs; do not overengineer. Prefer solutions that simplify '
                 'the resulting codebase as a whole, not merely minimize the patch. '
                 'Keep refactoring within the task’s scope.')
 
@@ -187,7 +187,7 @@ class SessionEvent:
     Protocols with skill completion emit skill_options with the session's
     available names and resolve $name in user input using their native API.
     """
-    kind: Literal['ready', 'turn_completed', 'retry_input',
+    kind: Literal['ready', 'turn_completed', 'retry_input', 'question',
                   'discard_result', 'text', 'text_delta', 'item', 'diagnostic',
                   'command_output', 'usage', 'notice', 'failure', 'model_options',
                   'model_changed', 'skill_options']

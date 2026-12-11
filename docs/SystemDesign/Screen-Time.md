@@ -979,8 +979,11 @@ below instead.
 
 **Non-GDM sign-in.** The [PAM module](../../tools/pam_oh_no_parent_control.c)'s
 account step refuses a limited child with `PAM_PERM_DENIED` on every service
-except `gdm-*` and `polkit-1`: `login` on a text console, `sshd`, `su`, other
-display managers, `cron` and `atd`. A limited child's own cron and at jobs
+outside a paired login manager, except `polkit-1`. The session-limit helper
+decides the route from the [pairing table](Plasma.md#login-manager-and-desktop-pairing);
+the shipping package pairs only GDM's `gdm-*` services, without the greeter's
+`gdm-launch-environment`. Refused services include `login` on a text console,
+`sshd`, `su`, other display managers, `cron` and `atd`. A limited child's own cron and at jobs
 therefore fail, and `su - child` is refused. `polkit-1` passes because the
 station's **Pause timer** and the child's own Polkit prompts authenticate as
 the child. The `gdm-*` branch is unchanged, as described in
@@ -1010,8 +1013,10 @@ signing-in account. GDM merges that account's `environment.d` into the session
 environment, so the [gate](../../tools/session_gate.c) runs the session-limit
 helper through `execve` with a fixed environment, never the inherited one. An
 account without limits continues to the original command with its original
-environment. For a limited account, or any account whose check fails, the gate
-exits nonzero and GDM returns to the sign-in screen. The journal records, under
+environment. The helper reads the manager from logind's `Service` of the gate's
+own session. For a limited account under GDM or an unpaired manager, or any
+account whose check fails, the gate exits nonzero and GDM returns to the
+sign-in screen. The journal records, under
 the identifier `oh-no-parent-control-session-gate`,
 `onpc.session-gate outcome=refused reason=limited target=[Child user]`, or
 `reason=check-error`. The gate links no libmalcontent and shares no code with
@@ -1025,9 +1030,9 @@ gated copies. It runs as its own oneshot because the broker's
   `g_get_system_data_dirs()` order, as GDM does. GDM searches its internal
   `/usr/share/gdm/greeter/wayland-sessions` first; those GNOME greeter and
   initial-setup entries cannot be overridden and stay ungated.
-- Exact ids in the shared [desktop allowlist](../../broker/oh_no_parent_control/desktops.py)
-  stay ungated: the GNOME ids and the station's `oh-no-parent-control`. Every
-  other id is gated, the `gnome-kiosk-script` sessions included.
+- Exact ids in the shared [desktop table](../../broker/oh_no_parent_control/desktops.py)
+  stay ungated: GDM's GNOME Wayland ids and the station's `oh-no-parent-control`.
+  Every other id is gated, the `gnome-kiosk-script` sessions included.
 - The override `/usr/local/share/wayland-sessions/<id>.desktop` copies the
   original with the gated `Exec` and the marker key
   `X-Oh-No-Parent-Control-Gate=true`. `Name` stays unchanged because the greeter

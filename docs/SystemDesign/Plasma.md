@@ -42,13 +42,14 @@ the manager's effective system-owned session entry and type. For a retained
 desktop, verify the local logind session, its UID and its start time.
 [Session gate](Screen-Time.md#session-gate) · [Trust boundaries](../Threat-Model.md#trust-boundaries)
 
-Today the GDM and GNOME names are tested separately in the PAM module, the
+One table in the shared desktop module holds a row per login manager. The
 session-limit helper, the broker's session lookup and runtime-cap cleanup, and
-the gate sync. Replace those tests with one table in the shared desktop
-module, holding a row per login manager. The native PAM module takes its
-answer from the helper it already runs, so C keeps no second list. A row
-takes effect only where the package has installed that manager's hooks. A
-later manager adds a row and its hooks. [PAM module](../../tools/pam_oh_no_parent_control.c) · [Session-limit helper](../../tools/session_limit_check.py) · [Desktop IDs](../../broker/oh_no_parent_control/desktops.py) · [Broker session lookup and cap cleanup](../../broker/oh_no_parent_control/adapters.py) · [Gate sync](../../tools/session_gate_sync.py)
+the gate sync ask it. The native PAM module takes its answer from the helper
+it already runs, so C keeps no second list. A row takes effect only where the
+package has installed that manager's hooks; SDDM's row looks for its packaged
+hook executable. That file switches the row on by itself, so the package
+installs it only once the manager's PAM hooks are in place. A later manager
+adds a row and its hooks. [PAM module](../../tools/pam_oh_no_parent_control.c) · [Session-limit helper](../../tools/session_limit_check.py) · [Desktop IDs](../../broker/oh_no_parent_control/desktops.py) · [Broker session lookup and cap cleanup](../../broker/oh_no_parent_control/adapters.py) · [Gate sync](../../tools/session_gate_sync.py)
 
 | Rule | GDM, shipping | SDDM, Kubuntu |
 | --- | --- | --- |

@@ -1,9 +1,12 @@
 import unittest
+from dataclasses import replace
+from pathlib import Path
 from unittest import mock
 from types import SimpleNamespace
 
 from gi.repository import Gio, GLib
 
+from oh_no_parent_control import desktops
 from oh_no_parent_control.adapters import (
     AccountsService, LOGIN_MANAGER_INTERFACE, LOGIN_NAME, LOGIN_PATH, LogindSessions,
     RUNTIME_MAX_USEC_INFINITY, SESSION_LIMITS_INTERFACE, TimerUsage, TimerUsageError,
@@ -109,6 +112,13 @@ class LogindSessionsTests(unittest.TestCase):
                                      *fallback]
             self.assertIsNone(self.sessions.resolve(":1.42"))
             self.assertEqual(self.call.call_count, 2 + len(fallback))
+
+    def test_only_a_user_session_carries_its_sign_in_service(self):
+        for session_class, expected in (("user", "gdm-password"), ("greeter", ""), ("manager", "")):
+            with self.subTest(session_class=session_class):
+                self.call.return_value = self._snapshot(Class=GLib.Variant("s", session_class),
+                                                        Service=GLib.Variant("s", "gdm-password"))
+                self.assertEqual(self.sessions.get(self.SESSION, timeout_seconds=1).service, expected)
 
     def test_snapshot_rejects_a_value_with_the_wrong_wire_type(self):
         self.call.return_value = self._snapshot(TimestampMonotonic=GLib.Variant("u", 9876))
@@ -682,12 +692,16 @@ class PolkitAdapterTests(unittest.TestCase):
             [("RuntimeMaxUSec", RUNTIME_MAX_USEC_INFINITY)],
         )])
 
-    def test_session_runtime_cap_preserves_non_gdm_and_unknown_sessions(self):
+    def test_session_runtime_cap_preserves_unpaired_and_unknown_sessions(self):
         accounts = AccountsService(object())
+        hooks = mock.patch("oh_no_parent_control.desktops.LOGIN_MANAGERS", (
+            desktops.GDM, replace(desktops.SDDM, hooks=Path("/nonexistent/onpc-sddm-hooks"))))
+        self.enterContext(hooks)
         for properties in (
                 {"Class": "user", "Type": "tty", "Service": "login"},
                 {"Class": "user", "Type": "tty", "Service": "sshd"},
                 {"Class": "user", "Type": "wayland", "Service": "another-display-manager"},
+                {"Class": "user", "Type": "wayland", "Service": "sddm"},  # hooks absent
                 {"Class": "user", "Type": "wayland"},
                 {"Class": "user", "Service": "gdm-password"}):
             with self.subTest(properties=properties):

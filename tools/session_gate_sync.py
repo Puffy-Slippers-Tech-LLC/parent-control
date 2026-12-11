@@ -1,11 +1,11 @@
 #!/usr/bin/python3 -I
-"""Keep every non-GNOME Wayland session behind the session gate.
+"""Keep every Wayland session outside GDM's paired desktops behind the session gate.
 
 GDM takes the first session file of an id along the system data directories,
-and /usr/local/share precedes /usr/share. For each id outside the GNOME and
-Kiosk Station allowlist, this writes a marked copy to /usr/local/share whose
-Exec starts the gate. Only marked files are ever changed or removed. Runs as
-root from oh-no-parent-control-session-gate.service, in GDM's environment.
+and /usr/local/share precedes /usr/share. For each id outside GDM's paired
+desktops and the Kiosk Station, this writes a marked copy to /usr/local/share
+whose Exec starts the gate. Only marked files are ever changed or removed. Runs
+as root from oh-no-parent-control-session-gate.service, in GDM's environment.
 """
 
 from __future__ import annotations

@@ -25,6 +25,7 @@ from .core import (
     AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeGrantRefused,
     SessionState, UserAccount,
 )
+from .desktops import login_manager
 
 DBUS_NAME = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
@@ -224,8 +225,8 @@ class LogindSessions:
             path=path, session_id=session_id, uid=uid,
             remote=get("Remote", "b"), active=get("Active", "b"), locked=get("LockedHint", "b"),
             state=state, kind=kind, started_monotonic=started_monotonic,
-            graphical_login=(get("Class", "s", "") == "user"
-                             and get("Service", "s", "").startswith("gdm-")),
+            # Greeter, lock-screen and manager sessions sign nobody in.
+            service=get("Service", "s", "") if get("Class", "s", "") == "user" else "",
             desktop=get("Desktop", "s", ""),
             idle=get("IdleHint", "b", None),
             idle_since_monotonic=get("IdleSinceHintMonotonic", "t", 0),
@@ -538,7 +539,7 @@ class AccountsService:
             service = properties.get("Service")
             if (properties.get("Class") != "user" or
                     properties.get("Type") not in {"wayland", "x11"} or
-                    not isinstance(service, str) or not service.startswith("gdm-")):
+                    not isinstance(service, str) or login_manager(service) is None):
                 continue
             unit = f"session-{session_id}.scope"
             try:

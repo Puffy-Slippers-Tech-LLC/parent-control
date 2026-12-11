@@ -4,7 +4,7 @@
 
 | Done | ID | Task | Requires | Scope | Estimate |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | 001 | [Share the rules for which desktops children can enter](Kubuntu-26.04-Tasks/001.md) | Baseline | One pairing table used by PAM, the session gate and the broker | 1–2 h |
+| [x] | 001 | Share the rules for which desktops children can enter | Baseline | One pairing table used by PAM, the session gate and the broker | Done: shared table; unit checks, review and DEB build passed |
 | [ ] | 002 | [Count Plasma screen time and lock at zero](Kubuntu-26.04-Tasks/002.md) | 001 | Privileged usage recording, deadline handling and recovery | 2–4 h |
 | [ ] | 003 | [Restore app blocks before the child gets control](Kubuntu-26.04-Tasks/003.md) | 001 | Shared entry checks and confirmed app-policy reconciliation | 2–4 h |
 | [ ] | 004 | [Check access at the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/004.md) | 001, 003 | SDDM admission for fresh sign-in and return to a retained desktop | 2–4 h |

@@ -94,8 +94,9 @@ def run_pam(confdir, service="gdm-password", session_type=None):
         assert pam.pam_end(handle, 0) == 0
 
 
+# The module keeps no list of login managers: the helper admits each service.
 @pytest.mark.parametrize("service", [
-    "gdm-password", "gdm-autologin", "gdm-fingerprint", "gdm-smartcard",
+    "gdm-password", "gdm-autologin", "gdm-fingerprint", "gdm-smartcard", "sddm",
 ])
 @pytest.mark.parametrize("remaining", ["1", "120", "infinity", None])
 def test_runtime_cap_is_removed_before_session_creation(
@@ -111,7 +112,8 @@ def test_runtime_cap_is_removed_before_session_creation(
         f"session required {fixture} {expected}\n"
     )
     assert run_pam(tmp_path, service) == (0, 0)
-    assert entry_check.calls == [f"--enter {service} private-account-canary"] * 2
+    # Only a limited child, marked by the cap, has a time policy to enter.
+    assert entry_check.calls == [f"--enter {service} private-account-canary"] * 2 * (remaining is not None)
 
 
 @pytest.mark.parametrize("status,expected", [(1, 13), (2, 4), (127, 4)])
@@ -129,19 +131,20 @@ def test_entry_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, sta
 PAM_PERM_DENIED, PAM_SESSION_ERR = 6, 14
 
 
-@pytest.mark.parametrize("service", ["login", "sshd", "sudo", "su-l", "cron", "lightdm"])
-def test_limited_child_signs_in_only_through_gdm(pam_modules, entry_check, tmp_path, service):
+@pytest.mark.parametrize("service", ["login", "sshd", "sudo", "su-l", "cron", "lightdm", "sddm"])
+def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry_check, tmp_path, service):
     """pam_malcontent's runtime data marks an account with session limits."""
     product, fixture = pam_modules
+    entry_check.allow(3)  # The helper finds no paired login manager.
     (tmp_path / service).write_text(
         f"account required {fixture} memory seed=1\n"
         f"account required {product}\n"
     )
     assert run_pam(tmp_path, service) == (PAM_PERM_DENIED, None)
-    assert entry_check.calls == []
+    assert entry_check.calls == [f"--enter {service} private-account-canary"]
 
 
-@pytest.mark.parametrize("service", ["login", "sshd", "sudo"])
+@pytest.mark.parametrize("service", ["login", "sshd", "sudo", "gdm-password"])
 def test_accounts_without_limits_keep_every_route(pam_modules, entry_check, tmp_path, service):
     """Root and unlimited accounts never carry pam_malcontent's runtime data."""
     product, fixture = pam_modules

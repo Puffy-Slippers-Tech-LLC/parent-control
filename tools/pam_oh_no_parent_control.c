@@ -2,7 +2,8 @@
 
 /* The ordinary-user time/status contract comes from
  * release 188be907c46b1cd0dabae06ac898c43e75beb05e. A child with screen-time
- * limits signs in only through GDM, and never to an X11 session.
+ * limits signs in only through a paired login manager, which the session-limit
+ * helper decides from the shared table, and never to an X11 session.
  * Kiosk dispatch checks account identity, independently of saved routing.
  * The small shared lease preserves existing package-removal ownership only. */
 #include <errno.h>
@@ -53,12 +54,11 @@
 
 /* pam_malcontent sets this data only for an account with session limits,
  * never for root: it is the "limited child" predicate. */
-static int
-limited_account(pam_handle_t *pamh)
+static const char *
+runtime_cap(pam_handle_t *pamh)
 {
     const void *runtime_max = NULL;
-    return pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max) == PAM_SUCCESS &&
-        runtime_max != NULL;
+    return pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max) == PAM_SUCCESS ? runtime_max : NULL;
 }
 
 static int
@@ -315,14 +315,15 @@ run_session_limit_check(const char *username, const char *service, const char *o
     if (waited < 0 || !WIFEXITED(status)) return PAM_SYSTEM_ERR;
     if (WEXITSTATUS(status) == 0) return PAM_SUCCESS;
     if (WEXITSTATUS(status) == 1) return PAM_ACCT_EXPIRED;
+    /* The service signs in through no paired login manager. */
+    if (WEXITSTATUS(status) == 3) return PAM_IGNORE;
     return PAM_SYSTEM_ERR;
 }
 
 PAM_EXTERN int
 pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
-    const void *runtime_max = NULL;
-    const char *service = NULL, *user = NULL;
+    const char *service = NULL, *user = NULL, *runtime_max;
     int result;
     (void) flags;
     if (argc == 1 && strcmp(argv[0], "kiosk") == 0) {
@@ -343,47 +344,45 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
     result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
     if (result != PAM_SUCCESS || service == NULL || service[0] == '\0')
         return PAM_SERVICE_ERR;
-    if (strncmp(service, "gdm-", 4) != 0) {
-        /* Only GNOME enforces the allowance. polkit-1 authenticates within a
-         * session (the station's Pause timer confirms as the child). */
-        if (strcmp(service, "polkit-1") == 0 || !limited_account(pamh))
-            return PAM_SUCCESS;
+    /* Only a limited child has a time policy here. polkit-1 authenticates
+     * within a session (the station's Pause timer confirms as the child). */
+    runtime_max = runtime_cap(pamh);
+    if (strcmp(service, "polkit-1") == 0 || runtime_max == NULL)
+        return PAM_SUCCESS;
+    if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
+        return PAM_USER_UNKNOWN;
+    /* The helper decides the route from the shared pairing table. Entering a
+     * paired desktop starts a saved grant. */
+    result = run_session_limit_check(user, service, "--enter");
+    if (result == PAM_IGNORE) {
         pam_syslog(pamh, LOG_WARNING,
                    "onpc.pam limited sign-in outcome=denied route=non-gdm service=%s", service);
         return PAM_PERM_DENIED;
     }
-    /* Preserve Malcontent's time policy, but use GNOME lock rather than a
-     * login-time kill timer. */
-    result = pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max);
-    if (result != PAM_SUCCESS && result != PAM_NO_MODULE_DATA) {
-        pam_syslog(pamh, LOG_ERR, "onpc.pam session runtime cap outcome=failed stage=read status=%d", result);
+    if (result != PAM_SUCCESS || strcmp(runtime_max, "infinity") == 0)
         return result;
-    }
-    if (result == PAM_SUCCESS && runtime_max != NULL && strcmp(runtime_max, "infinity") != 0) {
-        result = pam_set_data(pamh, RUNTIME_MAX_DATA, (void *) "infinity", NULL);
-        pam_syslog(pamh, result == PAM_SUCCESS ? LOG_INFO : LOG_ERR,
-                   "onpc.pam session runtime cap outcome=%s stage=before-session status=%d",
-                   result == PAM_SUCCESS ? "cleared" : "failed", result);
-        if (result != PAM_SUCCESS)
-            return result;
-    }
-    /* The child is entering the desktop: a saved grant starts here. */
-    if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
-        return PAM_USER_UNKNOWN;
-    return run_session_limit_check(user, service, "--enter");
+    /* Preserve Malcontent's time policy, but lock the desktop at expiry
+     * rather than keep a login-time kill timer. */
+    result = pam_set_data(pamh, RUNTIME_MAX_DATA, (void *) "infinity", NULL);
+    pam_syslog(pamh, result == PAM_SUCCESS ? LOG_INFO : LOG_ERR,
+               "onpc.pam session runtime cap outcome=%s stage=before-session status=%d",
+               result == PAM_SUCCESS ? "cleared" : "failed", result);
+    return result;
 }
 
 PAM_EXTERN int
 pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
     const char *username = NULL, *service = NULL;
+    int result;
     (void) flags; (void) argv;
     if (argc != 0) return PAM_SERVICE_ERR;
     if (pam_get_user(pamh, &username, NULL) != PAM_SUCCESS || username == NULL || *username == '\0')
         return PAM_USER_UNKNOWN;
     if (pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS || service == NULL || *service == '\0')
         return PAM_SERVICE_ERR;
-    return run_session_limit_check(username, service, "--authenticate");
+    result = run_session_limit_check(username, service, "--authenticate");
+    return result == PAM_IGNORE ? PAM_SUCCESS : result;
 }
 
 PAM_EXTERN int
@@ -404,7 +403,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
     /* X11 sessions start through Xsession, which runs the child's own
      * startup files before the session command, so no gate can hold there. */
     type = pam_getenv(pamh, "XDG_SESSION_TYPE");
-    if (type != NULL && strcmp(type, "x11") == 0 && limited_account(pamh)) {
+    if (type != NULL && strcmp(type, "x11") == 0 && runtime_cap(pamh) != NULL) {
         pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=x11");
         return PAM_SESSION_ERR;
     }

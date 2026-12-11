@@ -38,11 +38,17 @@ def release():
 
 def main(distribution, version, hostname, attempt, snap_health):
     run('systemctl', 'disable', SERVICE)
-    if (release() != (distribution, version) or os.uname().nodename != hostname or
+    os_id = 'ubuntu' if distribution == 'kubuntu' else distribution
+    expected_release = os_id, version
+    if (release() != expected_release or os.uname().nodename != hostname or
             Path('/etc/localtime').resolve() != Path('/usr/share/zoneinfo') / TIMEZONE):
         raise ValueError('Unexpected installed distribution, release, hostname or timezone')
+    if distribution == 'kubuntu':
+        if (Path('/etc/systemd/system/display-manager.service').resolve().name != 'sddm.service'
+                or not Path('/usr/share/wayland-sessions/plasma.desktop').is_file()):
+            raise ValueError('Kubuntu installation requires SDDM and Plasma Wayland')
 
-    if distribution == 'ubuntu' and KERNEL_CLEANUP.exists():
+    if os_id == 'ubuntu' and KERNEL_CLEANUP.exists():
         previous_boot = KERNEL_CLEANUP.read_text()
         if not previous_boot or previous_boot == BOOT_ID.read_text():
             raise ValueError('Kernel cleanup requires a fresh boot')
@@ -51,18 +57,19 @@ def main(distribution, version, hostname, attempt, snap_health):
     else:
         if distribution == 'fedora':
             run('fedora-third-party', 'enable')
-        update_guest(distribution, snap_is_healthy=snap_health == 'true', username=PROVISIONING_USER)
-        if release() != (distribution, version):
+        update_guest(os_id, snap_is_healthy=snap_health == 'true', username=PROVISIONING_USER)
+        if release() != expected_release:
             raise ValueError('The installed OS release changed during updates')
-        if distribution == 'ubuntu':
+        if os_id == 'ubuntu':
             KERNEL_CLEANUP.write_text(BOOT_ID.read_text())
             run('systemctl', 'enable', SERVICE)
             report('ONPC-NEWVM-UPDATES-APPLIED', attempt)
             return
 
     # Finish before display-manager startup.
-    with account_session(PROVISIONING_USER):
-        suppress_first_login(PROVISIONING_USER, distribution, version)
+    if distribution != 'kubuntu':
+        with account_session(PROVISIONING_USER):
+            suppress_first_login(PROVISIONING_USER, os_id, version)
 
     if distribution == 'ubuntu':
         Path('/var/log/installer/autoinstall-user-data').unlink(missing_ok=True)

@@ -301,11 +301,12 @@ def install_and_prepare(root, vm, identifier):
             raise ValueError('VM UUID changed before unattended installation')
         with operation('Installing and updating the guest OS'):
             newvm_install.install(vm, identifier)
-        print(f'newvm: preparing the baseline with tagged apps and current app snapshot for {vm.name}',
-              flush=True)
+        preparation = (['--baseline-only'] if newvm_install.install_target(vm)[0] == 'kubuntu'
+                       else ['--installapps'])
+        print(f'newvm: preparing the baseline for {vm.name}', flush=True)
         with test_source.reader(root), subprocess.Popen(
                 ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd', newvm_install.SETUP,
-                 *arguments(), 'prepare-vm', '--mode', 'manual', '--installapps', '--y', '--vm', vm.name],
+                 *arguments(), 'prepare-vm', '--mode', 'manual', *preparation, '--y', '--vm', vm.name],
                 cwd=root, pass_fds=scratch_descriptors(),
                 env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}) as helper:
             interrupted = False
@@ -437,12 +438,13 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
             raise ValueError('VM profile needs an ISO pattern and vm_config_xml')
         target = None
         if not blank:
+            from newvm_install import install_target
             from vm_pool import binding
 
             if binding() is not None:
                 raise ValueError('Check in the existing VM reservation before provisioning')
             vm_config.require_online(vm)
-            target = vm.require_build_target()
+            target = install_target(vm)
             if vm.compute_unit > vm.host.max_compute_unit:
                 raise ValueError('VM compute cost exceeds the selected host capacity')
         template = (root / vm.vm_config_xml).resolve()
@@ -486,7 +488,7 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
         request = dict(name=name, root=host['virt-manager'], iso=iso, disk=str(vm.disk_anchor),
                        xml=ET.tostring(domain, encoding='unicode'), uuid=identifier, size=size)
         if target is not None:
-            request['install'] = [target.distribution, target.version]
+            request['install'] = target
         request['checkout'] = (str(root) if host_name == owner.name else next(
             (b['repo_root'] for b in document.get('branches', []) if b['host'] == host_name), ''))
         if not request['checkout']:

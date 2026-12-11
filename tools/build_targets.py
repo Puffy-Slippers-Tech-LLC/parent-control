@@ -102,6 +102,9 @@ def from_family(family, package_format=None):
         if not separator:
             name, separator, architecture = family.partition('_')
         if separator:
+            # Kubuntu uses the Ubuntu archive and the same DEB build.
+            if re.fullmatch(r'kubuntu[1-9][0-9]*\.[0-9]{2}', name):
+                name = name[1:]
             return get(name, architecture, package_format)
     raise ValueError('family must be BUILD_TARGET-ARCHITECTURE or BUILD_TARGET_ARCHITECTURE')
 

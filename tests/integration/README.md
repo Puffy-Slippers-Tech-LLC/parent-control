@@ -1522,11 +1522,14 @@ build and does not participate in upgrade selection. Earlier releases with dates
 from the past two calendar months, including the cutoff day, run oldest first.
 The family's `min_product_version` in [the VM registry](../../config/environment.json)
 excludes older sources from the window. The minimum is 1.0 for Ubuntu 26.04,
-2.0 for Fedora 44 and 45, and 2.1 for Ubuntu 26.10. When the window is empty,
-the runner uses the newest eligible earlier release. When main is already at the
-family minimum, the automatic upgrade selection succeeds with a skip and starts
-no upgrade attempt. Each selected source gets a separate attempt and checkpoint
-identity bound to the target build.
+2.0 for Fedora 44 and 45, 2.1 for Ubuntu 26.10, and 3.0 for Kubuntu 26.04.
+When the window is empty, the runner uses the newest eligible earlier release.
+A missing minimum is a configuration error. If the minimum is above main, the
+system upgrade checks report the future support version and skip, including
+explicit `--upgrade-from` requests. Automatic selection also skips a family
+when main is already at its minimum.
+Skips succeed without starting an upgrade attempt. Each selected source gets a
+separate attempt and checkpoint identity bound to the target build.
 
 To prepare just one pair, use `tools/run-tests artifacts prepare --for-vm
 --upgrade-inputs --upgrade-from=v2.0 --vm NAME`. Omit `--upgrade-from` to prepare

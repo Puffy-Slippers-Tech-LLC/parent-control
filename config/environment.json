@@ -109,6 +109,7 @@
       "official_support": false,
       "parent_config": "vm_config_general_ku26",
       "package_format": "deb",
+      "min_product_version": "3.0",
       "fixture_path": "common/ubuntu/common",
       "vms": [
         { "id": 51, "host": "local" },

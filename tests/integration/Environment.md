@@ -318,10 +318,10 @@ default `parent_config` for its VMs. A VM can choose a different profile and
 override any inherited VM property. The family's package and fixture settings
 apply to all its VMs.
 
-An optional family-level `min_product_version` sets the oldest source release
+The required family-level `min_product_version` sets the oldest source release
 for [product upgrade tests](README.md#product-upgrade-histories). Use a string
-such as `"2.0"` without a `v` prefix. Families that omit it use the default
-release selection for their package format.
+such as `"2.0"` without a `v` prefix. Use the first planned supported version
+for a family that will gain support in a future release.
 
 The registry expands `{property}` placeholders after applying all overrides.
 For example, `{id}` fills the VM name, the resulting `{name}` fills the disk

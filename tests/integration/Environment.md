@@ -530,6 +530,17 @@ prepared baselines or derived app snapshots.
 This is development tooling: activation is the next invocation (installed UUID
 pinning is refreshed by host preparation); no product activation or data migration.
 
+## Baseline-only maintenance
+
+For a manually provisioned guest used for OS investigation, `tools/prepare-vm
+--vm NAME --mode manual --baseline-only` runs the same manual guest and
+snapshot preparation with fixture inputs built independently of the product.
+It leaves the prepared guest powered off and refreshes the UUID pin. The
+manual authorization and snapshot replacement rules still apply.
+Use `tools/test-vm --vm NAME start` and `exec` for owned guest investigation,
+then `stop` to restore the baseline.
+[Maintenance commands](../../docs/Approval-Tools.md#the-configured-test-vms)
+
 ## Reusable preparation ownership
 
 Set `snap_is_healthy` to `false` in `config/environment.json` during a Snap Store

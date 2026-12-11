@@ -52,14 +52,17 @@ def command(root, argv):
         vm_config.require_online(configured)
         vm_args = ['--vm', configured.name]
     if argv and argv[0] == 'prepare-vm':
-        # --mode auto|manual [--installapps] [--y], or --installapps [--overwrite-baseline] [--y]
+        # Keep the launcher options finite and ordered before crossing into root.
         mode = argv[1:3] if argv[1:2] == ['--mode'] else []
         flags = argv[1 + len(mode):]
-        allowed = ('--installapps', *(() if mode else ('--overwrite-baseline',)), '--y')
+        allowed = ('--installapps', *(
+            ('--baseline-only',) if mode == ['--mode', 'manual'] and '--installapps' not in flags
+            else () if mode else ('--overwrite-baseline',)), '--y')
         if (mode and mode[1:] not in (['auto'], ['manual'])
                 or not mode and '--installapps' not in flags
                 or flags != [flag for flag in allowed if flag in flags]):
-            raise ValueError('setup-helper: prepare-vm requires --mode auto|manual [--installapps] '
+            raise ValueError('setup-helper: prepare-vm requires --mode auto|manual [--installapps], '
+                             '--mode manual --baseline-only, '
                              'or --installapps [--overwrite-baseline], with optional --y')
         mode_args = argv[1:]
     elif len(argv) != 1 or argv[0] not in OPERATIONS:

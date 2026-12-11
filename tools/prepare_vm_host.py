@@ -13,6 +13,7 @@ import pwd
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,8 +58,14 @@ def build_worker(package_format, result_fd):
     # parent waiting for this package while retaining the VM controller lease.
     store = test_retention.Store(test_activity.retention_path(ROOT))
     with store.session(), Control().installed() as control:
-        path, status = build_artifacts(ROOT, package_format, control,
-            test_launcher.environment(ROOT), label='prepare-vm')
+        environment = test_launcher.environment(ROOT)
+        if package_format == 'fixtures':
+            path = test_retention.allocate(tempfile.mkdtemp, prefix='onpc-baseline-fixtures-')
+            status = control.run(['/usr/bin/python3', '-I', '-S', '-B',
+                                  str(ROOT / 'tests/fixtures/build_test_applications.py'),
+                                  '--output', path], cwd=ROOT, env=environment)
+        else:
+            path, status = build_artifacts(ROOT, package_format, control, environment, label='prepare-vm')
         if status:
             return status
         with os.fdopen(result_fd, 'w') as result:
@@ -175,7 +182,7 @@ def install_apps(vm, source, capture, *, keep_running):
     return installed
 
 
-def prepare(mode, assume_yes, vm, caller, *, installapps=False, keep_running=False):
+def prepare(mode, assume_yes, vm, caller, *, installapps=False, keep_running=False, baseline_only=False):
     import libvirt
     import prepare_baseline as baseline
     import test_retention
@@ -207,8 +214,8 @@ def prepare(mode, assume_yes, vm, caller, *, installapps=False, keep_running=Fal
                         return status
                 if mode == 'auto':
                     baseline.log('stage:restoring-baseline')
-                status = baseline.main(options)
-                if status:
+                status = baseline.main(options, fixtures_only=baseline_only)
+                if status or baseline_only:
                     return status
             sys.path.insert(0, str(ROOT / 'tests/e2e'))
             import system_runner
@@ -270,12 +277,15 @@ def main(argv=None):
     vm_config.add_host_argument(parser)
     parser.add_argument('--mode', choices=('auto', 'manual'))
     parser.add_argument('--installapps', action='store_true')
+    parser.add_argument('--baseline-only', action='store_true')
     parser.add_argument('--overwrite-baseline', action='store_true')
     parser.add_argument('--y', action='store_true')
     args = parser.parse_args(argv)
     if not (args.mode or args.installapps) or args.overwrite_baseline and (
             args.mode or not args.installapps):
         parser.error('use --mode [--installapps] or --installapps [--overwrite-baseline]')
+    if args.baseline_only and (args.mode != 'manual' or args.installapps):
+        parser.error('--baseline-only requires --mode manual without --installapps')
     try:
         uid = int(os.environ.get('PKEXEC_UID', '0'))
         if not (os.geteuid() == os.getegid() == 0 and uid > 0):
@@ -286,7 +296,8 @@ def main(argv=None):
 
             try:
                 return prepare(args.mode, args.y, vm, pwd.getpwuid(uid), installapps=args.installapps,
-                               keep_running=not (args.mode or args.overwrite_baseline))
+                               keep_running=not (args.mode or args.overwrite_baseline),
+                               baseline_only=args.baseline_only)
             except CaptureError as error:
                 raise ValueError(str(error)) from error
     except (Exception, KeyboardInterrupt) as error:
@@ -298,7 +309,7 @@ def main(argv=None):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--build-package-format']:
         parser = argparse.ArgumentParser(allow_abbrev=False)
-        parser.add_argument('--build-package-format', required=True, choices=('deb', 'rpm'))
+        parser.add_argument('--build-package-format', required=True, choices=('deb', 'rpm', 'fixtures'))
         parser.add_argument('--result-fd', required=True, type=int)
         args = parser.parse_args()
         sys.exit(build_worker(args.build_package_format, args.result_fd))

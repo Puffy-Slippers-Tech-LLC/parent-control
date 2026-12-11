@@ -9,14 +9,37 @@ from common.oh_no_parent_control_ui.diagnostic_events import (
     emit_failure, emit_failure_once, error_code, get_logger, record_exception,
 )
 import os
+import pwd
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from .dependency_diagnostics import notification_error_reason
 
 LOG = get_logger("execution-policy")
+
+SYSTEMD_RUN = "/usr/bin/systemd-run"
+ENFORCEMENT_WAIT_SECONDS = 10
+ENFORCEMENT_RETRY_SECONDS = 0.1
+PROBE_SECONDS = 2
+# Runs as the child. Exit 1 if a blocked file opens. fapolicyd refuses it with
+# EPERM; a file the child cannot read, a link or any other kind of object
+# gives no evidence either way.
+REFUSAL_PROBE = (
+    "import os, stat, sys\n"
+    "for path in sys.argv[1:]:\n"
+    "    try:\n"
+    "        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)\n"
+    "    except OSError:\n"
+    "        continue\n"
+    "    regular = stat.S_ISREG(os.fstat(descriptor).st_mode)\n"
+    "    os.close(descriptor)\n"
+    "    if regular:\n"
+    "        sys.exit(1)\n"
+)
 
 # fapolicyd classifies ELF objects itself, including PIE runtimes, rather than
 # relying on filename extensions or libmagic's AppImage classification. Include
@@ -377,6 +400,59 @@ class FapolicydPolicy:
         if current:
             # Identities stay local; automatic diagnostics contain counts only.
             LOG.error("execution-policy.rules-omitted", rule_count=len(self._rule_issues))
+
+    def confirm_blocked(self, uid: int, targets: tuple[str, ...]) -> None:
+        """Wait until fapolicyd refuses the child every blocked file it can read.
+
+        Neither command's success shows the daemon enforcing the new rules. A
+        probe that starts as the child is the unaffected control: a file it can
+        still open means enforcement has not caught up. Wildcard guards and
+        Flatpak refs have no single file to try. Raise once the bounded wait
+        ends without that evidence.
+        """
+        omitted = {rule for owner, kind, rule in self.rule_issues if owner == uid and kind == "target"}
+        paths = tuple(target for target in targets if target.startswith("/") and target not in omitted)
+        if not paths:
+            return
+        try:
+            identity = pwd.getpwuid(uid)
+        except KeyError as error:
+            raise ExecutionPolicyError("blocked-application account is unavailable") from error
+        deadline = time.monotonic() + ENFORCEMENT_WAIT_SECONDS
+        attempts = 1
+        while (probe := self._probe_as_child(identity, paths)) != "refused":
+            if time.monotonic() >= deadline:
+                LOG.error("execution-policy.enforcement", outcome="unconfirmed", probe=probe, attempts=attempts)
+                raise ExecutionPolicyError("blocked applications are not refused yet")
+            time.sleep(ENFORCEMENT_RETRY_SECONDS)
+            attempts += 1
+        LOG.info("execution-policy.enforcement", outcome="confirmed", probe=probe, attempts=attempts)
+
+    @staticmethod
+    def _probe_as_child(identity, paths: tuple[str, ...]) -> str:
+        """Run the probe as a transient system service: refused, opened or failed.
+
+        fapolicyd marks the mounts it sees. The broker's private mount
+        namespace has copies of them that it does not watch, so the probe runs
+        outside it. Its time limit also ends a probe the child has stopped.
+        """
+        try:
+            completed = subprocess.run(
+                (SYSTEMD_RUN, "--quiet", "--wait", "--collect", "--service-type=exec",
+                 "--expand-environment=no", f"--uid={identity.pw_uid}", f"--gid={identity.pw_gid}",
+                 "--working-directory=/", f"--property=RuntimeMaxSec={PROBE_SECONDS}",
+                 "--property=NoNewPrivileges=yes",
+                 "--", sys.executable, "-I", "-S", "-c", REFUSAL_PROBE, *paths),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                env={"LC_ALL": "C"},
+                timeout=PROBE_SECONDS + 3,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return "failed"
+        return {0: "refused", 1: "opened"}.get(completed.returncode, "failed")
 
     def remove(self) -> None:
         """Remove the product rule file and activate that absence safely."""

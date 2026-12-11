@@ -883,12 +883,20 @@ profile therefore splits its check, for every `gdm-*` service except
   child extension and the grant record through
   [`RecoverChildExtension`](Broker.md#authorization-and-grant-transactions), and
   checks the time again. It can refuse a sign-in and an unlock alike.
-- The `account` step runs after the sign-in is accepted. It repeats Malcontent's
-  check and calls `EnterDesktop`, which
-  [starts a saved grant](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
-  and then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation).
-  With no time left it refuses, and the saved grant waits for **Use saved time**
-  at the station. A failure refuses a fresh sign-in; GDM ignores it at an unlock.
+- The `account` step runs after the sign-in is accepted and repeats
+  Malcontent's check. When the child already has a live local desktop from the
+  same login manager, GDM returns to it, as at an unlock, and the step enters
+  that retained session. Before a fresh session it only checks the time.
+- The `session` step enters a fresh session after the X11 refusal below,
+  before the desktop command runs.
+
+Entering calls `EnterDesktop`, which
+[starts a saved grant](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
+and then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation).
+The sign-in waits for it. The check then confirms that the retained session
+has the same ID and start time and checks the time again. With no time left it
+refuses, and the saved grant waits for **Use saved time** at the station. A
+failure refuses a fresh sign-in; GDM ignores it at an unlock.
 
 A confirmed zero-time
 result uses PAM's public `PAM_ACCT_EXPIRED` status, which GDM renders as its
@@ -1092,8 +1100,9 @@ states the rule under the screen-time switch.
   not gated.
 - The station account itself is not gated; its own
   [admission](Kiosk-Confinement.md#admission-and-account-integrity) applies.
-- GDM's account step starts a waiting saved grant before the session opens, so
-  a child returned from a refused desktop has already started that grant.
+- GDM tells the `session` step only the session type. A refused X11 session
+  starts nothing, but a waiting saved grant starts before the gate refuses
+  another Wayland desktop.
 - A child who already had limits before this release keeps a non-GNOME saved
   desktop until they pick GNOME once; the reset runs when limits turn on.
 

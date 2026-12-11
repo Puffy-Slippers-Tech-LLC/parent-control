@@ -16,7 +16,7 @@ gi.require_version("Malcontent", "0")
 from gi.repository import Gio, GLib, Malcontent
 
 sys.path.append("/usr/lib/oh-no-parent-control/broker")
-from oh_no_parent_control.desktops import login_manager  # noqa: E402
+from oh_no_parent_control.desktops import login_manager, paired_session  # noqa: E402
 
 
 ACCOUNTS_NAME = "org.freedesktop.Accounts"
@@ -39,6 +39,9 @@ STDIO_BRIDGE = "/usr/bin/systemd-stdio-bridge"
 LOGIN_NAME = "org.freedesktop.login1"
 LOGIN_PATH = "/org/freedesktop/login1"
 LOGIN_SESSION_INTERFACE = "org.freedesktop.login1.Session"
+LOGIN_USER_INTERFACE = "org.freedesktop.login1.User"
+# The PAM step that runs the helper.
+AUTHENTICATE, ACCOUNT, ENTER = "authenticate", "account", "enter"
 
 
 class AuthenticationOutcome(IntEnum):
@@ -198,13 +201,46 @@ def session_gate_status(username: str, connection=None) -> int:
     return 0 if manager is not None and not manager.gate_refuses else 1
 
 
+def retained_session(uid: int, service: str, connection) -> tuple[str, int] | None:
+    """The child's live local desktop from this login manager, with its start time.
+
+    A login manager returns the child to such a desktop instead of opening a
+    second one, so an unlock or return reaches no session step.
+    """
+    try:
+        user, = _call(connection, LOGIN_PATH, LOGIN_NAME + ".Manager", "GetUser",
+                      GLib.Variant("(u)", (uid,)), "(o)", destination=LOGIN_NAME).unpack()
+    except GLib.Error as error:
+        if Gio.DBusError.get_remote_error(error) == LOGIN_NAME + ".NoSuchUser":
+            return None
+        raise
+    sessions, = _call(connection, user, PROPERTIES_INTERFACE, "Get",
+                      GLib.Variant("(ss)", (LOGIN_USER_INTERFACE, "Sessions")), "(v)",
+                      destination=LOGIN_NAME).unpack()
+    manager = login_manager(service)
+    for session_id, path in sessions:
+        session, = _call(connection, path, PROPERTIES_INTERFACE, "GetAll",
+                         GLib.Variant("(s)", (LOGIN_SESSION_INTERFACE,)), "(a{sv})",
+                         destination=LOGIN_NAME).unpack()
+        if (session["User"][0] == uid and session["Class"] == "user" and session["Remote"] is False
+                and session["State"] != "closing" and login_manager(session["Service"]) is manager
+                and paired_session(session["Service"], session["Desktop"], session["Type"])):
+            return session_id, session["Timestamp"]
+    return None
+
+
 def desktop_outcome(username: str, service: str, connection=None, now=None, *,
-                    enter: bool = False) -> AuthenticationOutcome:
-    """Classify a paired sign-in or unlock, after authentication or while entering.
+                    step: str = AUTHENTICATE) -> AuthenticationOutcome:
+    """Classify a paired sign-in or unlock at one PAM step.
 
     GDM refuses an unlock only on an authentication failure, so that step
     waits for a change or recovery in progress and checks the time left. The
-    account step follows a successful authentication and starts a saved grant.
+    account step follows a successful authentication. It enters a retained
+    desktop at once. Before a fresh session it only checks the time, so a
+    desktop or session type refused later starts nothing; the session step
+    enters once the selection has passed the checks before it. Entering holds
+    input until the broker has started a saved grant and enforced the app
+    blocks; then the session and the time are checked again.
     """
     if login_manager(service) is None:
         return AuthenticationOutcome.UNPAIRED
@@ -227,19 +263,26 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
         outcome, enabled, _ = _malcontent_outcome(identity.pw_uid, connection, now)
         if outcome != AuthenticationOutcome.ALLOWED or not enabled:
             return outcome
-        allowed, = connection.call_sync(
-            BROKER_NAME, BROKER_PATH, BROKER_NAME,
-            "EnterDesktop" if enter else "RecoverChildExtension",
-            GLib.Variant("(u)", (identity.pw_uid,)),
-            GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NONE,
-            EXTENSION_RECOVERY_TIMEOUT_MS, None,
-        ).unpack()
-        if enter:
-            return AuthenticationOutcome.ALLOWED if allowed else AuthenticationOutcome.DENIED
+        retained = retained_session(identity.pw_uid, service, connection) if step == ACCOUNT else None
+        if step == AUTHENTICATE:
+            _broker(connection, "RecoverChildExtension", identity.pw_uid)
+        elif step == ENTER or retained is not None:
+            if not _broker(connection, "EnterDesktop", identity.pw_uid):
+                return AuthenticationOutcome.DENIED
+            if retained is not None and retained_session(identity.pw_uid, service, connection) != retained:
+                return AuthenticationOutcome.ERROR  # A different session now.
         # The wait can outlast a grant or use up the daily allowance.
         return _time_outcome(identity.pw_uid, connection)
-    except (GLib.Error, OSError, OverflowError, RuntimeError, TypeError, ValueError):
+    except (GLib.Error, OSError, OverflowError, RuntimeError, TypeError, ValueError, KeyError, IndexError):
         return AuthenticationOutcome.ERROR
+
+
+def _broker(connection, method: str, uid: int) -> bool:
+    allowed, = connection.call_sync(
+        BROKER_NAME, BROKER_PATH, BROKER_NAME, method, GLib.Variant("(u)", (uid,)),
+        GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NONE, EXTENSION_RECOVERY_TIMEOUT_MS, None,
+    ).unpack()
+    return allowed
 
 
 def _malcontent_outcome(uid, connection, now=None):
@@ -276,7 +319,7 @@ def _time_outcome(uid, connection):
     return AuthenticationOutcome.ALLOWED if total > 0 else AuthenticationOutcome.DENIED
 
 
-def _log_outcome(outcome: AuthenticationOutcome, *, enter: bool) -> None:
+def _log_outcome(outcome: AuthenticationOutcome, *, step: str) -> None:
     labels = {
         AuthenticationOutcome.ALLOWED: "accepted",
         AuthenticationOutcome.DENIED: "denied-no-time",
@@ -285,19 +328,22 @@ def _log_outcome(outcome: AuthenticationOutcome, *, enter: bool) -> None:
     syslog.syslog(
         syslog.LOG_INFO if outcome == AuthenticationOutcome.ALLOWED
         else syslog.LOG_WARNING,
-        f"onpc.session-limit {'entry' if enter else 'authentication'} outcome={labels[outcome]} "
-        "target=[Child user]",
+        f"onpc.session-limit {STEP_LABELS[step]} outcome={labels[outcome]} target=[Child user]",
     )
+
+
+STEPS = {"--authenticate": AUTHENTICATE, "--account": ACCOUNT, "--enter": ENTER}
+STEP_LABELS = {AUTHENTICATE: "authentication", ACCOUNT: "account", ENTER: "entry"}
 
 
 def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
-    if arguments in (["--authenticate"], ["--enter"]):
-        enter = arguments == ["--enter"]
+    if len(arguments) == 1 and arguments[0] in STEPS:
+        step = STEPS[arguments[0]]
         outcome = desktop_outcome(os.environ.get("PAM_USER", ""), os.environ.get("PAM_SERVICE", ""),
-                                  enter=enter)
+                                  step=step)
         if outcome != AuthenticationOutcome.UNPAIRED:
-            _log_outcome(outcome, enter=enter)
+            _log_outcome(outcome, step=step)
         return int(outcome)
     if arguments == ["--session-gate"]:
         # The session gate runs as the signing-in account.

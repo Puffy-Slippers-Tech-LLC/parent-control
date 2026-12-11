@@ -418,8 +418,10 @@ authentication attempt. It creates no
 grant and changes no saved preference. PAM checks current
 remaining time after recovery before accepting admission.
 
-`EnterDesktop(u) -> (b)` runs in the helper's `account` step and starts a saved
-grant when the child gets into the desktop. Only root may call it. The broker
+`EnterDesktop(u) -> (b)` starts a saved grant when the child gets into the
+desktop. The root PAM helper calls it in the `session` step of a fresh sign-in
+and in the `account` step of a return to a retained desktop, and holds the
+sign-in until it returns. Only root may call it. The broker
 waits up to 30 seconds for the transaction lock, recovers the grant record and
 refuses entry with an error if the record cannot be read. With daily allowance
 left and a one-time grant saved, it starts the whole grant and its saved

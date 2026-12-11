@@ -453,9 +453,9 @@ def test_ordinary_runtime_cap_preserves_other_resources_and_account_denial(nativ
         assert (native.pam.pam_acct_mgmt(handle, 0) == 0) is (not denied)
         if not denied:
             assert native.pam.pam_open_session(handle, 0) == 0
-    # A sign-in through GDM runs the entry step. Other services do not.
+    # A sign-in through GDM runs the account check. Other services do not.
     assert [arguments for arguments, _environment in native.calls()] == (
-        [['--enter']] if service == 'gdm-password' else [])
+        [['--account']] if service == 'gdm-password' else [])
 
 
 @pytest.mark.parametrize('service', ['gdm-password', 'sshd', 'sudo', 'polkit-1'])

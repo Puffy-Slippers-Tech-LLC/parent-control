@@ -133,6 +133,9 @@ class Accounts:
     def validate_filter(self, uid, value):
         pass
 
+    def confirm_blocked(self, uid, targets):
+        self.events.append(("confirm_blocked", uid, targets))
+
     def get_extension(self, uid, *, deadline=None):
         self.events.append(("get_extension", uid))
         return self.extension

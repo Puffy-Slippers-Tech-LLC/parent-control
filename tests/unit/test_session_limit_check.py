@@ -7,7 +7,7 @@ import pytest
 
 import gi
 import gi.repository
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 
 # These unit checks supply session-limit results themselves. Do not require the
@@ -192,13 +192,25 @@ def test_orphaned_helper_cannot_use_a_previous_parent_unit(bridge, parents):
     assert not session_limit_check.is_systemd_user_bus_bridge("child", "login")
 
 
+def desktop(session_id="3", service="gdm-password", desktop="ubuntu", started=1_000, **changes):
+    """logind's view of one of the child's sessions."""
+    return {"Id": session_id, "User": (1002, "/org/freedesktop/login1/user/_1002"), "Class": "user",
+            "Remote": False, "State": "online", "Service": service, "Desktop": desktop,
+            "Type": "wayland", "Timestamp": started, **changes}
+
+
+AUTHENTICATE, ACCOUNT, ENTER = (session_limit_check.AUTHENTICATE, session_limit_check.ACCOUNT,
+                                session_limit_check.ENTER)
+
+
 @pytest.fixture
 def gdm(monkeypatch):
-    """A child, Malcontent's answers and the broker's replies by method name."""
+    """A child, Malcontent's answers, logind's sessions and the broker's replies by method name."""
     monkeypatch.setattr(session_limit_check.pwd, "getpwnam",
                         lambda name: SimpleNamespace(pw_name=name, pw_uid=1002))
+    # sessions: one list of the child's sessions per logind lookup; the last one repeats.
     state = SimpleNamespace(malcontent=[(True, 120, True, False)], time=(45, 0, 0, 45),
-                            recovery=True, entry=True, calls=[])
+                            recovery=True, entry=True, sessions=[[]], calls=[])
 
     def check_time_remaining(_now, used):
         assert used == 0
@@ -208,10 +220,32 @@ def gdm(monkeypatch):
     manager.get_session_limits.return_value.check_time_remaining = check_time_remaining
     monkeypatch.setattr(session_limit_check.Malcontent.Manager, "new", lambda bus: manager)
 
+    def logind(path, method, parameters):
+        if method == "GetUser":
+            assert (path, parameters.unpack()) == (session_limit_check.LOGIN_PATH, (1002,))
+            current = state.sessions.pop(0) if len(state.sessions) > 1 else state.sessions[0]
+            if isinstance(current, Exception):
+                raise current
+            if not current:
+                raise Gio.DBusError.new_for_dbus_error("org.freedesktop.login1.NoSuchUser", "no sessions")
+            state.current = {f"/session/{session['Id']}": session for session in current}
+            return GLib.Variant("(o)", ("/org/freedesktop/login1/user/_1002",))
+        if method == "Get":
+            assert parameters.unpack() == (session_limit_check.LOGIN_USER_INTERFACE, "Sessions")
+            return GLib.Variant("(v)", (GLib.Variant("a(so)", [
+                (session["Id"], path) for path, session in state.current.items()]),))
+        assert (method, parameters.unpack()) == ("GetAll", (session_limit_check.LOGIN_SESSION_INTERFACE,))
+        session = state.current[path]
+        types = {"User": "(uo)", "Remote": "b", "Timestamp": "t"}
+        return GLib.Variant("(a{sv})", ({name: GLib.Variant(types.get(name, "s"), value)
+                                         for name, value in session.items()},))
+
     def call(destination, path, interface, method, parameters, reply_type, flags, timeout, _cancellable):
+        state.calls.append(method)
+        if destination == session_limit_check.LOGIN_NAME:
+            return logind(path, method, parameters)
         assert (destination, path, interface) == (
             session_limit_check.BROKER_NAME, session_limit_check.BROKER_PATH, session_limit_check.BROKER_NAME)
-        state.calls.append(method)
         uid, value, signature, expected_timeout = {
             "GetTimeStatus": ((1002, 0), state.time, "(uuuu)", 35_000),
             "RecoverChildExtension": ((1002,), state.recovery, "(b)", 120_000),
@@ -221,12 +255,14 @@ def gdm(monkeypatch):
         assert flags == session_limit_check.Gio.DBusCallFlags.NONE
         if value is None:
             raise GLib.Error("unavailable")
+        if callable(value):
+            value = value()
         return GLib.Variant(signature, value if isinstance(value, tuple) else (value,))
 
     connection = mock.Mock(call_sync=call)
 
-    def outcome(*, enter=False, service="gdm-password"):
-        return session_limit_check.desktop_outcome("child", service, connection, enter=enter).name
+    def outcome(*, step=AUTHENTICATE, service="gdm-password"):
+        return session_limit_check.desktop_outcome("child", service, connection, step=step).name
 
     state.outcome = outcome
     return state
@@ -256,36 +292,87 @@ def test_gdm_recovery_failure_or_expired_grant_refuses_login(gdm):
     assert gdm.calls == ["RecoverChildExtension"] * 2
 
 
-@pytest.mark.parametrize("enter", [False, True])
+@pytest.mark.parametrize("step", [AUTHENTICATE, ACCOUNT, ENTER])
 @pytest.mark.parametrize("malcontent,expected", [
     ((False, 0, True, False), "DENIED"),   # Outside the allowed hours, or no allowance and no grant.
     ((False, 300, True, False), "ERROR"),
     ((True, 120, False, False), "ALLOWED"),
 ])
-def test_malcontents_own_check_comes_before_any_change(gdm, enter, malcontent, expected):
+def test_malcontents_own_check_comes_before_any_change(gdm, step, malcontent, expected):
     gdm.malcontent = [malcontent]
-    assert gdm.outcome(enter=enter) == expected
+    assert gdm.outcome(step=step) == expected
     assert gdm.calls == []
 
 
-# ERROR: the broker could not start the saved grant or close ended soft-app time's apps.
+@pytest.mark.parametrize("status,expected", [((45, 0, 0, 45), "ALLOWED"), ((0, 0, 0, 0), "DENIED")])
+def test_account_step_before_a_fresh_session_only_checks_the_time(gdm, status, expected):
+    """A desktop or session type refused later must find any saved grant unstarted."""
+    gdm.time = status
+    assert gdm.outcome(step=ACCOUNT) == expected
+    assert gdm.calls == ["GetUser", "GetTimeStatus"]
+
+
+@pytest.mark.parametrize("session", [
+    desktop(service="sshd"), desktop(service="gdm-launch-environment"), desktop(Remote=True),
+    desktop(State="closing"), desktop(Class="greeter"), desktop(Type="x11"), desktop(desktop="plasma"),
+    desktop(User=(1003, "/org/freedesktop/login1/user/_1003")),
+])
+def test_only_a_live_paired_desktop_counts_as_retained(gdm, session):
+    gdm.sessions = [[session]]
+    assert gdm.outcome(step=ACCOUNT) == "ALLOWED"
+    assert "EnterDesktop" not in gdm.calls
+
+
 @pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])
-def test_entering_the_desktop_starts_the_saved_grant_once(gdm, entry, expected):
+def test_unlocking_or_returning_enters_the_retained_desktop(gdm, entry, expected):
+    """After authentication and account validation, bound to the session, rechecked at handoff."""
+    gdm.sessions = [[desktop(service="gdm-fingerprint", desktop="")]]
     gdm.entry = entry
-    assert gdm.outcome(enter=True) == expected
-    assert gdm.calls == ["EnterDesktop"]
+    assert gdm.outcome(step=ACCOUNT) == expected
+    lookup = ["GetUser", "Get", "GetAll"]
+    assert gdm.calls == lookup + ["EnterDesktop"] + (lookup + ["GetTimeStatus"]) * (entry is True)
 
 
-@pytest.mark.parametrize("enter", [False, True])
+@pytest.mark.parametrize("after", [
+    [], [desktop(session_id="4")], [desktop(started=2_000)], [desktop(State="closing")],
+    GLib.Error("unavailable")])
+def test_a_retained_desktop_replaced_while_entering_is_refused(gdm, after):
+    gdm.sessions = [[desktop()], after]
+    assert gdm.outcome(step=ACCOUNT) == "ERROR"
+    assert gdm.calls.count("EnterDesktop") == 1 and "GetTimeStatus" not in gdm.calls
+
+
+def test_an_unverifiable_retained_desktop_is_refused_before_entering(gdm):
+    gdm.sessions = [GLib.Error("unavailable")]
+    assert gdm.outcome(step=ACCOUNT) == "ERROR"
+    assert gdm.calls == ["GetUser"]
+
+
+# ERROR: the broker could not start the saved grant or enforce ended soft-app time's blocks.
+@pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])
+def test_entering_a_fresh_session_starts_the_saved_grant_once(gdm, entry, expected):
+    gdm.entry = entry
+    assert gdm.outcome(step=ENTER) == expected
+    assert gdm.calls == ["EnterDesktop"] + ["GetTimeStatus"] * (entry is True)
+
+
+def test_entry_rechecks_the_time_at_handoff(gdm):
+    """The broker's wait can outlast the daily allowance."""
+    gdm.time = (0, 0, 0, 0)
+    assert gdm.outcome(step=ENTER) == "DENIED"
+    assert gdm.calls == ["EnterDesktop", "GetTimeStatus"]
+
+
+@pytest.mark.parametrize("step", [AUTHENTICATE, ACCOUNT, ENTER])
 @pytest.mark.parametrize("service,checked", [
     ("gdm-password", True), ("gdm-fingerprint", True), ("gdm-smartcard", True),
     ("gdm-smartcard-sssd-or-password", True), ("gdm-autologin", True),
     ("gdm-launch-environment", False), ("gdm", False), ("login", False), ("sudo", False), ("", False),
     ("sddm", False),
 ])
-def test_every_paired_sign_in_gets_the_same_checks(gdm, sddm_hooks, enter, service, checked):
+def test_every_paired_sign_in_gets_the_same_checks(gdm, sddm_hooks, step, service, checked):
     """Without its installed hooks, SDDM is not a paired login manager."""
-    assert gdm.outcome(enter=enter, service=service) == ("ALLOWED" if checked else "UNPAIRED")
+    assert gdm.outcome(step=step, service=service) == ("ALLOWED" if checked else "UNPAIRED")
     assert bool(gdm.calls) is checked
 
 
@@ -293,14 +380,24 @@ def test_every_paired_sign_in_gets_the_same_checks(gdm, sddm_hooks, enter, servi
     ("sddm", True), ("sddm-greeter", False), ("sddm-autologin", False)])
 def test_installed_sddm_hooks_pair_only_its_sign_in_service(gdm, sddm_hooks, service, checked):
     sddm_hooks.touch()
-    assert gdm.outcome(enter=True, service=service) == ("ALLOWED" if checked else "UNPAIRED")
-    assert gdm.calls == ["EnterDesktop"] * checked
+    assert gdm.outcome(step=ENTER, service=service) == ("ALLOWED" if checked else "UNPAIRED")
+    assert gdm.calls == ["EnterDesktop", "GetTimeStatus"] * checked
 
 
-@pytest.mark.parametrize("argument,enter,label", [
-    ("--authenticate", False, "authentication"), ("--enter", True, "entry")])
+def test_a_desktop_from_another_login_manager_is_not_retained(gdm, sddm_hooks):
+    sddm_hooks.touch()
+    gdm.sessions = [[desktop(service="sddm", desktop="KDE")]]
+    assert gdm.outcome(step=ACCOUNT) == "ALLOWED"
+    assert "EnterDesktop" not in gdm.calls
+    assert gdm.outcome(step=ACCOUNT, service="sddm") == "ALLOWED"
+    assert gdm.calls.count("EnterDesktop") == 1
+
+
+@pytest.mark.parametrize("argument,step,label", [
+    ("--authenticate", AUTHENTICATE, "authentication"), ("--account", ACCOUNT, "account"),
+    ("--enter", ENTER, "entry")])
 @pytest.mark.parametrize("outcome,status", [("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2), ("UNPAIRED", 3)])
-def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, enter, label, outcome, status):
+def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, step, label, outcome, status):
     monkeypatch.setenv("PAM_USER", "child")
     monkeypatch.setenv("PAM_SERVICE", "gdm-fingerprint")
     check = mock.Mock(return_value=session_limit_check.AuthenticationOutcome[outcome])
@@ -308,7 +405,7 @@ def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, en
     monkeypatch.setattr(session_limit_check, "desktop_outcome", check)
     monkeypatch.setattr(session_limit_check.syslog, "syslog", log)
     assert session_limit_check.main([argument]) == status
-    check.assert_called_once_with("child", "gdm-fingerprint", enter=enter)
+    check.assert_called_once_with("child", "gdm-fingerprint", step=step)
     if outcome == "UNPAIRED":
         log.assert_not_called()  # The PAM module records a refused route.
         return
@@ -412,9 +509,9 @@ class SessionLimitCheckTests(unittest.TestCase):
     @mock.patch("tools.session_limit_check.pwd.getpwnam")
     def test_root_remains_a_recovery_path(self, getpwnam):
         getpwnam.return_value = SimpleNamespace(pw_name="root", pw_uid=0)
-        for enter in (False, True):
+        for step in (AUTHENTICATE, ACCOUNT, ENTER):
             self.assertEqual(
-                session_limit_check.desktop_outcome("root", "gdm-password", enter=enter),
+                session_limit_check.desktop_outcome("root", "gdm-password", step=step),
                 session_limit_check.AuthenticationOutcome.ALLOWED,
             )
 

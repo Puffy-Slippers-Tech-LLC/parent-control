@@ -15,18 +15,19 @@ class EntryCheck:
 
     def __init__(self, directory):
         self.path, self.calls_path = directory / "session-limit-check", directory / "calls"
-        self.status = directory / "status"
+        self.status, self.entry_status = directory / "status", directory / "entry-status"
         self.path.write_text(f'''#!/bin/sh
 printf '%s %s %s\\n' "$*" "$PAM_SERVICE" "$PAM_USER" >> '{self.calls_path}'
-read status < '{self.status}'
+if [ "$1" = --enter ]; then read status < '{self.entry_status}'; else read status < '{self.status}'; fi
 exit "$status"
 ''')
         self.path.chmod(0o700)
         self.allow()
 
-    def allow(self, status=0):
+    def allow(self, status=0, entry=0):
         self.calls_path.write_text("")
         self.status.write_text(f"{status}\n")
+        self.entry_status.write_text(f"{entry}\n")
 
     @property
     def calls(self):
@@ -112,12 +113,12 @@ def test_runtime_cap_is_removed_before_session_creation(
         f"session required {fixture} {expected}\n"
     )
     assert run_pam(tmp_path, service) == (0, 0)
-    # Only a limited child, marked by the cap, has a time policy to enter.
-    assert entry_check.calls == [f"--enter {service} private-account-canary"] * 2 * (remaining is not None)
+    # Only a limited child, marked by the cap, has a time policy to check.
+    assert entry_check.calls == [f"--account {service} private-account-canary"] * 2 * (remaining is not None)
 
 
 @pytest.mark.parametrize("status,expected", [(1, 13), (2, 4), (127, 4)])
-def test_entry_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, status, expected):
+def test_account_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, status, expected):
     """1 means no time is left. GDM has its own message for an expired account."""
     product, fixture = pam_modules
     entry_check.allow(status)
@@ -141,7 +142,7 @@ def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry
         f"account required {product}\n"
     )
     assert run_pam(tmp_path, service) == (PAM_PERM_DENIED, None)
-    assert entry_check.calls == [f"--enter {service} private-account-canary"]
+    assert entry_check.calls == [f"--account {service} private-account-canary"]
 
 
 @pytest.mark.parametrize("service", ["login", "sshd", "sudo", "gdm-password"])
@@ -169,13 +170,15 @@ def test_polkit_keeps_the_limited_child_runtime_cap(pam_modules, entry_check, tm
     assert entry_check.calls == []
 
 
-@pytest.mark.parametrize("seed,session_type,expected", [
-    ("seed=1", "x11", PAM_SESSION_ERR),
-    ("seed=1", "wayland", 0),
-    ("seed=1", None, 0),
-    ("", "x11", 0),
+@pytest.mark.parametrize("seed,session_type,expected,steps", [
+    ("seed=1", "x11", PAM_SESSION_ERR, ["--account"]),
+    ("seed=1", "wayland", 0, ["--account", "--enter"]),
+    ("seed=1", None, 0, ["--account", "--enter"]),
+    ("", "x11", 0, []),
 ])
-def test_limited_child_x11_session_is_refused(pam_modules, tmp_path, seed, session_type, expected):
+def test_limited_child_enters_only_a_session_type_that_is_not_refused(
+        pam_modules, entry_check, tmp_path, seed, session_type, expected, steps):
+    """The account step only checks the time; a refused X11 session starts nothing."""
     product, fixture = pam_modules
     (tmp_path / "gdm-password").write_text(
         f"account required {fixture} memory {seed}\n"
@@ -183,6 +186,20 @@ def test_limited_child_x11_session_is_refused(pam_modules, tmp_path, seed, sessi
         f"session required {product} kiosk\n"
     )
     assert run_pam(tmp_path, session_type=session_type) == (0, expected)
+    assert entry_check.calls == [f"{step} gdm-password private-account-canary" for step in steps]
+
+
+@pytest.mark.parametrize("entry", [1, 2, 127])
+def test_failed_entry_refuses_the_fresh_session(pam_modules, entry_check, tmp_path, entry):
+    product, fixture = pam_modules
+    entry_check.allow(entry=entry)
+    (tmp_path / "gdm-password").write_text(
+        f"account required {fixture} memory seed=1\n"
+        f"account required {product}\n"
+        f"session required {product} kiosk\n"
+    )
+    assert run_pam(tmp_path, session_type="wayland") == (0, PAM_SESSION_ERR)
+    assert [call.split()[0] for call in entry_check.calls] == ["--account", "--enter"]
 
 
 @pytest.mark.parametrize("policy", ["expired", "error"])

@@ -840,5 +840,86 @@ class ExecutionPolicyTests(unittest.TestCase):
                 self.assertNotIn("private-", " ".join(logs.output))
 
 
+class EnforcementConfirmationTests(unittest.TestCase):
+    """Rules compile and reload before fapolicyd enforces them for the child."""
+
+    CHILD = SimpleNamespace(pw_uid=1001, pw_gid=1001)
+
+    def confirm(self, results, targets=("/usr/bin/game", "app/org.example.Game/x86_64/stable"),
+                policy=None):
+        clock = [100.0]
+        runs = []
+
+        def run(command, **options):
+            runs.append((command, options))
+            result = results.pop(0) if len(results) > 1 else results[0]
+            if isinstance(result, Exception):
+                raise result
+            return SimpleNamespace(returncode=result)
+
+        policy = policy or FapolicydPolicy()
+        with (mock.patch("oh_no_parent_control.execution_policy.pwd.getpwuid", return_value=self.CHILD),
+              mock.patch("oh_no_parent_control.execution_policy.subprocess.run", side_effect=run),
+              mock.patch("oh_no_parent_control.execution_policy.time.monotonic", lambda: clock[0]),
+              mock.patch("oh_no_parent_control.execution_policy.time.sleep",
+                         lambda seconds: clock.__setitem__(0, clock[0] + seconds))):
+            try:
+                policy.confirm_blocked(1001, targets)
+            finally:
+                self.elapsed = clock[0] - 100.0
+        return runs
+
+    def test_waits_until_the_child_cannot_open_a_blocked_file(self):
+        runs = self.confirm([1, 1, 0])
+        self.assertEqual(len(runs), 3)
+        command, options = runs[0]
+        # A system service runs as the child outside the broker's private mounts.
+        self.assertEqual(command[0], "/usr/bin/systemd-run")
+        for option in ("--uid=1001", "--gid=1001", "--wait", "--expand-environment=no",
+                       "--property=RuntimeMaxSec=2", "--property=NoNewPrivileges=yes"):
+            self.assertIn(option, command[:command.index("--")])
+        # Only native files carry a rule; Flatpak enforces its own refs.
+        self.assertEqual(command[-1], "/usr/bin/game")
+        self.assertNotIn("app/org.example.Game/x86_64/stable", command)
+        self.assertEqual((options["env"], options["timeout"]), ({"LC_ALL": "C"}, 5))
+
+    def test_unconfirmed_enforcement_fails_within_its_bound(self):
+        # Still opened, the service failed, or the service never started.
+        for result in (1, 2, OSError("refused probe start")):
+            with self.subTest(result=result), self.assertLogs("onpc.execution-policy", level="ERROR"):
+                with self.assertRaises(ExecutionPolicyError):
+                    self.confirm([result])
+                self.assertLessEqual(self.elapsed, 10.2)
+
+    def test_no_native_rule_needs_no_probe(self):
+        self.assertEqual(self.confirm([1], targets=("app/org.example.Game/x86_64/stable",)), [])
+        policy = FapolicydPolicy()
+        policy._rule_issues = ((1001, "target", "/usr/bin/game"), (1002, "target", "/usr/bin/other"))
+        # An omitted rule refuses nothing; another account's omission is irrelevant.
+        self.assertEqual(self.confirm([1], targets=("/usr/bin/game",), policy=policy), [])
+        self.assertEqual(len(self.confirm([0], targets=("/usr/bin/other",), policy=policy)), 1)
+
+    def test_probe_counts_only_a_file_that_still_opens(self):
+        import subprocess
+        import sys
+        from oh_no_parent_control.execution_policy import REFUSAL_PROBE
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            readable = directory / "game"
+            readable.write_bytes(b"game")
+            (directory / "link").symlink_to(readable)
+            os.mkfifo(directory / "pipe")
+
+            def probe(*paths):
+                return subprocess.run((sys.executable, "-I", "-S", "-c", REFUSAL_PROBE, *paths),
+                                      check=False, timeout=30).returncode
+
+            # Links, missing files and other objects in place of a blocked file
+            # match no app and give no evidence that it still opens.
+            self.assertEqual(probe(*(str(directory / name) for name in ("link", "missing", "pipe")),
+                                   temporary), 0)
+            self.assertEqual(probe(str(directory / "missing"), str(readable)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -281,15 +281,25 @@ def test_entering_the_desktop_starts_the_saved_grant_once(gdm, entry, expected):
     ("gdm-password", True), ("gdm-fingerprint", True), ("gdm-smartcard", True),
     ("gdm-smartcard-sssd-or-password", True), ("gdm-autologin", True),
     ("gdm-launch-environment", False), ("gdm", False), ("login", False), ("sudo", False), ("", False),
+    ("sddm", False),
 ])
-def test_every_gdm_sign_in_gets_the_same_checks(gdm, enter, service, checked):
-    assert gdm.outcome(enter=enter, service=service) == "ALLOWED"
+def test_every_paired_sign_in_gets_the_same_checks(gdm, sddm_hooks, enter, service, checked):
+    """Without its installed hooks, SDDM is not a paired login manager."""
+    assert gdm.outcome(enter=enter, service=service) == ("ALLOWED" if checked else "UNPAIRED")
     assert bool(gdm.calls) is checked
+
+
+@pytest.mark.parametrize("service,checked", [
+    ("sddm", True), ("sddm-greeter", False), ("sddm-autologin", False)])
+def test_installed_sddm_hooks_pair_only_its_sign_in_service(gdm, sddm_hooks, service, checked):
+    sddm_hooks.touch()
+    assert gdm.outcome(enter=True, service=service) == ("ALLOWED" if checked else "UNPAIRED")
+    assert gdm.calls == ["EnterDesktop"] * checked
 
 
 @pytest.mark.parametrize("argument,enter,label", [
     ("--authenticate", False, "authentication"), ("--enter", True, "entry")])
-@pytest.mark.parametrize("outcome,status", [("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2)])
+@pytest.mark.parametrize("outcome,status", [("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2), ("UNPAIRED", 3)])
 def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, enter, label, outcome, status):
     monkeypatch.setenv("PAM_USER", "child")
     monkeypatch.setenv("PAM_SERVICE", "gdm-fingerprint")
@@ -299,8 +309,48 @@ def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, en
     monkeypatch.setattr(session_limit_check.syslog, "syslog", log)
     assert session_limit_check.main([argument]) == status
     check.assert_called_once_with("child", "gdm-fingerprint", enter=enter)
+    if outcome == "UNPAIRED":
+        log.assert_not_called()  # The PAM module records a refused route.
+        return
     (_level, message), _ = log.call_args
     assert message.startswith(f"onpc.session-limit {label} outcome=") and "child" not in message
+
+
+@pytest.mark.parametrize("limit,service,hooks,status", [
+    (0, None, False, 0),                 # no limits: no session lookup
+    (None, "gdm-password", False, 2),    # unconfirmed limits
+    (1, "gdm-password", False, 1),       # GDM relies on the gate
+    (3, "gdm-autologin", False, 1),
+    (1, "sddm", False, 1),               # SDDM without its hooks is unpaired
+    (1, "sddm", True, 0),                # SDDM's own hook decided the desktop
+    (1, "login", True, 1),               # unknown route
+    (1, GLib.Error("unavailable"), True, 2),
+])
+def test_session_gate_refuses_a_limited_child_where_the_manager_relies_on_it(
+        monkeypatch, sddm_hooks, limit, service, hooks, status):
+    if hooks:
+        sddm_hooks.touch()
+    monkeypatch.setenv("PAM_USER", "child")
+    limit_type = mock.Mock(return_value=limit)
+    monkeypatch.setattr(session_limit_check, "limit_type", limit_type)
+    path = "/org/freedesktop/login1/session/c3"
+
+    def call(destination, object_path, interface, method, parameters, reply_type, *_args):
+        assert destination == session_limit_check.LOGIN_NAME
+        if isinstance(service, Exception):
+            raise service
+        if method == "GetSessionByPID":
+            assert parameters.unpack() == (0,)  # logind identifies the caller itself
+            return GLib.Variant("(o)", (path,))
+        assert (object_path, method, parameters.unpack()) == (
+            path, "Get", (session_limit_check.LOGIN_SESSION_INTERFACE, "Service"))
+        return GLib.Variant("(v)", (GLib.Variant("s", service),))
+
+    connection = SimpleNamespace(call_sync=mock.Mock(side_effect=call))
+    monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", lambda *args: connection)
+    assert session_limit_check.main(["--session-gate"]) == status
+    limit_type.assert_called_once_with("child", None)
+    assert connection.call_sync.called is (limit not in (0, None))
 
 
 class SessionLimitCheckTests(unittest.TestCase):
@@ -358,15 +408,6 @@ class SessionLimitCheckTests(unittest.TestCase):
         self.assertEqual(session_limit_check.main([]), 0)
         check.return_value = False
         self.assertEqual(session_limit_check.main([]), 1)
-
-    @mock.patch.dict(os.environ, {"PAM_USER": "child"}, clear=True)
-    @mock.patch("tools.session_limit_check.limit_type")
-    def test_session_gate_separates_limited_from_unconfirmed(self, limit_type):
-        for value, status in ((0, 0), (1, 1), (3, 1), (None, 2)):
-            with self.subTest(value=value):
-                limit_type.return_value = value
-                self.assertEqual(session_limit_check.main(["--session-gate"]), status)
-                limit_type.assert_called_with("child")
 
     @mock.patch("tools.session_limit_check.pwd.getpwnam")
     def test_root_remains_a_recovery_path(self, getpwnam):

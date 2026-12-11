@@ -15,6 +15,9 @@ gi.require_version("Gio", "2.0")
 gi.require_version("Malcontent", "0")
 from gi.repository import Gio, GLib, Malcontent
 
+sys.path.append("/usr/lib/oh-no-parent-control/broker")
+from oh_no_parent_control.desktops import login_manager  # noqa: E402
+
 
 ACCOUNTS_NAME = "org.freedesktop.Accounts"
 ACCOUNTS_PATH = "/org/freedesktop/Accounts"
@@ -33,12 +36,17 @@ SYSTEMD_PATH = "/org/freedesktop/systemd1"
 SYSTEMD_SERVICE_INTERFACE = "org.freedesktop.systemd1.Service"
 SYSTEMD_UNIT_INTERFACE = "org.freedesktop.systemd1.Unit"
 STDIO_BRIDGE = "/usr/bin/systemd-stdio-bridge"
+LOGIN_NAME = "org.freedesktop.login1"
+LOGIN_PATH = "/org/freedesktop/login1"
+LOGIN_SESSION_INTERFACE = "org.freedesktop.login1.Session"
 
 
 class AuthenticationOutcome(IntEnum):
     ALLOWED = 0
     DENIED = 1
     ERROR = 2
+    # Not a paired login manager: the PAM module applies the limited-child rule.
+    UNPAIRED = 3
 
 
 def _call(connection, path: str, interface: str, method: str,
@@ -156,22 +164,50 @@ def limit_type(username: str, connection=None) -> int | None:
     return value if type(value) is int else None
 
 
-def is_gdm_login(service: str) -> bool:
-    """Match every GDM sign-in and unlock service, but not the greeter itself."""
-    return service.startswith("gdm-") and service != "gdm-launch-environment"
+def own_session_service(connection=None) -> str | None:
+    """logind's Service of the caller's own session, or None when unverified."""
+    try:
+        if connection is None:
+            connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        # PID 0 asks logind for the session of the calling peer itself.
+        path, = _call(connection, LOGIN_PATH, LOGIN_NAME + ".Manager", "GetSessionByPID",
+                      GLib.Variant("(u)", (0,)), "(o)", destination=LOGIN_NAME).unpack()
+        service, = _call(connection, path, PROPERTIES_INTERFACE, "Get",
+                         GLib.Variant("(ss)", (LOGIN_SESSION_INTERFACE, "Service")), "(v)",
+                         destination=LOGIN_NAME).unpack()
+    except (GLib.Error, OSError, RuntimeError, TypeError, ValueError):
+        return None
+    return service if type(service) is str else None
+
+
+def session_gate_status(username: str, connection=None) -> int:
+    """0 starts the desktop, 1 refuses a limited child, 2 is unconfirmed.
+
+    The gate refuses a limited child only under a manager that relies on it.
+    Another manager's own hook has already decided the desktop.
+    """
+    value = limit_type(username, connection)
+    if value is None:
+        return 2
+    if value == 0:
+        return 0
+    service = own_session_service(connection)
+    if service is None:
+        return 2
+    manager = login_manager(service)
+    return 0 if manager is not None and not manager.gate_refuses else 1
 
 
 def desktop_outcome(username: str, service: str, connection=None, now=None, *,
                     enter: bool = False) -> AuthenticationOutcome:
-    """Classify a GDM login or unlock, after authentication or while entering.
+    """Classify a paired sign-in or unlock, after authentication or while entering.
 
     GDM refuses an unlock only on an authentication failure, so that step
     waits for a change or recovery in progress and checks the time left. The
     account step follows a successful authentication and starts a saved grant.
     """
-    # Fresh non-GDM logins still pass through pam_malcontent's account hook.
-    if not is_gdm_login(service):
-        return AuthenticationOutcome.ALLOWED
+    if login_manager(service) is None:
+        return AuthenticationOutcome.UNPAIRED
     if not username:
         return AuthenticationOutcome.ERROR
     try:
@@ -258,16 +294,14 @@ def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
     if arguments in (["--authenticate"], ["--enter"]):
         enter = arguments == ["--enter"]
-        service = os.environ.get("PAM_SERVICE", "")
-        outcome = desktop_outcome(os.environ.get("PAM_USER", ""), service, enter=enter)
-        if is_gdm_login(service):
+        outcome = desktop_outcome(os.environ.get("PAM_USER", ""), os.environ.get("PAM_SERVICE", ""),
+                                  enter=enter)
+        if outcome != AuthenticationOutcome.UNPAIRED:
             _log_outcome(outcome, enter=enter)
         return int(outcome)
     if arguments == ["--session-gate"]:
-        # The session gate runs as the signing-in account: 0 no limits,
-        # 1 limited, 2 unconfirmed.
-        value = limit_type(os.environ.get("PAM_USER", ""))
-        return 2 if value is None else int(value != 0)
+        # The session gate runs as the signing-in account.
+        return session_gate_status(os.environ.get("PAM_USER", ""))
     if arguments:
         return 1
     # A successful helper result skips only the two product time modules.

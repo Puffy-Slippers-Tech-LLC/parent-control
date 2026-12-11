@@ -1,8 +1,9 @@
 #define _GNU_SOURCE
 
-/* GDM session gate: the sync prefixes every non-GNOME Wayland session's Exec
- * with this program. It starts the desktop only for an account without
- * screen-time limits; GNOME Shell alone enforces a child's allowance.
+/* Session gate: the sync prefixes every Wayland session's Exec outside GDM's
+ * paired desktops with this program. The limit check refuses a limited child
+ * under a login manager that relies on this gate, such as GDM, and admits one
+ * where the manager's own hook has already decided the desktop.
  *
  * It runs as the signing-in account with that account's environment, which
  * the account can influence. The limit check therefore gets a fixed
@@ -25,7 +26,7 @@
 #endif
 #define GATE_IDENTITY "oh-no-parent-control-session-gate"
 
-/* 0: no limits; 1: limited; anything else: the check failed. */
+/* 0: start; 1: limited child refused here; anything else: the check failed. */
 static int
 limit_status(void)
 {

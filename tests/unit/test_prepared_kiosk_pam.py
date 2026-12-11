@@ -459,7 +459,8 @@ def test_ordinary_runtime_cap_preserves_other_resources_and_account_denial(nativ
 
 
 @pytest.mark.parametrize('service', ['gdm-password', 'sshd', 'sudo', 'polkit-1'])
-@pytest.mark.parametrize('status,expected', [(0, 0), (1, 13), (2, 4)])
+# 3: no paired login manager; the account step decides that route.
+@pytest.mark.parametrize('status,expected', [(0, 0), (1, 13), (2, 4), (3, 0)])
 def test_ordinary_authentication_time_status_and_vendor_denial(native, service, status, expected):
     (native.directory / 'status').write_text(str(status))
     stack = f'auth required {native.module}\nauth required pam_permit.so\n'

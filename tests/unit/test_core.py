@@ -264,9 +264,9 @@ def test_grant_status_refuses_other_children_and_a_replaced_account(saved_time_s
 def allowance_pause(saved_time_session):
     state = saved_time_session
     state.accounts.extension = (0, 0)
-    child = replace(state.child, graphical_login=True, desktop="gnome", idle=False,
+    child = replace(state.child, service="gdm-password", desktop="gnome", idle=False,
                     started_monotonic=90_000_000)
-    kiosk = replace(state.kiosk, graphical_login=True, desktop="oh-no-parent-control")
+    kiosk = replace(state.kiosk, service="gdm-password", desktop="oh-no-parent-control")
     live = {child.path: child}
     actions = []
     sessions = mock.Mock(spec=("pin", "verify_owner", "resolve", "find", "for_user", "send_session_action"))
@@ -389,7 +389,7 @@ def test_allowance_pause_never_signals_replacement_desktop(allowance_pause):
 
 def test_allowance_pause_skips_non_gnome_and_recognizes_closing(allowance_pause):
     state = allowance_pause
-    other = local_session("other-desktop", state.child.uid, desktop="plasmawayland", graphical_login=True)
+    other = local_session("other-desktop", state.child.uid, desktop="plasmawayland", service="gdm-password")
     state.live[other.path] = other
     send = state.sessions.send_session_action.side_effect
 
@@ -404,6 +404,32 @@ def test_allowance_pause_skips_non_gnome_and_recognizes_closing(allowance_pause)
     assert state.live[other.path] == other
 
 
+@pytest.mark.parametrize("service,desktop,kind,hooks,paired", [
+    ("gdm-password", "ubuntu", "wayland", False, True),
+    ("gdm-password", "gnome", "x11", False, False),        # X11 is never a limited desktop
+    ("gdm-password", "KDE", "wayland", False, False),      # another manager's desktop
+    ("login", "gnome", "wayland", False, False),           # not a login manager
+    ("sddm", "KDE", "wayland", False, False),              # SDDM hooks absent
+    ("sddm", "KDE", "wayland", True, True),
+    ("sddm", "", "wayland", True, False),                  # SDDM always names its desktop
+])
+def test_allowance_pause_follows_the_login_manager_pairing(
+        allowance_pause, sddm_hooks, service, desktop, kind, hooks, paired):
+    state = allowance_pause
+    if hooks:
+        sddm_hooks.touch()
+    child = replace(state.child, service=service, desktop=desktop, kind=kind)
+    state.sessions.resolve.return_value = child
+    state.live[child.path] = child
+    if paired:
+        assert state.broker.pause_allowance(child.uid, ":1.42", child.uid)
+        assert state.actions[-1] == ("Terminate", child.path, pytest.approx(5))
+    else:
+        with pytest.raises(AccessDenied, match="requires a local desktop"):
+            state.broker.pause_allowance(child.uid, ":1.42", child.uid)
+        assert state.actions == []
+
+
 def test_allowance_pause_accepts_gdm_graphical_login_without_desktop_name(allowance_pause):
     state = allowance_pause
     child = replace(state.child, desktop="")
@@ -415,7 +441,7 @@ def test_allowance_pause_accepts_gdm_graphical_login_without_desktop_name(allowa
 
 def test_allowance_pause_does_not_sign_out_an_ambiguous_unnamed_desktop(allowance_pause):
     state = allowance_pause
-    unnamed = local_session("unnamed-desktop", state.child.uid, graphical_login=True)
+    unnamed = local_session("unnamed-desktop", state.child.uid, service="gdm-password")
     state.live[unnamed.path] = unnamed
     assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
     assert state.actions[-1] == ("Terminate", state.child.path, pytest.approx(5))
@@ -429,7 +455,7 @@ def test_allowance_pause_rechecks_unnamed_desktop_after_reading_usage(allowance_
     state.live[child.path] = child
 
     def usage(_uid, **_kwargs):
-        other = local_session("new-desktop", child.uid, graphical_login=True, desktop="plasmawayland")
+        other = local_session("new-desktop", child.uid, service="gdm-password", desktop="plasmawayland")
         if sessions_read:
             state.live[other.path] = other
         return ()

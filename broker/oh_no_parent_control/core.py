@@ -27,7 +27,7 @@ from typing import Callable, Iterable, Protocol
 from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
-from .desktops import GNOME_ALLOWANCE_DESKTOPS, KIOSK_DESKTOP, UNGATED_DESKTOPS
+from .desktops import UNGATED_DESKTOPS, paired_session
 from .display_config import read_monitors_config
 from .grant_store import (
     MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
@@ -206,7 +206,7 @@ class SessionState:
     state: str
     kind: str
     started_monotonic: int
-    graphical_login: bool = False
+    service: str = ""  # The sign-in service of a user-class session
     desktop: str = ""
     idle: bool | None = None
     idle_since_monotonic: int = 0
@@ -1694,14 +1694,9 @@ class Broker:
 
     @staticmethod
     def _allowance_desktop(session: SessionState, *, kiosk=False) -> bool:
-        if not (session.graphical_login and not session.remote and session.kind in GRAPHICAL_SESSION_TYPES):
-            return False
-        # GDM can open PAM before publishing XDG_SESSION_DESKTOP, leaving
-        # logind's Desktop empty. The account, GDM login metadata and native
-        # allowance checks still bind the request in that case.
-        if not session.desktop:
-            return True
-        return session.desktop == KIOSK_DESKTOP if kiosk else session.desktop in GNOME_ALLOWANCE_DESKTOPS
+        # An unnamed GDM desktop is still bound by the account, its sign-in
+        # service and the native allowance checks.
+        return not session.remote and paired_session(session.service, session.desktop, session.kind, kiosk=kiosk)
 
     def _allowance_pause_record(self, target: UserAccount, preferences: dict) -> tuple[GrantRecord, bool]:
         """Check that signing out pauses allowance; return the record and whether a fixed grant runs."""

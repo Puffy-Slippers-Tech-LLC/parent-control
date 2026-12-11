@@ -143,11 +143,15 @@ domain, then asks one red confirmation for the whole request, single VM or
 batch. It lists each registry entry it would replace and each libvirt VM it
 would recreate, warning that recreation erases all data and internal snapshots
 on that disk. The prompt defaults to No, including end-of-input. Confirmation
-replaces the entry in the selected family only after successful provisioning.
-The ID and resolved name must identify the same existing entry. A registry
-entry that appears, or a libvirt VM that appears or changes, after confirmation is refused.
-Overwrite requires the same powered-off domain under the host's shared VM
-checkout, one regular disk at the requested destination, no NVRAM, and no other
+allows the ID to be reassigned to the requested name and family. If the
+registered VM has a different name or host, the prompt also lists the old VM
+and disk to delete. The launcher checks the old VM, creates the replacement
+domain and disk, then removes the old domain and disk before publishing the
+replacement entry. A name change on the same host requires a separate disk
+path. A changed registry mapping or provisioning destination, or a libvirt VM
+that appears or changes after confirmation, is refused.
+Overwrite and removal require the same powered-off domain under the host's shared VM
+checkout, one regular disk at the expected path, no NVRAM, and no other
 domain referencing the disk directly or through a backing chain. The shared
 snapshot helper verifies that snapshots belong to that VM and disk before
 removing their metadata with the old domain. External snapshot storage is refused.
@@ -170,8 +174,7 @@ integers. The registry row contains only `id`
 when it uses the family profile and inherited host. It includes `parent_config`
 for a different `--vmconfig` and `host` for a host override. Each family's rows
 are ordered by numeric ID. Each profile in `vm_configs` is written on one line.
-Invalid IDs and IDs belonging to another VM are refused before provisioning, leaving the
-host's availability unchanged. Concurrent newvm calls serialize registry
+Invalid IDs are refused before provisioning. Concurrent newvm calls serialize registry
 updates; an unrelated editor's intervening changes are refused. A partial
 external failure preserves the disk/domain for operator inspection and reports
 the affected name/path. Confirming overwrite recreates an existing domain and

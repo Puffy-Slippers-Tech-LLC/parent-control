@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -47,17 +49,34 @@ def existing_domains(names):
     return {name: virsh('domuuid', name).strip() for name in names if name in present}
 
 
+def prepared_domain(request):
+    import fnmatch
+
+    root = Path(request['root'])
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError(f'VM directory must already exist and not be a symlink: {root}')
+    iso_dir = root / 'ISO'
+    matches = sorted(p for p in iso_dir.iterdir()
+                     if fnmatch.fnmatchcase(p.name, request['iso']))
+    if len(matches) != 1:
+        raise ValueError(f'Expected exactly one ISO matching {iso_dir / request["iso"]}; '
+                         f'found {len(matches)}: {", ".join(p.name for p in matches) or "none"}')
+    iso = matches[0]
+    if not iso.is_file() or iso.is_symlink():
+        raise ValueError(f'ISO must be a regular file, not a symlink: {iso}')
+    domain = ET.fromstring(request['xml'])
+    if install := request.get('install'):
+        from newvm_install import boot_options, check_host, check_media_layout
+        check_host()
+        boot_options(iso, *install)
+        check_media_layout(domain)
+    domain.find('./devices/disk[@device="disk"]/source').set('file', request['disk'])
+    domain.find('./devices/disk[@device="cdrom"]/source').set('file', str(iso))
+    return iso, ET.tostring(domain, encoding='unicode')
+
+
 def provision(request):
     # Local and SSH workers use the invoking checkout's implementation.
-    import fnmatch
-    import json
-    import os
-    from pathlib import Path
-    import shutil
-    import stat
-    import subprocess
-    import sys
-    import xml.etree.ElementTree as ET
     from test_storage import scratch_descriptors
     from vm_snapshots import replacement_snapshots, undefine_for_replacement
 
@@ -72,44 +91,33 @@ def provision(request):
     def virsh(*args, **kwargs):
         return run(['virsh', '-c', 'qemu:///system', *args], **kwargs)
 
+    helper = ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd',
+              '/usr/local/libexec/onpc-test-runner']
+    checkout = request['checkout']
+    name = request['name']
+    overwrite_uuid = request.get('overwrite_uuid')
+    removal = request.get('remove')
     for command in ('virsh', 'qemu-img'):
         if shutil.which(command) is None:
             raise ValueError(f'Missing prerequisite on VM host: {command}')
     # Check the finite retirement route before creating or erasing any resources.
-    run(['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd',
-         '/usr/local/libexec/onpc-test-runner', 'pool-retire', '--help'],
-        cwd=request['checkout'])
-    root = Path(request['root'])
-    if not root.is_dir() or root.is_symlink():
-        raise ValueError(f'VM directory must already exist and not be a symlink: {root}')
-    iso_dir = root / 'ISO'
-    matches = sorted(p for p in iso_dir.iterdir()
-                     if fnmatch.fnmatchcase(p.name, request['iso']))
-    if len(matches) != 1:
-        raise ValueError(f'Expected exactly one ISO matching {iso_dir / request["iso"]}; '
-                         f'found {len(matches)}: {", ".join(p.name for p in matches) or "none"}')
-    iso = matches[0]
-    if not iso.is_file() or iso.is_symlink():
-        raise ValueError(f'ISO must be a regular file, not a symlink: {iso}')
-    if install := request.get('install'):
-        from newvm_install import boot_options, check_host, check_media_layout
-        check_host()
-        boot_options(iso, *install)
-        check_media_layout(ET.fromstring(request['xml']))
+    run([*helper, 'pool-retire', '--help'], cwd=checkout)
     disk = Path(request['disk'])
     if not disk.parent.is_dir() or disk.parent.is_symlink():
         raise ValueError(f'Disk directory must already exist and not be a symlink: {disk.parent}')
+    if removal is None:
+        iso, xml = prepared_domain(request)
     # Check every domain, including inactive ones, before reserving any storage.
     names = virsh('list', '--all', '--name').splitlines()
     existing = None
-    if request['name'] in names:
-        existing = ET.fromstring(virsh('dumpxml', request['name'], '--inactive'))
-        if not request.get('overwrite_uuid'):
+    if name in names:
+        existing = ET.fromstring(virsh('dumpxml', name, '--inactive'))
+        if overwrite_uuid is None and removal is None:
             return {'existing_uuid': existing.findtext('uuid'), 'disk': str(disk)}
-        if existing.findtext('uuid') != request['overwrite_uuid']:
-            raise ValueError('Existing VM identity changed; run newvm again')
-        if request['name'] in virsh('list', '--name').splitlines():
-            raise ValueError('Existing VM must be powered off before overwrite')
+        if existing.findtext('uuid') != overwrite_uuid:
+            raise ValueError(f'Existing VM {name} changed after confirmation; run newvm again')
+        if name in virsh('list', '--name').splitlines():
+            raise ValueError(f'Existing VM {name} must be powered off before overwrite')
         disks = existing.findall('./devices/disk[@device="disk"]')
         if (len(disks) != 1 or disks[0].get('type') != 'file' or disks[0].find('source') is None or
                 disks[0].find('source').get('file') != str(disk) or
@@ -119,51 +127,65 @@ def provision(request):
                 existing.find('./os/nvram') is not None):
             raise ValueError('Overwrite requires one standalone QCOW2 disk at the requested destination and no NVRAM')
         target = disks[0].find('target').get('dev')
-        snapshots = replacement_snapshots(virsh, request['overwrite_uuid'], disk, target)
-    def check_references():
-        for name in filter(None, virsh('list', '--all', '--name').splitlines()):
-            if existing is not None and name == request['name']:
+        snapshots = replacement_snapshots(virsh, overwrite_uuid, disk, target)
+    elif overwrite_uuid is not None:
+        raise ValueError(f'Confirmed VM {name} disappeared; run newvm again')
+    elif removal is not None:
+        if os.path.lexists(disk):
+            raise ValueError(f'Disk exists without its registered VM {name}; inspect {disk} before retrying')
+        return {'file': None}
+
+    def check_references(*, ignore_current=True):
+        for other in filter(None, virsh('list', '--all', '--name').splitlines()):
+            if ignore_current and existing is not None and other == name:
                 continue
             for options in ((), ('--inactive',)):
-                domain = ET.fromstring(virsh('dumpxml', name, *options))
+                domain = ET.fromstring(virsh('dumpxml', other, *options))
                 for source in domain.findall('./devices/disk//source'):
                     path = source.get('file')
                     if path and Path(path).resolve() == disk.resolve():
-                        raise ValueError(f'Disk destination is referenced by existing VM {name}: {disk}')
+                        raise ValueError(f'Disk destination is referenced by existing VM {other}: {disk}')
                 if existing is not None:
                     for source in domain.findall('./devices/disk[@device="disk"]/source'):
                         if source.get('file'):
                             chain = json.loads(run(['qemu-img', 'info', '--output=json',
                                                     '--backing-chain', '--force-share', source.get('file')]))
                             if any(Path(image['filename']).resolve() == disk.resolve() for image in chain):
-                                raise ValueError(f'Disk is in the backing chain of VM {name}: {disk}')
-    check_references()
-    domain = ET.fromstring(request['xml'])
-    domain.find('./devices/disk[@device="disk"]/source').set('file', str(disk))
-    domain.find('./devices/disk[@device="cdrom"]/source').set('file', str(iso))
-    xml = ET.tostring(domain, encoding='unicode')
-    keeper = None
-    descriptor = None
-    try:
+                                raise ValueError(f'Disk is in the backing chain of VM {other}: {disk}')
+
+    with ExitStack() as held:
+        check_references()
         if existing is not None:
+            if removal is not None:
+                directory = os.open(disk.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                held.callback(os.close, directory)
+                if not os.access('.', os.W_OK | os.X_OK, dir_fd=directory):
+                    raise ValueError(f'Disk directory is not writable: {disk.parent}')
             keeper = subprocess.Popen(
-                ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd',
-                 '/usr/local/libexec/onpc-test-runner', 'pool-provision',
-                 request['name'], request['overwrite_uuid']],
-                cwd=request['checkout'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                [*helper, 'pool-provision', name, overwrite_uuid],
+                cwd=checkout, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            held.callback(keeper.wait)
+            held.callback(keeper.stdout.close)
+            held.callback(keeper.stdin.close)
             receipt = keeper.stdout.readline(1024)
             if not receipt:
                 raise ValueError(f'VM checkout failed (status {keeper.wait()}); '
                                  'refresh VM-host helpers with ./setup.sh --test-tools-only')
-            if json.loads(receipt)['checkout'].split(':', 1)[0] != request['overwrite_uuid']:
+            token = json.loads(receipt)['checkout']
+            if token.split(':', 1)[0] != overwrite_uuid:
                 raise ValueError('VM checkout returned a different identity')
             # Queueing is not ownership: revalidate the exact domain definition.
-            if ET.tostring(ET.fromstring(virsh('dumpxml', request['name'], '--inactive'))) != ET.tostring(existing):
+            if ET.tostring(ET.fromstring(virsh('dumpxml', name, '--inactive'))) != ET.tostring(existing):
                 raise ValueError('VM definition changed while waiting for checkout; run newvm again')
-            if request['name'] in virsh('list', '--name').splitlines():
+            if name in virsh('list', '--name').splitlines():
                 raise ValueError('Existing VM is active; overwrite refused')
             check_references()
-            descriptor = os.open(disk, os.O_RDWR | os.O_NOFOLLOW)
+            if removal is None:
+                descriptor = os.open(disk, os.O_RDWR | os.O_NOFOLLOW)
+            else:
+                descriptor = os.open(disk.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                                     dir_fd=directory)
+            held.callback(os.close, descriptor)
             info = os.fstat(descriptor)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError('Overwrite requires a regular disk file with one hard link')
@@ -173,42 +195,52 @@ def provision(request):
             if (image.get('backing-filename') or image.get('encrypted') or
                     any(specific.get(key) for key in ('data-file', 'encrypt', 'corrupt'))):
                 raise ValueError('Overwrite requires a standalone QCOW2 disk without external data')
-            if replacement_snapshots(virsh, request['overwrite_uuid'], disk, target) != snapshots:
+            if replacement_snapshots(virsh, overwrite_uuid, disk, target) != snapshots:
                 raise ValueError('Existing VM snapshots changed while waiting; overwrite refused')
-            run(['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd',
-                 '/usr/local/libexec/onpc-test-runner',
-                 '--vm-checkout=' + json.loads(receipt)['checkout'],
-                 'pool-retire', request['name'], request['overwrite_uuid']], cwd=request['checkout'])
-            undefine_for_replacement(virsh, request['overwrite_uuid'], disk, target, snapshots)
+
+            def check_disk_path():
+                current = os.stat(disk.name, dir_fd=directory, follow_symlinks=False)
+                parent = os.stat(disk.parent, follow_symlinks=False)
+                if (not os.path.samestat(os.fstat(directory), parent) or
+                        not os.path.samestat(info, current) or current.st_nlink != 1):
+                    raise ValueError(f'Disk path changed while removing {name}: {disk}')
+
+            if removal is not None:
+                file_identity = [info.st_dev, info.st_ino]
+                if removal == 'check':
+                    return {'file': file_identity}
+                if removal != 'delete' or request['file'] != file_identity:
+                    raise ValueError(f'Disk identity changed before removing {name}: {disk}')
+                check_disk_path()
+            run([*helper, '--vm-checkout=' + token, 'pool-retire', name, overwrite_uuid], cwd=checkout)
+            undefine_for_replacement(virsh, overwrite_uuid, disk, target, snapshots)
+            if removal is not None:
+                if (name in virsh('list', '--all', '--name').splitlines() or
+                        overwrite_uuid in virsh('list', '--all', '--uuid').splitlines()):
+                    raise ValueError(f'VM {name} still exists after undefine; disk preserved: {disk}')
+                check_references(ignore_current=False)
+                check_disk_path()
+                os.unlink(disk.name, dir_fd=directory)
+                os.fsync(directory)
+                return {'removed': name}
         else:
-            if request.get('overwrite_uuid'):
-                raise ValueError('Confirmed VM disappeared; run newvm again')
             # Never adopt an unconfirmed existing file or dangling symlink.
             descriptor = os.open(disk, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644)
-        run(['qemu-img', 'create', '-f', 'qcow2', f'/proc/self/fd/{descriptor}',
-             request['size'] + 'G'], pass_fds=(descriptor,))
-        virsh('define', '/dev/stdin', '--validate', input=xml)
-        actual = ET.fromstring(virsh('dumpxml', request['name'], '--inactive'))
-        if actual.findtext('uuid') != request['uuid']:
-            raise ValueError('Created domain UUID does not match')
-        # A removed domain may still have completed provenance under its name.
-        # Retire it before accepting this new lifecycle, then clear installed pins.
-        run(['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd',
-             '/usr/local/libexec/onpc-test-runner', 'pool-retire', request['name'], request['uuid']],
-            cwd=request['checkout'])
-        run([str(Path(request['checkout']) / 'setup.sh'), '--test-tools-only'],
-            cwd=request['checkout'])
-    except BaseException:
-        print(f'newvm: creation interrupted/failed; preserve and inspect disk {disk} '
-              f'and domain {request["name"]} before retrying', file=sys.stderr)
-        raise
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
-        if keeper is not None:
-            keeper.stdin.close()
-            keeper.stdout.close()
-            keeper.wait()
+            held.callback(os.close, descriptor)
+        try:
+            run(['qemu-img', 'create', '-f', 'qcow2', f'/proc/self/fd/{descriptor}',
+                 request['size'] + 'G'], pass_fds=(descriptor,))
+            virsh('define', '/dev/stdin', '--validate', input=xml)
+            actual = ET.fromstring(virsh('dumpxml', name, '--inactive'))
+            if actual.findtext('uuid') != request['uuid']:
+                raise ValueError('Created domain UUID does not match')
+            # Retire any stale completed provenance under the new name and clear installed pins.
+            run([*helper, 'pool-retire', name, request['uuid']], cwd=checkout)
+            run([str(Path(checkout) / 'setup.sh'), '--test-tools-only'], cwd=checkout)
+        except BaseException:
+            print(f'newvm: creation interrupted/failed; inspect disk {disk} and domain {name} '
+                  'before retrying', file=sys.stderr)
+            raise
     return {'disk': str(disk), 'iso': str(iso), 'uuid': request['uuid']}
 
 
@@ -373,12 +405,11 @@ def plan(document, vm_id, host_name, profile_name):
     if 'name' not in effective:
         raise ValueError('The selected VM profile must supply a name')
     vm = vm_config.validate_entry(effective, family, hosts)
-    existing = registered.get(vm.name)
-    if any(other.id == vm_id and other.name != vm.name for other in registered.values()):
-        raise ValueError(f'VM ID already registered: {vm_id}')
+    if any(other.name.casefold() == vm.name.casefold() and other.id != vm_id
+           for other in registered.values()):
+        raise ValueError(f'VM name already registered with a different ID: {vm.name}')
+    existing = next((other for other in registered.values() if other.id == vm_id), None)
     if existing is not None:
-        if existing.id != vm_id:
-            raise ValueError(f'VM name already registered with a different ID: {vm.name}')
         vm_config.require_branch(existing, vm_config.current_branch())
     host = next(h for h in document['hosts'] if h['name'] == vm.host.name)
     if 'virt-manager' not in host:
@@ -388,33 +419,68 @@ def plan(document, vm_id, host_name, profile_name):
     return SimpleNamespace(vm=vm, entry=entry, family=family, existing=existing, host=host)
 
 
+def vm_location(vm):
+    """Pin a registry entry or provisioning destination across confirmation."""
+    if vm is None:
+        return None
+    return dict(name=vm.name, host=vm.host.name, family=vm.family, disk=str(vm.disk_anchor))
+
+
+def displaced_vm(vm, existing):
+    if existing is not None and (existing.host.name, existing.name) != (vm.host.name, vm.name):
+        return existing
+    return None
+
+
 def survey(ids, host_name, profile_name, root=ROOT):
     """Find every VM the request would overwrite and confirm them all at once."""
     document = vm_config.read_document(root / 'config/environment.json', validate_agent=False)
     plans = [plan(document, vm_id, host_name, profile_name) for vm_id in ids]
     owner = tool_host(root, document).name
     hosts = vm_config.host_registry(document)
-    domains = {}
-    for host in dict.fromkeys(item.vm.host.name for item in plans):
-        names = [item.vm.name for item in plans if item.vm.host.name == host]
-        domains.update(existing_domains(names) if host == owner else
-                       remote_json(root, hosts[host], {'probe': names}))
-    rows = []
+    names_by_host = {}
     for item in plans:
-        vm = item.vm
-        if item.existing is not None:
-            rows.append(f'  {vm.name}: replace its registry entry '
-                        f'(host {item.existing.host.name}, family {item.existing.family})')
-        if vm.name in domains:
+        for vm in (item.vm, item.existing):
+            if vm is not None:
+                names_by_host.setdefault(vm.host.name, set()).add(vm.name)
+    domains = {host: existing_domains(sorted(names)) if host == owner else
+               remote_json(root, hosts[host], {'probe': sorted(names)})
+               for host, names in names_by_host.items()}
+    rows = []
+    selected = []
+    for item in plans:
+        vm, existing = item.vm, item.existing
+        domain = domains[vm.host.name].get(vm.name)
+        if existing is not None:
+            rows.append(f'  ID {vm.id}: replace registry entry {existing.name} '
+                        f'({existing.host.name}, {existing.family}) with {vm.name} '
+                        f'({vm.host.name}, {vm.family})')
+        if domain is not None:
             rows.append(f'  {vm.name}: recreate the libvirt VM on {vm.host.name} and '
                         f'ERASE ITS SNAPSHOTS AND ALL DATA on {vm.disk_anchor}')
+        previous = displaced_vm(vm, existing)
+        previous_domain = domains[previous.host.name].get(previous.name) if previous else None
+        if previous_domain is not None:
+            rows.append(f'  {previous.name}: DELETE the libvirt VM on {previous.host.name} and '
+                        f'ERASE ITS SNAPSHOTS AND ALL DATA on {previous.disk_anchor}')
+        selected.append((vm, dict(registry=vm_location(existing), target=vm_location(vm),
+                                  domain=domain, previous_domain=previous_domain)))
     if rows:
         first = plans[0]
         confirm('Overwrite these existing VMs?\n' + '\n'.join(rows) + '\n'
                 f'New entries use host {first.vm.host.name}, family {first.family["family"]}, '
                 f'enabled={"true" if first.vm.enabled else "false"}.')
-    return [(item.vm, dict(registry=item.existing is not None, domain=domains.get(item.vm.name)))
-            for item in plans]
+    return selected
+
+
+def on_vm_host(root, document, owner, host, request):
+    """Use the guarded provisioning worker on the host that owns the resources."""
+    checkout = str(root) if host.name == owner.name else next(
+        (branch['repo_root'] for branch in document.get('branches', []) if branch['host'] == host.name), '')
+    if not checkout:
+        raise ValueError(f'VM host {host.name} requires a configured branch checkout and refreshed VM-host helpers')
+    request = dict(request, checkout=checkout)
+    return provision(request) if host.name == owner.name else remote_json(root, host, request, wait=True)
 
 
 def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT):
@@ -433,9 +499,13 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
         document = vm_config.read_document(config, validate_agent=False)
         item = plan(document, vm_id, host_name, profile_name)
         owner = tool_host(root, document)
-        hosts = vm_config.host_registry(document)
         profiles = vm_config.vm_profiles(document)
         vm, entry, family, existing, host = item.vm, item.entry, item.family, item.existing, item.host
+        if overwrite['registry'] != vm_location(existing) or overwrite['target'] != vm_location(vm):
+            raise ValueError(f'VM ID {vm_id} or its destination changed after confirmation; run newvm again')
+        previous = displaced_vm(vm, existing)
+        if previous is not None and previous.host.name == vm.host.name and previous.disk_anchor == vm.disk_anchor:
+            raise ValueError('A replacement with a different VM name requires a separate disk path on the same host')
         name, host_name = vm.name, vm.host.name
         enabled = 'true' if vm.enabled else 'false'
         iso = vm.iso if blank else vm.install_iso or vm.iso
@@ -494,18 +564,12 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
                        xml=ET.tostring(domain, encoding='unicode'), uuid=identifier, size=size)
         if target is not None:
             request['install'] = target
-        request['checkout'] = (str(root) if host_name == owner.name else next(
-            (b['repo_root'] for b in document.get('branches', []) if b['host'] == host_name), ''))
-        if not request['checkout']:
-            raise ValueError('VM host requires a configured branch checkout and refreshed VM-host helpers')
         if overwrite['domain'] is not None:
             request['overwrite_uuid'] = overwrite['domain']
         if existing is not None:
-            if not overwrite['registry']:
-                raise ValueError(f'VM {name} was registered after confirmation; run newvm again')
             group = vm_config.family_selectors(document)[existing.family.casefold()]
             group['vms'] = [row for row in group['vms']
-                            if vm_config.resolve_vm_entry(row, group, profiles)['name'] != name]
+                            if vm_config.resolve_vm_entry(row, group, profiles)['name'] != existing.name]
         family['vms'].append(entry)
         for group in document['families']:
             group['vms'].sort(key=lambda row: vm_config.resolve_vm_entry(row, group, profiles)['id'])
@@ -519,12 +583,28 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
                 os.fsync(stream.fileno())
             os.chmod(staging, config.stat().st_mode & 0o777)
             vm_config.registry(Path(staging))
+            if previous is not None:
+                removal = dict(name=previous.name, disk=str(previous.disk_anchor),
+                               overwrite_uuid=overwrite['previous_domain'], remove='check')
+                checked = on_vm_host(root, document, owner, previous.host, removal)
+                removal.update(remove='delete', file=checked['file'])
+                if INTERRUPTED.is_set():
+                    raise KeyboardInterrupt
             print(f'newvm: creating {name} on {host_name} (registry enabled={enabled})', flush=True)
-            result = (provision(request) if host_name == owner.name else
-                      remote_json(root, hosts[host_name], request, wait=True))
+            result = on_vm_host(root, document, owner, vm.host, request)
             if 'existing_uuid' in result:
                 raise ValueError(f'VM {name} was created in libvirt on {host_name} after '
                                  'confirmation; run newvm again')
+            if previous is not None:
+                print(f'newvm: created {name} ({identifier}) on {host_name}; checking old VM '
+                      f'{previous.name} on {previous.host.name} for removal', flush=True)
+                if INTERRUPTED.is_set():
+                    raise KeyboardInterrupt
+                if config.read_bytes() != original:
+                    raise ValueError('Registry changed during creation; VM/disk preserved; register manually')
+                removed = on_vm_host(root, document, owner, previous.host, removal)
+                if 'removed' in removed:
+                    print(f'newvm: removed {previous.name} and disk {previous.disk_anchor}', flush=True)
             print(f'newvm: domain {name} ({identifier}) and disk {result["disk"]} created; '
                   'publishing registry entry', flush=True)
             if config.read_bytes() != original:

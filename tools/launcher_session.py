@@ -312,6 +312,6 @@ class SessionPanel:
 
     def working(self):
         started = self.chat_state.get('turn_started_at', self.chat_state.get('started_at'))
-        if self.chat_state.get('status') == 'running' and started is not None:
+        if self.question is None and self.chat_state.get('status') == 'running' and started is not None:
             return f'Working ({working_duration(time.time() - started)})'
         return ''

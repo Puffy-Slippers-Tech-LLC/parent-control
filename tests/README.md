@@ -593,6 +593,11 @@ does not submit corrective turns, interpret intermediate JSON statuses, escalate
 models, count repair conversations or recover old threads. Native automatic
 goal continuation belongs to the session runtime.
 
+Required developer decisions use the shared
+[Watch question handler](../docs/Execution-Plans.md#execution-and-delegation).
+The repair session waits until the developer answers or explicitly stops it.
+The answer returns to the same conversation.
+
 For an enclosing failure in an independent system area, the scoped validation
 keeps the area's selectors and uses the eligible workers from that family in
 the original pool. Older case passes keep their round credit while validation

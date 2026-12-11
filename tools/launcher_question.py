@@ -1,10 +1,11 @@
 """Persist a workflow decision independently of any attached terminal."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import fcntl
 import json
 import sys
 import time
+import uuid
 
 import detached_launcher as launcher
 
@@ -22,8 +23,8 @@ identify the concrete missing authority, resource or decision before asking for
 external maintenance. Do not ask whether to perform an already-authorized repair
 or offer rebuilding versus restoring generated inputs as a developer choice.
 Never infer permission to bypass a denied grant or overwrite unrelated inputs.
-For blocked, supply blocker with explanation, question and options. The reader
-should be able to answer without knowing how the launcher, tests or Linux work.
+Supply explanation, question and options. The reader should be able to answer
+without knowing how the launcher, tests or Linux work.
 Use everyday language and short sentences in ALL three fields, including options.
 Explain the immediate problem and its effect first, then why you cannot finish
 the repair yourself and the specific decision or action needed from the user.
@@ -60,9 +61,27 @@ user action, expected result and observed result before asking which is intended
 The launcher adds the
 recommended label and an editable Other option; do not include those yourself.
 Never propose bypassing a denied grant or weakening acceptance to make it pass.
-For other statuses set blocker to null. Do not print a separate final summary;
-the launcher displays the explanation once and owns the waiting policy.
+Do not repeat the question in prose; the launcher displays it and waits for the answer.
 """
+
+QUESTION_TOOL = 'ask_developer'
+QUESTION_MARKER = 'LAUNCHER_QUESTION '
+QUESTION_FIELDS = {
+    'explanation': {'type': 'string'},
+    'question': {'type': 'string'},
+    'options': {'type': 'array', 'items': {'type': 'string'}},
+}
+CODEX_QUESTION_TOOL = dict(type='function', name=QUESTION_TOOL,
+    description='Pause work to get one required decision from the developer in ONPC Watch.',
+    inputSchema=dict(type='object', properties=QUESTION_FIELDS,
+                     required=list(QUESTION_FIELDS), additionalProperties=False))
+CODEX_QUESTION_INSTRUCTIONS = ('\nUse ask_developer when only the developer can unblock work. '
+                              'Wait for its answer and continue the same assignment.\n' + BLOCKER_INSTRUCTIONS)
+CLAUDE_QUESTION_INSTRUCTIONS = (f'\nWhen a decision blocks work, emit one standalone line beginning '
+    f'{QUESTION_MARKER.strip()} followed by a JSON object with explanation, question and options. '
+    'Emit it as assistant text, then end the turn without further work. If a final result is '
+    'required, supply the schema\'s failure result for that turn. The launcher keeps the '
+    'conversation open and sends the answer in a follow-up turn.\n' + BLOCKER_INSTRUCTIONS)
 
 
 def validate_blocker(blocker):
@@ -76,6 +95,89 @@ def validate_blocker(blocker):
                    for option in blocker['options'])
             or len(set(blocker['options'])) != len(blocker['options'])):
         raise ValueError('blocked result needs a concise explanation, question and 2–3 distinct suggestions')
+
+
+def question_from_text(text):
+    """Read only a complete coordinator message containing the question record."""
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    if text.startswith(QUESTION_MARKER):
+        try:
+            blocker = json.loads(text[len(QUESTION_MARKER):])
+            validate_blocker(blocker)
+        except ValueError:
+            return None
+        return blocker
+    return None
+
+
+def show_question(renderer, blocker):
+    options = '\n'.join(f'{index}. {option}' for index, option in enumerate(blocker['options'], 1))
+    renderer.message(f"{blocker['explanation']}\n\n{blocker['question']}\n{options}"
+                     '\n\nOther: type your answer in ONPC Watch.')
+
+
+@contextmanager
+def question_gate(run):
+    with launcher.lock(run / 'question-gate') as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        yield run / 'question.json'
+
+
+class SessionQuestion:
+    """An untimed Watch question belonging to one live conversation."""
+
+    def __init__(self, run, renderer):
+        self.run, self.renderer = run, renderer
+        self.identity = self.deliver = None
+
+    @property
+    def waiting(self):
+        return self.identity is not None
+
+    def ask(self, blocker, deliver):
+        if self.waiting:
+            raise ValueError('another developer question is already pending')
+        validate_blocker(blocker)
+        identity = uuid.uuid4().hex
+        with question_gate(self.run) as path:
+            launcher.atomic(path, dict(blocker, id=identity, answer=None, intervention=False))
+        self.identity, self.deliver = identity, deliver
+        show_question(self.renderer, blocker)
+
+    def ask_native(self, data, *, on_answer=lambda: None):
+        reply = data['reply']
+        if self.waiting:
+            reply('A question is already waiting for the developer.', success=False)
+            return
+
+        def deliver(answer):
+            on_answer()
+            reply(answer)
+
+        self.ask(data['blocker'], deliver)
+
+    def poll(self):
+        if not self.waiting:
+            return
+        record = json.loads((self.run / 'question.json').read_text())
+        if record['id'] != self.identity:
+            raise ValueError('the pending developer question changed')
+        if record['answer'] is not None:
+            deliver = self.deliver
+            self.identity = self.deliver = None
+            self.renderer.message(record['answer'], 'You')
+            deliver(record['answer'])
+
+    def close(self):
+        if not self.waiting:
+            return
+        with question_gate(self.run) as path:
+            record = json.loads(path.read_text())
+            if record['id'] == self.identity and record['answer'] is None:
+                launcher.atomic(path, dict(record, expired=True))
+        self.identity = self.deliver = None
 
 
 def developer_timeout():
@@ -109,9 +211,7 @@ def wait_for_answer(run, blocker, identity, progress_key, *, label, heading,
     from launcher_render import AgentRenderer, SessionTranscript
     validate_blocker(blocker)
     question = dict(blocker, id=identity, answer=None, intervention=intervention)
-    with launcher.lock(run / 'question-gate') as gate:
-        fcntl.flock(gate, fcntl.LOCK_EX)
-        path = run / 'question.json'
+    with question_gate(run) as path:
         previous = json.loads(path.read_text()) if path.exists() else None
         if previous is None or previous['id'] != identity:
             if timeout is not None:
@@ -132,12 +232,7 @@ def wait_for_answer(run, blocker, identity, progress_key, *, label, heading,
     with closing(SessionTranscript(sys.stdout, run)) as transcript:
         renderer = AgentRenderer(transcript,
             on_description=launcher.descriptive_output(run) if intervention else None)
-        renderer.message(blocker['explanation'])
-        # Only observers render an editable selection; the transcript has no default vote.
-        renderer.console.print(question['question'], markup=False)
-        for index, option in enumerate(question['options'], 1):
-            renderer.console.print(f'{index}. {option}', markup=False)
-        renderer.console.print('Other: send your instructions in ONPC: Watch.', markup=False)
+        show_question(renderer, blocker)
         print((f'Waiting up to {timeout // 60} minutes.' if timeout is not None else 'No timeout.')
               + ' Open ONPC: Watch to answer at any time.',
               file=transcript, flush=True)
@@ -150,8 +245,7 @@ def wait_for_answer(run, blocker, identity, progress_key, *, label, heading,
             if intervention and allowance is not None:
                 available = allowance.read()
                 if available.get('key') is not None and available['used'] < available['limit']:
-                    with launcher.lock(run / 'question-gate') as gate:
-                        fcntl.flock(gate, fcntl.LOCK_EX)
+                    with question_gate(run):
                         saved = json.loads(path.read_text())
                         if saved['answer'] is None:
                             launcher.atomic(path, dict(saved, answer='Session allowance increased.',
@@ -162,8 +256,7 @@ def wait_for_answer(run, blocker, identity, progress_key, *, label, heading,
                 return {'question': question['question'], 'answer': question['answer'],
                         **({'allowance_added': True} if question.get('allowance_added') else {})}
             if timeout is not None and time.time() >= question['deadline']:
-                with launcher.lock(run / 'question-gate') as gate:
-                    fcntl.flock(gate, fcntl.LOCK_EX)
+                with question_gate(run):
                     question = json.loads(path.read_text())
                     if question['answer'] is not None or time.time() < question['deadline']:
                         continue
@@ -180,8 +273,7 @@ def pending(run):
 
 def submit(run, identity, choice, instructions=''):
     """Accept exactly one answer to this question, even with multiple observers."""
-    with launcher.lock(run / 'question-gate') as gate:
-        fcntl.flock(gate, fcntl.LOCK_EX)
+    with question_gate(run) as path:
         question = pending(run)
         if question is None or question['id'] != identity:
             return False
@@ -194,16 +286,15 @@ def submit(run, identity, choice, instructions=''):
             answer = instructions.strip()
         else:
             answer = options[choice]
-        launcher.atomic(run / 'question.json', dict(question, answer=answer, choice=choice))
+        launcher.atomic(path, dict(question, answer=answer, choice=choice))
         return True
 
 
 def extend_deadline(run, identity):
     """Add ten minutes to the still-pending question under its shared gate."""
-    with launcher.lock(run / 'question-gate') as gate:
-        fcntl.flock(gate, fcntl.LOCK_EX)
+    with question_gate(run) as path:
         question = pending(run)
         if (question is None or question['id'] != identity
                 or question.get('deadline') is None or time.time() >= question['deadline']):
             raise ValueError('This question is no longer accepting extra time.')
-        launcher.atomic(run / 'question.json', dict(question, deadline=question['deadline'] + 600))
+        launcher.atomic(path, dict(question, deadline=question['deadline'] + 600))

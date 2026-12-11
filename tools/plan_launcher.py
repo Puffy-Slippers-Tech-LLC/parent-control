@@ -34,7 +34,7 @@ from launcher_git import (GitReconciliationRequired, OwnershipReconciliationRequ
                           validate_closeout_ownership, validate_pull_identity, worktree_snapshot)
 from launcher_progress import publish_completion, publish_progress, session_lines, task_heading
 from launcher_reload import ReloadRequest, ReloadRequested, replace as replace_interpreter
-from launcher_question import BLOCKER_INSTRUCTIONS, validate_blocker, wait_for_answer
+from launcher_question import validate_blocker, wait_for_answer
 from launcher_runtime import (AgentCapacityUnavailable, CAPACITY_RETRY_DELAYS, SessionResultRejected, TaskBudget,
                               add_options, capacity_failure, capacity_retry,
                               capacity_session_recovery, read_session_result,
@@ -229,9 +229,10 @@ create proof files, collect report bundles or repair completed tasks' report lin
 Remove the temporary brief if appropriate.
 Use the current queue and briefs. Parallel changes are authoritative; do not
 restore removed tasks or old scope/acceptance declarations from the checkpoint.
-If this session cannot finish,
-leave this task unchecked and the pointer on it; return continue with a usable
-handoff. At close-out, you may update this row's Estimate with a short result;
+If you need another turn, leave this task unchecked and the pointer on it;
+return continue with a usable handoff. The launcher continues this conversation.
+When a developer decision blocks progress, use the shared question instructions.
+At close-out, you may update this row's Estimate with a short result;
 keep its Scope and Requires unchanged. For a newly discovered prerequisite,
 insert only explicit unchecked prerequisite rows immediately before this unfinished consumer, with valid briefs
 and backward Requires links, and move Next task to the first new prerequisite.
@@ -244,8 +245,9 @@ use this route to drop obligations, skip blockers or reorder existing work.
 An interrupted predecessor may have checked its row before saving an accepted
 result. Reconcile its recorded outcome and cleanup, complete missing work or
 restore its unchecked row/brief/pointer before returning continue or blocked.
-{BLOCKER_INSTRUCTIONS}
-Return the required JSON response.
+Return the required JSON response. Use a null blocker for statuses other than blocked.
+If the current turn requires a response while asking a question, use blocked and
+include the same question in blocker.
 List individual checkout-relative files in stage_paths, including deleted task files.
 Each checks item contains only kind, one declared canonical target (empty only when the
 brief declares no Targets), and the actual passed/failed/not_run result.
@@ -816,6 +818,23 @@ def execute(root, spec, run, owner):
             raise ValueError(error['message'])
         raise ValueError(f'agent session exited {status}; inspect retained output and handoff')
     return read_session_result(run)
+
+
+def continue_task(root, spec, state, result):
+    """Keep ordinary progress and developer decisions in the task conversation."""
+    if result is None or result['status'] not in ('blocked', 'continue'):
+        return None
+    try:
+        plan = load_plan(root, spec.plan, state)
+        if state['task_id'] not in plan.state(selected=state['selected_tasks']):
+            return None
+        validate_result(plan, state, result)
+    except ValueError:
+        return None  # The controller retains its ordinary response recovery.
+    if result['status'] == 'blocked':
+        return result['blocker']
+    return ('Continue the same task. Apply these next steps while preserving the task scope '
+            'and acceptance requirements.\n\n' + result['handoff'])
 
 
 RESPONSE_VALIDATOR_SOURCES = (
@@ -1426,6 +1445,7 @@ if __name__ == '__main__':
                                                        logical_tier=state.get('logical_tier')),
                                        nested=True, interactive=True, hide_task_completion=True,
                                        fresh_transcript=True,
+                                       continue_result=lambda result: continue_task(root, spec, state, result),
                                        capacity_recovery=False)  # The resumable controller owns these retries.
         except AgentCapacityUnavailable:
             status = 75  # Only after supervisor process and nested cleanup succeeded.

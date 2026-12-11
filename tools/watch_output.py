@@ -564,7 +564,8 @@ class SessionOutput:
             question = self.panel.question
             options = question['options']
             choice = int(text.strip()) - 1 if text.strip() in ('1', '2', '3') else len(options)
-            submit(self.run, question['id'], min(choice, len(options)), text)
+            if not submit(self.run, question['id'], min(choice, len(options)), text):
+                raise ValueError('Question changed; review the current question before sending.')
         elif self.panel.input_mode == 'chat':
             model = MODEL_COMMAND.match(text)
             send_input(self.run, 'model' if model else 'message', text,

@@ -12,6 +12,8 @@ from agent_adapter import (BACKEND_REVIEW_INSTRUCTIONS, ROLES, SESSION_GOAL, Age
                            ModelProfile, PreparedSession, ProfileRole, SessionEvent,
                            SessionRequest, helper_profile, model_choice, resolve_capacity_fallback,
                            resolve_role_profile, run_cli_update)
+from launcher_question import (CODEX_QUESTION_INSTRUCTIONS, CODEX_QUESTION_TOOL, QUESTION_TOOL,
+                               validate_blocker)
 
 
 MODEL_REQUEST_TIMEOUT = 10
@@ -43,7 +45,9 @@ it does not authorize delegation beyond the launcher's existing policy.
 """
 
 def session_instructions(request):
-    return (GOAL_INSTRUCTIONS + request.instructions + SUBAGENT_CONTEXT_INSTRUCTIONS
+    questions = (CODEX_QUESTION_INSTRUCTIONS if request.interactive
+                 or (request.run is not None and request.schema is None) else '')
+    return (GOAL_INSTRUCTIONS + request.instructions + questions + SUBAGENT_CONTEXT_INSTRUCTIONS
             + BACKEND_REVIEW_INSTRUCTIONS)
 
 
@@ -354,6 +358,27 @@ class CodexWire:
         self.encode({'id': self.counter, 'method': method, 'params': params})
         return self.counter
 
+    def server_request(self, packet, params):
+        identity = packet['id']
+        if (packet['method'] != 'item/tool/call' or params.get('tool') != QUESTION_TOOL
+                or params.get('threadId') != self.thread or params.get('turnId') != self.turn
+                or self.turn is None or params.get('namespace') is not None):
+            self.encode({'id': identity, 'error': {'code': -32601,
+                         'message': 'Client operation unavailable; report a workflow blocker.'}})
+            return None
+
+        def reply(answer, *, success=True):
+            self.encode({'id': identity, 'result': {'success': success,
+                         'contentItems': [{'type': 'inputText', 'text': answer}]}})
+
+        blocker = params.get('arguments')
+        try:
+            validate_blocker(blocker)
+        except ValueError as error:
+            reply(str(error), success=False)
+            return None
+        return SessionEvent('question', {'blocker': blocker, 'reply': reply})
+
     def model_rpc(self, method, params):
         return self.rpc(method, params), time.monotonic() + MODEL_REQUEST_TIMEOUT
 
@@ -519,7 +544,7 @@ class CodexWire:
         elif kind in ('mcpToolCall', 'webSearch', 'subAgentActivity'):
             item = dict(item, type={'mcpToolCall': 'mcp_tool_call', 'webSearch': 'web_search',
                                    'subAgentActivity': 'sub_agent_activity'}[kind])
-        elif kind in ('reasoning', 'userMessage'):
+        elif kind in ('reasoning', 'userMessage', 'dynamicToolCall'):
             return
         else:
             if complete:
@@ -668,7 +693,8 @@ class CodexProtocol(CodexWire):
                          'developerInstructions': session_instructions(self.request),
                          'sandbox': 'read-only' if self.request.permissions == 'read_only' else 'workspace-write'}
                 if self.request.thread_id is None:
-                    self.rpc('thread/start', dict(params, ephemeral=False))
+                    self.rpc('thread/start', dict(params, ephemeral=False,
+                                                  dynamicTools=[CODEX_QUESTION_TOOL]))
                 else:
                     self.rpc('thread/resume', dict(params, threadId=self.request.thread_id,
                                                    config={'model_reasoning_effort': self.request.effort},
@@ -687,9 +713,10 @@ class CodexProtocol(CodexWire):
             return
         method, params = packet['method'], packet.get('params', {})
         if 'id' in packet:
-            # Never grant server approvals or execute client tools.
-            self.encode({'id': packet['id'], 'error': {'code': -32601,
-                         'message': 'Client operation unavailable; report a workflow blocker.'}})
+            # The question tool is the only client request this launcher handles.
+            request = self.server_request(packet, params)
+            if request is not None:
+                yield request
             return
         # Adviser notifications must not replace the coordinator's turn/result.
         if params.get('threadId') not in (None, self.thread):
@@ -821,7 +848,7 @@ class CodexGoalProtocol(CodexWire):
                     'cwd': str(self.request.root), 'approvalPolicy': 'never',
                     'developerInstructions': session_instructions(self.request),
                     'sandbox': 'read-only' if self.request.permissions == 'read_only' else 'workspace-write',
-                    'ephemeral': False})
+                    'ephemeral': False, 'dynamicTools': [CODEX_QUESTION_TOOL]})
             elif method == 'thread/start':
                 self.thread = result['thread']['id']
                 self.model_provider = result.get('modelProvider')
@@ -838,8 +865,9 @@ class CodexGoalProtocol(CodexWire):
             return
         method, params = packet['method'], packet.get('params', {})
         if 'id' in packet:
-            self.encode({'id': packet['id'], 'error': {'code': -32601,
-                         'message': 'Client operation unavailable; report a workflow blocker.'}})
+            request = self.server_request(packet, params)
+            if request is not None:
+                yield request
             return
         if params.get('threadId') not in (None, self.thread):
             return

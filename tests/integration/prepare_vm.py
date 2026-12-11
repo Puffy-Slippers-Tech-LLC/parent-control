@@ -736,6 +736,7 @@ def reconcile_accounts(
     list_users: Callable[[], Sequence[object]] = pwd.getpwall,
     os_id: str,
     version: str,
+    gnome_desktop: bool = True,
 ) -> dict[str, dict[str, int | str]]:
     if not password or ":" in password or "\n" in password or "\x00" in password:
         raise PreparationError("password:format", "the shared password contains an unsupported character")
@@ -821,15 +822,16 @@ def reconcile_accounts(
         if uid_names.get(uid) != {identity.username}:
             raise PreparationError("verify:uid-collision", f"{identity.label} shares a UID with another account")
         seen_uids.add(uid)
-        with account_session(identity.username):
-            try:
-                suppress_first_login(identity.username, os_id, version)
-            except ValueError as error:
-                raise PreparationError('verify:first-login', str(error)) from error
-            disable_screensaver(identity.username, runner=runner)
-            disable_software_updates(identity.username, runner=runner)
-            configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
-        print(f"prepare-vm: {identity.label} first-login welcome suppression verified", file=sys.stderr)
+        if gnome_desktop:
+            with account_session(identity.username):
+                try:
+                    suppress_first_login(identity.username, os_id, version)
+                except ValueError as error:
+                    raise PreparationError('verify:first-login', str(error)) from error
+                disable_screensaver(identity.username, runner=runner)
+                disable_software_updates(identity.username, runner=runner)
+                configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
+            print(f"prepare-vm: {identity.label} first-login welcome suppression verified", file=sys.stderr)
         verified[identity.username] = {"uid": uid, "role": identity.role}
         print(f"prepare-vm: {identity.label} verified", file=sys.stderr)
     return verified
@@ -1143,8 +1145,12 @@ def main(password=None) -> int:
         runner.run(["hostnamectl", "set-hostname", HOSTNAME])
         guest = dataclasses.replace(guest, hostname=HOSTNAME)
         print("prepare-vm: [stage:accounts] reconciling four fixed test identities", file=sys.stderr)
+        # SDDM does not require GNOME Shell schemas or GNOME first-login setup.
+        display_manager = runner.run([
+            'systemctl', 'show', '--property=Id', '--value', 'display-manager.service',
+        ]).stdout.strip()
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
-                                      version=guest.version)
+                                      version=guest.version, gnome_desktop=display_manager != 'sddm.service')
         password = ""
         try:
             pwd.getpwnam(PROVISIONING_USER)

@@ -461,17 +461,23 @@ def verify_clean_sources(g):
 
 
 @observed('Preparing and validating the baseline VM')
-def prepare(capture, guestfs, password, *, mode='manual', restored_marker_sha256=None):
+def prepare(capture, guestfs, password, *, mode='manual', restored_marker_sha256=None,
+            fixtures_only=False):
     from prepare_vm_host import built_artifacts
     import pwd
     caller = pwd.getpwuid(int(os.environ['PKEXEC_UID']))
     print('prepare-vm: Preparing baseline artifacts; VM is powered off', flush=True)
-    with operation('Preparing baseline artifacts; VM is powered off'), built_artifacts(
-            prepare_vm.vm_config.selected().require_package_format(), caller) as artifacts:
-        from build_test_artifacts import verify
+    package_format = 'fixtures' if fixtures_only else prepare_vm.vm_config.selected().require_package_format()
+    with operation('Preparing baseline artifacts; VM is powered off'), built_artifacts(package_format, caller) as artifacts:
         from tests.fixtures import snap_assets, flatpak_assets
-        manifest = verify(artifacts)
-        fixture_root = artifacts / manifest['artifacts']['fixtures']['path']
+        if fixtures_only:
+            from tests.fixtures.build_test_applications import verify
+            verify(artifacts)
+            fixture_root = artifacts
+        else:
+            from build_test_artifacts import verify
+            manifest = verify(artifacts)
+            fixture_root = artifacts / manifest['artifacts']['fixtures']['path']
         hashes = json.loads((fixture_root / 'SHA256SUMS.json').read_bytes())['files']
         payload = ({name: (fixture_root / name).read_bytes() for name in snap_assets.packages()}
                    if prepare_vm.vm_config.snap_is_healthy() else {})

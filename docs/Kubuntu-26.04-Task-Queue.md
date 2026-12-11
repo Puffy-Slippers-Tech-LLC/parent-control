@@ -1,0 +1,22 @@
+# Kubuntu 26.04 LTS task queue
+
+[Master plan](Kubuntu-26.04-Plan.md) · [Plasma design](SystemDesign/Plasma.md)
+
+| Done | ID | Task | Requires | Scope | Estimate |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | 001 | [Share the rules for which desktops children can enter](Kubuntu-26.04-Tasks/001.md) | Baseline | One pairing table used by PAM, the session gate and the broker | 1–2 h |
+| [ ] | 002 | [Count Plasma screen time and lock at zero](Kubuntu-26.04-Tasks/002.md) | 001 | Privileged usage recording, deadline handling and recovery | 2–4 h |
+| [ ] | 003 | [Restore app blocks before the child gets control](Kubuntu-26.04-Tasks/003.md) | 001 | Shared entry checks and confirmed app-policy reconciliation | 2–4 h |
+| [ ] | 004 | [Check access at the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/004.md) | 001, 003 | SDDM admission for fresh sign-in and return to a retained desktop | 2–4 h |
+| [ ] | 005 | [Protect and unlock the retained Plasma desktop](Kubuntu-26.04-Tasks/005.md) | 002, 003 | KScreenLocker admission and managed-child system-bus restrictions | 2–4 h |
+| [ ] | 006 | [Open the request station from the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/006.md) | 004 | Passwordless station routing, confinement and the child's saved display layout | 2–3 h |
+| [ ] | 007 | [Show the countdown and open requests from the Plasma panel](Kubuntu-26.04-Tasks/007.md) | 002, 005 | Live widget activation, reminders and the shared request window | 2–4 h |
+| [ ] | 008 | [Replace automatic child sign-in in the tests](Kubuntu-26.04-Tasks/008.md) | 001, 003 | Command-driven setup and guarded password sign-in for affected GNOME tests | 2–4 h |
+| [ ] | 009 | [Install Kubuntu support with the shared Ubuntu package](Kubuntu-26.04-Tasks/009.md) | 004, 005, 006, 007, 008 | DEB lifecycle, limited-child automatic sign-in refusal and localized Parent guidance | 2–4 h |
+| [ ] | 010 | [Prepare a clean Kubuntu system for installed checks](Kubuntu-26.04-Tasks/010.md) | 009 | Fixture retirement, clean DEB installation and a qualified shared SDDM sign-in route | 2–4 h |
+| [ ] | 011 | [Verify enforcement through interruptions](Kubuntu-26.04-Tasks/011.md) | 010 | Installed checks of privileged usage, lock recovery and system-bus policy | 2–4 h |
+| [ ] | 012 | [Verify where children can sign in and unlock](Kubuntu-26.04-Tasks/012.md) | 010 | SDDM and GDM admission, authenticated return and effective app blocks | 2–4 h |
+| [ ] | 013 | [Verify time expiry and return to the same work](Kubuntu-26.04-Tasks/013.md) | 010, 012 | Unattended expiry, graphical station approval, retained input and balance across session changes | 2–4 h |
+| [ ] | 014 | [Verify the countdown, reminders and request window](Kubuntu-26.04-Tasks/014.md) | 010 | Live toggles, native reminders and one focused shared overlay | 1–3 h |
+| [ ] | 015 | [Verify upgrades and removal preserve system settings](Kubuntu-26.04-Tasks/015.md) | 010 | Installed DEB lifecycle and ownership on Kubuntu | 2–4 h |
+| [ ] | 016 | [Record Kubuntu as supported](Kubuntu-26.04-Tasks/016.md) | 011, 012, 013, 014, 015 | Support metadata, design status and final traceability | 30–60 min |

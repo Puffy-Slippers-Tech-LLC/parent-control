@@ -1484,7 +1484,9 @@ Retained fullscreen destinations can hide Shell's Activities control.
 `session_control`'s `child-desktop-identity` and `standard-desktop-identity`
 reuse the same account-bound observer to require one active local graphical
 session and independently confirm that its ScreenSaver is unlocked on that
-child's bus. The caller still compares and uses the original public app activity;
+child's bus. After a GDM password submission the observer keeps reading, within
+its transition deadline, only while the greeter or no desktop owns the seat;
+any other foreground desktop is refused at once. The caller still compares and uses the original public app activity;
 session identity alone does not prove preserved work or usable gameplay.
 
 When fullscreen work hides the countdown, `standard-overview-open` and

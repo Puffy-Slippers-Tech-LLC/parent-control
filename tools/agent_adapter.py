@@ -180,7 +180,10 @@ class SessionEvent:
     absent counters. Diagnostics carry plain text or an inert value. Failures
     carry message/context/details/capacity; batch failures also mark terminal,
     with an optional inert diagnostic payload for display, and interactive
-    failures supply task_error for shared status handling.
+    failures supply task_error for shared status handling. A failure with
+    usage_limit leaves an interactive or goal conversation open and idle: the
+    supervisor waits, without a deadline, for developer input to start its next
+    turn. Batch sessions have no input and are retried instead.
     Native wire names and request IDs stay inside the concrete handler.
     Protocols that offer model selection supply list_models() and
     change_model(text), and emit model_options and model_changed events.
@@ -256,7 +259,8 @@ class GoalSessionProtocol(Protocol):
 
     done/status describe native lifecycle only. Plain sessions have neither a
     workflow response schema nor a final-result decoder. chat_ready reports
-    when steer() can accept developer input.
+    when steer() can accept developer input, including the message that resumes
+    an idle session after a usage limit.
     """
     outgoing: bytearray
     done: bool

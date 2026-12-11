@@ -214,9 +214,15 @@ def close_model_input(run, state):
                for entry in take_input(run, models_only=True))
 
 
+def usage_limit_notice(renderer, failure):
+    renderer.message(failure['message'] + '\n\nUsage limit reached. This session stays open with no '
+                     'time limit. Send a message to continue once usage is available, or use /model '
+                     'to choose another model first.', 'Session')
+
+
 class AppSession:
-    def __init__(self, root, run, command, renderer, *, on_interrupted=None,
-                 session_state=None, view_identity=None, continue_result=None):
+    def __init__(self, root, run, command, renderer, *, view_identity, on_interrupted=None,
+                 session_state=None, continue_result=None):
         self.root, self.run, self.renderer = root, run, renderer
         state = (session_state if session_state is not None else
                  json.loads((run / 'checkpoint.json').read_text()))
@@ -248,6 +254,7 @@ class AppSession:
         self.completed = False
         self.interrupt_requested = False
         self.interrupting = False
+        self.limited = False
         self.on_interrupted = on_interrupted
         self.question = SessionQuestion(run, renderer)
         self.continue_result = continue_result
@@ -261,6 +268,10 @@ class AppSession:
         self.preview_at = 0
         self.publish('starting')
         self.protocol.start()
+
+    @property
+    def waiting(self):
+        return self.question.waiting or self.limited
 
     def publish(self, status):
         with launcher.lock(self.run / 'chat-gate') as gate:
@@ -277,7 +288,7 @@ class AppSession:
             'progress_key': self.progress_key}
         if self.model_session is not None:
             state.update(model_session=self.model_session, model_options=self.model_options)
-        if self.view_identity is not None and self.skill_options is not None:
+        if self.skill_options is not None:
             state.update(skill_session=self.view_identity, skill_options=self.skill_options)
         if status == 'running' and self.turn_started_at is not None:
             state['turn_started_at'] = self.turn_started_at
@@ -293,6 +304,7 @@ class AppSession:
         self.final = None
         self.final_text = ''
         self.completed = False
+        self.limited = False
         self.turn_started_at = time.time()
         self.publish('running')
 
@@ -508,6 +520,13 @@ class AppSession:
                 # Poll the mailbox before accepting the result, including text
                 # submitted while the completion notification was in transit.
                 self.completed = True
+        elif kind == 'failure' and data['usage_limit']:
+            self.clear_preview()
+            self.question.close()
+            self.final = None
+            self.limited = True
+            usage_limit_notice(self.renderer, data)
+            self.publish('waiting')
         elif kind == 'failure':
             self.fail(data)
 

@@ -306,7 +306,7 @@ def main(argv=None):
                 return launcher.supervise(root, run, owner, 'agent',
                                           agent_command(root, run, model, effort, int(helpers),
                                                         selection=selection),
-                                          interactive=True, chat_enabled=False,
+                                          interactive=True,
                                           session_state=dict(task_id=None, task_sessions=state['batches'] + 1),
                                           subagents_follow_model=True)
             return worker(root, run, owner, model, effort, int(helpers), int(extra[0]))

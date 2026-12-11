@@ -18,6 +18,9 @@ from launcher_question import (CODEX_QUESTION_INSTRUCTIONS, CODEX_QUESTION_TOOL,
 
 MODEL_REQUEST_TIMEOUT = 10
 OBSERVATION_REQUESTS = ('model/list', 'thread/settings/update', 'skills/list')
+# Allowance errors that end a turn but leave its conversation usable.
+USAGE_LIMIT_ERRORS = ('usageLimitExceeded', 'rateLimitExceeded', 'apiKeySpendLimitExceeded',
+                      'projectSpendLimitExceeded', 'organizationSpendLimitExceeded')
 SKILL_NAME = r'[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*'
 SKILL_MENTION = re.compile(r'(?<![^\s(\[{])\$(' + SKILL_NAME + ')')
 
@@ -261,10 +264,12 @@ def batch_failure(error, *, terminal):
     capacity = terminal and isinstance(error, dict) and (
         code == 'serverOverloaded' if code is not None else
         message == 'Selected model is at capacity. Please try a different model.')
+    usage_limit = terminal and (code in USAGE_LIMIT_ERRORS if code is not None else
+                                'hit your usage limit' in str(message))
     return SessionEvent('failure', {
         'message': message, 'context': 'turn failed' if terminal else 'error',
         'details': {'codex_error_info': 'serverOverloaded' if capacity else code},
-        'capacity': capacity, 'terminal': terminal, 'diagnostic': error})
+        'capacity': capacity, 'usage_limit': usage_limit, 'terminal': terminal, 'diagnostic': error})
 
 
 class CodexBatchPresentation:
@@ -348,6 +353,7 @@ class CodexWire:
         self.skills = {}
         self.skill_list_request = None
         self.skills_changed = False
+        self.goal = None
 
     def encode(self, packet):
         self.outgoing.extend((json.dumps(packet) + '\n').encode('utf-8'))
@@ -439,6 +445,12 @@ class CodexWire:
         self.rpc('turn/steer', {'threadId': self.thread, 'expectedTurnId': self.turn,
                  'input': self.chat_input(text)})
 
+    def resume_goal(self):
+        # A usage limit suspends the native goal, and a later turn does not
+        # reactivate it. Wait for that turn: an idle thread would start its own.
+        if self.goal is not None and self.goal.get('status') == 'usageLimited':
+            self.rpc('thread/goal/set', {'threadId': self.thread, 'status': 'active'})
+
     def list_models(self):
         if self.model_list_request is None:
             self.model_pages.clear()
@@ -523,7 +535,8 @@ class CodexWire:
             'message': message, 'context': context, 'details': {'codex_error_info': code},
             'task_error': 'OpenAI stopped this session under its cybersecurity safeguards.'
                           if code == 'cyberPolicy' else message,
-            'capacity': context == 'turn failed' and code == 'serverOverloaded'})
+            'capacity': context == 'turn failed' and code == 'serverOverloaded',
+            'usage_limit': context == 'turn failed' and code in USAGE_LIMIT_ERRORS})
 
     def item(self, item, complete):
         kind = item['type']
@@ -710,6 +723,7 @@ class CodexProtocol(CodexWire):
                 self.schema_retried = False
                 if not self.completed:
                     self.turn = result['turn']['id']
+                self.resume_goal()
             return
         method, params = packet['method'], packet.get('params', {})
         if 'id' in packet:
@@ -736,6 +750,10 @@ class CodexProtocol(CodexWire):
             return
         if method == 'turn/started':
             self.turn = params['turn']['id']
+        elif method == 'thread/goal/updated':
+            self.goal = params['goal']
+        elif method == 'thread/goal/cleared':
+            self.goal = None
         elif method == 'item/agentMessage/delta':
             if params.get('turnId') == self.turn:
                 yield SessionEvent('text_delta', {'id': params['itemId'], 'text': params['delta']})
@@ -776,18 +794,19 @@ class CodexGoalProtocol(CodexWire):
     remains attached while the native goal is active. A final message or a
     completed turn is not session completion. Watch can steer the live turn;
     no output schema, resume or launcher-generated follow-up turns participate.
+    A usage limit keeps the idle session open; developer input resumes it.
     """
 
     def __init__(self, request):
         super().__init__(request)
-        self.started = self.completed = self.done = False
+        self.started = self.completed = self.done = self.limited = False
         self.status = 1
-        self.goal = None
 
     @property
     def chat_ready(self):
-        # Native continuation owns turns: steer only a live, settled turn.
-        return self.turn is not None and not any(
+        # Native continuation owns turns: steer only a live, settled turn, or
+        # resume after a usage limit stopped that continuation.
+        return (self.limited or self.turn is not None) and not any(
             method in ('turn/start', 'turn/steer') for method, _ in self.requests.values())
 
     def start(self):
@@ -802,6 +821,13 @@ class CodexGoalProtocol(CodexWire):
         self.rpc('turn/start', {'threadId': self.thread,
                  'input': [{'type': 'text', 'text': text}],
                  'model': self.request.model, 'effort': self.request.effort})
+
+    def steer(self, text):
+        if not self.limited:
+            super().steer(text)
+            return
+        self.limited = False
+        self.rpc('turn/start', {'threadId': self.thread, 'input': self.chat_input(text)})
 
     def poll(self):
         event = self.poll_model_requests()
@@ -857,7 +883,8 @@ class CodexGoalProtocol(CodexWire):
             elif method == 'turn/start':
                 if not self.completed:
                     self.turn = result['turn']['id']
-            elif method == 'thread/goal/get':
+                self.resume_goal()
+            elif method in ('thread/goal/get', 'thread/goal/set'):
                 self.goal = result['goal']
                 self.settle()
             elif method == 'turn/steer':
@@ -898,13 +925,16 @@ class CodexGoalProtocol(CodexWire):
             turn = params['turn']
             self.turn = None
             self.completed = True
-            if turn['status'] in ('failed', 'interrupted'):
+            if turn['status'] == 'failed':
+                failure = self.failure('turn failed', turn.get('error'))
+                self.limited = failure.data['usage_limit']
+                self.done = not self.limited
+                self.completed = self.done
+                self.status = 1
+                yield failure
+            elif turn['status'] == 'interrupted':
                 self.done = True
-                if turn['status'] == 'failed':
-                    self.status = 1
-                    yield self.failure('turn failed', turn.get('error'))
-                else:
-                    self.status = 130
+                self.status = 130
             else:
                 # Read after the terminal notification, including when a goal
                 # update was omitted; never infer completion from prose.

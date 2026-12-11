@@ -112,7 +112,9 @@
       "vms": [
         { "id": 42, "host": "local" },
         { "id": 44, "host": "local", "enabled": "false" },
-        { "id": 45, "host": "local" }
+        { "id": 45, "host": "local" },
+        { "id": 502 },
+        { "id": 505 }
       ]
     },
     {

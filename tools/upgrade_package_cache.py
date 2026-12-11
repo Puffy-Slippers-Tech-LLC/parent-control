@@ -145,11 +145,14 @@ def _publish_release(scratch, entry, parent, output, manifest, source):
     os.fsync(parent)
 
 
-def prepare_release(builder, output, target, source, build):
+def prepare_release(builder, output, target, source, build, *, variant=None):
     """Preserve the binary and original build metadata for an immutable Git release."""
     root, scope = _scope(builder.REPOSITORY, target)
     expected = {key: value for key, value in source.items() if key != 'release_name'}
-    name = 'upgrade-release-' + digest([scope, expected])
+    key = [scope, expected]
+    if variant is not None:
+        key.append(variant)
+    name = 'upgrade-release-' + digest(key)
     store = test_retention.Store(cache_path(root))
     entry = store.path / name
     with store.opened() as parent, store.locked(parent, name + '.lock'):

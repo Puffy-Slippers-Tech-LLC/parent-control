@@ -432,10 +432,10 @@ def select(root, request, *, host_only, resume=False, stop=False, reload=False, 
     def command(run, owner):
         if use_defaults:
             prepare_request(root, request, use_defaults=True)
-        # Report an unavailable repair agent before running any tests.
         selection = resolve_selection(root)
         model, effort = resolve_workflow_profile('fix-tests', selection=selection,
             model=request.get('model'), effort=request.get('effort'))
+        selection.adapter().update(launcher.environment())
         launcher.agent_command(root, model, effort, selection=selection, standard_speed=True).preflight()
         previous = previous_run(root, kind) if resume else None
         if previous is not None:

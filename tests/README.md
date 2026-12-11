@@ -611,8 +611,10 @@ an already running session. `--model` and `--effort` override their respective
 profile values, including remembered explicit overrides on `--resume`. Model and
 effort must resolve to nonempty tokens. Missing or malformed profiles fail without hidden defaults;
 the native runtime still determines model and effort support.
-Before running tests, a new launcher checks the selected agent's CLI and advertised
-model and effort on the executing host. A failed check is reported without starting a run.
+Before running tests, a new launcher runs `codex update` or `claude update` for
+the selected agent on the executing host, then checks the CLI's advertised model
+and effort. An update or check failure stops startup. Attaching to an active
+run skips startup, including the CLI update.
 The workflow has no automatic escalation ladder. When `agent` is `claude`, the
 `agents.claude.defaults` presets resolve the same profile names.
 Existing authentication, sandbox and command

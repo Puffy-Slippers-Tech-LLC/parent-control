@@ -11,7 +11,7 @@ import time
 from agent_adapter import (BACKEND_REVIEW_INSTRUCTIONS, ROLES, SESSION_GOAL, AgentSelection,
                            ModelProfile, PreparedSession, ProfileRole, SessionEvent,
                            SessionRequest, helper_profile, model_choice, resolve_capacity_fallback,
-                           resolve_role_profile)
+                           resolve_role_profile, run_cli_update)
 
 
 MODEL_REQUEST_TIMEOUT = 10
@@ -56,6 +56,11 @@ class CodexAdapter:
     def setup(self, root, *, headless=False):
         from install_codex_rules import prepare_checkout
         prepare_checkout(root, headless=headless)
+
+    def update(self, environment):
+        root = self.selection.root
+        environment = self.prepare_environment(root, environment)
+        run_cli_update(self.executable(environment), root, environment)
 
     def prepare_environment(self, root, environment):
         """Discover account-local Codex/Node without interactive rc files.

@@ -8,6 +8,7 @@ Agent-free policy defaults need no selection.
 from dataclasses import dataclass, replace
 from pathlib import Path
 import re
+import subprocess
 from typing import Iterator, Literal, NamedTuple, Protocol
 
 
@@ -146,6 +147,8 @@ class AgentAdapter(Protocol):
 
     def setup(self, root: Path, *, headless: bool) -> None: ...
 
+    def update(self, environment: dict[str, str]) -> None: ...
+
     def readiness(self, root: Path, environment: dict[str, str]) -> str: ...
 
     def resolve_profile(self, role: ProfileRole, *, model: str | None = None,
@@ -157,6 +160,15 @@ class AgentAdapter(Protocol):
                   profiles: tuple[ModelProfile, ...] = ()) -> None: ...
 
     def prepare_session(self, request: SessionRequest, environment: dict[str, str]) -> 'PreparedSession': ...
+
+
+def run_cli_update(executable: str, root: Path, environment: dict[str, str]) -> None:
+    """Let the CLI update its own installation before the launcher starts work."""
+    try:
+        subprocess.run([executable, 'update'], cwd=root, env=environment,
+                       stdin=subprocess.DEVNULL, check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(f'{Path(executable).name} update failed ({error})') from error
 
 
 @dataclass(frozen=True)

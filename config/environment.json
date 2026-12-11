@@ -76,6 +76,7 @@
     "vm_config_general_f44": { "parent_config": "vm_config_general", "name": "onpc-Fedora44-{id}", "iso": "Fedora-Workstation-Live-44-*.x86_64.iso", "install_iso": "Fedora-Everything-netinst-x86_64-44-*.iso" },
     "vm_config_general_f45": { "parent_config": "vm_config_general", "name": "onpc-Fedora45-{id}", "iso": "Fedora-Workstation-Live-45-*.x86_64.iso", "install_iso": "Fedora-Everything-netinst-x86_64-45-*.iso" },
     "vm_config_heavy_u26": { "parent_config": "vm_config_general_u26", "compute_unit": 9, "vm_tags": "heavy" },
+    "vm_config_heavy_ku26": { "parent_config": "vm_config_general_ku26", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_u2610": { "parent_config": "vm_config_general_u2610", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_f44": { "parent_config": "vm_config_general_f44", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_f45": { "parent_config": "vm_config_general_f45", "compute_unit": 9, "vm_tags": "heavy" }
@@ -122,7 +123,7 @@
         { "id": 507 },
         { "id": 508 },
         { "id": 509 },
-        { "id": 551 }
+        { "id": 551, "parent_config": "vm_config_heavy_ku26" }
       ]
     },
     {

@@ -210,12 +210,13 @@ When `agent` is `claude`, there is no native goal API for headless sessions. The
 [Claude adapter](../tools/agent_claude.py) instead pins the same objective in the
 appended system prompt of every coordinator and in every helper role prompt, and
 maps goal-activation wording to it. This is an instruction, not native goal
-state: it gives no automatic continuation. Developer messages reach the running
-turn: Claude reads them when its current tool call finishes. A running command
-moves [to the background](Approval-Tools.md#launcher-claude-sessions) and keeps
-running, so only a running helper delays the answer, and Watch says so. A
-message that arrives too late for the turn, or a finished background command,
-starts a follow-up turn. Each fresh `claude -p` session ends
+state: it gives no automatic continuation. The adapter forwards live Watch chat
+as developer input and asks Claude to reply visibly before resuming the task.
+Watch reports when Claude queues and picks up the message. Claude can read it
+when its current tool calls finish. A running command moves
+[to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running
+while Claude answers. A message that arrives too late for the turn, or a finished
+background command, starts a follow-up turn. Each fresh `claude -p` session ends
 when Claude is idle without unread developer input or a running background
 command; results given earlier are discarded. Plan sessions keep their structured
 result schema. Interrupting a turn stops background commands, withdraws unread

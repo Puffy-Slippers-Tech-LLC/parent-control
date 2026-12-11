@@ -65,6 +65,10 @@ BACKGROUND_GUIDANCE = (
     'launcher discards it and accepts only a result given after the command finishes. Read its '
     'named output file only after the completion notice: until then the output is incomplete.'
 )
+DEVELOPER_MESSAGE = (
+    'Respond directly to the developer message below in visible text before making another '
+    'tool call or submitting your result. Then continue the assigned work.\n\n'
+)
 # Inherited identities and overrides would attach to, or reconfigure, another session.
 INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
              'CLAUDE_CODE_PARENT_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_EFFORT_LEVEL',
@@ -562,11 +566,18 @@ class ClaudeProtocol(ClaudeStream):
                    'request': {'subtype': subtype, **fields}})
         return request
 
-    def user(self, text):
+    def user(self, text, *, developer=False):
         self.active_turn = True
         identity = str(uuid.uuid4())
-        self.send({'type': 'user', 'message': {'role': 'user', 'content': text},
-                   'parent_tool_use_id': None, 'session_id': '', 'uuid': identity})
+        packet = {'type': 'user', 'message': {'role': 'user', 'content': text},
+                  'parent_tool_use_id': None, 'session_id': '', 'uuid': identity}
+        if developer:
+            packet['origin'] = {'kind': 'human'}
+            # Preserve native slash commands. A normal follow-up carries its reply
+            # instruction where Claude picks it up during the ongoing assignment.
+            if not text.lstrip().startswith('/'):
+                packet['message']['content'] = DEVELOPER_MESSAGE + text
+        self.send(packet)
         return identity
 
     def start(self):
@@ -584,7 +595,7 @@ class ClaudeProtocol(ClaudeStream):
         self.user(text)
 
     def steer(self, text):
-        self.unread[self.user(text)] = text
+        self.unread[self.user(text, developer=True)] = text
         # The command keeps running; Claude can answer without waiting for it.
         for identity, item in self.tools.items():
             if item['type'] == 'command_execution':
@@ -637,12 +648,11 @@ class ClaudeProtocol(ClaudeStream):
         elif packet.get('type') == 'command_lifecycle':
             if packet.get('command_uuid') not in self.unread:
                 return
-            if packet.get('state') == 'queued' and any(
-                    item['type'] != 'command_execution' for item in self.tools.values()):
-                yield SessionEvent('notice', {'text': 'Message received. Claude reads it when the '
-                                              'running tool call finishes.'})
+            if packet.get('state') == 'queued':
+                yield SessionEvent('notice', {'text': 'Claude queued your message.'})
             elif packet.get('state') in ('started', 'completed'):
                 del self.unread[packet['command_uuid']]
+                yield SessionEvent('notice', {'text': 'Claude picked up your message.'})
         elif packet.get('type') == 'system':
             yield from self.system(packet)
         else:

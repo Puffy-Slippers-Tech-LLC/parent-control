@@ -112,6 +112,7 @@ PARENT_SOURCES := __init__.py client.py main.py language_dialog.py whats_new_dia
 BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py catalog.py config.py core.py data_migration.py desktops.py diagnostics.py execution_policy.py execution_probe.py extension_manager.py extension_monitor.py grant_diagnostics.py grant_store.py logs.py preferences.py probe_channel.py probe_generation.py service.py uninstall.py
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
 BROKER_SOURCES += child_bus.py display_config.py execution_refusal_probe.py
+BROKER_SOURCES += sddm_return.py
 PRODUCT_USER_SERVICES := oh-no-parent-control-app.service oh-no-parent-control-polkit-agent.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-notifications.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-wellbeing.service

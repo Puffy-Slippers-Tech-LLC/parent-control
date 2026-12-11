@@ -1,0 +1,242 @@
+"""Bind a stock SDDM return to evidence collected before its selection."""
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import sysconfig
+import threading
+import time
+
+from gi.repository import Gio, GLib
+
+from .desktops import SDDM, paired_session
+
+
+BUS = "org.freedesktop.DBus"
+BUS_PATH = "/org/freedesktop/DBus"
+PROPERTIES = BUS + ".Properties"
+LOGIN = "org.freedesktop.login1"
+LOGIN_PATH = "/org/freedesktop/login1"
+DISPLAY = "org.freedesktop.DisplayManager"
+DISPLAY_PATH = "/org/freedesktop/DisplayManager"
+BROKER = "com.puffyslippers.OhNoParentControl1"
+BROKER_PATH = "/com/puffyslippers/OhNoParentControl1"
+HELPER = Path(f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/sddm/sddm-helper")
+REMOVED_MATCH = (f"type='signal',sender='{LOGIN}',path='{LOGIN_PATH}',"
+                 f"interface='{LOGIN}.Manager',member='SessionRemoved'")
+OWNER_MATCH = (f"type='signal',sender='{BUS}',path='{BUS_PATH}',"
+               f"interface='{BUS}',member='NameOwnerChanged',arg0=")
+MATCHES = (REMOVED_MATCH, OWNER_MATCH + f"'{LOGIN}'", OWNER_MATCH + f"'{DISPLAY}'")
+
+
+def _call(connection, name, path, interface, method, parameters, signature):
+    return connection.call_sync(
+        name, path, interface, method, parameters, GLib.VariantType.new(signature),
+        Gio.DBusCallFlags.NO_AUTO_START, 3000, None,
+    ).unpack()
+
+
+@dataclass(frozen=True)
+class VerifiedReturn:
+    uid: int
+    service: str
+    session_id: str
+    started_monotonic: int
+
+
+def sddm_launch_command(process, username):
+    """Verify the helper arguments and return its command, if supplied."""
+    args = (process / "cmdline").read_bytes().split(b"\0")
+    options = dict(zip(args[1:-1:2], args[2:-1:2], strict=True))
+    if (args[-1] or len(options) != (len(args) - 2) // 2
+            or not {b"--socket", b"--id", b"--user"} <= options.keys()
+            or options.keys() - {b"--socket", b"--id", b"--user", b"--start", b"--display-server"}
+            or not all(options.values()) or options[b"--user"] != os.fsencode(username)):
+        raise ValueError("unverified SDDM helper arguments")
+    return options.get(b"--start")
+
+
+def _helper_origin():
+    if os.getuid() != 0 or os.geteuid() != 0:
+        raise ValueError("SDDM evidence requires a root hook")
+    helper = os.getppid()
+    process = Path(f"/proc/{helper}")
+    if helper <= 1 or not (process / "exe").samefile(HELPER):
+        raise ValueError("unverified SDDM helper")
+    fields = (process / "stat").read_bytes().rsplit(b")", 1)[1].split()
+    daemon = int(fields[1])
+    # Linux exports this in boot-time ticks. Rounding down is conservative.
+    started = int(fields[19]) * 1_000_000_000 // os.sysconf("SC_CLK_TCK")
+    if daemon <= 1 or started <= 0 or os.getppid() != helper:
+        raise ValueError("unverified SDDM helper origin")
+    return process, daemon, started
+
+
+def observe_greeter(connection):
+    """Called synchronously in the root greeter's open_session before launch."""
+    _, daemon, _ = _helper_origin()
+    observed, = _call(connection, BROKER, BROKER_PATH, BROKER, "ObserveSddmReturn",
+                      GLib.Variant("(u)", (daemon,)), "(b)")
+    return observed
+
+
+def verified_return(connection, uid, username, service) -> VerifiedReturn | None:
+    """For the root account hook after native authentication and account checks."""
+    process, daemon, started = _helper_origin()
+    if not SDDM.signs_in(service) or sddm_launch_command(process, username) is not None:
+        return None
+    value = _call(connection, BROKER, BROKER_PATH, BROKER, "GetSddmReturn",
+                  GLib.Variant("(ussut)", (uid, username, service, daemon, started)), "(usst)")
+    return VerifiedReturn(*value) if value[2] else None
+
+
+@dataclass(frozen=True)
+class Observation:
+    display_owner: str
+    daemon: int
+    logind_owner: str
+    fenced_at: int
+    candidates: dict
+
+
+class SddmReturnEvidence:
+    def __init__(self, connection):
+        self.connection = connection
+        self._operation = threading.Lock()
+        self._lock = threading.Lock()
+        self._filter_id = None
+        self._matches = []
+        self._closed = False
+        self._logind_owner = None
+        self._changes = 0
+        self._observation = None
+
+    def _bus(self, method, argument, signature):
+        return _call(self.connection, BUS, BUS_PATH, BUS, method,
+                     GLib.Variant("(s)", (argument,)), signature)[0]
+
+    def _incoming(self, _connection, message, incoming, *_args):
+        # A filter runs before GDBus completes synchronous replies. A later
+        # ListSessions reply therefore cannot overtake a logind removal.
+        if not incoming or message.get_message_type() != Gio.DBusMessageType.SIGNAL:
+            return message
+        with self._lock:
+            if (message.get_sender() == self._logind_owner and message.get_path() == LOGIN_PATH
+                    and message.get_interface() == LOGIN + ".Manager" and message.get_member() == "SessionRemoved"):
+                # logind can recycle IDs. An old observation cannot classify
+                # a removal by ID, including one that first belonged to a tty.
+                self._changes += 1
+                self._observation = None
+            elif (message.get_sender() == BUS and message.get_path() == BUS_PATH
+                  and message.get_interface() == BUS and message.get_member() == "NameOwnerChanged"
+                  and message.get_body().unpack()[0] in (LOGIN, DISPLAY)):
+                self._changes += 1
+                self._observation = None
+        return message
+
+    def _sessions(self, owner):
+        rows, = _call(self.connection, owner, LOGIN_PATH, LOGIN + ".Manager", "ListSessions",
+                      None, "(a(susso))")
+        return rows
+
+    def _properties(self, owner, path):
+        properties, = _call(self.connection, owner, path, PROPERTIES, "GetAll",
+                            GLib.Variant("(s)", (LOGIN + ".Session",)), "(a{sv})")
+        return properties
+
+    def observe(self, daemon):
+        if not self._operation.acquire(blocking=False):
+            return False
+        try:
+            if self._closed:
+                return False
+            if self._filter_id is None:
+                self._filter_id = self.connection.add_filter(self._incoming, None)
+            # Confirm the matches are active before reading any evidence.
+            for rule in MATCHES[len(self._matches):]:
+                _call(self.connection, BUS, BUS_PATH, BUS, "AddMatch",
+                      GLib.Variant("(s)", (rule,)), "()")
+                self._matches.append(rule)
+            with self._lock:
+                changes = self._changes
+            display_owner = self._bus("GetNameOwner", DISPLAY, "(s)")
+            if self._bus("GetConnectionUnixProcessID", display_owner, "(u)") != daemon:
+                return False
+            logind_owner = self._bus("GetNameOwner", LOGIN, "(s)")
+            with self._lock:
+                self._logind_owner = logind_owner
+                self._observation = None
+            candidates = {}
+            for session_id, uid, username, _seat, path in self._sessions(logind_owner):
+                properties = self._properties(logind_owner, path)
+                if SDDM.signs_in(properties["Service"]):
+                    candidates.setdefault(username, []).append(
+                        (uid, session_id, path, properties["TimestampMonotonic"]))
+            # Seats is read on the daemon's main thread, which also performs
+            # selection and starts the PAM helper. A helper already selected
+            # by any greeter before this fence must have started by now.
+            _call(self.connection, display_owner, DISPLAY_PATH, PROPERTIES, "Get",
+                  GLib.Variant("(ss)", (DISPLAY, "Seats")), "(v)")
+            fenced_at = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+            with self._lock:
+                if self._changes != changes:
+                    return False
+                self._observation = Observation(display_owner, daemon, logind_owner,
+                                                fenced_at, candidates)
+            return True
+        finally:
+            self._operation.release()
+
+    def lookup(self, uid, username, service, daemon, started):
+        if not SDDM.signs_in(service) or not self._operation.acquire(blocking=False):
+            return None
+        try:
+            with self._lock:
+                observed = self._observation
+            if not observed or daemon != observed.daemon or started <= observed.fenced_at:
+                return None
+            if (self._bus("GetNameOwner", DISPLAY, "(s)") != observed.display_owner
+                    or self._bus("GetNameOwner", LOGIN, "(s)") != observed.logind_owner):
+                return None
+            original = observed.candidates.get(username, ())
+            if len(original) != 1:
+                return None
+            current = []
+            for session_id, listed_uid, name, _seat, path in self._sessions(observed.logind_owner):
+                if name != username and listed_uid != uid:
+                    continue
+                properties = self._properties(observed.logind_owner, path)
+                if properties["Service"] != service:
+                    continue
+                # Compare every session SDDM could have picked before checking
+                # the pairing. Another seat or a changed state is ambiguous.
+                timestamp = properties["TimestampMonotonic"]
+                if (listed_uid != uid or name != username or properties["User"][0] != uid
+                        or properties["Id"] != session_id or properties["Class"] != "user"
+                        or properties["State"] != "online" or properties["Remote"] is not False
+                        or type(timestamp) is not int or timestamp <= 0
+                        or not paired_session(service, properties["Desktop"], properties["Type"])):
+                    return None
+                current.append((uid, session_id, path, timestamp))
+            with self._lock:
+                if current == original and self._observation is observed:
+                    return VerifiedReturn(uid, service, current[0][1], current[0][3])
+            return None
+        finally:
+            self._operation.release()
+
+    def close(self):
+        with self._operation:
+            self._closed = True
+            with self._lock:
+                self._observation = None
+            if self._filter_id is not None:
+                self.connection.remove_filter(self._filter_id)
+            for rule in self._matches:
+                if self.connection.is_closed():
+                    break
+                try:
+                    _call(self.connection, BUS, BUS_PATH, BUS, "RemoveMatch",
+                          GLib.Variant("(s)", (rule,)), "()")
+                except GLib.Error:
+                    pass  # The bus may close during service shutdown.

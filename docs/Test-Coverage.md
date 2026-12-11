@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `u2610` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6199 | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6197 | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 273 | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 377 | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 120 | 120 | 116 | 116 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 149 | 149 | 151 | 151 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **6863** | **269** | **269** | **267** | **267** |  |
+| E2E | — | 151 | 151 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **6861** | **271** | **271** | **269** | **269** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">151</span>/<span style="color: gray">43</span>/194 |
+| customer-journey | <span style="color: green">153</span>/<span style="color: gray">43</span>/196 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">151</span>/<span style="color: gray">44</span>/195** |
+| **Total** | **<span style="color: green">153</span>/<span style="color: gray">44</span>/197** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -161,8 +161,8 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [238](#scenario-238) | Change temporary app permission on every supported launch route (route: native command; surface: kiosk) | `E2E-049/native-command-kiosk` | ready |
 | [243](#scenario-243) | Change temporary app permission on every supported launch route (route: flatpak grid; surface: child overlay) | `E2E-049/flatpak-grid-child-overlay` | ready |
 | [246](#scenario-246) | Change temporary app permission on every supported launch route (route: flatpak command; surface: kiosk) | `E2E-049/flatpak-command-kiosk` | ready |
-| [247](#scenario-247) | Alternate homework, games and time sources over repeated sessions (departure: retained; surface order: overlay first) | `E2E-050/overlay-first-retained` | ready |
-| [248](#scenario-248) | Alternate homework, games and time sources over repeated sessions (departure: fresh; surface order: overlay first) | `E2E-050/overlay-first-fresh` | ready |
+| [247](#scenario-247) | Alternate homework, games and time sources over repeated sessions (cycle: windowed; departure: retained; surface order: overlay first) | `E2E-050/overlay-first-retained` | ready |
+| [248](#scenario-248) | Alternate homework, games and time sources over repeated sessions (cycle: windowed; departure: fresh; surface order: overlay first) | `E2E-050/overlay-first-fresh` | ready |
 | [251](#scenario-251) | Alternate two children's work and game routines without mixing their choices | `E2E-051/jordan` | ready |
 | [253](#scenario-253) | Lunar Client sign-in autostart cannot bypass an ungranted soft block | `E2E-052/appimagelauncher-login-autostart` | ready |
 | [254](#scenario-254) | Chinese latest-install kiosk lifecycle | `E2E-053/latest-install` | ready |
@@ -191,6 +191,8 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [277](#scenario-277) | Lock the desktop when game time ends and check what closes the game (restore: approve without games) | `E2E-038/approve-without-games` | ready |
 | [278](#scenario-278) | A child with screen time limits can sign in only to GNOME | `E2E-069/limited-child-gnome-only` | ready |
 | [279](#scenario-279) | A child with screen time limits is refused outside the sign-in screen | `E2E-070/limited-child-console-refused` | ready |
+| [280](#scenario-280) | Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: retained; surface order: overlay first) | `E2E-050/overlay-first-retained-fullscreen` | ready |
+| [281](#scenario-281) | Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: fresh; surface order: overlay first) | `E2E-050/overlay-first-fresh-fullscreen` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -1958,31 +1960,31 @@ Variant: route: flatpak command; surface: kiosk
 
 ### Scenario 247
 
-**Alternate homework, games and time sources over repeated sessions (departure: retained; surface order: overlay first)**
+**Alternate homework, games and time sources over repeated sessions (cycle: windowed; departure: retained; surface order: overlay first)**
 
 Case: `E2E-050/overlay-first-retained` · Category: customer-journey · Status: **ready**
 
-Variant: departure: retained; surface order: overlay first
+Variant: cycle: windowed; departure: retained; surface order: overlay first
 
 **Steps:**
 
 - Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work.
-- Complete all eight recipe rows in each of two cycles: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. Cycle 1 plays windowed and expires with soft apps included before excluded recovery; cycle 2 plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. Each cycle ends with zero usable time. Visit Riley's same unaffected work after cycle 1.
-- After cycle 2's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish cycle 2 and the attempt. No reset, hidden grant or restart from a later cycle is allowed.
+- Complete all eight recipe rows in the variant's one cycle: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. The windowed cycle plays windowed and expires with soft apps included before excluded recovery; the fullscreen cycle plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. The cycle ends with zero usable time. Visit Riley's same unaffected work after the windowed cycle.
+- After the cycle's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish the attempt. No reset, hidden grant or restart within the cycle is allowed.
 
 ### Scenario 248
 
-**Alternate homework, games and time sources over repeated sessions (departure: fresh; surface order: overlay first)**
+**Alternate homework, games and time sources over repeated sessions (cycle: windowed; departure: fresh; surface order: overlay first)**
 
 Case: `E2E-050/overlay-first-fresh` · Category: customer-journey · Status: **ready**
 
-Variant: departure: fresh; surface order: overlay first
+Variant: cycle: windowed; departure: fresh; surface order: overlay first
 
 **Steps:**
 
 - Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work.
-- Complete all eight recipe rows in each of two cycles: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. Cycle 1 plays windowed and expires with soft apps included before excluded recovery; cycle 2 plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. Each cycle ends with zero usable time. Visit Riley's same unaffected work after cycle 1.
-- After cycle 2's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish cycle 2 and the attempt. No reset, hidden grant or restart from a later cycle is allowed.
+- Complete all eight recipe rows in the variant's one cycle: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. The windowed cycle plays windowed and expires with soft apps included before excluded recovery; the fullscreen cycle plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. The cycle ends with zero usable time. Visit Riley's same unaffected work after the windowed cycle.
+- After the cycle's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish the attempt. No reset, hidden grant or restart within the cycle is allowed.
 
 ### Scenario 251
 
@@ -2396,6 +2398,34 @@ Variant: route: ssh and text console
 - Jamie signs in, sets Jordan's limit with thirty minutes in Parent and signs out.
 - Sign Jordan and Riley in over SSH with their passwords, and check the administrator's SSH access.
 - At the text console, sign in as Jordan, then as Jamie, typing each account's password.
+
+### Scenario 280
+
+**Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: retained; surface order: overlay first)**
+
+Case: `E2E-050/overlay-first-retained-fullscreen` · Category: customer-journey · Status: **ready**
+
+Variant: cycle: fullscreen; departure: retained; surface order: overlay first
+
+**Steps:**
+
+- Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work.
+- Complete all eight recipe rows in the variant's one cycle: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. The windowed cycle plays windowed and expires with soft apps included before excluded recovery; the fullscreen cycle plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. The cycle ends with zero usable time. Visit Riley's same unaffected work after the windowed cycle.
+- After the cycle's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish the attempt. No reset, hidden grant or restart within the cycle is allowed.
+
+### Scenario 281
+
+**Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: fresh; surface order: overlay first)**
+
+Case: `E2E-050/overlay-first-fresh-fullscreen` · Category: customer-journey · Status: **ready**
+
+Variant: cycle: fullscreen; departure: fresh; surface order: overlay first
+
+**Steps:**
+
+- Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work.
+- Complete all eight recipe rows in the variant's one cycle: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. The windowed cycle plays windowed and expires with soft apps included before excluded recovery; the fullscreen cycle plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. The cycle ends with zero usable time. Visit Riley's same unaffected work after the windowed cycle.
+- After the cycle's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish the attempt. No reset, hidden grant or restart within the cycle is allowed.
 
 <div style="color: gray">
 

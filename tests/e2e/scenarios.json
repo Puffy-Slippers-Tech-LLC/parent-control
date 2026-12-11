@@ -3111,8 +3111,8 @@
         ],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work."},
-          {"id": "step-2", "operation": "ui", "description": "Complete all eight recipe rows in each of two cycles: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. Cycle 1 plays windowed and expires with soft apps included before excluded recovery; cycle 2 plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. Each cycle ends with zero usable time. Visit Riley's same unaffected work after cycle 1."},
-          {"id": "step-3", "operation": "ui", "description": "After cycle 2's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish cycle 2 and the attempt. No reset, hidden grant or restart from a later cycle is allowed."}
+          {"id": "step-2", "operation": "ui", "description": "Complete all eight recipe rows in the variant's one cycle: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. The windowed cycle plays windowed and expires with soft apps included before excluded recovery; the fullscreen cycle plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. The cycle ends with zero usable time. Visit Riley's same unaffected work after the windowed cycle."},
+          {"id": "step-3", "operation": "ui", "description": "After the cycle's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish the attempt. No reset, hidden grant or restart within the cycle is allowed."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -3124,7 +3124,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "Every cycle preserves the expected current balances, app permissions, authentication and child isolation across repeated mode and session changes. Each request adds the specified seconds to usable time. During the game break, Parent explains the refused change, the allowance stays the same, and the grant still runs. Jordan returns to playable games and usable homework. Natural lock retains work until legitimate unlock. Normal sign-out ends windows. Every intermediate result is required."}
+          {"id": "visible-result", "step_id": "step-3", "description": "The cycle preserves the expected current balances, app permissions, authentication and child isolation across repeated session changes. Each request adds the specified seconds to usable time. During the game break, Parent explains the refused change, the allowance stays the same, and the grant still runs. Jordan returns to playable games and usable homework. Natural lock retains work until legitimate unlock. Normal sign-out ends windows. Every intermediate result is required."}
         ],
         "backend": [],
         "other_user": []
@@ -3139,14 +3139,20 @@
           "departure": [
             "retained",
             "fresh"
+          ],
+          "cycle": [
+            "windowed",
+            "fullscreen"
           ]
         },
-        "full_combinations": [],
-        "rationale": "Two overlay-first journeys with retained or fresh departures, each covering both forms and parents in two complete cycles, windowed/fullscreen play and opposite expiry/recovery app choices. Reversed-start copies 249/250 and the third repetition are removed; those IDs must not be reused. Every distinct row and intermediate result remains required with a real game and synthetic saved work without clock changes."
+        "full_combinations": [["departure", "cycle"]],
+        "rationale": "Four overlay-first journeys, one cycle each: retained or fresh departures crossed with the windowed cycle (soft apps included at expiry, excluded at recovery) and the fullscreen cycle (the opposite choices). Each covers both forms and parents. The cycles were split from one two-cycle journey to bound each attempt; continuity across consecutive cycles is no longer asserted. Reversed-start copies 249/250 and the third repetition are removed; those IDs must not be reused. Every distinct row and intermediate result remains required with a real game and synthetic saved work without clock changes."
       },
       "variants": [
-        {"coverage_id": 247, "id": "overlay-first-retained", "owner": "household-routines", "parameters": {"surface-order": "overlay-first", "departure": "retained"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/homework_game_case.py", "test_id": "overlay-first-retained"}},
-        {"coverage_id": 248, "id": "overlay-first-fresh", "owner": "household-routines", "parameters": {"surface-order": "overlay-first", "departure": "fresh"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/homework_game_case.py", "test_id": "overlay-first-fresh"}}
+        {"coverage_id": 247, "id": "overlay-first-retained", "owner": "household-routines", "parameters": {"surface-order": "overlay-first", "departure": "retained", "cycle": "windowed"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/homework_game_case.py", "test_id": "overlay-first-retained"}},
+        {"coverage_id": 248, "id": "overlay-first-fresh", "owner": "household-routines", "parameters": {"surface-order": "overlay-first", "departure": "fresh", "cycle": "windowed"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/homework_game_case.py", "test_id": "overlay-first-fresh"}},
+        {"coverage_id": 280, "id": "overlay-first-retained-fullscreen", "owner": "household-routines", "parameters": {"surface-order": "overlay-first", "departure": "retained", "cycle": "fullscreen"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/homework_game_case.py", "test_id": "overlay-first-retained-fullscreen"}},
+        {"coverage_id": 281, "id": "overlay-first-fresh-fullscreen", "owner": "household-routines", "parameters": {"surface-order": "overlay-first", "departure": "fresh", "cycle": "fullscreen"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/homework_game_case.py", "test_id": "overlay-first-fresh-fullscreen"}}
       ]
     },
     {

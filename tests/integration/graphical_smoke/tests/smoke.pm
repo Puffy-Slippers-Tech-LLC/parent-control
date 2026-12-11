@@ -1084,11 +1084,13 @@ sub run {
         onpc_family_routines::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
-    if ($ready->{homework_game} || $ready->{homework_game_fresh}) {
+    my %homework_game = (homework_game_windowed => [0, 1], homework_game_fullscreen => [0, 2],
+                         homework_game_fresh_windowed => [1, 1], homework_game_fresh_fullscreen => [1, 2]);
+    if (my ($mode) = grep { $ready->{$_} } sort keys %homework_game) {
         console('sut')->disable();
         exchange('setup-detached', undef);
         onpc_homework_game::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
-            $ready->{homework_game_fresh} ? 1 : 0);
+            @{$homework_game{$mode}});
         return;
     }
     if ($ready->{repeated_saved_work}) {

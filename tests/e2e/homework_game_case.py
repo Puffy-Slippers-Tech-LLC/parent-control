@@ -1,6 +1,7 @@
-"""247/248: two homework/game cycles with retained or fresh child departures."""
+"""247/248/280/281: one homework/game cycle with retained or fresh child departures."""
 from copy import deepcopy
 from datetime import datetime, timedelta
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from accessible_ui import (GDM_DENIAL_OPERATIONS, KIOSK_BOUND_OPERATIONS, MATCH_APPS, MATCH_RULES, PRESET_LABELS,
@@ -33,8 +34,12 @@ BREAK_SECONDS = 480
 EARN_SECONDS, MORE_SECONDS, HOME_SECONDS = 600, 300, 900
 
 
-def build_plan(*, fresh=False):
-    """Keep both histories in one composition, declaring each work lifetime."""
+def build_plan(*, fresh=False, cycle=1):
+    """Compose one cycle's history, declaring each work lifetime.
+
+    Cycle 1 plays windowed and expires with soft apps included before
+    excluded recovery; cycle 2 plays fullscreen with the opposite choices.
+    """
     # The declarations below are local to this binding, including remembered
     # choices and immutable activity comparisons.
     screens = app_policy_entry(child='existing', allowance=None, initial_rows=False)
@@ -144,143 +149,138 @@ def build_plan(*, fresh=False):
         **work('riley-work', ('open', 'opened', 'edit', 'save', 'saved', 'submit', 'submitted', 'capture'),
                'Riley saved synthetic work', who='riley'), **leave('riley-initial', 'child')})
     prior_work = 'No submitted draft'
-    for cycle, mode in ((1, 'windowed'), (2, 'fullscreen')):
-        root = 'cycle-' + str(cycle)
-        homework, resumed = 'homework cycle ' + str(cycle), 'work again cycle ' + str(cycle)
-        first_parent, second_parent = (('parent', 'other-parent') if cycle == 1 else ('other-parent', 'parent'))
-        work_capture = root + '-homework-capture'
-        screens.update({**parent_return(root + '-daily-parent'),
-            **allowance_selection(root + '-daily', (60 * cycle,)),
-            root + '-daily-settings': 'ui:existing-returned', root + '-daily-balance': 'ui:time-explanation-refresh-read',
-            **leave(root + '-daily-parent', 'parent'),
-            **entry(root + '-entry', 'other-child', cycle == 2 and not fresh,
-                    capture='cycle-1-final-work-capture' if cycle == 2 and not fresh else None)})
-        if fresh and cycle == 2:
-            screens.update(reopen_work(root + '-reopened', prior_work, 'cycle-1-final-work-capture'))
-        screens.update({**work(root + '-homework',
-                (*(('open', 'opened') if cycle == 1 else ()), 'edit', 'save', 'saved', 'submit', 'submitted', 'capture'),
-                homework, prior_work),
-            root + '-daily-game-denied': 'ui:game-command-blocked', root + '-daily-hard-denied': 'ui:native-hard-command-blocked',
-            root + '-earn-before': 'ui:child-countdown-present',
-            **approval(root + '-earn', 'overlay', first_parent, EARN_SECONDS, True, work_capture),
-            **prefixed_stages(root + '-first-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}),
-            **work(root + '-earned-work', ('capture',), homework, capture=work_capture),
-            root + '-more-before': 'ui:child-countdown-present', **leave(root + '-more', 'other-child'),
-            **parent_return(root + '-more-balance-parent'), root + '-more-balance': 'ui:revoke-balances',
-            **leave(root + '-more-balance-parent', 'parent'),
-            **approval(root + '-more', 'kiosk', second_parent, MORE_SECONDS, True, work_capture)})
-        if fresh:
-            screens.update({**reopen_work(root + '-more-reopened', homework, work_capture),
-                **prefixed_stages(root + '-more-new-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'})})
-            work_capture = root + '-more-reopened-capture'
-            game_capture = root + '-more-new-game-capture'
-        else:
-            screens.update({root + '-more-game': 'ui:game-policy-activity', root + '-more-move': 'ui:game-resume',
-                            root + '-more-played': 'ui:game-resumed-activity'})
-            game_capture = root + '-first-game-capture'
-            activities[root + '-more-game'] = (game_capture, 'same')
-        screens.update({**work(root + '-more-work', ('capture',), homework, capture=work_capture),
-            root + '-more-hard-denied': 'ui:native-hard-command-blocked', root + '-home-before': 'ui:child-countdown-present',
-            **approval(root + '-home', 'overlay', first_parent, HOME_SECONDS, False, work_capture),
-            root + '-home-game': 'ui:game-policy-activity' if fresh else 'ui:game-resumed-activity',
-            root + '-soft-expiry': 'ui:work-jordan-activity',
-            root + '-soft-return-greeter': 'system:standard-return-greeter',
-            root + '-soft-greeter': 'ui:gdm-returned',
-            **entry(root + '-soft-unlock', 'other-child', True, capture=work_capture),
-            root + '-home-closed': 'ui:game-policy-closed', root + '-home-denied': 'ui:game-command-blocked',
-            **work(root + '-again', ('edit', 'save', 'saved', 'submit', 'submitted', 'capture'), resumed, homework),
-            root + '-break-before': 'ui:child-countdown-present', **leave(root + '-break', 'other-child'),
-            **parent_return(root + '-break-balance-parent'), root + '-break-balance': 'ui:revoke-balances',
-            **leave(root + '-break-balance-parent', 'parent'),
-            **approval(root + '-break', 'kiosk', second_parent, BREAK_SECONDS, True,
-                       root + '-again-capture')})
-        activities[root + '-home-game'] = (game_capture if fresh else root + '-more-played', 'same')
-        activities[root + '-home-closed'] = (game_capture, 'closed')
-        texts[root + '-soft-expiry'] = (homework, homework)
-        activities[root + '-soft-expiry'] = (work_capture, 'same')
-        entries[root + '-soft-expiry'] = work_capture
-        work_capture = root + '-again-capture'
-        if fresh:
-            screens.update(reopen_work(root + '-break-reopened', resumed, work_capture))
-            work_capture = root + '-break-reopened-capture'
-        screens.update(prefixed_stages(root + '-break-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}))
-        saved_allowance = (PRESET_LABELS[60 * cycle],)
-        settings[root + '-daily-settings'] = SettingsObservation('existing-fixture-child', True, saved_allowance)
-        prefix = root + '-refused'
-        attempt = custom_allowance(prefix + '-daily', 60 * cycle + 1)
-        del attempt[prefix + '-daily-text-read'], attempt[prefix + '-daily-saved']
-        screens.update({prefix + '-before': 'ui:child-countdown-present',
-            **leave(prefix, 'other-child'), **parent_return(prefix + '-parent'),
-            prefix + '-before-balance': 'ui:time-explanation-refresh-read', **attempt,
-            prefix + '-dialog': 'ui:parent-save-refused-dismiss',
-            prefix + '-settings': 'ui:existing-returned', prefix + '-balance': 'ui:time-explanation-refresh-read',
-            **leave(prefix + '-parent', 'parent'),
-            **entry(prefix + '-child', 'other-child', not fresh, capture=work_capture if not fresh else None),
-            prefix + '-return-countdown': 'ui:child-countdown-present'})
-        if fresh:
-            screens.update(reopen_work(prefix + '-reopened', resumed, work_capture))
-            work_capture = prefix + '-reopened-capture'
-            screens.update(prefixed_stages(prefix + '-new-game', {
-                **game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}))
-        else:
-            screens.update({prefix + '-game': 'ui:game-policy-activity',
-                prefix + '-move': 'ui:game-resume', prefix + '-played': 'ui:game-resumed'})
-            activities[prefix + '-game'] = (root + '-break-game-capture', 'same')
-        screens.update({prefix + '-hard': 'ui:native-hard-command-blocked',
-            **work(prefix + '-work', ('capture', 'resubmit', 'submitted'), resumed, capture=work_capture)})
-        settings[prefix + '-settings'] = SettingsObservation('existing-fixture-child', True, saved_allowance)
-        screens.update({**leave(root + '-off', 'other-child'), **parent_return(root + '-off-parent'),
-            root + '-off-toggle': 'ui:parent-toggle-disabled', root + '-off-settings': 'ui:existing-returned',
-            **leave(root + '-off-parent', 'parent'),
-            **entry(root + '-off-child', 'other-child', not fresh, capture=work_capture if not fresh else None)})
-        if fresh:
-            screens.update(reopen_work(root + '-off-reopened', resumed, work_capture))
-            work_capture = root + '-off-reopened-capture'
-        screens.update({root + '-off-countdown': 'ui:child-countdown-absent', root + '-off-hard': 'ui:native-hard-command-blocked',
-            root + '-off-game-denied': 'ui:game-' + ('command-blocked' if fresh else 'secondary-command-blocked')})
-        if not fresh:
-            screens.update({root + '-off-game-close': 'ui:game-resumed-close', root + '-off-game-closed': 'ui:game-closed'})
-        screens.update({**leave(root + '-on', 'other-child'), **parent_return(root + '-on-parent'),
-            root + '-on-toggle': 'ui:parent-toggle-enabled', **allowance_selection(root + '-on-zero', (0,)),
-            root + '-on-settings': 'ui:existing-returned',
-            root + '-on-balance': 'ui:time-explanation-refresh-read', **leave(root + '-on-parent', 'parent'),
-            **entry(root + '-denied', 'other-child', not fresh, expected='time-denied'),
-            **prefixed_stages(root + '-entry', rejected_gdm_return()),
-            **approval(root + '-visit', 'kiosk', first_parent, EXPIRY_GRANT_SECONDS, cycle == 1, work_capture)})
-        visit_work = root + '-visit-work'
-        if fresh:
-            screens.update(reopen_work(visit_work, resumed, work_capture))
-        else:
-            screens.update(work(visit_work, ('capture', 'resubmit', 'submitted'), resumed, capture=work_capture))
-        screens.update({**(prefixed_stages(root + '-visit-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}) if cycle == 1 else
-               {root + '-visit-game-denied': 'ui:game-fullscreen-command-blocked'}),
-            root + '-natural-expiry': 'ui:work-jordan-activity', root + '-lock-input-ready': 'ui:child-natural-expiry-lock-ready',
-            root + '-lock-result': 'ui:child-natural-expiry-lock-result', root + '-curtain': 'ui:child-lock-curtain',
-            root + '-reveal-ready': 'ui:child-lock-reveal-ready', root + '-time-denied': 'ui:child-lock-time-denied',
-            root + '-return-greeter': 'system:standard-return-greeter', root + '-denied-returned': 'ui:gdm-returned',
-            **approval(root + '-recovery', 'kiosk', second_parent, 1200, cycle == 2, root + '-visit-work-capture', recovery=True),
-            **work(root + '-recovered-work', ('capture', 'resubmit', 'submitted'), resumed, capture=root + '-visit-work-capture'),
-            **({root + '-recovery-closed': 'ui:game-policy-closed', root + '-recovery-game-denied': 'ui:game-command-blocked'} if cycle == 1 else
-               prefixed_stages(root + '-recovery-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'})),
-            root + '-recovery-hard': 'ui:native-hard-command-blocked',
-            **work(root + '-final-work', ('capture',), resumed, capture=root + '-visit-work-capture'),
-            **leave(root + '-revoke', 'other-child'), **parent_return(root + '-revoke-parent'),
-            **{root + '-revoke-' + action: 'ui:revoke-' + operation for action, operation in
-               (('open', 'open'), ('warning', 'warning'), ('confirm', 'confirm'))},
-            root + '-revoked-settings': 'ui:existing-returned', root + '-revoked-balance': 'ui:time-explanation-refresh-read',
-            **leave(root + '-revoke-parent', 'parent'), **entry(root + '-revoked', 'other-child', not fresh, expected='time-denied'),
-            **prefixed_stages(root + '-revoked', rejected_gdm_return())})
-        if cycle == 1:
-            screens.update({**riley_visit(root + '-riley'), **leave(root + '-riley', 'child')})
-        texts[root + '-natural-expiry'] = (resumed, resumed)
-        entries[root + '-natural-expiry'] = root + '-visit-work-capture'
-        activities[root + '-natural-expiry'] = (root + '-visit-work-capture', 'same')
-        if cycle == 1:
-            activities[root + '-recovery-closed'] = (root + '-visit-game-capture', 'closed')
-        settings[root + '-off-settings'] = SettingsObservation('existing-fixture-child', False, saved_allowance)
-        for suffix in ('on-settings', 'revoked-settings'):
-            settings[root + '-' + suffix] = SettingsObservation('existing-fixture-child', True, ('0 minutes',))
-        prior_work = resumed
+    mode = 'windowed' if cycle == 1 else 'fullscreen'
+    root = 'cycle-' + str(cycle)
+    homework, resumed = 'homework cycle ' + str(cycle), 'work again cycle ' + str(cycle)
+    first_parent, second_parent = (('parent', 'other-parent') if cycle == 1 else ('other-parent', 'parent'))
+    work_capture = root + '-homework-capture'
+    screens.update({**parent_return(root + '-daily-parent'),
+        **allowance_selection(root + '-daily', (60 * cycle,)),
+        root + '-daily-settings': 'ui:existing-returned', root + '-daily-balance': 'ui:time-explanation-refresh-read',
+        **leave(root + '-daily-parent', 'parent'),
+        **entry(root + '-entry', 'other-child')})
+    screens.update({**work(root + '-homework',
+            ('open', 'opened', 'edit', 'save', 'saved', 'submit', 'submitted', 'capture'), homework, prior_work),
+        root + '-daily-game-denied': 'ui:game-command-blocked', root + '-daily-hard-denied': 'ui:native-hard-command-blocked',
+        root + '-earn-before': 'ui:child-countdown-present',
+        **approval(root + '-earn', 'overlay', first_parent, EARN_SECONDS, True, work_capture),
+        **prefixed_stages(root + '-first-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}),
+        **work(root + '-earned-work', ('capture',), homework, capture=work_capture),
+        root + '-more-before': 'ui:child-countdown-present', **leave(root + '-more', 'other-child'),
+        **parent_return(root + '-more-balance-parent'), root + '-more-balance': 'ui:revoke-balances',
+        **leave(root + '-more-balance-parent', 'parent'),
+        **approval(root + '-more', 'kiosk', second_parent, MORE_SECONDS, True, work_capture)})
+    if fresh:
+        screens.update({**reopen_work(root + '-more-reopened', homework, work_capture),
+            **prefixed_stages(root + '-more-new-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'})})
+        work_capture = root + '-more-reopened-capture'
+        game_capture = root + '-more-new-game-capture'
+    else:
+        screens.update({root + '-more-game': 'ui:game-policy-activity', root + '-more-move': 'ui:game-resume',
+                        root + '-more-played': 'ui:game-resumed-activity'})
+        game_capture = root + '-first-game-capture'
+        activities[root + '-more-game'] = (game_capture, 'same')
+    screens.update({**work(root + '-more-work', ('capture',), homework, capture=work_capture),
+        root + '-more-hard-denied': 'ui:native-hard-command-blocked', root + '-home-before': 'ui:child-countdown-present',
+        **approval(root + '-home', 'overlay', first_parent, HOME_SECONDS, False, work_capture),
+        root + '-home-game': 'ui:game-policy-activity' if fresh else 'ui:game-resumed-activity',
+        root + '-soft-expiry': 'ui:work-jordan-activity',
+        root + '-soft-return-greeter': 'system:standard-return-greeter',
+        root + '-soft-greeter': 'ui:gdm-returned',
+        **entry(root + '-soft-unlock', 'other-child', True, capture=work_capture),
+        root + '-home-closed': 'ui:game-policy-closed', root + '-home-denied': 'ui:game-command-blocked',
+        **work(root + '-again', ('edit', 'save', 'saved', 'submit', 'submitted', 'capture'), resumed, homework),
+        root + '-break-before': 'ui:child-countdown-present', **leave(root + '-break', 'other-child'),
+        **parent_return(root + '-break-balance-parent'), root + '-break-balance': 'ui:revoke-balances',
+        **leave(root + '-break-balance-parent', 'parent'),
+        **approval(root + '-break', 'kiosk', second_parent, BREAK_SECONDS, True,
+                   root + '-again-capture')})
+    activities[root + '-home-game'] = (game_capture if fresh else root + '-more-played', 'same')
+    activities[root + '-home-closed'] = (game_capture, 'closed')
+    texts[root + '-soft-expiry'] = (homework, homework)
+    activities[root + '-soft-expiry'] = (work_capture, 'same')
+    entries[root + '-soft-expiry'] = work_capture
+    work_capture = root + '-again-capture'
+    if fresh:
+        screens.update(reopen_work(root + '-break-reopened', resumed, work_capture))
+        work_capture = root + '-break-reopened-capture'
+    screens.update(prefixed_stages(root + '-break-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}))
+    saved_allowance = (PRESET_LABELS[60 * cycle],)
+    settings[root + '-daily-settings'] = SettingsObservation('existing-fixture-child', True, saved_allowance)
+    prefix = root + '-refused'
+    attempt = custom_allowance(prefix + '-daily', 60 * cycle + 1)
+    del attempt[prefix + '-daily-text-read'], attempt[prefix + '-daily-saved']
+    screens.update({prefix + '-before': 'ui:child-countdown-present',
+        **leave(prefix, 'other-child'), **parent_return(prefix + '-parent'),
+        prefix + '-before-balance': 'ui:time-explanation-refresh-read', **attempt,
+        prefix + '-dialog': 'ui:parent-save-refused-dismiss',
+        prefix + '-settings': 'ui:existing-returned', prefix + '-balance': 'ui:time-explanation-refresh-read',
+        **leave(prefix + '-parent', 'parent'),
+        **entry(prefix + '-child', 'other-child', not fresh, capture=work_capture if not fresh else None),
+        prefix + '-return-countdown': 'ui:child-countdown-present'})
+    if fresh:
+        screens.update(reopen_work(prefix + '-reopened', resumed, work_capture))
+        work_capture = prefix + '-reopened-capture'
+        screens.update(prefixed_stages(prefix + '-new-game', {
+            **game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}))
+    else:
+        screens.update({prefix + '-game': 'ui:game-policy-activity',
+            prefix + '-move': 'ui:game-resume', prefix + '-played': 'ui:game-resumed'})
+        activities[prefix + '-game'] = (root + '-break-game-capture', 'same')
+    screens.update({prefix + '-hard': 'ui:native-hard-command-blocked',
+        **work(prefix + '-work', ('capture', 'resubmit', 'submitted'), resumed, capture=work_capture)})
+    settings[prefix + '-settings'] = SettingsObservation('existing-fixture-child', True, saved_allowance)
+    screens.update({**leave(root + '-off', 'other-child'), **parent_return(root + '-off-parent'),
+        root + '-off-toggle': 'ui:parent-toggle-disabled', root + '-off-settings': 'ui:existing-returned',
+        **leave(root + '-off-parent', 'parent'),
+        **entry(root + '-off-child', 'other-child', not fresh, capture=work_capture if not fresh else None)})
+    if fresh:
+        screens.update(reopen_work(root + '-off-reopened', resumed, work_capture))
+        work_capture = root + '-off-reopened-capture'
+    screens.update({root + '-off-countdown': 'ui:child-countdown-absent', root + '-off-hard': 'ui:native-hard-command-blocked',
+        root + '-off-game-denied': 'ui:game-' + ('command-blocked' if fresh else 'secondary-command-blocked')})
+    if not fresh:
+        screens.update({root + '-off-game-close': 'ui:game-resumed-close', root + '-off-game-closed': 'ui:game-closed'})
+    screens.update({**leave(root + '-on', 'other-child'), **parent_return(root + '-on-parent'),
+        root + '-on-toggle': 'ui:parent-toggle-enabled', **allowance_selection(root + '-on-zero', (0,)),
+        root + '-on-settings': 'ui:existing-returned',
+        root + '-on-balance': 'ui:time-explanation-refresh-read', **leave(root + '-on-parent', 'parent'),
+        **entry(root + '-denied', 'other-child', not fresh, expected='time-denied'),
+        **prefixed_stages(root + '-entry', rejected_gdm_return()),
+        **approval(root + '-visit', 'kiosk', first_parent, EXPIRY_GRANT_SECONDS, cycle == 1, work_capture)})
+    visit_work = root + '-visit-work'
+    if fresh:
+        screens.update(reopen_work(visit_work, resumed, work_capture))
+    else:
+        screens.update(work(visit_work, ('capture', 'resubmit', 'submitted'), resumed, capture=work_capture))
+    screens.update({**(prefixed_stages(root + '-visit-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'}) if cycle == 1 else
+           {root + '-visit-game-denied': 'ui:game-fullscreen-command-blocked'}),
+        root + '-natural-expiry': 'ui:work-jordan-activity', root + '-lock-input-ready': 'ui:child-natural-expiry-lock-ready',
+        root + '-lock-result': 'ui:child-natural-expiry-lock-result', root + '-curtain': 'ui:child-lock-curtain',
+        root + '-reveal-ready': 'ui:child-lock-reveal-ready', root + '-time-denied': 'ui:child-lock-time-denied',
+        root + '-return-greeter': 'system:standard-return-greeter', root + '-denied-returned': 'ui:gdm-returned',
+        **approval(root + '-recovery', 'kiosk', second_parent, 1200, cycle == 2, root + '-visit-work-capture', recovery=True),
+        **work(root + '-recovered-work', ('capture', 'resubmit', 'submitted'), resumed, capture=root + '-visit-work-capture'),
+        **({root + '-recovery-closed': 'ui:game-policy-closed', root + '-recovery-game-denied': 'ui:game-command-blocked'} if cycle == 1 else
+           prefixed_stages(root + '-recovery-game', {**game_usable_app(level=1, mode=mode), 'capture': 'ui:game-policy-activity'})),
+        root + '-recovery-hard': 'ui:native-hard-command-blocked',
+        **work(root + '-final-work', ('capture',), resumed, capture=root + '-visit-work-capture'),
+        **leave(root + '-revoke', 'other-child'), **parent_return(root + '-revoke-parent'),
+        **{root + '-revoke-' + action: 'ui:revoke-' + operation for action, operation in
+           (('open', 'open'), ('warning', 'warning'), ('confirm', 'confirm'))},
+        root + '-revoked-settings': 'ui:existing-returned', root + '-revoked-balance': 'ui:time-explanation-refresh-read',
+        **leave(root + '-revoke-parent', 'parent'), **entry(root + '-revoked', 'other-child', not fresh, expected='time-denied'),
+        **prefixed_stages(root + '-revoked', rejected_gdm_return())})
+    if cycle == 1:
+        screens.update({**riley_visit(root + '-riley'), **leave(root + '-riley', 'child')})
+    texts[root + '-natural-expiry'] = (resumed, resumed)
+    entries[root + '-natural-expiry'] = root + '-visit-work-capture'
+    activities[root + '-natural-expiry'] = (root + '-visit-work-capture', 'same')
+    if cycle == 1:
+        activities[root + '-recovery-closed'] = (root + '-visit-game-capture', 'closed')
+    settings[root + '-off-settings'] = SettingsObservation('existing-fixture-child', False, saved_allowance)
+    for suffix in ('on-settings', 'revoked-settings'):
+        settings[root + '-' + suffix] = SettingsObservation('existing-fixture-child', True, ('0 minutes',))
     screens.update({**parent_return('final-parent'), **prefixed_stages('reopen', parent_reopen()),
         **prefixed_stages('final', parent_selection(child='existing', screen_limits=True)),
         'final-settings': 'ui:existing-returned', 'final-balance': 'ui:time-explanation-refresh-read',
@@ -288,7 +288,7 @@ def build_plan(*, fresh=False):
         **leave('final-parent', 'parent'), **riley_visit('final-riley'), 'cleanup': 'system:child-desktop-identity'})
     settings['final-settings'] = SettingsObservation('existing-fixture-child', True, ('0 minutes',))
     plan = JourneyPlan(
-        prefix='homework-game', worker_mode='homework_game_fresh' if fresh else 'homework_game', screen_tags=screens,
+        prefix='homework-game', worker_mode='homework_game_' + ('fresh_' if fresh else '') + mode, screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup',
             **{stage: 'step-1' if not stage.startswith(('cycle-', 'final-', 'reopen-')) else
                      'step-2' if stage.startswith('cycle-') else 'step-3' for stage in screens},
@@ -296,8 +296,7 @@ def build_plan(*, fresh=False):
         stage_actions={'setup-detached': 'daytime-window', 'desktop': 'native-verify',
             'setup-switch': 'work-prepare', 'cleanup': 'work-cleanup',
             **{stage.removesuffix('-bytes'): stage for stage in saves},
-            **{f'cycle-{cycle}-{expiry}': expiry
-               for cycle in (1, 2) for expiry in ('natural-expiry', 'soft-expiry')}},
+            **{f'{root}-{expiry}': expiry for expiry in ('natural-expiry', 'soft-expiry')}},
         child_bindings={stage: 'existing' for stage, tag in screens.items() if tag.removeprefix('ui:') in NAMED_CHILD_OPERATIONS},
         settings_checks=settings,
         match_checks={prefix + '-' + role + '-match': (app, rule) for prefix in ('saved', 'final')
@@ -316,24 +315,24 @@ def build_plan(*, fresh=False):
     return plan, saves, requests
 
 
-PLAN, SAVES, REQUESTS = build_plan()
-FRESH_PLAN, FRESH_SAVES, FRESH_REQUESTS = build_plan(fresh=True)
+# (fresh, cycle) -> (plan, saves, requests)
+PLANS = {(fresh, cycle): build_plan(fresh=fresh, cycle=cycle) for fresh in (False, True) for cycle in (1, 2)}
+PLAN = PLANS[False, 1][0]
 
 
 class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
-        self.fresh = plan is FRESH_PLAN
-        self.request_bindings = FRESH_REQUESTS if self.fresh else REQUESTS
+        (self.fresh, self.cycle), (_, saves, self.request_bindings) = next(
+            (key, value) for key, value in PLANS.items() if value[0] is plan)
         super().__init__(context, progress, plan, actions={
             **fixture_actions(include_refusal=False, profile='game'),
-            **work_document_actions(saves=FRESH_SAVES if self.fresh else SAVES), 'daytime-window': preset_ordinary_daytime,
+            **work_document_actions(saves=saves), 'daytime-window': preset_ordinary_daytime,
             'natural-expiry': self.natural_expiry, 'soft-expiry': self.soft_expiry})
         self.estimates = {}
         self.break_balances = {}
         self.samples = {}
         self.expiry_results = {}
         self.request_balances = {}
-        self.soft_expiries = 0
 
     def check_calendar(self, guard):
         guard()
@@ -468,20 +467,20 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
                     'homework-game:fresh-game-activity')
             observed['comparison'] = {'fresh_session': True, 'new_game_window': True,
                                       'activity_unchanged': True, 'outcome': 'passed'}
-        if stage.endswith(('-again-capture', '-homework-capture')) and stage != 'cycle-1-homework-capture':
+        if stage.endswith('-again-capture'):
             current = self.activity_observations[stage]
             if self.fresh:
                 earlier_stage = stage[:7] + ('-more-reopened-capture' if stage.endswith('-again-capture')
                                             else '-reopened-capture')
             else:
-                earlier_stage = 'cycle-1-homework-capture'
+                earlier_stage = stage[:7] + '-homework-capture'
             earlier = self.activity_observations[earlier_stage]
             require((current.pid, current.endpoint, current.owner) == (earlier.pid, earlier.endpoint, earlier.owner),
                     'homework-game:original-homework-window')
 
     @staticmethod
     def natural_expiry(journey, guard):
-        cycle = 'cycle-' + str(len(journey.expiry_results) + 1)
+        cycle = 'cycle-' + str(journey.cycle)
         result = await_natural_expiry(journey, guard, journey.samples[cycle + '-visit-countdown'],
             journey.activity_observations[cycle + '-visit-work-capture'], maximum_seconds=600, child='existing')
         journey.expiry_results[cycle] = result
@@ -489,27 +488,23 @@ class HomeworkGameJourney(RequestFlowJourney, AppPolicyJourney):
 
     @staticmethod
     def soft_expiry(journey, guard):
-        cycle = f'cycle-{journey.soft_expiries + 1}'
+        cycle = 'cycle-' + str(journey.cycle)
         result = await_natural_expiry(journey, guard, journey.samples[cycle + '-home-countdown'],
             journey.activity_observations[journey.plan.activity_entries[cycle + '-soft-expiry']],
             maximum_seconds=1500, child='existing',
             early_seconds=SECONDS_MARGIN, late_seconds=SECONDS_MARGIN)
-        journey.soft_expiries += 1
         return result
 
 
-def execute(recorder, context):
+def execute(recorder, context, *, variant, fresh, cycle):
     from e2e_fixture_preparation import GAME_SUBSETS
     context.fixture_subsets = GAME_SUBSETS
-    context.fixture_caller = 'E2E-050/overlay-first-retained'
-    record_installed_journey(recorder, context, PLAN, timeout=5400, journey_type=HomeworkGameJourney)
+    context.fixture_caller = 'E2E-050/' + variant
+    record_installed_journey(recorder, context, PLANS[fresh, cycle][0], timeout=5400,
+                             journey_type=HomeworkGameJourney)
 
 
-def execute_fresh(recorder, context):
-    from e2e_fixture_preparation import GAME_SUBSETS
-    context.fixture_subsets = GAME_SUBSETS
-    context.fixture_caller = 'E2E-050/overlay-first-fresh'
-    record_installed_journey(recorder, context, FRESH_PLAN, timeout=5400, journey_type=HomeworkGameJourney)
-
-
-E2E_CASES = {'overlay-first-retained': execute, 'overlay-first-fresh': execute_fresh}
+E2E_CASES = {variant: partial(execute, variant=variant, fresh=fresh, cycle=cycle)
+             for variant, fresh, cycle in (('overlay-first-retained', False, 1), ('overlay-first-fresh', True, 1),
+                                           ('overlay-first-retained-fullscreen', False, 2),
+                                           ('overlay-first-fresh-fullscreen', True, 2))}

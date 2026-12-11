@@ -270,7 +270,24 @@ def source_session(current, uid, *, locked=False, deadline=None):
 def unlocked_desktop_identity(uid):
     """Read back the foreground desktop after GNOME finishes unlocking it."""
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    source = source_identity(sessions(deadline=deadline), uid)
+    # A retained entry from GDM submits the password before GDM switches the
+    # seat back to the desktop. Keep observing, never repeating input, only
+    # while the greeter or no desktop owns the seat; any other foreground
+    # desktop is refused below.
+    while True:
+        try:
+            current = sessions(deadline=deadline)
+        except SessionError as error:
+            if str(error) != 'session:unstable-observation' or time.monotonic() >= deadline:
+                raise
+            continue
+        active = [props for props in current.values()
+                  if local_graphical(props) and props['Active'] == 'yes']
+        switching = not active or (len(active) == 1 and active[0]['Class'] == 'greeter')
+        if not switching or time.monotonic() >= deadline:
+            break
+        time.sleep(min(.2, max(0, deadline - time.monotonic())))
+    source = source_identity(current, uid)
     # Unlock submission returns before GNOME clears the screen saver. Only
     # observe the transition while the same fixture desktop owns the seat.
     while screen_saver_active(uid, deadline=deadline):

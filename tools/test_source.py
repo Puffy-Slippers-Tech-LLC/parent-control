@@ -210,6 +210,21 @@ def reader(root, *, stopped=lambda: False, wait=True):
             forget(fd)
 
 
+@contextmanager
+def writer(root):
+    """Hold checkout source stable for a mutation and its preflight reads."""
+    if environment():
+        raise ValueError('checkout source writer requires an independent lease')
+    protection = SourceProtection(source_directory(root))
+    with _lock(protection.directory / 'source.lock') as fd:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        retain(fd)
+        try:
+            yield
+        finally:
+            forget(fd)
+
+
 def protected(function):
     from functools import wraps
     @wraps(function)

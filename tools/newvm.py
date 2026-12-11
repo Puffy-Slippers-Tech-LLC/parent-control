@@ -419,11 +419,16 @@ def survey(ids, host_name, profile_name, root=ROOT):
 
 def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT):
     """Create one VM; overwrite holds what survey() confirmed may be replaced."""
+    import test_source
+
     config = root / 'config/environment.json'
     # A directory lock remains stable across atomic registry replacements.
-    descriptor = os.open(config.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
+    with ExitStack() as locks:
+        descriptor = os.open(config.parent, os.O_RDONLY | os.O_DIRECTORY)
+        locks.callback(os.close, descriptor)
         fcntl.flock(descriptor, fcntl.LOCK_EX)
+        # Other workers may be capturing the registry for remote installation.
+        locks.enter_context(test_source.writer(root))
         original = config.read_bytes()
         document = vm_config.read_document(config, validate_agent=False)
         item = plan(document, vm_id, host_name, profile_name)
@@ -530,8 +535,6 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
         finally:
             if os.path.exists(staging):
                 os.unlink(staging)
-    finally:
-        os.close(descriptor)
 
     try:
         if INTERRUPTED.is_set():

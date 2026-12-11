@@ -65,8 +65,9 @@ reports the affected VM and does not automatically erase or reinstall it.
 Both modes accept one ID or a batch of at most 32: a range such as `401-409`, a
 list such as `401,402,403`, or both mixed. Every VM in a batch uses the same
 `--vmconfig`, `--vmhost` and `--blank` options. A batch runs one VM worker per
-ID concurrently. Each creation step holds the registry lock, so creation steps
-run one at a time, and installation waits for host compute. Like
+ID concurrently. Each creation step holds the registry lock and the checkout's
+source writer lease. Source captures for other workers wait until the registry
+update finishes, and installation waits for host compute. Like
 `tools/prepare-vm`, a batch shows one live line per VM that ends as a green
 success or red failure. It keeps each VM's detailed output in the printed log
 directory. A failed VM does not stop the others.

@@ -502,6 +502,9 @@ including lists, `all-enabled` and `all`. Omitting `--vm` selects `all` eligible
 online VMs for baseline preparation in both modes; app-snapshot preparation
 uses the same eligibility rule. Both VM and host enabled flags must be true.
 The flag preserves all authorization, lease, ownership and validation checks.
+For OS investigation, `--mode manual --baseline-only` uses the same scoped
+preparation and pin refresh with fixture inputs built independently of the product.
+[Baseline-only maintenance](../tests/integration/Environment.md#baseline-only-maintenance)
 Standalone app snapshots are always online; there is no `--mode` parameter.
 `--overwrite` defaults to `true`; supplying the flag without a value also means
 `true`. Automation and agent sessions must explicitly pass `--overwrite true`

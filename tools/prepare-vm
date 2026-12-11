@@ -32,6 +32,8 @@ def arguments(argv=None):
                         help='auto: restore baseline and update guest; manual: prepare current VM state')
     parser.add_argument('--installapps', action='store_true',
                         help='after the baseline, install the apps for the VM tags (see tools/installapps)')
+    parser.add_argument('--baseline-only', action='store_true',
+                        help='prepare manual guest maintenance without a product build or app snapshot')
     # Without --mode, --installapps is tools/installapps; this flag is its option.
     parser.add_argument('--overwrite-baseline', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--vm', default='all',
@@ -51,14 +53,19 @@ def arguments(argv=None):
         parser.error('')
     if args.overwrite_baseline and (args.mode or not args.installapps):
         parser.error('--overwrite-baseline belongs to tools/installapps.')
+    if args.baseline_only and (args.mode != 'manual' or args.installapps):
+        parser.error('--baseline-only requires --mode manual without --installapps.')
     # Worker, remote and root-helper options, in the helper's fixed order.
     args.operation = [*(['--mode', args.mode] if args.mode else []),
                       *(['--installapps'] if args.installapps else []),
+                      *(['--baseline-only'] if args.baseline_only else []),
                       *(['--overwrite-baseline'] if args.overwrite_baseline else [])]
     args.keep_running = args.installapps and not (args.mode or args.overwrite_baseline)
     args.ready = 'Apps installed; VM running' if args.keep_running else None
+    if args.baseline_only:
+        args.ready = 'Baseline ready for maintenance'
     args.tool = 'prepare-vm' if args.mode else 'installapps'
-    args.warning = (mode_message(args.mode, args.installapps) if args.mode
+    args.warning = (mode_message(args.mode, args.installapps, baseline_only=args.baseline_only) if args.mode
                     else installapps_message(args.overwrite_baseline))
     return args
 

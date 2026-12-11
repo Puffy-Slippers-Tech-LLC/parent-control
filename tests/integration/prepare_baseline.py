@@ -1425,7 +1425,7 @@ def recover_off_attempt(source, commands, inspect, *, mode='manual', confirm=Non
     return True
 
 
-def main(argv=None):
+def main(argv=None, *, fixtures_only=False):
     argv, _ = guest_contract.vm_config.extract(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1486,7 +1486,8 @@ def main(argv=None):
                 return 3
         capture = Capture(source, commands, inspect,
                           prepare_guest=lambda held, **kwargs: prepare(
-                              held, modules['guestfs'], password, mode=args.mode or 'manual', **kwargs))
+                              held, modules['guestfs'], password, mode=args.mode or 'manual',
+                              fixtures_only=fixtures_only, **kwargs))
         if args.replace_missing:
             capture.run(replace_missing=True)
         else:

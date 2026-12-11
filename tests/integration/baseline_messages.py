@@ -38,7 +38,10 @@ def steps(*items):
     return '\n'.join('  - ' + step for step in items)
 
 
-def mode_message(mode, installapps=False):
+def mode_message(mode, installapps=False, *, baseline_only=False):
+    if baseline_only:
+        return (mode + ' mode with --baseline-only:\n'
+                + steps(*MODE_STEPS[mode], 'Refresh host VM identity pins after baseline preparation.'))
     return (mode + ' mode' + (' with --installapps' if installapps else '') + ':\n'
             + steps(*MODE_STEPS[mode], *(APP_STEPS if installapps else ()), *FINAL_STEPS))
 

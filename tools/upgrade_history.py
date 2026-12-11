@@ -78,14 +78,20 @@ def release_history(root, *, revision=None):
     return current, previous
 
 
-def supported_releases(root, package_format, *, revision=None):
+def supported_releases(root, package_format, *, revision=None, min_product_version=None):
     current, previous = release_history(root, revision=revision)
+    minimum = (1, 5) if package_format == 'rpm' else (0, 0)
+    if min_product_version is not None:
+        minimum = max(minimum, version_key(min_product_version))
     return current, [(version, released) for version, released in previous
-                     if package_format != 'rpm' or version_key(version) >= (1, 5)]
+                     if version_key(version) >= minimum]
 
 
-def upgrade_matrix(root, package_format, *, today=None, revision=None):
-    current, previous = supported_releases(root, package_format, revision=revision)
+def upgrade_matrix(root, package_format, *, today=None, revision=None, min_product_version=None):
+    current, previous = supported_releases(root, package_format, revision=revision,
+                                           min_product_version=min_product_version)
+    if current == min_product_version:
+        return current, []
     today = date.today() if today is None else today
     year, month = divmod(today.year * 12 + today.month - 3, 12)
     month += 1
@@ -95,6 +101,23 @@ def upgrade_matrix(root, package_format, *, today=None, revision=None):
         raise ValueError(f'no eligible earlier {package_format.upper()} release in docs/VersionHistory.md for v{current}')
     recent = [version for version, released in reversed(eligible) if released >= cutoff]
     return current, recent or [eligible[0][0]]
+
+
+def vm_upgrade_sources(root, vm, *, revision, source=None):
+    package_format = vm.require_package_format()
+    options = dict(revision=revision, min_product_version=vm.min_product_version)
+    if source is None:
+        return upgrade_matrix(root, package_format, **options)
+    # Explicit replays keep their source after it ages out of the date window.
+    current, history = supported_releases(root, package_format, **options)
+    if source not in {'v' + version for version, _ in history}:
+        raise ValueError(f'{source} is not a supported earlier release on {vm.family}')
+    return current, [source[1:]]
+
+
+def no_upgrade_source(vm, current):
+    return (f'{vm.family}: v{current} is already the minimum supported product version. '
+            'There is no earlier supported release to upgrade from.')
 
 
 def upgrade_from(options):

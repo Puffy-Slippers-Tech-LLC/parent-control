@@ -650,7 +650,7 @@ logical task charges do not multiply with the VM count.
 `tools/run-tests vm` and `all` include current-package system tests, two separate
 upgrade histories (287 policy preservation and 288 trusted native fixtures),
 registered standalone checks and ready E2E cases. Bare `system` schedules both
-histories for every source release selected for the VM's package format. Each uses
+histories for every eligible source release on each VM family. Each uses
 the existing `--id N --upgrade-inputs` route and its independent preparation,
 restore, failure reporting, resume prerequisites and cleanup. History 289 remains
 pending and is never selected. Other pending/retired system IDs and pending E2E
@@ -1493,6 +1493,8 @@ existing usage intervals and other extension choices are independently checked.
 The owner removes the override and starts the normal broker before its verdict.
 Existing system 281/282 zero-time denial and expiry histories remain unchanged.
 
+### Product upgrade histories
+
 For an explicit update check, add `--previous-artifacts '<prior-artifact-allocation>'` alongside
 `--artifacts '<current-artifact-allocation>'`, using the maintained builder's
 returned paths. Both inputs pass the same artifact and source
@@ -1518,13 +1520,18 @@ takes the build version from `data/app.json`. The undated top entry can describe
 that build or a future draft. A future draft requires a dated entry matching the
 build and does not participate in upgrade selection. Earlier releases with dates
 from the past two calendar months, including the cutoff day, run oldest first.
-Fedora requires v1.5 or later. When the window is empty, each format uses its
-newest eligible earlier release. Each source gets a
-separate attempt and checkpoint identity bound to the target build.
+The family's `min_product_version` in [the VM registry](../../config/environment.json)
+excludes older sources from the window. The minimum is 1.0 for Ubuntu 26.04,
+2.0 for Fedora 44 and 45, and 2.1 for Ubuntu 26.10. When the window is empty,
+the runner uses the newest eligible earlier release. When main is already at the
+family minimum, the automatic upgrade selection succeeds with a skip and starts
+no upgrade attempt. Each selected source gets a separate attempt and checkpoint
+identity bound to the target build.
 
 To prepare just one pair, use `tools/run-tests artifacts prepare --for-vm
---upgrade-inputs --upgrade-from=v1.5 --vm NAME`. Omit `--upgrade-from` to prepare
-the newest eligible pair. Pass the returned `current` and `previous` directories
+--upgrade-inputs --upgrade-from=v2.0 --vm NAME`. Omit `--upgrade-from` to prepare
+the newest eligible pair. Artifact preparation requires an eligible earlier
+release. Pass the returned `current` and `previous` directories
 as `--artifacts` and `--previous-artifacts` to reuse that pair. The builder binds
 the earlier source to its annotated Git tag and commit and verifies source
 digests, architecture and strictly increasing native package versions. The
@@ -1532,10 +1539,7 @@ controller's upstream fetch follows published tags into the fetched history. For
 Fedora targets, historical Fedora 44-only installers are adapted in a private
 build copy while retaining the Workstation, native PAM and minimum Shell
 requirements. Ubuntu binaries use the target series and retain the historical
-product and package revision. On Ubuntu 26.10 and later, the private build copy
-adds the missing `dbus-daemon` dependency to older DEBs so their broker can start
-a private session bus for signed-out children. Verification checks the binary's
-dependency before installation. Existing fixed release-notes qualifications retain
+product and package revision. Existing fixed release-notes qualifications retain
 their own historical input pair.
 
 For a parallel selection, VM workers on the same host share the current build
@@ -1549,9 +1553,9 @@ tools/run-tests system --vm 'NAME,OTHER_NAME' --id 287 --upgrade-inputs
 ```
 
 `system --upgrade-inputs` applies to an explicit lifecycle selection needing a
-real package update. `--upgrade-from=vX.Y` selects one supported dated source,
-including for replays after the date window changes. It cannot accompany explicit
-artifact paths. Each worker
+real package update. `--upgrade-from=vX.Y` selects one dated source at or above
+the family minimum, including for replays after the date window changes. It
+cannot accompany explicit artifact paths. Each worker
 requires its registry `package_format` and verifies that format against the
 pinned baseline before preparing inputs. The past-release package and its build
 provenance are cached permanently on the build host for that checkout, branch,

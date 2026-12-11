@@ -87,6 +87,7 @@
       "official_support": true,
       "parent_config": "vm_config_general_u26",
       "package_format": "deb",
+      "min_product_version": "1.0",
       "fixture_path": "common/ubuntu/common",
       "vms": [
         { "id": 11, "host": "local" },
@@ -129,6 +130,7 @@
       "official_support": false,
       "parent_config": "vm_config_general_u2610",
       "package_format": "deb",
+      "min_product_version": "2.1",
       "fixture_path": "common/ubuntu/common",
       "vms": [
         { "id": 41, "host": "local" },
@@ -150,6 +152,7 @@
       "official_support": true,
       "parent_config": "vm_config_general_f44",
       "package_format": "rpm",
+      "min_product_version": "2.0",
       "fixture_path": "common/fedora/common",
       "vms": [
         { "id": 21, "host": "local" },
@@ -171,6 +174,7 @@
       "official_support": true,
       "parent_config": "vm_config_general_f45",
       "package_format": "rpm",
+      "min_product_version": "2.0",
       "fixture_path": "common/fedora/common",
       "vms": [
         { "id": 31, "host": "local" },

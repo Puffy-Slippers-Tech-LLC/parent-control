@@ -107,9 +107,9 @@ def _plan(root, argv, *, targets=None):
     return snapshot, vms, host_args, guest_args, guest_selection, families
 
 
-def collect_families(root, vms, selection, *, area_retry=False):
+def collect_families(root, vms, selection, *, area_retry=False, report_skips=True):
     from test_commands import execution_selections
-    from upgrade_history import FROM_OPTION, main_revision, supported_releases, upgrade_from, upgrade_matrix
+    from upgrade_history import FROM_OPTION, main_revision, no_upgrade_source, upgrade_from, vm_upgrade_sources
 
     families = {}
     build = None
@@ -126,20 +126,18 @@ def collect_families(root, vms, selection, *, area_retry=False):
                 if category != 'system' or '--upgrade-inputs' not in options:
                     items.extend(work_items(category, options, cases, area_retry=area_retry))
                     continue
-                package_format = vm.require_package_format()
+                if build is None:
+                    revision = main_revision(root)
+                source = upgrade_from(options)
+                current, previous = vm_upgrade_sources(root, vm, revision=revision, source=source)
+                if not previous:
+                    if report_skips:
+                        print(f'system {" ".join(options)}: skipped upgrade. {no_upgrade_source(vm, current)}',
+                              flush=True)
+                    continue
                 if build is None:
                     from package_inputs import digest, paths
-                    revision = main_revision(root)
                     build = revision or digest(root, paths(root))
-                source = upgrade_from(options)
-                if source:
-                    # Explicit replays keep their source even after it ages out.
-                    current, history = supported_releases(root, package_format, revision=revision)
-                    if source[1:] not in {version for version, _ in history}:
-                        raise ValueError(f'{source} is not a supported earlier release on {vm.family}')
-                    previous = [source[1:]]
-                else:
-                    current, previous = upgrade_matrix(root, package_format, revision=revision)
                 for version in previous:
                     flags = options if source else [*options, FROM_OPTION + 'v' + version]
                     items.extend(work_items(category, flags, cases,
@@ -665,7 +663,8 @@ def run(root, argv, *, reloading=False, upstream_run=None, accounting=None):
                     continue
                 try:
                     families = collect_families(root, [configured[name] for name in group['vms']],
-                                                selections(root, args), area_retry='--resume-area-only' in args)
+                                                selections(root, args), area_retry='--resume-area-only' in args,
+                                                report_skips=False)
                 except (OSError, ValueError, subprocess.CalledProcessError):
                     # Dispatch still owns discovery errors for this group.
                     progress.update(key, 0, 0, None)
@@ -798,8 +797,9 @@ def _run_pass(root, argv, *, reloading=False, checkpoint_scope='ordinary',
                 if plan[1]:
                     from upgrade_history import transfer_release_tags
                     plans = [group for group, _ in group_plans.values()] if group_plans is not None else [plan]
-                    options = (work['options'] for group in plans for items in group[-1].values() for work in items)
-                    sources = capture.enter_context(FrozenSources(root, upgrade_tags=transfer_release_tags(options)))
+                    options = [work['options'] for group in plans for items in group[-1].values() for work in items]
+                    if options:
+                        sources = capture.enter_context(FrozenSources(root, upgrade_tags=transfer_release_tags(options)))
             outcome = _run_workers(root, plan, reloading=reloading,
                 checkpoint_scope=checkpoint_scope, sources=sources,
                 continue_on_errors=continue_on_errors, histories=histories, overall_counts=overall_counts,

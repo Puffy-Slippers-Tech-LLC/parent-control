@@ -125,9 +125,8 @@ interruption. Unrelated allocations and reports remain intact.
 
 Genuine upgrade inputs keep one permanent verified binary and its original
 build metadata under the shared host cache for each checkout, branch, build
-target, architecture and annotated release identity. An older Ubuntu DEB built
-with the private session bus dependency uses a separate cache key. Publication
-uses an atomic rename under the release lock. The staging directory uses shared scratch
+target, architecture and annotated release identity. Publication uses an atomic
+rename under the release lock. The staging directory uses shared scratch
 ownership on the cache filesystem, including recovery after interruption.
 Published releases are outside run rotation and survive test resets. A corrupt
 entry fails verification with its exact location and is preserved. Current

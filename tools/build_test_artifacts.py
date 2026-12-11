@@ -249,7 +249,7 @@ def _target_metadata(metadata, source_root, target, rpm_release='0.1.dev'):
 
 def _build(output, source_root, source_paths, source_digest, metadata, *, package_format, reuse=None,
            rpm_release='0.1.dev', build_target=None, architecture='x86_64', container_image=None,
-           cache_fixtures=False, saved_grant_schema1=False, prior_deb_dbus=False):
+           cache_fixtures=False, saved_grant_schema1=False):
     if package_format not in ('deb', 'rpm'):
         raise ArtifactError('unsupported package format')
     target = build_targets.get(build_target or ('fedora44' if package_format == 'rpm' else 'ubuntu26.04'),
@@ -305,10 +305,8 @@ def _build(output, source_root, source_paths, source_digest, metadata, *, packag
                 from tools import build_package
                 if saved_grant_schema1:
                     lower_debian_source_version(source_copy)
-                if prior_deb_dbus:
-                    adapt_prior_deb_dependencies(source_copy)
                 # Historical releases predate the container recipe. Use the
-                # maintained prepared environment for the build.
+                # maintained prepared environment without altering their sources.
                 build_package.build(source_copy, target.architecture, destination=package_output,
                                     target=target.name, environment=environment, builder_root=REPOSITORY,
                                     package_command=metadata['build_inputs']['package_command'],
@@ -614,25 +612,6 @@ def adapt_prior_rpm_installer(root):
     return True
 
 
-def prior_deb_needs_dbus(root, target):
-    # Ubuntu 26.10 switched the system bus to dbus-broker. Older releases
-    # relied on dbus-run-session being present without declaring dbus-daemon.
-    if target.package_format != 'deb' or tuple(map(int, target.version.split('.'))) < (26, 10):
-        return False
-    return not re.search(r'^Depends:.*?, dbus-daemon(?:,|$)',
-                         (root / 'debian/control').read_text(), re.MULTILINE)
-
-
-def adapt_prior_deb_dependencies(root):
-    control = root / 'debian/control'
-    content, count = re.subn(r'^(Depends:.*?, )dbus-user-session(?=,|$)',
-                             r'\g<1>dbus-daemon, dbus-user-session', control.read_text(),
-                             flags=re.MULTILINE)
-    if count != 1:
-        raise ArtifactError('unexpected historical Debian D-Bus dependency')
-    control.write_text(content)
-
-
 def build_upgrade(output, *, package_format, build_target=None, architecture='x86_64', upgrade_from=None,
                   saved_grant_schema1=False):
     """Prepare a current package paired with a genuine earlier product payload."""
@@ -665,7 +644,6 @@ def build_upgrade(output, *, package_format, build_target=None, architecture='x8
     with previous_source as root:
         source = (historical_identity(root, SAVED_GRANT_SCHEMA1_COMMIT) if saved_grant_schema1 else
                   release_identity(root, release, named=bool(upgrade_from)))
-        prior_deb_dbus = not saved_grant_schema1 and prior_deb_needs_dbus(root, target)
         previous = output / 'previous'
 
         def build_previous(*, package=None, metadata=None):
@@ -674,16 +652,14 @@ def build_upgrade(output, *, package_format, build_target=None, architecture='x8
                 reuse['package'] = package
             _build(previous, root, package_inputs.paths(root), source['digest_sha256'],
                    metadata or _historical_upgrade_metadata(source), reuse=reuse,
-                   saved_grant_schema1=saved_grant_schema1, prior_deb_dbus=prior_deb_dbus,
-                   **target_options)
+                   saved_grant_schema1=saved_grant_schema1, **target_options)
             verify_upgrade(output)
             return verify(previous)
 
         if saved_grant_schema1:
             build_previous()
         else:
-            prepare_release(builder, previous, target, source, build_previous,
-                            variant='deb-dbus-daemon' if prior_deb_dbus else None)
+            prepare_release(builder, previous, target, source, build_previous)
 
 
 def _historical_upgrade_metadata(source):
@@ -800,7 +776,6 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
     main = upgrade_history.main_revision(repository) if release_name is not None else None
     release_version = release['version']
     prior_fedora44_only = True
-    prior_deb_dbus = False
     if saved_grant_schema1:
         with historical_source(SAVED_GRANT_SCHEMA1_COMMIT, repository=repository) as root:
             if previous['source'] != historical_identity(root, SAVED_GRANT_SCHEMA1_COMMIT):
@@ -849,7 +824,6 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
                              **({'release': release} if release_name is not None else {})) as root:
             if previous['source'] != release_identity(root, release, named=release_name is not None):
                 raise ArtifactError(f"{release['name']} source identity mismatch")
-            prior_deb_dbus = prior_deb_needs_dbus(root, target)
             if release_name is not None:
                 if package_format == 'rpm':
                     prior_fedora44_only = 'Requires:       gnome-shell < 51\n' in (
@@ -878,11 +852,6 @@ def verify_upgrade(output, *, staged=False, repository=None, package_only=False)
             raise ArtifactError('upgrade package product or architecture mismatch')
         identities[label] = item
     old, new = identities['previous'], identities['current']
-    if prior_deb_dbus:
-        old_deb = output / 'previous' / previous['artifacts']['package']['path']
-        dependencies = _run(['dpkg-deb', '-f', str(old_deb), 'Depends']).stdout
-        if 'dbus-daemon' not in [item.strip() for item in dependencies.split(',')]:
-            raise ArtifactError('historical test DEB lacks the dbus-daemon dependency')
     prior_installer = None
     if package_format == 'rpm':
         if target.name != RPM_PRIOR_TARGET and prior_fedora44_only and not (no_action or activation_profile):

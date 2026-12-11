@@ -64,6 +64,7 @@ class VMConfig:
     iso: str | None = None
     vm_config_xml: str | None = None
     install_iso: str | None = None
+    min_product_version: str | None = None
 
     def require_build_target(self):
         # Standalone helpers can import vm_config before adding the checkout.
@@ -476,6 +477,10 @@ def validate_family(document):
         validate_literal_selector(value, label)
     if document['package_format'] not in ('deb', 'rpm'):
         raise ValueError('vm-config:package_format must explicitly be deb or rpm')
+    if 'min_product_version' in document:
+        minimum = document['min_product_version']
+        if not isinstance(minimum, str) or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', minimum):
+            raise ValueError('vm-config:min_product_version must be a version string such as "2.0"')
     value = document['fixture_path']
     if (not isinstance(value, str) or not value or value.startswith('/') or
             any(ord(char) < 32 for char in value) or
@@ -706,7 +711,8 @@ def validate_entry(document, family, hosts):
                     family['package_format'], family['family'], family['fixture_path'], owning_branch,
                     hosts[host_name], compute_unit(document.get('compute_unit', 1), 'VM compute_unit'),
                     parse_vm_tags(document.get('vm_tags')), aliases, iso=iso,
-                    vm_config_xml=template, install_iso=install_iso)
+                    vm_config_xml=template, install_iso=install_iso,
+                    min_product_version=family.get('min_product_version'))
 
 
 def load(name=None, path=None, *, local=None):

@@ -570,11 +570,14 @@ def category_run(root, category, argv, *, pipe=True):
         if (category in ('system', 'e2e') and '--list' not in argv
                 and not (category == 'system' and test_commands.system_check_selection(argv))
                 and not test_commands.has_artifacts(commands[0])):
+            flags = test_commands.vm_preparation_flags(category, argv)
+            if flags is None:
+                return 0
             from vm_selection import arguments as vm_arguments
             directory = test_retention.allocate(tempfile.mkdtemp, prefix='onpc-test-artifacts-')
             print('run-tests: output=' + directory, flush=True)
             status = control.run(test_commands.python_file(
-                root, 'tools/vm_artifacts.py', *test_commands.vm_preparation_flags(category, argv),
+                root, 'tools/vm_artifacts.py', *flags,
                 '--output', directory,
                 *vm_arguments()), cwd=root, env=env)
             if status:

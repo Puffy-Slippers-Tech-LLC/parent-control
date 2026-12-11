@@ -459,7 +459,7 @@ Complete categories (combine in any order; host runs before VM work)
   Latest category-ID-VMs.webm files live in output/test-runs/recordings/.
   VM names follow numeric config IDs; no timestamp, age or size rotation.
   system --id N[,N...] selects persistent IDs shown by system --list.
-  Bare system runs 287 and 288 for each release selected by VersionHistory.md.
+  Bare system runs 287 and 288 for each eligible source release on each VM family.
   system --list includes the registered standalone installed checks.
   system CHECK selects a named standalone check or engineering qualification.
   E2E building blocks are not standalone registrations. A focused qualification
@@ -505,6 +505,8 @@ Aggregate aliases (no suite selectors)
   pair without a VM probe; installed-baseline compatibility still needs preflight.
   system --upgrade-inputs prepares verified release-to-main inputs per attempt
   and supplies --artifacts/--previous-artifacts to the installed runner.
+  Each family's min_product_version limits eligible sources. If main is already
+  at that minimum, automatic upgrade testing skips the family.
   Use --upgrade-from=vX.Y to focus the run on one supported source release.
   It requires the VM's declared format to match its verified baseline; no format defaults.
   Explicit artifact paths cannot be combined with system --upgrade-inputs.
@@ -702,18 +704,27 @@ def vm_preparation_flags(category, argv):
         if any(case['case_id'] == 'E2E-026/process' for case in plan.get('cases', [])):
             return ['--process-inputs']
     _, upgrade = vm_input_options(category, argv)
-    from upgrade_history import FROM_OPTION, upgrade_from
-    return (['--system-native-inputs'] if '--native-inputs' in argv else
-            ['--upgrade-inputs', FROM_OPTION + (upgrade_from(argv) or latest_upgrade_source(
-                Path(__file__).resolve().parents[1]))] if upgrade else [])
+    if upgrade:
+        from upgrade_history import FROM_OPTION, upgrade_from
+        source = vm_upgrade_source(Path(__file__).resolve().parents[1],
+                                   source=upgrade_from(argv), skip=True)
+        return None if source is None else ['--upgrade-inputs', FROM_OPTION + source]
+    return ['--system-native-inputs'] if '--native-inputs' in argv else []
 
 
-def latest_upgrade_source(root):
-    from upgrade_history import main_revision, upgrade_matrix
+def vm_upgrade_source(root, *, source=None, skip=False):
+    from upgrade_history import main_revision, no_upgrade_source, vm_upgrade_sources
     from vm_selection import selected
 
-    _, versions = upgrade_matrix(root, selected().require_package_format(), revision=main_revision(root))
-    return 'v' + versions[-1]
+    vm = selected()
+    current, versions = vm_upgrade_sources(root, vm, revision=main_revision(root), source=source)
+    if versions:
+        return 'v' + versions[-1]
+    detail = no_upgrade_source(vm, current)
+    if skip:
+        print(f'system: skipped upgrade. {detail}', flush=True)
+        return None
+    raise ValueError(detail)
 
 
 def prepared_vm_options(category, argv, directory):
@@ -1282,7 +1293,7 @@ def plan(root, category, argv):
             from upgrade_history import FROM_OPTION, upgrade_from
             from vm_selection import arguments
             if len(argv) == 3 or (len(argv) == 4 and upgrade_from(argv[3:])):
-                source = upgrade_from(argv[3:]) or latest_upgrade_source(root)
+                source = vm_upgrade_source(root, source=upgrade_from(argv[3:]))
                 return [python_file(root, 'tools/vm_artifacts.py', '--upgrade-inputs',
                                     FROM_OPTION + source, *arguments())], False
         if category == 'artifacts' and argv == ['prepare', '--for-vm', '--no-action-inputs']:
@@ -1402,6 +1413,9 @@ def _main(argv=None, *, detached=False, checkpoint=None, reloading=False, upstre
         if category in ('system', 'e2e') and '--list' not in args and not system_check_selection(args):
             planned, _ = plan(root, category, args)
             if not has_artifacts(planned[0]):
+                flags = vm_preparation_flags(category, args)
+                if flags is None:
+                    return 0
                 from test_retention import allocate
                 from test_storage import scratch_descriptors
                 from vm_selection import arguments as vm_arguments
@@ -1409,7 +1423,7 @@ def _main(argv=None, *, detached=False, checkpoint=None, reloading=False, upstre
                 print('run-tests: output=' + directory, flush=True)
                 status = subprocess.run(
                     python_file(root, 'tools/vm_artifacts.py',
-                                *vm_preparation_flags(category, args),
+                                *flags,
                                 '--output', directory,
                                 *vm_arguments()),
                     cwd=root, env=host.environment(root), pass_fds=scratch_descriptors(),

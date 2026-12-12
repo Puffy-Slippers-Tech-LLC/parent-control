@@ -14,7 +14,7 @@ from system_extension_monitor import (
     BrokerEvents, DISABLED_CHOICE, ENABLED_CHOICE, Shell, UUID,
     invocation, native_choices, state_digest,
 )
-from system_graphical_expiry import child_session, wait_for
+from system_graphical_expiry import password_session, wait_for
 from system_session_expiry import grant, identities, installed_manager
 
 
@@ -111,11 +111,11 @@ def verify(publish):
     accounts = identities()
     manager = installed_manager()
     child = accounts['child']
-    session, _ = wait_for(lambda: child_session(child), 'extension-parent:child-session')
+    session, _ = wait_for(lambda: password_session(child), 'extension-parent:child-session')
     child_account, _ = manager._account(child)
     shell = Shell(child_account, manager.session_bus_address(child))
     try:
-        # Saved-off autologin need not start the D-Bus-activated broker. Start
+        # Saved-off entry need not start the D-Bus-activated broker. Start
         # it through a read before the shared isolation helper pins its owner.
         accepted(call(accounts['parent'], 'GetPreferences', '(u)', (child,)))
         with guest.isolated_extension_monitor():
@@ -182,7 +182,7 @@ def verify_actions(publish, accounts, manager, shell, session):
                               and row['operation'] not in action_operations
                               for _stamp, row in events.since(actions_started)),
                       'extension-parent:automatic-repair-during-isolation')
-        current = child_session(child)
+        current = password_session(child)
         guest.require(current is not None and current[0] == session,
                       'extension-parent:child-session-replaced')
 

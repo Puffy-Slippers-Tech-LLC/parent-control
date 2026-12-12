@@ -13,9 +13,9 @@ import time
 
 import system_guest as guest
 from system_assertions import accepted, account_property, call, counting_daily_allowance, session_limits
-from system_extension_monitor import BrokerEvents, UUID, invocation, native_choices, state_digest
+from system_extension_monitor import BrokerEvents, UUID, invocation, native_choices, prepare, state_digest
 from system_extension_parent import recovery_proof
-from system_graphical_expiry import child_session, screen_lock_observation, wait_for
+from system_graphical_expiry import password_session as session, screen_lock_observation, wait_for
 from system_session_expiry import identities, installed_manager
 
 HISTORY = guest.PAYLOAD / 'results' / 'extension-login.json'
@@ -45,17 +45,6 @@ runpy.run_path(launcher, run_name='__main__', init_globals={
 '''
 OVERRIDE_CONTENT = ('[Service]\nExecStart=\nExecStart=/usr/bin/python3 -I -B -c '
                     + json.dumps(BROKER_WITHOUT_MONITOR) + '\n')
-
-
-def prepare():
-    from system_extension_monitor import prepare as prepare_choices
-    prepare_choices()
-    child = identities()['child']
-    guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
-               f'/org/freedesktop/Accounts/User{child}', 'org.freedesktop.Accounts.User',
-               'SetAutomaticLogin', 'b', 'false'])
-    guest.require(account_property(child, 'org.freedesktop.Accounts.User',
-                                   'AutomaticLogin') is False, 'extension-login:autologin-enabled')
 
 
 def load():
@@ -109,10 +98,6 @@ def restore_monitor(history):
 def timer():
     from oh_no_parent_control.adapters import TimerUsage
     return TimerUsage(None)
-
-
-def session(child):
-    return child_session(child, service='gdm-password')
 
 
 def usage(uid):
@@ -213,8 +198,7 @@ def recovered(history, manager, accounts, kind):
                       and current[1]['Scope'] == history['scope']
                       and guest.run(['systemctl', 'is-active', history['scope']]) == 'active',
                       'extension-login:original-session-replaced')
-        return not screen_lock_observation(child, history['session'], manager, account,
-                                           service='gdm-password')['screensaver_active']
+        return not screen_lock_observation(child, history['session'], manager, account)['screensaver_active']
     wait_for(unlocked, 'extension-login:original-session-not-unlocked')
     wait_for(lambda: manager._runtime_state(account) == (True, True),
              'extension-login:runtime-not-active')
@@ -254,8 +238,8 @@ def command(name):
             guest.require(value is not None and value[0] == history['session']
                           and value[1]['Scope'] == history['scope'],
                           'extension-login:original-session-replaced')
-            active = screen_lock_observation(accounts['child'], history['session'], manager, account,
-                                             service='gdm-password')['screensaver_active']
+            active = screen_lock_observation(accounts['child'], history['session'],
+                                             manager, account)['screensaver_active']
             return value if active else None
         current = wait_for(locked, 'extension-login:original-session-not-locked')
         guest.require(current is not None and current[0] == history['session']

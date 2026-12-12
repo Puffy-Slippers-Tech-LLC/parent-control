@@ -1188,6 +1188,8 @@ def reproduce_system_graphical_expiry(lease, fixture_selection):
         transport.reboot()
         transport.wait_boot_complete()
         renew_after_reboot(context)
+        system.enter_fixture_desktop(transport, lease, directory, system.RunLedger(), context,
+                                     fixture_selection, operation='graphical-expiry-entry')
 
         def bounded_public_call(*arguments, **options):
             # Diagnostic reads must leave time to probe the retained setup

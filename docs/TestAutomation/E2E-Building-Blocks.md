@@ -450,22 +450,19 @@ restoration and final VM off-state passed; coverage was regenerated after both c
 
 ### Sign-in routes by command
 
-These blocks sign fixture accounts in without GUI input: no chooser clicks,
-coordinates, image matching or accessibility tree of GDM or the desktops. Per
-the [UI mandate](../Mandates/UI-Automation-Mandate.MD), GDM and desktop work
-here is harness infrastructure; the customer result is the session that logind,
-the process list and the boot journal report. Parent visits keep the GDM07
-challenge and PARENT blocks. One module, `sign_in_routes`, owns every
-binding: `sign_in_routes.observe(transport, binding)` sends itself to the guest
-for the `system:desktop-*` and `system:console-*` tags routed by
-`installed_journey.system_operation`, and `onpc_sign_in_routes.pm` is the worker
-side. Bindings are closed sets of fixture roles (`parent`, `standard`, `child`)
-and desktops; each guest run carries the attempt marker guard and reports only
-fixed result codes.
+These blocks use public system commands for fixture setup and independent
+result observation. For desktop entry, the worker reuses the guarded GDM
+challenge for the declared account. The session result comes from logind,
+the desktop processes and the boot journal. Parent visits reuse GDM07 and
+the PARENT blocks. `sign_in_routes.observe` sends the fixed desktop and console
+bindings to the guest under the attempt guard. `DesktopChoiceJourney` binds
+desktop preparation to its corresponding result. `onpc_sign_in_routes.pm`
+uses the declared stages and existing password handler. The bindings name a
+fixed fixture role (`parent`, `standard` or `child`) and desktop.
 
 | ID | Kind | Block and explicit contract | Callees / reuse source | Status |
 | --- | --- | --- | --- | --- |
-| SIGN01 | C | Sign one fixture account in to a declared desktop (`plasma`, `xfce`, `sway` or the distribution's GNOME `default`) and observe either a running session, then sign it out, or a refusal with the product's refusal record. Requires the active greeter, no local graphical user session and automatic login off. | `desktop-*` bindings: AccountsService `SetSession`/`SetSessionType`, `SetAutomaticLogin(true)`, one `display-manager.service` restart, then `SetAutomaticLogin(false)` after the outcome. A run needs an active `gdm-autologin` session of the declared `Type` with the desktop's processes for at least five seconds; GDM leaves logind's `Desktop` empty, so the processes identify the desktop; a refusal needs the product's record after the attempt's cursor, no session and no desktop process. A Wayland refusal (session-gate record) returns to the greeter. An X11 refusal (`route=x11` PAM record) is refused with no desktop opening. After every outcome, and after a run's session has fully ended, the block keeps Fedora's automatic KMS console off for the boot (it starts on the VT a session leaves in front and holds DRM master, so a greeter fails), restarts the display manager and waits until one greeter, with its GNOME Shell running, has stayed active for five seconds: GDM's own return after an automatic login varies (it can replace its first greeter after Plasma, waits out an X11 session's teardown, and shows none after an X11 refusal). `desktop-capability` requires Plasma and Xfce installed, Sway not yet installed and its manifest verified; `desktop-parent-plasma-visit` restores the saved choice and is not applicable without Plasma. X11 steps are not applicable without GDM's X helper and Xorg. `desktop-*-saved-*` reads the saved `Session`/`XSession`. | ready |
+| SIGN01 | C | Sign one fixture account in to Plasma, Xfce, Sway or the distribution's default GNOME desktop. Observe the running desktop and end its session, or observe the expected refusal. Start from the active greeter with no local graphical user session and automatic sign-in off. | `desktop-*-prepare` sets the AccountsService session and type when a desktop is specified, then binds the account and journal cursor to the exact result stage. The worker authenticates once after a fresh GDM recipient recheck. A run requires a stable local `gdm-password` session of the expected type with the desktop's processes. A refusal requires a new product record and absence of the desktop. Wayland refusal returns to the account list. X11 refusal retains its PAM reason, then the test renews GDM. The helper keeps Fedora's automatic KMS console off for the boot so the greeter can reclaim the display. The `desktop-capability` stage verifies the baseline desktop inputs and determines X11 support before any X11 authentication is declared. `desktop-*-saved-*` reads the saved `Session` and `XSession` values. | qualified on Ubuntu 26.04 by case 278 and the desktop sign-in qualification |
 | SIGN02 | A | SSH password sign-in to 127.0.0.1 with the stock client for a fixture role, expecting a signed-in command result or refusal; separately confirm the administrator transport. | `console-ssh-*` bindings: a pseudo-terminal answers only the exact `name@127.0.0.1's password:` prompt once with the fixture secret (registered with `watch_activity.secret`); host key pinned from `ssh_host_ed25519_key.pub`. Signed in requires exit 0 and the account's UID from `id -u`; refused requires exit 255, the `non-gdm service=sshd` PAM record and no remaining SSH session. `console-ssh-root` requires root and `SSH_CONNECTION`. | ready |
 | SIGN03 | C | Text-console sign-in on VT6: start the stock getty, prove the login prompt, type the account name, prove the account's echo-off password prompt, type the fixture password once and observe the signed-in session (then sign out) or refusal. | `console-vt-*` bindings select VT6 like `vt6_authentication.select_console` (KMSCON masked at runtime on Fedora) and read `/dev/vcsa6`, the `agetty`/`login` processes and the terminal's echo flag. `login` wipes the typed name from its arguments, so the `login: NAME` screen row, echo off and the single `login` on tty6 prove the recipient. Each prompt reply carries `vt_recipient`; `onpc_sign_in_routes::text_console` types the name and `onpc_password::enter_vt_password` admits one password per proved stage. The journey seals recordings with `protect_capture` from the password reply until the result stage, and keeps them sealed after a failure. Signed in requires one local `login` session on tty6; refused requires the `non-gdm service=login` PAM record and no session. Both return to the greeter session. | ready |
 
@@ -498,7 +495,9 @@ selects Jordan in a new Parent window, edits the limit and signs out.
   in over SSH and administrator SSH continues; at VT6 Jordan is refused and
   Jamie signs in.
 - Case 139 adds `removed-plasma` (`desktop-parent-plasma-visit`) after the
-  removed Parent's sign-out: Plasma still runs once the product is removed.
+  removed Parent's sign-out. The unlimited administrator uses a separate
+  automatic-entry compatibility binding, which restores the saved desktop
+  choice and is applicable wherever Plasma is installed.
 
 Qualify the blocks first, with unlimited accounts only:
 `tools/run-tests system --vm NAME check_e2e_desktop_sign_in` (Riley Plasma and

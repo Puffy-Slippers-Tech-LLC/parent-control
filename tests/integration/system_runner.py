@@ -62,6 +62,7 @@ BROKER_STARTUP_CASE = 'test_broker_policy_startup_failure_recovery'
 BROKER_STARTUP_PHASE = 'broker-startup'
 USAGE_CHECKPOINT_CASE = 'test_active_usage_checkpoint_retry'
 USAGE_CHECKPOINT_PHASE = 'usage-checkpoint'
+ATTACHED_ENTRY_PHASES = ('extension', 'extension-login', USAGE_CHECKPOINT_PHASE, 'startup')
 SAVED_TIME_LOCK_CASE = 'test_saved_time_lock_before_capture'
 SAVED_TIME_LOCK_PHASE = 'saved-time-lock'
 SAVED_TIME_ORDINARY_PHASE = 'saved-time-lock-ordinary'
@@ -252,8 +253,10 @@ PHASE_PREREQUISITES = {
     'authorization': ('retained-app-snapshot', 'authorization-accounts'),
     'enforcement': ('retained-app-snapshot', 'native-enforcement-fixture'),
     'session': ('retained-app-snapshot',),
-    SAVED_TIME_LOCK_PHASE: ('retained-app-snapshot', 'child-autologin-fixture-and-second-reboot'),
-    SAVED_TIME_ORDINARY_PHASE: ('saved-time-lock-phase', 'guest-reboot', 'boot-readiness'),
+    SAVED_TIME_LOCK_PHASE: ('retained-app-snapshot', 'child-policy-fixture-and-second-reboot',
+                            'guarded-child-desktop-entry'),
+    SAVED_TIME_ORDINARY_PHASE: ('saved-time-lock-phase', 'guest-reboot', 'boot-readiness',
+                                'guarded-child-desktop-entry'),
     'extension': ('retained-app-snapshot', 'gnome-monitor-fixture-and-second-reboot'),
     'extension-login': ('retained-app-snapshot', 'fresh-gdm-login-and-retained-unlock'),
     USAGE_CHECKPOINT_PHASE: ('retained-app-snapshot', 'gnome-monitor-fixture-and-second-reboot',
@@ -1983,10 +1986,10 @@ def stage_selected_inputs(selection, destination):
             'sha256': baseline.digest(adapter),
             'sources': {'tests/e2e/startup_observations.py':
                         baseline.digest(ROOT / 'tests/e2e/startup_observations.py')}}
-    if any(item.case_id == KIOSK_AGENT_CASE for item in selection.executions) or 'extension-login' in selection.phases or any(
-            item.case_id in GRAPHICAL_EXPIRY_CASES for item in selection.executions) or any(
-            item.case_id == 'test_child_extension_monitor_native_recovery'
-            for item in selection.executions):
+    if (any(phase in selection.phases for phase in ATTACHED_ENTRY_PHASES) or
+            any(item.case_id in (*GRAPHICAL_EXPIRY_CASES, SAVED_TIME_LOCK_CASE,
+                                 KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE)
+                for item in selection.executions)):
         # The graphical input manifest also validates its worker's deferred
         # imports, before the attached desktop observer is constructed.
         sys.path.insert(0, str(ROOT / 'tests/e2e'))
@@ -2530,6 +2533,28 @@ class HistoryObservation:
         progress.release_finished()
 
 
+def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                          *, role='child', operation='fixture-desktop-entry'):
+    """Enter a fresh fixture desktop under the installed runner's live lease."""
+    sys.path.insert(0, str(ROOT / 'tests/e2e'))
+    from desktop_session import fixture_desktop_plan, run_attached
+    from provenance import VerifiedInputs
+
+    require(re.fullmatch(r'[a-z][a-z0-9-]*', operation) and fixture_context is not None
+            and fixture_selection is not None, 'fixture-desktop:attached-inputs')
+    fixture_context['controller'].require_ready(fixture_context['receipt'])
+    plan = fixture_desktop_plan(role)
+    verified = VerifiedInputs(lease=lease, root=ROOT)
+    output = directory / operation
+    output.mkdir(mode=0o700)
+    with ledger.measure('test', operation=operation):
+        result = run_attached(output, lease, vm, ledger, plan,
+            expected_inputs=verified.source_files, verified=verified,
+            progress=lambda stage, observed: log('stage:' + operation + '-' + stage))
+    (output / 'result.json').write_bytes(baseline.encode(result))
+    return result
+
+
 def observe_graphical_expiry(vm, lease, directory, ledger, fixture_context, fixture_selection,
                              *, foreground_revoke=False, pending_approval=False, policy_order=False,
                              session_replacement=False, broker_crash=False, broker_stop=False, broker_stall=False,
@@ -2610,13 +2635,13 @@ def prepare_extension_parent(vm, lease, directory, ledger, fixture_context, fixt
     (output / 'result.json').write_bytes(baseline.encode(result))
 
 
-def extension_parent_preparation(vm, run, lease, directory, ledger,
-                                fixture_context, fixture_selection):
-    """Defer parent entry until the selected case finishes its child histories."""
+def extension_monitor_preparation(vm, run, lease, directory, ledger,
+                                  fixture_context, fixture_selection):
+    """Admit the monitor histories' fresh child and deferred parent entries."""
     pending = b''
     requested = False
 
-    def on_output(data):
+    def on_parent_request(data):
         nonlocal pending, requested
         pending += data
         while b'\n' in pending:
@@ -2640,6 +2665,45 @@ def extension_parent_preparation(vm, run, lease, directory, ledger,
             finally:
                 vm.commands.progress = previous_progress
         require(len(pending) <= 1024 * 1024, 'extension-parent:preparation-output-bound')
+
+    def enter_child(entry):
+        enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                              operation=entry)
+
+    return fixture_desktop_request(vm, run, enter_child,
+        'extension-lifecycle-child-entry', 'extension-report-child-entry',
+        'extension-source-restored-child-entry', 'extension-crash-child-entry',
+        'extension-parent-stage-child-entry', then=on_parent_request)
+
+
+def fixture_desktop_request(vm, run, enter_desktop, *operations, then=None):
+    """Allow a selected pytest history to request its next guarded entry."""
+    pending = b''
+    remaining = iter(operations)
+
+    def on_output(data):
+        nonlocal pending
+        if then is not None:
+            then(data)
+        pending += data
+        while b'\n' in pending:
+            line, pending = pending.split(b'\n', 1)
+            if line != b'ONPC-FIXTURE-DESKTOP-ENTRY':
+                continue
+            entry = next(remaining, None)
+            require(entry is not None, 'fixture-desktop:unexpected-entry-request')
+            previous_progress = vm.commands.progress
+            vm.commands.progress = None
+            try:
+                from owned_commands import vm_operation
+                with vm_operation():
+                    enter_desktop(entry)
+                    vm.call(['env', f'ONPC_EXPECTED_RUN={run}', 'PYTHONDONTWRITEBYTECODE=1',
+                             '/usr/bin/python3', '-B', PAYLOAD + '/system_graphical_expiry.py',
+                             'desktop-ready'], timeout=120)
+            finally:
+                vm.commands.progress = previous_progress
+        require(len(pending) <= 1024 * 1024, 'fixture-desktop:request-output-bound')
 
     return on_output
 
@@ -2772,6 +2836,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
     previous = [directory / 'input' / ('previous-package.' + extension)
                 for extension in ('deb', 'rpm')]
     has_previous = any(path.exists() for path in previous)
+    saved_grant_desktop = False
+    if has_previous and any(item.case_id == SAVED_GRANT_UPDATE_CASE for item in selection.executions):
+        previous_source = json.loads((directory / 'input/previous-inputs.json').read_bytes())['source']
+        saved_grant_desktop = previous_source.get('release_name') is None
     current_build = not has_previous
     original_debdb = (clean and not already_installed and not preparation_only and previous[0].is_file()
                       and json.loads((directory / 'input/previous-inputs.json').read_bytes())[
@@ -2898,7 +2966,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             fixture_context['controller'].require_ready(fixture_context['receipt'])
 
     def reboot():
-        attached_login = 'extension-login' in selection.phases
+        attached_login = saved_grant_desktop or any(phase in selection.phases
+                                                    for phase in ATTACHED_ENTRY_PHASES)
         if already_installed or attached_login:
             require_fixture_ready()
         vm.reboot()
@@ -2906,6 +2975,13 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             vm.wait_boot_complete()
             from system_fixture_preparation import renew_after_reboot
             renew_after_reboot(fixture_context)
+
+    def saved_grant_entry(operation):
+        def enter_desktop(entry):
+            enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                  role='standard', operation=entry)
+
+        return fixture_desktop_request(vm, run, enter_desktop, operation)
 
     run = lease.state['run']
     qualification_pending = False
@@ -3041,13 +3117,17 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     collect_guest('installed')
             log('stage:previous-package-reboot')
             with ledger.measure('reboot', operation='previous-package'):
-                vm.reboot()
+                if saved_grant_desktop:
+                    reboot()
+                else:
+                    vm.reboot()
             if original_debdb:
                 fixture_context, _ = prepare_fixtures()
             if previous_policy:
                 log('stage:pytest-previous-policy')
                 with ledger.measure('test', operation='pytest-previous-policy'):
-                    run_phase('previous-policy')
+                    run_phase('previous-policy', on_output=saved_grant_entry('legacy-grant-desktop')
+                              if saved_grant_desktop else None)
                 with ledger.measure('collection'):
                     collect_guest('installed')
         if (not already_installed and not first_configure and pam_history is None and not trusted_fixtures
@@ -3084,7 +3164,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     vm.call(guest_command(run, 'hold-baseline-display-gate'), timeout=180)
                 if current_build:
                     history.start(owner)
-                vm.reboot()
+                if saved_grant_desktop:
+                    reboot()
+                else:
+                    vm.reboot()
                 if has_previous:
                     # Package payload verification preceded the reboot. Its
                     # new boot is the first interval with current code only.
@@ -3102,7 +3185,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 if observe_package_boot:
                     run_phase(phase, after=after_rebooted, owner=owner)
                 else:
-                    run_phase(phase)
+                    run_phase(phase, on_output=saved_grant_entry('merged-grant-desktop')
+                              if saved_grant_desktop else None)
         recovery_phases = tuple(phase for history in REMOVAL_HISTORIES
                                 for phase in history.phases)
         rebooted_recovery_phases = tuple(phase for phase in recovery_phases
@@ -3150,6 +3234,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 if current_build:
                     history.start(phase_owner(phase))
                 prepare_reboot('system_saved_time_lock.py', phase, ordinary_daytime=True)
+            if phase in SAVED_TIME_LOCK_PHASES:
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation=phase + '-entry')
             if phase == 'session' and graphical_expiry:
                 owner = next(item for item in phase_executions(selection, phase)
                              if item.case_id in GRAPHICAL_EXPIRY_CASES)
@@ -3159,6 +3246,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 prepare_reboot('system_graphical_expiry.py', 'graphical-expiry',
                                ordinary_daytime=owner.case_id in (
                                    GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, POLICY_ORDER_CASE))
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation='graphical-expiry-entry')
                 with ledger.measure('test', operation='graphical-expiry'):
                     observe_graphical_expiry(vm, lease, directory, ledger,
                                              fixture_context, fixture_selection,
@@ -3186,8 +3275,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             if phase in ('extension', USAGE_CHECKPOINT_PHASE):
                 if current_build:
                     history.start(phase_owner(phase))
-                prepare_reboot('system_extension_monitor.py',
-                               'extension-monitor' if phase == 'extension' else phase)
+                operation = 'extension-monitor' if phase == 'extension' else phase
+                prepare_reboot('system_extension_monitor.py', operation)
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation=operation + '-child-entry')
             if phase == 'extension-login':
                 if current_build:
                     history.start(phase_owner(phase, EXTENSION_LOGIN_CASE))
@@ -3206,11 +3297,13 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 if current_build:
                     history.start(phase_owner(phase))
                 prepare_reboot('system_extension_startup.py', 'extension-startup', timeout=720)
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation='extension-startup-child-entry')
             log('stage:pytest-' + phase)
             with ledger.measure('test', operation='pytest-' + phase):
                 if already_installed:
                     require_fixture_ready()
-                guest_request = (extension_parent_preparation(
+                guest_request = (extension_monitor_preparation(
                     vm, run, lease, directory, ledger, fixture_context, fixture_selection)
                     if phase == 'extension' and any(
                         item.case_id == 'test_child_extension_monitor_native_recovery'

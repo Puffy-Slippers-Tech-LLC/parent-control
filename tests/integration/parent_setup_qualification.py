@@ -1288,9 +1288,8 @@ class SavedTimeOverlayQualification(ChallengesQualification):
 class DesktopSignInQualification(ChallengesQualification):
     @staticmethod
     def journey(context, progress):
-        from desktop_choice_case import QUALIFICATION_PLAN
-        from installed_journey import InstalledJourney
-        return InstalledJourney(context, progress, QUALIFICATION_PLAN)
+        from desktop_choice_case import DesktopChoiceJourney, QUALIFICATION_PLAN
+        return DesktopChoiceJourney(context, progress, QUALIFICATION_PLAN)
 
 
 class ConsoleSignInQualification(ChallengesQualification):

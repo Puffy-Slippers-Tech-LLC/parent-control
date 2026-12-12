@@ -18,7 +18,7 @@ from system_extension_monitor import (
     BrokerEvents, DISABLED_CHOICE, ENABLED_CHOICE, Shell, UUID,
     invocation, native_choices, state_digest,
 )
-from system_graphical_expiry import child_session, prepare_broker_boot, wait_for
+from system_graphical_expiry import password_session, prepare_broker_boot, wait_for
 from system_session_expiry import grant, identities, installed_manager
 
 FIXTURE = guest.PAYLOAD / 'results' / 'extension-startup'
@@ -126,6 +126,8 @@ def prepare():
     child = accounts['child']
     account, _ = manager._account(child)
     guest.require(manager._shell_owner(account) is None, 'extension-startup:prepare-live-shell')
+    guest.require(account_property(child, 'org.freedesktop.Accounts.User', 'AutomaticLogin') is False,
+                  'extension-startup:autologin-enabled')
     guest.require(not FIXTURE.exists() and not FIXTURE.is_symlink(),
                   'extension-startup:fixture-collision')
     from oh_no_parent_control.preferences import PreferenceStore
@@ -170,11 +172,6 @@ def prepare():
         json.dump(prepared, stream)
     prepare_broker_boot(fedora=guest.package_path().suffix == '.rpm',
                         fixture=FIXTURE, helper='system_extension_startup.py')
-    guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
-               f'/org/freedesktop/Accounts/User{child}',
-               'org.freedesktop.Accounts.User', 'SetAutomaticLogin', 'b', 'true'])
-    guest.require(account_property(child, 'org.freedesktop.Accounts.User', 'AutomaticLogin') is True,
-                  'extension-startup:autologin-not-set')
     # Leave this exact owned runtime mask and fault for the real reboot. /run
     # naturally loses the mask on reboot; outer VM restoration owns failures.
     mask = Path('/run/systemd/system') / guest.BROKER
@@ -213,7 +210,7 @@ def broker_ready():
     accounts = identities()
     account, _ = manager._account(accounts['child'])
     guest.require(manager._shell_owner(account) is None
-                  and child_session(accounts['child']) is None,
+                  and password_session(accounts['child']) is None,
                   'extension-startup:boot-child-already-live')
     proof = startup_proof(accounts['parent'], live=False, writes=True)
     guest.require(proof['broker_invocation'] != fault_witness['stopped_invocation'],
@@ -243,7 +240,7 @@ def verify(publish):
     child = accounts['child']
     manager = installed_manager()
     account, _ = manager._account(child)
-    session, props = wait(lambda: child_session(child), 'fresh-child-session')
+    session, props = wait(lambda: password_session(child), 'fresh-child-session')
     wait(lambda: manager._shell_owner(account), 'fresh-shell-unavailable')
     guest.require(invocation() == witness['proof']['broker_invocation'],
                   'extension-startup:boot-broker-replaced-before-login')
@@ -295,7 +292,7 @@ def verify(publish):
             guest.require(proof['broker_invocation'] != identity,
                           'extension-startup:live-broker-not-restarted')
             wait(healthy, name + '-not-recovered')
-            current = child_session(child)
+            current = password_session(child)
             guest.require(current is not None and current[0] == session
                           and time.monotonic() < deadline, 'extension-startup:live-session-replaced')
             repaired(manager, child, expected)

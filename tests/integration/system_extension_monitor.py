@@ -2,8 +2,8 @@
 
 The initial saved-policy write is engineering preparation: it deliberately
 avoids the public enable action, whose own activation would obscure attribution.
-All measured recovery belongs to one real installed broker invocation. The
-outer installed-system owner restores the autologin and policy fixture.
+The history observes the real installed broker. The outer installed-system
+owner restores the policy fixture.
 """
 
 import hashlib
@@ -17,7 +17,9 @@ import time
 
 import system_guest as guest
 from system_assertions import accepted, account_property, account_state, account_states, call, session_limits
-from system_graphical_expiry import child_session, wait_for
+from system_graphical_expiry import (
+    CHILD_DESKTOP_READY, acknowledge_desktop, password_session, wait_for, wait_for_desktop,
+)
 from system_product_failures import allow_product_fault
 from system_session_expiry import LIMITS, grant, identities, installed_manager
 
@@ -106,11 +108,8 @@ def prepare():
                       [item for item in enabled if item != UUID] + [ENABLED_CHOICE])
     manager._set_list(child, 'disabled-extensions',
                       [item for item in disabled if item != UUID] + [UUID, DISABLED_CHOICE])
-    guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
-               f'/org/freedesktop/Accounts/User{accounts["child"]}',
-               'org.freedesktop.Accounts.User', 'SetAutomaticLogin', 'b', 'true'])
     guest.require(account_property(accounts['child'], 'org.freedesktop.Accounts.User',
-                                   'AutomaticLogin') is True, 'extension:autologin-readback')
+                                   'AutomaticLogin') is False, 'extension:autologin-readback')
     FIXTURE.parent.mkdir(mode=0o700, exist_ok=True)
     with FIXTURE.open('x') as stream:
         json.dump({'run': marker['run'],
@@ -118,63 +117,42 @@ def prepare():
                    'other_accounts': others, 'other_child_choices': other_choices}, stream)
 
 
-def renew_child_desktop():
-    """Restore the next stage's fresh autologin desktop without changing policy."""
-    guest.guard()
+def logout_child(child, session):
+    result = json.loads(guest.run([
+        '/usr/bin/python3', '-I', str(guest.PAYLOAD / 'session-control'),
+        'maintenance-logout', str(child), session], timeout=90))
+    guest.require(result.get('outcome') == 'passed' and password_session(child) is None,
+                  'extension:child-logout-not-observed')
+
+
+def request_child_desktop(capfd, *, timeout=660):
+    guest.require(timeout > 0, 'extension:child-entry-budget')
     child = identities()['child']
-    guest.require(account_property(child, 'org.freedesktop.Accounts.User',
-                                   'AutomaticLogin') is True,
-                  'extension:stage-autologin-not-prepared')
-    previous = child_session(child)
-    if previous is not None:
-        session, _ = previous
-        result = json.loads(guest.run([
-            '/usr/bin/python3', '-I', str(guest.PAYLOAD / 'session-control'),
-            'maintenance-logout', str(child), session], timeout=90))
-        guest.require(result.get('outcome') == 'passed' and child_session(child) is None,
-                      'extension:stage-logout-not-observed')
+    guest.require(password_session(child) is None and account_property(
+        child, 'org.freedesktop.Accounts.User', 'AutomaticLogin') is False,
+        'extension:child-entry-precondition')
     # This shared route refuses any other user desktop before restarting GDM.
     guest.prepare_activation_greeter()
-    current = wait_for(lambda: child_session(child), 'extension:stage-child-session')
-    guest.require(previous is None or current[0] != previous[0],
-                  'extension:stage-child-session-not-renewed')
+    with capfd.disabled():
+        wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-FIXTURE-DESKTOP-ENTRY', timeout=timeout)
+    current = password_session(child)
+    guest.require(current is not None and current[1]['LockedHint'] == 'no',
+                  'extension:child-entry-not-observed')
+    return current
 
-    def unlocked():
-        observed = child_session(child)
-        return (observed is not None and observed[0] == current[0]
-                and observed[1]['LockedHint'] == 'no')
 
-    wait_for(unlocked, 'extension:stage-child-session-locked')
+def renew_child_desktop(capfd):
+    child = identities()['child']
+    previous = password_session(child)
+    if previous is not None:
+        logout_child(child, previous[0])
+    renewed, _ = request_child_desktop(capfd)
+    guest.require(previous is None or renewed != previous[0], 'extension:stage-child-session-not-renewed')
 
 
 def request_parent_desktop():
     """Pause pytest until its host owner completes guarded parent entry."""
-    marker = guest.guard()
-    guest.require(not PARENT_READY.exists() and not PARENT_READY.is_symlink(),
-                  'extension:parent-preparation-collision')
-    print('\nONPC-EXTENSION-PARENT-PREPARE\n', end='', flush=True)
-    wait_for(PARENT_READY.exists, 'extension:parent-preparation-timeout', timeout=660)
-    info = PARENT_READY.lstat()
-    guest.require(stat.S_ISREG(info.st_mode) and info.st_uid == info.st_gid == 0
-                  and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600
-                  and info.st_size <= 1024,
-                  'extension:parent-preparation-owner')
-    guest.require(json.loads(PARENT_READY.read_text()) == {
-        'run': marker['run'], 'boot': Path('/proc/sys/kernel/random/boot_id').read_text()},
-        'extension:parent-preparation-identity')
-
-
-def parent_desktop_ready():
-    """Acknowledge only after the host's attached worker has finished cleanup."""
-    marker = guest.guard()
-    guest.require(not PARENT_READY.exists() and not PARENT_READY.is_symlink(),
-                  'extension:parent-preparation-collision')
-    pending = PARENT_READY.with_suffix('.pending')
-    with pending.open('x') as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        json.dump({'run': marker['run'],
-                   'boot': Path('/proc/sys/kernel/random/boot_id').read_text()}, stream)
-    pending.rename(PARENT_READY)
+    wait_for_desktop(PARENT_READY, 'ONPC-EXTENSION-PARENT-PREPARE', timeout=660)
 
 
 class Shell:
@@ -528,7 +506,7 @@ def verify(publish):
         publish('onpc.extension.' + name, json.dumps(value, sort_keys=True))
     accounts = identities()
     child = accounts['child']
-    session, props = wait_for(lambda: child_session(child), 'extension:child-session')
+    session, props = wait_for(lambda: password_session(child), 'extension:child-session')
     guest.require(props['LockedHint'] == 'no', 'extension:initial-child-session-locked')
     manager = installed_manager()
     account, _ = manager._account(child)
@@ -593,7 +571,7 @@ def verify(publish):
             verify_other_accounts(accounts, prepared, 'extension:other-account-changed',
                                   observed=observed)
             verify_membership(manager, account, choices, 'extension')
-            guest.require(invocation() == identity and same_shell() and child_session(child)[0] == session,
+            guest.require(invocation() == identity and same_shell() and password_session(child)[0] == session,
                           'extension:broker-or-session-replaced')
             assisted = {'RecoverChildExtension', 'SetParentControl', 'RequestAccess', 'RequestOwnAccess'}
             guest.require(not any(row['event'] == 'service.006' and row['fields']['method'] in assisted
@@ -735,7 +713,7 @@ def verify(publish):
         verify_other_accounts(accounts, prepared, 'extension:other-account-changed')
         guest.require(native_choices(manager, accounts['other']) == prepared['other_child_choices'],
                       'extension:other-child-extension-changed')
-        guest.require(invocation() == identity and same_shell() and child_session(child)[0] == session,
+        guest.require(invocation() == identity and same_shell() and password_session(child)[0] == session,
                       'extension:broker-or-session-replaced')
         record('parent-off', {'saved_off': True, 'native_enable_attempts': 0,
                               'other_accounts_preserved': True})
@@ -752,7 +730,7 @@ def verify(publish):
             shell.close()
 
 
-def verify_lifecycle(publish):
+def verify_lifecycle(publish, request_desktop):
     """One retained installed history for session, approval and stop ownership.
 
     The authentication challenge is genuine, deliberately cancelled, and never
@@ -848,7 +826,7 @@ def verify_lifecycle(publish):
             yield caller, agent, requested
 
     try:
-        wait(lambda: child_session(child), 'initial-session')
+        wait(lambda: password_session(child), 'initial-session')
         shell = observe()
         accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, 1440)))
         wait(healthy, 'initial-enable')
@@ -866,17 +844,14 @@ def verify_lifecycle(publish):
         disable()
         wait(lambda: recovered(started), 'before-logout-not-recovered')
         recovered_at = time.monotonic()
-        session, _ = child_session(child)
+        session, _ = password_session(child)
         previous_bus = bus_identity(shell)
         unit = f'user@{child}.service'
         user_invocation = guest.run(['systemctl', 'show', unit, '--property=InvocationID', '--value'])
         guest.require(re.fullmatch(r'[0-9a-f]{32}', user_invocation)
                       and user_invocation != '0' * 32, 'extension:lifecycle-user-manager-identity')
         guest.require(time.monotonic() - recovered_at < 60, 'extension:lifecycle-logout-too-late')
-        logout = json.loads(guest.run(['/usr/bin/python3', '-I', str(guest.PAYLOAD / 'session-control'),
-                                      'maintenance-logout', str(child), session], timeout=90))
-        guest.require(logout.get('outcome') == 'passed' and child_session(child) is None,
-                      'extension:lifecycle-logout-not-observed')
+        logout_child(child, session)
         wait(lambda: any(old == previous_bus[1] and not new
                          for _stamp, old, new in shell.owner_events),
              'shell-owner-loss-not-delivered', timeout=15)
@@ -896,10 +871,7 @@ def verify_lifecycle(publish):
         guest.require(guest.run(['systemctl', 'show', unit,
                       '--property=ActiveState', '--value']) == 'inactive',
                       'extension:lifecycle-old-user-manager-still-active')
-        # The maintained route refuses any remaining user desktop and starts
-        # GDM afresh; prepared autologin supplies a real new child session.
-        guest.prepare_activation_greeter()
-        renewed, _ = wait(lambda: child_session(child), 'fresh-session')
+        renewed, _ = request_desktop(timeout=min(660, deadline - time.monotonic()))
         guest.require(renewed != session, 'extension:lifecycle-session-not-renewed')
         shell = observe()
         current_bus = bus_identity(shell)
@@ -1018,12 +990,12 @@ except UIClientError as error:
 '''
 
 
-def verify_failure_reporting(publish):
+def verify_failure_reporting(publish, request_desktop):
     """One native ERROR, deferred report/draft, then conservative bus-loss hold.
 
     The sole native payload fault is restored before renewing the Shell module
     cache. Whole-bus loss uses the runner-created user manager, never a PID kill.
-    The outer installed-system owner restores autologin and the VM fixture.
+    The outer installed-system owner restores the VM fixture.
     """
     from contextlib import contextmanager
 
@@ -1037,6 +1009,7 @@ def verify_failure_reporting(publish):
     accounts = identities()
     child = accounts['child']
     manager = installed_manager()
+    from oh_no_parent_control.core import DAILY_LIMIT_FLAG
     from oh_no_parent_control.extension_manager import COMMAND_TIMEOUT_SECONDS, _run_private_session
     from oh_no_parent_control.preferences import PreferenceStore
     account, _ = manager._account(child)
@@ -1068,23 +1041,12 @@ def verify_failure_reporting(publish):
         return value
 
     def observe():
-        wait(lambda: child_session(child), 'child-session')
+        wait(lambda: password_session(child), 'child-session')
         return observe_shell(account, manager, wait, observers)
 
-    def automatic_login(enabled):
-        guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
-                   f'/org/freedesktop/Accounts/User{child}', 'org.freedesktop.Accounts.User',
-                   'SetAutomaticLogin', 'b', str(enabled).lower()])
-        guest.require(account_property(child, 'org.freedesktop.Accounts.User',
-                                       'AutomaticLogin') is enabled,
-                      'extension:failure-autologin-readback')
-
     def logout():
-        session, _ = child_session(child)
-        result = json.loads(guest.run(['/usr/bin/python3', '-I', str(Path(__file__).with_name('session-control')),
-                                     'maintenance-logout', str(child), session], timeout=90))
-        guest.require(result.get('outcome') == 'passed' and child_session(child) is None,
-                      'extension:failure-logout-not-observed')
+        session, _ = password_session(child)
+        logout_child(child, session)
 
     def report_state():
         # A fixed transient service is the product's singleton ownership
@@ -1201,6 +1163,41 @@ def verify_failure_reporting(publish):
         guest.require(native_choices(manager, accounts['other']) == prepared['other_child_choices'],
                       'extension:failure-other-child-extension-changed')
 
+    def enter_for_monitor_observation():
+        # With native limits active, successful PAM authentication also repairs
+        # the extension. Pause native enforcement for this engineering entry so
+        # the live monitor sees the replacement Shell and the saved enabled policy.
+        # Malcontent rejects a disabled limit type paired with a live grant.
+        saved = account_state(child)
+        preferences, limit_type, daily_limit, extension, app_filter = saved
+        guest.require(password_session(child) is None and limit_type == DAILY_LIMIT_FLAG
+                      and daily_limit == 86400
+                      and store.load(child)['parent_control_enabled'],
+                      'extension:failure-monitor-entry-precondition')
+        daily_only = (preferences, limit_type, daily_limit, [0, 0], app_filter)
+        entry_state = (preferences, 0, daily_limit, [0, 0], app_filter)
+        broker = invocation()
+
+        def set_native(field, signature, *values):
+            guest.run(['busctl', '--system', 'set-property', 'org.freedesktop.Accounts',
+                       f'/org/freedesktop/Accounts/User{child}', LIMITS, field, signature,
+                       *map(str, values)])
+
+        try:
+            set_native('ActiveExtension', '(tu)', 0, 0)
+            guest.require(account_state(child) == daily_only, 'extension:failure-monitor-daily-only')
+            set_native('LimitType', 'u', 0)
+            guest.require(account_state(child) == entry_state, 'extension:failure-monitor-entry-state')
+            request_desktop(timeout=min(660, deadline - time.monotonic()))
+            guest.require(account_state(child) == entry_state, 'extension:failure-monitor-entry-changed')
+        finally:
+            if account_state(child) == entry_state:
+                set_native('LimitType', 'u', limit_type)
+            if account_state(child) == daily_only:
+                set_native('ActiveExtension', '(tu)', *extension)
+            guest.require(account_state(child) == saved, 'extension:failure-monitor-entry-not-restored')
+        guest.require(invocation() == broker, 'extension:failure-monitor-entry-broker-replaced')
+
     child_events_before = {(row['segment'], row['sequence']) for row in BrokerEvents.read('child')}
 
     def no_submission():
@@ -1279,7 +1276,7 @@ def verify_failure_reporting(publish):
         # The original source is back, but GNOME caches imports for a Shell
         # lifetime. Renew the session before the explicit parent recovery.
         logout()
-        guest.prepare_activation_greeter()
+        enter_for_monitor_observation()
         shell = observe()
         accepted(call(accounts['parent'], 'RecoverChildExtension', '(u)', (child,)))
         wait(healthy, 'parent-recovery')
@@ -1290,8 +1287,8 @@ def verify_failure_reporting(publish):
         bus_id = shell.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
                             'org.freedesktop.DBus', 'GetId', '()', (), '(s)')
         owner = user_identity()
-        automatic_login(False)
-        guest.require(user_identity() == owner and child_session(child) is not None,
+        guest.require(account_property(child, 'org.freedesktop.Accounts.User', 'AutomaticLogin') is False
+                      and user_identity() == owner and password_session(child) is not None,
                       'extension:failure-crash-fixture-replaced')
         guest.require(time.monotonic() - recovered_at < 60, 'extension:failure-crash-too-late')
         crash_at = time.monotonic()
@@ -1299,7 +1296,7 @@ def verify_failure_reporting(publish):
         wait(shell.bus.is_closed, 'whole-bus-loss-not-delivered', timeout=30)
         lost_at = time.monotonic()
         guest.require(lost_at - recovered_at < 60, 'extension:failure-bus-loss-outside-crash-window')
-        wait(lambda: child_session(child) is None, 'crashed-session-retained')
+        wait(lambda: password_session(child) is None, 'crashed-session-retained')
         guest.require(guest.run(['systemctl', 'show', user_unit, '--property=ActiveState',
                                 '--value']) == 'inactive', 'extension:failure-user-manager-not-stopped')
         # The stopped manager may leave its old socket pathname. A separate
@@ -1314,8 +1311,7 @@ def verify_failure_reporting(publish):
         persisted = _run_private_session([*settings, 'get', *switch], **options)
         guest.require(persisted.stdout.strip() == 'true',
                       'extension:failure-offline-global-disable-not-saved')
-        automatic_login(True)
-        guest.prepare_activation_greeter()
+        enter_for_monitor_observation()
         shell = observe()
         guest.require(shell.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
                       'org.freedesktop.DBus', 'GetId', '()', (), '(s)') != bus_id,
@@ -1360,8 +1356,9 @@ def verify_failure_reporting(publish):
 
 
 if __name__ == '__main__':
-    guest.require(sys.argv[1:] in (['prepare'], ['parent-ready']), 'extension:arguments')
+    guest.require(sys.argv[1:] in (['prepare'], ['parent-ready']),
+                  'extension:arguments')
     if sys.argv[1] == 'prepare':
         prepare()
     else:
-        parent_desktop_ready()
+        acknowledge_desktop(PARENT_READY)

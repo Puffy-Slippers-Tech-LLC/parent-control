@@ -9,9 +9,11 @@ use onpc_password ();
 use testapi ();
 
 # Command-driven desktop, SSH and text-console sign-ins (sign_in_routes.py).
-# The controller performs each system stage; Parent visits reuse the GDM
-# challenge and PARENT leaves. Only VT6 receives keys here.
+# The controller selects the desktop and observes its result. Desktop entry
+# and Parent visits reuse the guarded GDM challenge.
 my %accounts = (parent => 'onpc-parent-jamie', 'other-child' => 'onpc-child-jordan');
+my %desktop_focus = (parent => 'parent-focused', 'other-child' => 'standard-focused',
+    child => 'child-focused');
 
 sub _journey {
     my ($exchange, $prefix, $declared, $challenges) = @_;
@@ -57,18 +59,44 @@ sub text_console {
     $journey->seen("$prefix-$result");
 }
 
+sub _desktop_journey {
+    my ($exchange, $prefix) = @_;
+    my $journey = _journey($exchange, $prefix);
+    my $capability = $journey->seen('capability');
+    $journey->consume_observation('capability', $capability);
+    $journey->declare_invocations($capability->{invocations});
+    $journey->declare_challenges($capability->{challenge_bindings});
+    return $journey;
+}
+
+sub _desktop_login {
+    my ($journey, $prefix) = @_;
+    my $challenge = $journey->{challenges}{$prefix};
+    if (defined($challenge)) {
+        my $focus = $desktop_focus{$challenge->[0]} // die 'sign-in:desktop-role';
+        $journey->seen("$prefix-prepare");
+        onpc_gdm::reattach_functional();
+        onpc_gdm::submit_challenge($journey, $prefix, "$prefix-installed-greeter", "$prefix-$focus");
+    }
+    # With no GDM X11 support, the result stage reports the unavailable route.
+    $journey->seen($prefix);
+    my $returned = "$prefix-returned";
+    $journey->invoke($returned) if grep { $_ eq $returned } @{$journey->{invocations}};
+}
+
 sub desktop_choice_case {
     onpc_progress::operation('Checking that a child with screen time limits can use only GNOME');
-    my ($exchange, $declared, $challenges) = @_;
-    die 'desktop-choice:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
-    my $journey = _journey($exchange, 'desktop-choice-case', $declared, $challenges);
-    $journey->seen($_) for qw(capability jordan-plasma jordan-saved-plasma);
+    my ($exchange) = @_;
+    die 'desktop-choice:arguments' unless @_ == 1 && ref($exchange) eq 'CODE';
+    my $journey = _desktop_journey($exchange, 'desktop-choice-case');
+    _desktop_login($journey, 'jordan-plasma');
+    $journey->seen('jordan-saved-plasma');
     parent_visit($journey, 'enable', qw(enable-limit enable-notice));
-    $journey->seen($_) for qw(jordan-saved-default jordan-gnome jordan-plasma-refused
+    $journey->seen('jordan-saved-default');
+    _desktop_login($journey, $_) for qw(jordan-gnome jordan-plasma-refused
         jordan-xfce-refused jordan-sway-refused riley-plasma riley-sway);
     parent_visit($journey, 'disable', 'disable-limit');
-    $journey->seen($_) for qw(jordan-plasma-again jamie-xfce);
+    _desktop_login($journey, $_) for qw(jordan-plasma-again jamie-xfce);
     $journey->finish();
 }
 
@@ -90,9 +118,11 @@ sub desktop_sign_in {
     onpc_progress::operation('Qualifying desktop sign-in by command');
     my ($exchange) = @_;
     die 'desktop-sign-in:arguments' unless @_ == 1 && ref($exchange) eq 'CODE';
-    my $journey = _journey($exchange, 'desktop-sign-in');
-    $journey->seen($_) for qw(capability riley-plasma riley-saved-plasma jamie-gnome
-        jamie-xfce jamie-plasma-visit);
+    my $journey = _desktop_journey($exchange, 'desktop-sign-in');
+    _desktop_login($journey, 'riley-plasma');
+    $journey->seen('riley-saved-plasma');
+    _desktop_login($journey, $_) for qw(jamie-gnome jamie-xfce);
+    $journey->seen('jamie-plasma-visit');
     $journey->finish();
 }
 

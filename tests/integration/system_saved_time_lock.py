@@ -18,7 +18,7 @@ import system_guest as guest
 from system_assertions import accepted, account_property, call, session_limits, validation_stage
 from system_caller import FixturePassword, PersistentCaller, SessionCaller, TextAgent, pinned_process_subject
 from system_extension_monitor import Shell
-from system_graphical_expiry import TIMER_UNIT, child_session, wait_for
+from system_graphical_expiry import TIMER_UNIT, password_session, wait_for
 from system_product_failures import allow_product_fault
 from system_removal import grant_record
 from system_session_expiry import (LIMITS, grant, identities, installed_manager,
@@ -49,17 +49,12 @@ def prepare():
     guest.guard()
     accounts = identities()
     child = accounts['child']
-    account, _ = installed_manager()._account(child)
-    guest.require(child_session(child) is None and not account_property(
-        child, ACCOUNTS + '.User', 'AutomaticLogin'), 'pause-capture:child-desktop-already-prepared')
+    guest.require(password_session(child) is None and account_property(
+        child, ACCOUNTS + '.User', 'AutomaticLogin') is False, 'pause-capture:child-desktop-already-prepared')
     accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (child, True, ALLOWANCE_MINUTES)))
     accepted(call(accounts['parent'], 'RevokeOneTimeGrant', '(u)', (child,)))
     guest.require(session_limits(child) == (2, ALLOWANCE_MINUTES * 60, [0, 0]),
                   'pause-capture:daily-limit-fixture')
-    guest.run(['busctl', '--system', 'call', ACCOUNTS, f'/org/freedesktop/Accounts/User{account.pw_uid}',
-               ACCOUNTS + '.User', 'SetAutomaticLogin', 'b', 'true'])
-    guest.require(account_property(child, ACCOUNTS + '.User', 'AutomaticLogin') is True,
-                  'pause-capture:autologin-not-prepared')
 
 
 def session_properties(session, *names, category='pause-capture:session-properties'):
@@ -107,11 +102,50 @@ def grant_status(kiosk, child):
     return decode_grant_status(wait_for(read, 'pause-capture:grant-status-still-busy', timeout=30))
 
 
+@contextmanager
+def temporary_password(uid):
+    """Keep a generated PAM credential local to one approval."""
+    from owned_commands import Commands
+
+    guest.guard()
+    name = pwd.getpwuid(uid).pw_name
+    guest.require(name in ('onpc-parent-jamie', 'onpc-child-riley'),
+                  'pause-capture:unexpected-password-account')
+    commands = Commands()  # Neither password hashes nor command input go into diagnostics.
+
+    def shadow_row():
+        raw = commands.run(['/usr/bin/getent', '-s', 'files', 'shadow', name],
+                           timeout=15, merge_stderr=False)
+        rows = raw.decode('ascii').splitlines()
+        guest.require(len(rows) == 1, 'pause-capture:password-row-count')
+        row = rows[0].split(':')
+        guest.require(len(row) == 9 and row[0] == name and row[1].startswith('$')
+                      and (not row[2] or row[2].isdecimal()), 'pause-capture:password-row')
+        return row
+
+    original = shadow_row()
+    password = FixturePassword()
+    password.install(uid)
+    changed = shadow_row()
+    guest.require(changed[1] != original[1] and changed[3:] == original[3:],
+                  'pause-capture:temporary-password-readback')
+    try:
+        yield password
+    finally:
+        guest.require(pwd.getpwuid(uid).pw_name == name and shadow_row() == changed,
+                      'pause-capture:temporary-password-replaced')
+        commands.run(['/usr/sbin/chpasswd', '--encrypted'],
+                     input=f'{name}:{original[1]}\n'.encode('ascii'),
+                     timeout=30, merge_stderr=False)
+        restored = shadow_row()
+        if restored[2] != original[2]:
+            guest.run(['/usr/bin/chage', '--lastday', original[2] or '-1', name], timeout=15)
+        guest.require(shadow_row() == original, 'pause-capture:original-password-not-restored')
+
+
 def approve(kiosk, accounts):
     parent, child = accounts['parent'], accounts['child']
-    password = FixturePassword()
-    password.install(parent)
-    with TextAgent(kiosk) as agent:
+    with temporary_password(parent) as password, TextAgent(kiosk) as agent:
         kiosk.send({'kind': 'call', 'method': 'RequestAccess', 'signature': '(uuub)',
                     'args': (child, parent, APPROVED_SECONDS, False)})
         agent.prompt(parent, pwd.getpwnam('onpc-parent-casey').pw_uid)
@@ -234,14 +268,11 @@ def pause_switched_away(kiosk, accounts, path, reader, away, record):
                   'pause-capture:counting-desktop-allowed-a-pause-without-sign-out')
 
     broker, *_ = service_owners(reader)
-    password = FixturePassword()
-    password.install(child)
-
     def session_action(member):
         return lambda row: (row['kind'] == 1 and row['sender'] == broker and row['path'] == path
                             and row['interface'] == SESSION and row['member'] == member)
 
-    with TextAgent(kiosk) as agent:
+    with temporary_password(child) as password, TextAgent(kiosk) as agent:
         kiosk.send({'kind': 'call', 'method': 'PauseAllowance', 'signature': '(u)', 'args': (child,)})
         agent.prompt(child, accounts['parent'])
         with Trace(extra_rules=(f"sender='{broker}'",)) as trace:
@@ -253,7 +284,7 @@ def pause_switched_away(kiosk, accounts, path, reader, away, record):
     guest.require(result == [True] and ended is not None and locked is not None and len(writes) == 1
                   and writes[0]['monotonic'] < locked['monotonic'] < ended['monotonic'],
                   'pause-capture:grant-not-saved-before-sign-out')
-    wait_for(lambda: child_session(child) is None, 'pause-capture:child-not-signed-out', timeout=30)
+    wait_for(lambda: password_session(child) is None, 'pause-capture:child-not-signed-out', timeout=30)
 
     completed = child_usage(reader)
     guest.require(any(start <= away_start and end >= away_end for start, end in merge(completed)),
@@ -602,7 +633,9 @@ def listed_child_sessions(uid):
 
 @contextmanager
 def observe_desktop(child, reader):
-    session, _ = wait_for(lambda: child_session(child), 'pause-capture:child-autologin')
+    session, _ = wait_for(lambda: password_session(child), 'pause-capture:child-password-session')
+    guest.require(account_property(child, ACCOUNTS + '.User', 'AutomaticLogin') is False,
+                  'pause-capture:autologin-enabled')
     manager = installed_manager()
     account, _ = manager._account(child)
     wait_for(lambda: manager._shell_owner(account), 'pause-capture:child-shell-not-ready')
@@ -646,7 +679,7 @@ def raw_switch(session, reader):
     finally:
         # A pause that signed the child out leaves no desktop to return to, and
         # the foreground VT can change. The next phase starts with a reboot.
-        if child_session(reader.uid) is not None:
+        if password_session(reader.uid) is not None:
             guest.require(guest.run(['fgconsole']) == VT, 'pause-capture:owned-vt-replaced')
             guest.run(['chvt', original_vt], timeout=10)
             guest.require(guest.run(['fgconsole']) == original_vt, 'pause-capture:vt-not-restored')

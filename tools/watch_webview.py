@@ -908,7 +908,7 @@ class Viewer:
                     ('Live' if meta['state'] == 'live' else label(meta.get('detail', 'Waiting for frames'))) +
                     ' · View only', activity='')
                 frames_by_entry[entry] = frame
-                entries[entry] = view, 'UI - ' + label(meta.get('branch', ''), 120), True, True
+                entries[entry] = view, f'[{self.roots[root]}] UI - ' + label(meta.get('branch', ''), 120), True, True
 
         for (root, name), state in self.vms.items():
             feed, meta = state
@@ -941,7 +941,11 @@ class Viewer:
             view['status'] = re.sub(r' - (\([^()]+\))$', r' \1',
                                    re.sub(r'\bsnapshot "([^"]+)"', r'snapshot \1', view['status']))
             frames_by_entry[entry] = frame
-            entries[entry] = view, name, active, locked
+            branch = ((progress or {}).get('branch') or
+                      (activity and activity.get('operation_active') and activity.get('branch')) or
+                      meta.get('branch'))
+            branch = label(branch, 120) if isinstance(branch, str) else self.roots[root]
+            entries[entry] = view, f'[{branch}] {name}', active, locked
             ids[entry] = self.configured[root][name].id
 
         scoped = viewer_entries(entries, scope=scope, vm_ids=ids,
@@ -956,7 +960,7 @@ class Viewer:
                                      [str(root) for root in self.roots])
         root_order = {root: index for index, root in enumerate(ordered_roots)}
         values, shown = [], set()
-        for (root, key), (view, name, active, locked) in sorted(
+        for (root, key), (view, title_label, active, locked) in sorted(
                 scoped.items(), key=lambda item: root_order[item[0][0]]):
             identifier = entry_id(Path(root), key)
             entry = root, key
@@ -966,7 +970,7 @@ class Viewer:
             view.update(self.screen(entry, frames_by_entry[entry], render,
                                     updates=request.get('updates', False)))
             values.append(dict(view, id=identifier, source=identity(Path(root)),
-                label=f'[{self.roots[Path(root)]}] {name}', active=active, locked=locked))
+                label=title_label, active=active, locked=locked))
         self.images = {entry: value for entry, value in self.images.items() if entry in shown}
         self.artifact_links = {part['link'] for run in runs
             for row in [*run['rows'], *run['error_rows'], *run['launcher_rows'],

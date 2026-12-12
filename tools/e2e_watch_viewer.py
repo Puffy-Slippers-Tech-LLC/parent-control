@@ -240,6 +240,7 @@ class Feed:
                                                value.get('operation_started_ns', 0)))
         self.activity_value = dict(run='0' * 32, sequence=self.activity_sequence,
             text=self.activity_buffer, offset=self.activity_offset,
+            branch=latest.get('branch'),
             operation=latest.get('operation', ''),
             operation_active=latest.get('operation_active', False),
             operation_priority=latest.get('operation_priority', 1),
@@ -284,7 +285,7 @@ class Feed:
                         and type(value.get('operation_started_ns', 0)) is int
                         and 0 <= value.get('operation_started_ns', 0) <= time.monotonic_ns(),
                         'activity-operation')
-            return value
+            return dict(value, branch=registration.get('branch'))
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -315,7 +316,7 @@ class Feed:
         return (self.root is None or registration.get('checkout', str(Path(__file__).resolve().parents[1]))
                 == str(watch_root(self.root)))
 
-    def current_checkout(self, run):
+    def current_registration(self, run):
         path = self.registration_path('current')
         for parent in (BASE, path.parent):
             info = parent.lstat()
@@ -327,8 +328,9 @@ class Feed:
             require(stat.S_ISREG(info.st_mode) and info.st_uid == 0
                     and not info.st_mode & 0o022 and info.st_size <= 8192, 'registry-owner')
             registration = json.loads(stream.read(8193))
-        return (registration.get('vm') == self.vm_name and self.matches_checkout(registration)
-                and registration.get('run') == run)
+        require(registration.get('vm') == self.vm_name and self.matches_checkout(registration)
+                and registration.get('run') == run, 'registry-checkout')
+        return registration
 
     def registration_path(self, kind):
         directory = BASE / str(os.getuid())
@@ -359,6 +361,8 @@ class Feed:
                 require(isinstance(value, dict) and value.get('vm') == self.vm_name
                         and self.matches_checkout(value), 'progress-checkout')
                 progress = json.loads(progress_packet(value['progress']))
+                if progress and value.get('branch'):
+                    progress['branch'] = value['branch']
                 if progress and isinstance(value.get('description'), str):
                     progress['description'] = value['description'][:1024]
                 if progress and value.get('suite') in ('system', 'e2e'):
@@ -420,7 +424,7 @@ class Feed:
             if self.root is not None:
                 # A live controller can replace the global per-VM registration
                 # while an earlier mapping is still readable.
-                require(self.current_checkout(meta['run']), 'registry-checkout')
+                meta['branch'] = self.current_registration(meta['run']).get('branch')
             if meta['state'] == 'stopped' or time.monotonic_ns() - meta['updated_ns'] > 3_000_000_000:
                 self.close()
                 return 'waiting'

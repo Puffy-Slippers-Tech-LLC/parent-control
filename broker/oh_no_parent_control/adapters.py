@@ -28,7 +28,7 @@ from .core import (
 )
 from .desktops import desktop_pairing, login_manager
 from .execution_policy import ExecutionPolicyError, native_confirmation_inputs
-from .plasma_lock import native_lock_active, owns_seat_device
+from .plasma_lock import PlasmaSessionMismatch, native_lock_active, owns_seat_device
 
 DBUS_NAME = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
@@ -277,7 +277,7 @@ class LogindSessions:
         deadline = _bounded_deadline(timeout_seconds)
         _current, seat = self._read_session(session.path, deadline)
         if not seat or not self._plasma_compositor_matches(session, seat, pid, deadline):
-            raise RuntimeError("Plasma locker does not belong to the selected desktop")
+            raise PlasmaSessionMismatch("Plasma locker does not belong to the selected desktop")
 
     def _read_session(self, path, deadline):
         if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path):

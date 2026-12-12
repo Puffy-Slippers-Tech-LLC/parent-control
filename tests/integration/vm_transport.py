@@ -108,16 +108,17 @@ def readiness_events():
         libvirt.virEventRemoveTimeout(timer)
 
 
-def ssh(config, *, attempts=1, transition=False):
+def ssh(config, *, attempts=1, transition=False, control_path=None):
     directory = config['directory']
     # Lifecycle requests let SSH report a lost connection before their caller
     # observes the transition independently. Other commands use the controller.
     connect = ('-o', 'ConnectTimeout=5') if transition else ()
+    control = ('-S', str(control_path)) if control_path is not None else ()
     return ['ssh', '-F', '/dev/null', '-i', directory + '/ssh-key',
             '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
             '-o', 'UserKnownHostsFile=' + directory + '/known-hosts',
             '-o', 'GlobalKnownHostsFile=/dev/null', '-o', f'ConnectionAttempts={attempts}',
-            *connect, '-o', f'ServerAliveInterval={10 if transition else 0}',
+            *connect, *control, '-o', f'ServerAliveInterval={10 if transition else 0}',
             '-o', 'ServerAliveCountMax=3', 'root@' + config['hostname']]
 
 
@@ -202,10 +203,40 @@ class Transport:
         self.guard = guard
         self.lease = lease
         self.product_failures = None
+        self._control_path = None
         if lease is not None:
             lease.shutdown_request = self.poweroff
             lease.product_log_capture = self.capture_product_logs
             lease.set_probe_transport(self)
+
+    @contextmanager
+    def persistent_session(self):
+        """Keep PAM's root SSH session open across a guarded greeter history."""
+        from tools.test_storage import runtime_directory
+
+        require(self.lease is not None and self._control_path is None,
+                'transport:control-owner')
+        with runtime_directory() as directory:
+            path = directory / 'ssh-session'
+            argv = ssh(self.config, transition=True)
+            self.guard(self.config)
+            self.commands.run([*argv[:-1], '-M', '-N', '-f', '-S', str(path),
+                               '-o', 'ControlPersist=60', argv[-1]],
+                              timeout=20)
+            control = path.lstat()
+            require(stat.S_ISSOCK(control.st_mode) and control.st_uid == os.geteuid(),
+                    'transport:control-socket')
+            self._control_path = path
+            try:
+                self.call(['/usr/bin/true'], timeout=20)
+                yield
+            finally:
+                self._control_path = None
+                if path.exists():
+                    require(os.path.samestat(control, path.lstat()), 'transport:control-replaced')
+                    with cancellation_cleanup():
+                        self.commands.run([*argv[:-1], '-S', str(path), '-O', 'exit', argv[-1]],
+                                          timeout=15)
 
     def capture_product_logs(self):
         """Host-owned capture before shutdown/restoration; no public log output."""
@@ -290,7 +321,8 @@ class Transport:
                 except subprocess.TimeoutExpired as error:
                     if (check and input is None
                             and tuple(argv) == ('/usr/bin/python3', '-c', BOOT_SHA256_PROBE)
-                            and error.cmd == [*ssh(self.config, attempts=attempts, transition=transition),
+                            and error.cmd == [*ssh(self.config, attempts=attempts, transition=transition,
+                                                   control_path=self._control_path),
                                               remote(self.config, argv)]):
                         status = self.commands.last_returncode
                         try:
@@ -364,6 +396,9 @@ class Transport:
         previous_watch = getattr(self.commands, 'watch_command', None)
         try:
             self.guard(self.config)
+            if self._control_path is not None:
+                require(stat.S_ISSOCK(self._control_path.lstat().st_mode),
+                        'transport:control-lost')
             command_started = time.perf_counter()
             current_sequence = getattr(self.commands, 'sequence', None)
             if type(current_sequence) is int:
@@ -373,7 +408,8 @@ class Transport:
                 if stream == 'stdout':
                     on_output(data)
             with guest_step():
-                command = [*ssh(self.config, attempts=attempts, transition=transition), remote(self.config, argv)]
+                command = [*ssh(self.config, attempts=attempts, transition=transition,
+                                control_path=self._control_path), remote(self.config, argv)]
                 result = self.commands.run(command,
                                            input=input, timeout=timeout, check=check, merge_stderr=False,
                                            on_output=on_stream if on_stream is not None else
@@ -494,7 +530,7 @@ class Transport:
                     # Commands has already stopped and waited for its owned
                     # child. Retry only this exact read-only SSH probe; a host
                     # ownership/validation command's timeout remains terminal.
-                    if error.cmd != [*ssh(config), remote(config, argv)]:
+                    if error.cmd != [*ssh(config, control_path=self._control_path), remote(config, argv)]:
                         raise
                     result = None
                     probe_returncode = 255

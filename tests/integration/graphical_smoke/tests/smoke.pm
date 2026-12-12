@@ -7,6 +7,7 @@ use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC sleep);
 use onpc_password ();
 use onpc_serial ();
 use onpc_gdm ();
+use onpc_sddm ();
 use onpc_fresh_desktop ();
 use onpc_shell_search ();
 use onpc_parent_search_launch ();
@@ -162,6 +163,12 @@ sub run {
         console('sut')->disable();
         exchange('setup-detached', undef);
         onpc_gdm::credential_qualification(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
+    if ($ready->{sddm_sign_in}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
     if ($ready->{parent_presentation}) {

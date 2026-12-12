@@ -1,6 +1,7 @@
 """Exercise the generated logind restrictions on an isolated system bus."""
 
 from contextlib import ExitStack, nullcontext
+from dataclasses import replace
 import os
 from unittest.mock import Mock, patch
 
@@ -8,7 +9,8 @@ from dbusmock.testcase import BusType
 from gi.repository import Gio, GLib
 import pytest
 
-from oh_no_parent_control import plasma_policy
+from oh_no_parent_control import plasma_lock, plasma_policy
+from oh_no_parent_control.adapters import LogindSessions
 from oh_no_parent_control.core import SessionState
 from tests.support.dbus import DBUS_INTERFACE, DBUS_NAME, DBUS_PATH, close_connection, open_bus
 from tests.support.private_dbus import private_bus
@@ -196,3 +198,81 @@ def test_live_plasma_locker_reloads_verified_policy_when_access_changes(policy_p
     ]
     assert sessions.verify_plasma_compositor.call_count == 2
     sessions.lock.assert_called_once_with(session.session_id, timeout_seconds=3)
+
+
+def test_locker_startup_can_wait_only_after_protected_sign_in(policy_path, sddm_hooks):
+    sddm_hooks.touch()
+    session = SessionState("/org/freedesktop/login1/session/plasma", "plasma", 1001,
+                           False, True, False, "active", "wayland", 10_000_000, "sddm", "KDE")
+    sessions = LogindSessions(None)
+    sessions.for_user, sessions.find = Mock(), Mock()
+    sessions._read_session = Mock(return_value=(session, "seat0"))
+    sessions._plasma_compositor_matches = Mock(return_value=True)
+    sessions.verify_plasma_compositor = Mock(wraps=sessions.verify_plasma_compositor)
+    transport, bus = Mock(), Mock()
+    transport.live_child_bus.side_effect = lambda *_args, **_kwargs: nullcontext((bus, lambda: 3))
+    policy = plasma_policy.PlasmaPolicy(Mock(), sessions=sessions, transport=transport)
+    missing = GLib.Error.new_literal(Gio.dbus_error_quark(), "no owner", Gio.DBusError.NAME_HAS_NO_OWNER)
+    owner = GLib.Variant("(s)", (":1.3",))
+    pid = GLib.Variant("(u)", (1234,))
+    bus.call_sync.side_effect = missing
+    with patch.object(plasma_policy, "monotonic", return_value=9) as clock:
+        # Enabling limits on an existing desktop requires a live reload,
+        # even if the desktop itself is only a second old.
+        retained = replace(session, started_monotonic=8_000_000)
+        sessions.for_user.return_value = (retained,)
+        sessions.find.return_value = retained
+        with pytest.raises(GLib.Error):
+            policy.set_enabled(1001, True)
+
+        sessions.for_user.return_value = ()
+        policy.set_enabled(1001, True)
+        clock.return_value = 11
+        # Another sign-in and a pass before logind reports an active
+        # desktop leave the first child's protection in place.
+        policy.set_enabled(1002, True)
+        policy.set_enabled(1001, True)
+        sessions.for_user.return_value = (session,)
+        sessions.find.return_value = session
+        policy.set_enabled(1001, True)
+        clock.return_value = 10 + plasma_policy.LOCKER_STARTUP_SECONDS
+        with pytest.raises(GLib.Error):
+            policy.set_enabled(1001, True)
+
+        bus.call_sync.side_effect = [owner, pid, GLib.Variant("()", ())]
+        with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()) as verify:
+            policy.set_enabled(1001, True)
+        verify.assert_called_once_with(1234, 1001, plasma_policy.LOCKER_LINK.parent)
+        sessions.verify_plasma_compositor.assert_called_once_with(session, 1234, timeout_seconds=3)
+        assert bus.call_sync.call_args.args[:4] == (":1.3", "/ScreenSaver", "org.kde.screensaver", "configure")
+
+        # Even a confirmed exit after PID lookup requires independent
+        # evidence of sign-out. A live desktop still needs a reload.
+        bus.call_sync.side_effect = [owner, pid, owner, pid]
+        with patch.object(plasma_lock, "_pin", return_value=5), patch.object(plasma_lock, "select") as kernel:
+            kernel.poll.return_value.poll.return_value = [(5, kernel.POLLIN)]
+            with pytest.raises(ProcessLookupError):
+                policy.set_enabled(1001, False)
+            sessions.find.return_value = None
+            policy.set_enabled(1001, False)
+
+        # The owner can also exit between name and PID lookup during sign-out.
+        bus.call_sync.side_effect = [owner, missing]
+        sessions.find.reset_mock()
+        sessions.find.return_value = replace(session, state="closing", active=False)
+        policy.set_enabled(1001, False)
+        sessions.find.assert_called_once_with(session.path, timeout_seconds=3)
+
+        # A desktop can start closing while logind checks the seat and
+        # session. Never send configure to an unverified compositor.
+        sessions._plasma_compositor_matches.return_value = False
+        sessions.find.side_effect = [session, replace(session, state="closing", active=False)]
+        bus.call_sync.reset_mock()
+        bus.call_sync.side_effect = [owner, pid, owner, pid]
+        with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()):
+            with pytest.raises(plasma_lock.PlasmaSessionMismatch):
+                policy.set_enabled(1001, True)
+            policy.set_enabled(1001, True)
+        assert [call.args[3] for call in bus.call_sync.call_args_list] == [
+            "GetNameOwner", "GetConnectionUnixProcessID",
+        ] * 2

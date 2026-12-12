@@ -560,6 +560,14 @@ then `stop` to restore the baseline.
 Use `tools/prepare-vm --vm NAME --mode auto` on the powered-off Kubuntu VM
 to refresh its product-free baseline and create a current app snapshot.
 
+Run `tools/run-tests system --vm NAME --vmhost HOST check_kubuntu_sddm_sign_in`
+for the focused installed check. It uses the stock SDDM and Plasma packages,
+the baseline's `at-spi2-core` and `gir1.2-atspi-2.0`, and the English (US)
+greeter keyboard.
+The runner keeps one SSH session open from before the administrator signs out
+through the child's sign-in. Ending newly opened SSH sessions on the greeter
+would invalidate the packaged sign-in check's session evidence.
+
 For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
 the default display manager if prompted, and reboot when the package requests
 it. In SDDM choose **Plasma (Wayland)** and sign in with the password of a

@@ -27,14 +27,21 @@ my $functional_input_started = 0;
 my %challenges_used;
 my $active_challenge;
 
-# Explicit UI19/GDM05 binding for subsequent authentications. A used identity
-# is never cleared, and any uncertainty poisons every later secret route.
 sub enter_gdm_challenge {
+    my ($journey, $id, @wrong) = @_;
+    return enter_sign_in_challenge($journey, $id, 'gdm', @wrong);
+}
+
+# Explicit UI19 binding for graphical sign-in. A used identity is never
+# cleared, and any uncertainty poisons every later secret route.
+sub enter_sign_in_challenge {
     onpc_progress::operation('Qualifying and consuming the declared password challenge');
-    my ($journey, $id, $wrong) = @_;
+    my ($journey, $id, $surface, $wrong) = @_;
     die "secret:input-refused\n" if $failed;
     my $ok = eval {
-        die 'secret:challenge' unless (@_ == 2 || @_ == 3 && $wrong eq 'wrong')
+        die 'secret:challenge' unless defined($surface) && !ref($surface)
+            && ($surface eq 'gdm' || $surface eq 'sddm')
+            && (@_ == 3 || @_ == 4 && $surface eq 'gdm' && defined($wrong) && $wrong eq 'wrong')
             && ref($journey) eq 'onpc_journey'
             && !$journey->{review} && defined($id) && !$challenges_used{$id}
             && ref($journey->{challenges}) eq 'HASH'
@@ -45,6 +52,7 @@ sub enter_gdm_challenge {
         $functional_started = 1;
         $functional_input_started = 1;
         my ($role, $first, $second) = @{$journey->{challenges}{$id}};
+        die 'secret:challenge' if $surface eq 'sddm' && $role ne 'parent' && $role ne 'child';
         $authentication_started = 1;
         die 'secret:console' unless testapi::current_console() eq 'sut';
         die 'secret:video-policy' unless testapi::get_var('NOVIDEO', 0) eq '1';
@@ -56,7 +64,7 @@ sub enter_gdm_challenge {
             die 'secret:recipient' unless keys(%$proof) == 2
                 && ref($context) eq 'HASH' && keys(%$context) == 4
                 && ($context->{id} // '') eq $id && ($context->{role} // '') eq $role
-                && ($context->{surface} // '') eq 'gdm' && ($context->{check} // '') eq $check;
+                && ($context->{surface} // '') eq $surface && ($context->{check} // '') eq $check;
         }
         $active_challenge = {journey => $journey, id => $id, role => $role,
                              stage => $second, proof => $proof, wrong => defined($wrong)};
@@ -600,7 +608,7 @@ sub _enter_functional_gdm_password {
     return 1;
 }
 
-# UI19: consume one explicit fresh recipient proof and type once. The GDM05
+# UI19: consume one explicit fresh recipient proof and type once. The
 # caller owns its two checks; the controller owns their recipient/order
 # qualification. This leaf neither submits nor infers authentication success.
 sub type_fixture_secret {

@@ -18384,6 +18384,7 @@ CRASH_DIAGNOSTIC_EXECUTABLES = {
     '/usr/lib/oh-no-parent-control/kiosk/oh_no_parent_control_kiosk/main.py': 'request-app',
     '/usr/lib/oh-no-parent-control/kiosk/oh_no_parent_control_kiosk/notifications.py': 'notifications',
     '/usr/bin/gnome-kiosk': 'compositor',
+    '/usr/bin/gnome-shell': 'desktop-shell',
     '/usr/bin/gnome-session-binary': 'session',
     '/usr/libexec/gnome-session-binary': 'session',
     '/usr/bin/mate-polkit': 'authentication-agent',
@@ -18821,9 +18822,8 @@ def main():
                       file=sys.stderr, flush=True)
             except Exception:
                 print('ui:native-desktop-diagnostic-unavailable', file=sys.stderr, flush=True)
-        if (sys.argv[1] == 'kiosk-request-form' and any(
-                item.get('source') == 'crash-report'
-                for item in getattr(error, 'system_prompts', ()) or ())):
+        if any(item.get('source') == 'crash-report'
+               for item in getattr(error, 'system_prompts', ()) or ()):
             try:
                 print(json.dumps(crash_report_diagnostic(), sort_keys=True),
                       file=sys.stderr, flush=True)

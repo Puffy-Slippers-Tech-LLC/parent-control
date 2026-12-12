@@ -95,6 +95,21 @@ def probe(uid, deadline, targets, patterns, omitted_targets, omitted_patterns) -
     if time.monotonic() >= deadline:
         return FAILED
     _become_child(uid)
+    # The policy daemon may have cached the original process's UID while it
+    # opened the interpreter and modules. Start the reads in a new process
+    # after dropping privileges and disabling dumps, without executing again.
+    pid = os.fork()
+    if pid:
+        _, status = os.waitpid(pid, 0)
+        return os.WEXITSTATUS(status) if os.WIFEXITED(status) else FAILED
+    result = FAILED
+    try:
+        result = _check_targets(deadline, targets, patterns, omitted_targets, omitted_patterns)
+    finally:
+        os._exit(result)
+
+
+def _check_targets(deadline, targets, patterns, omitted_targets, omitted_patterns) -> int:
     # Positive same-UID control on a fixed native file outside user inputs.
     os.close(os.open("/usr/bin/python3", OPEN_FLAGS))
     checked = set(targets)

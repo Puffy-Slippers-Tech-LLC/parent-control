@@ -527,6 +527,10 @@ suppression and restoration across fullscreen changes are exercised with
 controlled timing in [the notification tests](../../tests/child/notifications.test.mjs).
 
 Save Jordan's empty list and retain Riley's German custom list/fullscreen false.
+Approve 10 minutes without soft apps so Riley can unlock the retained desktop
+and sign out normally. In Parent, revoke that navigation grant and read back
+zero time before rebooting. This avoids carrying a locked fullscreen desktop
+into shutdown. Its GNOME Shell crash report blocked sign-in on Ubuntu 26.10.
 Reboot normally from Jamie's desktop and independently observe a changed boot.
 Read both saved choices before edits or approval; require no restored presets.
 Renew Riley's eight-minute access and observe the retained custom warning again.

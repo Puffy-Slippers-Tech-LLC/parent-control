@@ -81,7 +81,7 @@ ambiguous matches, use a named preset or specify `Effort`. A literal model outsi
 the defaults requires `Effort`. An explicit `Effort` overrides the inferred
 effort. Omitting `Model` uses the workflow's resolved model and, when `Effort`
 is also omitted, its resolved effort, including any wrapper defaults.
-A blank `Effort:` line is equivalent to omitting it.
+A blank `Model:` or `Effort:` line is equivalent to omitting it.
 
 ```markdown
 Model: frontier

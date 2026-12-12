@@ -1,4 +1,6 @@
 import os
+import socket
+import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -7,7 +9,7 @@ from types import SimpleNamespace
 
 from gi.repository import Gio, GLib
 
-from oh_no_parent_control import desktops
+from oh_no_parent_control import desktops, plasma_lock
 from oh_no_parent_control.adapters import (
     ACCOUNTS_USER_INTERFACE, APP_FILTER_INTERFACE, AccountsService, LOGIN_MANAGER_INTERFACE,
     LOGIN_NAME, LOGIN_PATH, LogindSessions,
@@ -128,6 +130,88 @@ class LogindSessionsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "invalid logind session properties"):
             self.sessions.get(self.SESSION, timeout_seconds=1)
 
+    def test_plasma_lock_requires_a_live_witness_for_the_same_session(self):
+        self.enterContext(mock.patch("oh_no_parent_control.desktops.LOGIN_MANAGERS", (
+            desktops.GDM, replace(desktops.SDDM, hooks=None),
+        )))
+        hint = True
+        greeter_running = False
+        compositor_path = self.SESSION
+        started = iter(())
+        active = True
+        foreign_login = False
+
+        def call(name, path, _interface, method, parameters, *_args):
+            if method == "GetAll":
+                self.assertEqual(path, self.SESSION)
+                return self._snapshot(
+                    Class=GLib.Variant("s", "user"), Service=GLib.Variant("s", "sddm"),
+                    Desktop=GLib.Variant("s", "KDE"),
+                    Seat=GLib.Variant("(so)", ("seat0", "/org/freedesktop/login1/seat/seat0")),
+                    LockedHint=GLib.Variant("b", hint), Active=GLib.Variant("b", active),
+                    State=GLib.Variant("s", "active" if active else "online"),
+                    TimestampMonotonic=GLib.Variant("t", next(started, 9876)),
+                )
+            if method == "GetNameOwner":
+                return GLib.Variant("(s)", (":1.5",))
+            if method == "GetConnectionUnixProcessID":
+                self.assertEqual(parameters.unpack(), (":1.5",))
+                return GLib.Variant("(u)", (100,))
+            if method == "GetSessionByPID":
+                pid, = parameters.unpack()
+                if pid == 101:
+                    self.assertEqual(name, ":1.5")
+                    if compositor_path is not None:
+                        return GLib.Variant("(o)", (compositor_path,))
+                    raise self._remote_error("org.freedesktop.login1.NoSessionForPID")
+                return GLib.Variant("(o)", (self.SESSION,))
+            if method == "GetUserByPID":
+                return GLib.Variant("(o)", (self.USER,))
+            if method == "Get":
+                return GLib.Variant("(v)", (GLib.Variant("(so)", ("c7", self.SESSION)),))
+            if method == "ListSessions":
+                entries = [("c7", 1001, "child", "seat0", self.SESSION)]
+                if foreign_login:
+                    entries.append(("c8", 1001, "child", "seat0", self.OTHER_SESSION))
+                return GLib.Variant("(a(susso))", (entries,))
+            self.fail(method)
+
+        def native_observation(uid, _deadline, compositor_matches, *, locker_pid):
+            self.assertEqual(uid, 1001)
+            return greeter_running and locker_pid in (None, 102) and compositor_matches(101)
+
+        self.call.side_effect = call
+        self.enterContext(mock.patch("oh_no_parent_control.adapters.native_lock_active",
+                                     side_effect=native_observation))
+        device = self.enterContext(mock.patch("oh_no_parent_control.adapters.owns_seat_device",
+                                              return_value=True))
+
+        self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        greeter_running, hint = True, False
+        self.assertTrue(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        self.assertEqual(device.call_args.args[:3], (101, 100, "seat0"))
+        self.assertEqual(self.sessions.locker_session(1001, 102, timeout_seconds=1).session_id, "c7")
+        for uid, pid in ((1002, 102), (1001, 103)):
+            with self.subTest(uid=uid, pid=pid), self.assertRaisesRegex(RuntimeError, "could not be verified"):
+                self.sessions.locker_session(uid, pid, timeout_seconds=1)
+
+        compositor_path = self.OTHER_SESSION
+        self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        compositor_path = None  # The stock compositor can run in the user manager.
+        foreign_login = True
+        self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        foreign_login = False
+        self.assertTrue(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        started = iter((9876, 9877))  # The session ID was reused during observation.
+        self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        device.return_value = False  # A nested compositor's open file is not logind's.
+        self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        device.return_value = True
+        active = False
+        self.assertTrue(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        with self.assertRaisesRegex(RuntimeError, "could not be verified"):
+            self.sessions.locker_session(1001, 102, timeout_seconds=1)
+
     def test_session_kill_sends_sigkill_to_the_whole_pinned_session(self):
         connection = mock.Mock()
         session = SessionState(self.SESSION, "c7", 1001, False, False, True, "online", "wayland", 9876)
@@ -215,6 +299,37 @@ class LogindSessionsTests(unittest.TestCase):
         delay.close()
         with self.assertRaises(BrokenPipeError):
             os.write(writer, b"x")
+
+
+def test_plasma_lock_witness_rejects_a_greeter_whose_native_channel_closes(tmp_path):
+    compositor_pid = os.getpid()
+    locker_pid = compositor_pid + 1
+    process = tmp_path / str(locker_pid)
+    process.mkdir()
+    (process / "stat").write_text(f"{locker_pid} (greeter) S {compositor_pid}\n")
+    locker, compositor = socket.socketpair()
+    with locker, compositor, mock.patch.multiple(
+            plasma_lock, _PROC=tmp_path, _executable_matches=mock.Mock(return_value=True),
+            _belongs_to=mock.Mock(return_value=True), _locker_channel=mock.Mock(return_value=locker.fileno())):
+        # Pin our test process as both fixture identities. Track both handles
+        # through the same ownership boundary as production.
+        def pin(stack, _pid):
+            descriptor = os.pidfd_open(compositor_pid)
+            stack.callback(os.close, descriptor)
+            return descriptor
+
+        def unlock_during_check(pid):
+            compositor.close()
+            return pid == compositor_pid
+
+        with mock.patch.object(plasma_lock, "_pin", side_effect=pin):
+            deadline = time.monotonic() + 1
+            assert plasma_lock.native_lock_active(
+                os.getuid(), deadline, lambda pid: pid == compositor_pid, locker_pid=locker_pid,
+            )
+            assert not plasma_lock.native_lock_active(
+                os.getuid(), deadline, unlock_during_check, locker_pid=locker_pid,
+            )
 
 
 class PolkitAdapterTests(unittest.TestCase):

@@ -170,6 +170,15 @@
       <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
       <arg name="allowed" type="b" direction="out"/>
     </method>
+    <method name="EnterLockedDesktop">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="retained_session_id" type="s" direction="in"/>
+      <arg name="retained_started_monotonic" type="t" direction="in"/>
+      <arg name="native_peer_pid" type="u" direction="in"/>
+      <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
+      <arg name="allowed" type="b" direction="out"/>
+    </method>
     <method name="PrepareOwnSession">
       <arg name="reconciled" type="b" direction="out"/>
     </method>

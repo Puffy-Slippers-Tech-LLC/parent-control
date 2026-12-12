@@ -27,7 +27,7 @@ from typing import IO, Callable, Iterable, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
-from .desktops import UNGATED_DESKTOPS, broker_counts, broker_counts_any, login_manager, paired_session
+from .desktops import UNGATED_DESKTOPS, broker_manages_use, desktop_pairing, login_manager, paired_session
 from .display_config import read_monitors_config
 from .grant_store import (
     MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
@@ -232,6 +232,12 @@ class TimeStatus:
 
 
 @dataclass(frozen=True)
+class _UsableDeadline:
+    daily_monotonic: float | None
+    grant_epoch: int | None
+
+
+@dataclass(frozen=True)
 class GrantStatus:
     revision: int
     evaluated_at_epoch_seconds: int
@@ -411,6 +417,7 @@ class Sessions(Protocol):
     def get(self, path: str, *, timeout_seconds: float) -> SessionState: ...
     def find(self, path: str, *, timeout_seconds: float) -> SessionState | None: ...
     def for_user(self, uid: int | None, *, timeout_seconds: float) -> tuple[SessionState, ...]: ...
+    def locker_session(self, uid: int, pid: int, *, timeout_seconds: float) -> SessionState: ...
     def lock(self, session_id: str, *, timeout_seconds: float) -> None: ...
     def set_idle_hint(self, path: str, idle: bool, *, timeout_seconds: float) -> None: ...
     def preparing_for_sleep_or_shutdown(self, *, timeout_seconds: float) -> bool: ...
@@ -427,6 +434,11 @@ class RunningApps(Protocol):
                   patterns: tuple[str, ...]) -> None: ...
     def terminate(self, target_uid: int, targets: tuple[str, ...],
                   patterns: tuple[str, ...]) -> int: ...
+
+
+class LogindPolicy(Protocol):
+    def owned_uids(self) -> set[int]: ...
+    def set_enabled(self, uid: int, enabled: bool) -> None: ...
 
 
 def calculate_active_extension_seconds(
@@ -507,6 +519,22 @@ def _same_session(left: SessionState, right: SessionState) -> bool:
     )
 
 
+def _live_desktop_pairing(session: SessionState):
+    if session.remote or session.state == "closing":
+        return None
+    return desktop_pairing(session.service, session.desktop, session.kind)
+
+
+def _broker_expires(session: SessionState) -> bool:
+    pairing = _live_desktop_pairing(session)
+    return pairing is not None and pairing.broker_enforces_expiry
+
+
+def _protects_logind(session: SessionState) -> bool:
+    pairing = _live_desktop_pairing(session)
+    return pairing is not None and pairing.protects_logind
+
+
 class Broker:
     def __init__(self, config_loader: Callable[[], Configuration], authorizer: Authorizer,
                  accounts: Accounts, preferences: Preferences | None = None,
@@ -519,7 +547,8 @@ class Broker:
                  grant_store: GrantStore | None = None,
                  sessions: Sessions | None = None, sleep=time.sleep,
                  monitors_reader: Callable[[int], str] = read_monitors_config,
-                 on_soft_app_end: Callable[[], None] = lambda: None):
+                 on_soft_app_end: Callable[[], None] = lambda: None,
+                 plasma_policy: LogindPolicy | None = None):
         self._config_loader = config_loader
         self._authorizer = authorizer
         self._accounts = accounts
@@ -535,6 +564,7 @@ class Broker:
         self._whats_new_loader = whats_new_loader
         self._grant_store = grant_store
         self._sessions = sessions
+        self._plasma_policy = plasma_policy
         self._sleep = sleep
         self._monitors_reader = monitors_reader
         # Wakes the periodic pass when a grant record gets a new soft-app end time.
@@ -545,8 +575,8 @@ class Broker:
         # child, start and, once the session is gone, end.
         self._counted_stretches: dict[str, tuple[int, int, int | None]] = {}
         self._sleep_delay = None
-        # Each counting child's last verified usable-time deadline, in monotonic seconds.
-        self._usable_deadlines: dict[int, float] = {}
+        # Daily use pauses during sleep. Running grants still expire on wall time.
+        self._usable_deadlines: dict[int, _UsableDeadline] = {}
         self._request_lock = threading.Lock()
         # Native entry publications whose exact grant revision could not be
         # updated durably. Access is serialized by the request lock.
@@ -1306,12 +1336,16 @@ class Broker:
                     return  # Not applied: the next pass takes the record's own end.
                 # Expiry retires the end with its grant. Before that, a dropped end was replaced.
                 replaced = current is None and sum(grant) > self._now().timestamp()
-                if (not preferences["parent_control_enabled"] or replaced or
-                        self._read_live_grant(uid) != grant or
+                if (replaced or self._read_live_grant(uid) != grant or
                         self._soft_app_ends.get(uid) == (grant, end, True)):
                     outcome = "superseded"
                 else:
-                    outcome = self._end_soft_app_time_locked(target, preferences)
+                    enabled = preferences["parent_control_enabled"]
+                    if not enabled and self._plasma_policy is not None and self._plasma_limits_enabled(uid, False):
+                        # Fresh Plasma entry installs the rule before logind
+                        # registers the new desktop.
+                        enabled = self._has_logind_protected_desktop(uid) or uid in self._logind_policy_owners()
+                    outcome = self._end_soft_app_time_locked(target, preferences) if enabled else "superseded"
             self._soft_app_ends[uid] = (grant, end, True)
         except Exception as error:
             emit_backend_failure(error if isinstance(error, BrokerError) else
@@ -1366,8 +1400,83 @@ class Broker:
                          if entry["state"] == "conditional"}}
         return blocked_targets(soft, False), blocked_patterns(soft, False)
 
-    def apply_usable_time(self) -> float | None:
-        """Count use of desktops that record none themselves, and lock them at zero.
+    def _logind_policy_sessions(self, uid=None) -> tuple[SessionState, ...]:
+        try:
+            return self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        except Exception as error:
+            raise BackendFailure("desktop sessions could not be verified for logind policy") from error
+
+    def _has_logind_protected_desktop(self, uid: int) -> bool:
+        return any(_protects_logind(session) for session in self._logind_policy_sessions(uid))
+
+    def _logind_policy_owners(self) -> set[int]:
+        try:
+            return self._plasma_policy.owned_uids()
+        except Exception as error:
+            raise BackendFailure("desktop system-bus policy ownership is unavailable") from error
+
+    def _set_logind_policy(self, uid: int, enabled: bool) -> None:
+        try:
+            self._plasma_policy.set_enabled(uid, enabled)
+        except Exception as error:
+            raise BackendFailure("desktop system-bus policy could not be applied") from error
+
+    def _plasma_limits_enabled(self, uid: int, configured: bool) -> bool:
+        if configured:
+            return True
+        # Approval at the station can enable native limits without changing
+        # the saved switch. An unreadable type cannot justify releasing policy.
+        try:
+            return self._accounts.get_limit_type(uid) != 0
+        except Exception as error:
+            raise BackendFailure("native limits could not be verified for logind policy") from error
+
+    def _prepare_entry_logind_policy(self, uid: int, *, protects_logind: bool, limited: bool) -> None:
+        if self._plasma_policy is None:
+            return
+        if protects_logind:
+            if limited:
+                self._set_logind_policy(uid, True)
+            return
+        # The normal GNOME recorder must retain access to its idle hint. A
+        # retained Plasma desktop still needs protection across user switches.
+        try:
+            if uid in self._logind_policy_owners() and not self._has_logind_protected_desktop(uid):
+                self._set_logind_policy(uid, False)
+        except BackendFailure as error:
+            emit_backend_failure(error, original=error.__cause__)
+            record_exception(error)
+
+    def reconcile_plasma_policy(self) -> None:
+        """Read live pairings and reconcile only owned or currently needed rules."""
+        if self._plasma_policy is None or not self._acquire_request_lock("plasma-policy"):
+            return
+        try:
+            owned = self._logind_policy_owners()
+            sessions = self._logind_policy_sessions()
+            protected = {session.uid for session in sessions if _protects_logind(session)}
+            other = {session.uid for session in sessions if _live_desktop_pairing(session) is not None
+                     and session.uid not in protected}
+            config = self._load_config()
+            for uid in sorted(owned | protected):
+                try:
+                    try:
+                        self._target(config, uid, unavailable_is_backend_failure=True)
+                    except (AccessDenied, InvalidRequest):
+                        enabled = False
+                    else:
+                        enabled = uid not in other and self._plasma_limits_enabled(
+                            uid, self._load_request_preferences(uid)["parent_control_enabled"])
+                    if enabled or uid in owned:
+                        self._set_logind_policy(uid, enabled)
+                except BackendFailure as error:
+                    emit_backend_failure(error, original=error.__cause__)
+                    record_exception(error)
+        finally:
+            self._release_request_lock()
+
+    def apply_usable_time(self, *, balance: Callable[[int], int | None] | None = None) -> float | None:
+        """Record use and apply expiry independently for each desktop pairing.
 
         The periodic pass calls this beside the soft-app ends. Logind also wakes
         it when a desktop locks, unlocks or switches, a session starts or ends,
@@ -1376,9 +1485,14 @@ class Broker:
         the last stopped. Return seconds until the soonest counting child could
         run out.
         """
-        if self._sessions is None or self._timer_usage is None or not broker_counts_any():
+        if self._sessions is None or not broker_manages_use():
             self._delay_sleep(False)
             return None
+        def read_balance(uid: int, configured: bool) -> int | None:
+            if balance is not None:
+                return balance(uid)
+            return self._usable_seconds(uid, grant_only=not configured)
+
         try:
             sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             stopping = self._sessions.preparing_for_sleep_or_shutdown(
@@ -1386,15 +1500,19 @@ class Broker:
         except Exception as error:
             raise BackendFailure("desktop sessions are unavailable") from error
         # A closing desktop has signed out, so its stretch ends as if it were gone.
-        counted = tuple(session for session in sessions
-                        if not session.remote and session.state != "closing"
-                        and broker_counts(session.service, session.desktop, session.kind))
+        pairings = [(session, pairing) for session in sessions
+                    if (pairing := _live_desktop_pairing(session)) is not None]
+        counted = tuple(session for session, pairing in pairings if pairing.broker_records_use)
+        expiring = tuple(session for session, pairing in pairings if pairing.broker_enforces_expiry)
         config = self._load_config()
         limits = {}  # Each child's screen-time switch; other accounts are left alone.
-        for uid in {session.uid for session in counted}:
+        expiry_limits = set()
+        for uid in {session.uid for session in (*counted, *expiring)}:
             try:
                 self._target(config, uid, unavailable_is_backend_failure=True)
                 limits[uid] = self._load_request_preferences(uid)["parent_control_enabled"]
+                if limits[uid] or (self._plasma_policy is not None and self._plasma_limits_enabled(uid, False)):
+                    expiry_limits.add(uid)
             except (AccessDenied, InvalidRequest):
                 pass  # Not a managed child.
             except BrokerError as error:
@@ -1403,18 +1521,30 @@ class Broker:
         # A desktop is in use while it is active and unlocked, even with nobody at it.
         in_use = {session.path for session in counted
                   if limits.get(session.uid) and session.active and not session.locked and not stopping}
-        self._count_desktop_use(counted, limits, in_use)
+        if self._timer_usage is not None:
+            self._count_desktop_use(counted, limits, in_use)
 
         # A deadline runs only while the child's desktop is in use. Switching
         # back to a desktop wakes the pass, which locks it if the time ran out.
         upcoming = None
-        for uid in {session.uid for session in counted if session.path in in_use}:
-            usable = self._usable_seconds(uid)
+        for uid in {session.uid for session in expiring
+                    if session.uid in expiry_limits and session.active and not session.locked and not stopping}:
+            usable = read_balance(uid, limits[uid])
             if usable == 0:
-                self._end_usable_time(uid)
-            elif usable is not None:
-                upcoming = usable if upcoming is None else min(upcoming, usable)
-        return upcoming
+                usable = self._end_usable_time(uid, read_balance)
+                if usable is None:
+                    continue  # Completed locks and failed confirmations use the regular pass.
+            # An unavailable read can keep a wake-up pending at the last
+            # verified deadline without supplying positive usable time.
+            if balance is None:
+                # A positive recheck cached both components for the mode it
+                # just observed. An unavailable read must use the current mode.
+                deadline = self._project_usable_deadline(uid, grant_only=not limits[uid] if usable is None else None)
+            else:
+                deadline = None if usable is None else self._monotonic() + usable
+            if deadline is not None:
+                upcoming = deadline if upcoming is None else min(upcoming, deadline)
+        return None if upcoming is None else max(0, upcoming - self._monotonic())
 
     def _count_desktop_use(self, sessions: tuple[SessionState, ...], limits: dict[int, bool],
                            in_use: set[str]) -> None:
@@ -1506,7 +1636,22 @@ class Broker:
         emit_backend_failure(BackendFailure("desktop use could not be counted"), original=error)
         record_exception(error)
 
-    def _usable_seconds(self, uid: int) -> int | None:
+    def _project_usable_deadline(self, uid: int, *, grant_only: bool | None) -> float | None:
+        cached = self._usable_deadlines.get(uid)
+        if cached is None:
+            return None
+        monotonic = self._monotonic()
+        grant_deadline = (monotonic + (cached.grant_epoch - self._now().timestamp())
+                          if cached.grant_epoch is not None else monotonic)
+        if grant_only or (grant_only is None and cached.daily_monotonic is None):
+            return grant_deadline
+        if cached.daily_monotonic is not None:
+            return max(cached.daily_monotonic, grant_deadline)
+        # A grant-only observation proved nothing about daily time if limits
+        # were since enabled. A still-running grant can justify a future wake.
+        return grant_deadline if grant_deadline > monotonic else None
+
+    def _usable_seconds(self, uid: int, *, grant_only: bool = False) -> int | None:
         """Read the child's usable time, the larger of daily time and the running grant.
 
         A failed read keeps the last verified deadline, as the GNOME countdown
@@ -1514,22 +1659,30 @@ class Broker:
         the time is unknown.
         """
         try:
-            usable = self._time_status(uid, 0).calculated_active_extension_seconds
-        except BrokerError as error:
+            if grant_only:
+                live = self._read_live_grant(uid)
+                running = self._usable_extension_seconds(live, int(self._now().timestamp()))
+                grant_end = sum(live) if running else None
+                daily = 0
+            else:
+                daily, running, grant_end = self._read_time_balance(uid)
+        except (BrokerError, ValueError) as error:
             record_exception(error)
-            deadline = self._usable_deadlines.get(uid)
+            deadline = self._project_usable_deadline(uid, grant_only=grant_only)
             return 0 if deadline is not None and self._monotonic() >= deadline else None
-        self._usable_deadlines[uid] = self._monotonic() + usable
-        return usable
+        self._usable_deadlines[uid] = _UsableDeadline(
+            None if grant_only else self._monotonic() + daily, grant_end,
+        )
+        return max(daily, running)
 
-    def _end_usable_time(self, uid: int) -> None:
+    def _end_usable_time(self, uid: int, balance: Callable[[int, bool], int | None]) -> int | None:
         """Lock the child's unlocked desktops once a recheck confirms zero usable time.
 
         The recheck runs under the transaction lock, so an approval, a renewed
         allowance or turning limits off wins. The native lock is the only
         action: the desktop and its apps keep running, and other accounts'
         sessions are untouched. An unconfirmed lock is reported and tried again
-        on the next pass.
+        on the next pass. Return a positive balance established under the lock.
         """
         if not self._acquire_request_lock("usable-time-end", timeout=TRANSACTION_WAIT_SECONDS):
             return  # The next pass tries again.
@@ -1541,13 +1694,17 @@ class Broker:
                 outcome = "superseded"  # No longer an eligible child.
             else:
                 preferences = self._load_request_preferences(uid)
-                if not preferences["parent_control_enabled"] or self._usable_seconds(uid) != 0:
+                configured = preferences["parent_control_enabled"]
+                enabled = configured or (self._plasma_policy is not None and self._plasma_limits_enabled(uid, False))
+                usable = balance(uid, configured) if enabled else None
+                if usable != 0:
                     outcome = "superseded"
-                else:
-                    self._lock_child_desktops(
-                        SavedTimeContext(0, "", "usable-time-end", target, preferences, None),
-                        operation="usable-time-end")
-                    outcome = "locked"
+                    return usable
+                self._lock_child_desktops(
+                    SavedTimeContext(0, "", "usable-time-end", target, preferences, None),
+                    operation="usable-time-end",
+                    select_session=lambda session: session.active and _broker_expires(session))
+                outcome = "locked"
         except Exception as error:
             emit_backend_failure(error if isinstance(error, BrokerError) else
                                  BackendFailure("usable time could not be ended"), original=error)
@@ -1919,6 +2076,11 @@ class Broker:
         return tuple(sorted(running))
 
     def _time_status(self, target_uid: int, additional_seconds: int) -> TimeStatus:
+        daily, running, _grant_end = self._read_time_balance(target_uid)
+        return TimeStatus(daily, running, additional_seconds,
+                          calculate_active_extension_seconds(daily, running, additional_seconds))
+
+    def _read_time_balance(self, target_uid: int) -> tuple[int, int, int | None]:
         if self._preferences is None or self._timer_usage is None:
             raise BackendFailure("remaining-time status is unavailable")
         stage = "preferences"
@@ -1938,8 +2100,7 @@ class Broker:
             running = self._usable_extension_seconds(grant, int(now.timestamp()))
         except ValueError as error:
             raise InvalidRequest("remaining-time values must be unsigned 32-bit integers") from error
-        return TimeStatus(daily, running, additional_seconds,
-                          calculate_active_extension_seconds(daily, running, additional_seconds))
+        return daily, running, sum(grant) if running else None
 
     def _read_daily_use(self, uid: int, *, query: Callable[[], UsageIntervals] | None = None) -> DailyUse:
         """Read GNOME's counting state and Malcontent's record of completed use.
@@ -1982,7 +2143,7 @@ class Broker:
         if counting:
             return (min(session.idle_since_monotonic or session.started_monotonic for session in counting)
                     / 1_000_000 + offset, None,
-                    all(not session.remote and broker_counts(session.service, session.desktop, session.kind)
+                    all((pairing := _live_desktop_pairing(session)) is not None and pairing.broker_records_use
                         for session in counting))
         ended = max((session.idle_since_monotonic for session in sessions), default=0)
         return None, ended / 1_000_000 + offset if ended else None, False
@@ -2414,6 +2575,7 @@ class Broker:
     @buffer_saved_time_logs
     def enter_desktop(self, caller_uid: int, target_uid: int, service: str | None = None,
                       session_id: str = "", started_monotonic: int = 0, *,
+                      locked_peer_pid: int | None = None,
                       check_attempt: Callable[[], None] | None = None) -> bool:
         """Let the child in once the sign-in check has bound the desktop it enters.
 
@@ -2430,18 +2592,27 @@ class Broker:
             raise AccessDenied("only the sign-in check can enter a desktop")
         if bool(session_id) != bool(started_monotonic) or (session_id and service is None):
             raise InvalidRequest("retained session identity is incomplete")
+        if locked_peer_pid is not None and (not session_id or type(locked_peer_pid) is not int
+                                            or not 1 <= locked_peer_pid <= UINT32_MAX):
+            raise InvalidRequest("locker session identity is incomplete")
         if not self._acquire_request_lock("session-entry", timeout=TRANSACTION_WAIT_SECONDS):
             raise Busy("another request is already in progress")
         try:
             requires_child_extension = True
+            protects_logind = False
             if service is not None:
                 manager = login_manager(service)
                 if manager is None:
                     raise AccessDenied("the sign-in service has no supported desktop pairing")
                 requires_child_extension = manager.requires_child_extension
+                protects_logind = manager.protects_logind
+            if locked_peer_pid is not None and not protects_logind:
+                raise AccessDenied("the desktop pairing does not support the native locker")
 
             def check_handoff():
-                if session_id:
+                if locked_peer_pid is not None:
+                    self._check_locked_entry(target_uid, service, session_id, started_monotonic, locked_peer_pid)
+                elif session_id:
                     self._check_retained_entry(target_uid, service, session_id, started_monotonic)
                 if check_attempt is not None:
                     check_attempt()
@@ -2454,18 +2625,23 @@ class Broker:
                     raise
                 return True  # An adult's own limits are Malcontent's alone.
             preferences = self._load_request_preferences(target.uid)
-            if not preferences["parent_control_enabled"]:
+            configured = preferences["parent_control_enabled"]
+            if not configured:
                 if service is None:
+                    self._prepare_entry_logind_policy(target.uid, protects_logind=False, limited=False)
                     return True
-                limit_type = self._accounts.get_limit_type(target.uid)
-                live = self._read_live_grant(target.uid)
+                if not self._plasma_limits_enabled(target.uid, False):
+                    self._check_grant_account(self._load_config(), target)
+                    check_handoff()
+                    return True
+            if self._plasma_policy is not None:
+                self._prepare_entry_logind_policy(target.uid, protects_logind=protects_logind, limited=True)
                 self._check_grant_account(self._load_config(), target)
                 check_handoff()
-                return limit_type == 0 or self._usable_extension_seconds(live, int(self._now().timestamp())) > 0
             record = self._recover_grant_record_locked(target)
-            use = self._read_daily_use(target.uid)
+            use = self._read_daily_use(target.uid) if configured else None
             now = self._now()
-            daily = self._daily_remaining(preferences, use, now)
+            daily = self._daily_remaining(preferences, use, now) if use is not None else 0
             saved_app_failure = None
             close_against = None
             apps_checked = False
@@ -2495,6 +2671,8 @@ class Broker:
                     apps_checked = error.strict_policy_checked
                     close_against = error.close_against
             elif not (daily or self._usable_extension_seconds(self._read_live_grant(target.uid), int(now.timestamp()))):
+                if not configured:
+                    self._require_native_entry_limits(target.uid)
                 check_handoff()
                 return False
             if close_against is not None:
@@ -2505,13 +2683,15 @@ class Broker:
                 self._set_entry_app_retry(*saved_app_failure.retry)
             allowed, apps_due = self._verify_desktop_handoff(target, check_app_expiry=not apps_checked,
                                                              check_handoff=check_handoff,
-                                                             require_native_limits=service is not None)
+                                                             require_native_limits=service is not None,
+                                                             grant_only=not configured)
             if allowed and apps_due:
                 # The final time check can cross the soft-app deadline after
                 # the first pass found an active grant. Reconcile once more.
                 self._check_entry_apps(target, check_handoff)
                 allowed, _ = self._verify_desktop_handoff(target, check_app_expiry=False, check_handoff=check_handoff,
-                                                           require_native_limits=service is not None)
+                                                           require_native_limits=service is not None,
+                                                           grant_only=not configured)
             return allowed
         finally:
             self._release_request_lock()
@@ -2532,6 +2712,18 @@ class Broker:
                 or not paired_session(service, session.desktop, session.kind)):
             raise AccessDenied("retained session changed before desktop entry")
 
+    def _check_locked_entry(self, uid: int, service: str, session_id: str, started_monotonic: int,
+                            peer_pid: int) -> None:
+        try:
+            session = self._sessions.locker_session(uid, peer_pid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        except Exception as error:
+            raise BackendFailure("locked session could not be verified") from error
+        if (not session.active or not session.locked or session.remote or session.state != "active"
+                or (session.uid, session.service, session.session_id, session.started_monotonic)
+                != (uid, service, session_id, started_monotonic)
+                or not paired_session(service, session.desktop, session.kind)):
+            raise AccessDenied("locked session changed before desktop entry")
+
     def _check_entry_apps(self, target: UserAccount, check_handoff: Callable[[], None]) -> bool:
         """Return whether entry attempted the full app blocks and closure."""
         try:
@@ -2540,8 +2732,9 @@ class Broker:
             return error.strict_policy_checked  # Reconciliation reported the failure.
 
     def _verify_desktop_handoff(self, target: UserAccount, *, check_app_expiry: bool,
-                                check_handoff: Callable[[], None], require_native_limits: bool) -> tuple[bool, bool]:
-        use = self._read_daily_use(target.uid)
+                                check_handoff: Callable[[], None], require_native_limits: bool,
+                                grant_only: bool) -> tuple[bool, bool]:
+        use = None if grant_only else self._read_daily_use(target.uid)
         preferences = self._load_request_preferences(target.uid)
         record = self._load_saved_time_record(target) if self._grant_store is not None else None
         live = self._read_live_grant(target.uid)
@@ -2553,7 +2746,8 @@ class Broker:
         check_handoff()
         now = self._now()
         epoch = int(now.timestamp())
-        allowed = bool(self._daily_remaining(preferences, use, now) or self._usable_extension_seconds(live, epoch))
+        daily = self._daily_remaining(preferences, use, now) if use is not None else 0
+        allowed = bool(daily or self._usable_extension_seconds(live, epoch))
         return allowed, check_app_expiry and self._soft_app_entry_state(record, live, epoch) == "ended"
 
     def _require_native_entry_limits(self, uid: int) -> None:
@@ -3463,9 +3657,11 @@ class Broker:
             raise RecoveryPending("pause result durability is uncertain") from error
 
     def _lock_child_desktops(self, context: SavedTimeContext, *,
-                             operation: str = "pause") -> tuple[datetime, float] | None:
+                             operation: str = "pause",
+                             select_session: Callable[[SessionState], bool] = lambda _session: True,
+                             ) -> tuple[datetime, float] | None:
         """Lock the child's local desktops and return when the caller's own lock was requested."""
-        others = self._unlocked_child_desktops(context)
+        others = tuple(session for session in self._unlocked_child_desktops(context) if select_session(session))
         if context.request_kind == "recovery" and others:
             raise RecoveryPending("the child desktop must be locked before merging old grants")
         own = context.session if context.request_kind == "child" else None
@@ -4215,6 +4411,13 @@ class Broker:
             extension_changed = enabled != previous
             allowance_changed = (enabled and not extension_changed and
                                  daily_limit_minutes != current["daily_time_limit_minutes"])
+            policy_owned = False
+            protect_live_desktop = False
+            if extension_changed and self._plasma_policy is not None:
+                if enabled:
+                    protect_live_desktop = self._has_logind_protected_desktop(target.uid)
+                if protect_live_desktop or not enabled:
+                    policy_owned = target.uid in self._logind_policy_owners()
             record = None
             time_repair_pending = False
             if extension_changed:
@@ -4258,9 +4461,13 @@ class Broker:
             expected_extension = (0, 0) if extension_changed else None
             publication_attempted = False
             preferences_save_started = False
+            policy_attempted = False
             self._start_timer_service(target.uid)
             try:
                 with ExitStack() as effects:
+                    if protect_live_desktop:
+                        policy_attempted = True
+                        self._set_logind_policy(target.uid, True)
                     if pending is not None:
                         effects.enter_context(self._accounts.bind_grant_mutations(pending.uid, pending.username))
                         self._check_record_account(pending)
@@ -4328,6 +4535,9 @@ class Broker:
                         pending = self._set_daily_credit_publication(pending, True)
                     preferences_save_started = True
                     saved = self._preferences.save(target.uid, requested)
+                    if not enabled and policy_owned and not self._plasma_limits_enabled(target.uid, False):
+                        policy_attempted = True
+                        self._set_logind_policy(target.uid, False)
                 LOG.info("core.017", enabled=enabled)
                 LOG.info("core.parent-control-stage", stage="commit", outcome="accepted")
             except GrantAccountChanged:
@@ -4354,6 +4564,12 @@ class Broker:
                         self._settle_daily_credit_edit(pending, committed=True)
                         return saved
                 rollback_error = None
+                if policy_attempted and policy_owned:
+                    try:
+                        self._set_logind_policy(target.uid, True)
+                    except BackendFailure as caught:
+                        record_exception(caught)
+                        rollback_error = caught
                 try:
                     entering("rollback-account")
                     if allowance_changed or adopts_entry_settings:
@@ -4407,7 +4623,7 @@ class Broker:
                     emit_failure_once("broker", "backend", caught)
                     LOG.error("core.parent-control-stage", stage="rollback-account", outcome="failed")
                     record_exception(caught)
-                    rollback_error = caught
+                    rollback_error = rollback_error or caught
                 try:
                     if preferences_save_started and pending is None:
                         entering("rollback-preferences")
@@ -4439,6 +4655,13 @@ class Broker:
                         # Repair it after checking which preference survived.
                         self._recover_grant_record_locked(target)
                     except Exception as caught:
+                        rollback_error = caught
+                if policy_attempted and not policy_owned and rollback_error is None:
+                    try:
+                        if not self._plasma_limits_enabled(target.uid, previous):
+                            self._set_logind_policy(target.uid, False)
+                    except BackendFailure as caught:
+                        record_exception(caught)
                         rollback_error = caught
                 if rollback_error is not None:
                     LOG.critical("core.019", error_type=error_code(rollback_error))
@@ -5653,6 +5876,12 @@ class Broker:
         else:
             repair_type = not bridge_only or current_type == DAILY_SCHEDULE_FLAG
         if current_type != limit_type and repair_type:
+            if (not current_type and self._plasma_policy is not None and
+                    isinstance(transfer, RedeemIntent) and transfer.approved_request and
+                    not preferences["parent_control_enabled"] and self._has_logind_protected_desktop(uid)):
+                # Recovery can encounter a published approval whose native
+                # limits have not settled. Protect the live desktop first.
+                self._set_logind_policy(uid, True)
             restore_setting("limit_type", current_type, limit_type)
         # With native limits still off, the bridge never changed the cap.
         if (bridge_only or entry_bridge) and current_type == 0:
@@ -6254,6 +6483,7 @@ class Broker:
                redeem: _RedeemAttempt | None = None) -> bool:
         old_limit_type = old_daily_limit = old_daily_schedule = old_filter = old_extension = None
         snapshot_complete = False
+        added_logind_policy = False
         termination_may_have_changed_processes = False
         gated_entry = redeem is not None and redeem.intent.desktop_entry
         entry_filter_failure = None
@@ -6324,6 +6554,12 @@ class Broker:
             # changes. In particular, it must not trigger rollback writes.
             if not admit():
                 return False
+            if (old_limit_type == 0 and self._plasma_policy is not None and
+                    not preferences["parent_control_enabled"] and self._has_logind_protected_desktop(target_uid)):
+                # The station can enable native limits with the saved switch
+                # off. Install protection before the approval enables them.
+                added_logind_policy = target_uid not in self._logind_policy_owners()
+                self._set_logind_policy(target_uid, True)
             initialize_time = old_limit_type == 0 or old_daily_limit != desired_daily_limit
             if redeem is not None:
                 if self._read_redeem_live(redeem) != redeem.intent.source:
@@ -6465,6 +6701,16 @@ class Broker:
                     target_uid, old_limit_type, old_daily_limit, old_filter,
                     old_extension, old_daily_schedule, correlation_id,
                 )
+            if added_logind_policy:
+                try:
+                    # A reply may have been lost after policy activation.
+                    # Restore its prior state only after confirming no limits.
+                    if not self._plasma_limits_enabled(target_uid, False):
+                        self._set_logind_policy(target_uid, False)
+                except BackendFailure as rollback_error:
+                    failure = RollbackFailure("desktop system-bus policy rollback could not be verified")
+                    emit_backend_failure(failure, original=rollback_error)
+                    raise failure from rollback_error
             if public_error is error:
                 raise
             raise public_error from error

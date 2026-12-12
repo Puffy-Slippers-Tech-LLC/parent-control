@@ -94,7 +94,7 @@ def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
                           kind="wayland", started_monotonic=1, idle=True)
         for uid in (CHILD_UID, KIOSK_UID)
     }
-    session_adapter = mock.Mock(spec=("resolve", "for_user"))
+    session_adapter = mock.Mock(spec=("resolve", "for_user", "locker_session"))
     session_adapter.resolve.side_effect = lambda sender, **_bounds: sessions.get(identities[sender])
     session_adapter.for_user.side_effect = lambda uid, **_bounds: (sessions[uid],) if uid in sessions else ()
     authorizer = Authorizer(resolve_session=session_adapter.resolve)
@@ -1060,16 +1060,71 @@ def test_sddm_recovers_and_enters_with_saved_time_without_a_panel(saved_time_bus
     assert running.fixed.grant == state.accounts.extension == (state.epoch, 420)
 
 
-@pytest.mark.parametrize("withdrawal", ["expired", "disconnected"])
-def test_abandoned_sddm_entry_preserves_saved_time(saved_time_bus, sddm_hooks, monkeypatch, withdrawal):
+@pytest.mark.parametrize("observation", ("usable", "exhausted", "foreign session", "policy unavailable"))
+def test_native_locker_requires_root_and_a_verified_session(saved_time_bus, sddm_hooks, monkeypatch, observation):
+    state = saved_time_bus
+    sddm_hooks.touch()
+    retained = replace(state.sessions[CHILD_UID], service="sddm", desktop="KDE", locked=True)
+    state.sessions[CHILD_UID] = retained
+    native_peer = 12345
+    query = state.broker._sessions.locker_session
+    query.return_value = replace(retained, uid=OTHER_CHILD_UID) if observation == "foreign session" else retained
+    policy = mock.Mock()
+    monkeypatch.setattr(state.broker, "_plasma_policy", policy)
+    if observation == "policy unavailable":
+        policy.set_enabled.side_effect = OSError("the bus did not reload")
+    if observation == "exhausted":
+        state.preferences.values[CHILD_UID]["daily_time_limit_minutes"] = 0
+    saved = SavedBalance(300)
+    pending = state.store.write(GrantRecord(CHILD_UID, "child", saved=saved))
+    deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
+    args = GLib.Variant("(usstut)", (CHILD_UID, "sddm", retained.session_id, retained.started_monotonic,
+                                     native_peer, deadline))
+
+    for uid in (CHILD_UID, ADMIN_UID, KIOSK_UID):
+        assert_bus_refusal(state.client_for(uid), "EnterLockedDesktop", args, "(b)", AccessDenied.dbus_name)
+    query.assert_not_called()
+    policy.set_enabled.assert_not_called()
+    root = state.client_for(0)
+    if observation in ("usable", "exhausted"):
+        assert call(root, "EnterLockedDesktop", args, "(b)").unpack() == (observation == "usable",)
+        assert query.call_count >= 2
+    else:
+        error = AccessDenied if observation == "foreign session" else BackendFailure
+        assert_bus_refusal(root, "EnterLockedDesktop", args, "(b)", error.dbus_name)
+    query.assert_called_with(CHILD_UID, native_peer, timeout_seconds=5)
+    if observation == "foreign session":
+        policy.set_enabled.assert_not_called()
+    else:
+        policy.set_enabled.assert_called_once_with(CHILD_UID, True)
+    if observation == "usable":
+        assert state.store.load_record(CHILD_UID).saved is None
+        assert state.accounts.extension == (state.epoch, 420)
+    else:
+        assert state.store.load_record(CHILD_UID) == pending
+        assert state.accounts.extension == (0, 0)
+
+
+@pytest.mark.parametrize("method", ("EnterDesktopForService", "EnterLockedDesktop"))
+@pytest.mark.parametrize("withdrawal", ("expired", "disconnected"))
+def test_abandoned_entry_preserves_saved_time(saved_time_bus, sddm_hooks, monkeypatch, method, withdrawal):
     state = saved_time_bus
     root = state.client_for(0)
     sddm_hooks.touch()
     saved = SavedBalance(300)
     state.store.write(GrantRecord(CHILD_UID, "child", saved=saved))
+
+    def entry(deadline):
+        if method == "EnterDesktopForService":
+            return GLib.Variant("(usstt)", (CHILD_UID, "sddm", "", 0, deadline))
+        session = state.sessions[CHILD_UID] = replace(state.sessions[CHILD_UID], service="sddm", desktop="KDE",
+                                                       locked=True)
+        state.broker._sessions.locker_session.return_value = session
+        return GLib.Variant("(usstut)", (CHILD_UID, "sddm", session.session_id, session.started_monotonic,
+                                         12345, deadline))
+
     if withdrawal == "expired":
-        parameters = GLib.Variant("(usstt)", (CHILD_UID, "sddm", "", 0, 1))
-        assert_bus_refusal(root, "EnterDesktopForService", parameters, "(b)", AccessDenied.dbus_name)
+        assert_bus_refusal(root, method, entry(1), "(b)", AccessDenied.dbus_name)
     else:
         entered, release, finished = threading.Event(), threading.Event(), threading.Event()
         read_daily_use = state.broker._read_daily_use
@@ -1089,8 +1144,7 @@ def test_abandoned_sddm_entry_preserves_saved_time(saved_time_bus, sddm_hooks, m
         monkeypatch.setattr(state.broker, "_read_daily_use", wait_for_disconnect)
         monkeypatch.setattr(state.broker, "enter_desktop", finish_entry)
         deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
-        parameters = GLib.Variant("(usstt)", (CHILD_UID, "sddm", "", 0, deadline))
-        pending = begin_call(root, "EnterDesktopForService", parameters, "(b)")
+        pending = begin_call(root, method, entry(deadline), "(b)")
         try:
             spin_until(entered.is_set)
             sender = root.get_unique_name()

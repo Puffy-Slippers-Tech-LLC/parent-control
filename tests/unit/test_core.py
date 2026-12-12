@@ -98,7 +98,7 @@ def saved_time_session(tmp_path):
     accounts, preferences = Accounts(), Preferences()
     preferences.values[1001].update(parent_control_enabled=True, daily_time_limit_minutes=2)
     kiosk, child = local_session("kiosk", 991), local_session("child", 1001)
-    sessions = mock.Mock(spec=("resolve", "get", "for_user", "lock"))
+    sessions = mock.Mock(spec=("resolve", "get", "for_user", "lock", "locker_session"))
     sessions.resolve.return_value = child
 
     def sessions_for_user(uid, **_kwargs):
@@ -4351,6 +4351,231 @@ def test_the_desktop_locks_when_usable_time_runs_out(plasma, saved_time_events):
     assert daily_left(state) == 0
 
 
+def test_paired_expiry_can_lock_with_a_supplied_balance_and_no_usage_recorder(plasma, monkeypatch, saved_time_events):
+    from oh_no_parent_control import desktops
+
+    state, logind = plasma, plasma.logind
+    managers = tuple(replace(manager, broker_records_use=False) for manager in desktops.LOGIN_MANAGERS)
+    monkeypatch.setattr(desktops, "LOGIN_MANAGERS", managers)
+    gnome = local_session("gnome", 1001, service="gdm-password", desktop="gnome", idle=False)
+    logind.sessions[gnome.path] = gnome
+    balance = mock.Mock(side_effect=(15, 0, 0))
+
+    with mock.patch.object(logind, "set_idle_hint", wraps=logind.set_idle_hint) as idle_hint:
+        assert state.broker.apply_usable_time(balance=balance) == 15
+        assert not logind.sessions[state.path].locked
+        assert state.broker.apply_usable_time(balance=balance) is None
+        assert logind.sessions[state.path].locked
+        assert logind.sessions[gnome.path] == gnome
+        idle_hint.assert_not_called()
+    assert balance.call_args_list == [mock.call(1001)] * 3
+    state.usage.record_usage.assert_not_called()
+    state.usage.query_usage.assert_not_called()
+    saved_time_events(("grant.lock", {"operation": "usable-time-end", "surface": "other", "outcome": "locked"}),
+                      ("core.usable-time-end", {"outcome": "locked"}))
+
+
+def test_plasma_policy_preserves_owned_limits_during_outages_and_retries(plasma, monkeypatch):
+    state, logind = plasma, plasma.logind
+    owned = {1002, 1003, 1004}
+    policy = mock.Mock(owned_uids=lambda: owned.copy())
+    monkeypatch.setattr(state.broker, "_plasma_policy", policy)
+    state.accounts.get_limit_type = mock.Mock(side_effect=lambda uid: 0 if uid == 1002 else 2)
+    state.accounts.users[1004] = replace(state.accounts.users[1001], uid=1004, username="other-child")
+    gnome = local_session("gnome", 1004, service="gdm-password", desktop="gnome", idle=False)
+    logind.sessions[gnome.path] = gnome
+
+    def change(uid, enabled):
+        if enabled:
+            owned.add(uid)
+        else:
+            owned.discard(uid)
+
+    policy.set_enabled.side_effect = OSError("the bus did not reload")
+    state.broker.reconcile_plasma_policy()
+    assert owned == {1002, 1003, 1004}
+    assert policy.set_enabled.call_args_list == [mock.call(1001, True), mock.call(1002, False),
+                                                mock.call(1003, False), mock.call(1004, False)]
+    policy.set_enabled.side_effect = change
+    state.broker.reconcile_plasma_policy()
+    assert owned == {1001}
+    # A sign-out does not prematurely remove protection during fresh entry.
+    del logind.sessions[state.path]
+    state.broker.reconcile_plasma_policy()
+    assert owned == {1001}
+
+    # The preference switch can be off next to a running native grant.
+    state.preferences.values[1001]["parent_control_enabled"] = False
+    state.broker.reconcile_plasma_policy()
+    assert owned == {1001}
+    state.accounts.get_limit_type.side_effect = OSError("the account service is unavailable")
+    state.broker.reconcile_plasma_policy()
+    assert owned == {1001}
+    state.accounts.get_limit_type.side_effect = None
+    state.accounts.get_limit_type.return_value = 0
+    state.broker.reconcile_plasma_policy()
+    assert not owned
+
+
+@pytest.mark.parametrize("enable", (True, False))
+def test_live_plasma_policy_toggles_with_limits_and_rolls_back_after_reload_failure(plasma, monkeypatch, enable):
+    state = plasma
+    state.preferences.values[1001]["parent_control_enabled"] = not enable
+    state.accounts.limit_type = 0 if enable else 2
+    # Toggling uses the ordinary account writer, outside a timed pause transfer.
+    monkeypatch.delattr(state.accounts, "set_extension")
+    monkeypatch.setattr(state.broker, "_extensions", Extensions())
+    owned = set() if enable else {1001}
+    policy = mock.Mock(owned_uids=lambda: owned.copy())
+    monkeypatch.setattr(state.broker, "_plasma_policy", policy)
+    fail_once = True
+
+    def change(uid, enabled):
+        nonlocal fail_once
+        # The reply can be lost after the bus has applied the change.
+        if enabled:
+            owned.add(uid)
+        else:
+            owned.discard(uid)
+        if fail_once:
+            fail_once = False
+            raise OSError("no reload reply")
+
+    policy.set_enabled.side_effect = change
+    before = owned.copy()
+    with pytest.raises(BackendFailure):
+        state.broker.set_parent_control(0, 1001, enable, 2)
+    assert owned == before
+    assert state.preferences.load(1001)["parent_control_enabled"] is not enable
+    assert state.accounts.limit_type == (0 if enable else 2)
+
+    assert state.broker.set_parent_control(0, 1001, enable, 2)["parent_control_enabled"] is enable
+    assert owned == ({1001} if enable else set())
+
+
+@pytest.fixture
+def plasma_station_approval(plasma, monkeypatch):
+    state = plasma
+    state.preferences.values[1001]["parent_control_enabled"] = False
+    state.accounts.limit_type = 0
+    state.usage.query_usage_as.return_value = ()
+    monkeypatch.delattr(state.accounts, "set_extension")  # Use the ordinary account writer.
+    owned = set()
+    policy = mock.Mock(owned_uids=lambda: owned.copy())
+    monkeypatch.setattr(state.broker, "_plasma_policy", policy)
+
+    def change_policy(uid, enabled):
+        state.accounts.events.append(("set_logind_policy", uid, enabled))
+        if enabled:
+            owned.add(uid)
+        else:
+            owned.discard(uid)
+
+    policy.set_enabled.side_effect = change_policy
+    return state, policy, owned
+
+
+@pytest.mark.parametrize("failure", (None, "cancelled", "reload reply lost", "existing reload reply lost", "native refusal"))
+def test_station_approval_protects_a_live_plasma_desktop_before_enabling_limits(
+        plasma_station_approval, monkeypatch, failure):
+    state, policy, owned = plasma_station_approval
+    if failure == "cancelled":
+        monkeypatch.setattr("tests.support.broker.Approval.admit", lambda self: False)
+    if failure in ("reload reply lost", "existing reload reply lost"):
+        if failure == "existing reload reply lost":
+            owned.add(1001)
+        apply_policy = policy.set_enabled.side_effect
+
+        def lose_reply(uid, enabled):
+            apply_policy(uid, enabled)
+            if enabled:
+                raise OSError("the bus did not reply")
+
+        policy.set_enabled.side_effect = lose_reply
+    if failure == "native refusal":
+        monkeypatch.setattr(state.accounts, "set_extension", mock.Mock(side_effect=NativeGrantRefused))
+    before = state.record()
+
+    if failure in (None, "cancelled"):
+        assert submit_request(state.broker, "kiosk", allow_soft=True)[1] == (
+            "cancelled" if failure else "approved")
+    else:
+        with pytest.raises(BackendFailure):
+            submit_request(state.broker, "kiosk", allow_soft=True)
+
+    assert not state.preferences.load(1001)["parent_control_enabled"]
+    if failure is None:
+        assert state.accounts.limit_type == 2 and state.accounts.extension == (state.epoch, 300)
+        assert owned == {1001}
+        protection = state.accounts.events.index(("set_logind_policy", 1001, True))
+        assert protection < next(i for i, event in enumerate(state.accounts.events) if event[0] == "set_limit_type")
+    else:
+        assert state.accounts.limit_type == 0 and state.accounts.extension == (0, 0)
+        assert state.record().intent is None and state.record().fixed is None
+        assert owned == ({1001} if failure == "existing reload reply lost" else set())
+        if failure != "native refusal":
+            assert state.record() == before
+            assert not any(event[0].startswith("set_") and event[0] != "set_logind_policy"
+                           for event in state.accounts.events)
+        expected = {"cancelled": [], "existing reload reply lost": [mock.call(1001, True)]}.get(
+            failure, [mock.call(1001, True), mock.call(1001, False)])
+        assert policy.set_enabled.call_args_list == expected
+
+
+@pytest.mark.parametrize("first_enforcement", ("broker pass", "unlock", "before logind registers a new desktop"))
+def test_station_soft_app_time_ends_even_with_the_saved_switch_off(
+        plasma_station_approval, monkeypatch, first_enforcement):
+    state, policy, owned = plasma_station_approval
+    assert submit_request(state.broker, "kiosk", allow_soft=True)[1] == "approved"
+    assert submit_request(state.broker, "kiosk", allow_soft=False)[1] == "approved"
+    assert state.accounts.filter == (False, ("org.example.Game",))
+    assert state.record().fixed.soft_app_end == state.epoch + 300
+    assert state.accounts.extension == (state.epoch, 600)
+    assert state.broker.apply_soft_app_ends() == 300
+    if first_enforcement == "before logind registers a new desktop":
+        previous = state.logind.sessions.pop(state.path)
+        state.sleep(299)
+        policy.set_enabled.reset_mock()
+        assert state.broker.enter_desktop(0, 1001, "sddm")
+        policy.set_enabled.assert_called_once_with(1001, True)
+        assert owned == {1001}
+        state.sleep(1)
+        assert state.broker.apply_soft_app_ends() is None
+        assert state.accounts.filter == (False, STRICT)
+        entered = replace(previous, started_monotonic=int(state.monotonic() * 1_000_000))
+        state.logind.sessions[state.path] = entered
+        assert state.broker.apply_soft_app_ends() is None
+        assert not state.logind.sessions[state.path].locked
+        state.logind.update(state.path, locked=True)
+    elif first_enforcement == "broker pass":
+        state.sleep(300)
+        assert state.broker.apply_soft_app_ends() is None
+        assert state.logind.sessions[state.path].locked
+        assert state.accounts.filter == (False, STRICT)
+        assert state.running_apps.calls == []
+    else:
+        state.sleep(300)
+        state.logind.update(state.path, locked=True)
+    state.logind.update(state.path, idle=True)
+    monkeypatch.setattr(state.logind, "locker_session", lambda *_args, **_bounds: state.logind.sessions[state.path],
+                        raising=False)
+    session = state.logind.sessions[state.path]
+
+    def unlock():
+        return state.broker.enter_desktop(0, 1001, session.service, session.session_id, session.started_monotonic,
+                                          locked_peer_pid=12345)
+
+    assert unlock()
+    assert state.accounts.filter == (False, STRICT)
+    assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
+    assert state.accounts.extension == (state.epoch, 600)
+    assert not state.preferences.load(1001)["parent_control_enabled"]
+    state.sleep(300)
+    assert not unlock()
+    state.accounts.limit_type = 0
+    assert unlock()  # With no native limits, admission leaves the timer and apps alone.
+
+
 @pytest.mark.parametrize("change", ("grant ends with daily time left", "allowance renewed",
                                     "approval while the pass waits"))
 def test_a_deadline_with_usable_time_left_does_not_lock(plasma, saved_time_events, change):
@@ -4373,7 +4598,7 @@ def test_a_deadline_with_usable_time_left_does_not_lock(plasma, saved_time_event
 
     assert not logind.sessions[state.path].locked
     assert wait == {"grant ends with daily time left": 60, "allowance renewed": 60,
-                    "approval while the pass waits": None}[change]
+                    "approval while the pass waits": 300}[change]
     if change == "approval while the pass waits":
         saved_time_events(("core.usable-time-end", {"outcome": "superseded"}))
         assert state.broker.apply_usable_time() == 300
@@ -4415,16 +4640,100 @@ def test_a_verified_deadline_holds_while_usage_reads_fail(plasma):
     state, logind = plasma, plasma.logind
     assert state.broker.apply_usable_time() == 120
     state.usage.query_usage.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT)
-    state.sleep(60)
-    assert state.broker.apply_usable_time() is None
+    state.sleep(113)  # A failed read must not postpone expiry to the next regular pass.
+    delay = state.broker.apply_usable_time()
+    assert delay == 7
+    assert state.broker._usable_seconds(1001) is None
     assert not logind.sessions[state.path].locked
-    state.sleep(60)
+    state.sleep(delay)
     state.broker.apply_usable_time()
     assert logind.sessions[state.path].locked
     # Unlocking does not reset the deadline while reads still fail.
     logind.update(state.path, locked=False)
     state.broker.apply_usable_time()
     assert logind.sessions[state.path].locked
+
+
+@pytest.mark.parametrize("prior_deadline", ("empty cache", "expired prior grant"))
+def test_station_grant_expires_even_when_daily_usage_is_unavailable(plasma_station_approval, monkeypatch, prior_deadline):
+    state, _, _ = plasma_station_approval
+    assert submit_request(state.broker, "kiosk")[1] == "approved"
+    if prior_deadline == "expired prior grant":
+        assert state.broker.apply_usable_time() == 300
+        state.sleep(300)
+        assert submit_request(state.broker, "kiosk")[1] == "approved"
+    else:
+        assert state.broker._usable_deadlines == {}
+    state.usage.query_usage.reset_mock()
+    state.usage.query_usage.side_effect = OSError("completed use is unavailable")
+
+    assert state.broker.apply_usable_time() == 300
+    assert not state.logind.sessions[state.path].locked
+    state.sleep(297)
+    # The last verified deadline still applies if the native timer also goes away.
+    read = mock.Mock(side_effect=OSError("the native timer is unavailable"))
+    monkeypatch.setattr(state.accounts, "get_extension", read)
+    assert state.broker.apply_usable_time() == 3
+    assert not state.logind.sessions[state.path].locked
+    state.sleep(3)
+    assert state.broker.apply_usable_time() is None
+    assert state.logind.sessions[state.path].locked
+    assert read.call_count == 3  # The pass reads again under the lock before confirming expiry.
+    state.usage.query_usage.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ("native grant only", "daily and grant", "daily disabled on resume"))
+def test_a_verified_grant_expires_during_suspend_even_if_the_timer_read_fails_on_resume(plasma, monkeypatch, mode):
+    state, logind = plasma, plasma.logind
+    monkeypatch.setattr(state.broker, "_plasma_policy", mock.Mock())
+    state.preferences.values[1001]["parent_control_enabled"] = mode != "native grant only"
+    state.accounts.extension = (state.epoch, 300)
+    assert state.broker.apply_usable_time() == 300
+    logind.stopping = True
+    assert state.broker.apply_usable_time() is None
+    monotonic_before_sleep = state.monotonic()
+
+    monkeypatch.setattr(state.broker, "_now", lambda: state.clock() + timedelta(seconds=300))
+    native_read = mock.Mock(side_effect=OSError("the native timer is unavailable"))
+    monkeypatch.setattr(state.accounts, "get_extension", native_read)
+    if mode == "daily disabled on resume":
+        state.preferences.values[1001]["parent_control_enabled"] = False
+    logind.stopping = False
+    assert state.monotonic() == monotonic_before_sleep
+    if mode == "daily and grant":
+        assert state.broker.apply_usable_time() == 120
+        assert not logind.sessions[state.path].locked
+        state.sleep(120)
+        native_read.reset_mock()
+
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+    assert native_read.call_count == 2  # Read again under the lock before accepting the cached expiry.
+
+
+@pytest.mark.parametrize("remaining", (3, 30))
+@pytest.mark.parametrize("source", ("native grant", "supplied balance"))
+def test_the_deadline_recheck_schedules_new_usable_time(plasma_station_approval, source, remaining):
+    state, _, _ = plasma_station_approval
+    assert submit_request(state.broker, "kiosk")[1] == "approved"
+    state.sleep(300)
+    acquire = state.broker._acquire_request_lock
+    if source == "supplied balance":
+        balance = mock.Mock(side_effect=(0, remaining, 0, 0))
+    else:
+        balance = None
+
+    def renew_before_recheck(kind, **kwargs):
+        if source == "native grant" and kind == "usable-time-end":
+            state.accounts.extension = (state.epoch + 300, remaining)
+        return acquire(kind, **kwargs)
+
+    with mock.patch.object(state.broker, "_acquire_request_lock", side_effect=renew_before_recheck):
+        assert state.broker.apply_usable_time(balance=balance) == remaining
+    assert not state.logind.sessions[state.path].locked
+    state.sleep(remaining)
+    assert state.broker.apply_usable_time(balance=balance) is None
+    assert state.logind.sessions[state.path].locked
 
 
 @pytest.mark.parametrize("tracking", (
@@ -6898,6 +7207,31 @@ def test_entering_the_desktop_waits_for_a_change_in_progress(redemption):
         lock.acquire = mock.Mock(return_value=False)
         with pytest.raises(Busy):
             state.broker.enter_desktop(0, 1001)
+
+
+def test_stale_native_locker_rolls_back_a_provisional_saved_grant(redemption, sddm_hooks, monkeypatch):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    state.accounts.filter = (False, STRICT)
+    session = replace(state.child, service="sddm", desktop="KDE", locked=True, state="active")
+    state.sessions.locker_session.return_value = session
+    state.sessions.resolve.return_value = session
+    write_extension = state.accounts.set_extension
+
+    def publish(uid, grant, **bounds):
+        write_extension(uid, grant, **bounds)
+        if grant == (state.epoch, 420):
+            state.sessions.locker_session.return_value = replace(session, started_monotonic=session.started_monotonic + 1)
+
+    monkeypatch.setattr(state.accounts, "set_extension", publish)
+    with pytest.raises(AccessDenied, match="locked session changed"):
+        state.broker.enter_desktop(0, 1001, session.service, session.session_id, session.started_monotonic,
+                                   locked_peer_pid=12345)
+    assert state.record().intent is None and state.record().saved == saved
+    assert state.accounts.extension == (0, 0)
+    assert [event[2] for event in state.accounts.events if event[0] == "set_extension"] == [(state.epoch, 420), (0, 0)]
 
 
 @pytest.mark.parametrize("change", ("missing", "during app checks", "during grant write", "newer native grant",

@@ -1,0 +1,12 @@
+[Unit]
+Description=Oh No! Parent Control Plasma locker authentication socket
+
+[Socket]
+ListenSequentialPacket=/run/oh-no-parent-control-plasma-locker.sock
+Accept=yes
+SocketMode=0666
+MaxConnections=64
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

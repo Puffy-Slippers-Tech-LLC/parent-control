@@ -1,5 +1,6 @@
 /* Private PAM-stack fixture: no system services, accounts or session scopes. */
 #define _GNU_SOURCE
+#include <security/pam_ext.h>
 #include <security/pam_modules.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,10 +27,22 @@ static int store(pam_handle_t *pamh, const char *key, const char *value)
 PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags,
                                   int argc, const char **argv)
 {
-    (void) pamh;
     (void) flags;
     if (argc != 1)
         return PAM_SERVICE_ERR;
+    if (strcmp(argv[0], "locker-fingerprint") == 0)
+        return pam_info(pamh, "Private fingerprint notice");
+    if (strcmp(argv[0], "locker-password") == 0 || strcmp(argv[0], "locker-smartcard") == 0) {
+        char *response = NULL;
+        int result = pam_prompt(pamh, PAM_PROMPT_ECHO_OFF, &response, "%s", argv[0]);
+        if (result == PAM_SUCCESS && (response == NULL || strcmp(response, "private-fixture-token") != 0))
+            result = PAM_AUTH_ERR;
+        if (response != NULL) {
+            explicit_bzero(response, strlen(response));
+            free(response);
+        }
+        return result;
+    }
     return strcmp(argv[0], "success") == 0 ? PAM_SUCCESS : PAM_AUTH_ERR;
 }
 

@@ -39,12 +39,13 @@ from .core import (
 from .extension_manager import ExtensionManager
 from .extension_monitor import ExtensionMonitor
 from .execution_policy import FapolicydPolicy, originally_permissive_policy
-from .desktops import broker_counts_any
+from .desktops import broker_manages_use, needs_logind_protection
 from .dependency_diagnostics import (
     collect_dependency_diagnostics, collect_kiosk_admission_diagnostics, collect_kiosk_diagnostics,
 )
 from .logs import DailyLogWriter, configure_broker_logging
 from .grant_store import GrantStore
+from .plasma_policy import PlasmaPolicy
 from .preferences import PreferenceStore, decode_preferences
 from .sddm_return import SddmReturnEvidence
 
@@ -229,6 +230,15 @@ INTROSPECTION_XML = f"""
       <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
       <arg name="allowed" type="b" direction="out"/>
     </method>
+    <method name="EnterLockedDesktop">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="retained_session_id" type="s" direction="in"/>
+      <arg name="retained_started_monotonic" type="t" direction="in"/>
+      <arg name="native_peer_pid" type="u" direction="in"/>
+      <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
+      <arg name="allowed" type="b" direction="out"/>
+    </method>
     <method name="PrepareOwnSession">
       <arg name="reconciled" type="b" direction="out"/>
     </method>
@@ -368,6 +378,7 @@ class ServiceDependencies:
     grant_store: Any = None
     sessions: Any = None
     realtime: Any = time.time
+    plasma_policy: Any = None
 
 
 def production_dependencies(connection) -> ServiceDependencies:
@@ -393,11 +404,13 @@ def production_dependencies(connection) -> ServiceDependencies:
         extension_monitor_factory=ExtensionMonitor,
         grant_store=GrantStore(),
         sessions=LogindSessions(connection),
+        plasma_policy=PlasmaPolicy(connection) if needs_logind_protection() else None,
     )
 
 
 class Service:
     diagnostics_only = False
+    _has_plasma_policy = False
 
     def __init__(self, connection, log_writer, *, dependencies=None, diagnostics_only=False):
         # Real monotonic time, independent of injected policy/usage clocks.
@@ -444,6 +457,7 @@ class Service:
         self.credentials = dependencies.credentials
         self.accounts = dependencies.accounts
         self._now = dependencies.now
+        self._has_plasma_policy = dependencies.plasma_policy is not None
         self.broker = dependencies.broker_factory(
             dependencies.config_loader,
             dependencies.authorizer,
@@ -460,6 +474,7 @@ class Service:
             grant_store=dependencies.grant_store,
             sessions=dependencies.sessions,
             on_soft_app_end=self._policy_pass_wake.set,
+            **({"plasma_policy": dependencies.plasma_policy} if self._has_plasma_policy else {}),
         )
 
     def _start_policy(self, dependencies):
@@ -467,6 +482,8 @@ class Service:
         # AccountsService before accepting calls so deleted or changed users
         # cannot inherit stale execution policy.
         self.accounts.sync_execution_policy()
+        if self._has_plasma_policy:
+            self._reconcile_plasma_policy()
         self._startup_times["policy_ready_ns"] = time.monotonic_ns()
         refreshed_uids = self.broker.refresh_enabled_extensions()
         self._startup_times["extensions_ready_ns"] = time.monotonic_ns()
@@ -526,40 +543,46 @@ class Service:
 
         Its first step applies soft-app end times that passed while the broker
         was stopped, and counts desktop use from the current sessions and grants.
-        A grant change that sets a new end, or a logind change, wakes it.
+        Session-limit and logind changes can wake it early.
         Deadlines come first after each wake, because sleep and shutdown wait
         only briefly for the use record.
         """
         interval = self._policy_rescan_interval_seconds
         woken = False
         while not self._policy_rescan_stop.is_set():
-            delay = self._apply_deadlines()
+            deadline = self._apply_deadlines()
             if woken:
+                if self._has_plasma_policy:
+                    self._reconcile_plasma_policy()
                 self._sync_execution_policy_after_signal()
                 self._observe_grants()
+            delay = None if deadline is None else max(0, deadline - time.monotonic())
             self._policy_pass_wake.wait(interval if delay is None else min(interval, delay))
             self._policy_pass_wake.clear()
             woken = True
 
     @operation_scope
     def _apply_deadlines(self):
+        """Apply due work and return the next monotonic wake-up time."""
         try:
             soft_app = self.broker.apply_soft_app_ends()
+            soft_deadline = None if soft_app is None else time.monotonic() + soft_app
         except Exception as error:
             LOG.warning("service.soft-app-end-failed", error_type=error_code(error))
             record_exception(error)
-            soft_app = None
+            soft_deadline = None
         try:
             usable = self.broker.apply_usable_time()
+            usable_deadline = None if usable is None else time.monotonic() + usable
         except Exception as error:
             LOG.warning("service.usable-time-failed", error_type=error_code(error))
             record_exception(error)
-            usable = None
-        return min((delay for delay in (soft_app, usable) if delay is not None), default=None)
+            usable_deadline = None
+        return min((deadline for deadline in (soft_deadline, usable_deadline) if deadline is not None),
+                   default=None)
 
     def _login_changed(self, _connection, _sender, _path, _interface, member, parameters, *_args):
-        # Only a desktop the broker counts needs the wake-up; GNOME records its own use.
-        if not broker_counts_any():
+        if not broker_manages_use():
             return
         # Logind announces the active and locked state of a session; idle hints change too often.
         if member == "PropertiesChanged":
@@ -567,6 +590,14 @@ class Service:
             if not {"Active", "LockedHint"} & {*changed, *invalidated}:
                 return
         self._policy_pass_wake.set()
+
+    @operation_scope
+    def _reconcile_plasma_policy(self):
+        try:
+            self.broker.reconcile_plasma_policy()
+        except Exception as error:
+            LOG.warning("service.plasma-policy-failed", error_type=error_code(error))
+            record_exception(error)
 
     def _app_filter_changed(self, *_args):
         # Mirror supported AccountsService changes regardless of which broker
@@ -585,6 +616,8 @@ class Service:
             record_exception(error)
 
     def _grant_changed(self, *_args):
+        if broker_manages_use():
+            self._policy_pass_wake.set()
         # Coalesce signal bursts; diagnostics must not create an unbounded
         # number of workers or hold up the main D-Bus loop.
         if not self._grant_observation_lock.acquire(blocking=False):
@@ -904,7 +937,9 @@ class Service:
                 deadline = self.broker.calculate_own_deadline(caller_uid, native, timer)
                 invocation.return_value(GLib.Variant("(t)", (deadline,)))
             elif method in ("RecoverChildExtension", "RecoverChildGrants", "EnterDesktop",
-                            "EnterDesktopForService", "PrepareOwnSession"):
+                            "EnterDesktopForService", "EnterLockedDesktop", "PrepareOwnSession"):
+                if method == "EnterLockedDesktop" and caller_uid != 0:
+                    raise AccessDenied("root required")
                 deferred_reply = True
                 threading.Thread(
                     target=self._session_worker,
@@ -1193,8 +1228,8 @@ class Service:
         try:
             if method == "PrepareOwnSession":
                 result = self.broker.prepare_own_session(caller_uid)
-            elif method == "EnterDesktopForService":
-                target_uid, service, session_id, started, deadline = args
+            elif method in ("EnterDesktopForService", "EnterLockedDesktop"):
+                target_uid, service, session_id, started, *route_args, deadline = args
                 sender = invocation.get_sender()
 
                 def check_attempt():
@@ -1207,6 +1242,7 @@ class Service:
 
                 result = self.broker.enter_desktop(
                     caller_uid, target_uid, service, session_id, started, check_attempt=check_attempt,
+                    **({"locked_peer_pid": route_args[0]} if route_args else {}),
                 )
             elif method == "EnterDesktop":
                 result = self.broker.enter_desktop(caller_uid, *args)

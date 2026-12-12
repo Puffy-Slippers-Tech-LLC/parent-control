@@ -15,6 +15,11 @@ waited compiler child forwarding scratch leases. Its symbols remain local to
 that pytest process; real libpam dispatch and module results are retained, with
 no host audit socket, service, account or shared mutable state. Existing unit
 overlap remains safe; these modules have no cleanup or UI inventory membership.
+The locker checks use private PAM stacks, a short-lived private Unix socket
+and bounded, reaped helper children. They touch no host PAM files or live bus.
+The Plasma adapter checks use private socket pairs and descriptors for the
+test process, with stand-ins for the desktop and seat. They remain safe to
+overlap and have no cleanup or UI inventory membership.
 
 Host-dispatch matrix checks use tiny pytest-private registries and process-local
 SSH/controller doubles. Source capture owns tiny private Git/Make trees and

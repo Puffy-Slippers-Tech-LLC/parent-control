@@ -626,8 +626,12 @@ def test_time_until_lock_dispatch_uses_authenticated_caller_and_one_worker(befor
 
 
 @pytest.mark.parametrize('permissive', [False, True])
-def test_production_policy_uses_only_validated_original_permissive_mode(permissive):
+def test_production_policy_uses_only_validated_original_permissive_mode(permissive, sddm_hooks):
     from oh_no_parent_control import service as runtime
+    # The installed hooks determine whether the broker needs a Plasma policy.
+    if permissive:
+        sddm_hooks.touch()
+    connection = mock.Mock()
     with (mock.patch.object(runtime, 'originally_permissive_policy', return_value=permissive) as mode,
           mock.patch.object(runtime, 'FapolicydPolicy') as policy,
           mock.patch.object(runtime, 'AccountsService'),
@@ -636,12 +640,19 @@ def test_production_policy_uses_only_validated_original_permissive_mode(permissi
           mock.patch.object(runtime, 'PreferenceStore'),
           mock.patch.object(runtime, 'ExtensionManager'),
           mock.patch.object(runtime, 'TimerUsage'),
-          mock.patch.object(runtime, 'RunningAppTerminator')):
-        dependencies = runtime.production_dependencies(mock.Mock())
+          mock.patch.object(runtime, 'RunningAppTerminator'),
+          mock.patch.object(runtime, 'PlasmaPolicy') as plasma_policy):
+        dependencies = runtime.production_dependencies(connection)
     from oh_no_parent_control.core import local_now
     assert dependencies.now is local_now
     mode.assert_called_once_with()
     policy.assert_called_once_with(tolerate_rule_errors=True, early_pattern_guards=permissive)
+    if permissive:
+        plasma_policy.assert_called_once_with(connection)
+        assert dependencies.plasma_policy is plasma_policy.return_value
+    else:
+        plasma_policy.assert_not_called()
+        assert dependencies.plasma_policy is None
 
 
 @pytest.mark.parametrize('markers, expected', (
@@ -900,8 +911,16 @@ def test_login_recovery_dispatch_uses_bus_identity_and_worker_errors():
         service._extension_monitor.recovered.assert_not_called()
 
 
-def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one():
+@pytest.mark.parametrize("plasma_policy, usable_recheck, sync_seconds, expected_wait", (
+    (False, 8, 3, 5),
+    (True, 8, 3, 5),
+    (True, 30, 5, 25),
+    (True, 300, 5, 30),
+))
+def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
+        plasma_policy, usable_recheck, sync_seconds, expected_wait):
     service = Service.__new__(Service)
+    service._has_plasma_policy = plasma_policy
     service._policy_rescan_interval_seconds = 30
     service._policy_rescan_stop = threading.Event()
     waits = []
@@ -914,24 +933,48 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one():
     service._policy_pass_wake = mock.Mock(wait=mock.Mock(side_effect=wait))
     service.accounts = mock.Mock()
     service.broker = mock.Mock()
+    elapsed = 0
+
+    def sync():
+        nonlocal elapsed
+        elapsed += sync_seconds
+
+    service.accounts.sync_execution_policy.side_effect = sync
     # Startup applies any overdue end before the first wait. A failed pass waits the usual 30 seconds.
     service.broker.apply_soft_app_ends.side_effect = [12.5, None, RuntimeError("private"), 45.0]
-    service.broker.apply_usable_time.side_effect = [20.0, 8.0, None, RuntimeError("private")]
+    service.broker.apply_usable_time.side_effect = [20.0, usable_recheck, None, RuntimeError("private")]
     order = mock.Mock()
     order.attach_mock(service.broker, "broker")
     order.attach_mock(service.accounts, "accounts")
 
-    service._periodic_policy_rescan()
+    with mock.patch("oh_no_parent_control.service.time.monotonic", side_effect=lambda: elapsed):
+        service._periodic_policy_rescan()
 
     # After a wake, deadlines come before the policy sync, so sleep waits only for the use record.
-    assert [name for name, *_ in order.mock_calls[:6]] == [
+    first_wake = [
         "broker.apply_soft_app_ends", "broker.apply_usable_time",
-        "broker.apply_soft_app_ends", "broker.apply_usable_time",
-        "accounts.sync_execution_policy", "broker.observe_grants"]
-    assert waits == [12.5, 8.0, 30, 30]
+        "broker.apply_soft_app_ends", "broker.apply_usable_time"]
+    if plasma_policy:
+        first_wake.append("broker.reconcile_plasma_policy")
+    first_wake.extend(("accounts.sync_execution_policy", "broker.observe_grants"))
+    assert [name for name, *_ in order.mock_calls[:len(first_wake)]] == first_wake
+    assert service.broker.reconcile_plasma_policy.call_count == (3 if plasma_policy else 0)
+    assert waits == [12.5, expected_wait, 30, 30]
     assert service._policy_pass_wake.clear.call_count == 4
     assert service.broker.apply_soft_app_ends.call_count == service.broker.apply_usable_time.call_count == 4
     assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3
+
+
+def test_session_limit_changes_wake_deadlines_even_while_diagnostics_are_busy(sddm_hooks):
+    service = Service.__new__(Service)
+    service._policy_pass_wake = threading.Event()
+    service._grant_observation_lock = threading.Lock()
+    with service._grant_observation_lock:
+        service._grant_changed()
+        assert not service._policy_pass_wake.is_set()
+        sddm_hooks.touch()
+        service._grant_changed()
+        assert service._policy_pass_wake.is_set()
 
 
 def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks):

@@ -9,6 +9,7 @@ from pathlib import Path
 import pwd
 import subprocess
 import threading
+import time
 from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -1021,6 +1022,85 @@ def test_fresh_entry_survives_app_failure_and_child_retries_over_dbus(saved_time
     running_apps.terminated = 1
     assert call(state.client, "PrepareOwnSession", None, "(b)").unpack() == (True,)
     assert [attempt for attempt in running_apps.calls if attempt[0] == "terminate"] == [closure, closure]
+
+
+def test_sddm_recovers_and_enters_with_saved_time_without_a_panel(saved_time_bus, sddm_hooks, monkeypatch):
+    state = saved_time_bus
+    root, admin = state.client_for(0), state.client_for(ADMIN_UID)
+    retained = replace(state.sessions.pop(CHILD_UID), service="sddm", desktop="KDE",
+                       state="online", active=False, locked=True)
+    monkeypatch.setattr(state.broker, "_extensions", None)
+    source, shortened = (state.epoch - 60, 660), (state.epoch - 60, 60)
+    state.accounts.extension = shortened
+    saved = SavedBalance(300)
+    pending = state.store.write(GrantRecord(
+        CHILD_UID, "child", fixed=FixedGrant(source), intent=PauseIntent(source, shortened, saved),
+    ))
+    recovery = GLib.Variant("(u)", (CHILD_UID,))
+    deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
+    entry = GLib.Variant("(usstt)", (CHILD_UID, "sddm", retained.session_id,
+                                      retained.started_monotonic, deadline))
+    sddm_hooks.touch()
+
+    assert_bus_refusal(admin, "RecoverChildGrants", recovery, "(b)", AccessDenied.dbus_name)
+    assert_bus_refusal(state.client, "EnterDesktopForService", entry, "(b)", AccessDenied.dbus_name)
+    wrong_service = GLib.Variant("(usstt)", (CHILD_UID, "sddm-autologin", "", 0, deadline))
+    assert_bus_refusal(root, "EnterDesktopForService", wrong_service, "(b)", AccessDenied.dbus_name)
+    assert state.store.load_record(CHILD_UID) == pending
+
+    assert call(root, "RecoverChildGrants", recovery, "(b)").unpack() == (True,)
+    recovered = state.store.load_record(CHILD_UID)
+    assert recovered.intent is None and recovered.saved == saved
+    assert state.accounts.extension == shortened
+
+    state.sessions[CHILD_UID] = retained
+    assert call(root, "EnterDesktopForService", entry, "(b)").unpack() == (True,)
+    running = state.store.load_record(CHILD_UID)
+    assert running.intent is None and running.saved is None
+    assert running.fixed.grant == state.accounts.extension == (state.epoch, 420)
+
+
+@pytest.mark.parametrize("withdrawal", ["expired", "disconnected"])
+def test_abandoned_sddm_entry_preserves_saved_time(saved_time_bus, sddm_hooks, monkeypatch, withdrawal):
+    state = saved_time_bus
+    root = state.client_for(0)
+    sddm_hooks.touch()
+    saved = SavedBalance(300)
+    state.store.write(GrantRecord(CHILD_UID, "child", saved=saved))
+    if withdrawal == "expired":
+        parameters = GLib.Variant("(usstt)", (CHILD_UID, "sddm", "", 0, 1))
+        assert_bus_refusal(root, "EnterDesktopForService", parameters, "(b)", AccessDenied.dbus_name)
+    else:
+        entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+        read_daily_use = state.broker._read_daily_use
+        enter_desktop = state.broker.enter_desktop
+
+        def wait_for_disconnect(uid):
+            entered.set()
+            assert release.wait(5), "entry worker was not released"
+            return read_daily_use(uid)
+
+        def finish_entry(*args, **kwargs):
+            try:
+                return enter_desktop(*args, **kwargs)
+            finally:
+                finished.set()
+
+        monkeypatch.setattr(state.broker, "_read_daily_use", wait_for_disconnect)
+        monkeypatch.setattr(state.broker, "enter_desktop", finish_entry)
+        deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
+        parameters = GLib.Variant("(usstt)", (CHILD_UID, "sddm", "", 0, deadline))
+        pending = begin_call(root, "EnterDesktopForService", parameters, "(b)")
+        try:
+            spin_until(entered.is_set)
+            sender = root.get_unique_name()
+            close_connection(root)
+            spin_until(lambda: not state.service.credentials.alive(sender))
+        finally:
+            release.set()
+            spin_until(lambda: pending["done"] and finished.is_set())
+    record = state.store.load_record(CHILD_UID)
+    assert (record.saved, record.intent, state.accounts.extension) == (saved, None, (0, 0))
 
 
 def test_disabled_control_allows_reading_status_and_refuses_new_mutations(saved_time_bus):

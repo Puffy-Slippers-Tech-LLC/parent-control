@@ -10,15 +10,18 @@ Errors are typed and never name the account, so callers can log them safely.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 import stat
 import threading
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
+from common.oh_no_parent_control_ui.diagnostic_events import record_exception
+
 from .config import UINT32_MAX
 from .data_migration import (
-    GRANTS_DIRECTORY, UID_RECORD_RE, MigrationError, _atomic_write, _fsync_directory, _read_record,
+    GRANTS_DIRECTORY, UID_RECORD_RE, MigrationError, _StateRecordReplaced, _atomic_write, _fsync_directory, _read_record,
 )
 from .preferences import MAX_DAILY_LIMIT_MINUTES
 
@@ -75,11 +78,20 @@ class PauseIntent:
 
 
 @dataclass(frozen=True)
+class TimeSettingOwnership:
+    """Native values still owned by a guarded write, including a pending transition."""
+    limit_type: tuple[int, ...] = ()
+    daily_limit: tuple[int, ...] = ()
+    daily_schedule: tuple[tuple[int, int], ...] = ()
+
+
+@dataclass(frozen=True)
 class RedeemTimeState:
     """Original native time settings when redemption needs the time-state bridge."""
     limit_type: int
     daily_limit: int
     daily_schedule: tuple[int, int]
+    owned: TimeSettingOwnership | None = None
 
 
 @dataclass(frozen=True)
@@ -98,7 +110,12 @@ class RedeemIntent:
     restore_source: bool = False
     original_filter: tuple[bool, tuple[str, ...]] | None = None
     rollback_cutover: int | None = None
-    desktop_entry: Literal["pending", "published"] | None = None
+    desktop_entry: Literal["pending", "published", "handoff"] | None = None
+    entry_filter: tuple[bool, tuple[str, ...]] | None = None
+
+    @property
+    def awaiting_handoff(self) -> bool:
+        return self.desktop_entry == "handoff"
 
     def matches_rollback(self, live: GrantTuple) -> bool:
         return (self.rollback_cutover is not None and live[0] == self.destination[0] and
@@ -110,6 +127,7 @@ class BridgeRepair:
     """Native time repair left after a redemption has been withdrawn."""
     destination: GrantTuple
     time_state: RedeemTimeState
+    live_daily_limit: int | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +139,7 @@ class DailyCreditEdit:
     publication_started: bool = False
     clear_verified: bool = False
     daily_undo: str | None = None
+    entry_previous_type: int | None = None
 
 
 @dataclass(frozen=True)
@@ -138,10 +157,11 @@ class GrantRecord:
     deadline_soft_app_end: int = 0
     daily_credit_edit: DailyCreditEdit | None = None
     entry_app_retry: GrantTuple | None = None
+    entry_time_restore: RedeemTimeState | None = None
 
     @property
     def has_state(self) -> bool:
-        return any((self.fixed, self.saved, self.intent, self.bridge_repair, self.deadline))
+        return any((self.fixed, self.saved, self.intent, self.bridge_repair, self.deadline, self.entry_time_restore))
 
     def document(self) -> dict:
         document = {
@@ -162,6 +182,8 @@ class GrantRecord:
                 "destination": _tuple_document(self.bridge_repair.destination),
                 "time_state": _time_state_document(self.bridge_repair.time_state),
             }
+            if self.bridge_repair.live_daily_limit is not None:
+                document["bridge_repair"]["live_daily_limit"] = self.bridge_repair.live_daily_limit
         if self.deadline is not None:
             document["deadline"] = {**_tuple_document(self.deadline), "soft_app_end": self.deadline_soft_app_end}
         if self.daily_credit_edit is not None:
@@ -178,8 +200,12 @@ class GrantRecord:
                 document["daily_credit_edit"]["clear_verified"] = edit.clear_verified
             if edit.daily_undo is not None:
                 document["daily_credit_edit"]["daily_undo"] = edit.daily_undo
+            if edit.entry_previous_type is not None:
+                document["daily_credit_edit"]["entry_previous_type"] = edit.entry_previous_type
         if self.entry_app_retry is not None:
             document["entry_app_retry"] = _tuple_document(self.entry_app_retry)
+        if self.entry_time_restore is not None:
+            document["entry_time_restore"] = _time_state_document(self.entry_time_restore)
         return document
 
 
@@ -195,6 +221,9 @@ def _time_state_document(state: RedeemTimeState | None) -> dict | None:
     return None if state is None else {
         "limit_type": state.limit_type, "daily_limit": state.daily_limit,
         "daily_schedule": list(state.daily_schedule),
+        **({"owned": {"limit_type": list(state.owned.limit_type), "daily_limit": list(state.owned.daily_limit),
+                      "daily_schedule": [list(schedule) for schedule in state.owned.daily_schedule]}}
+           if state.owned is not None else {}),
     }
 
 
@@ -218,7 +247,9 @@ def _intent_document(intent: PauseIntent | RedeemIntent | None) -> dict | None:
             "original_filter": None if intent.original_filter is None else
             [intent.original_filter[0], list(intent.original_filter[1])],
             "rollback_cutover": intent.rollback_cutover,
-            **({"desktop_entry": intent.desktop_entry} if intent.desktop_entry is not None else {})}
+            **({"desktop_entry": intent.desktop_entry} if intent.desktop_entry is not None else {}),
+            **({"entry_filter": [intent.entry_filter[0], list(intent.entry_filter[1])]}
+               if intent.entry_filter is not None else {})}
 
 
 def _object(raw: object, keys: set[str], name: str) -> dict:
@@ -272,18 +303,52 @@ def _parse_credit(raw: object, duration: int) -> int | None:
     return _integer(raw, 0, min(MAX_CREDIT_SECONDS, duration), "fixed credit")
 
 
-def _parse_redeem_time_state(raw: object) -> RedeemTimeState | None:
+def _parse_redeem_time_state(raw: object, *, live_daily_limit: int | None = None) -> RedeemTimeState | None:
     if raw is None:
         return None
-    raw = _object(raw, {"limit_type", "daily_limit", "daily_schedule"}, "redemption time state")
-    schedule = raw["daily_schedule"]
-    if not isinstance(schedule, list) or len(schedule) != 2:
-        raise GrantStoreError("grant record has an invalid redemption daily schedule")
-    start, end = (_integer(value, 0, UINT32_MAX, "redemption schedule boundary")
-                  for value in schedule)
-    return RedeemTimeState(_integer(raw["limit_type"], 0, UINT32_MAX, "redemption limit type"),
-                           _integer(raw["daily_limit"], 0, UINT32_MAX, "redemption daily limit"),
-                           (start, end))
+    keys = {"limit_type", "daily_limit", "daily_schedule"}
+    if isinstance(raw, dict) and "owned" in raw:
+        keys.add("owned")
+    raw = _object(raw, keys, "redemption time state")
+    def schedule(values):
+        if not isinstance(values, list) or len(values) != 2:
+            raise GrantStoreError("grant record has an invalid redemption daily schedule")
+        start, end = (_integer(value, 0, UINT32_MAX, "redemption schedule boundary") for value in values)
+        return start, end
+
+    limit_type = _integer(raw["limit_type"], 0, UINT32_MAX, "redemption limit type")
+    daily_limit = _integer(raw["daily_limit"], 0, UINT32_MAX, "redemption daily limit")
+    daily_schedule = schedule(raw["daily_schedule"])
+    owned = None
+    if "owned" in raw:
+        values = _object(raw["owned"], {"limit_type", "daily_limit", "daily_schedule"}, "owned native time settings")
+
+        def parse_owned(field, parse, original):
+            items = values[field]
+            if not isinstance(items, list) or len(items) > 2:
+                raise GrantStoreError("grant record has invalid owned native time settings")
+            parsed = tuple(parse(item) for item in items)
+            hold_original_cap = field == "daily_limit" and live_daily_limit is not None and live_daily_limit != original
+            hold_disabled_mode = field == "limit_type" and original == 0
+            if (original in parsed and not (hold_original_cap or hold_disabled_mode)) or len(set(parsed)) != len(parsed):
+                raise GrantStoreError("grant record has invalid owned native time values")
+            return parsed
+
+        owned = TimeSettingOwnership(
+            parse_owned("limit_type", lambda value: _integer(value, 0, 2, "owned limit type"), limit_type),
+            parse_owned("daily_limit", lambda value: _integer(value, 0, UINT32_MAX, "owned daily limit"), daily_limit),
+            parse_owned("daily_schedule", schedule, daily_schedule),
+        )
+    return RedeemTimeState(limit_type, daily_limit, daily_schedule, owned)
+
+
+def _parse_filter(raw: object) -> tuple[bool, tuple[str, ...]] | None:
+    if raw is None:
+        return None
+    if (not isinstance(raw, list) or len(raw) != 2 or not isinstance(raw[1], list) or
+            any(not isinstance(target, str) for target in raw[1])):
+        raise GrantStoreError("grant record has an invalid app filter")
+    return _boolean(raw[0], "app filter type"), tuple(raw[1])
 
 
 def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
@@ -310,6 +375,8 @@ def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
                          "restore_source", "original_filter", "rollback_cutover"))
             if "desktop_entry" in raw:
                 keys.add("desktop_entry")
+            if "entry_filter" in raw:
+                keys.add("entry_filter")
         raw = _object(raw, keys, "redemption intent")
         destination = _parse_tuple(raw["destination"], "redemption destination", running=True)
         if not destination[0] or (legacy and destination[1] > _V1_MAX_GRANT_SECONDS):
@@ -326,19 +393,19 @@ def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
         desktop_entry = raw.get("desktop_entry")
         activate_child_extension = _boolean(raw["activate_child_extension"], "redemption activation flag")
         if "desktop_entry" in raw and (
-                desktop_entry not in ("pending", "published") or approved_request or not fixed or
-                not activate_child_extension or (desktop_entry == "published" and not publication_started)):
+                desktop_entry not in ("pending", "published", "handoff") or approved_request or not fixed or
+                (desktop_entry != "handoff" and not activate_child_extension) or
+                (desktop_entry == "handoff" and not restore_source) or
+                (desktop_entry == "published" and not publication_started)):
             raise GrantStoreError("grant record has an invalid desktop entry phase")
-        if restore_source and publication_started and not approved_request:
+        if restore_source and publication_started and not approved_request and desktop_entry != "handoff":
             raise GrantStoreError("grant record has an invalid activation rollback phase")
-        original_filter = raw.get("original_filter")
-        if original_filter is not None:
-            if (not isinstance(original_filter, list) or len(original_filter) != 2 or
-                    not isinstance(original_filter[1], list) or
-                    any(not isinstance(target, str) for target in original_filter[1])):
-                raise GrantStoreError("grant record has an invalid original app filter")
-            original_filter = (_boolean(original_filter[0], "original app filter type"),
-                               tuple(original_filter[1]))
+        entry_filter = _parse_filter(raw.get("entry_filter"))
+        if "entry_filter" in raw and (desktop_entry != "handoff" or entry_filter is None):
+            raise GrantStoreError("grant record has an invalid desktop entry filter")
+        time_state = _parse_redeem_time_state(raw["time_state"])
+        if time_state is not None and time_state.owned is not None and desktop_entry != "handoff":
+            raise GrantStoreError("grant record has an invalid entry time bridge")
         return RedeemIntent(
             _parse_tuple(raw["source"], "redemption source", running=False),
             destination,
@@ -346,10 +413,10 @@ def _parse_intent(raw: object, *, legacy: bool) -> PauseIntent | RedeemIntent:
             fixed,
             _boolean(raw["termination_started"], "redemption termination phase"),
             activate_child_extension,
-            _parse_redeem_time_state(raw["time_state"]),
+            time_state,
             credit,
-            approved_request, publication_started, restore_source, original_filter,
-            raw.get("rollback_cutover"), desktop_entry)
+            approved_request, publication_started, restore_source, _parse_filter(raw.get("original_filter")),
+            raw.get("rollback_cutover"), desktop_entry, entry_filter)
     raise GrantStoreError("grant record has an invalid intent kind")
 
 
@@ -376,6 +443,8 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
             keys.add("daily_credit_edit")
         if isinstance(raw, dict) and "entry_app_retry" in raw:
             keys.add("entry_app_retry")
+        if isinstance(raw, dict) and "entry_time_restore" in raw:
+            keys.add("entry_time_restore")
     raw = _object(raw, keys, "top-level")
     if type(raw["version"]) is not int or raw["version"] != version:
         raise GrantStoreError("grant record has an unsupported schema version")
@@ -415,14 +484,26 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
         deadline_soft_app_end = _parse_soft_app_end(entry, deadline, "deadline", legacy=False)
     bridge_repair = None
     if "bridge_repair" in raw:
-        repair = _object(raw["bridge_repair"], {"destination", "time_state"}, "bridge repair")
-        destination = _parse_tuple(repair["destination"], "bridge repair destination", running=True)
-        state = _parse_redeem_time_state(repair["time_state"])
+        repair = raw["bridge_repair"]
+        keys = {"destination", "time_state"}
+        if not legacy and isinstance(repair, dict) and "live_daily_limit" in repair:
+            keys.add("live_daily_limit")
+        repair = _object(repair, keys, "bridge repair")
+        destination = _parse_tuple(repair["destination"], "bridge repair destination", running=False)
+        live_daily_limit = None
+        if "live_daily_limit" in repair:
+            if destination != (0, 0):
+                raise GrantStoreError("grant record has invalid temporary limits for a live timer")
+            live_daily_limit = _integer(repair["live_daily_limit"], 0, UINT32_MAX, "temporary native daily limit")
+        state = _parse_redeem_time_state(repair["time_state"], live_daily_limit=live_daily_limit)
+        disabling = not legacy and destination == (0, 0) and state is not None and state.owned is not None
+        if live_daily_limit is not None and (not disabling or state.limit_type):
+            raise GrantStoreError("grant record has invalid temporary limits for a live timer")
         if (fixed is not None or saved is not None or intent is not None or deadline is not None or
-                state is None or not destination[0] or
+                state is None or (not disabling and not all(destination)) or
                 (legacy and destination[1] > _V1_MAX_GRANT_SECONDS)):
             raise GrantStoreError("grant record has an invalid bridge repair")
-        bridge_repair = BridgeRepair(destination, state)
+        bridge_repair = BridgeRepair(destination, state, live_daily_limit)
     if legacy and isinstance(intent, PauseIntent) and (
             fixed is None or fixed.grant != intent.source or fixed.ended_by_pause):
         raise GrantStoreError("grant record has a pause intent without its fixed grant")
@@ -433,7 +514,8 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
                 intent.fixed_credit_seconds not in (None, saved.seconds)):
             raise GrantStoreError("grant record has an invalid redemption for its saved balance")
         if intent.rollback_cutover is not None:
-            if saved is None or not (intent.restore_source and intent.publication_started):
+            if (saved is None or intent.awaiting_handoff or
+                    not (intent.restore_source and intent.publication_started)):
                 raise GrantStoreError("grant record has an invalid restored balance")
             _integer(intent.rollback_cutover, intent.destination[0], sum(intent.destination),
                      "activation rollback cutover")
@@ -447,9 +529,19 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
                 keys.add("clear_verified")
         if isinstance(entry, dict) and "daily_undo" in entry:
             keys.add("daily_undo")
+        if isinstance(entry, dict) and "entry_previous_type" in entry:
+            keys.add("entry_previous_type")
+            if "publication_started" in entry:
+                keys.add("publication_started")
         entry = _object(entry, keys, "daily credit edit")
-        if (fixed is None or fixed.ended_by_pause or fixed.credit_seconds is None or
-                saved is not None or intent is not None or deadline is not None or bridge_repair is not None):
+        entry_previous_type = None
+        if "entry_previous_type" in entry:
+            entry_previous_type = _integer(entry["entry_previous_type"], 0, UINT32_MAX, "previous native limit type")
+            if ("entry_time_restore" not in raw or intent is not None or bridge_repair is not None or
+                    "destination" in entry or entry["previous_native_limit"] is None):
+                raise GrantStoreError("grant record has invalid session-entry settings edit")
+        elif (fixed is None or fixed.ended_by_pause or fixed.credit_seconds is None or
+              saved is not None or intent is not None or deadline is not None or bridge_repair is not None):
             raise GrantStoreError("grant record has a daily credit edit without its running fixed grant")
         previous_limit = entry["previous_native_limit"]
         if previous_limit is not None:
@@ -458,11 +550,10 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
         if "daily_undo" in entry and (previous_limit is None or daily_undo not in ("started", "complete")):
             raise GrantStoreError("grant record has invalid daily limit undo progress")
         destination = None
-        publication_started = False
-        maximum_credit = fixed.credit_seconds
+        publication_started = _boolean(entry.get("publication_started", False), "daily edit publication phase")
+        maximum_credit = 0 if entry_previous_type is not None else fixed.credit_seconds
         if "destination" in entry:
             destination = _parse_tuple(entry["destination"], "daily edit destination", running=False)
-            publication_started = _boolean(entry["publication_started"], "daily edit publication phase")
             issued, duration = destination
             if (previous_limit is None or destination == fixed.grant or
                     (destination != (0, 0) and
@@ -482,14 +573,23 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
             publication_started=publication_started,
             clear_verified=clear_verified,
             daily_undo=daily_undo,
+            entry_previous_type=entry_previous_type,
         )
     entry_app_retry = None
     if "entry_app_retry" in raw:
         entry_app_retry = _parse_tuple(raw["entry_app_retry"], "session app retry", running=False)
-        if (intent is not None or bridge_repair is not None or daily_credit_edit is not None or
+        if (intent is not None or bridge_repair is not None or
+                (daily_credit_edit is not None and daily_credit_edit.entry_previous_type is None) or
                 (saved is None and entry_app_retry not in (None if fixed is None else fixed.grant, deadline)) or
                 sum(entry_app_retry) > UINT64_MAX):
             raise GrantStoreError("grant record has an invalid session app retry")
+    entry_time_restore = None
+    if "entry_time_restore" in raw:
+        entry_time_restore = _parse_redeem_time_state(raw["entry_time_restore"])
+        if (entry_time_restore is None or entry_time_restore.limit_type or (saved is not None and deadline is None) or
+                (fixed is not None and not fixed.ended_by_pause) or
+                entry_time_restore.owned is None):
+            raise GrantStoreError("grant record has invalid time settings to restore after session entry")
     return GrantRecord(
         uid=_integer(raw["uid"], 0, UINT32_MAX, "UID"),
         username=username,
@@ -503,6 +603,7 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
         deadline_soft_app_end=deadline_soft_app_end,
         daily_credit_edit=daily_credit_edit,
         entry_app_retry=entry_app_retry,
+        entry_time_restore=entry_time_restore,
     )
 
 
@@ -521,11 +622,10 @@ def _seconds(value: object, maximum: int = UINT32_MAX) -> int:
 
 
 def remaining_seconds(grant: GrantTuple, now: int) -> int:
-    """A: the seconds a live ``ActiveExtension`` tuple still runs at ``now``."""
+    """Return unspent grant seconds, excluding the wait before issuance."""
     issued, duration = grant
-    remaining = max(0, _seconds(issued, UINT64_MAX) + _seconds(duration) -
-                    _seconds(now, UINT64_MAX))
-    return _seconds(remaining)
+    elapsed = max(0, _seconds(now, UINT64_MAX) - _seconds(issued, UINT64_MAX))
+    return max(0, _seconds(duration) - elapsed)
 
 
 def beyond_daily_seconds(daily: int, running: int) -> int:
@@ -593,11 +693,15 @@ class GrantStore:
             raise GrantAccountError("grant record belongs to a different account", record=record)
         return record
 
-    def write(self, record: GrantRecord) -> GrantRecord:
+    def write(self, record: GrantRecord, *, before_replace: Callable[[], None] | None = None,
+              acknowledge_replacement: bool = False) -> GrantRecord:
         """Replace the record read at ``record.revision`` with ``record``.
 
         A ``GrantStoreError`` after the replacement step can still leave the
         new record published; callers reread instead of assuming no change.
+        Run the optional check after flushing the new file. Admission decides
+        at replacement and can acknowledge it even if the directory cannot
+        be synced. Other writes still report directory sync errors.
         """
         with self._lock:
             current = self._read(record.uid)
@@ -605,7 +709,8 @@ class GrantStore:
                 raise GrantStoreError("grant record changed since it was read")
             if current is not None and current.username != record.username:
                 raise GrantAccountError("grant record belongs to a different account")
-            return self._replace(record, current)
+            return self._replace(record, current, before_replace=before_replace,
+                                 acknowledge_replacement=acknowledge_replacement)
 
     def confirm_durable(self, record: GrantRecord) -> None:
         """Confirm the replacement directory entry survived a failed sync."""
@@ -670,7 +775,9 @@ class GrantStore:
             raise GrantStoreError("grant record UID does not match its name")
         return record
 
-    def _replace(self, record: GrantRecord, current: GrantRecord | None) -> GrantRecord:
+    def _replace(self, record: GrantRecord, current: GrantRecord | None, *,
+                 before_replace: Callable[[], None] | None = None,
+                 acknowledge_replacement: bool = False) -> GrantRecord:
         revision = 1 if current is None else current.revision + 1
         if revision > UINT64_MAX:
             raise GrantStoreError("grant record revision is exhausted")
@@ -682,7 +789,17 @@ class GrantStore:
         path = self._path(record.uid)
         self._directory_exists(create=True)
         try:
-            _atomic_write(path, written.document(), self.directory.lstat())
+            options = {"before_replace": before_replace} if before_replace is not None else {}
+            _atomic_write(path, written.document(), self.directory.lstat(), **options)
+        except _StateRecordReplaced as error:
+            if not acknowledge_replacement:
+                raise GrantStoreError("grant record could not be stored") from error
+            try:
+                _fsync_directory(self.directory)
+            except OSError as sync_error:
+                # The journal has already recorded acceptance. Refusing now
+                # would disagree with recovery of that exact replacement.
+                record_exception(sync_error)
         except (MigrationError, OSError) as error:
             raise GrantStoreError("grant record could not be stored") from error
         return written

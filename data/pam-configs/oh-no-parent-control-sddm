@@ -1,0 +1,14 @@
+Name: Oh No Parent Control SDDM session entry
+Default: no
+Priority: 1100
+Session-Interactive-Only: yes
+Session-Type: Additional
+Session:
+ [success=1 default=ignore] pam_succeed_if.so quiet service != sddm
+ requisite pam_oh_no_parent_control.so desktop
+Password-Type: Additional
+Password:
+ [success=3 default=ignore] pam_succeed_if.so quiet service != sddm
+ [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control
+ [success=1 default=ignore] pam_succeed_if.so quiet user ingroup sudo
+ requisite pam_oh_no_parent_control.so renew

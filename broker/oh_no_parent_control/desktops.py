@@ -30,6 +30,7 @@ class LoginManager:
                                        # other desktops; else the manager's own hook
     records_use: bool = True           # the desktops record use; else the broker counts it
     hooks: Path | None = None          # installed hooks that switch the row on
+    requires_child_extension: bool = True
 
     def signs_in(self, service: str) -> bool:
         return (service not in self.excluded_services
@@ -59,6 +60,7 @@ SDDM = LoginManager(
     gate_refuses=False,
     records_use=False,  # Plasma has no usage recorder
     hooks=Path("/usr/libexec/oh-no-parent-control-sddm-session"),
+    requires_child_extension=False,
 )
 LOGIN_MANAGERS = (GDM, SDDM)
 

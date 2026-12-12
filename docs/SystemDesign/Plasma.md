@@ -104,7 +104,9 @@ on the installed system. [Development sign-in fixture](../../tests/integration/b
 
 After native authentication and the required account checks succeed, the
 privileged hook binds the authenticated UID to the selected entry or retained
-session. It then calls the existing root-only `EnterDesktop(uid)`. The hook
+session. SDDM passes the verified service to the broker's root-only
+`EnterDesktopForService` method. A return also carries the session ID and
+monotonic start time. GDM uses `EnterDesktop(uid)`. The hook
 owns the session binding and holds input. The broker owns the usable-time
 decision, saved-time activation and app-policy reconciliation. Recheck the
 session identity and time before releasing input. An app enforcement failure
@@ -119,7 +121,7 @@ target.
 
 | Route | Binding |
 | --- | --- |
-| Fresh SDDM session | A read-only time check can refuse exhausted accounts in `account`. Bind the effective Plasma Wayland entry in `open_session`, then call `EnterDesktop` before the desktop command runs. The probe observed the entry and type on autologin, and the development sign-in fixture relies on both at a password sign-in. |
+| Fresh SDDM session | In `account`, verify that SDDM selected a fresh session and check the time without starting a grant. In root `open_session`, bind the entry and Wayland type from PAM to the command in the effective system-owned Plasma entry, including its gated override. Enter through the broker before the desktop command runs. |
 | Return through SDDM | Gate in the root authentication/account flow before SDDM unlocks and activates the retained session. This route skips `open_session`. Use the retained session's verified identity. Qualify the effective PAM stack so success and early-return paths reach the check after required authentication and account validation. SDDM reuses only an online session whose logind service is `sddm`. A child signed in by autologin would get a second desktop on return, with the first left locked. Automatic sign-in is therefore refused for a limited child on every login manager. SDDM then shows the greeter and the child signs in there. |
 | Direct KScreenLocker unlock | Bind successful native authentication to the retained session through a privileged path. The child's UID alone cannot attest authentication. Credentials stay within PAM and the native locker. Qualify every enabled authentication path, including fingerprint or smart card where configured. |
 
@@ -146,8 +148,16 @@ remain the only candidate, and its UID, service, session ID, start time and
 paired desktop must still match. A broker restart or change of logind or
 display manager owner loses the observation. A later greeter can establish
 fresh evidence.
-The return check fails closed when evidence is missing. Ordinary and station
-sign-in do not depend on it. [Return evidence](../../broker/oh_no_parent_control/sddm_return.py) · [SDDM selection and helper start](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L479) · [SDDM desktop manager properties](https://github.com/sddm/sddm/blob/4fe234b/data/interfaces/org.freedesktop.DisplayManager.xml)
+For a fresh sign-in, the helper must carry a launch command and the
+observation must rule out a retained destination for that child. SDDM can
+unlock an earlier selection as soon as the account check succeeds, before
+`open_session`. A session disappearing during authentication therefore
+invalidates the evidence even if the current session list is empty. The
+account check binds its fresh-session proof to the account name and numeric
+UID for the session check on the same PAM handle. A limited child needs a
+new greeter observation if the earlier observation has been invalidated.
+Ordinary accounts and the station keep their own sign-in routes.
+[Sign-in evidence](../../broker/oh_no_parent_control/sddm_return.py) · [SDDM selection and helper start](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L497) · [SDDM desktop manager properties](https://github.com/sddm/sddm/blob/4fe234b/data/interfaces/org.freedesktop.DisplayManager.xml)
 
 After a failed fresh sign-in, the same greeter can pass its previous launch command to
 the root helper during a return. A launch command together with an existing

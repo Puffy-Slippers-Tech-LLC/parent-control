@@ -90,6 +90,16 @@ def verified_return(connection, uid, username, service) -> VerifiedReturn | None
     return VerifiedReturn(*value) if value[2] else None
 
 
+def verify_fresh_start(connection, uid, username, service) -> bool:
+    """Prove a launch command cannot belong to an earlier selected return."""
+    process, daemon, started = _helper_origin()
+    if not SDDM.signs_in(service) or sddm_launch_command(process, username) is None:
+        return False
+    verified, = _call(connection, BROKER, BROKER_PATH, BROKER, "VerifySddmFreshStart",
+                      GLib.Variant("(ussut)", (uid, username, service, daemon, started)), "(b)")
+    return verified
+
+
 @dataclass(frozen=True)
 class Observation:
     display_owner: str
@@ -187,7 +197,7 @@ class SddmReturnEvidence:
         finally:
             self._operation.release()
 
-    def lookup(self, uid, username, service, daemon, started):
+    def lookup(self, uid, username, service, daemon, started, *, fresh=False):
         if not SDDM.signs_in(service) or not self._operation.acquire(blocking=False):
             return None
         try:
@@ -199,7 +209,7 @@ class SddmReturnEvidence:
                     or self._bus("GetNameOwner", LOGIN, "(s)") != observed.logind_owner):
                 return None
             original = observed.candidates.get(username, ())
-            if len(original) != 1:
+            if len(original) != (0 if fresh else 1):
                 return None
             current = []
             for session_id, listed_uid, name, _seat, path in self._sessions(observed.logind_owner):
@@ -208,6 +218,8 @@ class SddmReturnEvidence:
                 properties = self._properties(observed.logind_owner, path)
                 if properties["Service"] != service:
                     continue
+                if fresh:
+                    return None
                 # Compare every session SDDM could have picked before checking
                 # the pairing. Another seat or a changed state is ambiguous.
                 timestamp = properties["TimestampMonotonic"]
@@ -219,7 +231,11 @@ class SddmReturnEvidence:
                     return None
                 current.append((uid, session_id, path, timestamp))
             with self._lock:
-                if current == original and self._observation is observed:
+                if self._observation is not observed:
+                    return None
+                if fresh:
+                    return VerifiedReturn(uid, service, "", 0)
+                if current == original:
                     return VerifiedReturn(uid, service, current[0][1], current[0][3])
             return None
         finally:

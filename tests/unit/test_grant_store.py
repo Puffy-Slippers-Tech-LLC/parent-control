@@ -516,9 +516,16 @@ def test_balance_arithmetic_refuses_values_beyond_the_public_and_saved_limits():
     assert remaining_seconds((NOW - 60, 1200), NOW) == 1140
     assert remaining_seconds((UINT64_MAX, 0), UINT64_MAX) == 0
     for grant, now in (((UINT64_MAX + 1, 1), NOW), ((NOW, UINT32_MAX + 1), NOW),
-                       ((NOW, 1), -1), ((NOW, 1.0), NOW), ((NOW + UINT32_MAX, 1), NOW)):
+                       ((NOW, 1), -1), ((NOW, 1.0), NOW), ((False, 1), NOW)):
         with pytest.raises(ValueError):
             remaining_seconds(grant, now)
+
+
+def test_remaining_seconds_excludes_the_wait_before_issuance():
+    issued, duration = grant = (NOW + 600, UINT32_MAX - 500)
+    assert remaining_seconds(grant, NOW) == duration
+    assert remaining_seconds(grant, issued) == duration
+    assert remaining_seconds(grant, issued + 10) == duration - 10
 
 
 def test_running_mode_is_derived_from_the_recorded_fixed_tuple_only():

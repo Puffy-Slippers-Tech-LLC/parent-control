@@ -1,6 +1,8 @@
 """Exercise the compiled module through real libpam with private configuration."""
 
 import ctypes
+from contextlib import contextmanager
+import pwd
 import subprocess
 
 import pytest
@@ -16,9 +18,23 @@ class EntryCheck:
     def __init__(self, directory):
         self.path, self.calls_path = directory / "session-limit-check", directory / "calls"
         self.status, self.entry_status = directory / "status", directory / "entry-status"
+        self.session_inputs = directory / "session-inputs"
+        self.checked_uids = directory / "checked-uids"
         self.path.write_text(f'''#!/bin/sh
-printf '%s %s %s\\n' "$*" "$PAM_SERVICE" "$PAM_USER" >> '{self.calls_path}'
-if [ "$1" = --enter ]; then read status < '{self.entry_status}'; else read status < '{self.status}'; fi
+operation="$*"
+if [ -z "$operation" ]; then operation=unrestricted; fi
+printf '%s %s %s\\n' "$operation" "$PAM_SERVICE" "$PAM_USER" >> '{self.calls_path}'
+if [ -n "$ONPC_PAM_UID" ]; then
+    printf '%s %s\\n' "$operation" "$ONPC_PAM_UID" >> '{self.checked_uids}'
+fi
+if [ "$1" = --enter ]; then
+    printf '%s/%s/%s\\n' "$DESKTOP_SESSION" "$XDG_SESSION_TYPE" "$ONPC_TEST_UNTRUSTED" >> '{self.session_inputs}'
+    read status < '{self.entry_status}'
+elif [ "$1" = --authenticate ]; then
+    status=0
+else
+    read status < '{self.status}'
+fi
 exit "$status"
 ''')
         self.path.chmod(0o700)
@@ -26,6 +42,8 @@ exit "$status"
 
     def allow(self, status=0, entry=0):
         self.calls_path.write_text("")
+        self.session_inputs.write_text("")
+        self.checked_uids.write_text("")
         self.status.write_text(f"{status}\n")
         self.entry_status.write_text(f"{entry}\n")
 
@@ -62,9 +80,26 @@ def pam_modules(tmp_path_factory, entry_check):
     return modules
 
 
-def run_pam(confdir, service="gdm-password", session_type=None, *, open_session=True):
-    """Load only our two test-local modules; never open a real login session."""
+def pam_username(service):
+    return "nobody" if service == "sddm" else "private-account-canary"
+
+
+@contextmanager
+def pam_transaction(confdir, service, *, messages=None):
+    """Dispatch a private stack without opening a real login session."""
     pam = load_private_pam(confdir)
+
+    class Message(ctypes.Structure):
+        _fields_ = [("style", ctypes.c_int), ("text", ctypes.c_char_p)]
+
+    @ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.POINTER(Message)),
+                      ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p)
+    def converse(count, entries, response, data):
+        response[0] = None
+        if messages is not None:
+            messages.extend((entries[i].contents.style, entries[i].contents.text.decode())
+                            for i in range(count))
+        return 0
 
     class Conversation(ctypes.Structure):
         _fields_ = [("conv", ctypes.c_void_p), ("appdata_ptr", ctypes.c_void_p)]
@@ -72,27 +107,42 @@ def run_pam(confdir, service="gdm-password", session_type=None, *, open_session=
     pam.pam_start_confdir.argtypes = [ctypes.c_char_p, ctypes.c_char_p,
                                     ctypes.POINTER(Conversation), ctypes.c_char_p,
                                     ctypes.POINTER(ctypes.c_void_p)]
-    for name in ("pam_acct_mgmt", "pam_open_session", "pam_close_session", "pam_end"):
+    for name in ("pam_authenticate", "pam_acct_mgmt", "pam_open_session",
+                 "pam_close_session", "pam_chauthtok", "pam_end"):
         getattr(pam, name).argtypes = [ctypes.c_void_p, ctypes.c_int]
     pam.pam_putenv.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    pam.pam_getenv.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    pam.pam_getenv.restype = ctypes.c_char_p
     handle = ctypes.c_void_p()
-    conversation = Conversation()
-    assert pam.pam_start_confdir(service.encode(), b"private-account-canary",
+    conversation = Conversation(ctypes.cast(converse, ctypes.c_void_p), None)
+    assert pam.pam_start_confdir(service.encode(), pam_username(service).encode(),
                                 ctypes.byref(conversation), str(confdir).encode(),
                                 ctypes.byref(handle)) == 0
     try:
-        if session_type is not None:
-            # GDM sets the session type before it opens the session.
-            assert pam.pam_putenv(handle, f"XDG_SESSION_TYPE={session_type}".encode()) == 0
+        yield pam, handle
+    finally:
+        assert pam.pam_end(handle, 0) == 0
+
+
+def run_pam(confdir, service="gdm-password", session_type=None, *, open_session=True,
+            authenticate=False, desktop_entry=None, messages=None):
+    with pam_transaction(confdir, service, messages=messages) as (pam, handle):
+        if authenticate:
+            authentication = pam.pam_authenticate(handle, 0)
+            if authentication != 0:
+                return authentication, None
         account_result = pam.pam_acct_mgmt(handle, 0)
         session_result = None
         if account_result == 0 and open_session:
+            if session_type is not None:
+                assert pam.pam_putenv(handle, f"XDG_SESSION_TYPE={session_type}".encode()) == 0
+            if desktop_entry is not None:
+                assert pam.pam_putenv(handle, f"DESKTOP_SESSION={desktop_entry}".encode()) == 0
+                assert pam.pam_putenv(handle, b"ONPC_TEST_UNTRUSTED=private-canary") == 0
             session_result = pam.pam_open_session(handle, 0)
             if session_result == 0:
                 assert pam.pam_close_session(handle, 0) == 0
         return account_result, session_result
-    finally:
-        assert pam.pam_end(handle, 0) == 0
 
 
 # The module keeps no list of login managers: the helper admits each service.
@@ -114,7 +164,7 @@ def test_runtime_cap_is_removed_before_session_creation(
     )
     assert run_pam(tmp_path, service) == (0, 0)
     # Only a limited child, marked by the cap, has a time policy to check.
-    assert entry_check.calls == [f"--account {service} private-account-canary"] * 2 * (remaining is not None)
+    assert entry_check.calls == [f"--account {service} {pam_username(service)}"] * 2 * (remaining is not None)
 
 
 @pytest.mark.parametrize("status,expected", [(1, 13), (2, 4), (127, 4)])
@@ -143,6 +193,107 @@ def test_retained_entry_admits_in_the_account_step(pam_modules, entry_check, tmp
 
 
 PAM_PERM_DENIED, PAM_SESSION_ERR = 6, 14
+PAM_AUTH_ERR, PAM_NEW_AUTHTOK_REQD, PAM_ACCT_EXPIRED = 7, 12, 13
+PAM_CHANGE_EXPIRED_AUTHTOK = 0x0020
+PAM_TEXT_INFO = 4
+
+
+def sddm_profile_entries(kind, product):
+    profile = (ROOT / "data/pam-configs/oh-no-parent-control-sddm").read_text()
+    lines = profile.split(f"\n{kind.capitalize()}:\n", 1)[1].splitlines()
+    entries = []
+    for line in lines:
+        if not line.startswith(" "):
+            break
+        entries.append(f"{kind} {line.strip().replace('pam_oh_no_parent_control.so', str(product))}\n")
+    return "".join(entries)
+
+
+@pytest.mark.parametrize("auth,unix_account,helper_status,expected,checks", [
+    ("success", "success", 0, 0, ["--authenticate", "--account"]),
+    ("success", "success", 1, PAM_ACCT_EXPIRED, ["--authenticate", "--account"]),
+    ("invalid", "success", 0, PAM_AUTH_ERR, []),
+    ("success", "expired", 0, PAM_AUTH_ERR, ["--authenticate"]),
+])
+def test_sddm_retained_check_runs_after_native_validation_before_early_success(
+        pam_modules, entry_check, tmp_path, auth, unix_account, helper_status, expected, checks):
+    product, fixture = pam_modules
+    # The native auth fixture stands in for common-auth. It must succeed
+    # before SDDM calls account. The account type has the stock Ubuntu
+    # order: Unix, deny, permit, product profile, then localuser sufficient.
+    (tmp_path / "sddm").write_text(
+        f"auth requisite {fixture} {auth}\n"
+        f"auth required {product}\n"
+        "account include common-account\n"
+        "account requisite pam_deny.so\n"
+    )
+    (tmp_path / "common-account").write_text(
+        f"account [success=1 new_authtok_reqd=done default=ignore] {fixture} {unix_account}\n"
+        "account requisite pam_deny.so\n"
+        "account required pam_permit.so\n"
+        f"account required {fixture} seed=120\n"
+        f"account required {product}\n"
+        f"account sufficient {fixture} success\n"
+    )
+    # Use a post-authentication time refusal to exercise the conversation
+    # without intercepting native authentication or opening a session.
+    entry_check.allow(helper_status)
+    messages = []
+    assert run_pam(tmp_path, "sddm", authenticate=True, open_session=False,
+                   messages=messages) == (expected, None)
+    assert entry_check.calls == [f"{check} sddm {pam_username('sddm')}" for check in checks]
+    if expected == PAM_ACCT_EXPIRED:
+        assert [(style, "[Child user]" in message) for style, message in messages] == [(PAM_TEXT_INFO, True)]
+        assert pam_username("sddm") not in messages[0][1]
+    else:
+        assert messages == []
+
+
+@pytest.mark.parametrize("account_status,entry_status,expected", [
+    (4, 0, 0), (4, 2, PAM_SESSION_ERR), (0, 0, PAM_SESSION_ERR),
+])
+def test_sddm_fresh_session_checks_the_native_selection_before_environment_changes(
+        pam_modules, entry_check, tmp_path, account_status, entry_status, expected):
+    product, fixture = pam_modules
+    entry_check.allow(status=account_status, entry=entry_status)
+    (tmp_path / "sddm").write_text(
+        f"account required {fixture} seed=120\n"
+        f"account required {product}\n"
+        + sddm_profile_entries("session", product)
+        + f"session required {fixture} replace-desktop\n"
+        + f"session required {product} kiosk\n"
+    )
+    assert run_pam(tmp_path, "sddm", "wayland", desktop_entry="plasma") == (0, expected)
+    checks = ["--account", "--enter"] if account_status == 4 else ["--account"]
+    username = pam_username("sddm")
+    assert entry_check.calls == [f"{step} sddm {username}" for step in checks]
+    uid = pwd.getpwnam(username).pw_uid
+    assert entry_check.checked_uids.read_text().splitlines() == [f"{step} {uid}" for step in checks]
+    assert entry_check.session_inputs.read_text() == ("plasma/wayland/\n" if account_status == 4 else "")
+
+
+@pytest.mark.parametrize("service,limited,expected", [
+    ("sddm", True, PAM_PERM_DENIED),
+    ("sddm", False, 0),
+    ("gdm-password", True, 0),
+])
+def test_sddm_expired_password_change_requires_new_sign_in_only_for_limited_children(
+        pam_modules, entry_check, tmp_path, service, limited, expected):
+    product, fixture = pam_modules
+    entry_check.allow(status=int(limited))
+    (tmp_path / service).write_text(
+        f"auth required {fixture} success\n"
+        f"account [new_authtok_reqd=done default=die] {fixture} change-password\n"
+        f"account required {product}\n"
+        f"password requisite {fixture}\n"
+        + sddm_profile_entries("password", product)
+    )
+    with pam_transaction(tmp_path, service) as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == 0
+        assert pam.pam_acct_mgmt(handle, 0) == PAM_NEW_AUTHTOK_REQD
+        assert pam.pam_chauthtok(handle, PAM_CHANGE_EXPIRED_AUTHTOK) == expected
+        assert pam.pam_getenv(handle, b"ONPC_TEST_PASSWORD_CHANGED") == b"yes"
+    assert entry_check.calls == ([f"unrestricted sddm {pam_username('sddm')}"] if service == "sddm" else [])
 
 
 @pytest.mark.parametrize("service", ["login", "sshd", "sudo", "su-l", "cron", "lightdm", "sddm"])
@@ -155,7 +306,7 @@ def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry
         f"account required {product}\n"
     )
     assert run_pam(tmp_path, service) == (PAM_PERM_DENIED, None)
-    assert entry_check.calls == [f"--account {service} private-account-canary"]
+    assert entry_check.calls == [f"--account {service} {pam_username(service)}"]
 
 
 @pytest.mark.parametrize("service", ["login", "sshd", "sudo", "gdm-password"])

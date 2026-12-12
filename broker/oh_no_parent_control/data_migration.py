@@ -193,9 +193,15 @@ def _fsync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def _atomic_write(path: Path, value: object, file_stat: os.stat_result) -> None:
+class _StateRecordReplaced(MigrationError):
+    """The file replacement succeeded, but the directory sync failed."""
+
+
+def _atomic_write(path: Path, value: object, file_stat: os.stat_result, *,
+                  before_replace: Callable[[], None] | None = None) -> None:
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.stem}.", dir=path.parent)
     temporary = Path(temporary_name)
+    replaced = False
     try:
         os.fchmod(descriptor, 0o600)
         os.fchown(descriptor, file_stat.st_uid, file_stat.st_gid)
@@ -204,12 +210,19 @@ def _atomic_write(path: Path, value: object, file_stat: os.stat_result) -> None:
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
+        if before_replace is not None:
+            before_replace()
         os.replace(temporary, path)
-        _fsync_directory(path.parent)
+        replaced = True
     except OSError as error:
         raise MigrationError(f"cannot replace state record {path.name}") from error
     finally:
-        temporary.unlink(missing_ok=True)
+        if not replaced:
+            temporary.unlink(missing_ok=True)
+    try:
+        _fsync_directory(path.parent)
+    except OSError as error:
+        raise _StateRecordReplaced(f"cannot replace state record {path.name}") from error
 
 
 def migrate_preferences(directory: Path = PREFERENCES_DIRECTORY, *,

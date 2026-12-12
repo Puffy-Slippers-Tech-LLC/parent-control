@@ -33,7 +33,7 @@ from .authorization import PolkitAuthorizer
 from .app_termination import RunningAppTerminator
 from .catalog import list_apps
 from .core import (
-    BackendFailure, Broker, BrokerError, Busy, InvalidRequest, RollbackFailure,
+    AccessDenied, BackendFailure, Broker, BrokerError, Busy, InvalidRequest, RollbackFailure,
     emit_backend_failure, local_now,
 )
 from .extension_manager import ExtensionManager
@@ -213,8 +213,20 @@ INTROSPECTION_XML = f"""
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="recovered" type="b" direction="out"/>
     </method>
+    <method name="RecoverChildGrants">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="recovered" type="b" direction="out"/>
+    </method>
     <method name="EnterDesktop">
       <arg name="target_uid" type="u" direction="in"/>
+      <arg name="allowed" type="b" direction="out"/>
+    </method>
+    <method name="EnterDesktopForService">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="retained_session_id" type="s" direction="in"/>
+      <arg name="retained_started_monotonic" type="t" direction="in"/>
+      <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
       <arg name="allowed" type="b" direction="out"/>
     </method>
     <method name="PrepareOwnSession">
@@ -234,6 +246,14 @@ INTROSPECTION_XML = f"""
       <arg name="verified_service" type="s" direction="out"/>
       <arg name="session_id" type="s" direction="out"/>
       <arg name="session_started_monotonic" type="t" direction="out"/>
+    </method>
+    <method name="VerifySddmFreshStart">
+      <arg name="uid" type="u" direction="in"/>
+      <arg name="username" type="s" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="daemon_pid" type="u" direction="in"/>
+      <arg name="helper_started_boottime_ns" type="t" direction="in"/>
+      <arg name="verified" type="b" direction="out"/>
     </method>
     <method name="SetPreferences">
       <arg name="target_uid" type="u" direction="in"/>
@@ -883,14 +903,15 @@ class Service:
                 native, timer = parameters.unpack()
                 deadline = self.broker.calculate_own_deadline(caller_uid, native, timer)
                 invocation.return_value(GLib.Variant("(t)", (deadline,)))
-            elif method in ("RecoverChildExtension", "EnterDesktop", "PrepareOwnSession"):
+            elif method in ("RecoverChildExtension", "RecoverChildGrants", "EnterDesktop",
+                            "EnterDesktopForService", "PrepareOwnSession"):
                 deferred_reply = True
                 threading.Thread(
                     target=self._session_worker,
                     args=(invocation, method, caller_uid, *parameters.unpack()),
                     daemon=True,
                 ).start()
-            elif method in ("ObserveSddmReturn", "GetSddmReturn"):
+            elif method in ("ObserveSddmReturn", "GetSddmReturn", "VerifySddmFreshStart"):
                 if caller_uid != 0:
                     invocation.return_dbus_error(f"{BUS_NAME}.Error.AccessDenied", "root required")
                     return
@@ -1172,8 +1193,25 @@ class Service:
         try:
             if method == "PrepareOwnSession":
                 result = self.broker.prepare_own_session(caller_uid)
+            elif method == "EnterDesktopForService":
+                target_uid, service, session_id, started, deadline = args
+                sender = invocation.get_sender()
+
+                def check_attempt():
+                    # NameHasOwner is synchronous so a queued broker worker
+                    # sees disconnects without waiting for a signal callback.
+                    if (time.clock_gettime_ns(time.CLOCK_BOOTTIME) >= deadline
+                            or not self.credentials.alive(sender)
+                            or time.clock_gettime_ns(time.CLOCK_BOOTTIME) >= deadline):
+                        raise AccessDenied("desktop entry attempt is no longer active")
+
+                result = self.broker.enter_desktop(
+                    caller_uid, target_uid, service, session_id, started, check_attempt=check_attempt,
+                )
             elif method == "EnterDesktop":
                 result = self.broker.enter_desktop(caller_uid, *args)
+            elif method == "RecoverChildGrants":
+                result = self.broker.recover_child_grants(caller_uid, *args)
             else:
                 monitor = self._extension_monitor
                 result = self.broker.recover_child_extension(
@@ -1205,11 +1243,14 @@ class Service:
             value = GLib.Variant("(b)", (observed,))
         else:
             try:
-                result = self._sddm_return.lookup(*args)
+                result = self._sddm_return.lookup(*args, fresh=method == "VerifySddmFreshStart")
             except (GLib.Error, KeyError, TypeError, ValueError):
                 result = None
-            fields = (result.uid, result.service, result.session_id, result.started_monotonic) if result else (0, "", "", 0)
-            value = GLib.Variant("(usst)", fields)
+            if method == "VerifySddmFreshStart":
+                value = GLib.Variant("(b)", (result is not None,))
+            else:
+                fields = (result.uid, result.service, result.session_id, result.started_monotonic) if result else (0, "", "", 0)
+                value = GLib.Variant("(usst)", fields)
         GLib.idle_add(self._return_value_variant, invocation, value)
 
     @staticmethod

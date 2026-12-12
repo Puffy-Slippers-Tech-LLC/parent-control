@@ -154,8 +154,20 @@
       <arg name="target_uid" type="u" direction="in"/>
       <arg name="recovered" type="b" direction="out"/>
     </method>
+    <method name="RecoverChildGrants">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="recovered" type="b" direction="out"/>
+    </method>
     <method name="EnterDesktop">
       <arg name="target_uid" type="u" direction="in"/>
+      <arg name="allowed" type="b" direction="out"/>
+    </method>
+    <method name="EnterDesktopForService">
+      <arg name="target_uid" type="u" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="retained_session_id" type="s" direction="in"/>
+      <arg name="retained_started_monotonic" type="t" direction="in"/>
+      <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
       <arg name="allowed" type="b" direction="out"/>
     </method>
     <method name="PrepareOwnSession">
@@ -175,6 +187,14 @@
       <arg name="verified_service" type="s" direction="out"/>
       <arg name="session_id" type="s" direction="out"/>
       <arg name="session_started_monotonic" type="t" direction="out"/>
+    </method>
+    <method name="VerifySddmFreshStart">
+      <arg name="uid" type="u" direction="in"/>
+      <arg name="username" type="s" direction="in"/>
+      <arg name="service" type="s" direction="in"/>
+      <arg name="daemon_pid" type="u" direction="in"/>
+      <arg name="helper_started_boottime_ns" type="t" direction="in"/>
+      <arg name="verified" type="b" direction="out"/>
     </method>
     <method name="SetPreferences">
       <arg name="target_uid" type="u" direction="in"/>

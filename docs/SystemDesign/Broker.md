@@ -145,7 +145,11 @@ the broker resolves and revalidates it.
 | `CalculateOwnDeadline` | own | - | - |
 | `PrepareOwnSession` | own | - | - |
 | `RecoverChildExtension` | - | - | selected child (including root PAM helper) |
+| `RecoverChildGrants` | - | - | root PAM helper only |
 | `EnterDesktop` | - | - | - (root PAM helper only) |
+| `EnterDesktopForService` | - | - | root PAM helper only |
+| `ObserveSddmReturn` | - | - | root greeter hook only |
+| `GetSddmReturn`, `VerifySddmFreshStart` | - | - | root sign-in hook only |
 | `UpdateRequestPreferences` | own | selected child | selected child |
 | `UpdateRequestPreferencesWithUnit` | own | selected child | selected child |
 | `SetRequestMuted` | own | selected child | selected child |
@@ -405,7 +409,7 @@ reaches its five-second cleanup deadline.
 Account writes are not reached by a cancelled authorization. The implementation
 loads on broker process restart.
 
-The root PAM helper calls `RecoverChildExtension` in its `auth` step when
+On GDM, the root PAM helper calls `RecoverChildExtension` in its `auth` step when
 Malcontent restricts the child signing in or unlocking, including
 daily-allowance entry without kiosk approval. For root this also recovers the
 child's grant record, because GDM ignores a later `account` refusal at unlock.
@@ -417,6 +421,10 @@ activation only for a saved enabled control. Recovery failure refuses that
 authentication attempt. It creates no
 grant and changes no saved preference. PAM checks current
 remaining time after recovery before accepting admission.
+
+For SDDM, the root PAM helper uses `RecoverChildGrants(u)` to settle the
+same child's grant record under the transaction lock. The helper can run
+before the desktop starts or while the Plasma panel is unavailable.
 
 `EnterDesktop(u) -> (b)` requires a root caller that has validated native
 authentication and account access. The caller must hold input through the
@@ -436,7 +444,36 @@ same lock, so the grant starts only once. If the station starts it first, entry
 uses the running grant without starting it again. If entry starts it first, the
 station's original revision is stale and the form refreshes its status.
 
-For saved time started at entry, the redemption intent records whether the
+For SDDM, `EnterDesktopForService` receives the authenticated child's UID and
+the verified service. A fresh entry carries an empty session ID and zero start
+time. A return carries the local session ID and monotonic start time from
+[the greeter's observation](Plasma.md#evidence-for-a-return-through-sddm).
+The helper supplies its reply deadline on a clock that includes time spent
+suspended. The broker checks that the helper still owns its bus connection
+and rechecks a retained session under the grant lock. Saved time stays
+reversible until the broker verifies the attempt and usable time at
+handoff. When app access expires during this check, the broker attempts both
+to restore the blocks and to close matching apps. The login manager owns the
+subsequent unlock or launch.
+
+During rollback the broker compares each native timer or temporary setting
+with the value recorded for that step. It preserves an observed replacement
+timer alongside the saved balance. AccountsService exposes separate property
+reads and writes. These checks can detect a changed value up to the last
+read before a write. They cannot identify who last wrote an identical value.
+
+Replacing the provisional record with the settled record commits the grant.
+If the helper disconnects after that decision, the grant can already be
+running even if the login manager misses the reply.
+If the replacement succeeds but syncing its directory repeatedly fails, the
+running broker honors the visible decision. Power loss at that point can
+leave either complete record on disk. With the settled record, recovery
+accounts for the grant once. With the provisional record, recovery restores
+the saved balance and undoes the timer only if it still belongs to that
+attempt. In the latter case time used between admission and power loss can
+be available again.
+
+For saved time started through `EnterDesktop`, the redemption intent records whether the
 native grant has been observed. Entry rechecks daily time before closing
 apps and before issuing the grant. When recovery confirms the grant never
 started, the balance stays saved. Entry applies the policy for the child's

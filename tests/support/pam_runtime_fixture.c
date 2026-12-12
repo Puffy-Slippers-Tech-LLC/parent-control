@@ -23,6 +23,16 @@ static int store(pam_handle_t *pamh, const char *key, const char *value)
     return result;
 }
 
+PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags,
+                                  int argc, const char **argv)
+{
+    (void) pamh;
+    (void) flags;
+    if (argc != 1)
+        return PAM_SERVICE_ERR;
+    return strcmp(argv[0], "success") == 0 ? PAM_SUCCESS : PAM_AUTH_ERR;
+}
+
 PAM_EXTERN int pam_sm_acct_mgmt(pam_handle_t *pamh, int flags,
                               int argc, const char **argv)
 {
@@ -41,6 +51,8 @@ PAM_EXTERN int pam_sm_acct_mgmt(pam_handle_t *pamh, int flags,
             result = PAM_IGNORE;
         } else if (strcmp(argv[i], "expired") == 0) {
             result = PAM_ACCT_EXPIRED;
+        } else if (strcmp(argv[i], "change-password") == 0) {
+            result = PAM_NEW_AUTHTOK_REQD;
         } else if (strcmp(argv[i], "error") == 0) {
             result = PAM_SYSTEM_ERR;
         } else if (strcmp(argv[i], "success") != 0) {
@@ -48,6 +60,16 @@ PAM_EXTERN int pam_sm_acct_mgmt(pam_handle_t *pamh, int flags,
         }
     }
     return result;
+}
+
+PAM_EXTERN int pam_sm_chauthtok(pam_handle_t *pamh, int flags,
+                               int argc, const char **argv)
+{
+    (void) argc;
+    (void) argv;
+    if (flags & PAM_UPDATE_AUTHTOK)
+        return pam_putenv(pamh, "ONPC_TEST_PASSWORD_CHANGED=yes");
+    return PAM_SUCCESS;
 }
 
 PAM_EXTERN int pam_sm_open_session(pam_handle_t *pamh, int flags,
@@ -58,6 +80,8 @@ PAM_EXTERN int pam_sm_open_session(pam_handle_t *pamh, int flags,
     (void) flags;
     if (argc != 1)
         return PAM_SERVICE_ERR;
+    if (strcmp(argv[0], "replace-desktop") == 0)
+        return pam_putenv(pamh, "DESKTOP_SESSION=late-entry");
     result = pam_get_data(pamh, "systemd.memory_max", &value);
     if (result != PAM_SUCCESS || !value || strcmp(value, "200M") != 0)
         return PAM_SESSION_ERR;

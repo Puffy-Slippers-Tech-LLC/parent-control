@@ -80,6 +80,9 @@ def watching(executions, lease):
     import system_runner as system
     from e2e_watch import ProgressPublication
     progress = SystemWatchProgress(executions)
+    if system.selection_started_ns is not None:
+        # Staging and VM acquisition already count toward the first case.
+        progress.started_ns = system.selection_started_ns
     previous = system.watch_progress
     previous_lease = getattr(lease, 'watch_progress', None)
     progress.prepare_execution(executions[0])

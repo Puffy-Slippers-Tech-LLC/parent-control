@@ -304,6 +304,7 @@ class Viewer:
         self.run_times_scope = None
         self.run_times_at = 0
         self.timing_records = {}
+        self.recorded_cases = {}
         self.watch_targets = {}
 
     def cached_spans(self, root, kind, lines, *, branches=()):
@@ -325,6 +326,36 @@ class Viewer:
         # Drop rows that left this body's bounded transcript.
         self.span_cache[key] = current
         return rows
+
+    def vm_family(self, root, name):
+        # VMs known only from a live controller carry no family.
+        return getattr(self.configured.get(root, {}).get(name), 'family', None) or name
+
+    def case_times(self, wanted):
+        """Latest recorded Run Time per running (suite, case ID, VM family).
+
+        Looked up once when a case starts, and kept until it stops running.
+        """
+        wanted = set(map(tuple, wanted))
+        self.recorded_cases = {key: value for key, value in self.recorded_cases.items() if key in wanted}
+        started = wanted - self.recorded_cases.keys()
+        if started:
+            from vm_run_times import load
+            self.recorded_cases.update(dict.fromkeys(started))
+            for root in self.roots:
+                try:
+                    rows = load(root)
+                except (OSError, ValueError):
+                    continue  # Estimates are optional; Run Time reports the error.
+                for row in rows:
+                    key = row['category'], str(row['id']), self.vm_family(root, row['vm'])
+                    if key not in started:
+                        continue
+                    previous = self.recorded_cases[key]
+                    if previous is None or row['completed_at'] > previous['completed_at']:
+                        self.recorded_cases[key] = dict(category=key[0], id=key[1], family=key[2],
+                            seconds=row['seconds'], completed_at=row['completed_at'])
+        return [value for value in self.recorded_cases.values() if value is not None]
 
     def launcher_command(self, action):
         """Resolve only a displayed, unchanged run into its public invocation."""
@@ -902,6 +933,11 @@ class Viewer:
                     ('VM running · Waiting for the next operation' if meta.get('state') == 'live' else
                      CONNECTED if locked else WAITING),
                 activity=(activity or {}).get('text', ''))
+            if case and 'case_started_ns' in case:
+                # Elapsed, not a start time: monotonic clocks differ across SSH hosts.
+                view['case_run'] = dict(category=case.get('suite'), id=case['case_id'],
+                    family=self.vm_family(root, name),
+                    seconds=max(0, (time.monotonic_ns() - case['case_started_ns']) // 1_000_000_000))
             view['status'] = re.sub(r' - (\([^()]+\))$', r' \1',
                                    re.sub(r'\bsnapshot "([^"]+)"', r'snapshot \1', view['status']))
             frames_by_entry[entry] = frame
@@ -967,7 +1003,7 @@ class Viewer:
         watch_ssh = any(policies) if policies else True
         launcher_queue, queue_errors = self.launcher_queues()
         response = dict(protocol=1, capabilities=dict(sessions=True, session_roots=True, updates=True,
-                    case_updates=True,
+                    case_updates=True, case_times=True,
                     artifacts=True, delete_run_times=True, file_search=True, launcher_queue=True),
                     scope=scope, selected=selected, entries=values,
                     run_times=run_times, launcher_queue=launcher_queue, queue_errors=queue_errors,
@@ -984,6 +1020,8 @@ class Viewer:
                     resource_charts=self.resources.charts, vms_running=self.resources.vms_running)
         if file_suggestions is not None:
             response['file_suggestions'] = file_suggestions
+        # Also without running cases, so a later rerun looks up its latest time.
+        response['case_times'] = self.case_times(request.get('case_times', []))
         # Keep full state internally for input/artifact guards. Only the wire
         # representation omits unchanged bodies, and only after negotiation.
         previous_runs = self.sent_runs if not request.get('reset') else {}
@@ -1089,12 +1127,16 @@ def main():
                                  separators=(',', ':')), flush=True)
                 continue
             if (set(request) - {'protocol', 'scope', 'selected', 'reset', 'updates', 'case_updates', 'resources',
-                                'session_root', 'session_roots', 'session_action', 'file_search'} or
+                                'session_root', 'session_roots', 'session_action', 'file_search', 'case_times'} or
                     any(type(request.get(key, 'all')) is not str for key in ('scope', 'selected')) or
                     type(request.get('session_root', '')) is not str or
                     type(request.get('session_roots', [])) is not list or
                     any(type(root) is not str or not 0 < len(root) <= 4096
                         for root in request.get('session_roots', [])) or
+                    type(request.get('case_times', [])) is not list or
+                    len(request.get('case_times', [])) > 256 or
+                    any(type(case) is not list or len(case) != 3 or any(type(value) is not str for value in case)
+                        for case in request.get('case_times', [])) or
                     type(request.get('reset', False)) is not bool or
                     type(request.get('resources', True)) is not bool or
                     type(request.get('updates', False)) is not bool or

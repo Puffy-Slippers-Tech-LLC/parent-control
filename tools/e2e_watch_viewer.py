@@ -361,6 +361,8 @@ class Feed:
                 progress = json.loads(progress_packet(value['progress']))
                 if progress and isinstance(value.get('description'), str):
                     progress['description'] = value['description'][:1024]
+                if progress and value.get('suite') in ('system', 'e2e'):
+                    progress['suite'] = value['suite']  # Case IDs repeat across suites.
                 self.progress_record = identity, value, progress
             _, value, progress = self.progress_record
             if value.get('lock_owned') is True:

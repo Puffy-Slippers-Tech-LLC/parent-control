@@ -1602,7 +1602,11 @@
         const { maximize, maximizeShape } = tileResizeControls(titlebar, entry.label,
             () => minimizeTile(entry.id), toggleMaximize);
         const content = element('div', 'card-content', body);
-        const heading = element('div', 'heading', content);
+        const headingRow = element('div', 'heading', content);
+        const heading = element('span', 'heading-text', headingRow);
+        // Separate from the case title, so a narrow tile never truncates the time.
+        const caseTime = element('span', 'heading-time', headingRow);
+        caseTime.title = 'Case running time / last recorded Run Time on this VM family (hh:mm)';
         const description = entry.kind === 'vm' ? element('div', 'case-description', content) : null;
         if (description) description.hidden = true;
         const step = element('div', 'step', content);
@@ -1656,7 +1660,7 @@
                 persist();
             });
         }
-        return { body, title, heading, description, step, canvas, waiting, activity, status, memory, sshToggle,
+        return { body, title, heading, caseTime, description, step, canvas, waiting, activity, status, memory, sshToggle,
             screenshot, maximize, maximizeShape };
     }
 
@@ -2660,6 +2664,8 @@
             tileTitle(view.title, entry);
             tileMaximizeState(view, state.selected === entry.id, entry.label);
             if (view.heading.textContent !== entry.heading) view.heading.textContent = entry.heading;
+            const caseTime = entry.case_time ? ` | ${entry.case_time}` : '';
+            if (view.caseTime.textContent !== caseTime) view.caseTime.textContent = caseTime;
             const description = entry.description || '';
             if (view.description && view.description.textContent !== description) {
                 view.description.textContent = description;

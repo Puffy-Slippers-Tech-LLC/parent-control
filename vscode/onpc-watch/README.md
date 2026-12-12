@@ -493,7 +493,11 @@ use the slowest child. Cases also sort by that child's raw duration, longest fir
 Durations use seconds below one minute (`20s`) and rounded whole minutes otherwise
 (`12m`). Run time includes VM preparation
 before the first selected case starts, matching the recording's preparation
-boundary. Older timings use the linked recording's saved duration as a lower
+boundary. VM tiles show the running case's time on the same clock after its title, followed by
+the latest recorded Run Time of that case on any connected VM of the same family, as
+`hh:mm/hh:mm` (`[266] Title | 01:05/01:20`), or `01:05/?` when none is available. The
+running time continues through the case's phases and reboots. Narrow tiles truncate
+the title, never the times. Both stay visible with **View** and **SSH** off. Older timings use the linked recording's saved duration as a lower
 bound when preparation was omitted. Repair sessions and earlier retries
 are excluded; system lifecycle phases in one execution attempt are added together.
 New lifecycle recordings join those phases into one video instead of retaining

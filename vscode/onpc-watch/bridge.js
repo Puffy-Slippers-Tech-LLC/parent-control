@@ -15,6 +15,13 @@ const key = (source, value) => JSON.stringify([source, value]);
 const quote = value => "'" + value.replace(/'/g, "'\\''") + "'";
 const RUN_BODIES = ['rows', 'error_rows', 'launcher_output', 'launcher_rows'];
 const CASE_FIELDS = ['heading', 'description', 'step'];
+const caseKey = value => JSON.stringify([value.category, value.id, value.family]);
+
+// Round like the Run Time tab, so both show the same minute.
+function clock(seconds) {
+    const minutes = Math.round(seconds / 60);
+    return [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, '0')).join(':');
+}
 
 function configuration(values, root) {
     if (!Array.isArray(values) || values.length > 16) throw new Error('Watch sources must be an array of at most 16 sources.');
@@ -135,6 +142,13 @@ function validate(snapshot) {
             (typeof row.recording !== 'string' || row.recording.length > 8192))))) {
         throw new Error('Invalid VM run times.');
     }
+    const caseRun = (value, unknownSuite) => value && (unknownSuite || typeof value.category === 'string') &&
+        typeof value.id === 'string' && typeof value.family === 'string' &&
+        Number.isFinite(value.seconds) && value.seconds >= 0;
+    if (snapshot.case_times !== undefined && (!Array.isArray(snapshot.case_times) ||
+            snapshot.case_times.some(value => !caseRun(value) || !Number.isFinite(value.completed_at)))) {
+        throw new Error('Invalid recorded case times.');
+    }
     if (!Array.isArray(snapshot.entries) || !Array.isArray(snapshot.runs) || !Array.isArray(snapshot.checkouts) ||
         !Array.isArray(snapshot.resource_charts) || !snapshot.capabilities ||
         (snapshot.vms_running !== undefined && typeof snapshot.vms_running !== 'boolean') ||
@@ -144,6 +158,7 @@ function validate(snapshot) {
             typeof entry.active !== 'boolean' || typeof entry.locked !== 'boolean' ||
             ['id', 'source', 'label', 'heading', 'step', 'status', 'activity'].some(field => typeof entry[field] !== 'string') ||
             (Object.hasOwn(entry, 'description') && typeof entry.description !== 'string') ||
+            (Object.hasOwn(entry, 'case_run') && !caseRun(entry.case_run, entry.case_run?.category === null)) ||
             (Object.hasOwn(entry, 'screen') && !screen(entry.screen)) ||
             (entry.memory && !chart(entry.memory))) ||
         snapshot.runs.some(run => !run || !identifier(run.id) || typeof run.label !== 'string' ||
@@ -510,6 +525,11 @@ class Bridge {
             try { source.tick({}); }
             catch (error) { source.fail(error.message); }
         }
+        // Same-family VMs can run on other hosts, so ask every source about each running case.
+        const running = new Map(this.sources.flatMap(source => source.snapshot?.entries || [])
+            .filter(entry => entry.active && entry.case_run?.category)
+            .map(({ case_run: run }) => [caseKey(run), [run.category, run.id, run.family]]));
+        const caseTimes = [...running.values()].slice(0, 256);
         for (const source of this.sources) {
             const sessionRoots = [...this.sessionRoots].map(id => this.roots.get(id))
                 .filter(route => route?.source === source).map(route => route.id);
@@ -520,6 +540,8 @@ class Bridge {
             try {
                 source.tick({ scope: scope?.source === source ? scope.id : 'all',
                     resources: this.resourceSources.includes(source),
+                    ...(caseTimes.length && source.snapshot?.capabilities.case_times === true ?
+                        { case_times: caseTimes } : {}),
                     selected: scope && scope.source !== source ? '__hidden__' :
                         entry?.id || (['all', 'run-time'].includes(request.selected) ? request.selected : '__hidden__'),
                     ...(source.snapshot?.capabilities.session_roots === true ?
@@ -531,6 +553,11 @@ class Bridge {
     snapshot(request) {
         const entries = [], runs = [], checkouts = [], hosts = [], run_times = [], fileSuggestions = [];
         const launcherQueue = [], queueErrors = [];
+        const recorded = new Map();
+        for (const value of this.sources.flatMap(source => source.snapshot?.case_times || [])) {
+            const previous = recorded.get(caseKey(value));
+            if (!previous || value.completed_at > previous.completed_at) recorded.set(caseKey(value), value);
+        }
         const servers = new Map();
         this.serverErrors = new Map();
         for (const source of [...this.resourceSources, ...this.sources]) {
@@ -648,12 +675,14 @@ class Bridge {
                     visible.add(route);
                     if (changed) this.displayedFrames.set(route, { frame, source: entry.source });
                 }
-                const { screen: _screen, ...metadata } = entry;
+                const { screen: _screen, case_run: run, ...metadata } = entry;
+                const expected = run && recorded.get(caseKey(run));
                 const staleFrame = frame && (!connected || source.staleFrames.has(entry.id));
                 entries.push({ ...metadata, id: route, source: key(id, entry.source),
                     transport: source.config.transport,
                     server: source.config.transport === 'ssh' ? source.config.host : 'local',
                     title_label: entry.label,
+                    case_time: run ? `${clock(run.seconds)}/${expected ? clock(expected.seconds) : '?'}` : '',
                     label: (labelSources ? `[${label}] ` : '') + entry.label,
                     status: (connected ? entry.status : source.status) +
                         (staleFrame ? ' Waiting for fresh frame; showing last received frame.' : ''),

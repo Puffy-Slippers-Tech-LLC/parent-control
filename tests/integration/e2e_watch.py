@@ -190,7 +190,8 @@ class ProgressPublication:
                     description = ' '.join(metadata.get('summary', '').split())
                     description = description.encode()[:1024].decode(errors='ignore')
                 value = dict(self.registration, updated_ns=time.monotonic_ns(), lock_owned=True,
-                    progress=json.loads(progress_packet(progress)), description=description)
+                    progress=json.loads(progress_packet(progress)), description=description,
+                    suite=self.progress.suite)
                 temporary = self.path.with_name(uuid.uuid4().hex + '.progress')
                 fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
                 stream = os.fdopen(fd, 'w')

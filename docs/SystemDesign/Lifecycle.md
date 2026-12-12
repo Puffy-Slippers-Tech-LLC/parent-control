@@ -40,6 +40,12 @@ identity, version or edition, and do not require an `os-release` file.
 `make install` selects the format from `INSTALL_PACKAGE`, an explicit
 `PACKAGE_FORMAT=deb|rpm`, or available package-manager commands. Native
 dependencies, account ownership and integration safety checks still apply.
+The Ubuntu DEB keeps the selected display manager. On SDDM it locks the
+reserved account's password and configures the
+[station and locker hooks](Plasma.md#kubuntu-2604-lts) while the account is
+quarantined. GDM retains its passwordless station setup. The
+[Plasma OS check](Plasma.md#login-manager-and-desktop-pairing) runs only
+when admitting a limited child to Plasma.
 GNOME package dependencies have no version constraints. Child extension activation
 disables `org.gnome.shell disable-extension-version-validation` checks by setting
 that switch to true in each managed child account, with readback and transaction
@@ -58,8 +64,12 @@ gate in managed child accounts. Actual import and activation errors still fail;
 Construction reconciles current AccountsService filters into fapolicyd, reasserts
 the packaged extension for eligible children with enabled controls on the GNOME route, attempts
 stale live-session runtime-cap cleanup, and checks saved-time records before
-registering D-Bus. Shared policy or extension-dependency failures block
-readiness. Failed child account/home
+registering D-Bus. On startup, including after upgrade, the broker must
+restore managed Plasma users' logind restrictions and locker settings
+before registration. Live pairings determine which protections apply even
+when both desktops are installed. Offline extension activation follows the
+configured manager and installed hooks. Shared policy or required
+extension-dependency failures block readiness. Failed child account/home
 validation retains its sanitized diagnostic and leaves that child's
 saved controls and live enforcement unchanged while other children continue.
 An extension reported by Shell as failed is also isolated to that child so the

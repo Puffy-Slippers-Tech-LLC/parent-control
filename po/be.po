@@ -2021,7 +2021,7 @@ msgstr "Адкрыць даведку пра падтрымліваемыя пл
 msgid "Close the unsupported platform notice."
 msgstr "Закрыць паведамленне пра непадтрымліваемую платформу."
 
-#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
-#. the desktop's name, unchanged.
-msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
-msgstr "Пры абмежаванні часу перад экранам гэтае дзіця можа ўваходзіць толькі ў GNOME. Калі яно цяпер увайшло ў іншы працоўны стол, змена пачне дзейнічаць пасля яго выхаду."
+#. Translators: The desktop is GNOME or KDE Plasma.
+#, python-format
+msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "Пры абмежаванні часу перад экранам гэтае дзіця можа ўваходзіць толькі ў %(desktop)s. Кожны раз трэба карыстацца экранам уваходу. Калі яно цяпер увайшло ў іншы працоўны стол, змена пачне дзейнічаць пасля яго выхаду."

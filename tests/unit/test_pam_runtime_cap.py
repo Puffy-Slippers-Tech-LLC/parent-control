@@ -22,6 +22,7 @@ class EntryCheck:
     def __init__(self, directory):
         self.path, self.calls_path = directory / "session-limit-check", directory / "calls"
         self.status, self.entry_status = directory / "status", directory / "entry-status"
+        self.auth_status = directory / "auth-status"
         self.session_inputs = directory / "session-inputs"
         self.checked_uids = directory / "checked-uids"
         self.path.write_text(f'''#!/bin/sh
@@ -35,7 +36,7 @@ if [ "$1" = --enter ]; then
     printf '%s/%s/%s\\n' "$DESKTOP_SESSION" "$XDG_SESSION_TYPE" "$ONPC_TEST_UNTRUSTED" >> '{self.session_inputs}'
     read status < '{self.entry_status}'
 elif [ "$1" = --authenticate ]; then
-    status=0
+    read status < '{self.auth_status}'
 else
     read status < '{self.status}'
 fi
@@ -44,12 +45,13 @@ exit "$status"
         self.path.chmod(0o700)
         self.allow()
 
-    def allow(self, status=0, entry=0):
+    def allow(self, status=0, entry=0, auth=0):
         self.calls_path.write_text("")
         self.session_inputs.write_text("")
         self.checked_uids.write_text("")
         self.status.write_text(f"{status}\n")
         self.entry_status.write_text(f"{entry}\n")
+        self.auth_status.write_text(f"{auth}\n")
 
     @property
     def calls(self):
@@ -167,7 +169,7 @@ def run_pam(confdir, service="gdm-password", session_type=None, *, open_session=
 
 # The module keeps no list of login managers: the helper admits each service.
 @pytest.mark.parametrize("service", [
-    "gdm-password", "gdm-autologin", "gdm-fingerprint", "gdm-smartcard", "sddm",
+    "gdm-password", "gdm-fingerprint", "gdm-smartcard", "sddm",
 ])
 @pytest.mark.parametrize("remaining", ["1", "120", "infinity", None])
 def test_runtime_cap_is_removed_before_session_creation(
@@ -329,7 +331,25 @@ def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry
     assert entry_check.calls == [f"--account {service} {pam_username(service)}"]
 
 
-@pytest.mark.parametrize("service", ["login", "sshd", "sudo", "gdm-password"])
+@pytest.mark.parametrize("service", ["gdm-autologin", "sddm-autologin"])
+@pytest.mark.parametrize("authenticate", [True, False], ids=["auth-hook", "account-hook"])
+def test_pam_refuses_limited_automatic_sign_in(pam_modules, entry_check, tmp_path, service, authenticate):
+    product, fixture = pam_modules
+    entry_check.allow(status=5, auth=5)
+    (tmp_path / service).write_text(
+        "auth required pam_permit.so\n"
+        f"auth required {product}\n"
+        f"account required {fixture} memory seed=120\n"
+        f"account required {product}\n"
+    )
+    assert run_pam(tmp_path, service, authenticate=authenticate) == (PAM_PERM_DENIED, None)
+    operation = "--authenticate" if authenticate else "--account"
+    assert entry_check.calls == [f"{operation} {service} {pam_username(service)}"]
+
+
+@pytest.mark.parametrize("service", [
+    "login", "sshd", "sudo", "gdm-password", "gdm-autologin", "sddm-autologin",
+])
 def test_accounts_without_limits_keep_every_route(pam_modules, entry_check, tmp_path, service):
     """Root and unlimited accounts never carry pam_malcontent's runtime data."""
     product, fixture = pam_modules

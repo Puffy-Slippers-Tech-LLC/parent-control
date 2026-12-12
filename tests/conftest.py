@@ -103,12 +103,13 @@ def short_runtime():
 
 @pytest.fixture
 def sddm_hooks(tmp_path, monkeypatch):
-    """A private SDDM hook path: absent until a test creates it."""
+    """A supported OS and a private hook path that starts absent."""
     from dataclasses import replace
     from oh_no_parent_control import desktops
 
     hook = tmp_path / 'sddm-hooks'
     monkeypatch.setattr(desktops, 'LOGIN_MANAGERS', (desktops.GDM, replace(desktops.SDDM, hooks=hook)))
+    monkeypatch.setattr(desktops, '_read_os_release', lambda: "ID=ubuntu\n")
     return hook
 
 

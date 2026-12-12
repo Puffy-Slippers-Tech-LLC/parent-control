@@ -66,6 +66,9 @@ def test_fedora_payload_shares_runtime_and_has_native_integrations(fedora_payloa
     payload = fedora_payload
     assert not (payload / 'etc/apt').exists()
     assert not (payload / 'usr/share/pam-configs').exists()
+    assert not (payload / 'usr/lib/oh-no-parent-control/lifecycle/sddm-session').exists()
+    assert not (payload / 'usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket').exists()
+    assert not (payload / 'usr/share/dbus-1/system.d/oh-no-parent-control-plasma.conf').exists()
     assert (payload / 'usr/lib64/security/pam_oh_no_parent_control.so').is_file()
     assert (payload / 'usr/libexec/oh-no-parent-control-fedora-pam').is_file()
     assert (payload / 'usr/libexec/oh-no-parent-control-fedora-execution-policy').read_bytes() == (

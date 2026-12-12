@@ -23,6 +23,7 @@ from tests.support.package_scripts import (
     Machine, mapped_pam_worker, package_machine, prepared_lifecycle_machine, rpm_script_source,
     selected_pam_transactions, use_real_account_lifecycle, use_real_state_migration,
 )
+from tests.support.modules import load_module
 from tests.support.shell import relocate_system_paths
 from tools.test_storage import scratch_descriptors
 
@@ -2431,7 +2432,7 @@ def test_debhelper_automatic_activation_is_disabled():
         pass_fds=scratch_descriptors(),
     )
     assert result.returncode == 0, result.stderr
-    assert "dh_installsystemd --no-start --no-stop-on-upgrade" in result.stdout
+    assert "dh_installsystemd --no-start --no-stop-on-upgrade --no-enable" in result.stdout
 
 
 @pytest.mark.parametrize("profiles,expected", [("0 unix, malcontent", "enabled"), ("0 unix, systemd", "disabled")])
@@ -2690,6 +2691,65 @@ def test_backend_acknowledgement_failure_blocks_activation(package_machine):
     assert (state / 'package-activation-pending').exists()
     assert f'systemctl --system restart {BROKER}' not in (root / 'commands').read_text()
     assert run().returncode == 0
+
+
+def test_ubuntu_sddm_configuration_locks_the_owned_station_before_publishing_the_hook(package_machine):
+    root, _state, run = package_machine
+    selected_manager = root / 'etc/systemd/system/display-manager.service'
+    selected_manager.parent.mkdir(parents=True, exist_ok=True)
+    selected_manager.symlink_to('sddm.service')
+    result = run()
+    assert result.returncode == 0, result.stderr
+    commands = (root / 'commands').read_text().splitlines()
+    assert 'passwd --delete oh-no-parent-control' not in commands
+    lock = commands.index("usermod --password ! oh-no-parent-control")
+    setup_pam = commands.index('oh-no-parent-control-distro-pam --distribution ubuntu install')
+    activate = commands.index('oh-no-parent-control-distro-pam --distribution ubuntu activate-desktop')
+    release = commands.index('oh-no-parent-control-kiosk-lifecycle --distribution ubuntu release')
+    assert lock < setup_pam < activate < release
+    assert selected_manager.readlink() == Path('sddm.service')
+
+
+def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_settings(tmp_path, monkeypatch):
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
+    migration = machine.migration
+    monkeypatch.setattr(sys, 'dont_write_bytecode', True)
+    monkeypatch.setitem(sys.modules, 'lifecycle_migration', migration)
+    monkeypatch.setitem(sys.modules, 'distro_pam', load_module('test_desktop_distro_pam',
+                                                               ROOT / 'packaging/distro_pam.py'))
+    desktop = load_module('test_ubuntu_plasma_lifecycle', ROOT / 'packaging/ubuntu_plasma.py')
+    target = tmp_path / 'etc/sddm.conf.d/90-oh-no-parent-control.conf'
+    target.parent.mkdir(mode=0o755)
+    receipt = migration.STATE_DIRECTORY / ('installed-plasma-' + target.name)
+    desktop.owned(target, b'old owned bytes\n')
+
+    def interrupt(path, contents, mode=0o600):
+        if path == target:
+            raise OSError('interrupted after the package recorded the candidate')
+        migration.write(path, contents, mode)
+
+    with monkeypatch.context() as temporary:
+        temporary.setattr(desktop, 'write', interrupt)
+        with pytest.raises(OSError, match='interrupted after the package recorded the candidate'):
+            desktop.owned(target, b'new owned bytes\n')
+    assert target.read_bytes() == b'old owned bytes\n' and len(receipt.read_text().splitlines()) == 2
+    desktop.owned(target, b'new owned bytes\n')
+    assert target.read_bytes() == b'new owned bytes\n' and len(receipt.read_text().splitlines()) == 1
+    target.write_bytes(b'local configuration\n')
+    with pytest.raises(ValueError, match='preserving unowned or modified Plasma integration'):
+        desktop.owned(target)
+    assert target.read_bytes() == b'local configuration\n' and receipt.is_file()
+    target.write_bytes(b'new owned bytes\n')
+    desktop.owned(target)
+    assert not target.exists() and not receipt.exists()
+
+    locker = tmp_path / 'etc/xdg/kscreenlockerrc'
+    locker.parent.mkdir(mode=0o755)
+    monkeypatch.setattr(desktop, 'LOCKER_CONFIG', locker)
+    locker.write_text('[Daemon]\nTimeout=2\n')
+    with pytest.raises(ValueError, match='preserving conflicting Plasma locker configuration'):
+        desktop.locker_config(install=True)
+    assert locker.read_text() == '[Daemon]\nTimeout=2\n'
 
 
 @pytest.mark.parametrize('legacy', [False, True])

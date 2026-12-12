@@ -495,6 +495,8 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
             free(account);
         return result;
     }
+    /* This route is unsupported for a limited child. */
+    if (WEXITSTATUS(status) == 5) return PAM_PERM_DENIED;
     return PAM_SYSTEM_ERR;
 }
 

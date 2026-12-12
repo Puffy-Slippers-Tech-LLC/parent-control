@@ -33,6 +33,18 @@ BOOT_ID_PATTERN = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 
 def activation_for(path: str) -> str:
     """Return the activation required when an installed path changes."""
+    # A greeter or locker already running can retain the old session command,
+    # PAM stack or listening socket. Never restart the display manager in place.
+    if path in {
+        "usr/share/oh-no-parent-control/90-oh-no-parent-control.conf",
+        "usr/share/pam-configs/oh-no-parent-control-sddm",
+        "usr/share/pam-configs/oh-no-parent-control-sddm-greeter",
+        "usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker",
+        "usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket",
+    }:
+        return "reboot"
+    if path == "usr/lib/oh-no-parent-control/lifecycle/sddm-session":
+        return "session-renewal"
     # Release-based account/PAM configuration is consumed by the next public
     # login. Legacy manifest members retain their recorded impacts during the
     # old/new comparison; these rules describe only the selected new payload.
@@ -67,6 +79,9 @@ def activation_for(path: str) -> str:
     # contract remain classified separately below.
     if path in {
         "usr/libexec/oh-no-parent-control-session-limit-check",
+        "usr/libexec/oh-no-parent-control-plasma-locker-auth",
+        "usr/libexec/oh-no-parent-control-plasma-locker-check",
+        "usr/lib/systemd/system/oh-no-parent-control-plasma-locker@.service",
         "usr/libexec/oh-no-parent-control-execution-policy-ready",
     }:
         return "none"
@@ -146,6 +161,8 @@ def activation_for(path: str) -> str:
         "usr/libexec/oh-no-parent-control-execution-probe-witness",
         "usr/lib/oh-no-parent-control/common/oh_no_parent_control_ui/app_policy.py",
         "usr/lib/systemd/system/oh-no-parent-control-broker.service",
+        "usr/lib/systemd/system/oh-no-parent-control-broker.service.d/plasma.conf",
+        "usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf",
     } or path.startswith((
         "usr/lib/oh-no-parent-control/broker/",
         "usr/share/dbus-1/system-services/",

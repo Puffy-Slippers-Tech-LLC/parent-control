@@ -436,7 +436,7 @@ fi
 case "$3" in
     remove) exit "${PAM_REMOVE_FAILURE:-${PAM_FAILURE:-0}}" ;;
     install|restore) exit "${PAM_INSTALL_FAILURE:-${PAM_FAILURE:-0}}" ;;
-    verify) exit 0 ;;
+    verify|verify-desktop-removal|activate-desktop|remove-desktop) exit 0 ;;
 esac
 exit 99
 ''').chmod(0o755)
@@ -877,7 +877,7 @@ esac
                  "chown", "chmod", "systemd-sysusers", "pam-auth-update",
                  "stat", "debconf-communicate", "usermod", "passwd", "setpriv", "restorecon", "sleep"):
         (bin_dir / name).symlink_to(stub)
-    for name in ("rm", "touch", "grep", "cut", "cat", "cmp", "sync", "mountpoint", "find", "rmdir"):
+    for name in ("rm", "touch", "grep", "cut", "cat", "cmp", "sync", "mountpoint", "find", "rmdir", "readlink"):
         (bin_dir / name).symlink_to(Path("/usr/bin") / name)
     for name in ("migrate-state", "provision", "package-activation", "fedora-pam", "fedora-execution-policy", "kiosk-lifecycle",
                  "session-gate-sync"):

@@ -65,7 +65,7 @@ def verify_ownership(uid):
         os.close(directory)
 
 
-def sddm_session_command(path):
+def sddm_settings(path):
     """Read the last setting in one file using SDDM's section and comment rules."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(descriptor, 'rb') as config:
@@ -76,40 +76,59 @@ def sddm_session_command(path):
         contents = config.read(MAX_SDDM_CONFIG + 1)
     if len(contents) > MAX_SDDM_CONFIG:
         raise ValueError('oversized SDDM configuration')
-    section, command = '', None
+    section, settings = '', {}
     # SDDM decodes one line at a time, consuming a leading UTF-8 BOM each time.
     for raw in contents.split(b'\n'):
         line = raw.decode('utf-8-sig', errors='replace').partition('#')[0].strip(_QT_WHITESPACE)
         key, equals, value = line.partition('=')
         if equals:
-            if section in ('Wayland', 'WaylandDisplay') and key.strip(_QT_WHITESPACE) == 'SessionCommand':
-                command = value.strip(_QT_WHITESPACE)
+            key = key.strip(_QT_WHITESPACE)
+            if ((section in ('Wayland', 'WaylandDisplay') and key == 'SessionCommand') or
+                    (section == 'General' and key == 'DisplayServer')):
+                settings[key] = value.strip(_QT_WHITESPACE)
         elif line.startswith('[') and line.endswith(']'):
             section = line[1:-1]
-    return command
+    return settings
 
 
-def verify_sddm_configuration():
+def verify_sddm_configuration(*, greeter=False, installed=True):
     """Require the managed setting to win independently of snippet order."""
     for directory in (SDDM_CONFIG.parent, SDDM_MAIN_CONFIG.parent):
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or not trusted_writers(info):
             raise ValueError('unsafe SDDM configuration directory')
-    expected = str(SDDM_SESSION_COMMAND)
-    if sddm_session_command(SDDM_CONFIG) != expected:
-        raise ValueError('missing SDDM session binding')
+    expected = {'SessionCommand': str(SDDM_SESSION_COMMAND)}
+    if greeter:
+        expected['DisplayServer'] = 'x11'
+    if installed:
+        settings = sddm_settings(SDDM_CONFIG)
+        if any(settings.get(key) != value for key, value in expected.items()):
+            raise ValueError('missing SDDM session binding')
     # SDDM reads every visible local file, with the main file last. These
     # settings outrank distro snippets. QDir's locale can change file order.
     paths = (path for path in SDDM_CONFIG.parent.iterdir()
              if path != SDDM_CONFIG and not path.name.startswith('.') and not path.is_dir())
-    if any(sddm_session_command(path) not in (None, expected) for path in paths):
+    def conflicts(path):
+        for key, value in sddm_settings(path).items():
+            if key not in expected or expected[key] == value:
+                continue
+            # Kubuntu ships an earlier Wayland greeter setting. Its own
+            # snippet survives while our later setting selects X11. A later
+            # local override and the main config still have precedence.
+            if (key == 'DisplayServer' and path.parent == SDDM_CONFIG.parent and
+                    path.name.casefold() < SDDM_CONFIG.name.casefold()):
+                continue
+            return True
+        return False
+
+    if any(conflicts(path) for path in paths):
         raise ValueError('conflicting SDDM session binding')
     try:
-        if sddm_session_command(SDDM_MAIN_CONFIG) not in (None, expected):
+        if conflicts(SDDM_MAIN_CONFIG):
             raise ValueError('conflicting SDDM session binding')
     except FileNotFoundError:
         pass
-    for path in (SDDM_SESSION_COMMAND, KIOSK_ENTRY):
+    for path in (SDDM_SESSION_COMMAND, KIOSK_ENTRY) if installed else ():
         info = path.stat()
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != _OWNER_UID or
                 info.st_mode & 0o022 or info.st_mode & 0o111 != 0o111):
@@ -118,7 +137,8 @@ def verify_sddm_configuration():
 
 def sddm_requests_launch():
     # Reuse the root helper identity and argv checks from the child admission
-    # path. No broker call is needed to verify the station's fixed route.
+    # path. The station can open its reboot notice while the broker is limited
+    # to diagnostics.
     sys.path.append('/usr/lib/oh-no-parent-control/broker')
     from oh_no_parent_control.sddm_return import sddm_requested_launch
     return sddm_requested_launch(KIOSK_USER)
@@ -154,6 +174,13 @@ def verify_identity(stage, expected_uid=None):
 
 def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments in (['--verify-sddm-configuration'], ['--preflight-sddm-configuration']) and os.geteuid() == 0:
+        try:
+            verify_sddm_configuration(greeter=True, installed=arguments[0].startswith('--verify-'))
+        except (OSError, ValueError) as error:
+            print(f'oh-no-parent-control: {error}', file=sys.stderr)
+            return 2
+        return 0
     if arguments not in ([], ['--kiosk-auth'], ['--kiosk-account'], ['--kiosk-session']):
         return 2
     if os.environ.get('PAM_USER', '') != KIOSK_USER:

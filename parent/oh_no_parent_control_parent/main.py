@@ -26,6 +26,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
+from broker.oh_no_parent_control import desktops
 from common.oh_no_parent_control_ui.about import (
     AboutDialog, app_name, branding_asset_path, open_help,
 )
@@ -126,6 +127,13 @@ CUSTOM_DAILY_LIMIT_SAVE_DELAY_MS = 350
 # Yield between small batches so the App Limits tab can switch immediately
 # and the loading mask can keep animating.
 CATALOG_ROW_BATCH_SIZE = 8
+
+
+def _sign_in_notice():
+    manager = desktops.default_login_manager()
+    plasma = manager.signs_in("sddm") and manager.admits_limited_desktop()
+    return m.SCREEN_TIME_LIMIT_SIGN_IN_NOTICE % {"desktop": "KDE Plasma" if plasma else "GNOME"}
+
 
 def _minutes_label(minutes):
     return m.minute_count(minutes)
@@ -918,13 +926,13 @@ class ParentWindow(Adw.ApplicationWindow):
         self._enabled.connect("notify::active", self._enabled_changed)
         control_row.add_suffix(self._enabled)
         screen_limit_rows.append(control_row)
-        gnome_only_notice = localized(Gtk.Label,
-            label=m.SCREEN_TIME_LIMIT_GNOME_ONLY_NOTICE, xalign=0, wrap=True,
+        sign_in_notice = localized(Gtk.Label,
+            label=_sign_in_notice(), xalign=0, wrap=True,
             margin_start=12, margin_end=12, margin_top=10, margin_bottom=10,
         )
-        set_automation_id(gnome_only_notice, "parent-screen-limit-gnome-only-notice")
+        set_automation_id(sign_in_notice, "parent-screen-limit-gnome-only-notice")
         screen_limit_rows.append(Gtk.ListBoxRow(
-            child=gnome_only_notice, activatable=False, selectable=False,
+            child=sign_in_notice, activatable=False, selectable=False,
         ))
         daily_limit_row = localized(Adw.ActionRow, 
             title=m.DAILY_TIME_ALLOWANCE_2,

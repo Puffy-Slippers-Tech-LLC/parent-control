@@ -1,5 +1,5 @@
 # Render for each exact KDE locker service; replace @NATIVE_SERVICE@ with
-# the name holding that service's native PAM configuration. Substack keeps
+# the path holding that service's native PAM configuration. Substack keeps
 # native sufficient/done decisions from skipping locker-finish.
 auth [success=done ignore=ignore default=die] pam_oh_no_parent_control.so locker
 auth substack @NATIVE_SERVICE@

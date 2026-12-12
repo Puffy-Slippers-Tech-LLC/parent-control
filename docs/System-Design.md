@@ -6,9 +6,14 @@ writes. Operating-system services provide enforcement behind that boundary.
 
 The installed acceptance baseline targets Ubuntu 26.04 GNOME Desktop with
 GNOME Shell 50, the version declared by the packaged child extension.
-DEB and RPM installation and runtime behavior have no distribution identity,
-version or edition admission gates. Package dependencies and native integration
-checks still apply; accepting installation does not qualify another platform.
+DEB and RPM installation, reinstallation and upgrades have no distribution,
+version or edition gate. The Ubuntu DEB also carries the Kubuntu integration,
+pending installed qualification. The sole runtime distribution restriction
+is [limited-child Plasma entry](SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
+Fresh sign-in, greeter return and direct unlock require a trusted Ubuntu or
+Kubuntu OS ID. A derivative's `ID_LIKE`, package format and installed hooks
+cannot establish that identity. Enforcement continues on running desktops.
+Package dependencies and native integration checks still apply.
 The [Fedora Workstation 44 and 45 packaging targets](Fedora-Packaging.md) are prepared
 for local VM qualification and the COPR channel; it is not release-qualified.
 Both wrappers share the
@@ -38,8 +43,8 @@ changing approval or commit behavior. A preference schema change needs
 | Preferences and configuration | [State](SystemDesign/State.md) | [Schemas, defaults, and authorities](SystemDesign/State.md#persistent-and-derived-state) |
 | Localization and personal language | [Localization](SystemDesign/Localization.md) | [Infrastructure](SystemDesign/Localization.md#localization-infrastructure), [settings backend](SystemDesign/Localization.md#language-user-settings-backend), [settings GUI](SystemDesign/Localization.md#language-user-settings-gui), [translation lifecycle](SystemDesign/Localization.md#translation-lifecycle-and-shared-ui) |
 | Saved-data compatibility and upgrades | [Data migration](SystemDesign/Data-Migration.md) | [Package ordering and retries](SystemDesign/Data-Migration.md#package-lifecycle), [adding migrations](SystemDesign/Data-Migration.md#adding-a-preference-migration), [safety](SystemDesign/Data-Migration.md#safety-contract) |
-| Time limits and child sessions | [Screen time](SystemDesign/Screen-Time.md) | [Enablement](SystemDesign/Screen-Time.md#screen-time-model), [calculations and usage](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities), [saved-time transfers](SystemDesign/Screen-Time.md#saved-time-transfers), [countdown/lock/PAM](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement), [GNOME-only session gate](SystemDesign/Screen-Time.md#session-gate) |
-| Proposed Plasma support, starting with Kubuntu 26.04 | [Plasma desktop support](SystemDesign/Plasma.md) | [Component boundaries](SystemDesign/Plasma.md#component-boundaries), [login manager and desktop pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing), [distribution integration](SystemDesign/Plasma.md#distribution-integration), [later Plasma targets](SystemDesign/Plasma.md#later-plasma-targets), [installed qualification](SystemDesign/Plasma.md#installed-qualification) |
+| Time limits and child sessions | [Screen time](SystemDesign/Screen-Time.md) | [Enablement](SystemDesign/Screen-Time.md#screen-time-model), [calculations and usage](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities), [saved-time transfers](SystemDesign/Screen-Time.md#saved-time-transfers), [countdown/lock/PAM](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement), [session gate](SystemDesign/Screen-Time.md#session-gate) |
+| Plasma support, starting with Kubuntu 26.04 | [Plasma desktop support](SystemDesign/Plasma.md) | [Component boundaries](SystemDesign/Plasma.md#component-boundaries), [login manager and desktop pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing), [distribution integration](SystemDesign/Plasma.md#distribution-integration), [later Plasma targets](SystemDesign/Plasma.md#later-plasma-targets), [installed qualification](SystemDesign/Plasma.md#installed-qualification) |
 | Proposed weekly bedtime backend | [Bedtime](SystemDesign/Bedtime.md) | Broker bedtime check over existing Malcontent daily/grant APIs, PAM and child guard; not implemented |
 | Application enforcement | [Application policy](SystemDesign/Applications.md) | [Catalog](SystemDesign/Applications.md#application-policy-and-enforcement), [process matching](SystemDesign/Applications.md#running-application-identity), [execution rules](SystemDesign/Applications.md#live-filter-and-execution-rules), [session reconciliation](SystemDesign/Applications.md#session-entry-reconciliation) |
 | Parent, child overlay, kiosk UI | [Front ends](SystemDesign/Frontends.md) | [Shared form and flows](SystemDesign/Frontends.md#main-flows), [remembered selectors](SystemDesign/Frontends.md#request-selector-state) |
@@ -57,11 +62,12 @@ changing approval or commit behavior. A preference schema change needs
 | --- | --- |
 | Parent GTK app (`parent/`) | Child discovery; Screen Limits and App Limits; automatic saves, matching/filtering, time status and grant revocation; Help, About and feedback |
 | Child GNOME Shell extension (`child/`) | Countdown, expiry lock, session-preparation requests, request-overlay and error-report launch, and a per-user countdown-animation context-menu preference; no separate settings window |
+| Child Plasma widget (`child/plasma/`) | Optional countdown, reminders and shared request form. The broker records use and locks the desktop independently of the panel. |
 | Shared GTK request form (`kiosk/`) | Fullscreen child overlay and dedicated request-only kiosk session with immediate and deferred approval, pause, and use of saved time |
 | Shared UI (`common/oh_no_parent_control_ui/`) | About, legal/help links, accessible control descriptions, duration formatting, rich feedback editor, attachments, diagnostic validation and HTTPS submission |
 | Root broker (`broker/`) | Caller validation, account/catalog discovery, preference storage, time calculations, approval/revocation, app termination, OS adapters and bounded diagnostics |
 | OS integrations | AccountsService live filters/limits/grants, Malcontent usage and PAM checks, fapolicyd native execution rules, GNOME locking/extension activation, Polkit authentication and the restricted kiosk session |
-| [Session gate](SystemDesign/Screen-Time.md#session-gate) (`tools/session_gate.c`, `tools/session_gate_sync.py`, `broker/oh_no_parent_control/desktops.py`) | Keeps a child with screen-time limits on GNOME through GDM: PAM refuses other sign-in routes and X11 sessions, the gate refuses other Wayland desktops at session start, a root sync writes the gated session overrides, and the broker shares the desktop allowlist |
+| [Session gate](SystemDesign/Screen-Time.md#session-gate) (`tools/session_gate.c`, `tools/session_gate_sync.py`, `broker/oh_no_parent_control/desktops.py`) | Children with limits must use the sign-in screen. PAM and the shared session overrides admit GNOME Wayland through GDM and eligible Plasma Wayland through SDDM. |
 
 Front ends call the broker over system D-Bus. It derives caller identity from
 bus credentials and revalidates roles, targets, and request inputs before
@@ -233,8 +239,8 @@ requests broker reconciliation asynchronously. A nonzero expired grant restores
 strict app policy; a current grant or zero-duration record is a no-op. This
 is not a compositor barrier preventing all desktop use before reconciliation.
 
-Normal broker startup reconciles live AccountsService filters, reasserts enabled
-extensions, and attempts existing graphical-session runtime-cap cleanup before
+Normal broker startup reconciles live AccountsService filters, restores Plasma
+protections, reasserts enabled GNOME extensions, and attempts existing graphical-session runtime-cap cleanup before
 registering its D-Bus object. It does not replay every saved preference into
 AccountsService. Separately, Ubuntu display-manager startup requires fapolicyd's
 boot canary and exact child-module trust readiness. The broker launcher also

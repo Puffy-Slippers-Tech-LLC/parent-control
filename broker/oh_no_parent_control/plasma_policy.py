@@ -8,17 +8,27 @@ from pathlib import Path
 import re
 import secrets
 import stat
+import subprocess
+import threading
 
 from gi.repository import Gio, GLib
 
 from .config import UINT32_MAX
+from .desktops import desktop_pairing
+from .plasma_lock import verified_compositor
 
 POLICY_PATH = Path("/run/oh-no-parent-control-plasma/limits.conf")
 POLICY_OWNER = 0
 POLICY_LIMIT = 1024 * 1024
+LOCKER_LINK = Path("/etc/xdg/kscreenlockerrc")
+LOCKER_NAME = "kscreenlockerrc"
+LOCKER_CONFIG = (b"# Managed by Oh No! Parent Control\n[Daemon]\n"
+                 b"Lock[$i]=true\nRequirePassword[$i]=true\nLockGrace[$i]=0\n")
 RELOAD_TIMEOUT_MS = 3000
 LOGIN_NAME = "org.freedesktop.login1"
 BUS_NAME = "org.freedesktop.DBus"
+BUS_PATH = "/org/freedesktop/DBus"
+LOCKER_NAME_ON_BUS = "org.kde.screensaver"
 POLICY_USER = re.compile(rb'  <policy user="([1-9][0-9]{3,9})">\n')
 DENIED_METHODS = {"Session": ("Unlock", "SetIdleHint"), "Manager": ("UnlockSession", "UnlockSessions")}
 _UNCONFIRMED = object()
@@ -43,9 +53,12 @@ class PlasmaPolicy:
     across lost reload replies. A new instance confirms it again before use.
     """
 
-    def __init__(self, connection):
+    def __init__(self, connection, *, sessions=None, transport=None):
         self._connection = connection
         self._loaded = None
+        self._sessions = sessions
+        self._transport = transport
+        self._configured_lockers = {}
 
     @contextmanager
     def _directory(self):
@@ -101,9 +114,107 @@ class PlasmaPolicy:
 
     def _reload(self) -> None:
         self._connection.call_sync(
-            BUS_NAME, "/org/freedesktop/DBus", BUS_NAME, "ReloadConfig", None,
+            BUS_NAME, BUS_PATH, BUS_NAME, "ReloadConfig", None,
             GLib.VariantType.new("()"), Gio.DBusCallFlags.NO_AUTO_START, RELOAD_TIMEOUT_MS, None,
         )
+
+    @staticmethod
+    def _locker_file(directory: int) -> int | None:
+        try:
+            descriptor = os.open(LOCKER_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                                 dir_fd=directory)
+        except FileNotFoundError:
+            return None
+        try:
+            metadata = os.fstat(descriptor)
+            if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1 or metadata.st_uid != POLICY_OWNER
+                    or stat.S_IMODE(metadata.st_mode) not in {0o600, 0o640} or
+                    os.read(descriptor, len(LOCKER_CONFIG) + 1) != LOCKER_CONFIG):
+                raise RuntimeError("unrecognized Plasma locker policy file")
+        except BaseException:
+            os.close(descriptor)
+            raise
+        return descriptor
+
+    @staticmethod
+    def _locker_acl(descriptor: int, *command: str) -> str:
+        result = subprocess.run(
+            (*command, f"/proc/self/fd/{descriptor}"), pass_fds=(descriptor,), stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, env={"LC_ALL": "C"}, encoding="ascii", check=True, timeout=3,
+        )
+        return result.stdout.strip()
+
+    def _sync_locker_config(self, directory: int, uids: set[int]) -> None:
+        if uids and (LOCKER_LINK.readlink() != POLICY_PATH.parent / LOCKER_NAME
+                     or LOCKER_LINK.lstat().st_uid != POLICY_OWNER):
+            raise RuntimeError("Plasma locker policy link is unavailable")
+        descriptor = self._locker_file(directory)
+        created = descriptor is None
+        if descriptor is None:
+            if not uids:
+                return
+            descriptor = os.open(".", os.O_RDWR | os.O_TMPFILE | os.O_CLOEXEC, 0o600, dir_fd=directory)
+        try:
+            if created:
+                with os.fdopen(descriptor, "wb", closefd=False) as stream:
+                    stream.write(LOCKER_CONFIG)
+            entries = ["user::rw-", *(f"user:{uid}:r--" for uid in sorted(uids)), "group::---"]
+            if uids:
+                entries.append("mask::r--")
+            entries.append("other::---")
+            read_acl = ("/usr/bin/getfacl", "--omit-header", "--numeric")
+            expected = "\n".join(entries)
+            changed = self._locker_acl(descriptor, *read_acl) != expected
+            if changed:
+                self._configured_lockers.clear()
+                self._locker_acl(descriptor, "/usr/bin/setfacl", "--set", ",".join(entries))
+                if self._locker_acl(descriptor, *read_acl) != expected:
+                    raise RuntimeError("Plasma locker policy access could not be verified")
+            if created or changed:
+                os.fsync(descriptor)
+            if created:
+                # Publish the prepared inode with its only name. Following
+                # the procfs link works without CAP_DAC_READ_SEARCH.
+                os.link(f"/proc/self/fd/{descriptor}", LOCKER_NAME, dst_dir_fd=directory, follow_symlinks=True)
+                os.fsync(directory)
+        finally:
+            os.close(descriptor)
+
+    def _configure_live_locker(self, uid: int, enabled: bool) -> None:
+        if self._sessions is None:
+            return
+        sessions = [session for session in self._sessions.for_user(uid, timeout_seconds=3)
+                    if not session.remote and session.state in {"online", "active"} and
+                    (pairing := desktop_pairing(session.service, session.desktop, session.kind)) is not None
+                    and pairing.protects_logind]
+        previous = self._configured_lockers.pop(uid, None)
+        if not sessions:
+            return  # KWin loads the ACL-protected configuration on its next start.
+        session, = sessions
+        configured = (session.path, session.started_monotonic, enabled)
+        if configured != previous:
+            endpoint = self._transport.session_bus_endpoint(uid)
+            if endpoint is None:
+                raise RuntimeError("Plasma session bus is unavailable for locker configuration")
+            with self._transport.live_child_bus(endpoint, 3, cancelled=threading.Event()) as (bus, remaining):
+                def call(destination, path, interface, method, parameters, signature):
+                    return bus.call_sync(destination, path, interface, method, parameters,
+                                         GLib.VariantType.new(signature), Gio.DBusCallFlags.NO_AUTO_START,
+                                         max(1, int(remaining() * 1000)), None).unpack()
+
+                owner, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetNameOwner",
+                              GLib.Variant("(s)", (LOCKER_NAME_ON_BUS,)), "(s)")
+                if not Gio.dbus_is_unique_name(owner):
+                    raise RuntimeError("invalid Plasma locker bus owner")
+                pid, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetConnectionUnixProcessID",
+                            GLib.Variant("(s)", (owner,)), "(u)")
+                with verified_compositor(pid, uid, LOCKER_LINK.parent if enabled else None):
+                    self._sessions.verify_plasma_compositor(session, pid, timeout_seconds=remaining())
+                    call(owner, "/ScreenSaver", LOCKER_NAME_ON_BUS, "configure", None, "()")
+                if enabled and session.locked:
+                    # End any grace period established under the old policy.
+                    self._sessions.lock(session.session_id, timeout_seconds=remaining())
+        self._configured_lockers[uid] = configured
 
     def _ensure_loaded(self, content: bytes | None) -> None:
         if content != self._loaded:
@@ -115,8 +226,25 @@ class PlasmaPolicy:
     def owned_uids(self) -> set[int]:
         with self._directory() as directory:
             content, uids = self._read(directory)
+            self._sync_locker_config(directory, uids)
             self._ensure_loaded(content)
             return uids
+
+    def remove(self) -> None:
+        """Retire the owned rules and confirm the bus has stopped enforcing them."""
+        with self._directory() as directory:
+            content, _uids = self._read(directory)
+            locker = self._locker_file(directory)
+            if locker is not None:
+                os.close(locker)
+                os.unlink(LOCKER_NAME, dir_fd=directory)
+            if content is not None:
+                os.unlink(POLICY_PATH.name, dir_fd=directory)
+            os.fsync(directory)
+            # A previous attempt may already have removed the file without
+            # confirming that the bus reloaded.
+            self._loaded = _UNCONFIRMED
+            self._ensure_loaded(None)
 
     def set_enabled(self, uid: int, enabled: bool) -> None:
         if type(uid) is not int or not 1000 <= uid <= UINT32_MAX or type(enabled) is not bool:
@@ -128,6 +256,8 @@ class PlasmaPolicy:
             else:
                 uids.discard(uid)
             content = _render(uids) if previous is not None or enabled else None
+            self._sync_locker_config(directory, uids)
             if content != previous:
                 self._publish(directory, previous, content)
             self._ensure_loaded(content)
+        self._configure_live_locker(uid, enabled)

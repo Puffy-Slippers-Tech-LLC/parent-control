@@ -2015,7 +2015,7 @@ msgstr "Opna hjálp um studd stýrikerfi."
 msgid "Close the unsupported platform notice."
 msgstr "Loka tilkynningu um óstutt stýrikerfi."
 
-#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
-#. the desktop's name, unchanged.
-msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
-msgstr "Með skjátímamörkum getur þetta barn aðeins skráð sig inn í GNOME. Ef það er núna skráð inn í annað skjáborð tekur breytingin gildi þegar það skráir sig út."
+#. Translators: The desktop is GNOME or KDE Plasma.
+#, python-format
+msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "Með skjátímamörkum getur þetta barn aðeins skráð sig inn í %(desktop)s. Barnið þarf að nota innskráningarskjáinn í hvert sinn. Ef það er núna skráð inn í annað skjáborð tekur breytingin gildi þegar það skráir sig út."

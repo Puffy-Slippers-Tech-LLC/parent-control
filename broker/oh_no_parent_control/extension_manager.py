@@ -236,6 +236,12 @@ class ExtensionManager:
             raise RuntimeError("child account has an unsafe home directory")
         return account, home
 
+    def _account_with_verified_home(self, uid):
+        account, home = self._account(uid)
+        if home.is_symlink() or not home.is_dir() or home.stat().st_uid != uid:
+            raise RuntimeError("child home directory has unsafe ownership")
+        return account
+
     def _command(self, account, arguments, *, disconnected_socket=None):
         environment = {
             "HOME": account.pw_dir,
@@ -1060,9 +1066,7 @@ class ExtensionManager:
             self._verify_installation()
         LOG.info("extension-manager.activation-step", stage="account")
         try:
-            account, home = self._account(uid)
-            if home.is_symlink() or not home.is_dir() or home.stat().st_uid != uid:
-                raise RuntimeError("child home directory has unsafe ownership")
+            account = self._account_with_verified_home(uid)
         except (OSError, RuntimeError) as error:
             raise ChildExtensionUnavailable("child home directory is unavailable") from error
 
@@ -1216,12 +1220,46 @@ class ExtensionManager:
         LOG.info("extension-manager.012", enabled=enabled)
         return restore if restore_switch or restore_version_check else None
 
+    def removal_state(self, uid: int) -> tuple[bool, bool, bool]:
+        """Read the enabled and disabled list entries and active Shell state."""
+        account = self._account_with_verified_home(uid)
+        enabled = UUID in self._list(account, ENABLED_KEY)
+        disabled = UUID in self._list(account, DISABLED_KEY)
+        shell_owner = self._shell_owner(account)
+        active = shell_owner is not None and self._runtime_state(account, shell_owner=shell_owner)[1]
+        return enabled, disabled, active
+
+    def restore_removal_state(self, uid: int, state: tuple[bool, bool, bool]) -> None:
+        """Restore the saved extension state without changing account-wide switches."""
+        account = self._account_with_verified_home(uid)
+        enabled, disabled, active = state
+        if active and enabled and not disabled:
+            shell_owner = self._shell_owner(account)
+            if shell_owner is not None and not self._boolean(account, DISABLE_ALL_KEY):
+                self._verify_installation()
+                self._set_live(account, True, shell_owner=shell_owner)
+                return
+        self._set_list_entries(account, (enabled, disabled))
+
+    def _set_list_entries(self, account, entries: tuple[bool, bool]) -> None:
+        keys = (ENABLED_KEY, DISABLED_KEY)
+        current = [self._list(account, key) for key in keys]
+        expected = []
+        for key, values, present in zip(keys, current, entries):
+            if present:
+                desired = values if UUID in values else [*values, UUID]
+            else:
+                desired = [value for value in values if value != UUID]
+            if desired != values:
+                self._set_list(account, key, desired)
+            expected.append(desired)
+        if [self._list(account, key) for key in keys] != expected:
+            raise RuntimeError("GNOME extension list verification failed")
+
     def remove(self, uid: int) -> None:
         """Disable the product extension and remove its per-user list entries."""
         LOG.info("extension-manager.013")
-        account, home = self._account(uid)
-        if home.is_symlink() or not home.is_dir() or home.stat().st_uid != uid:
-            raise RuntimeError("child home directory has unsafe ownership")
+        account = self._account_with_verified_home(uid)
 
         shell_owner = self._shell_owner(account)
         if shell_owner is not None:
@@ -1229,17 +1267,7 @@ class ExtensionManager:
             if configured or active:
                 self._set_live(account, False, shell_owner=shell_owner)
 
-        enabled = self._list(account, ENABLED_KEY)
-        disabled = self._list(account, DISABLED_KEY)
-        desired_enabled = [value for value in enabled if value != UUID]
-        desired_disabled = [value for value in disabled if value != UUID]
-        if desired_enabled != enabled:
-            self._set_list(account, ENABLED_KEY, desired_enabled)
-        if desired_disabled != disabled:
-            self._set_list(account, DISABLED_KEY, desired_disabled)
-        if (self._list(account, ENABLED_KEY) != desired_enabled or
-                self._list(account, DISABLED_KEY) != desired_disabled):
-            raise RuntimeError("GNOME extension removal verification failed")
+        self._set_list_entries(account, (False, False))
         if shell_owner is not None and self._runtime_state(account, shell_owner=shell_owner) != (False, False):
             raise RuntimeError("GNOME extension runtime removal verification failed")
         LOG.info("extension-manager.014")

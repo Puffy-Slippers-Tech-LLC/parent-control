@@ -934,8 +934,9 @@ TOGGLE_OPERATIONS = {
     'parent-toggle-hidden-refused': {'refusal': 'hidden-control', 'state': False},
 }
 OPERATIONS |= frozenset(TOGGLE_OPERATIONS)
-GNOME_ONLY_NOTICE = ('With screen time limits, this child can sign in only to GNOME. If they are '
-                     'signed into another desktop now, the change applies after they sign out.')
+GNOME_ONLY_NOTICE = ('With screen time limits, this child can sign in only to GNOME. '
+                     'They must use the sign-in screen each time. If they are signed into another '
+                     'desktop now, the change applies after they sign out.')
 OPERATIONS |= {'parent-gnome-only-notice'}
 ACCESSIBILITY_TRACE_OPERATIONS = frozenset((
     'feedback-collection-refused',

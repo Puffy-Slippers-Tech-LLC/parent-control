@@ -14,7 +14,7 @@
 | [x] | 006 | Open the request station from the Kubuntu sign-in screen | 004 | Passwordless station routing, confinement and the child's saved display layout | Host checks, backend review and DEB build passed. |
 | [x] | 007 | Show the countdown and open requests from the Plasma panel | 002, 005 | Live widget activation, reminders and the shared request window | Host checks, backend review and DEB build passed. |
 | [x] | 008 | Replace automatic child sign-in in the tests | 001, 003 | Command-driven setup and guarded password sign-in for affected GNOME tests | Installed Ubuntu checks passed, including upgrade and reboot. |
-| [ ] | 009 | [Install Kubuntu support with the shared Ubuntu package](Kubuntu-26.04-Tasks/009.md) | 004, 005, 006, 007, 008 | DEB lifecycle, limited-child automatic sign-in refusal and localized Parent guidance | 2–4 h |
+| [x] | 009 | Install Kubuntu support with the shared Ubuntu package | 004, 005, 006, 007, 008 | DEB lifecycle, limited-child automatic sign-in refusal and localized Parent guidance | Host checks, backend review and shared DEB inspection passed. |
 | [ ] | 010 | [Prepare a clean Kubuntu system for installed checks](Kubuntu-26.04-Tasks/010.md) | 009 | Fixture retirement, clean DEB installation and a qualified shared SDDM sign-in route | 2–4 h |
 | [ ] | 019 | [Align the remaining test plans with agreed behavior](Kubuntu-26.04-Tasks/019.md) | 010 | Reconcile briefs 011–015 with current requirements, implementation and available upgrade paths | 1–2 h |
 | [ ] | 011 | [Verify enforcement through interruptions](Kubuntu-26.04-Tasks/011.md) | 010, 019 | Installed checks of privileged usage, lock recovery and system-bus policy | 2–4 h |

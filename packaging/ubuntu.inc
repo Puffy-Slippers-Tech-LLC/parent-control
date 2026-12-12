@@ -49,6 +49,22 @@ prepare_package_notice() {
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
+# @station_password@
+        selected_manager=$(readlink /etc/systemd/system/display-manager.service || true)
+        case "${selected_manager##*/}" in
+            sddm.service) usermod --password '!' "$kiosk_user" ;;
+            *) passwd --delete "$kiosk_user" ;;
+        esac
+
+# @desktop_configure@
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu activate-desktop
+
+# @desktop_check_remove@
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu verify-desktop-removal
+
+# @desktop_remove@
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu remove-desktop
+
 # @trust_label@
     child_trust_backend=$(/usr/libexec/oh-no-parent-control-package-activation prepare-child-trust-backend)
     case "$child_trust_backend" in
@@ -147,4 +163,8 @@ deluser "$kiosk_user"
 sudo
 
 # @distribution_cleanup@
-    # No additional distro-owned state.
+    # tmpfiles recreates it at startup only while the DEB is installed.
+    # Leave unexpected entries untouched.
+    if [ ! -L /run/oh-no-parent-control-plasma ] && [ -d /run/oh-no-parent-control-plasma ]; then
+        rmdir /run/oh-no-parent-control-plasma 2>/dev/null || true
+    fi

@@ -22,7 +22,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import encode, event
 from common.oh_no_parent_control_ui.reboot import product_reboot_required
 from oh_no_parent_control.adapters import AccountsService
 from oh_no_parent_control.config import validate
-from oh_no_parent_control.core import AccessDenied, RecoveryPending, UserAccount
+from oh_no_parent_control.core import AccessDenied, BackendFailure, RecoveryPending, SessionState, UserAccount
 from oh_no_parent_control.execution_policy import FapolicydPolicy
 from oh_no_parent_control.grant_store import FixedGrant, GrantRecord, GrantStore, PauseIntent, SavedBalance
 from oh_no_parent_control.service import Service, ServiceDependencies
@@ -238,6 +238,72 @@ def test_startup_does_not_log_invalid_invocation_or_require_systemd(
         assert 'bus_owner' not in witness
         assert 'pid' not in witness
         assert 'private-startup-canary' not in json.dumps(witness)
+
+
+def test_restart_readiness_follows_live_desktop_pairings_without_a_plasma_panel(
+        dbusmock_system, tmp_path, monkeypatch, sddm_hooks):
+    from oh_no_parent_control import desktops
+
+    sddm_hooks.touch()
+    display_manager = tmp_path / "display-manager.service"
+    display_manager.symlink_to(tmp_path / "sddm.service")
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", display_manager)
+    accounts, preferences, extensions = Accounts(), Preferences(), Extensions()
+    accounts.sync_execution_policy = mock.Mock()
+    for uid in (1001, 1002):
+        preferences.save(uid, {**preferences.load(uid), "parent_control_enabled": True})
+    plasma = SessionState("/org/freedesktop/login1/session/plasma", "plasma", 1001,
+                          False, False, True, "online", "wayland", 1, "sddm", "KDE")
+    gnome = replace(plasma, path="/org/freedesktop/login1/session/gnome", session_id="gnome",
+                    uid=1002, service="gdm-password", desktop="ubuntu")
+
+    def sessions_for_user(uid, *, timeout_seconds):
+        return tuple(session for session in (plasma, gnome) if uid in (None, session.uid))
+
+    # The previous service left rules behind. A failed activation of the
+    # Plasma child's rule must prevent the restarted service from publishing.
+    policy = mock.Mock()
+    policy.owned_uids.return_value = {1001, 1002}
+    policy.set_enabled.side_effect = RuntimeError("policy reload failed")
+    with ExitStack() as owned:
+        server = open_bus(dbusmock_system.address)
+        owned.callback(close_connection, server)
+        request_name(server)
+        owned.callback(release_name, server)
+        client = open_bus(dbusmock_system.address)
+        owned.callback(close_connection, client)
+        admin = open_bus(dbusmock_system.address)
+        owned.callback(close_connection, admin)
+        config = validate(valid_config())
+        kiosk_name = client.get_unique_name()
+        dependencies = ServiceDependencies(
+            credentials=SimpleNamespace(uid=lambda sender: 991 if sender == kiosk_name else 1003,
+                                        alive=lambda _sender: True),
+            accounts=accounts, config_loader=lambda: config, authorizer=Authorizer(),
+            preferences=preferences, extensions=extensions, timer_usage=TimerUsage(),
+            application_catalog=None, running_apps=RunningApps(), plasma_policy=policy,
+            sessions=SimpleNamespace(for_user=sessions_for_user), policy_rescan_interval_seconds=None,
+        )
+        log_writer = DailyLogWriter(tmp_path / "logs")
+        with pytest.raises(BackendFailure, match="system-bus policy could not be applied"):
+            Service(server, log_writer, dependencies=dependencies)
+        policy.set_enabled.assert_called_once_with(1001, True)
+        with pytest.raises(GLib.Error) as unregistered:
+            call(client, "ListKioskUsers", None, "(a(uss))")
+        assert Gio.dbus_error_get_remote_error(unregistered.value) == "org.freedesktop.DBus.Error.UnknownMethod"
+        assert extensions.recoveries == []
+
+        policy.set_enabled.reset_mock(side_effect=True)
+        service = Service(server, log_writer, dependencies=dependencies)
+        owned.callback(service.close)
+        service.register()
+        assert policy.set_enabled.call_args_list == [mock.call(1001, True), mock.call(1002, False)]
+        assert extensions.recoveries == [1002]
+        users, = call(client, "ListKioskUsers", None, "(a(uss))").unpack()
+        assert {uid for uid, _label, _icon in users} == {1001, 1002}
+        for uid in (1001, 1002):
+            assert call(admin, "RecoverChildExtension", GLib.Variant("(u)", (uid,)), "(b)").unpack() == (True,)
+        assert extensions.recoveries == [1002, 1002]
 
 
 def test_startup_recovers_available_children_and_a_status_read_retries_an_outage(

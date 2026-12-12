@@ -40,6 +40,7 @@ FILES = {
 }
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}
 PROFILES = ('oh-no-parent-control-session-limits', 'oh-no-parent-control-kiosk-only')
+SDDM_PROFILES = ('oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter')
 
 
 def run(arguments, *, input=None):
@@ -219,6 +220,7 @@ def time_policy(distribution):
             'auth required pam_oh_no_parent_control.so',
         ],
         'account': [
+            'account [success=6 default=ignore] pam_oh_no_parent_control.so locker-inner',
             'account [success=5 default=ignore] pam_succeed_if.so quiet service = systemd-user',
             'account [success=4 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control',
             f'account [success=3 default=ignore] pam_succeed_if.so quiet user ingroup {group}',
@@ -284,6 +286,11 @@ def verify(distribution, *, installed):
     files = {name: logical_lines((PAM / name).read_text()) for name in FILES[distribution]}
     active = '\n'.join(line for stack in files.values() for line in stack)
     if not installed:
+        if distribution == 'ubuntu':
+            for name in ('sddm', 'sddm-autologin', 'sddm-greeter', 'kde', 'kde-fingerprint', 'kde-smartcard'):
+                path = PAM / name
+                if os.path.lexists(path):
+                    active += '\n' + '\n'.join(logical_lines(path.read_text()))
         if re.search(r'pam_oh_no_parent_control(?:\.so)?|/usr/libexec/oh-no-parent-control-', active):
             raise ValueError('PAM references remain; preserving the module')
         return
@@ -321,6 +328,17 @@ def runtime_ready(distribution, *, state_locked=False):
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or (
                 executable and not info.st_mode & 0o111):
             raise ValueError('required PAM payload unavailable')
+    if distribution == 'ubuntu' and sddm_installed():
+        import ubuntu_plasma
+        ubuntu_plasma.verify()
+
+
+def sddm_installed():
+    return os.path.lexists(PAM / 'sddm')
+
+
+def has_desktop_state():
+    return sddm_installed() or any(BASELINE.parent.glob('installed-plasma-*'))
 
 
 def configure(distribution, action):
@@ -338,7 +356,7 @@ def configure(distribution, action):
     baseline = private_baseline(optional=action == 'remove')
     arguments = ['/usr/sbin/pam-auth-update', '--package']
     if action == 'remove':
-        for profile in PROFILES:
+        for profile in (*PROFILES, *SDDM_PROFILES):
             arguments.extend(('--remove', profile))
         if baseline is not None:
             arguments.extend(('--enable' if baseline == 'enabled' else '--disable', 'malcontent'))
@@ -346,22 +364,39 @@ def configure(distribution, action):
         arguments.extend(('--disable', 'malcontent'))
         for profile in PROFILES:
             arguments.extend(('--enable', profile))
+        if sddm_installed():
+            for profile in SDDM_PROFILES:
+                arguments.extend(('--enable', profile))
+        else:
+            arguments.extend(('--disable', *SDDM_PROFILES))
     # Never --force: an administrator's local edit is not ours to replace.
     run(arguments, input='')
     verify(distribution, installed=action != 'remove')
+    if action != 'remove' and sddm_installed():
+        import ubuntu_plasma
+        ubuntu_plasma.verify_pam()
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--distribution', choices=tuple(FILES), required=True)
-    parser.add_argument('action', choices=('install', 'restore', 'remove', 'verify'))
+    parser.add_argument('action', choices=('install', 'restore', 'remove', 'verify',
+                                          'activate-desktop', 'remove-desktop', 'verify-desktop-removal'))
     arguments = parser.parse_args()
     if os.geteuid() != 0:
         parser.exit(1, 'distro-pam: must run as root\n')
-    if arguments.distribution == 'fedora':
-        sys.path.insert(0, '/usr/lib/oh-no-parent-control/lifecycle')
+    sys.path.insert(0, '/usr/lib/oh-no-parent-control/lifecycle')
+    # Keep the shared PAM reader available to the Ubuntu integration module.
+    sys.modules.setdefault('distro_pam', sys.modules[__name__])
     try:
-        if arguments.action == 'verify':
+        if arguments.action.endswith('-desktop') or arguments.action == 'verify-desktop-removal':
+            if arguments.distribution != 'ubuntu':
+                raise ValueError('unsupported desktop transaction')
+            if has_desktop_state():
+                import ubuntu_plasma
+                {'activate-desktop': ubuntu_plasma.activate, 'remove-desktop': ubuntu_plasma.remove,
+                 'verify-desktop-removal': ubuntu_plasma.verify_removal}[arguments.action]()
+        elif arguments.action == 'verify':
             runtime_ready(arguments.distribution)
         else:
             configure(arguments.distribution, arguments.action)

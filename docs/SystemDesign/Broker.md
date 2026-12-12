@@ -449,6 +449,11 @@ same lock, so the grant starts only once. If the station starts it first, entry
 uses the running grant without starting it again. If entry starts it first, the
 station's original revision is stale and the form refreshes its status.
 
+For both SDDM entry and direct Plasma unlock, the broker checks the
+[running OS identity](Plasma.md#login-manager-and-desktop-pairing) before
+admitting a limited child. Refusal leaves the retained desktop locked.
+Recording use and enforcing expiry continue independently of eligibility.
+
 For SDDM, `EnterDesktopForService` receives the authenticated child's UID and
 the verified service. A fresh entry carries an empty session ID and zero start
 time. A return carries the local session ID and monotonic start time from

@@ -3,8 +3,8 @@
 [System design overview](../System-Design.md)
 
 Read this for daily limits, grant calculations, timer queries, child countdown,
-GNOME locking, PAM sign-in/unlock checks, and the session gate that keeps a
-limited child on GNOME.
+GNOME locking, PAM sign-in and unlock checks, and the session gate for
+limited children. See [Plasma](Plasma.md) for SDDM and KScreenLocker.
 
 Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension_manager.py](../../broker/oh_no_parent_control/extension_manager.py), [extension_monitor.py](../../broker/oh_no_parent_control/extension_monitor.py), [child_bus.py](../../broker/oh_no_parent_control/child_bus.py), [remainingTimeIndicator.js](../../child/remainingTimeIndicator.js), [timerQuery.js](../../child/timerQuery.js), [session-limit helper](../../tools/session_limit_check.py), [PAM module](../../tools/pam_oh_no_parent_control.c), [session gate](../../tools/session_gate.c), [gate sync](../../tools/session_gate_sync.py), [desktop allowlist](../../broker/oh_no_parent_control/desktops.py).
 
@@ -884,8 +884,8 @@ An initial failed estimate read is reported; the extension does not treat the
 uninitialized zero as confirmed exhaustion. `pam_malcontent` independently
 denies a fresh sign-in at zero. GDM runs the `auth` and `account` steps at an
 unlock too, but ignores a refusal from the `account` step there. The product PAM
-profile therefore splits its check, for every `gdm-*` service except
-`gdm-launch-environment`:
+profile therefore splits its check for interactive `gdm-*` services, excluding
+`gdm-launch-environment` and `gdm-autologin`.
 
 - The `auth` step applies Malcontent's public remaining-time check, recovers the
   child extension and the grant record through
@@ -964,7 +964,7 @@ absolute paths are rejected. An unverifiable identity, changed command or failed
 query retains enforcement.
 Other PAM modules and kiosk admission still run, and GDM sign-in/unlock retain
 their time checks. Because the exemption skips the product account module too,
-the [session gate](#session-gate)'s refusal of non-GDM services does not apply
+the [session gate](#session-gate)'s refusal of unpaired services does not apply
 to the bridge; a limited child's own terminal or SSH sign-in is still refused.
 This avoids Fedora's native
 package triggers failing to reach an exhausted child's manager with
@@ -995,24 +995,24 @@ interface is documented in [pam_systemd](https://github.com/systemd/systemd/blob
 
 ## Session gate
 
-Only GNOME Shell enforces a child's allowance. A limited child, one whose
-Malcontent session limits are enabled, can therefore sign in only through GDM
-and only to GNOME, as the [specification](../Specification.md#screen-time-setup-and-enforcement)
-requires. Every desktop stays in GDM's session menu for everyone. Parents and
-children without limits keep every route, and the request station keeps its own
-admission. Nothing detects the running desktop: the product refuses the routes
-below instead.
+A child with Malcontent session limits must use the sign-in screen and a
+[paired Wayland desktop](Plasma.md#login-manager-and-desktop-pairing).
+GDM admits GNOME. SDDM admits Plasma only on Ubuntu and Kubuntu, including
+when returning to a retained desktop or unlocking through KScreenLocker.
+Both automatic sign-in services refuse limited children. Already running
+sessions retain enforcement, including GNOME sessions started by automatic
+sign-in before the update. Parents, unrestricted children and the request
+station keep their separate routes.
 
-**Non-GDM sign-in.** The [PAM module](../../tools/pam_oh_no_parent_control.c)'s
+**Other sign-in routes.** The [PAM module](../../tools/pam_oh_no_parent_control.c)'s
 account step refuses a limited child with `PAM_PERM_DENIED` on every service
 outside a paired login manager, except `polkit-1`. The session-limit helper
-decides the route from the [pairing table](Plasma.md#login-manager-and-desktop-pairing);
-the shipping package pairs only GDM's `gdm-*` services, without the greeter's
-`gdm-launch-environment`. Refused services include `login` on a text console,
+decides the route from the [pairing table](Plasma.md#login-manager-and-desktop-pairing).
+Refused services include `login` on a text console,
 `sshd`, `su`, other display managers, `cron` and `atd`. A limited child's own cron and at jobs
 therefore fail, and `su - child` is refused. `polkit-1` passes because the
 station's **Pause timer** and the child's own Polkit prompts authenticate as
-the child. The `gdm-*` branch is unchanged, as described in
+the child. The interactive GDM checks are described in
 [countdown and expiry enforcement](#countdown-and-expiry-enforcement). The
 journal records `onpc.pam limited sign-in outcome=denied route=non-gdm service=<service>`.
 
@@ -1097,7 +1097,9 @@ account is never a target. GNOME X11 ids count as gated here, because X11 is
 refused. The reset is best-effort: a failure is logged, the
 limits stay on, and the child picks GNOME at the sign-in screen. A child who
 picks another desktop again is returned and then picks GNOME. The Parent App
-states the rule under the screen-time switch.
+names the eligible desktop and requires sign-in at the greeter in its note
+under the screen-time switch. SDDM's last choice belongs to the whole
+greeter and is left alone.
 
 **Accepted limits.**
 

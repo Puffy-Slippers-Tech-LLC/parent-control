@@ -18,13 +18,14 @@ from .diagnostic_privacy import account_counts, category, version
 PACKAGE = "oh-no-parent-control"
 # Keep the declared runtime roots synchronized with debian/control (tested).
 RUNTIME_ROOTS = (
-    "accountsservice", "adduser", "apparmor", "debconf", "dbus-daemon", "dbus-user-session",
+    "accountsservice", "acl", "adduser", "apparmor", "debconf", "dbus-daemon", "dbus-user-session",
     "fapolicyd", "gdm3", "gir1.2-adw-1", "gir1.2-gstreamer-1.0", "gir1.2-gtk-4.0",
-    "gir1.2-malcontent-0", "gir1.2-webkit-6.0", "gjs", "gnome-kiosk", "gnome-shell",
+    "gir1.2-malcontent-0", "gir1.2-webkit-6.0", "gjs", "gnome-kiosk", "gnome-session-bin",
+    "gnome-session-common", "gnome-shell", "plasma-session-wayland", "sddm",
     "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gtk-update-icon-cache",
     "libapparmor1", "libglib2.0-bin", "liblmdb0", "libpam-malcontent", "libpam-runtime", "malcontent",
     "mate-polkit-bin", "polkitd", "python3", "python3-apt", "python3-gi",
-    "python3-gi-cairo", "python3-requests", "sudo", "systemd-sysusers",
+    "python3-gi-cairo", "python3-requests", "sudo", "systemd-sysusers", "systemd-tmpfiles",
     "update-notifier", "update-notifier-common",
 )
 PACKAGE_NAMES = frozenset(RUNTIME_ROOTS) | frozenset((
@@ -43,8 +44,7 @@ PACKAGE_NAMES = frozenset(RUNTIME_ROOTS) | frozenset((
     "libpython3.14-minimal", "libpython3-stdlib", "python3-cairo",
     "python3-certifi", "python3-charset-normalizer", "python3-idna",
     "python3-urllib3", "ca-certificates", "openssl", "tzdata", "dconf-service",
-    "dconf-gsettings-backend", "gsettings-desktop-schemas", "gnome-session-bin",
-    "gnome-session-common", "gnome-settings-daemon", "gnome-shell-common",
+    "dconf-gsettings-backend", "gsettings-desktop-schemas", "gnome-settings-daemon", "gnome-shell-common",
     "libwayland-client0", "libwayland-server0", "libx11-6", "libxkbcommon0",
     "libdrm2", "libegl1", "libgl1", "libgbm1", "libepoxy0", "libpipewire-0.3-0",
     "libpulse0", "libasound2t64", "zlib1g", "libssl3t64", "libapt-pkg7.0",
@@ -68,6 +68,7 @@ DIAGNOSTIC_PACKAGES = (
     "libadwaita-1-0", "libwebkitgtk-6.0-4", "libmalcontent-0-0",
     "libpam-malcontent", "python3", "python3-apt", "python3-gi", "python3-requests",
 )
+DESKTOP_ALTERNATIVES = {"gdm3": "sddm", "gnome-shell": "plasma-session-wayland"}
 STATES = ("complete", "partial", "unavailable")
 MAX_DISPLAYS = 32
 ZONES = frozenset(json.loads(Path(__file__).with_name("diagnostic_timezones.json").read_text()))
@@ -125,6 +126,9 @@ def dependency_info(cache=None, *, deadline=None):
                 status = "partial"
                 break
             installed = cache[name].installed if name in cache else None
+            alternative = DESKTOP_ALTERNATIVES.get(name)
+            if installed is None and alternative and alternative in cache:
+                name, installed = alternative, cache[alternative].installed
             if installed is None:
                 status = "partial"
                 rows.append(_dependency_row(name, "", "unknown", "missing"))

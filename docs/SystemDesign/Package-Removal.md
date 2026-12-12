@@ -72,7 +72,13 @@ also restores the recorded original daemon configuration and restarts a survivin
 active daemon. A locally modified configuration is preserved and blocks this
 automatic restoration; the ownership record remains available for retry.
 A mode-`0600` transient snapshot records the exact derived values before the
-first write. If `prerm` is aborted, `postinst abort-remove` restores and
+first write. Version 2 records the product's membership in both GNOME
+extension lists and its live Shell activation, or the absence of the GNOME
+integration. A child managed on Plasma may have limits without ever enabling
+the extension. Rollback preserves unrelated entries and account-wide switches.
+An interrupted removal with a version 1 snapshot keeps its original boolean
+activation decision.
+If `prerm` is aborted, `postinst abort-remove` restores and
 verifies that snapshot before releasing the removal mask. Rollback enables and
 verifies time limits before restoring a grant, so every intermediate state also
 satisfies Malcontent's requirement that an active grant has an enabled limit.
@@ -263,6 +269,18 @@ disables the gate's units and deletes every
 explicit purge. An override left behind without its gate would break that
 desktop for everyone. Unmarked files are never touched. Abort-remove enables the
 units and runs the sync again.
+
+The [Ubuntu desktop integration](../../packaging/ubuntu_plasma.py) checks
+the recorded contents and modes of the generated SDDM configuration, session
+command and native locker PAM wrappers before removal. Its private records
+cover both sides of an interrupted replacement. Changed owned files block
+cleanup. The locker settings link has a separate target record. Removal
+stops the package's locker socket and workers, retires its live bus rules and
+locker settings, and removes owned integrations. The common PAM stacks go
+through `pam-auth-update`. Retry and abort-remove use the same ownership
+checks. The display manager selection and administrator settings remain in
+place. On a Plasma-only installation without GNOME Shell or its settings
+schema, removal and rollback omit GNOME extension operations.
 
 The historical generated GDM hook is retired only when it matches the package's
 ownership copy. A changed owned hook or substituted symlink blocks retirement;

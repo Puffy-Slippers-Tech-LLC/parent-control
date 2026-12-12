@@ -1519,7 +1519,7 @@ class Broker:
             emit_backend_failure(error, original=error.__cause__)
             record_exception(error)
 
-    def reconcile_plasma_policy(self) -> None:
+    def reconcile_plasma_policy(self, *, required: bool = False) -> None:
         """Read live pairings and reconcile only owned or currently needed rules."""
         if self._plasma_policy is None or not self._acquire_request_lock("plasma-policy"):
             return
@@ -1542,6 +1542,8 @@ class Broker:
                     if enabled or uid in owned:
                         self._set_logind_policy(uid, enabled)
                 except BackendFailure as error:
+                    if required:
+                        raise
                     emit_backend_failure(error, original=error.__cause__)
                     record_exception(error)
         finally:
@@ -2674,6 +2676,7 @@ class Broker:
         try:
             requires_child_extension = True
             protects_logind = False
+            manager = None
             if service is not None:
                 manager = login_manager(service)
                 if manager is None:
@@ -2708,6 +2711,8 @@ class Broker:
                     self._check_grant_account(self._load_config(), target)
                     check_handoff()
                     return True
+            if manager is not None and not manager.admits_limited_desktop():
+                raise AccessDenied("the running distribution does not support this desktop pairing")
             if self._plasma_policy is not None:
                 self._prepare_entry_logind_policy(target.uid, protects_logind=protects_logind, limited=True)
                 self._check_grant_account(self._load_config(), target)

@@ -54,6 +54,22 @@ def test_shell_only_suppression_client_update_still_needs_session_renewal():
     assert activation_for('usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service') == 'session-renewal'
 
 
+def test_sddm_configuration_needs_a_clean_greeter_but_locker_attempts_load_new_code(tmp_path):
+    config = Path('usr/share/oh-no-parent-control/90-oh-no-parent-control.conf')
+    worker = Path('usr/libexec/oh-no-parent-control-plasma-locker-auth')
+    for path in (config, worker):
+        (tmp_path / path).parent.mkdir(parents=True)
+        (tmp_path / path).write_text('original')
+    old, new = tmp_path / 'old.json', tmp_path / 'new.json'
+    generate(tmp_path, old, includes=[config, worker])
+    (tmp_path / worker).write_text('updated')
+    generate(tmp_path, new, includes=[config, worker])
+    assert changed_impacts(old, new) == []
+    (tmp_path / config).write_text('updated')
+    generate(tmp_path, new, includes=[config, worker])
+    assert changed_impacts(old, new) == ['reboot']
+
+
 @pytest.mark.parametrize('name', ['kiosk_preparation_input.py', 'kiosk_view_receipt.py',
                                  'kiosk_preparation_service.py'])
 def test_removed_preparation_support_retains_its_recorded_impact(tmp_path, name):

@@ -648,7 +648,7 @@ def test_production_policy_uses_only_validated_original_permissive_mode(permissi
     mode.assert_called_once_with()
     policy.assert_called_once_with(tolerate_rule_errors=True, early_pattern_guards=permissive)
     if permissive:
-        plasma_policy.assert_called_once_with(connection)
+        plasma_policy.assert_called_once_with(connection, sessions=dependencies.sessions, transport=dependencies.extensions)
         assert dependencies.plasma_policy is plasma_policy.return_value
         assert dependencies.plasma_panel_factory is runtime.PlasmaPanel
     else:

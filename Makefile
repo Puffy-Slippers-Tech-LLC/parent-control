@@ -88,6 +88,18 @@ PLASMA_UI := main.qml launcher.js
 PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
+ACTIVATION_MANIFEST_PATHS += \
+	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth \
+	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check \
+	$(DATADIR)/pam-configs/oh-no-parent-control-sddm \
+	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
+	$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker \
+	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf \
+	$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf \
+	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
+	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf \
+	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-locker.socket \
+	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-locker@.service
 endif
 EXTENSION_SOURCES := accessibility.js branding.js diagnosticEvents.mjs errorHandler.js indicatorLogic.mjs logger.js remainingTimeIndicator.js sessionPreparationClient.js timeCalculationClient.js timerQuery.js
 EXTENSION_SOURCES += gettext.mjs languages.mjs localization.js applicationUi.js gnomeApplicationUiAdapter.js
@@ -211,6 +223,12 @@ PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metad
 	$(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) data/dbus-1/services/$(PLASMA_SERVICE)
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
+PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/plasma_locker_check.py \
+	packaging/ubuntu_plasma.py data/pam-configs/oh-no-parent-control-sddm-greeter \
+	data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-plasma-locker \
+	data/sddm.conf.d/90-oh-no-parent-control.conf data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
+	data/tmpfiles.d/oh-no-parent-control-plasma.conf data/systemd/oh-no-parent-control-broker.service.d/plasma.conf \
+	data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
 	packaging/lifecycle_migration.py packaging/distro_pam.py packaging/fedora_selinux.py
 
@@ -651,7 +669,22 @@ endif
 	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control"
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -d "$(DESTDIR)$(DATADIR)/pam-configs"
-	install -m 0644 data/pam-configs/oh-no-parent-control-session-limits data/pam-configs/oh-no-parent-control-kiosk-only "$(DESTDIR)$(DATADIR)/pam-configs/"
+	install -m 0644 data/pam-configs/oh-no-parent-control-session-limits data/pam-configs/oh-no-parent-control-kiosk-only \
+		data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-sddm-greeter "$(DESTDIR)$(DATADIR)/pam-configs/"
+	install -m 0644 packaging/ubuntu_plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
+	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
+	install -m 0644 data/sddm.conf.d/90-oh-no-parent-control.conf "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
+	# Only the configured PAM integration publishes the live SDDM entry point.
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
+		-o "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" tools/sddm_session.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
+		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth" tools/plasma_locker_auth.c -lpam
+	chmod 0755 "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth"
+	install -m 0755 tools/plasma_locker_check.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check"
+	install -m 0644 data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
+	install -D -m 0644 data/systemd/oh-no-parent-control-broker.service.d/plasma.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf"
+	install -D -m 0644 data/tmpfiles.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf"
+	install -D -m 0644 data/dbus-1/system.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf"
 endif
 	install -m 0644 data/fapolicyd/99-oh-no-parent-control-allow.rules "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	install -m 0644 data/systemd/oh-no-parent-control-broker.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"

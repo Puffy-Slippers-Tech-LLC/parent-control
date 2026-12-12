@@ -8,7 +8,7 @@ import socket
 import stat
 import sysconfig
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -61,6 +61,56 @@ def _pin(stack, pid):
     descriptor = os.pidfd_open(pid)
     stack.callback(os.close, descriptor)
     return descriptor
+
+
+@contextmanager
+def verified_compositor(pid, uid, config_directory=None):
+    """Bind a locker configuration reload to the packaged compositor."""
+    with ExitStack() as processes:
+        pidfd = _pin(processes, pid)
+        process = _PROC / str(pid)
+        poller = select.poll()
+        poller.register(pidfd, select.POLLIN)
+        if (poller.poll(0) or not _executable_matches(process, _KWIN) or not _belongs_to(process, uid)):
+            raise RuntimeError("Plasma locker does not belong to the native compositor")
+        if config_directory is not None:
+            with (process / "environ").open("rb") as source:
+                environment = source.read(1_048_577)
+            if len(environment) > 1_048_576:
+                raise RuntimeError("oversized Plasma compositor environment")
+            env = {}
+            for item in environment.split(b"\0"):
+                name, equals, value = item.partition(b"=")
+                if equals and name in {b"XDG_CONFIG_DIRS", b"XDG_CONFIG_HOME"}:
+                    env.setdefault(name, value)  # getenv uses the first entry.
+            system_config = os.fsencode(config_directory)
+            search = (env.get(b"XDG_CONFIG_DIRS") or b"/etc/xdg").split(b":")
+            config_home = env.get(b"XDG_CONFIG_HOME")
+            if (system_config not in search or
+                    (config_home and Path(os.fsdecode(config_home)).resolve() == config_directory)):
+                raise RuntimeError("Plasma compositor does not read the locker policy location")
+            # KConfig reads the system locations from last to first, and an
+            # earlier immutable value cannot be overridden. Only allow an
+            # earlier layer if it has no competing file and is root-owned.
+            for item in search[search.index(system_config) + 1:]:
+                directory = Path(os.fsdecode(item))
+                if not directory.is_absolute():
+                    continue  # XDG ignores relative configuration paths.
+                if directory.resolve() == config_directory:
+                    continue
+                if (directory / "kscreenlockerrc").exists():
+                    raise RuntimeError("Plasma compositor has a competing locker configuration location")
+                for path in (directory, directory.resolve()):
+                    for ancestor in (path, *path.parents):
+                        try:
+                            metadata = ancestor.stat()
+                        except FileNotFoundError:
+                            continue  # The nearest existing parent still has to be trusted.
+                        if metadata.st_uid != 0 or metadata.st_mode & 0o022:
+                            raise RuntimeError("Plasma compositor has an untrusted system config location")
+        yield
+        if poller.poll(0) or not _executable_matches(process, _KWIN):
+            raise RuntimeError("Plasma compositor changed during locker configuration")
 
 
 @lru_cache(maxsize=1)

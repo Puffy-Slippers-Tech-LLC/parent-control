@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
+import stat
 import sysconfig
 import threading
 import time
@@ -22,6 +24,8 @@ DISPLAY_PATH = "/org/freedesktop/DisplayManager"
 BROKER = "com.puffyslippers.OhNoParentControl1"
 BROKER_PATH = "/com/puffyslippers/OhNoParentControl1"
 HELPER = Path(f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/sddm/sddm-helper")
+STATION_FENCE = Path('/run/oh-no-parent-control-plasma/sddm-session-ready')
+STATION_OWNER = 0
 REMOVED_MATCH = (f"type='signal',sender='{LOGIN}',path='{LOGIN_PATH}',"
                  f"interface='{LOGIN}.Manager',member='SessionRemoved'")
 OWNER_MATCH = (f"type='signal',sender='{BUS}',path='{BUS_PATH}',"
@@ -78,8 +82,30 @@ def _helper_origin():
 
 def sddm_requested_launch(username):
     """Check the root PAM caller has an SDDM launch command for this user."""
-    process, _, _ = _helper_origin()
-    return sddm_launch_command(process, username) is not None
+    process, _, started = _helper_origin()
+    return sddm_launch_command(process, username) is not None and _after_station_fence(started)
+
+
+def _after_station_fence(started):
+    directory = os.open(STATION_FENCE.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        parent = os.fstat(directory)
+        if parent.st_uid != STATION_OWNER or stat.S_IMODE(parent.st_mode) != 0o755:
+            return False
+        try:
+            descriptor = os.open(STATION_FENCE.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
+                                 dir_fd=directory)
+        except FileNotFoundError:
+            # The fence expires with the old helpers at reboot.
+            return True
+    finally:
+        os.close(directory)
+    with os.fdopen(descriptor, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        content = stream.read(32)
+        return (stat.S_ISREG(info.st_mode) and info.st_uid == STATION_OWNER and info.st_nlink == 1 and
+                stat.S_IMODE(info.st_mode) == 0o600 and re.fullmatch(rb'[1-9][0-9]{0,19}\n', content) is not None and
+                started > int(content))
 
 
 def observe_greeter(connection):

@@ -2210,6 +2210,43 @@ class ExtensionManagerTests(unittest.TestCase):
         set_live.assert_not_called()
         set_list.assert_not_called()
 
+    def test_removal_rollback_restores_list_entries_and_reactivates_an_allowed_live_extension(self):
+        for enabled, disabled, globally_disabled_after_removal in (
+                (True, False, False), (True, False, True), (False, True, True)):
+            with self.subTest(
+                    enabled=enabled, disabled=disabled, globally_disabled=globally_disabled_after_removal):
+                state = GnomeRecoveryState()
+                state.values[ENABLED_KEY] = [UUID] if enabled else []
+                state.values[DISABLED_KEY] = [UUID] if disabled else []
+                state.values[DISABLE_ALL_KEY] = False
+                state.values[DISABLE_VERSION_CHECK_KEY] = False
+                with (
+                    mock.patch.object(self.manager, "_account_with_verified_home", return_value=self.account),
+                    mock.patch.object(self.manager, "_verify_installation"),
+                    mock.patch.object(self.manager, "_shell_owner", return_value=SHELL_IDENTITY),
+                    mock.patch.object(self.manager, "_run_command", side_effect=state.run),
+                    mock.patch.object(self.manager, "_runtime_state", side_effect=state.runtime_state) as runtime,
+                ):
+                    snapshot = self.manager.removal_state(self.account.pw_uid)
+                    self.assertEqual(snapshot, (enabled, disabled, enabled))
+                    state.values[ENABLED_KEY] = ["other-enabled@example.com"]
+                    state.values[DISABLED_KEY] = ["other-disabled@example.com"]
+                    state.values[DISABLE_ALL_KEY] = globally_disabled_after_removal
+                    state.commands.clear()
+                    runtime.reset_mock()
+
+                    self.manager.restore_removal_state(self.account.pw_uid, snapshot)
+
+                self.assertEqual(state.values[ENABLED_KEY],
+                                 ["other-enabled@example.com"] + ([UUID] if enabled else []))
+                self.assertEqual(state.values[DISABLED_KEY],
+                                 ["other-disabled@example.com"] + ([UUID] if disabled else []))
+                self.assertEqual(state.values[DISABLE_ALL_KEY], globally_disabled_after_removal)
+                self.assertFalse(state.values[DISABLE_VERSION_CHECK_KEY])
+                reactivated = enabled and not globally_disabled_after_removal
+                self.assertEqual(runtime.call_count, int(reactivated))
+                self.assertEqual(("gnome-extensions", "enable", "--quiet", UUID) in state.commands, reactivated)
+
     def test_activation_readback_failure_restores_original_settings(self):
         account = SimpleNamespace(
             pw_uid=os.getuid(), pw_gid=os.getgid(), pw_name="child",

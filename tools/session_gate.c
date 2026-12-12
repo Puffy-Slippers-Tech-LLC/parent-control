@@ -2,8 +2,8 @@
 
 /* Session gate: the sync prefixes every Wayland session's Exec outside GDM's
  * paired desktops with this program. The limit check refuses a limited child
- * under a login manager that relies on this gate, such as GDM, and admits one
- * where the manager's own hook has already decided the desktop.
+ * under a login manager that relies on this gate, such as GDM. If the manager
+ * checked the selection itself, the running OS must still admit the pairing.
  *
  * It runs as the signing-in account with that account's environment, which
  * the account can influence. The limit check therefore gets a fixed

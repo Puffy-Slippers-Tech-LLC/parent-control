@@ -38,7 +38,8 @@ boot verifies the installed release and shuts down. For Ubuntu and Fedora it
 creates the provisioning account's GNOME
 Initial Setup first-login marker and, on Ubuntu, its release upgrade marker,
 and sets and checks GNOME's welcome-dialog preference before desktop login.
-Kubuntu verifies SDDM and the Plasma Wayland session.
+Kubuntu verifies SDDM and the Plasma Wayland session, and suppresses Plasma's
+Welcome Center for the provisioning account.
 The launcher then runs
 [manual preparation](#reusable-preparation-ownership) with
 [tagged apps](#tagged-third-party-apps)
@@ -1252,7 +1253,9 @@ Guest preparation suppresses GNOME's first-login wizard and Shell tour for all
 four accounts, and new-VM installation for the provisioning account, through
 the shared `guest_updates.py` routine. It creates the GNOME Initial Setup
 first-login marker and, on Ubuntu, the installed release's upgrade marker as
-the respective account. It does not enroll
+the respective account. Wherever Plasma's Welcome Center is installed, on any
+distribution, the same module also sets each account's `plasma-welcomerc` so it
+opens neither at first login nor after Plasma upgrades. It does not enroll
 accounts in optional services. This test tooling change requires a fresh
 explicit preparation before tests; it needs no package activation or product
 data migration.

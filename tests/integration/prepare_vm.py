@@ -32,7 +32,7 @@ if str(CHECKOUT) not in sys.path:
 from common.oh_no_parent_control_ui.test_identities import TEST_IDENTITIES
 import guest_test_dependencies as guest_tools
 from guest_updates import (PROVISIONING_USER, account_command, account_session,
-                           suppress_first_login)
+                           suppress_first_login, suppress_plasma_welcome)
 import vm_config
 
 VM = vm_config.selected(required=False, local=False)
@@ -822,6 +822,10 @@ def reconcile_accounts(
         if uid_names.get(uid) != {identity.username}:
             raise PreparationError("verify:uid-collision", f"{identity.label} shares a UID with another account")
         seen_uids.add(uid)
+        try:
+            suppress_plasma_welcome(identity.username)
+        except ValueError as error:
+            raise PreparationError('verify:first-login', str(error)) from error
         if gnome_desktop:
             with account_session(identity.username):
                 try:
@@ -831,7 +835,7 @@ def reconcile_accounts(
                 disable_screensaver(identity.username, runner=runner)
                 disable_software_updates(identity.username, runner=runner)
                 configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
-            print(f"prepare-vm: {identity.label} first-login welcome suppression verified", file=sys.stderr)
+        print(f"prepare-vm: {identity.label} first-login welcome suppression verified", file=sys.stderr)
         verified[identity.username] = {"uid": uid, "role": identity.role}
         print(f"prepare-vm: {identity.label} verified", file=sys.stderr)
     return verified

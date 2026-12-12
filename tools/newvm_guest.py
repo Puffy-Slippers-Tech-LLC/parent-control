@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from guest_updates import (PROVISIONING_USER, account_session, cleanup_ubuntu_kernels,
-                           suppress_first_login, update_guest)
+                           suppress_first_login, suppress_plasma_welcome, update_guest)
 
 SERVICE = 'onpc-newvm-first-boot.service'
 TIMEZONE = 'America/Los_Angeles'
@@ -67,6 +67,7 @@ def main(distribution, version, hostname, attempt, snap_health):
             return
 
     # Finish before display-manager startup.
+    suppress_plasma_welcome(PROVISIONING_USER)
     if distribution != 'kubuntu':
         with account_session(PROVISIONING_USER):
             suppress_first_login(PROVISIONING_USER, os_id, version)

@@ -141,3 +141,23 @@ def suppress_first_login(username, os_id, version):
     subprocess.run([*settings, 'set', *key, disabled], **options)
     if subprocess.run([*settings, 'get', *key], capture_output=True, **options).stdout.strip() != disabled:
         raise ValueError('GNOME Shell tour remains enabled')
+
+
+def suppress_plasma_welcome(username):
+    """Keep Plasma's Welcome Center from opening at login or after Plasma upgrades.
+
+    Applies wherever the Welcome Center is installed, on any distribution. Plasma
+    opens it for accounts without a last seen version, and again after an upgrade
+    unless its update page is disabled.
+    """
+    if shutil.which('plasma-welcome') is None:
+        return
+    # Drop privileges before accessing account-controlled paths.
+    user = ('runuser', '-u', username, '--', 'env', 'LC_ALL=C.UTF-8', f'HOME=/home/{username}')
+    entry = ('--file', 'plasma-welcomerc', '--group', 'General', '--key')
+    options = {'check': True, 'stdin': subprocess.DEVNULL, 'text': True, 'timeout': 120}
+    for key, value in (('LastSeenVersion', '999.0.0'), ('ShowUpdatePage', 'false')):
+        subprocess.run([*user, 'kwriteconfig6', *entry, key, value], **options)
+        if subprocess.run([*user, 'kreadconfig6', *entry, key], capture_output=True,
+                          **options).stdout.strip() != value:
+            raise ValueError('Plasma Welcome Center remains enabled')

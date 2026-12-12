@@ -294,6 +294,7 @@ class EvidenceCommands(Commands):
 
 
 watch_progress = None
+selection_started_ns = None
 
 from watch_activity import observed, operation
 
@@ -748,7 +749,9 @@ def resume_selection(selection, completed, *, fresh_install=False):
 
 def announce_selection(selection):
     """Publish the resolved total before any VM work, including focused runs."""
+    global selection_started_ns
     from tools.regression_events import emit
+    selection_started_ns = time.monotonic_ns()
     emit('collection', total=len(selection.executions), nodeids=[
         item.phase + '::' + item.case_id for item in selection.executions])
 

@@ -559,6 +559,9 @@ nav button { flex-shrink: 0; }
 .tile-maximize svg { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .heading, .case-description, .step, .status { padding: 4px 8px; overflow: hidden; overflow-wrap: anywhere; }
 .heading, .case-description, .status { white-space: nowrap; text-overflow: ellipsis; }
+.heading { display: flex; }
+.heading-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+.heading-time { flex: none; white-space: pre; }
 .card .heading, .card .case-description, .card .step { flex: 0 1 auto; min-height: 0; }
 .vm .step { height: 3lh; max-height: 3lh; white-space: pre-wrap; overflow: hidden; }
 .ui .step, .ui .activity { display: none; }

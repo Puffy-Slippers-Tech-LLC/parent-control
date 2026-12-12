@@ -120,6 +120,10 @@ def progress(root, name, current, *, reader, show_operation=True):
                         current = _standalone_selection(root, report, item.get('retry_category'),
                                                         item.get('selection_args') or ())
                         if current:
+                            current = dict(current, suite=item['retry_category'])
+                            if type(item.get('started')) in (int, float):
+                                started = int(item['started'] * 1_000_000_000)
+                                current.update(started_ns=started, case_started_ns=started)
                             break
             # The live report keeps the VM visible between case publications,
             # even when both optional feeds are off.
@@ -135,7 +139,10 @@ def progress(root, name, current, *, reader, show_operation=True):
             else:
                 fallback['operation'] = ''
             fallback.pop('operation_started_ns', None)
-            description = fallback.pop('description', '')
-            return dict(json.loads(progress_packet(fallback)), description=description)
+            # These describe the publication, outside its strict display packet.
+            extra = dict(description=fallback.pop('description', ''))
+            if 'suite' in fallback:
+                extra['suite'] = fallback.pop('suite')
+            return dict(json.loads(progress_packet(fallback)), **extra)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return current

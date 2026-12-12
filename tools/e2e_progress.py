@@ -103,7 +103,13 @@ class Progress:
         with self.lock:
             if self.value.get('current') == index + 1:
                 return
-            started = (self.next_value or {}).get('case_started_ns', time.monotonic_ns())
+            # Match the recorded Run Time: the first case owns preparation, a
+            # case keeps its clock through its phases and reboots, and cleanup
+            # belongs to the case before it.
+            started = (self.started_ns if not self.value else
+                       self.value['case_started_ns']
+                       if self.value['case_id'] == str(case['coverage_id']) else
+                       time.monotonic_ns())
             self.value = dict(current=index + 1, total=len(self.cases),
                               case_id=str(case['coverage_id']), title=case['title'],
                               step='', operation='Preparing VM: Waiting for VM preparation',

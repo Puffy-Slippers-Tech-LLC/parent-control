@@ -124,6 +124,12 @@ together with `updates: true`. VM entries can then omit unchanged `heading`,
 clear the corresponding fields. A reset or newly visible source entry sends all
 three fields.
 
+Adapters advertising `capabilities.case_times: true` accept `case_times`, up to 256
+`[category, id, family]` string triples for the cases running on any source. The
+response's `case_times` array holds `{category, id, family, seconds, completed_at}`
+for each one with a recorded Run Time, looked up once when the case first appears in
+the request; the bridge shows the newest across sources.
+
 In an update response, `screen.image` may also be omitted to reuse the preceding
 desktop for that viewer's producer identity and dimensions. Cursor metadata is
 complete: an omitted cursor removes it. A missing base desktop is an invalid
@@ -207,7 +213,9 @@ authoritative after exit; the UI does not freeze the first idle response.
 
 A viewer entry has string fields `id`, `source` (producer identity), `kind` (`vm`
 or `ui`), `label`, `heading`, `step`, `status`, `activity`; booleans `active` and
-`locked`; optional string `description`; optional `memory` (`{text, sample, segments}`);
+`locked`; optional string `description`; optional `case_run`
+(`{category, id, family, seconds}`: the running case, its VM family and elapsed
+seconds; `category` is null when the suite is unknown); optional `memory` (`{text, sample, segments}`);
 and optional `screen`.
 `source` identifies the frame producer generation and changes when its cached
 pixels cease to be valid (including producer replacement). Changing `source`

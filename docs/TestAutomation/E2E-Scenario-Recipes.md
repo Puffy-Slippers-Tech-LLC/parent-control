@@ -2942,7 +2942,10 @@ explicit-soft-approval controls so missing inputs cannot masquerade as denial.
 Before each reboot, read the fresh balances in the retained Parent window and
 require more than 600 actual grant seconds at reboot for slow boot,
 authentication and both launcher checks. After the child results, require a
-positive one-time contribution and compare the full saved app policy. Verify the
+positive one-time contribution and compare the full saved app policy. Match
+versioned AppImageLauncher rows by their exact Lunar wildcard and policy so
+regenerating a desktop ID preserves the comparison. Match the stable alias and
+other apps by desktop ID. Verify the
 original running deadline by comparing the displayed total across the reboot
 using the elapsed read bounds and display precision. Daily use can consume part
 of the elapsed time shown in that total. Proceed directly from step 4 to step 5

@@ -265,7 +265,9 @@ its retained work after those prerequisites pass, including across restarts.
 Only an explicit `prerequisite_required` response expands the selected work;
 a `continue` response does not discover or admit added tasks. It preserves the consumer's exact
 handoff, acceptance, session counts and protected work; suspension earns no task
-completion or extra allowance. Invalid insertions return to the original
+completion or extra allowance. Each prerequisite runs on the consumer's
+uncommitted work and [commits it with its own](#git-close-out-and-recovery).
+Invalid insertions return to the original
 coordinator under the existing response-recovery contract.
 Other queue and acceptance edits are consumed directly by ordinary launchers;
 they do not trigger snapshot comparisons or a change-acceptance log.
@@ -776,6 +778,12 @@ a directory containing captured changed files, close-out uses those recorded fil
 paths for the directory. Directories without captured files are invalid. Restart
 reuses the recorded candidates rather than attributing later checkout edits to a
 finished session.
+A prerequisite passes its checks on the tree that holds its suspended consumers'
+uncommitted work, so its close-out commits both together. It adds the consumers'
+captured paths that are still uncommitted and outside the baseline, and the
+commit skill never separates one task's hunks from the other's. Work of neither
+task stays out. The consumer stays unchecked without completion credit and
+later commits only its further changes.
 An ownership overlap retains the accepted result and exact conflicting paths,
 before any pull or staging, and the controller asks the developer directly:
 include all changes in those files in the task's commit, or commit only the

@@ -15,7 +15,8 @@ from zoneinfo import ZoneInfo
 from common.oh_no_parent_control_ui import diagnostic_events
 from common.oh_no_parent_control_ui.approval_prompt import format_requested_duration
 from common.oh_no_parent_control_ui.diagnostic_report import read_report
-from oh_no_parent_control import data_migration
+from common.oh_no_parent_control_ui.grant_client import GrantStatus as ClientGrantStatus
+from oh_no_parent_control import data_migration, grant_store
 from oh_no_parent_control.app_termination import RunningAppTerminator
 from oh_no_parent_control.core import (
     AccessDenied, AccountMissing, BackendFailure, Broker, Busy, DesktopInUse, GrantAccountChanged,
@@ -32,8 +33,8 @@ from oh_no_parent_control.preferences import (
 )
 from oh_no_parent_control.config import UINT32_MAX, validate
 from oh_no_parent_control.grant_store import (
-    MAX_SAVED_SECONDS, DailyCreditEdit, FixedGrant, GrantRecord, GrantStore, GrantStoreError, PauseIntent, RedeemIntent,
-    RedeemTimeState, SavedBalance, remaining_seconds, running_mode,
+    MAX_SAVED_SECONDS, UINT64_MAX, DailyCreditEdit, FixedGrant, GrantRecord, GrantStore, GrantStoreError, PauseIntent,
+    RedeemIntent, RedeemTimeState, SavedBalance, TimeSettingOwnership, remaining_seconds, running_mode,
 )
 from oh_no_parent_control.execution_policy import ExecutionPolicyError
 from oh_no_parent_control.extension_manager import (
@@ -5971,6 +5972,7 @@ def redemption(saved_time_session, tmp_path):
     state.authorizer = Authorizer()
     state.accounts.extension = (0, 0)
     state.accounts.daily_limit = 120
+    state.accounts.native_time = lambda: state.clock().timestamp()
 
     def restart():
         state.store = GrantStore(state.store.directory)
@@ -6890,6 +6892,1608 @@ def test_entering_the_desktop_waits_for_a_change_in_progress(redemption):
         lock.acquire = mock.Mock(return_value=False)
         with pytest.raises(Busy):
             state.broker.enter_desktop(0, 1001)
+
+
+@pytest.mark.parametrize("change", ("missing", "during app checks", "during grant write", "newer native grant",
+                                    "foreign limit type", "foreign schedule", "schedule during confirmation",
+                                    "schedule just before native Set"))
+def test_replaced_sddm_return_keeps_saved_time(redemption, sddm_hooks, monkeypatch, change):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120 if change == "newer native grant" else 0)
+    original = seed_record(state.store, saved=saved)
+    state.accounts.filter = (False, STRICT)
+    early_schedule_change = change in ("schedule during confirmation", "schedule just before native Set")
+    if early_schedule_change or change in ("foreign limit type", "foreign schedule"):
+        state.accounts.limit_type = 0 if change == "foreign limit type" else 3
+        state.accounts.daily_limit = 480
+        state.accounts.daily_schedule = (300, 60_000)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+
+    def replace_session():
+        state.sessions.resolve.return_value = replace(session, started_monotonic=session.started_monotonic + 1)
+
+    if change == "missing":
+        state.sessions.resolve.return_value = None
+    elif change == "during app checks":
+        monkeypatch.setattr(state.accounts, "confirm_blocked", lambda *_args: replace_session())
+    elif change == "schedule during confirmation":
+        def confirm(*_args):
+            # This is also the bridge schedule, but the broker has not yet
+            # touched the native time settings.
+            state.accounts.daily_schedule = (0, 86_400)
+
+        monkeypatch.setattr(state.accounts, "confirm_blocked", confirm)
+    elif change == "schedule just before native Set":
+        set_schedule = state.accounts.set_daily_schedule
+
+        def replace_schedule(uid, value, *, expected=None):
+            assert expected == (300, 60_000)
+            state.accounts.daily_schedule = (0, 86_400)
+            return set_schedule(uid, value, expected=expected)
+
+        monkeypatch.setattr(state.accounts, "set_daily_schedule", replace_schedule)
+    else:
+        write_extension = state.accounts.set_extension
+
+        def publish(uid, grant, **bounds):
+            write_extension(uid, grant, **bounds)
+            if grant == (state.epoch, 420):
+                replace_session()
+                if change == "newer native grant":
+                    assert state.accounts.filter == (False, ("org.example.Game",))
+                    state.accounts.extension = (state.epoch + 1, 900)
+                elif change == "foreign limit type":
+                    state.accounts.limit_type = 2  # Also the type the broker would have finalized.
+                elif change == "foreign schedule":
+                    state.accounts.daily_schedule = (600, 62_000)
+
+        monkeypatch.setattr(state.accounts, "set_extension", publish)
+
+    error = Stale if early_schedule_change else BackendFailure if change == "newer native grant" else AccessDenied
+    with pytest.raises(error):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    settled = state.record()
+    assert settled.intent is None and settled.saved == saved
+    writes = [event[2] for event in state.accounts.events if event[0] == "set_extension"]
+    if change in ("during grant write", "foreign limit type", "foreign schedule"):
+        assert writes == [(state.epoch, 420), (0, 0)]
+        assert state.accounts.extension == (0, 0)
+        if change == "foreign limit type":
+            assert state.accounts.limit_type == 2
+            assert state.accounts.daily_schedule == (300, 60_000)
+            assert state.accounts.daily_limit == 480
+        elif change == "foreign schedule":
+            assert state.accounts.limit_type == 3
+            assert state.accounts.daily_schedule == (600, 62_000)
+            assert state.accounts.daily_limit == 480
+    elif change == "newer native grant":
+        assert writes == [(state.epoch, 420)]
+        assert state.accounts.extension == (state.epoch + 1, 900)
+        assert state.accounts.filter == (False, STRICT)
+    else:
+        assert not writes
+        if change == "missing":
+            assert settled == original
+        elif early_schedule_change:
+            assert state.accounts.daily_schedule == (0, 86_400)
+            assert state.accounts.limit_type == 3 and state.accounts.daily_limit == 480
+            assert not any(event[0] in ("set_daily_schedule", "set_limit_type", "set_daily_limit")
+                           for event in state.accounts.events)
+
+
+@pytest.mark.parametrize("replacement", ("none", "disabled limits", "cap beside disabled limits",
+                                         "schedule beside disabled limits", "grant", "independent policy",
+                                         "before publication"))
+def test_broker_restart_rolls_back_the_unconfirmed_sddm_return(redemption, sddm_hooks, monkeypatch, replacement):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    state.accounts.filter = (False, STRICT)
+    disabled = replacement.endswith("disabled limits")
+    original_time = (0 if disabled else 3, 480, (300, 60_000))
+    state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule = original_time
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    before_publication = replacement == "before publication"
+    stop_at = "_write_redeem_extension" if before_publication else "_verify_entry_redemption"
+    with (mock.patch.object(state.broker, stop_at, side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    assert state.record().intent.awaiting_handoff
+    assert state.record().intent.publication_started is not before_publication
+    assert state.accounts.extension == ((0, 0) if before_publication else (state.epoch, 420))
+    assert state.accounts.filter == (False, ("org.example.Game",))
+    if disabled:
+        assert state.record().intent.time_state.owned.limit_type == (2,)
+        assert state.accounts.limit_type == 2
+    foreign_grant = replacement in ("grant", "independent policy", "before publication")
+    expected_filter = (False, STRICT)
+    expected_time = original_time
+    if replacement == "cap beside disabled limits":
+        state.accounts.daily_limit = 900
+        expected_time = (0, 900, original_time[2])
+    elif replacement == "schedule beside disabled limits":
+        state.accounts.daily_schedule = (600, 62_000)
+        expected_time = (0, original_time[1], (600, 62_000))
+    if foreign_grant:
+        # An exact destination tuple before publication cannot belong to the broker.
+        state.accounts.extension = (state.epoch, 420) if before_publication else (state.epoch + 1, 900)
+    if replacement in ("independent policy", "before publication"):
+        state.accounts.filter = expected_filter = (False, ("/usr/bin/foreign",))
+        expected_time = (2, 900, (600, 62_000))
+        state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule = expected_time
+    get_filter = state.accounts.get_filter
+
+    def replace_during_rollback(uid):
+        state.accounts.extension = (state.epoch + 2, 901)
+        return get_filter(uid)
+
+    state.accounts.events.clear()
+    with monkeypatch.context() as rollback:
+        if replacement == "grant":
+            rollback.setattr(state.accounts, "get_filter", replace_during_rollback)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+
+    recovered = state.record()
+    assert recovered.intent is None and recovered.saved == saved
+    expected_grant = ((state.epoch, 420) if before_publication else (state.epoch + 1, 900)) if foreign_grant else (0, 0)
+    if replacement == "grant":
+        assert recovered.deadline == (state.epoch + 2, 901)
+        state.accounts.extension = expected_grant = (state.epoch + 3, 902)
+        state.broker.recover_grant(session.uid)
+        updated = state.record()
+        assert updated == replace(recovered, revision=updated.revision, deadline=expected_grant)
+        recovered = updated
+    if foreign_grant:
+        assert recovered.deadline == expected_grant
+        state.broker.recover_grant(session.uid)
+        assert state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+        assert state.record() == recovered
+    writes = [event[2] for event in state.accounts.events if event[0] == "set_extension"]
+    assert state.accounts.extension == expected_grant
+    assert state.accounts.filter == expected_filter
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == expected_time
+    assert writes == ([] if foreign_grant else [(0, 0)])
+
+
+@pytest.mark.parametrize("same_tuple", (False, True), ids=("distinct-tuple", "reused-tuple"))
+def test_sddm_rollback_preserves_a_timer_installed_while_settling_the_saved_record(redemption, sddm_hooks, monkeypatch,
+                                                                                  same_tuple):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    with (mock.patch.object(state.broker, "_verify_entry_redemption", side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    native_replacement = state.accounts.extension if same_tuple else (state.epoch + 1, 900)
+    atomic_write = grant_store._atomic_write
+    replaced = False
+
+    def interrupt_settlement(path, value, stat, *, before_replace=None):
+        if value["intent"] is None:
+            assert before_replace is not None
+
+            def replace_timer():
+                nonlocal replaced
+                replaced = True
+                assert state.accounts.extension == (0, 0)
+                state.accounts.extension = native_replacement
+                before_replace()
+
+            return atomic_write(path, value, stat, before_replace=replace_timer)
+        return atomic_write(path, value, stat, before_replace=before_replace)
+
+    with monkeypatch.context() as rollback:
+        rollback.setattr(grant_store, "_atomic_write", interrupt_settlement)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+
+    assert replaced and state.record().intent.awaiting_handoff
+    assert not state.record().intent.publication_started
+    assert state.accounts.extension == native_replacement
+    state.restart()
+    state.broker.recover_grant(session.uid)
+    final = state.record()
+    assert final.intent is None and final.saved == saved
+    assert final.deadline == state.accounts.extension == native_replacement
+
+
+def test_sddm_releases_timer_ownership_before_another_native_read(redemption, sddm_hooks, monkeypatch):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    with (mock.patch.object(state.broker, "_verify_entry_redemption", side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    destination = state.accounts.extension
+    read_extension = state.accounts.get_extension
+    source_reads = 0
+
+    def lose_native_reads(uid, **kwargs):
+        nonlocal source_reads
+        live = read_extension(uid, **kwargs)
+        if live == (0, 0):
+            source_reads += 1
+            if source_reads > 1:
+                raise OSError("native timer became unavailable after verified rollback")
+        return live
+
+    with monkeypatch.context() as rollback:
+        rollback.setattr(state.accounts, "get_extension", lose_native_reads)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+    assert source_reads > 1
+    assert state.record().intent.awaiting_handoff and not state.record().intent.publication_started
+
+    state.accounts.extension = destination
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert state.accounts.extension == destination
+    assert state.record().deadline == destination and state.record().saved == saved
+
+
+def test_sddm_final_native_check_preserves_a_reinstated_destination(redemption, sddm_hooks, monkeypatch):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    verify = state.broker._verify_entry_redemption
+    read_extension = state.accounts.get_extension
+    decision = observed = checked_release = False
+
+    def check_decision(*args, **kwargs):
+        nonlocal decision
+        result = verify(*args, **kwargs)
+        decision = True
+        return result
+
+    def read_replaced_timer(uid, **kwargs):
+        nonlocal observed, checked_release
+        live = read_extension(uid, **kwargs)
+        if decision and not observed:
+            observed = True
+            assert live == (state.epoch, 420)
+            # The original tuple has returned by the very next native read.
+            return (state.epoch + 1, 900)
+        if observed and not checked_release:
+            checked_release = True
+            assert not state.record().intent.publication_started
+        return live
+
+    monkeypatch.setattr(state.broker, "_verify_entry_redemption", check_decision)
+    monkeypatch.setattr(state.accounts, "get_extension", read_replaced_timer)
+    with pytest.raises(BackendFailure, match="live grant changed"):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+    assert observed and checked_release and state.accounts.extension == (state.epoch, 420)
+    assert state.record().saved == saved and state.record().deadline == state.accounts.extension
+    assert state.record().intent is None
+
+
+@pytest.fixture
+def parked_entry_repair(redemption):
+    state = redemption
+    timer = state.accounts.extension = (state.epoch, 30)
+    previous = RedeemTimeState(0, 480, state.accounts.daily_schedule, TimeSettingOwnership((2,), (120,)))
+    seed_record(state.store, saved=SavedBalance(300), deadline=timer, entry_time_restore=previous)
+    return state
+
+
+@pytest.mark.parametrize("outcome", ("success", "same allowance", "failure", "crash before save", "crash after save"))
+def test_parent_allowance_save_adopts_or_preserves_deferred_entry_settings(parked_entry_repair, monkeypatch, outcome):
+    state = parked_entry_repair
+    save = state.preferences.save
+    minutes = 2 if outcome == "same allowance" else 4
+    restored_original = outcome in ("failure", "crash before save")
+
+    def save_policy(uid, prefs):
+        if prefs["daily_time_limit_minutes"] == minutes:
+            if outcome == "failure":
+                raise OSError("preferences were not saved")
+            if outcome == "crash before save":
+                raise SystemExit
+            if outcome == "crash after save":
+                save(uid, prefs)
+                raise SystemExit
+        return save(uid, prefs)
+
+    monkeypatch.setattr(state.preferences, "save", save_policy)
+    if outcome in ("success", "same allowance"):
+        assert state.broker.set_parent_control(0, 1001, True, minutes)["daily_time_limit_minutes"] == minutes
+    else:
+        with pytest.raises(BackendFailure if outcome == "failure" else SystemExit):
+            state.broker.set_parent_control(0, 1001, True, minutes)
+
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert state.record().daily_credit_edit is None
+    assert (state.record().entry_time_restore is not None) == restored_original
+    assert state.accounts.extension == (state.epoch, 30)
+    state.sleep(30)
+    state.broker.recover_grant(1001)
+    expected = (0, 480) if restored_original else (2, minutes * 60)
+    assert (state.accounts.limit_type, state.accounts.daily_limit) == expected
+    assert state.record().saved == SavedBalance(300) and state.record().entry_time_restore is None
+
+
+@pytest.mark.parametrize("outcome", ("allowance save", "interrupted allowance save", "disable"))
+@pytest.mark.parametrize("schedule_replaced", (False, True), ids=("owned schedule", "independent schedule"))
+def test_parent_save_settles_a_scheduled_timer_bridge(parked_entry_repair, monkeypatch, outcome, schedule_replaced):
+    state = parked_entry_repair
+    enabled = outcome != "disable"
+    record = state.record()
+    original_schedule = (300, 60_000)
+    full_day = (0, 86_400)
+    independent_schedule = (600, 62_000)
+    state.accounts.limit_type = 1
+    state.accounts.daily_schedule = independent_schedule if schedule_replaced else full_day
+    timer = state.accounts.extension = (state.epoch + 5, 30)
+    state.store.write(replace(record, deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((1,), (120,), (full_day,)),
+    )))
+
+    if outcome == "interrupted allowance save":
+        save = state.preferences.save
+
+        def interrupt_after_save(uid, prefs):
+            save(uid, prefs)
+            raise SystemExit
+
+        with monkeypatch.context() as interruption:
+            interruption.setattr(state.preferences, "save", interrupt_after_save)
+            with pytest.raises(SystemExit):
+                state.broker.set_parent_control(0, 1001, enabled, 4)
+        assert state.accounts.daily_schedule == (independent_schedule if schedule_replaced else full_day)
+    else:
+        state.broker.set_parent_control(0, 1001, enabled, 4)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+
+    settled = state.record()
+    assert state.preferences.load(1001)["parent_control_enabled"] is enabled
+    assert settled.entry_time_restore is None and settled.daily_credit_edit is None and settled.bridge_repair is None
+    assert settled.saved == (record.saved if enabled else None)
+    assert state.accounts.extension == (timer if enabled else (0, 0))
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        2 if enabled else 0, 240 if enabled else 0, independent_schedule if schedule_replaced else original_schedule,
+    )
+
+
+def test_interrupted_allowance_save_does_not_enable_an_independent_schedule(parked_entry_repair, monkeypatch):
+    state = parked_entry_repair
+    record = state.record()
+    full_day = (0, 86_400)
+    original_schedule = (300, 60_000)
+    independent_schedule = (600, 62_000)
+    state.accounts.limit_type, state.accounts.daily_schedule = 1, full_day
+    timer = state.accounts.extension = (state.epoch + 5, 30)
+    state.store.write(replace(record, deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((1,), (120,), (full_day,)),
+    )))
+    with (mock.patch.object(state.preferences, "save", side_effect=SystemExit), pytest.raises(SystemExit)):
+        state.broker.set_parent_control(0, 1001, True, 4)
+    assert state.accounts.limit_type == 2 and state.record().daily_credit_edit is not None
+
+    set_type = state.accounts.set_limit_type
+    lookup_seen = False
+
+    def replace_during_lookup(uid, value, **guards):
+        nonlocal lookup_seen
+        if value == 1:
+            lookup_seen = True
+            assert guards["expected_schedule"] == full_day
+            state.accounts.daily_schedule = independent_schedule
+        return set_type(uid, value, **guards)
+
+    with monkeypatch.context() as recovery:
+        recovery.setattr(state.accounts, "set_limit_type", replace_during_lookup)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+    assert lookup_seen
+    assert state.record().daily_credit_edit is None and state.record().entry_time_restore is not None
+    assert state.preferences.load(1001)["daily_time_limit_minutes"] == 2
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        2, 120, independent_schedule,
+    )
+    assert state.accounts.extension == timer and state.record().saved == record.saved
+
+    state.sleep(35)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        0, 480, independent_schedule,
+    )
+    assert state.record().entry_time_restore is None and state.record().saved == record.saved
+    assert state.accounts.extension == timer
+
+
+@pytest.mark.parametrize("issued", (False, True), ids=("scheduled", "running"))
+def test_revoke_after_an_interrupted_allowance_save_with_a_foreign_timer(parked_entry_repair, issued):
+    state = parked_entry_repair
+    record = state.record()
+    original_schedule = (300, 60_000)
+    independent_schedule = (600, 62_000)
+    state.accounts.limit_type, state.accounts.daily_schedule = 0, independent_schedule
+    timer = state.accounts.extension = (state.epoch + 5, 30)
+    state.store.write(replace(record, deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((0,), (120,)),
+    )))
+    with (mock.patch.object(state.preferences, "save", side_effect=SystemExit), pytest.raises(SystemExit)):
+        state.broker.set_parent_control(0, 1001, True, 4)
+    assert state.accounts.limit_type == 2 and state.accounts.extension == timer
+    assert state.record().saved == record.saved and state.record().daily_credit_edit.entry_previous_type == 0
+
+    if issued:
+        state.sleep(5)
+    state.restart()
+    state.broker.revoke_one_time_grant(0, 1001)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+
+    assert state.preferences.load(1001)["daily_time_limit_minutes"] == 2
+    assert state.accounts.extension == (0, 0)
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        0, 480, independent_schedule,
+    )
+    after = state.record()
+    assert after.saved is None and after.daily_credit_edit is None and after.entry_time_restore is None
+
+
+@pytest.mark.parametrize("approval_delay", (0, 6), ids=("scheduled", "issued during prompt"))
+def test_immediate_approval_keeps_saved_soft_app_time_beside_a_scheduled_timer(parked_entry_repair, approval_delay):
+    state = parked_entry_repair
+    record = state.record()
+    saved = SavedBalance(300, 120)
+    timer = state.accounts.extension = (state.epoch + 5, 125)
+    original_schedule = (300, 60_000)
+    independent_schedule = (600, 62_000)
+    state.accounts.daily_schedule = independent_schedule
+    state.accounts.filter = (False, STRICT)
+    state.store.write(replace(record, saved=saved, deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+    )))
+    used = ((state.epoch - 120, state.epoch),)
+    state.usage.query_usage.return_value = state.usage.query_usage_as.return_value = used
+    state.authorizer.callback = lambda: state.sleep(approval_delay)
+
+    _, outcome, duration = submit_request(state.broker, "child", duration=300, allow_soft=False)
+
+    request, = state.authorizer.calls
+    assert "Soft-blocked apps stay allowed for the 2 minutes left." in request[-1]
+    assert "This replaces the current approval, which ends at 10:02." in request[-1]
+    assert (outcome, duration) == ("approved", 600)
+    assert state.accounts.extension == (state.epoch + approval_delay, 600)
+    assert state.accounts.filter == (False, ("org.example.Game",))
+    assert state.accounts.daily_schedule == independent_schedule
+    assert not any(call[0] == "terminate" for call in state.running_apps.calls)
+    after = state.record()
+    assert after.saved is None and after.deadline is None and after.entry_time_restore is None
+    assert after.fixed == FixedGrant(state.accounts.extension, state.epoch + approval_delay + 120, credit_seconds=600)
+
+
+def test_large_scheduled_timer_preserves_saved_time_across_status_and_recovery(parked_entry_repair):
+    state = parked_entry_repair
+    record = state.record()
+    saved = SavedBalance(300, 120)
+    timer = state.accounts.extension = (state.epoch + 600, UINT32_MAX - 500)
+    state.store.write(replace(record, saved=saved, deadline=timer))
+    state.restart()
+    state.broker.recover_grants_at_startup()
+
+    def unexpected_recovery(_uid):
+        pytest.fail("the scheduled timer is already tracked")
+
+    for requested in (0, 300):
+        legacy = state.broker.get_time_status(1001, 1001, requested, schedule_recovery=unexpected_recovery)
+        status = state.broker.get_grant_status(1001, 1001, requested, schedule_recovery=unexpected_recovery)
+        assert legacy.daily_allowance_remaining_seconds == status.daily_remaining_seconds == 120
+        assert legacy.one_time_grant_remaining_seconds == status.running_remaining_seconds == 0
+        assert legacy.calculated_active_extension_seconds == (120 + saved.seconds + requested if requested else 120)
+        assert status.estimate_seconds == (120 + saved.seconds + requested if requested else 0)
+        assert (status.running_mode, status.running_end_epoch_seconds) == ("none", 0)
+        assert (status.grant_remaining_seconds, status.total_seconds, status.soft_app_seconds) == (300, 420, 120)
+
+    assert state.accounts.limit_type == 1
+    assert state.record().saved == saved and state.record().deadline == state.accounts.extension == timer
+    assert state.broker.calculate_own_remaining_time(1001, 120) == 120
+    state.sleep(timer[0] - state.epoch)
+    assert state.broker.calculate_own_remaining_time(1001, 120) == timer[1]
+
+
+@pytest.mark.parametrize(("daily_cap", "schedule_changed", "interrupted"), (
+    (120, False, False), (240, False, False), (120, True, False), (120, False, True),
+), ids=("configured cap", "different cap", "independent schedule", "restart during schedule restoration"))
+def test_immediate_approval_retires_the_scheduled_timer_bridge(
+        parked_entry_repair, daily_cap, schedule_changed, interrupted):
+    state = parked_entry_repair
+    record = state.record()
+    original_schedule, full_day = (300, 60_000), (0, 86_400)
+    state.accounts.limit_type, state.accounts.daily_limit = 1, daily_cap
+    final_schedule = (600, 62_000) if schedule_changed else original_schedule
+    state.accounts.daily_schedule = final_schedule if schedule_changed else full_day
+    timer = state.accounts.extension = (state.epoch + 20, 300)
+    state.store.write(replace(record, deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((1,), (daily_cap,), (full_day,)),
+    )))
+    state.usage.query_usage_as.return_value = ()
+
+    if interrupted:
+        # The cap is already in force. Recovery still owns the schedule even
+        # when the new grant has expired by the time the broker starts again.
+        with mock.patch.object(state.accounts, "set_daily_schedule", side_effect=SystemExit), pytest.raises(SystemExit):
+            submit_request(state.broker, "kiosk", duration=60)
+        assert state.accounts.limit_type == 2 and state.accounts.daily_schedule == full_day
+        assert state.record().intent is not None
+    else:
+        _, outcome = submit_request(state.broker, "kiosk", duration=60)
+        assert outcome == "approved"
+
+    assert state.accounts.extension == (state.epoch, 480)
+    state.sleep(480)
+    if not interrupted:
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+            2, 120, final_schedule,
+        )
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        2, 120, final_schedule,
+    )
+    assert state.record().entry_time_restore is None and state.record().saved is None
+
+
+@pytest.mark.parametrize(("interrupted", "disabled", "deferred"), (
+    (False, False, True), (True, False, True), (False, True, True), (False, True, False),
+), ids=("verified rollback", "restart after restoring timer", "previously disabled", "disabled without deferred settings"))
+def test_failed_approval_restores_the_previous_timer_and_remaining_saved_time(
+        parked_entry_repair, interrupted, disabled, deferred):
+    state = parked_entry_repair
+    record = state.record()
+    original_schedule, full_day = (300, 60_000), (0, 86_400)
+    state.accounts.limit_type = 0 if disabled else 1
+    state.accounts.daily_limit = 240 if disabled else 120
+    schedule = (600, 62_000) if disabled else full_day
+    final_schedule = (700, 63_000) if disabled else schedule
+    state.accounts.daily_schedule = schedule
+    state.accounts.filter = (False, STRICT)
+    timer = state.accounts.extension = (state.epoch + 2, 300)
+    saved = SavedBalance(300, 120)
+    time_restore = replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((0,), ()) if disabled else TimeSettingOwnership((1,), (120,), (full_day,)),
+    ) if deferred else None
+    state.store.write(replace(record, saved=saved, deadline=timer, entry_time_restore=time_restore))
+    state.usage.query_usage_as.return_value = ()
+
+    def fail_activation(*_args, **_kwargs):
+        assert state.accounts.extension == (state.epoch, 480)
+        assert state.accounts.filter == (False, ("org.example.Game",))
+        state.accounts.daily_schedule = final_schedule
+        state.sleep(8)
+        raise OSError("activation unavailable")
+
+    set_extension = state.accounts.set_extension
+
+    def write_timer(uid, value, **bounds):
+        set_extension(uid, value, **bounds)
+        if interrupted and value == timer:
+            raise SystemExit
+
+    with (mock.patch.object(state.extensions, "set_enabled", side_effect=fail_activation),
+          mock.patch.object(state.accounts, "set_extension", side_effect=write_timer)):
+        if interrupted:
+            with pytest.raises(SystemExit):
+                submit_request(state.broker, "kiosk", duration=60)
+            assert state.record().intent is not None
+        else:
+            with pytest.raises(BackendFailure, match="account update failed"):
+                submit_request(state.broker, "kiosk", duration=60)
+
+    elapsed = 8 + TRANSFER_MARGIN_SECONDS
+    assert state.elapsed() == elapsed
+    settled_schedule = final_schedule if disabled else original_schedule
+    if not interrupted:
+        assert (state.accounts.limit_type, state.accounts.daily_schedule) == (2, settled_schedule)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    status = grant_status(state)
+    assert state.accounts.extension == timer
+    assert status.running_remaining_seconds == 302 - elapsed
+    assert state.accounts.filter == (False, STRICT)
+    assert state.record().saved == SavedBalance(saved.seconds - elapsed, saved.soft_app_seconds - elapsed)
+    assert state.record().deadline == timer and state.record().intent is None
+    assert (state.accounts.limit_type, state.accounts.daily_schedule) == (2, settled_schedule)
+    if disabled:
+        state.sleep(302 - elapsed)
+        state.broker.recover_grant(1001)
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+            0, 240, final_schedule,
+        )
+
+
+@pytest.mark.parametrize("external_change", ("clear", "replace", "shorten during rollback"))
+def test_approval_retires_the_bridge_without_overwriting_an_independent_timer(parked_entry_repair, external_change):
+    state = parked_entry_repair
+    record = state.record()
+    original_schedule, full_day = (300, 60_000), (0, 86_400)
+    state.accounts.limit_type, state.accounts.daily_schedule = 1, full_day
+    source = state.accounts.extension = (state.epoch + 2, 300)
+    state.store.write(replace(record, deadline=source, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((1,), (120,), (full_day,)),
+    )))
+    state.usage.query_usage_as.return_value = ()
+    external = {"clear": (0, 0), "replace": (state.epoch + 15, 60),
+                "shorten during rollback": (state.epoch, 1)}[external_change]
+
+    def activate(*_args, **_kwargs):
+        assert state.accounts.extension == (state.epoch, 480)
+        if external_change == "shorten during rollback":
+            raise OSError("activation unavailable")
+        state.accounts.extension = external
+
+    set_extension = state.accounts.set_extension
+
+    def interrupt_stop(uid, value, **kwargs):
+        if value != (state.epoch, 480):
+            raise SystemExit  # The cutover is durable, but no stop has been written.
+        set_extension(uid, value, **kwargs)
+
+    with mock.patch.object(state.extensions, "set_enabled", side_effect=activate):
+        if external_change == "shorten during rollback":
+            with (mock.patch.object(state.accounts, "set_extension", side_effect=interrupt_stop),
+                  pytest.raises(SystemExit)):
+                submit_request(state.broker, "kiosk", duration=60)
+            assert sum(external) < state.record().intent.rollback_cutover
+            state.accounts.extension = external
+            state.sleep(2)
+        else:
+            with pytest.raises(BackendFailure, match="live grant changed"):
+                submit_request(state.broker, "kiosk", duration=60)
+
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert state.accounts.extension == external
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        2, 120, original_schedule,
+    )
+    after = state.record()
+    assert after.saved is None and after.entry_time_restore is None and after.intent is None
+
+
+def test_approval_leaves_recovery_state_when_native_limits_are_disabled_during_activation(parked_entry_repair):
+    state = parked_entry_repair
+    record = state.record()
+    original_schedule, full_day = (300, 60_000), (0, 86_400)
+    state.accounts.limit_type, state.accounts.daily_schedule = 1, full_day
+    state.accounts.filter = (False, STRICT)
+    timer = state.accounts.extension = (state.epoch + 86_400, 300)
+    state.store.write(replace(record, saved=SavedBalance(300, 120), deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+        owned=TimeSettingOwnership((1,), (120,), (full_day,)),
+    )))
+    state.usage.query_usage_as.return_value = ()
+
+    def disable_limits(*_args, **_kwargs):
+        assert state.accounts.extension == (state.epoch, 480)
+        assert state.accounts.filter == (False, ("org.example.Game",))
+        state.accounts.limit_type = 0
+
+    with (mock.patch.object(state.extensions, "set_enabled", side_effect=disable_limits),
+          pytest.raises(RecoveryPending, match="native limits were disabled")):
+        submit_request(state.broker, "kiosk", duration=60)
+
+    assert state.accounts.filter == (False, STRICT)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    after = state.record()
+    assert after.intent is not None and after.entry_time_restore is not None
+    assert state.accounts.limit_type == 0 and state.accounts.daily_schedule == full_day
+    state.sleep(481)
+    state.broker.apply_soft_app_ends()
+    assert state.accounts.filter == (False, STRICT)
+    assert state.record().intent is not None
+
+    state.accounts.limit_type = 1
+    state.broker.recover_grants_at_startup()
+    assert state.record().intent is None and state.record().saved is None
+    assert state.accounts.limit_type == 2 and state.accounts.daily_schedule == original_schedule
+    assert state.accounts.filter == (False, STRICT)
+
+
+@pytest.mark.parametrize("disabled", (False, True), ids=("enabled limits", "previously disabled limits"))
+def test_approval_preserves_a_native_timer_replaced_during_account_lookup(redemption, disabled):
+    from gi.repository import GLib
+    from oh_no_parent_control.adapters import AccountsService
+
+    state = redemption
+    original_schedule = state.accounts.daily_schedule = (300, 60_000)
+    if disabled:
+        state.accounts.limit_type, state.accounts.daily_limit = 0, 240
+    saved = SavedBalance(300, 120)
+    timer = state.accounts.extension = (state.epoch + 20, 300)
+    external = (state.epoch + 40, 600)
+    seed_record(state.store, saved=saved, deadline=timer)
+    state.usage.query_usage_as.return_value = ()
+    native = AccountsService(mock.Mock())
+
+    def replace_during_lookup(*_args, **_kwargs):
+        state.accounts.extension = external
+        return state.accounts.users[1001]
+
+    properties = GLib.Variant("(a{sv})", ({
+        "ActiveExtension": GLib.Variant("(tu)", external),
+        "LimitType": GLib.Variant("u", 2),
+    },))
+
+    with (mock.patch.object(state.accounts, "bind_grant_mutations", native.bind_grant_mutations),
+          mock.patch.object(state.accounts, "set_extension", native.set_extension),
+          mock.patch.object(native, "_grant_checked_user_path", return_value="/org/freedesktop/Accounts/User1001"),
+          mock.patch.object(native, "_account_from_path", side_effect=replace_during_lookup) as lookup,
+          mock.patch.object(native, "_call", return_value=properties) as native_call,
+          mock.patch("oh_no_parent_control.adapters.time.time", side_effect=lambda: state.clock().timestamp()),
+          pytest.raises(NativeGrantRefused, match="native grant changed")):
+        submit_request(state.broker, "kiosk", duration=60)
+
+    lookup.assert_called_once()
+    assert [call.args[2] for call in native_call.call_args_list] == ["GetAll"]
+    assert state.accounts.extension == external
+    assert state.record().deadline == external and state.record().saved == saved and state.record().intent is None
+    if disabled:
+        assert state.accounts.limit_type != 0 and state.record().entry_time_restore is not None
+        state.restart()
+        state.broker.recover_grants_at_startup()
+        state.sleep(640)
+        state.broker.recover_grant(1001)
+        assert state.accounts.extension == external and state.record().saved == saved
+        assert state.record().entry_time_restore is None
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+            0, 240, original_schedule,
+        )
+
+
+@pytest.mark.parametrize(("external_mode", "external_cap"), ((False, None), (True, None), (True, 180)),
+                         ids=("interrupted disable", "independent mode", "independent mode and cap"))
+def test_approval_rollback_reconciles_the_cap_independently_of_the_native_mode(redemption, external_mode, external_cap):
+    state = redemption
+    state.accounts.limit_type, state.accounts.daily_limit = 0, 240
+    original_schedule = state.accounts.daily_schedule = (300, 60_000)
+    timer = state.accounts.extension = (state.epoch + 1, 2)
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved, deadline=timer)
+    state.usage.query_usage_as.return_value = ()
+
+    def fail_activation(*_args, **_kwargs):
+        assert state.accounts.extension == (state.epoch, 480)
+        if external_mode:
+            state.accounts.limit_type = 3
+        if external_cap is not None:
+            state.accounts.daily_limit = external_cap
+        state.sleep(8)
+        raise OSError("activation unavailable")
+
+    set_limit_type = state.accounts.set_limit_type
+
+    def interrupt_restore(uid, value, **guards):
+        result = set_limit_type(uid, value, **guards)
+        if value == 0:
+            assert guards["require_inactive_extension"]
+            raise SystemExit
+        return result
+
+    with mock.patch.object(state.extensions, "set_enabled", side_effect=fail_activation):
+        if external_mode:
+            with pytest.raises(BackendFailure, match="account update failed"):
+                submit_request(state.broker, "kiosk", duration=60)
+        else:
+            with (mock.patch.object(state.accounts, "set_limit_type", side_effect=interrupt_restore),
+                  pytest.raises(SystemExit)):
+                submit_request(state.broker, "kiosk", duration=60)
+            assert (state.accounts.limit_type, state.accounts.daily_limit) == (0, 120)
+
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        3 if external_mode else 0, 240 if external_cap is None else external_cap, original_schedule,
+    )
+    elapsed = 8 + TRANSFER_MARGIN_SECONDS
+    assert state.record().saved == SavedBalance(saved.seconds - elapsed, saved.soft_app_seconds - elapsed)
+    assert state.record().entry_time_restore is None and state.record().intent is None
+
+
+@pytest.mark.parametrize(("timer_start", "deadline"), (
+    (lambda epoch: epoch + 86_400, "2026-08-31 10:02"),
+    (lambda _epoch: UINT64_MAX - 120, f"@{UINT64_MAX}"),
+), ids=("later calendar day", "outside local calendar range"))
+def test_approval_prompt_identifies_a_scheduled_deadline(parked_entry_repair, timer_start, deadline):
+    state = parked_entry_repair
+    timer = state.accounts.extension = (timer_start(state.epoch), 120)
+    state.store.write(replace(state.record(), deadline=timer))
+    state.authorizer.outcome = "denied"
+
+    _, outcome = submit_request(state.broker, "kiosk", duration=60)
+
+    assert outcome == "denied"
+    request, = state.authorizer.calls
+    assert f"This replaces the current approval, which ends at {deadline}." in request[-1]
+    assert state.accounts.extension == timer
+
+
+@pytest.mark.parametrize("during_lookup", (False, True), ids=("already changed", "changed during lookup"))
+def test_scheduled_timer_recovery_preserves_an_independent_schedule(parked_entry_repair, monkeypatch, during_lookup):
+    state = parked_entry_repair
+    record = state.record()
+    original_schedule = (300, 60_000)
+    independent_schedule = (600, 62_000)
+    state.accounts.daily_schedule = original_schedule if during_lookup else independent_schedule
+    timer = state.accounts.extension = (state.epoch + 5, 30)
+    state.store.write(replace(record, deadline=timer, entry_time_restore=replace(
+        record.entry_time_restore, daily_schedule=original_schedule,
+    )))
+    writes = state.accounts.set_limit_type
+    lookup_seen = False
+
+    def replace_during_lookup(uid, value, **guards):
+        nonlocal lookup_seen
+        if value == 1:
+            assert guards["expected_schedule"] == (0, 86_400)
+            lookup_seen = True
+            state.accounts.daily_schedule = independent_schedule
+        return writes(uid, value, **guards)
+
+    with monkeypatch.context() as recovery:
+        if during_lookup:
+            recovery.setattr(state.accounts, "set_limit_type", replace_during_lookup)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+    assert lookup_seen is during_lookup
+    assert state.accounts.limit_type == 2 and state.accounts.daily_schedule == independent_schedule
+    assert state.accounts.extension == timer and state.record().saved == record.saved
+    assert state.record().entry_time_restore is not None
+
+    state.sleep(35)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        0, 480, independent_schedule,
+    )
+    assert state.accounts.extension == timer and state.record().saved == record.saved
+    assert state.record().entry_time_restore is None
+
+
+@pytest.mark.parametrize("outcome", ("revoke", "interrupted revoke", "disable", "interrupted disable",
+                                     "bridge-interrupted disable", "clear-interrupted disable", "bridge-failed disable",
+                                     "expiry after bridge-interrupted disable", "expiry in mode lookup after bridge-interrupted disable",
+                                     "zero cap before bridge-interrupted disable", "future timer after clear-interrupted disable"))
+def test_withdrawal_keeps_deferred_entry_repair_without_replaying_saved_time(parked_entry_repair, monkeypatch, outcome):
+    state = parked_entry_repair
+    disable = outcome.endswith("disable")
+    revoke = state.broker.revoke_one_time_grant
+    write_extension = state.accounts.set_extension
+    save = state.preferences.save
+    original_schedule = (300, 60_000)
+    original_cap = 0 if outcome.startswith("zero cap") else 480
+    scheduled = (state.epoch + 5, 30) if outcome.startswith("future timer") else None
+    state.accounts.daily_schedule = original_schedule
+    before = state.record()
+    state.store.write(replace(before, entry_time_restore=replace(
+        before.entry_time_restore, daily_schedule=original_schedule, daily_limit=original_cap,
+    )))
+
+    def interrupted_revoke(uid, live, **bounds):
+        assert live == (0, 0)
+        raise SystemExit
+
+    def interrupted_disable(uid, prefs):
+        result = save(uid, prefs)
+        assert not prefs["parent_control_enabled"]
+        raise SystemExit
+
+    def after_disable_bridge(uid, live, **bounds):
+        assert live == (0, 0)
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (1, 0, (0, 86_400))
+        assert state.record().bridge_repair is not None
+        if outcome == "bridge-failed disable":
+            raise OSError("native grant could not be cleared")
+        if "clear-interrupted" in outcome:
+            write_extension(uid, live, **bounds)
+        raise SystemExit
+
+    if outcome == "interrupted revoke":
+        monkeypatch.setattr(state.accounts, "set_extension", interrupted_revoke)
+    elif outcome == "interrupted disable":
+        monkeypatch.setattr(state.preferences, "save", interrupted_disable)
+    elif "bridge-interrupted" in outcome or "clear-interrupted" in outcome or outcome == "bridge-failed disable":
+        monkeypatch.setattr(state.accounts, "set_extension", after_disable_bridge)
+
+    def withdraw():
+        if disable:
+            state.broker.set_parent_control(0, 1001, False, 2)
+        else:
+            revoke(0, 1001)
+
+    if "interrupted" in outcome:
+        with pytest.raises(SystemExit):
+            withdraw()
+        pending = state.record()
+        if disable:
+            assert pending.bridge_repair is not None and pending.entry_time_restore is None
+        else:
+            assert pending.entry_time_restore is not None
+    elif outcome == "bridge-failed disable":
+        with pytest.raises(BackendFailure):
+            withdraw()
+    else:
+        withdraw()
+    assert state.record().saved is None and state.record().intent is None
+
+    monkeypatch.setattr(state.accounts, "set_extension", write_extension)
+    if scheduled is not None:
+        state.accounts.extension = scheduled
+    expires_during_recovery = outcome.startswith("expiry")
+    states = record_time_states(monkeypatch, state.accounts) if expires_during_recovery or outcome == "clear-interrupted disable" else None
+    state.restart()
+    if expires_during_recovery:
+        set_cap = state.accounts.set_daily_limit
+        set_type = state.accounts.set_limit_type
+        expires_in_lookup = "mode lookup" in outcome
+
+        def expire_before_returning_to_daily_mode(uid, value, **guards):
+            result = set_cap(uid, value, **guards)
+            assert value == 120 and state.accounts.limit_type == 1
+            state.sleep(30)
+            return result
+
+        def expire_during_mode_lookup(uid, value, **guards):
+            if value == 2:
+                assert guards.get("require_active_extension") and state.elapsed() == 0
+                state.sleep(30)
+            return set_type(uid, value, **guards)
+
+        with monkeypatch.context() as recovery:
+            if expires_in_lookup:
+                recovery.setattr(state.accounts, "set_limit_type", expire_during_mode_lookup)
+            else:
+                recovery.setattr(state.accounts, "set_daily_limit", expire_before_returning_to_daily_mode)
+            state.broker.recover_grants_at_startup()
+        assert state.record().bridge_repair is not None and state.accounts.limit_type == 1
+        state.restart()
+    state.broker.recover_grants_at_startup()
+    if states is not None:
+        assert states
+        assert_time_states_usable(states, state.clock(), used=900)
+    if scheduled is not None:
+        assert state.record().entry_time_restore is not None and state.record().deadline == scheduled
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (1, 120, (0, 86_400))
+        state.sleep(5)
+        state.broker.apply_soft_app_ends()
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (2, 120, original_schedule)
+        state.sleep(30)
+        state.broker.apply_soft_app_ends()
+    retains_timer = outcome in ("interrupted revoke", "bridge-interrupted disable", "bridge-failed disable",
+                                "zero cap before bridge-interrupted disable")
+    if retains_timer:
+        assert state.accounts.extension == (state.epoch, 30)
+        assert state.record().entry_time_restore is not None
+        assert state.record().bridge_repair is None and state.preferences.load(1001)["parent_control_enabled"]
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (2, 120, original_schedule)
+        state.sleep(30)
+        state.broker.recover_grant(1001)
+
+    assert state.record().entry_time_restore is None and state.record().saved is None
+    cap = 0 if outcome in ("disable", "interrupted disable") else original_cap
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (0, cap, original_schedule)
+    expected_timer = (state.epoch, 30) if retains_timer or expires_during_recovery else (0, 0)
+    assert state.accounts.extension == (scheduled or expected_timer)
+
+
+@pytest.mark.parametrize("outcome", ("success", "clear interrupted", "external policy", "reused bridge values"))
+def test_revoke_of_a_provisional_handoff_restores_only_owned_time_settings(redemption, sddm_hooks, monkeypatch, outcome):
+    state = redemption
+    sddm_hooks.touch()
+    seed_record(state.store, saved=SavedBalance(300, 120))
+    original_schedule = (300, 60_000)
+    state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule = 0, 480, original_schedule
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    with (mock.patch.object(state.broker, "_verify_entry_redemption", side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    assert state.record().intent.awaiting_handoff
+    assert (state.accounts.limit_type, state.accounts.daily_limit) == (2, 120)
+    assert state.record().intent.time_state.owned == TimeSettingOwnership((2,), (120,))
+    expected = (0, 480, original_schedule)
+    if outcome == "external policy":
+        expected = (3, 900, (600, 62_000))
+        state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule = expected
+    elif outcome == "reused bridge values":
+        state.accounts.limit_type, state.accounts.daily_schedule = 1, (0, 86_400)
+        expected = (1, 480, (0, 86_400))
+
+    if outcome == "clear interrupted":
+        write_extension = state.accounts.set_extension
+
+        def after_clear(uid, live, **bounds):
+            write_extension(uid, live, **bounds)
+            assert state.record().saved is None and state.record().entry_time_restore is not None
+            raise SystemExit
+
+        with monkeypatch.context() as revoke:
+            revoke.setattr(state.accounts, "set_extension", after_clear)
+            with pytest.raises(SystemExit):
+                state.broker.revoke_one_time_grant(0, 1001)
+    else:
+        state.broker.revoke_one_time_grant(0, 1001)
+
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    final = state.record()
+    assert final.saved is None and final.intent is None and final.entry_time_restore is None and final.bridge_repair is None
+    assert state.accounts.extension == (0, 0)
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == expected
+
+
+@pytest.mark.parametrize("writer", ("broker", "independent disable", "independent reuse after snapshot",
+                                    "independent reuse during bridge", "independent reuse after verified clear"))
+def test_withdrawal_recovers_only_its_final_limit_type_write(parked_entry_repair, monkeypatch, writer):
+    state = parked_entry_repair
+    # Management snapshots this independent native policy before opening its bridge.
+    original_schedule = (300, 60_000)
+    after_filter = writer == "independent reuse after verified clear"
+    snapshot_type = 2 if writer == "independent reuse during bridge" or after_filter else 3
+    state.accounts.limit_type, state.accounts.daily_schedule = snapshot_type, original_schedule
+    external_type = {"independent disable": 0, "independent reuse after snapshot": 2,
+                     "independent reuse during bridge": 2, "independent reuse after verified clear": 2}.get(writer)
+    set_limit_type = state.accounts.set_limit_type
+    set_filter = state.accounts.set_filter
+    saw_final_write = False
+
+    def stop_at_disable(uid, value, **guards):
+        nonlocal saw_final_write
+        if value != 0 or saw_final_write:
+            return set_limit_type(uid, value, **guards)
+        saw_final_write = True
+        record = state.record()
+        assert record.bridge_repair.time_state.owned.limit_type == (1, 0)
+        assert record.entry_time_restore is None
+        if after_filter:
+            return set_limit_type(uid, value, **guards)
+        if external_type is not None:
+            state.accounts.limit_type = external_type
+            return set_limit_type(uid, value, **guards)
+        assert set_limit_type(uid, value, **guards)
+        raise SystemExit
+
+    def replace_after_clear(uid, value, **guards):
+        result = set_filter(uid, value, **guards)
+        if after_filter and state.accounts.limit_type == 0 and state.record().bridge_repair is not None:
+            assert state.record().bridge_repair.time_state.owned.limit_type == (0,)
+            state.accounts.limit_type = 2
+        return result
+
+    with monkeypatch.context() as interrupt:
+        interrupt.setattr(state.accounts, "set_limit_type", stop_at_disable)
+        if after_filter:
+            interrupt.setattr(state.accounts, "set_filter", replace_after_clear)
+        with pytest.raises(BackendFailure if external_type is not None else SystemExit):
+            state.broker.set_parent_control(0, 1001, False, 2)
+    assert saw_final_write and state.preferences.load(1001)["parent_control_enabled"]
+    state.restart()
+    state.broker.recover_grants_at_startup()
+
+    assert state.record().entry_time_restore is None and state.record().bridge_repair is None
+    assert state.record().saved is None and state.accounts.extension == (0, 0)
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+        3 if external_type is None else external_type, 480, original_schedule,
+    )
+
+
+@pytest.mark.parametrize("expiry", ("already expired", "during filter recovery", "during settlement", "after settlement",
+                                    "future issuance", "late future issuance", "late future issuance with independent schedule"))
+def test_sddm_rollback_restores_disabled_limits_when_a_foreign_timer_expires(redemption, sddm_hooks, monkeypatch, expiry):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    original_schedule = (300, 60_000)
+    schedule_replaced = expiry.endswith("independent schedule")
+    expected_schedule = (600, 62_000) if schedule_replaced else original_schedule
+    state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule = 0, 480, original_schedule
+    state.accounts.filter = (False, STRICT)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    with (mock.patch.object(state.broker, "_write_redeem_extension", side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    future_timer = "future issuance" in expiry
+    late_timer = expiry.startswith("late future issuance")
+    issued = state.epoch - 20 if expiry == "already expired" else state.epoch + int(future_timer)
+    timer = issued, 15
+    state.accounts.extension = (0, 0) if late_timer else timer
+    set_filter = state.accounts.set_filter
+    atomic_write = grant_store._atomic_write
+
+    def expire_after_policy(uid, value, **guards):
+        result = set_filter(uid, value, **guards)
+        state.sleep(15)
+        return result
+
+    def schedule_after_policy(uid, value, **guards):
+        result = set_filter(uid, value, **guards)
+        assert state.accounts.limit_type == 0
+        state.accounts.extension = timer
+        if schedule_replaced:
+            state.accounts.daily_schedule = expected_schedule
+        return result
+
+    def expire_before_replace(path, value, stat, *, before_replace=None):
+        if value["intent"] is None:
+            def expire_and_verify():
+                state.sleep(15)
+                before_replace()
+
+            return atomic_write(path, value, stat, before_replace=expire_and_verify)
+        return atomic_write(path, value, stat, before_replace=before_replace)
+
+    with monkeypatch.context() as recovery:
+        if expiry == "during filter recovery":
+            recovery.setattr(state.accounts, "set_filter", expire_after_policy)
+        elif expiry == "during settlement":
+            recovery.setattr(grant_store, "_atomic_write", expire_before_replace)
+        elif late_timer:
+            recovery.setattr(state.accounts, "set_filter", schedule_after_policy)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+    if expiry == "during settlement":
+        assert state.elapsed() == 15 and state.record().intent.awaiting_handoff
+        state.restart()
+        state.broker.recover_grants_at_startup()
+    elif expiry == "after settlement":
+        assert state.record().entry_time_restore is not None and state.record().deadline == timer
+        assert state.accounts.limit_type == 2 and state.accounts.daily_limit == 120
+        state.sleep(15)
+        state.restart()
+        state.broker.recover_grants_at_startup()
+    elif future_timer:
+        cap = 480 if late_timer else 120
+        assert state.record().entry_time_restore is not None and state.record().deadline == timer
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (
+            0 if schedule_replaced else 1, cap, expected_schedule if schedule_replaced else (0, 86_400),
+        )
+        assert state.broker.apply_soft_app_ends() == 1
+        used = ((state.epoch - 120, state.epoch),)
+        state.usage.query_usage.return_value = used
+
+        def check_status(running):
+            def unexpected_recovery(_uid):
+                pytest.fail("the scheduled timer is already tracked")
+
+            for request in (0, 300):
+                status = state.broker.get_time_status(session.uid, session.uid, request, schedule_recovery=unexpected_recovery)
+                grant = state.broker.get_grant_status(session.uid, session.uid, request, schedule_recovery=unexpected_recovery)
+                assert status.daily_allowance_remaining_seconds == grant.daily_remaining_seconds == 0
+                assert status.one_time_grant_remaining_seconds == grant.running_remaining_seconds == running
+                assert status.calculated_active_extension_seconds == (saved.seconds + request if request else running)
+                assert grant.estimate_seconds == (saved.seconds + request if request else 0)
+                assert (grant.grant_remaining_seconds, grant.total_seconds) == (saved.seconds + running,) * 2
+                assert grant.saved_seconds == saved.seconds and grant.running_beyond_daily_seconds == 0
+                assert grant.running_mode == ("deadline" if running else "none")
+                assert grant.running_end_epoch_seconds == (sum(timer) if running else 0)
+                client = ClientGrantStatus(*(getattr(grant, field) for field in ClientGrantStatus._fields))
+                assert client.at(grant.evaluated_at_epoch_seconds) == client
+                displayed = client.at(grant.evaluated_at_epoch_seconds + 1)
+                assert displayed.grant_remaining_seconds == saved.seconds + max(0, running - 1)
+                assert displayed.soft_app_seconds == (0 if running else saved.soft_app_seconds)
+                assert state.record().deadline == timer
+
+        def enter():
+            return state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+        check_status(0)
+        assert not enter()
+        if not schedule_replaced:
+            with mock.patch.object(state.usage, "query_usage", side_effect=((), used)) as usage:
+                assert not enter()
+                assert usage.call_count == 2
+        assert state.record().saved == saved
+
+        state.sleep(1)
+        remaining = 15
+        if schedule_replaced:
+            with state.broker._request_lock:
+                retry = state.broker.apply_soft_app_ends()
+            assert 0 < retry <= 1 and state.accounts.limit_type == 0
+            state.sleep(retry)
+            remaining -= retry
+        assert state.broker.apply_soft_app_ends() == remaining
+        assert state.accounts.limit_type == 2 and state.accounts.extension == timer
+        check_status(remaining)
+        assert enter()
+        assert state.record().saved == saved
+        state.restart()
+        state.broker.recover_grants_at_startup()
+        assert state.record().deadline == state.accounts.extension == timer
+        assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (2, cap, expected_schedule)
+        state.sleep(remaining)
+        state.broker.apply_soft_app_ends()
+
+    final = state.record()
+    assert final.intent is None and final.entry_time_restore is None and final.deadline is None
+    assert final.saved == saved and state.accounts.extension == timer
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (0, 480, expected_schedule)
+
+
+def test_sddm_rollback_leaves_an_external_filter_changed_during_the_native_write(redemption, sddm_hooks, monkeypatch):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    state.accounts.filter = (False, STRICT)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    with (mock.patch.object(state.broker, "_verify_entry_redemption", side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    applied_filter = state.accounts.filter
+    foreign = False, ("/usr/bin/foreign",)
+    set_filter = state.accounts.set_filter
+
+    def replace_during_lookup(uid, value, *, expected=None):
+        assert expected == applied_filter
+        state.accounts.filter = foreign
+        return set_filter(uid, value, expected=expected)
+
+    monkeypatch.setattr(state.accounts, "set_filter", replace_during_lookup)
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert state.accounts.filter == foreign and state.accounts.extension == (0, 0)
+    assert state.record().intent is None and state.record().saved == saved
+
+
+@pytest.mark.parametrize("phase", ("app confirmation", "native send", "native readback"))
+def test_sddm_entry_preserves_an_independent_native_disable(redemption, sddm_hooks, monkeypatch, phase):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    write_extension = state.accounts.set_extension
+    destination = (state.epoch, 420)
+
+    def confirm(*_args):
+        if phase == "app confirmation":
+            state.accounts.limit_type = 0
+
+    def publish(uid, grant, **kwargs):
+        if grant == destination and phase == "native send":
+            state.accounts.limit_type = 0
+        write_extension(uid, grant, **kwargs)
+        if grant == destination and phase == "native readback":
+            state.accounts.limit_type = 0
+
+    monkeypatch.setattr(state.accounts, "confirm_blocked", confirm)
+    monkeypatch.setattr(state.accounts, "set_extension", publish)
+    with pytest.raises(AccessDenied, match="native limits were disabled"):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+
+    assert state.accounts.limit_type == 0 and state.accounts.extension == (0, 0)
+    assert state.record().intent is None and state.record().saved == saved
+    writes = [event[2] for event in state.accounts.events if event[0] == "set_extension"]
+    assert writes == ([destination, (0, 0)] if phase == "native readback" else [])
+
+
+def test_sddm_recovery_restores_disabled_limits_after_the_native_timer_can_be_read(redemption, sddm_hooks):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 120)
+    seed_record(state.store, saved=saved)
+    original_schedule = (300, 60_000)
+    state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule = 0, 480, original_schedule
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    with (mock.patch.object(state.broker, "_write_redeem_extension", side_effect=SystemExit),
+          pytest.raises(SystemExit)):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+    assert state.accounts.limit_type == 1
+
+    state.restart()
+    with mock.patch.object(state.accounts, "get_extension", side_effect=OSError("timer unavailable")):
+        state.broker.recover_grants_at_startup()
+    assert state.record().intent.time_state.owned.limit_type == (2,)
+    assert (state.accounts.limit_type, state.accounts.daily_schedule) == (2, original_schedule)
+
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert state.record().intent is None and state.record().saved == saved
+    assert state.accounts.extension == (0, 0)
+    assert (state.accounts.limit_type, state.accounts.daily_limit, state.accounts.daily_schedule) == (0, 480, original_schedule)
+
+
+@pytest.mark.parametrize("outcome", ("soft time ends", "grant ends", "filter fails when grant ends", "all time ends",
+                                     "soft time ends during decision write", "withdrawn after failed filter",
+                                     "withdrawn after failed native update"))
+def test_sddm_return_rechecks_time_after_the_final_usage_read(redemption, sddm_hooks, monkeypatch, outcome):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 30)
+    seed_record(state.store, saved=saved)
+    state.accounts.filter = (False, STRICT)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    exhausted = outcome == "all time ends"
+    withdraw = outcome.startswith("withdrawn")
+    property_written = outcome == "withdrawn after failed native update"
+    filter_fails = outcome == "filter fails when grant ends" or withdraw
+    during_write = outcome == "soft time ends during decision write"
+    elapsed = 30 if outcome.startswith("soft time ends") else 420
+
+    def read_usage(_uid, **_bounds):
+        if not during_write and state.accounts.extension == (state.epoch, 420) and not state.elapsed():
+            assert state.accounts.filter == (False, ("org.example.Game",))
+            state.sleep(elapsed)
+        return ((state.epoch - 120, state.epoch),) if exhausted and state.elapsed() else ()
+
+    state.usage.query_usage.side_effect = read_usage
+    original_set_filter = state.accounts.set_filter
+    original_terminate = state.running_apps.terminate
+    withdrawn = False
+    enforced_filter = state.accounts.filter
+
+    def set_filter(uid, value, **guards):
+        nonlocal enforced_filter
+        if filter_fails and value == (False, STRICT) and state.elapsed() and not withdrawn:
+            if property_written:
+                original_set_filter(uid, value, **guards)
+            raise ExecutionPolicyError("filter could not be installed")
+        written = original_set_filter(uid, value, **guards)
+        if written is not False:
+            enforced_filter = value
+        return written
+
+    def terminate(*args):
+        nonlocal withdrawn
+        result = original_terminate(*args)
+        withdrawn = withdraw
+        return result
+
+    def check_attempt():
+        if withdrawn:
+            raise AccessDenied("the sign-in attempt ended")
+
+    monkeypatch.setattr(state.accounts, "set_filter", set_filter)
+    monkeypatch.setattr(state.running_apps, "terminate", terminate)
+    if during_write:
+        verify = state.broker._verify_entry_redemption
+        fsync = data_migration.os.fsync
+
+        def sync_file(fd):
+            fsync(fd)
+            if not state.elapsed():
+                state.sleep(elapsed)
+
+        def sync_at_decision(*args, **kwargs):
+            result = verify(*args, **kwargs)
+            monkeypatch.setattr(data_migration.os, "fsync", sync_file)
+            return result
+
+        monkeypatch.setattr(state.broker, "_verify_entry_redemption", sync_at_decision)
+    args = (0, session.uid, session.service, session.session_id, session.started_monotonic)
+    if withdraw:
+        with pytest.raises(AccessDenied, match="sign-in attempt ended"):
+            state.broker.enter_desktop(*args, check_attempt=check_attempt)
+        final = state.record()
+        assert final.intent is None and final.saved == saved
+        assert state.accounts.extension == (0, 0)
+        assert state.accounts.filter == enforced_filter == (False, STRICT)
+        assert state.running_apps.calls[-1] == ("terminate", session.uid, STRICT, ())
+        return
+    entered = state.broker.enter_desktop(*args, check_attempt=check_attempt)
+    assert entered == (not exhausted)
+    final = state.record()
+    assert final.intent is None
+    assert state.accounts.filter == (False, ("org.example.Game",) if filter_fails else STRICT)
+    if exhausted:
+        assert final.saved == saved and state.accounts.extension == (0, 0)
+    else:
+        assert final.saved is None and state.accounts.extension == (state.epoch, 420)
+        assert state.running_apps.calls[-1] == ("terminate", session.uid, STRICT, ())
+        if filter_fails:
+            assert final.entry_app_retry == (state.epoch, 420)
+        else:
+            # The end has already been enforced during entry, including when
+            # it fell on the grant's own end. The next pass must not relock.
+            state.broker.apply_soft_app_ends()
+            state.sessions.lock.assert_not_called()
+            assert [call[0] for call in state.running_apps.calls].count("terminate") == 1
+
+
+@pytest.mark.parametrize("fault", ("before replacement", "synced on retry", "settled survivor", "pending survivor",
+                                   "notification after commit"))
+def test_sddm_return_reports_the_atomic_grant_decision(redemption, sddm_hooks, monkeypatch, fault):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 60)
+    seed_record(state.store, saved=saved)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    ready_to_commit = False
+    failed_syncs = 0
+    predecision = None
+    journal = state.store.directory / f"{session.uid}.json"
+    verify = state.broker._verify_entry_redemption
+    replace_file = data_migration.os.replace
+    sync_directory = data_migration._fsync_directory
+
+    def confirm_handoff(*args, **kwargs):
+        nonlocal predecision, ready_to_commit
+        result = verify(*args, **kwargs)
+        predecision = journal.read_bytes()
+        ready_to_commit = True
+        return result
+
+    def replace_result(*args):
+        nonlocal ready_to_commit
+        if ready_to_commit and fault == "before replacement":
+            ready_to_commit = False
+            raise OSError("the admission decision was not stored")
+        return replace_file(*args)
+
+    def sync_result(*args):
+        nonlocal failed_syncs
+        if ready_to_commit and (fault in ("settled survivor", "pending survivor") or
+                                (fault == "synced on retry" and failed_syncs == 0)):
+            failed_syncs += 1
+            raise OSError("the admission decision could not be synced")
+        sync_directory(*args)
+
+    monkeypatch.setattr(state.broker, "_verify_entry_redemption", confirm_handoff)
+    monkeypatch.setattr(data_migration.os, "replace", replace_result)
+    monkeypatch.setattr(data_migration, "_fsync_directory", sync_result)
+    monkeypatch.setattr(grant_store, "_fsync_directory", sync_result)
+    if fault == "notification after commit":
+        monkeypatch.setattr(state.broker, "_on_soft_app_end", mock.Mock(side_effect=OSError("wake failed")))
+    args = (0, session.uid, session.service, session.session_id, session.started_monotonic)
+    if fault == "before replacement":
+        with pytest.raises(RecoveryPending):
+            state.broker.enter_desktop(*args)
+        expected_saved, expected_grant = saved, (0, 0)
+    else:
+        assert state.broker.enter_desktop(*args)
+        assert state.record().saved is None and state.accounts.extension == (state.epoch, 420)
+        expected_saved, expected_grant = None, (state.epoch, 420)
+    assert failed_syncs == (2 if fault in ("settled survivor", "pending survivor") else int(fault == "synced on retry"))
+    ready_to_commit = False
+    if fault == "pending survivor":
+        # Model the last synced directory entry surviving power loss despite
+        # the visible replacement. The native timer can survive separately.
+        journal.write_bytes(predecision)
+        expected_saved, expected_grant = saved, (0, 0)
+
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    assert state.record().intent is None and state.record().saved == expected_saved
+    assert state.accounts.extension == expected_grant
+
+
+@pytest.mark.parametrize(("retained", "while_reading_limits"), ((False, False), (True, False), (True, True)))
+def test_sddm_attempt_ending_during_the_final_write_keeps_saved_time(redemption, sddm_hooks, monkeypatch, retained,
+                                                                    while_reading_limits):
+    state = redemption
+    sddm_hooks.touch()
+    saved = SavedBalance(300, 60)
+    seed_record(state.store, saved=saved)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session if retained else None
+    final_write = False
+    withdrawn = False
+    verify = state.broker._verify_entry_redemption
+    fsync = data_migration.os.fsync
+    read_limit_type = state.accounts.get_limit_type
+
+    def ready_to_commit(*args, **kwargs):
+        nonlocal final_write
+        result = verify(*args, **kwargs)
+        final_write = True
+        return result
+
+    def sync_file(fd):
+        nonlocal withdrawn
+        fsync(fd)
+        if final_write and not while_reading_limits:
+            withdrawn = True
+
+    def read_limits(uid):
+        nonlocal withdrawn
+        limit_type = read_limit_type(uid)
+        if final_write and while_reading_limits:
+            withdrawn = True
+        return limit_type
+
+    def check_attempt():
+        if withdrawn:
+            raise AccessDenied("the sign-in attempt ended")
+
+    monkeypatch.setattr(state.broker, "_verify_entry_redemption", ready_to_commit)
+    monkeypatch.setattr(data_migration.os, "fsync", sync_file)
+    monkeypatch.setattr(state.accounts, "get_limit_type", read_limits)
+    identity = (session.session_id, session.started_monotonic) if retained else ("", 0)
+    with pytest.raises(AccessDenied, match="sign-in attempt ended"):
+        state.broker.enter_desktop(0, session.uid, session.service, *identity, check_attempt=check_attempt)
+    assert withdrawn
+    assert state.record().intent is None and state.record().saved == saved
+    assert state.accounts.extension == (0, 0)
+
+
+@pytest.mark.parametrize("using_saved_time", (False, True))
+@pytest.mark.parametrize("change", ("withdrawn attempt", "replacement timer"))
+def test_sddm_revalidates_admission_after_failed_app_confirmation(redemption, sddm_hooks, monkeypatch,
+                                                                 using_saved_time, change):
+    state = redemption
+    sddm_hooks.touch()
+    if using_saved_time:
+        seed_record(state.store, saved=SavedBalance(300))
+    else:
+        state.accounts.extension = (state.epoch - 60, 120)
+        seed_record(state.store, fixed=FixedGrant(state.accounts.extension, state.epoch - 1, credit_seconds=60))
+    source = state.accounts.extension
+    replacement_timer = (state.epoch + 1, 900)
+    state.accounts.filter = (False, ("org.example.Game",))
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    withdrawn = False
+    filter_check_failed = False
+    get_filter = state.accounts.get_filter
+
+    def confirm(*_args):
+        nonlocal withdrawn
+        withdrawn = True
+
+    def read_filter(uid):
+        nonlocal filter_check_failed
+        if withdrawn and not filter_check_failed:
+            filter_check_failed = True
+            if change == "replacement timer":
+                state.accounts.extension = replacement_timer
+            raise ExecutionPolicyError("filter could not be verified")
+        return get_filter(uid)
+
+    def check_attempt():
+        if withdrawn and change == "withdrawn attempt":
+            raise AccessDenied("the sign-in attempt ended")
+
+    monkeypatch.setattr(state.accounts, "confirm_blocked", confirm)
+    monkeypatch.setattr(state.accounts, "get_filter", read_filter)
+    expected_error = AccessDenied if change == "withdrawn attempt" else BackendFailure if using_saved_time else Stale
+    with pytest.raises(expected_error):
+        state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic,
+                                   check_attempt=check_attempt)
+    assert withdrawn and filter_check_failed
+    assert not any(call[0] == "terminate" for call in state.running_apps.calls)
+    assert state.accounts.extension == (replacement_timer if change == "replacement timer" else source)
+    assert state.record().saved == (SavedBalance(300) if using_saved_time else None)
 
 
 @pytest.mark.parametrize("step", ("authentication", "entry"))

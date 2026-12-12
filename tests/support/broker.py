@@ -6,11 +6,14 @@ state; failure flags and callbacks are explicit test inputs.
 
 from datetime import datetime
 from contextlib import contextmanager
+from contextvars import ContextVar
 from time import time
 from zoneinfo import ZoneInfo
 
 from oh_no_parent_control.config import validate
-from oh_no_parent_control.core import Broker, NativeGrantRefused, UserAccount
+from oh_no_parent_control.core import (
+    Broker, NativeBridgeScheduleChanged, NativeGrantRefused, NativeTimerUnexpired, UserAccount,
+)
 from oh_no_parent_control.preferences import default_preferences, validate_preferences, validate_language
 from tests.support.configuration import valid_config
 
@@ -101,6 +104,8 @@ class Accounts:
         self.fail_extension = False
         self.fail_rollback = False
         self.fail_limit_type = False
+        self._require_enabled_limits = ContextVar("require_enabled_limits", default=False)
+        self.native_time = lambda: time()
 
     def list_users(self, *, strict=False):
         return tuple(self.users.values())
@@ -117,18 +122,28 @@ class Accounts:
 
     @contextmanager
     def bind_grant_mutations(self, uid, username, *, publication_deadline=None,
-                             expected_extension=None, require_active_extension=False):
-        yield
+                             expected_extension=None, require_active_extension=False, require_enabled_limits=False):
+        token = self._require_enabled_limits.set(require_enabled_limits)
+        try:
+            yield
+        finally:
+            self._require_enabled_limits.reset(token)
 
     def get_filter(self, uid):
         self.events.append(("get_filter", uid))
         return self.filter
 
-    def set_filter(self, uid, value):
+    def set_filter(self, uid, value, *, expected=None):
+        if expected is not None:
+            if self.filter != expected:
+                return False
+            if value == expected:
+                return True
         self.events.append(("set_filter", uid, value))
         if self.fail_rollback and value == (False, ("old.App",)):
             raise RuntimeError("rollback failed")
         self.filter = value
+        return True if expected is not None else None
 
     def validate_filter(self, uid, value):
         pass
@@ -141,6 +156,8 @@ class Accounts:
         return self.extension
 
     def set_extension(self, uid, value, *, deadline=None, wall_deadline=None):
+        if self._require_enabled_limits.get() and not self.limit_type:
+            raise NativeGrantRefused("native limits were disabled before the grant write")
         self.events.append(("set_extension", uid, value))
         if self.fail_extension and value != (1, 2):
             raise RuntimeError("failed")
@@ -150,15 +167,24 @@ class Accounts:
         self.events.append(("get_limit_type", uid))
         return self.limit_type
 
-    def set_limit_type(self, uid, value, *, require_inactive_extension=False):
-        if require_inactive_extension:
+    def set_limit_type(self, uid, value, *, expected=None, require_inactive_extension=False,
+                       require_active_extension=False, expected_schedule=None):
+        if expected is not None and self.limit_type != expected:
+            return False
+        if expected_schedule is not None and self.daily_schedule != expected_schedule:
+            raise NativeBridgeScheduleChanged("native schedule changed before enabling the time bridge")
+        if require_active_extension or require_inactive_extension:
             issued, duration = self.extension
-            if issued <= time() < issued + duration:
-                raise NativeGrantRefused("native limits cannot be disabled while a timer is running")
+            now = self.native_time()
+            if require_active_extension and not issued <= now < issued + duration:
+                raise NativeGrantRefused("the native timer is no longer active")
+            if require_inactive_extension and duration and now < issued + duration:
+                raise NativeTimerUnexpired("native limits cannot be disabled while a timer is scheduled or running")
         self.events.append(("set_limit_type", uid, value))
         if self.fail_limit_type and value != self.limit_type:
             raise RuntimeError("failed")
         self.limit_type = value
+        return True
 
     def get_daily_limit(self, uid):
         self.events.append(("get_daily_limit", uid))
@@ -175,9 +201,12 @@ class Accounts:
         self.events.append(("get_daily_schedule", uid))
         return self.daily_schedule
 
-    def set_daily_schedule(self, uid, value):
+    def set_daily_schedule(self, uid, value, *, expected=None):
+        if expected is not None and self.daily_schedule != expected:
+            return False
         self.events.append(("set_daily_schedule", uid, value))
         self.daily_schedule = value
+        return True
 
     def get_saved_session(self, uid):
         return dict(self.saved_session)

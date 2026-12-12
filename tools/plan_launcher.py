@@ -27,7 +27,7 @@ from agent_adapter import (AgentSelection, ModelProfile, capacity_fallback, reso
                            resolve_selection, resolve_task_profile)
 from execution_plan import Plan, Task, local_file, local_path, plan_namespace, queue_state
 from launcher_git import (GitReconciliationRequired, OwnershipReconciliationRequired,
-                          closeout_lock, commit_push_propagate, decide_ownership,
+                          closeout_lock, commit_push_propagate, consumer_work, decide_ownership,
                           explicit_stage_paths, git_output,
                           pull_before_commit, reconciliation_instructions, retain_commit_skill_recovery,
                           session_changes, stage_task,
@@ -763,6 +763,9 @@ def _closeout(plan, spec, run, state, *, selection=None):
             current = worktree_snapshot(plan.root)
             changed = [path for path in state.get('stage_candidates', [])
                        if path in current and current[path] != state['stage_baseline'].get(path)]
+            # A prerequisite passed its checks on its suspended consumers' uncommitted
+            # work. Commit that tested tree; the two tasks' edits cannot be split.
+            changed += [path for found in consumer_work(state, current).values() for path in found]
             paths = explicit_stage_paths(plan.root, [*result['stage_paths'], plan.path, plan.queue],
                                          captured_paths=changed)
             validate_closeout_ownership(plan.root, paths, state)

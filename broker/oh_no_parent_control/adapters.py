@@ -22,8 +22,8 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
 from .core import (
-    AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeGrantRefused,
-    SessionState, UserAccount,
+    AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
+    NativeGrantRefused, NativeTimerUnexpired, SessionState, UserAccount,
 )
 from .desktops import login_manager
 from .execution_policy import ExecutionPolicyError, native_confirmation_inputs
@@ -336,16 +336,18 @@ class AccountsService:
         self._grant_mutation_account: ContextVar[tuple[int, str] | None] = ContextVar(
             "grant_mutation_account", default=None,
         )
-        self._grant_extension_guard: ContextVar[tuple[int | None, tuple[int, int] | None, bool]] = ContextVar(
-            "grant_extension_guard", default=(None, None, False),
+        self._grant_extension_guard: ContextVar[tuple[int | None, tuple[int, int] | None, bool, bool]] = ContextVar(
+            "grant_extension_guard", default=(None, None, False, False),
         )
 
     @contextmanager
     def bind_grant_mutations(self, uid: int, username: str, *, publication_deadline: int | None = None,
                              expected_extension: tuple[int, int] | None = None,
-                             require_active_extension: bool = False):
+                             require_active_extension: bool = False, require_enabled_limits: bool = False):
         token = self._grant_mutation_account.set((uid, username))
-        guard_token = self._grant_extension_guard.set((publication_deadline, expected_extension, require_active_extension))
+        guard_token = self._grant_extension_guard.set((
+            publication_deadline, expected_extension, require_active_extension, require_enabled_limits,
+        ))
         try:
             yield
         finally:
@@ -594,44 +596,70 @@ class AccountsService:
 
     def _set(self, uid: int, interface: str, prop: str, value: GLib.Variant, *,
              deadline: float | None = None, wall_deadline: float | None = None,
-             expected_daily_limit: int | None = None, require_inactive_extension: bool = False) -> bool:
+             expected: GLib.Variant | None = None, timer_active: bool | None = None,
+             expected_schedule: tuple[int, int] | None = None) -> bool:
         bound_account = self._grant_mutation_account.get()
         if bound_account is not None and uid != bound_account[0]:
             raise AccessDenied("redemption account changed")
-        publication_deadline, expected_extension, require_active_extension = (
+        publication_deadline, expected_extension, require_active_extension, require_enabled_limits = (
             self._grant_extension_guard.get() if (interface, prop) == (SESSION_LIMITS_INTERFACE, "ActiveExtension")
-            else (None, None, False)
+            else (None, None, False, False)
         )
         parameters = GLib.Variant("(ssv)", (interface, prop, value))
+        properties = None
+
+        def observe(name, signature):
+            if properties is None:
+                return self._get_at_path(path, interface, name, deadline=deadline, wall_deadline=wall_deadline,
+                                         value_type=signature)
+            item = properties.lookup_value(name, GLib.VariantType.new(signature))
+            if item is None:
+                raise BackendFailure("AccountsService returned an invalid property type")
+            return item.unpack()
+
         try:
             path = self._grant_checked_user_path(uid, deadline=deadline)
             if bound_account is not None:
                 # The same native object path can now represent a replacement account.
                 self._account_from_path(path, expected_grant_account=bound_account,
                                         deadline=deadline, wall_deadline=wall_deadline)
-            if expected_extension is not None:
-                observed = self._get_at_path(path, interface, prop, deadline=deadline, wall_deadline=wall_deadline,
-                                             value_type="(tu)")
-        except GrantAccountChanged:
+            # When one write depends on two native properties, read them
+            # together after binding the account and immediately before Set.
+            if ((expected_extension is not None and require_enabled_limits)
+                    or (expected is not None and (timer_active is not None or expected_schedule is not None))):
+                properties = self._call(
+                    path, PROPERTIES_INTERFACE, "GetAll", GLib.Variant("(s)", (interface,)), "(a{sv})",
+                    deadline=deadline, wall_deadline=wall_deadline,
+                ).get_child_value(0)
+            if expected_extension is not None and observe(prop, "(tu)") != expected_extension:
+                raise NativeGrantRefused("the native grant changed before the write")
+            if require_enabled_limits and observe("LimitType", "u") == 0:
+                raise NativeGrantRefused("native limits were disabled before the grant write")
+            if expected is not None and observe(prop, expected.get_type_string()) != expected.unpack():
+                return False
+            if expected_schedule is not None and observe("DailySchedule", "(uu)") != expected_schedule:
+                raise NativeBridgeScheduleChanged("native schedule changed before enabling the time bridge")
+            if timer_active is not None:
+                issued, duration = observe("ActiveExtension", "(tu)")
+                now = time.time()
+                if timer_active and not issued <= now < issued + duration:
+                    raise NativeGrantRefused("the native timer is no longer active")
+                if not timer_active and duration and now < issued + duration:
+                    raise NativeTimerUnexpired("native limits cannot be disabled while a timer is scheduled or running")
+        except (GrantAccountChanged, NativeGrantRefused):
             raise
         except Exception as error:
-            if publication_deadline is not None or expected_extension is not None:
+            if (publication_deadline is not None or expected_extension is not None or require_enabled_limits or
+                    timer_active is True or expected_schedule is not None):
                 raise NativeGrantRefused("the account or grant could not be verified before the native write") from error
             raise
-        if expected_extension is not None:
-            if observed != expected_extension:
-                raise NativeGrantRefused("the native grant changed before the write")
-            if require_active_extension and not expected_extension[0] <= time.time() < sum(expected_extension):
-                raise NativeGrantRefused("the source grant is no longer active")
+        if (expected_extension is not None and require_active_extension and
+                not expected_extension[0] <= time.time() < sum(expected_extension)):
+            raise NativeGrantRefused("the source grant is no longer active")
         if publication_deadline is not None and time.time() >= publication_deadline:
             raise NativeGrantRefused("the destination expired before the native grant write")
-        if expected_daily_limit is not None:
-            if self._get_at_path(path, interface, prop, value_type="u") != expected_daily_limit:
-                return False
-        if require_inactive_extension:
-            issued, duration = self._get_at_path(path, interface, "ActiveExtension", value_type="(tu)")
-            if issued <= time.time() < issued + duration:
-                raise NativeGrantRefused("native limits cannot be disabled while a timer is running")
+        if expected is not None and expected.equal(value):
+            return True
         self._call(
             path, PROPERTIES_INTERFACE,
             "Set", parameters, "()",
@@ -643,11 +671,14 @@ class AccountsService:
         allowlist, targets = self._get(target_uid, APP_FILTER_INTERFACE, "AppFilter")
         return bool(allowlist), tuple(targets)
 
-    def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None:
-        allowlist, targets = value
-        self._set(target_uid, APP_FILTER_INTERFACE, "AppFilter",
-                  GLib.Variant("(bas)", (allowlist, list(targets))))
+    def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]], *,
+                   expected: tuple[bool, tuple[str, ...]] | None = None) -> bool | None:
+        previous = GLib.Variant("(bas)", expected) if expected is not None else None
+        if self._set(target_uid, APP_FILTER_INTERFACE, "AppFilter",
+                     GLib.Variant("(bas)", value), expected=previous) is False:
+            return False
         self.sync_execution_policy()
+        return True if expected is not None else None
 
     def sync_execution_policy(self) -> None:
         """Make native execution rules match every current app blocklist."""
@@ -743,23 +774,30 @@ class AccountsService:
     def get_limit_type(self, uid: int) -> int:
         return self._get(uid, SESSION_LIMITS_INTERFACE, "LimitType", value_type="u")
 
-    def set_limit_type(self, uid: int, value: int, *, require_inactive_extension: bool = False) -> None:
-        self._set(uid, SESSION_LIMITS_INTERFACE, "LimitType", GLib.Variant("u", value),
-                  require_inactive_extension=require_inactive_extension)
+    def set_limit_type(self, uid: int, value: int, *, expected: int | None = None,
+                       require_inactive_extension: bool = False, require_active_extension: bool = False,
+                       expected_schedule: tuple[int, int] | None = None) -> bool:
+        if require_active_extension and require_inactive_extension:
+            raise ValueError("native limit writes require one timer state")
+        timer_active = require_active_extension if require_active_extension or require_inactive_extension else None
+        return self._set(uid, SESSION_LIMITS_INTERFACE, "LimitType", GLib.Variant("u", value),
+                         expected=GLib.Variant("u", expected) if expected is not None else None,
+                         timer_active=timer_active, expected_schedule=expected_schedule)
 
     def get_daily_limit(self, uid: int) -> int:
         return self._get(uid, SESSION_LIMITS_INTERFACE, "DailyLimit", value_type="u")
 
     def set_daily_limit(self, uid: int, value: int, *, expected: int | None = None) -> bool:
         return self._set(uid, SESSION_LIMITS_INTERFACE, "DailyLimit", GLib.Variant("u", value),
-                         expected_daily_limit=expected)
+                         expected=GLib.Variant("u", expected) if expected is not None else None)
 
     def get_daily_schedule(self, uid: int) -> tuple[int, int]:
         start, end = self._get(uid, SESSION_LIMITS_INTERFACE, "DailySchedule", value_type="(uu)")
         return start, end
 
-    def set_daily_schedule(self, uid: int, value: tuple[int, int]) -> None:
-        self._set(uid, SESSION_LIMITS_INTERFACE, "DailySchedule", GLib.Variant("(uu)", value))
+    def set_daily_schedule(self, uid: int, value: tuple[int, int], *, expected: tuple[int, int] | None = None) -> bool:
+        return self._set(uid, SESSION_LIMITS_INTERFACE, "DailySchedule", GLib.Variant("(uu)", value),
+                         expected=GLib.Variant("(uu)", expected) if expected is not None else None)
 
     def get_saved_session(self, uid: int) -> dict[str, str]:
         path = self._user_path(uid)

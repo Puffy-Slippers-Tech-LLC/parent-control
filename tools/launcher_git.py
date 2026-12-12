@@ -216,6 +216,18 @@ def session_changes(root, before):
             if before.get(name) != fingerprint]
 
 
+def consumer_work(state, paths):
+    """Among paths, uncommitted work of suspended consumers this prerequisite ran on.
+
+    Its acceptance covered that combined tree, so close-out commits both tasks
+    together. Paths in this task's baseline stay protected pre-existing work.
+    """
+    baseline = state.get('stage_baseline', {})
+    return {key: found for key, saved in state.get('suspended_tasks', {}).items()
+            if (found := [path for path in paths
+                          if path in saved.get('stage_candidates', ()) and path not in baseline])}
+
+
 def committed_fingerprints(root, paths):
     """Read a baseline's committed bytes with two Git processes, regardless of size.
 
@@ -746,6 +758,13 @@ grants" for their saved work. A historical failed fetch needs no action.
 If the journal already has pushed_head, verify that exact commit on the source
 remote and leave the source working files and index intact.
 """
+    consumers = consumer_work(state, intent['paths'])
+    consumer_instructions = f"""This task ran as a prerequisite on the uncommitted work of the suspended tasks
+below and passed its checks on that combined tree. Their work in these candidate
+paths belongs in this commit with the task's own: commit both together and never
+separate one task's hunks from the other's. Work of neither task stays out.
+{json.dumps(consumers, indent=2)}
+""" if consumers else ''
     schema = dict(type='object', additionalProperties=False,
         properties=dict(status=dict(type='string', enum=['complete', 'blocked']),
                         summary=dict(type='string'),
@@ -770,7 +789,7 @@ Only the listed task paths are candidates, not proof of hunk ownership. Preserve
 all unrelated staged, unstaged and untracked work, including within those files.
 The developer chose to include the earlier uncommitted edits in the intent's
 adopted_paths: commit those files whole, without hunk review.
-An ownership_review in the intent is the developer's decision to commit only the
+{consumer_instructions}An ownership_review in the intent is the developer's decision to commit only the
 task's hunks of its exact shared file snapshots. It does not authorize adopting or
 committing pre-existing work.
 The original stage_baseline remains authoritative. Identify the task's hunks

@@ -126,12 +126,43 @@ def test_return_evidence_survives_only_its_own_observation(
             invoke(sddm_return.verified_return, 1002, "other-child", "sddm")
         cmdline.write_bytes(arguments + b"--start\0plasma\0")
         assert invoke(sddm_return.verified_return, 1002, "child", "sddm") is None
+        assert not invoke(sddm_return.verify_fresh_start, 1002, "child", "sddm")
     with broker_service(dbusmock_system, dbusmock_session, tmp_path) as harness:
         monkeypatch.setattr(harness.service.credentials, "uid", lambda _: 0)
         assert lookup(harness, helper_started) == (0, "", "", 0)
         assert observe(harness) == (True,)
         assert lookup(harness, helper_started) == (0, "", "", 0)
         assert lookup(harness, boot_ns()) == (1002, "sddm", "c1", 1000)
+
+
+def test_fresh_start_requires_evidence_that_no_session_was_selected(
+        display, dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
+    add, remove = display
+    (tmp_path / "cmdline").write_bytes(
+        b"sddm-helper\0--socket\0/run/socket\0--id\0" + b"1\0--user\0child\0--start\0plasma\0")
+    helper_started = 0
+    monkeypatch.setattr(sddm_return, "_helper_origin", lambda: (tmp_path, os.getpid(), helper_started))
+    with (broker_service(dbusmock_system, dbusmock_session, tmp_path) as harness,
+          ThreadPoolExecutor(max_workers=1) as worker):
+        def verified():
+            result = worker.submit(sddm_return.verify_fresh_start, harness.client, 1002, "child", "sddm")
+            spin_until(result.done)
+            return result.result()
+
+        monkeypatch.setattr(harness.service.credentials, "uid", lambda _: 0)
+        assert observe(harness) == (True,)
+        helper_started = boot_ns()
+        assert verified()
+        # SDDM may retain an old --start argument while selecting this session.
+        add("chosen", "seat1", 1000)
+        helper_started = boot_ns()
+        assert not verified()
+        remove("chosen")
+        assert not verified()  # The missing selected session does not make this fresh.
+        assert observe(harness) == (True,)
+        assert not verified()  # An earlier helper cannot use the later greeter's snapshot.
+        helper_started = boot_ns()
+        assert verified()
 
 
 @pytest.mark.parametrize("startup_service", ["sddm", None, "login"])

@@ -9,12 +9,13 @@ from gi.repository import Gio, GLib
 
 from oh_no_parent_control import desktops
 from oh_no_parent_control.adapters import (
-    AccountsService, LOGIN_MANAGER_INTERFACE, LOGIN_NAME, LOGIN_PATH, LogindSessions,
+    ACCOUNTS_USER_INTERFACE, APP_FILTER_INTERFACE, AccountsService, LOGIN_MANAGER_INTERFACE,
+    LOGIN_NAME, LOGIN_PATH, LogindSessions,
     RUNTIME_MAX_USEC_INFINITY, SESSION_LIMITS_INTERFACE, TimerUsage, TimerUsageError,
 )
 from oh_no_parent_control.core import (
-    AccountMissing, BackendFailure, GrantAccountChanged, NativeGrantRefused,
-    SessionState, UserAccount,
+    AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
+    NativeGrantRefused, NativeTimerUnexpired, SessionState, UserAccount,
 )
 from oh_no_parent_control.execution_policy import ExecutionPolicyError
 from oh_no_parent_control.grant_store import GrantRecord, GrantStore, SavedBalance
@@ -430,18 +431,30 @@ class PolkitAdapterTests(unittest.TestCase):
             "LocalAccount": GLib.Variant("b", True),
             "Shell": GLib.Variant("s", "/bin/bash"),
         }
-        live = {"DailyLimit": GLib.Variant("u", 3600), "ActiveExtension": GLib.Variant("(tu)", (0, 0))}
+        live = {
+            "DailyLimit": GLib.Variant("u", 3600),
+            "LimitType": GLib.Variant("u", 2),
+            "DailySchedule": GLib.Variant("(uu)", (0, 86400)),
+            "ActiveExtension": GLib.Variant("(tu)", (0, 0)),
+        }
         changed_during_lookup = {}
         calls, writes = [], []
+        wall = 1000
+        wall_after_lookup = None
 
         def call(_name, object_path, _interface, method, parameters, *_args):
+            nonlocal wall
             calls.append(method)
             if method == "FindUserById":
                 self.assertEqual(parameters.unpack(), (1001,))
                 return GLib.Variant("(o)", (path,))
             self.assertEqual(object_path, path)
             if method == "GetAll":
+                if parameters.unpack() == (SESSION_LIMITS_INTERFACE,):
+                    return GLib.Variant("(a{sv})", (live,))
                 live.update(changed_during_lookup)
+                if wall_after_lookup is not None:
+                    wall = wall_after_lookup
                 return GLib.Variant("(a{sv})", (properties,))
             interface, prop, *values = parameters.unpack()
             self.assertEqual(interface, SESSION_LIMITS_INTERFACE)
@@ -454,7 +467,7 @@ class PolkitAdapterTests(unittest.TestCase):
         accounts = AccountsService(SimpleNamespace(call_sync=call))
         lookup = ["FindUserById", "GetAll", "Get"]
         with (accounts.bind_grant_mutations(1001, "child"),
-              mock.patch("oh_no_parent_control.adapters.time.time", return_value=1000)):
+              mock.patch("oh_no_parent_control.adapters.time.time", side_effect=lambda: wall)):
             self.assertTrue(accounts.set_daily_limit(1001, 1800, expected=3600))
             self.assertEqual(calls, lookup + ["Set"])
             calls.clear()
@@ -468,6 +481,22 @@ class PolkitAdapterTests(unittest.TestCase):
                 accounts.set_daily_limit(1001, 1800, expected=3600)
             self.assertEqual(calls, lookup)
 
+            for prop, replacement, write, destination in (
+                ("LimitType", GLib.Variant("u", 1), accounts.set_limit_type, 0),
+                ("DailySchedule", GLib.Variant("(uu)", (300, 60000)), accounts.set_daily_schedule, (0, 80000)),
+            ):
+                with self.subTest(property=prop):
+                    calls.clear()
+                    original = live[prop].unpack()
+                    changed_during_lookup.clear()
+                    self.assertTrue(write(1001, destination, expected=original))
+                    self.assertEqual(calls, lookup + ["Set"])
+                    calls.clear()
+                    changed_during_lookup[prop] = replacement
+                    self.assertFalse(write(1001, destination, expected=original))
+                    self.assertEqual(calls, lookup)
+                    self.assertEqual(live[prop], replacement)
+
             calls.clear()
             changed_during_lookup.clear()
             accounts.set_limit_type(1001, 0, require_inactive_extension=True)
@@ -478,13 +507,64 @@ class PolkitAdapterTests(unittest.TestCase):
                 accounts.set_limit_type(1001, 0, require_inactive_extension=True)
             self.assertEqual(calls, lookup)
             calls.clear()
+            with self.assertRaisesRegex(NativeGrantRefused, "cannot be disabled"):
+                accounts.set_limit_type(1001, 0, expected=1, require_inactive_extension=True)
+            self.assertEqual(calls, ["FindUserById", "GetAll", "GetAll"])
+            calls.clear()
             changed_during_lookup["ActiveExtension"] = GLib.Variant("(bb)", (False, False))
             with accounts.bind_grant_mutations(1001, "child", expected_extension=(0, 0)):
                 with self.assertRaises(NativeGrantRefused) as refused:
                     accounts.set_extension(1001, (995, 15))
             self.assertIn("invalid property type", str(refused.exception.__cause__))
             self.assertEqual(calls, lookup)
-        self.assertEqual(writes, [("DailyLimit", 1800), ("LimitType", 0)])
+
+            # A second native change can disable time control while the
+            # account recheck is in flight, before it publishes the grant.
+            live["ActiveExtension"] = GLib.Variant("(tu)", (0, 0))
+            changed_during_lookup.clear()
+            calls.clear()
+            with accounts.bind_grant_mutations(1001, "child", expected_extension=(0, 0), require_enabled_limits=True):
+                accounts.set_extension(1001, (995, 15))
+                self.assertEqual(calls, ["FindUserById", "GetAll", "GetAll", "Set"])
+                calls.clear()
+                changed_during_lookup["LimitType"] = GLib.Variant("u", 0)
+                with self.assertRaisesRegex(NativeGrantRefused, "limits were disabled"):
+                    accounts.set_extension(1001, (995, 15))
+                self.assertEqual(calls, ["FindUserById", "GetAll", "GetAll"])
+
+            # The mode write must use the timer visible at the bound native
+            # account, with its interval checked after the account lookup.
+            changed_during_lookup.clear()
+            live["LimitType"] = GLib.Variant("u", 1)
+            for timer, checked_at, allowed in (((1000, 10), 1000, True), ((990, 10), 1000, False),
+                                               ((1001, 10), 1000, False)):
+                with self.subTest(timer=timer, checked_at=checked_at):
+                    calls.clear()
+                    wall = checked_at - 1
+                    wall_after_lookup = checked_at
+                    changed_during_lookup["ActiveExtension"] = GLib.Variant("(tu)", timer)
+                    if allowed:
+                        self.assertTrue(accounts.set_limit_type(1001, 2, expected=1, require_active_extension=True))
+                    else:
+                        with self.assertRaisesRegex(NativeGrantRefused, "no longer active"):
+                            accounts.set_limit_type(1001, 2, expected=1, require_active_extension=True)
+                    self.assertEqual(calls, ["FindUserById", "GetAll", "GetAll"] + (["Set"] if allowed else []))
+            calls.clear()
+            with self.assertRaisesRegex(NativeTimerUnexpired, "scheduled or running"):
+                accounts.set_limit_type(1001, 0, expected=1, require_inactive_extension=True)
+            self.assertEqual(calls, ["FindUserById", "GetAll", "GetAll"])
+
+            calls.clear()
+            changed_during_lookup.clear()
+            full_day = (0, 86_400)
+            live["LimitType"] = GLib.Variant("u", 2)
+            live["DailySchedule"] = GLib.Variant("(uu)", full_day)
+            changed_during_lookup["DailySchedule"] = GLib.Variant("(uu)", (600, 62_000))
+            with self.assertRaisesRegex(NativeBridgeScheduleChanged, "native schedule changed"):
+                accounts.set_limit_type(1001, 1, expected=2, expected_schedule=full_day)
+            self.assertEqual(calls, ["FindUserById", "GetAll", "GetAll"])
+        self.assertEqual(writes, [("DailyLimit", 1800), ("LimitType", 0), ("DailySchedule", (0, 80000)),
+                                  ("LimitType", 0), ("ActiveExtension", (995, 15)), ("LimitType", 2)])
 
     def test_active_extension_write_and_read_back_share_the_absolute_call_deadline(self):
         now = 100.0
@@ -782,6 +862,58 @@ class PolkitAdapterTests(unittest.TestCase):
             1001: filters[1001][1],
             1003: (),
         })
+
+    def test_bound_filter_write_preserves_an_independent_change_during_account_lookup(self):
+        path = "/org/freedesktop/Accounts/User1001"
+        original = (False, ("/apps/Original.AppImage",))
+        desired = (False, ("/apps/Requested.AppImage",))
+        independent = (True, ("/apps/Kept.AppImage",))
+        live, edit_during_lookup = original, False
+        calls = []
+
+        def call(_name, object_path, _interface, method, parameters, *_args):
+            nonlocal live
+            calls.append(method)
+            if method == "FindUserById":
+                self.assertEqual(parameters.unpack(), (1001,))
+                return GLib.Variant("(o)", (path,))
+            self.assertEqual(object_path, path)
+            if method == "GetAll":
+                self.assertEqual(parameters.unpack(), (ACCOUNTS_USER_INTERFACE,))
+                if edit_during_lookup:
+                    live = independent
+                return GLib.Variant("(a{sv})", ({
+                    "Uid": GLib.Variant("t", 1001), "UserName": GLib.Variant("s", "child"),
+                    "AccountType": GLib.Variant("i", 0), "SystemAccount": GLib.Variant("b", False),
+                    "LocalAccount": GLib.Variant("b", True), "Shell": GLib.Variant("s", "/bin/bash"),
+                },))
+            if method == "Get":
+                self.assertEqual(parameters.unpack(), (APP_FILTER_INTERFACE, "AppFilter"))
+                return GLib.Variant("(v)", (GLib.Variant("(bas)", live),))
+            self.assertEqual(method, "Set")
+            self.assertEqual(parameters.unpack(), (APP_FILTER_INTERFACE, "AppFilter", (False, list(desired[1]))))
+            live = desired
+            return GLib.Variant("()", ())
+
+        accounts = AccountsService(SimpleNamespace(call_sync=call))
+        lookup = ["FindUserById", "GetAll", "Get"]
+        with (accounts.bind_grant_mutations(1001, "child"),
+              mock.patch.object(accounts, "sync_execution_policy") as reconcile):
+            self.assertTrue(accounts.set_filter(1001, desired, expected=original))
+            self.assertEqual(calls, lookup + ["Set"])
+            reconcile.assert_called_once_with()
+            calls.clear()
+            reconcile.reset_mock()
+            self.assertTrue(accounts.set_filter(1001, desired, expected=desired))
+            self.assertEqual(calls, lookup)
+            reconcile.assert_called_once_with()
+            calls.clear()
+            reconcile.reset_mock()
+            edit_during_lookup = True
+            self.assertFalse(accounts.set_filter(1001, original, expected=desired))
+            self.assertEqual(calls, lookup)
+            self.assertEqual(live, independent)
+            reconcile.assert_not_called()
 
     def test_allowlist_is_not_misrepresented_as_a_native_blocklist(self):
         policy = mock.Mock()

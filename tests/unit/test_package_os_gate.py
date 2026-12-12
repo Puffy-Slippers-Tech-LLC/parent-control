@@ -15,8 +15,12 @@ def test_gnome_dependencies_do_not_restrict_versions():
     control = (ROOT / 'debian/control').read_text()
     dependencies = next(line.removeprefix('Depends: ') for line in control.splitlines()
                         if line.startswith('Depends: ')).split(', ')
-    for name in ('gdm3', 'gnome-kiosk', 'gnome-shell'):
-        assert [value for value in dependencies if value.split()[0] == name] == [name]
+    # The full gnome-session package would pull in Shell on stock Kubuntu.
+    assert {'gnome-kiosk', 'gnome-session-bin', 'gnome-session-common',
+            'malcontent', 'libpam-malcontent', 'fapolicyd'} <= set(dependencies)
+    assert [item for item in dependencies if item.split()[0] in {
+        'gdm3', 'sddm', 'gnome-session', 'gnome-shell', 'plasma-session-wayland',
+    }] == ['gdm3 | sddm', 'gnome-shell | plasma-session-wayland']
 
 
 @pytest.mark.parametrize('distribution', ['ubuntu', 'fedora'])

@@ -61,6 +61,8 @@ DEMANDS = {
     # Plasma policy checks reload a separate dbusmock daemon with a private
     # config and socket. Clients close before the daemon is stopped. No live
     # system policy, account or desktop is used, and admission is unchanged.
+    # Bounded getfacl and setfacl children use pinned private locker files.
+    # Live locker reload and session identity checks use process-local doubles.
     # The Plasma panel runs one reaped GJS process with in-memory settings
     # on the component's two private buses. Schema and message generation
     # finish first in tmp_path. No host shell, display or shared files.

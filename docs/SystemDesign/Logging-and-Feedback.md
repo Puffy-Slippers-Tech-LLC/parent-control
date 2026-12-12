@@ -567,6 +567,8 @@ Fixed APT/RPM package lists use a ten-second read budget without dependency
 traversal or general software inventory. APT bindings are preferred when
 available, otherwise RPM; unsupported backends are unavailable, missing named
 packages partial. Only reviewed package names/numeric versions survive.
+On Ubuntu an installed SDDM or Plasma workspace satisfies its respective
+login manager or desktop alternative when GDM or GNOME Shell is absent.
 The bundled editor version is separately included.
 
 A bounded local-passwd/AccountsService reader counts interactive local roles,

@@ -156,6 +156,39 @@ def test_packaged_extension_has_all_local_imports(production_payload):
             assert (source.parent / target).is_file(), (source.name, target)
 
 
+def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(production_payload):
+    root = production_payload
+    assert not (root / 'usr/libexec/oh-no-parent-control-sddm-session').exists()
+    assert not (root / 'etc/sddm.conf.d/90-oh-no-parent-control.conf').exists()
+    manifest = json.loads((root / 'usr/share/oh-no-parent-control/package-activation.json').read_text())
+    entries = {entry['path']: entry for entry in manifest['files']}
+    for path, impact in {
+        'usr/lib/oh-no-parent-control/lifecycle/sddm-session': 'session-renewal',
+        'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py': 'none',
+        'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf': 'reboot',
+        'usr/share/pam-configs/oh-no-parent-control-sddm': 'reboot',
+        'usr/share/pam-configs/oh-no-parent-control-sddm-greeter': 'reboot',
+        'usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker': 'reboot',
+        'usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket': 'reboot',
+        'usr/lib/systemd/system/oh-no-parent-control-plasma-locker@.service': 'none',
+        'usr/libexec/oh-no-parent-control-plasma-locker-auth': 'none',
+        'usr/libexec/oh-no-parent-control-plasma-locker-check': 'none',
+        'usr/share/dbus-1/system.d/oh-no-parent-control-plasma.conf': 'process-restart',
+        'usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf': 'process-restart',
+        'usr/lib/systemd/system/oh-no-parent-control-broker.service.d/plasma.conf': 'process-restart',
+        'usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/extension.js': 'session-renewal',
+        'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml': 'session-renewal',
+    }.items():
+        assert entries[path]['activation'] == impact
+        assert entries[path]['sha256'] == hashlib.sha256((root / path).read_bytes()).hexdigest()
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(root / 'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf')
+    assert config['General']['DisplayServer'] == 'x11'
+    assert config['Wayland']['SessionCommand'] == '/usr/libexec/oh-no-parent-control-sddm-session'
+    for command in ('auth', 'check'):
+        assert os.access(root / f'usr/libexec/oh-no-parent-control-plasma-locker-{command}', os.X_OK)
+
+
 def test_wellbeing_recovery_payload_activates_across_lingering_user_managers(production_payload):
     manifest = json.loads((production_payload / (
         'usr/share/oh-no-parent-control/package-activation.json')).read_text())

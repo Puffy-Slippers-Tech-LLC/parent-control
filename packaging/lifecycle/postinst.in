@@ -9,6 +9,7 @@ if [ "$1" = abort-remove ]; then
     finish_grant_retirement
     /usr/libexec/oh-no-parent-control-uninstall --restore
 @pam_restore@
+@desktop_configure@
     /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ verify
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ rollback
 fi
@@ -142,7 +143,7 @@ if [ "$1" = configure ]; then
         echo 'oh-no-parent-control: configuring package-owned kiosk account' >&2
         usermod --comment "Oh No! Parent Control" \
             --home "/home/$kiosk_user" --shell /usr/sbin/nologin "$kiosk_user"
-        passwd --delete "$kiosk_user"
+@station_password@
     fi
     visibility_needed=$(/usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ visibility-needed)
     case "$visibility_needed" in
@@ -241,6 +242,7 @@ if [ "$1" = configure ]; then
 
     echo 'oh-no-parent-control: reloading systemd and D-Bus configuration' >&2
     systemctl --system daemon-reload
+@desktop_configure@
     # The bus resolves policy user names only when it loads configuration.
     # Reload after creating the accounts and wait before starting services;
     # invoke-rc.d does not wait on a degraded system.

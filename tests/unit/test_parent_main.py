@@ -6,6 +6,7 @@ from unittest import mock
 from types import SimpleNamespace
 from gi.repository import Gio, GLib
 
+from broker.oh_no_parent_control import desktops
 from common.oh_no_parent_control_ui.languages import selected_language, session_language, supported_language
 from common.oh_no_parent_control_ui import messages as m
 
@@ -14,7 +15,30 @@ from parent.oh_no_parent_control_parent.main import (
     ACCOUNT_REFRESH_SECONDS, APPLICATION_ICON_NAME, APP_LIST_STATES, CATALOG_ROW_BATCH_SIZE, CUSTOM_DAILY_LIMIT_INDEX, DAILY_LIMIT_PRESETS, MATCH_RULES, TIME_STATUS_RETRY_DELAYS_SECONDS, STATES, ParentAccountSelector, ParentWindow, _can_start, _daily_limit_label, _daily_limit_selection, _minutes_label,
     _time_breakdown_states,
     _daily_limit_keyboard_selection,
+    _sign_in_notice,
 )
+
+
+def test_sign_in_notice_names_the_admitted_desktop_and_requires_the_greeter(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    hook = tmp_path / "sddm-session"
+    selected = tmp_path / "display-manager.service"
+    monkeypatch.setattr(desktops, "LOGIN_MANAGERS", (desktops.GDM, replace(desktops.SDDM, hooks=hook)))
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", selected)
+    selected.symlink_to("sddm.service")
+    assert "only to GNOME." in _sign_in_notice()
+    hook.touch()
+    for os_id, expected in (("ubuntu", "KDE Plasma"), ("kubuntu", "KDE Plasma"), ("fedora", "GNOME")):
+        monkeypatch.setattr(desktops, "_running_os_id", lambda: os_id)
+        notice = _sign_in_notice()
+        assert f"only to {expected}." in notice
+        assert "must use the sign-in screen each time" in notice
+        assert "after they sign out" in notice
+    selected.unlink()
+    selected.symlink_to("gdm.service")
+    monkeypatch.setattr(desktops, "_running_os_id", lambda: "ubuntu")
+    assert "only to GNOME." in _sign_in_notice()
 
 
 class FakeDropDown:

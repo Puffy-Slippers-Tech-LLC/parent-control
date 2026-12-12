@@ -7443,6 +7443,49 @@ def test_entering_the_desktop_waits_for_a_change_in_progress(redemption):
             state.broker.enter_desktop(0, 1001)
 
 
+@pytest.mark.parametrize(("os_release", "limited", "allowed"), (
+    ("ID=ubuntu\n", True, True),
+    ("ID=ubuntu\nVARIANT_ID=kubuntu\n", True, True),
+    ("ID=kubuntu\n", True, True),
+    ("ID=fedora\n", True, False),
+    ("ID=example\nID_LIKE=ubuntu\n", True, False),
+    (None, True, False),
+    ("ID=\n", True, False),
+    ("ID=fedora\n", False, True),
+), ids=("ubuntu", "shared-kubuntu-id", "explicit-kubuntu-id", "fedora",
+        "ubuntu-like", "missing-id", "invalid-id", "unrestricted"))
+def test_native_locker_checks_distribution_before_changing_managed_state(
+        redemption, sddm_hooks, monkeypatch, os_release, limited, allowed):
+    from oh_no_parent_control import desktops
+
+    state = redemption
+    sddm_hooks.touch()
+    read_release = mock.Mock(return_value=os_release, side_effect=FileNotFoundError if os_release is None else None)
+    monkeypatch.setattr(desktops, "_read_os_release", read_release)
+    state.preferences.values[1001]["parent_control_enabled"] = limited
+    if not limited:
+        state.accounts.limit_type = 0
+    before = seed_record(state.store, saved=SavedBalance(300))
+    state.accounts.filter = (False, STRICT)
+    session = replace(state.child, service="sddm", desktop="KDE", locked=True, state="active")
+    state.sessions.locker_session.return_value = session
+    state.sessions.resolve.return_value = session
+    args = (0, session.uid, session.service, session.session_id, session.started_monotonic)
+    if allowed:
+        assert state.broker.enter_desktop(*args, locked_peer_pid=12345)
+    else:
+        with pytest.raises(AccessDenied, match="running distribution"):
+            state.broker.enter_desktop(*args, locked_peer_pid=12345)
+    if allowed and limited:
+        assert state.record().saved is None
+        assert state.accounts.extension == (state.epoch, 420)
+    else:
+        assert state.record() == before
+        assert state.accounts.extension == (0, 0)
+        assert not any(event[0].startswith("set_") for event in state.accounts.events)
+        assert session.locked
+
+
 def test_stale_native_locker_rolls_back_a_provisional_saved_grant(redemption, sddm_hooks, monkeypatch):
     state = redemption
     sddm_hooks.touch()

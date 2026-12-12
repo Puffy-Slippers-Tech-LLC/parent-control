@@ -15,6 +15,9 @@ waited compiler child forwarding scratch leases. Its symbols remain local to
 that pytest process; real libpam dispatch and module results are retained, with
 no host audit socket, service, account or shared mutable state. Existing unit
 overlap remains safe; these modules have no cleanup or UI inventory membership.
+The Ubuntu upgrade check runs bounded pam-auth-update children with a private
+root, profiles and debconf databases. The SDDM configuration, ownership and
+helper checks also stay in pytest scratch and share no mutable host files.
 The locker checks use private PAM stacks, a short-lived private Unix socket
 and bounded, reaped helper children. They touch no host PAM files or live bus.
 The Plasma adapter checks use private socket pairs and descriptors for the

@@ -37,7 +37,7 @@ execute_after_dh_installdeb:
 
 override_dh_installsystemd:
 	# Maintainer scripts own the migration stop and manifest-selected activation.
-	dh_installsystemd --no-start --no-stop-on-upgrade
+	dh_installsystemd --no-start --no-stop-on-upgrade --no-enable
 
 # Ubuntu's automatic dbgsym extraction reseeds build IDs with the package
 # version. Keep linker content IDs and omit detached debug links/packages so

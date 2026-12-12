@@ -273,6 +273,12 @@ class LogindSessions:
                 and replace(current, locked=session.locked, idle=session.idle,
                             idle_since_monotonic=session.idle_since_monotonic) == session)
 
+    def verify_plasma_compositor(self, session, pid, *, timeout_seconds):
+        deadline = _bounded_deadline(timeout_seconds)
+        _current, seat = self._read_session(session.path, deadline)
+        if not seat or not self._plasma_compositor_matches(session, seat, pid, deadline):
+            raise RuntimeError("Plasma locker does not belong to the selected desktop")
+
     def _read_session(self, path, deadline):
         if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path):
             raise ValueError("invalid logind session path")

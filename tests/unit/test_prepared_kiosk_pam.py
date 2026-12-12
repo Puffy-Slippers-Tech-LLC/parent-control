@@ -10,7 +10,9 @@ import fcntl
 import importlib.util
 import json
 import os
+from pathlib import Path
 import subprocess
+import sys
 import time
 from types import SimpleNamespace
 
@@ -179,6 +181,9 @@ def test_ownership_conflict_rejects_entry_and_restoration_allows_retry(routing, 
 
 @pytest.fixture
 def sddm_route(routing, monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT / 'broker'))
+    from oh_no_parent_control import sddm_return
+
     helper, _state = routing
     main = tmp_path / 'etc/sddm.conf'
     dropin = main.parent / 'sddm.conf.d/90-oh-no-parent-control.conf'
@@ -186,7 +191,15 @@ def sddm_route(routing, monkeypatch, tmp_path):
     for name, value in [('SDDM_CONFIG', dropin), ('SDDM_MAIN_CONFIG', main),
                         ('SDDM_SESSION_COMMAND', launcher), ('KIOSK_ENTRY', entry)]:
         monkeypatch.setattr(helper, name, value)
-    monkeypatch.setattr(helper, 'sddm_requests_launch', lambda: True)
+    process = tmp_path / 'sddm-helper'
+    process.mkdir(mode=0o755)
+    process.chmod(0o755)
+    (process / 'cmdline').write_bytes(b'\0'.join((b'sddm-helper', b'--socket', b'/private', b'--id', b'1',
+                                                b'--user', helper.KIOSK_USER.encode(), b'--start',
+                                                b'startplasma-wayland', b'')))
+    monkeypatch.setattr(sddm_return, '_helper_origin', lambda: (process, 50, 250))
+    monkeypatch.setattr(sddm_return, 'STATION_FENCE', process / 'sddm-session-ready')
+    monkeypatch.setattr(sddm_return, 'STATION_OWNER', os.getuid())
     monkeypatch.setenv('PAM_SERVICE', 'sddm')
     monkeypatch.setenv('ONPC_PAM_UID', '12345')
     # Match installed permissions even on hosts with a group-writable umask.
@@ -202,6 +215,27 @@ def sddm_route(routing, monkeypatch, tmp_path):
     main.write_text('[X11]\nSessionCommand=/vendor/x11-session\n[General]\nDisplayServer=x11\n')
     main.chmod(0o644)
     return helper, dropin, main
+
+
+@pytest.mark.parametrize('broker_status', ['name-has-no-owner', 'reboot-required'])
+def test_sddm_station_can_open_with_an_unavailable_management_broker(sddm_route, monkeypatch, broker_status):
+    from oh_no_parent_control import sddm_return
+
+    helper, _dropin, _main = sddm_route
+    calls = []
+
+    def unavailable(*arguments):
+        calls.append(arguments)
+        raise sddm_return.GLib.Error(broker_status)
+
+    def connect(*arguments):
+        calls.append(arguments)
+        return SimpleNamespace(call_sync=unavailable)
+
+    monkeypatch.setattr(sddm_return.Gio, 'bus_get_sync', connect)
+    for stage in ('auth', 'account', 'session'):
+        assert helper.main([f'--kiosk-{stage}']) == 0
+    assert calls == []
 
 
 def test_sddm_route_requires_package_identity_and_effective_wayland_binding(sddm_route, monkeypatch):
@@ -254,13 +288,23 @@ def test_sddm_route_allows_trusted_group_writes_to_local_config(sddm_route, monk
     # parent directories. Check the refusal of the theme file itself.
     with pytest.raises(ValueError, match='^unsafe SDDM configuration$'):
         helper.verify_sddm_configuration()
-
     monkeypatch.setattr(helper, '_OWNER_GID', dropin.parent.stat().st_gid)
     theme.chmod(0o644)
     dropin.parent.chmod(0o775)
     assert helper.main(['--kiosk-auth']) == 0
     dropin.parent.chmod(0o777)
     assert helper.main(['--kiosk-auth']) != 0
+
+
+def test_sddm_install_refuses_to_override_native_greeter_choice(sddm_route):
+    helper, dropin, main = sddm_route
+    stock = dropin.with_name('10-wayland.conf')
+    stock.write_text('[General]\nDisplayServer=wayland\n')
+    stock.chmod(0o644)
+    assert helper.main(['--verify-sddm-configuration']) == 0
+    main.write_text('[General]\nDisplayServer=wayland\n')
+    assert helper.main(['--preflight-sddm-configuration']) != 0
+    assert main.read_text() == '[General]\nDisplayServer=wayland\n'
 
 
 @pytest.fixture(scope='module')
@@ -377,6 +421,24 @@ def test_native_account_session_binding_and_exact_environment(native, monkeypatc
         assert 'XDG_SESSION_TYPE' not in environment
         assert environment['PATH'] == '/usr/sbin:/usr/bin:/sbin:/bin'
         assert 'PYTHONPATH' not in environment
+
+
+def test_plasma_native_factor_stack_supports_an_absolute_vendor_path(native, tmp_path):
+    vendor = tmp_path / 'native-password'
+    vendor.write_text('auth sufficient pam_permit.so\naccount required pam_deny.so\n')
+    template = (PROFILES / 'oh-no-parent-control-plasma-locker').read_text()
+    stack = template.replace('@NATIVE_SERVICE@', str(vendor))
+    # The real libpam checks the absolute substack and includes. Stand in for
+    # the outer locker process's exemption while preserving each next callback.
+    stack = stack.replace('pam_oh_no_parent_control.so locker\n', 'pam_permit.so\n').replace(
+        'success=done ignore=ignore default=die', 'success=ok')
+    stack = stack.replace('pam_oh_no_parent_control.so locker-finish', 'pam_deny.so')
+    with native.transaction(service='kde', stack=stack) as handle:
+        assert native.pam.pam_authenticate(handle, 0) != 0
+        assert native.pam.pam_acct_mgmt(handle, 0) != 0
+    stack = stack.replace('default=die] pam_deny.so', 'default=ok] pam_permit.so')
+    with native.transaction(service='kde', stack=stack) as handle:
+        assert native.pam.pam_authenticate(handle, 0) == 0
 
 
 def sddm_station_stack(native, *, ordinary_password='pam_deny.so', auth_prefix='', account_prefix=''):
@@ -737,6 +799,82 @@ def test_ubuntu_install_restore_remove_preserves_baseline_and_vendor_content(ubu
     assert state.commands[-1][0][-2:] == ['--enable' if choice == 'enabled' else '--disable', 'malcontent']
     assert all((helper.PAM / name).read_text() == state.original for name in helper.FILES['ubuntu'])
     helper.configure('ubuntu', 'remove')
+
+
+def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, monkeypatch):
+    pam_update = Path('/usr/sbin/pam-auth-update')
+    if not pam_update.is_file():
+        pytest.skip('Ubuntu pam-auth-update is required')
+    assert "'--root'" in pam_update.read_text(), 'pam-auth-update must support private fixture paths'
+    system_profiles = Path('/usr/share/pam-configs')
+    pam = tmp_path / 'etc/pam.d'
+    installed = tmp_path / 'usr/share/pam-configs'
+    pam.mkdir(parents=True)
+    installed.mkdir(parents=True)
+    (tmp_path / 'var/lib/pam').mkdir(parents=True)
+    for name in ('unix', 'systemd'):
+        (installed / name).write_bytes((system_profiles / name).read_bytes())
+    for name in ('auth', 'account', 'session', 'session-noninteractive', 'password'):
+        path = 'common-' + name
+        (pam / path).write_bytes((Path('/usr/share/pam') / path).read_bytes())
+    config = tmp_path / 'debconf.conf'
+    config.write_text(f'Config: config\nTemplates: templates\n\nName: config\nDriver: File\n'
+                      f'Filename: {tmp_path}/debconf-config\n\nName: templates\nDriver: File\n'
+                      f'Filename: {tmp_path}/debconf-templates\n')
+
+    def update(*arguments):
+        result = subprocess.run([str(pam_update), '--root', str(tmp_path), '--package', *arguments],
+                                env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C',
+                                     'DEBIAN_FRONTEND': 'noninteractive', 'DEBCONF_SYSTEMRC': str(config)},
+                                capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors())
+        assert result.returncode == 0 and 'not updating' not in result.stderr, result.stderr
+
+    limits = 'oh-no-parent-control-session-limits'
+    kiosk = 'oh-no-parent-control-kiosk-only'
+    for name in (limits, kiosk):
+        (installed / name).write_bytes((PROFILES / name).read_bytes())
+    (installed / limits).write_text(''.join(line for line in (installed / limits).read_text().splitlines(True)
+                                           if 'locker-inner' not in line))
+    # Bootstrap the distro's previous selection only inside the private root.
+    # The actual product upgrade and removal below never force local changes.
+    update('--force', '--enable', limits, kiosk)
+    assert 'sddm-station' not in (pam / 'common-auth').read_text()
+    sddm, greeter = 'oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter'
+    for name in (limits, sddm, greeter):
+        (installed / name).write_bytes((PROFILES / name).read_bytes())
+    update('--enable', limits, kiosk, sddm, greeter)
+    native = ('@include common-account\n'
+              'session required pam_loginuid.so\n@include common-session\n')
+    (pam / 'sddm').write_text('auth requisite pam_nologin.so\n@include common-auth\n' +
+                             native + '@include common-password\nsession required pam_env.so\n')
+    (pam / 'sddm-autologin').write_text('auth required pam_permit.so\n' + native)
+    (pam / 'sddm-greeter').write_text('auth required pam_permit.so\n' + native)
+
+    def load(name, path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, module)
+        exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)
+        return module
+
+    distro = load('distro_pam', DISTRO_PAM)
+    load('lifecycle_migration', ROOT / 'packaging/lifecycle_migration.py')
+    desktop = load('ubuntu_plasma', ROOT / 'packaging/ubuntu_plasma.py')
+    monkeypatch.setattr(desktop, 'PAM', pam)
+    monkeypatch.setattr(desktop, 'read', lambda path: (path.stat(), path.read_bytes()))
+    monkeypatch.setattr(distro, 'PAM', pam)
+    distro.verify('ubuntu', installed=True)
+    desktop.verify_pam()
+    with (pam / 'sddm').open('r+') as stack:
+        text = stack.read()
+        stack.seek(0)
+        stack.write('account sufficient pam_localuser.so\n' + text)
+    with pytest.raises(ValueError, match='can skip the product check'):
+        desktop.verify_pam()
+    (pam / 'sddm').write_text('auth requisite pam_nologin.so\n@include common-auth\n' +
+                             native + '@include common-password\n')
+    update('--remove', limits, kiosk, sddm, greeter)
+    distro.verify('ubuntu', installed=False)
 
 
 def test_ubuntu_local_edit_and_failed_removal_preserve_owned_retry(ubuntu):

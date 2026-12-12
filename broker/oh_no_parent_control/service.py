@@ -392,13 +392,15 @@ def production_dependencies(connection) -> ServiceDependencies:
                                    early_pattern_guards=originally_permissive_policy()), preferences,
     )
     supports_plasma = needs_logind_protection()
+    extensions = ExtensionManager()
+    sessions = LogindSessions(connection)
     return ServiceDependencies(
         credentials=credentials,
         accounts=accounts,
         config_loader=lambda: config.load(CONFIG_PATH),
         authorizer=PolkitAuthorizer(connection),
         preferences=preferences,
-        extensions=ExtensionManager(),
+        extensions=extensions,
         timer_usage=TimerUsage(connection),
         application_catalog=list_apps,
         running_apps=RunningAppTerminator(
@@ -406,8 +408,8 @@ def production_dependencies(connection) -> ServiceDependencies:
         ),
         extension_monitor_factory=ExtensionMonitor,
         grant_store=GrantStore(),
-        sessions=LogindSessions(connection),
-        plasma_policy=PlasmaPolicy(connection) if supports_plasma else None,
+        sessions=sessions,
+        plasma_policy=PlasmaPolicy(connection, sessions=sessions, transport=extensions) if supports_plasma else None,
         plasma_panel_factory=PlasmaPanel if supports_plasma else None,
     )
 
@@ -488,7 +490,7 @@ class Service:
         # cannot inherit stale execution policy.
         self.accounts.sync_execution_policy()
         if self._has_plasma_policy:
-            self._reconcile_plasma_policy()
+            self.broker.reconcile_plasma_policy(required=True)
         self._startup_times["policy_ready_ns"] = time.monotonic_ns()
         refreshed_uids = self.broker.refresh_enabled_extensions()
         self._startup_times["extensions_ready_ns"] = time.monotonic_ns()

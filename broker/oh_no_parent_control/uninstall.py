@@ -21,6 +21,7 @@ LOG = get_logger("uninstall")
 PREFERENCES_DIRECTORY = Path("/var/lib/oh-no-parent-control/preferences")
 SNAPSHOT_PATH = Path("/var/lib/oh-no-parent-control/uninstall-enforcement.json")
 PREFERENCE_NAME = re.compile(r"([1-9][0-9]*)\.json")
+GNOME_SHELL = Path("/usr/bin/gnome-shell")
 
 
 class UninstallCleanupError(RuntimeError):
@@ -30,22 +31,30 @@ class UninstallCleanupError(RuntimeError):
 def _validate_snapshot(value: object) -> dict:
     if not isinstance(value, dict) or set(value) != {"version", "accounts"}:
         raise UninstallCleanupError("uninstall snapshot is invalid")
-    if value["version"] != 1 or type(value["version"]) is not int:
+    version = value["version"]
+    if type(version) is not int or version not in (1, 2):
         raise UninstallCleanupError("uninstall snapshot version is invalid")
     if not isinstance(value["accounts"], list):
         raise UninstallCleanupError("uninstall snapshot accounts are invalid")
     accounts = []
     seen = set()
+    extension_key = "extension_enabled" if version == 1 else "extension_state"
     for account in value["accounts"]:
         if not isinstance(account, dict) or set(account) != {
-                "uid", "extension_enabled", "limit_type", "daily_limit",
+                "uid", extension_key, "limit_type", "daily_limit",
                 "active_extension", "app_filter"}:
             raise UninstallCleanupError("uninstall snapshot account is invalid")
         uid = account["uid"]
         if type(uid) is not int or not 0 < uid <= UINT32_MAX or uid in seen:
             raise UninstallCleanupError("uninstall snapshot UID is invalid")
         seen.add(uid)
-        if type(account["extension_enabled"]) is not bool:
+        extension = account[extension_key]
+        if version == 1:
+            if type(extension) is not bool:
+                raise UninstallCleanupError("uninstall snapshot extension state is invalid")
+        elif extension is not None and (
+                not isinstance(extension, list) or len(extension) != 3 or
+                any(type(present) is not bool for present in extension)):
             raise UninstallCleanupError("uninstall snapshot extension state is invalid")
         if (type(account["limit_type"]) is not int or
                 not 0 <= account["limit_type"] <= UINT32_MAX or
@@ -68,7 +77,7 @@ def _validate_snapshot(value: object) -> dict:
             "active_extension": tuple(active),
             "app_filter": (app_filter[0], tuple(app_filter[1])),
         })
-    return {"version": 1, "accounts": accounts}
+    return {"version": version, "accounts": accounts}
 
 
 def _read_snapshot(path: Path, *, required_owner: int = 0) -> dict | None:
@@ -186,18 +195,19 @@ class UninstallCleaner:
     def _capture(self, uids: tuple[int, ...]) -> dict:
         accounts = []
         for uid in uids:
-            preferences = self._preferences.load(uid)
+            self._preferences.load(uid)  # Verify the managed policy record before clearing it.
             allowlist, targets = self._accounts.get_filter(uid)
             active_extension = self._accounts.get_extension(uid)
+            extension = None if self._extensions is None else list(self._extensions.removal_state(uid))
             accounts.append({
                 "uid": uid,
-                "extension_enabled": preferences["parent_control_enabled"],
+                "extension_state": extension,
                 "limit_type": self._accounts.get_limit_type(uid),
                 "daily_limit": self._accounts.get_daily_limit(uid),
                 "active_extension": list(active_extension),
                 "app_filter": [allowlist, list(targets)],
             })
-        return _validate_snapshot({"version": 1, "accounts": accounts})
+        return _validate_snapshot({"version": 2, "accounts": accounts})
 
     def _set_time_state(self, uid: int, limit_type: int, daily_limit: int,
                         active_extension) -> None:
@@ -215,13 +225,19 @@ class UninstallCleaner:
                 raise UninstallCleanupError("cannot restore a grant without a limit")
             self._accounts.set_extension(uid, active_extension)
 
-    def _clear_account(self, uid: int) -> list[Exception]:
+    def _require_extensions(self):
+        if self._extensions is None:
+            raise UninstallCleanupError("GNOME extension settings are unavailable")
+        return self._extensions
+
+    def _clear_account(self, uid: int, *, clear_extension: bool) -> list[Exception]:
         errors = []
         operations = (
-            ("extension", lambda: self._extensions.remove(uid)),
             ("time-state", lambda: self._set_time_state(uid, 0, 0, (0, 0))),
             ("app-filter", lambda: self._accounts.set_filter(uid, (False, ()))),
         )
+        if clear_extension:
+            operations = (("extension", lambda: self._require_extensions().remove(uid)), *operations)
         for operation, callback in operations:
             try:
                 callback()
@@ -267,10 +283,11 @@ class UninstallCleaner:
                 raise UninstallCleanupError(
                     "could not snapshot derived enforcement"
                 ) from error
-        snapshot_uids = tuple(account["uid"] for account in snapshot["accounts"])
         errors = []
-        for uid in snapshot_uids:
-            errors.extend(self._clear_account(uid))
+        for account in snapshot["accounts"]:
+            clear_extension = (self._extensions is not None if snapshot["version"] == 1
+                               else account["extension_state"] is not None)
+            errors.extend(self._clear_account(account["uid"], clear_extension=clear_extension))
         try:
             self._execution_policy.remove()
         except Exception as error:
@@ -302,9 +319,13 @@ class UninstallCleaner:
                     state["active_extension"])),
                 ("app-filter", lambda: self._accounts.set_filter(
                     uid, state["app_filter"])),
-                ("extension", lambda: self._extensions.set_enabled(
-                    uid, state["extension_enabled"])),
             )
+            if snapshot["version"] == 1 and self._extensions is not None:
+                operations += (("extension", lambda: self._extensions.set_enabled(
+                    uid, state["extension_enabled"])),)
+            elif snapshot["version"] == 2 and state["extension_state"] is not None:
+                operations += (("extension", lambda: self._require_extensions().restore_removal_state(
+                    uid, tuple(state["extension_state"]))),)
             for operation, callback in operations:
                 try:
                     callback()
@@ -341,6 +362,20 @@ class UninstallCleaner:
         LOG.info("uninstall.016")
 
 
+def _extension_cleanup(Gio):
+    from .extension_manager import ExtensionManager, SCHEMA
+
+    # Users of either login manager may have persistent GNOME settings.
+    # A present but broken GNOME installation still needs verified cleanup.
+    try:
+        GNOME_SHELL.lstat()
+    except FileNotFoundError:
+        source = Gio.SettingsSchemaSource.get_default()
+        if source is None or source.lookup(SCHEMA, True) is None:
+            return None
+    return ExtensionManager()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     action = parser.add_mutually_exclusive_group(required=True)
@@ -357,7 +392,6 @@ def main() -> int:
 
     from .adapters import AccountsService
     from .execution_policy import FapolicydPolicy, originally_permissive_policy
-    from .extension_manager import ExtensionManager
     from .preferences import PreferenceStore
 
     connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
@@ -370,7 +404,7 @@ def main() -> int:
         preferences if args.restore else None,
     )
     cleaner = UninstallCleaner(
-        accounts, ExtensionManager(), execution_policy, preferences,
+        accounts, _extension_cleanup(Gio), execution_policy, preferences,
     )
     if args.restore:
         cleaner.restore()

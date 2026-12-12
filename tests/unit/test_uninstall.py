@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -69,6 +70,12 @@ class Extensions:
     def __init__(self):
         self.events = []
 
+    def removal_state(self, uid):
+        return (True, False, True)
+
+    def restore_removal_state(self, uid, state):
+        self.events.append((uid, state))
+
     def set_enabled(self, uid, enabled):
         self.events.append((uid, enabled))
 
@@ -104,7 +111,7 @@ class UninstallTests(unittest.TestCase):
                     mock.patch.object(uninstall, 'UninstallCleaner') as cleaner,
                     mock.patch('gi.repository.Gio.bus_get_sync'),
                     mock.patch('oh_no_parent_control.adapters.AccountsService'),
-                    mock.patch('oh_no_parent_control.extension_manager.ExtensionManager'),
+                    mock.patch.object(uninstall, '_extension_cleanup'),
                     mock.patch('oh_no_parent_control.preferences.PreferenceStore'),
                     mock.patch.object(execution_policy, 'originally_permissive_policy', return_value=True) as mode,
                     mock.patch.object(execution_policy, 'FapolicydPolicy') as policy):
@@ -116,6 +123,27 @@ class UninstallTests(unittest.TestCase):
                 else:
                     mode.assert_not_called()
                     cleaner.return_value.remove.assert_called_once_with(())
+
+    def test_extension_cleanup_is_omitted_only_without_shell_or_schema(self):
+        from oh_no_parent_control import uninstall
+        from oh_no_parent_control.extension_manager import SCHEMA
+
+        for shell, schema, expected in (
+                (False, False, False),  # Plasma without GNOME Shell.
+                (False, True, True),    # Persistent GNOME settings remain available.
+                (True, False, True)):   # An incomplete GNOME install must still verify cleanup.
+            with (self.subTest(shell=shell, schema=schema),
+                    mock.patch.object(uninstall, "GNOME_SHELL") as executable,
+                    mock.patch("oh_no_parent_control.extension_manager.ExtensionManager") as manager):
+                executable.lstat.side_effect = None if shell else FileNotFoundError
+                source = mock.Mock()
+                source.lookup.return_value = object() if schema else None
+                gio = SimpleNamespace(SettingsSchemaSource=mock.Mock())
+                gio.SettingsSchemaSource.get_default.return_value = source
+
+                self.assertIs(uninstall._extension_cleanup(gio), manager.return_value if expected else None)
+                if not shell:
+                    source.lookup.assert_called_once_with(SCHEMA, True)
 
     def test_personal_only_accounts_are_not_enforcement_cleanup_targets(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -210,28 +238,93 @@ class UninstallTests(unittest.TestCase):
 
     @mock.patch("oh_no_parent_control.uninstall.os.geteuid", return_value=0)
     def test_abort_remove_restores_the_exact_snapshot(self, _geteuid):
+        for has_shell in (True, False):
+            with self.subTest(has_shell=has_shell), tempfile.TemporaryDirectory() as temporary:
+                accounts = Accounts((1001,))
+                extensions = Extensions() if has_shell else None
+                policy = Policy()
+                snapshot = Path(temporary) / "uninstall-enforcement.json"
+                cleaner = UninstallCleaner(
+                    accounts, extensions, policy, Preferences(), snapshot,
+                    snapshot_owner=os.getuid(),
+                )
+                cleaner.remove((1001,))
+                self.assertEqual(accounts.values[1001], {
+                    "limit_type": 0,
+                    "daily_limit": 0,
+                    "extension": (0, 0),
+                    "filter": (False, ()),
+                })
+                self.assertEqual(policy.remove_count, 1)
+                cleaner.restore()
+
+                self.assertFalse(snapshot.exists())
+                self.assertEqual(accounts.values[1001], {
+                    "limit_type": 1,
+                    "daily_limit": 3600,
+                    "extension": (100, 200),
+                    "filter": (False, ("/usr/bin/game",)),
+                })
+                if extensions is not None:
+                    self.assertEqual(extensions.events, [(1001, "removed"), (1001, (True, False, True))])
+                self.assertEqual(accounts.sync_count, 1)
+
+    @mock.patch("oh_no_parent_control.uninstall.os.geteuid", return_value=0)
+    def test_abort_remove_preserves_absent_extension_for_plasma_child_with_controls_on(self, _geteuid):
+        from oh_no_parent_control.extension_manager import (
+            DISABLED_KEY, DISABLE_ALL_KEY, ENABLED_KEY, ExtensionManager,
+        )
+
         accounts = Accounts((1001,))
-        extensions = Extensions()
-        policy = Policy()
+        extension_manager = ExtensionManager()
+        user = SimpleNamespace(pw_uid=1001)
+        settings = {
+            ENABLED_KEY: ["another-enabled-extension"],
+            DISABLED_KEY: ["another-disabled-extension"],
+            DISABLE_ALL_KEY: True,
+        }
+        before = settings.copy()
         with tempfile.TemporaryDirectory() as temporary:
-            snapshot = Path(temporary) / "uninstall-enforcement.json"
+            snapshot = Path(temporary) / "snapshot"
             cleaner = UninstallCleaner(
-                accounts, extensions, policy, Preferences(), snapshot,
+                accounts, extension_manager, Policy(), Preferences(enabled=True), snapshot,
                 snapshot_owner=os.getuid(),
             )
-            cleaner.remove((1001,))
-            cleaner.restore()
-
+            with (
+                mock.patch.object(extension_manager, "_account_with_verified_home", return_value=user),
+                mock.patch.object(extension_manager, "_shell_owner", return_value=None),
+                mock.patch.object(extension_manager, "_list", side_effect=lambda _user, key: settings[key]),
+                mock.patch.object(extension_manager, "_set_list") as write_list,
+                mock.patch.object(extension_manager, "_set_boolean") as write_switch,
+            ):
+                cleaner.remove((1001,))
+                state = json.loads(snapshot.read_text())["accounts"][0]
+                self.assertEqual(state["extension_state"], [False, False, False])
+                cleaner.restore()
+                write_list.assert_not_called()
+                write_switch.assert_not_called()
             self.assertFalse(snapshot.exists())
+        self.assertEqual(settings, before)
+        self.assertEqual(accounts.get_limit_type(1001), 1)
+        self.assertEqual(accounts.get_extension(1001), (100, 200))
 
-        self.assertEqual(accounts.values[1001], {
-            "limit_type": 1,
-            "daily_limit": 3600,
-            "extension": (100, 200),
-            "filter": (False, ("/usr/bin/game",)),
-        })
-        self.assertEqual(extensions.events[-1], (1001, True))
-        self.assertEqual(accounts.sync_count, 1)
+    @mock.patch("oh_no_parent_control.uninstall.os.geteuid", return_value=0)
+    def test_abort_remove_still_restores_a_version_one_snapshot(self, _geteuid):
+        accounts = Accounts((1001,))
+        extensions = Extensions()
+        with tempfile.TemporaryDirectory() as temporary:
+            snapshot = Path(temporary) / "snapshot"
+            snapshot.write_text(json.dumps({"version": 1, "accounts": [{
+                "uid": 1001, "extension_enabled": True, "limit_type": 1, "daily_limit": 3600,
+                "active_extension": [100, 200], "app_filter": [False, ["/usr/bin/game"]],
+            }]}))
+            snapshot.chmod(0o600)
+            UninstallCleaner(
+                accounts, extensions, Policy(), Preferences(), snapshot,
+                snapshot_owner=os.getuid(),
+            ).restore()
+            self.assertFalse(snapshot.exists())
+        self.assertEqual(extensions.events, [(1001, True)])
 
     @mock.patch("oh_no_parent_control.uninstall.os.geteuid", return_value=0)
     def test_failed_grant_clear_does_not_disable_limits(self, _geteuid):

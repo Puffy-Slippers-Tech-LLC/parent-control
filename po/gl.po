@@ -2015,7 +2015,7 @@ msgstr "Abrir a axuda sobre as plataformas compatíbeis."
 msgid "Close the unsupported platform notice."
 msgstr "Pechar o aviso de plataforma non compatíbel."
 
-#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
-#. the desktop's name, unchanged.
-msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
-msgstr "Co límite de tempo de pantalla, este menor só pode iniciar sesión en GNOME. Se agora ten a sesión iniciada noutro escritorio, o cambio aplicarase cando peche a sesión."
+#. Translators: The desktop is GNOME or KDE Plasma.
+#, python-format
+msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "Co límite de tempo de pantalla, este menor só pode iniciar sesión en %(desktop)s. Debe usar a pantalla de inicio de sesión cada vez. Se agora ten a sesión iniciada noutro escritorio, o cambio aplicarase cando peche a sesión."

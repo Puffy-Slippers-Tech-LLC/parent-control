@@ -9,6 +9,7 @@ import gi
 import gi.repository
 from gi.repository import Gio, GLib
 
+from oh_no_parent_control import desktops
 from tools import plasma_locker_check
 
 
@@ -442,7 +443,7 @@ def test_entry_rechecks_the_active_grant_at_handoff(gdm, handoff, expected):
 @pytest.mark.parametrize("step", [AUTHENTICATE, ACCOUNT, ENTER])
 @pytest.mark.parametrize("service,checked", [
     ("gdm-password", True), ("gdm-fingerprint", True), ("gdm-smartcard", True),
-    ("gdm-smartcard-sssd-or-password", True), ("gdm-autologin", True),
+    ("gdm-smartcard-sssd-or-password", True),
     ("gdm-launch-environment", False), ("gdm", False), ("login", False), ("sudo", False), ("", False),
     ("sddm", False),
 ])
@@ -450,6 +451,24 @@ def test_every_paired_sign_in_gets_the_same_checks(gdm, sddm_hooks, step, servic
     """Without its installed hooks, SDDM is not a paired login manager."""
     assert gdm.outcome(step=step, service=service) == ("ALLOWED" if checked else "UNPAIRED")
     assert bool(gdm.calls) is checked
+
+
+@pytest.mark.parametrize("service", ["gdm-autologin", "sddm-autologin"])
+def test_automatic_sign_in_refuses_only_limited_accounts(gdm, sddm_hooks, service):
+    sddm_hooks.touch()
+    for step in (AUTHENTICATE, ACCOUNT, ENTER):
+        assert gdm.outcome(step=step, service=service) == "REFUSED"
+    gdm.malcontent = [(True, 120, False, False)]
+    for step in (AUTHENTICATE, ACCOUNT, ENTER):
+        assert gdm.outcome(step=step, service=service) == "ALLOWED"
+    assert gdm.calls == []
+
+
+def test_gdm_password_still_restores_a_desktop_from_earlier_automatic_sign_in(gdm, monkeypatch):
+    monkeypatch.setattr(desktops, "_read_os_release", lambda: "ID=fedora\n")
+    gdm.sessions = [[desktop(service="gdm-autologin")]]
+    assert gdm.outcome(step=ACCOUNT) == "ALLOWED"
+    assert "EnterDesktop" in gdm.calls
 
 
 @pytest.mark.parametrize("service,checked", [
@@ -496,6 +515,7 @@ def test_sddm_recovers_grants_without_activating_a_desktop_or_gnome_extension(sd
 
 
 def test_sddm_unrestricted_account_keeps_native_entry(sddm, monkeypatch):
+    monkeypatch.setattr(desktops, "_read_os_release", lambda: "ID=fedora\n")
     sddm.malcontent = [(True, 120, False, False)]
     attempt = mock.Mock(side_effect=AssertionError("unrestricted accounts do not need session binding"))
     monkeypatch.setattr(session_limit_check, "_sddm_attempt", attempt)
@@ -556,6 +576,77 @@ def test_sddm_return_binds_the_selected_session_and_obeys_brokers_handoff(sddm, 
     sddm.verify_return.assert_called_once_with(sddm.connection, 1002, "child", "sddm")
     assert sddm.calls == ["EnterDesktopForService"]
     sddm.verify_command.assert_not_called()
+
+
+@pytest.mark.parametrize("retained", [False, True], ids=["fresh", "retained"])
+@pytest.mark.parametrize("release,allowed", [
+    ("ID='ubuntu'\n", True),
+    ('ID="ubuntu"\nVARIANT_ID=kubuntu\n', True),  # Kubuntu's shared Ubuntu identity.
+    ("ID=kubuntu\n", True),
+    ("ID=fedora\n", False),
+    ("ID=derivative\nID_LIKE=ubuntu\n", False),
+    (None, False),
+    ('ID="ubuntu\n', False),
+], ids=["ubuntu", "kubuntu-shared-id", "kubuntu", "fedora", "ubuntu-like", "missing", "invalid"])
+def test_sddm_requires_an_admitted_runtime_os(sddm, monkeypatch, retained, release, allowed):
+    from oh_no_parent_control.sddm_return import VerifiedReturn
+
+    def read_os_release():
+        if release is None:
+            raise FileNotFoundError
+        return release
+
+    monkeypatch.setattr(desktops, "_read_os_release", read_os_release)
+    if retained:
+        sddm.command = None
+        sddm.bound_session = "3", 1_000
+        sddm.verify_return.return_value = VerifiedReturn(1002, "sddm", *sddm.bound_session)
+        assert sddm.sddm(ACCOUNT) == ("ALLOWED" if allowed else "REFUSED")
+    else:
+        assert sddm.sddm(ACCOUNT) == ("FRESH_ALLOWED" if allowed else "REFUSED")
+        assert sddm.sddm(ENTER) == ("ALLOWED" if allowed else "REFUSED")
+    assert ("EnterDesktopForService" in sddm.calls) is allowed
+    # Even if new admission closes, the running session still needs enforcement.
+    pairing = desktops.desktop_pairing("sddm", "KDE", "wayland")
+    assert pairing.broker_records_use and pairing.broker_enforces_expiry
+
+
+def test_runtime_identity_uses_only_the_trusted_system_release(monkeypatch, tmp_path):
+    tmp_path = tmp_path.resolve()
+    local, vendor = tmp_path / "etc-release", tmp_path / "vendor-release"
+    monkeypatch.setattr(desktops, "OS_RELEASE_PATHS", (local, vendor))
+    # Exercise real file lookup and permissions on an unprivileged test host.
+    monkeypatch.setattr(desktops, "fstat", lambda fd: SimpleNamespace(st_uid=0, st_mode=os.fstat(fd).st_mode))
+    monkeypatch.setattr(desktops, "lstat", lambda path: SimpleNamespace(st_uid=0, st_mode=os.lstat(path).st_mode))
+    monkeypatch.setenv("ID", "ubuntu")
+    vendor.write_text("ID=ubuntu\n", encoding="utf-8")
+    vendor.chmod(0o644)
+    assert desktops.SDDM.admits_limited_desktop()  # Standard vendor fallback.
+    local.symlink_to(vendor.name)
+    assert desktops.SDDM.admits_limited_desktop()  # Stock /etc link.
+    local.unlink()
+    other = tmp_path / "other-release"
+    other.write_text("ID=ubuntu\n", encoding="utf-8")
+    other.chmod(0o644)
+    local.symlink_to(other.name)
+    assert not desktops.SDDM.admits_limited_desktop()
+    local.unlink()
+    local.write_text("ID=fedora\nID_LIKE=ubuntu\n", encoding="utf-8")
+    local.chmod(0o644)
+    assert not desktops.SDDM.admits_limited_desktop()  # /etc overrides the vendor file.
+    local.write_text("ID=ubuntu\nID=fedora\n", encoding="utf-8")
+    assert not desktops.SDDM.admits_limited_desktop()
+    local.write_text("ID=ubuntu\n", encoding="utf-8")
+    local.chmod(0o666)
+    assert not desktops.SDDM.admits_limited_desktop()
+    local.chmod(0o644)
+
+    def unreadable(path, *args, **kwargs):
+        assert path == local  # Never try the vendor file after failure to read /etc.
+        raise PermissionError
+
+    monkeypatch.setattr(desktops, "open", unreadable, raising=False)
+    assert not desktops.SDDM.admits_limited_desktop()
 
 
 @pytest.mark.parametrize("command", [None, b"/usr/bin/startplasma-wayland"])
@@ -642,7 +733,8 @@ def test_sddm_checks_the_actual_command_from_a_protected_wayland_entry(monkeypat
 @pytest.mark.parametrize("argument,step,label", [
     ("--authenticate", AUTHENTICATE, "authentication"), ("--account", ACCOUNT, "account"),
     ("--enter", ENTER, "entry")])
-@pytest.mark.parametrize("outcome,status", [("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2), ("UNPAIRED", 3)])
+@pytest.mark.parametrize("outcome,status", [
+    ("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2), ("UNPAIRED", 3), ("REFUSED", 5)])
 def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, step, label, outcome, status):
     monkeypatch.setenv("PAM_USER", "child")
     monkeypatch.setenv("PAM_SERVICE", "gdm-fingerprint")
@@ -659,20 +751,22 @@ def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, st
     assert message.startswith(f"onpc.session-limit {label} outcome=") and "child" not in message
 
 
-@pytest.mark.parametrize("limit,service,hooks,status", [
-    (0, None, False, 0),                 # no limits: no session lookup
-    (None, "gdm-password", False, 2),    # unconfirmed limits
-    (1, "gdm-password", False, 1),       # GDM relies on the gate
-    (3, "gdm-autologin", False, 1),
-    (1, "sddm", False, 1),               # SDDM without its hooks is unpaired
-    (1, "sddm", True, 0),                # SDDM's own hook decided the desktop
-    (1, "login", True, 1),               # unknown route
-    (1, GLib.Error("unavailable"), True, 2),
+@pytest.mark.parametrize("limit,service,hooks,os_id,status", [
+    (0, None, False, "fedora", 0),                 # no limits: no session lookup
+    (None, "gdm-password", False, "fedora", 2),    # unconfirmed limits
+    (1, "gdm-password", False, "ubuntu", 1),       # GDM relies on the gate
+    (3, "gdm-autologin", False, "ubuntu", 1),
+    (1, "sddm", False, "ubuntu", 1),               # SDDM without its hooks is unpaired
+    (1, "sddm", True, "ubuntu", 0),                # SDDM's own hook decided the desktop
+    (1, "sddm", True, "fedora", 1),                # No limited Plasma admission
+    (1, "login", True, "ubuntu", 1),               # unknown route
+    (1, GLib.Error("unavailable"), True, "ubuntu", 2),
 ])
 def test_session_gate_refuses_a_limited_child_where_the_manager_relies_on_it(
-        monkeypatch, sddm_hooks, limit, service, hooks, status):
+        monkeypatch, sddm_hooks, limit, service, hooks, os_id, status):
     if hooks:
         sddm_hooks.touch()
+    monkeypatch.setattr(desktops, "_read_os_release", lambda: f"ID={os_id}\n")
     monkeypatch.setenv("PAM_USER", "child")
     limit_type = mock.Mock(return_value=limit)
     monkeypatch.setattr(session_limit_check, "limit_type", limit_type)

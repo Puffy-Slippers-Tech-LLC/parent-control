@@ -708,6 +708,25 @@ def fault_file_identity(path):
             info.st_mode, info.st_nlink, path.read_bytes())
 
 
+def expected_removal_account(uid, extensions):
+    """Observe the GNOME fixture's native state before starting removal."""
+    enabled, disabled = (EXTENSION in values for values in extensions)
+    guest.require(enabled and not disabled, 'removal:extension-not-configured')
+    active = False
+    if Path(f'/run/user/{uid}/bus').is_socket():
+        user = ['runuser', '-u', pwd.getpwuid(uid).pw_name, '--', 'env',
+                f'XDG_RUNTIME_DIR=/run/user/{uid}', f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus']
+        reply = guest.run([*user, 'busctl', '--user', 'call', 'org.freedesktop.DBus',
+                           '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'NameHasOwner', 's',
+                           'org.gnome.Shell'], timeout=10)
+        guest.require(reply in ('b true', 'b false'), 'rollback:shell-owner-unavailable')
+        if reply == 'b true':
+            active = EXTENSION in guest.run([*user, 'gnome-extensions', 'list', '--active'], timeout=10).splitlines()
+    native = account_state(uid)[1:]
+    return dict(zip(('limit_type', 'daily_limit', 'active_extension', 'app_filter'), native, strict=True),
+                uid=uid, extension_state=[enabled, disabled, active])
+
+
 def cleanup_transition(uid):
     """Positive native observations only; neither logs nor snapshots prove clearing."""
     values = account_state(uid)[1:]
@@ -826,7 +845,7 @@ def observe_aborted_transaction(uid, expected, denial, record):
             observation = cleanup_transition(uid) if observed is None else None
             if observation is not None:
                 snapshot = observation['snapshot']
-                guest.require(snapshot.get('version') == 1 and
+                guest.require(snapshot.get('version') == 2 and
                               expected in snapshot.get('accounts', []),
                               'rollback:snapshot-differs-from-precleanup')
                 observed = snapshot
@@ -929,9 +948,7 @@ def aborted_cleanup_rollback_retry(record):
     home = Path(kiosk.pw_dir).lstat()
     policy = account_digest(child)
     extensions = extension_lists(child)
-    native = account_state(child)[1:]
-    expected = dict(zip(('limit_type', 'daily_limit', 'active_extension', 'app_filter'), native))
-    expected.update(uid=child, extension_enabled=True)
+    expected = expected_removal_account(child, extensions)
     generated = {name: Path(name).read_bytes() if os.path.lexists(name) else None
                  for name in GENERATED_POLICY}
     pam = guest.pam_service_state()
@@ -1304,9 +1321,7 @@ def interrupted_finalization_retry(record, variant):
     child = state['accounts']['child']
     policy, extensions = recovery['policy'], recovery['extensions']
     fedora = guest.package_path().suffix == '.rpm'
-    expected = dict(zip(('limit_type', 'daily_limit', 'active_extension', 'app_filter'),
-                        account_state(child)[1:]))
-    expected.update(uid=child, extension_enabled=True)
+    expected = expected_removal_account(child, extensions)
     with interruption_fault(variant, record) as fault:
         output, status = observe_aborted_transaction(
             child, expected, None, record)
@@ -1530,9 +1545,7 @@ def rpm_posterase_recovery(record):
     recovery['ordinary_native'] = {
         role: account_digest(value['uid'], include_preferences=False)
         for role, value in recovery['ordinary'].items()}
-    snapshot_account = dict(zip(('limit_type', 'daily_limit', 'active_extension', 'app_filter'),
-                                account_state(child)[1:]))
-    snapshot_account.update(uid=child, extension_enabled=True)
+    snapshot_account = expected_removal_account(child, recovery['extensions'])
     authselect = json.loads(private_recovery_record(Path(
         '/var/lib/oh-no-parent-control/fedora-authselect.json')).contents)
     provenance = private_recovery_record(Path(
@@ -1551,7 +1564,7 @@ def rpm_posterase_recovery(record):
         verify_durable_interval(state, recovery, saved, record, conflict=conflict)
         snapshot = private_recovery_record(Path(
             '/var/lib/oh-no-parent-control/uninstall-enforcement.json'))
-        guest.require(json.loads(snapshot.contents) == {'version': 1, 'accounts': [snapshot_account]},
+        guest.require(json.loads(snapshot.contents) == {'version': 2, 'accounts': [snapshot_account]},
                       'rpm-posterase:rollback-snapshot-not-retained')
         verify_pending_pause(child, pending_digest)
         mask = Path('/run/systemd/system/oh-no-parent-control-broker.service')
@@ -1665,9 +1678,7 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
               '/run/systemd/system/oh-no-parent-control-broker.service')
     guest.require(all(not os.path.lexists(name) for name in guards),
                   'identity-filesystem:nonfresh-guards')
-    snapshot_account = dict(zip(('limit_type', 'daily_limit', 'active_extension', 'app_filter'),
-                                account_state(child)[1:]))
-    snapshot_account.update(uid=child, extension_enabled=True)
+    snapshot_account = expected_removal_account(child, recovery['extensions'])
     authselect_before = (json.loads(Path(
         '/var/lib/oh-no-parent-control/fedora-authselect.json').read_text()) if fedora else None)
     execution_provenance = (private_recovery_record(Path(
@@ -1732,7 +1743,7 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
             snapshot_path = Path('/var/lib/oh-no-parent-control/uninstall-enforcement.json')
             snapshot = json.loads(fault_file_identity(snapshot_path)[-1])
             guest.require(stat.S_IMODE(snapshot_path.lstat().st_mode) == 0o600 and
-                          snapshot == {'version': 1, 'accounts': [snapshot_account]},
+                          snapshot == {'version': 2, 'accounts': [snapshot_account]},
                           'identity-filesystem:rollback-snapshot-not-retained')
             record('onpc.identity-filesystem.rollback-snapshot',
                    hashlib.sha256(snapshot_path.read_bytes()).hexdigest())

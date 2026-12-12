@@ -123,7 +123,7 @@ No application restriction may be called enforceable merely because its launcher
 
 Independently copied/renamed executables, shared interpreters and ambiguous wrappers must be tested against the documented support limits; do not invent per-payload guarantees. App updates, supported Snap identities and Flatpak routes remain required coverage and cannot be discarded as optional because a test is unfinished. For Steam, Waydroid or other shared launchers, review exactly the identity and behavior advertised by the product rather than assuming blanket per-app isolation.
 
-The product offers the child-session request overlay and the dedicated kiosk entered through GDM. It has no custom request control inside the stock lock screen. Test those real entry paths; do not create a private Shell or Polkit integration to make a scenario pass.
+The product offers the child-session request overlay and the dedicated kiosk entered through GDM or SDDM. It has no custom request control inside the stock lock screen. Test those real entry paths without private Shell or Polkit integrations.
 
 The reserved kiosk account must be restricted to the request app and its
 required services even when saved session preferences or the command selected
@@ -141,8 +141,10 @@ Compromised
 root, modified kernel policy and administrator credentials remain outside the
 attacker model; ordinary-user broker or service API bypasses remain in scope.
 
-A child with screen-time control on can sign in only through GDM and only to
-GNOME. The [session gate](SystemDesign/Screen-Time.md#session-gate) lists its
+Children with screen-time limits must use the sign-in screen. Access requires
+[a supported pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing)
+of GDM and GNOME or SDDM and Plasma, with Plasma restricted to Ubuntu and
+Kubuntu on every entry or unlock. The [session gate](SystemDesign/Screen-Time.md#session-gate) lists its
 accepted limits, including own-UID tampering before the gate decides.
 
 The following are release blockers, not acceptable limitations:

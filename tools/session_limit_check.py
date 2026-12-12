@@ -19,7 +19,9 @@ gi.require_version("Malcontent", "0")
 from gi.repository import Gio, GLib, Malcontent
 
 sys.path.append("/usr/lib/oh-no-parent-control/broker")
-from oh_no_parent_control.desktops import SDDM, SESSION_TYPE, login_manager, paired_session  # noqa: E402
+from oh_no_parent_control.desktops import (  # noqa: E402
+    AUTOMATIC_SIGN_IN_SERVICES, SDDM, SESSION_TYPE, login_manager, paired_session,
+)
 from oh_no_parent_control.sddm_return import (  # noqa: E402
     HELPER as SDDM_HELPER, observe_greeter, sddm_launch_command, verified_return, verify_fresh_start,
 )
@@ -59,6 +61,8 @@ class AuthenticationOutcome(IntEnum):
     UNPAIRED = 3
     # Tell native PAM to keep the fresh proof on this account's PAM handle.
     FRESH_ALLOWED = 4
+    # The account is limited and this route cannot admit it.
+    REFUSED = 5
 
 
 def _call(connection, path: str, interface: str, method: str,
@@ -195,8 +199,8 @@ def own_session_service(connection=None) -> str | None:
 def session_gate_status(username: str, connection=None) -> int:
     """0 starts the desktop, 1 refuses a limited child, 2 is unconfirmed.
 
-    The gate refuses a limited child only under a manager that relies on it.
-    Another manager's own hook has already decided the desktop.
+    A manager relying on this gate refuses the selected desktop. For a
+    manager that checks the selection itself, also require its allowed OS.
     """
     value = limit_type(username, connection)
     if value is None:
@@ -207,7 +211,9 @@ def session_gate_status(username: str, connection=None) -> int:
     if service is None:
         return 2
     manager = login_manager(service)
-    return 0 if manager is not None and not manager.gate_refuses else 1
+    if manager is None or manager.gate_refuses or not manager.admits_limited_desktop():
+        return 1
+    return 0
 
 
 def retained_session(uid: int, service: str, connection) -> tuple[str, int] | None:
@@ -299,6 +305,8 @@ def _has_sddm_session(uid: int, username: str, service: str, connection) -> bool
 
 def _sddm_outcome(uid: int, username: str, service: str, connection, step: str,
                   command: bytes | None, desktop: str, kind: str) -> AuthenticationOutcome:
+    if not SDDM.admits_limited_desktop():
+        return AuthenticationOutcome.REFUSED
     if command is None:
         if step != ACCOUNT:
             return AuthenticationOutcome.ERROR
@@ -341,7 +349,8 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
     gate can still refuse the final selection. After the broker attempts app
     enforcement, the helper rechecks the retained session and usable time.
     """
-    if login_manager(service) is None:
+    automatic_sign_in = service in AUTOMATIC_SIGN_IN_SERVICES
+    if not automatic_sign_in and login_manager(service) is None:
         return AuthenticationOutcome.UNPAIRED
     if not username:
         return AuthenticationOutcome.ERROR
@@ -364,6 +373,8 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
         if connection is None:
             connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         outcome, enabled, _ = _malcontent_outcome(identity.pw_uid, connection, now)
+        if automatic_sign_in and enabled:
+            return AuthenticationOutcome.REFUSED
         if outcome != AuthenticationOutcome.ALLOWED or not enabled:
             return outcome
         if SDDM.signs_in(service):
@@ -441,6 +452,7 @@ def _log_outcome(outcome: AuthenticationOutcome, *, step: str) -> None:
         AuthenticationOutcome.FRESH_ALLOWED: "accepted",
         AuthenticationOutcome.DENIED: "denied-no-time",
         AuthenticationOutcome.ERROR: "denied-check-error",
+        AuthenticationOutcome.REFUSED: "denied-unsupported-route",
     }
     syslog.syslog(
         syslog.LOG_INFO if outcome in (AuthenticationOutcome.ALLOWED, AuthenticationOutcome.FRESH_ALLOWED)

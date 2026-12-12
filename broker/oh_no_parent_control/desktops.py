@@ -1,23 +1,74 @@
-"""Which login managers and desktops a limited child can enter.
+"""Pair login managers with the desktops where they enforce limits.
 
 A limited child, one whose Malcontent session limits are enabled, enters a
 desktop only through a login manager that has a working integration with it.
 Each row pairs one manager with the desktops that keep the child's screen time
 enforced. Every check reads the manager from the route it decides: the PAM
 service at sign-in and logind's Service for a live session. A row takes effect
-only where the package installed that manager's hooks.
+only where the package installed that manager's hooks. Admission can also
+depend on the running distribution.
 """
 
 from __future__ import annotations
 
+import os
+import re
+import stat
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from os import fstat, lstat
 from pathlib import Path
 
 KIOSK_DESKTOP = "oh-no-parent-control"
 # X11 starts through Xsession, which runs the account's own startup files
 # before the session command, so a limited child's desktop is Wayland.
 SESSION_TYPE = "wayland"
+AUTOMATIC_SIGN_IN_SERVICES = frozenset({"gdm-autologin", "sddm-autologin"})
+OS_RELEASE_PATHS = (Path("/etc/os-release"), Path("/usr/lib/os-release"))
+OS_RELEASE_LIMIT = 64 * 1024
+
+
+def _read_os_release() -> str:
+    local, vendor = OS_RELEASE_PATHS
+    try:
+        info = lstat(local)
+    except FileNotFoundError:
+        path = vendor
+    else:
+        path = local
+        if stat.S_ISLNK(info.st_mode):
+            # The stock system link may point to the fixed vendor file.
+            if info.st_uid != 0 or local.resolve(strict=True) != vendor:
+                raise ValueError("untrusted os-release link")
+            path = vendor
+    with open(path, "rb", opener=lambda name, flags:
+              os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as release:
+        info = fstat(release.fileno())
+        if info.st_uid != 0 or info.st_mode & 0o022 or not stat.S_ISREG(info.st_mode):
+            raise ValueError("untrusted os-release file")
+        data = release.read(OS_RELEASE_LIMIT + 1)
+    if len(data) > OS_RELEASE_LIMIT:
+        raise ValueError("os-release file is too large")
+    return data.decode("utf-8")
+
+
+def _running_os_id() -> str | None:
+    # Read the OS identity, without inheriting environment variables or
+    # interpreting shell syntax. ID_LIKE is not an identity.
+    try:
+        release = _read_os_release()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    os_id = None
+    for line in release.split("\n"):
+        name, _, value = line.partition("=")
+        if name.strip() != "ID":
+            continue
+        match = re.fullmatch(r"""(?P<quote>['"]?)(?P<id>[a-z0-9._-]+)(?P=quote)""", value)
+        if name != "ID" or match is None or os_id is not None:
+            return None
+        os_id = match["id"]
+    return os_id
 
 
 @dataclass(frozen=True)
@@ -33,6 +84,7 @@ class LoginManager:
     protects_logind: bool = False
     hooks: Path | None = None          # installed hooks that switch the row on
     requires_child_extension: bool = True
+    limited_desktop_os_ids: frozenset[str] | None = None
 
     def signs_in(self, service: str) -> bool:
         return (service not in self.excluded_services
@@ -42,10 +94,16 @@ class LoginManager:
     def active(self) -> bool:
         return self.hooks is None or self.hooks.exists()
 
+    def admits_limited_desktop(self) -> bool:
+        """Whether this OS can admit a limited child through the pairing."""
+        return self.limited_desktop_os_ids is None or _running_os_id() in self.limited_desktop_os_ids
+
 
 GNOME_WAYLAND = frozenset({"gnome", "gnome-wayland", "gnome-classic", "gnome-classic-wayland",
                            "ubuntu", "ubuntu-wayland"})
 GDM = LoginManager(
+    # Logind may still report gdm-autologin for a retained GNOME desktop.
+    # The sign-in check refuses new automatic entry for a limited child.
     services=("gdm-*",),
     excluded_services=frozenset({"gdm-launch-environment"}),  # the greeter
     desktops=GNOME_WAYLAND,
@@ -65,6 +123,7 @@ SDDM = LoginManager(
     protects_logind=True,
     hooks=Path("/usr/libexec/oh-no-parent-control-sddm-session"),
     requires_child_extension=False,
+    limited_desktop_os_ids=frozenset({"ubuntu", "kubuntu"}),
 )
 LOGIN_MANAGERS = (GDM, SDDM)
 DISPLAY_MANAGER_UNIT = Path("/etc/systemd/system/display-manager.service")
@@ -98,16 +157,21 @@ def desktop_pairing(service: str, desktop: str, kind: str) -> LoginManager | Non
     return None
 
 
-def default_requires_child_extension() -> bool:
-    """Choose offline activation when the child has no live desktop pairing."""
-    # Keep GDM's durable activation unless the administrator selected SDDM
-    # and its hooks are installed. This is never used to authorize entry.
-    if login_manager("sddm") is not None:
+def default_login_manager() -> LoginManager:
+    """Choose the installed default pairing for offline configuration."""
+    sddm = login_manager("sddm")
+    if sddm is not None:
         try:
-            return DISPLAY_MANAGER_UNIT.resolve().name != "sddm.service"
+            if DISPLAY_MANAGER_UNIT.resolve().name == "sddm.service":
+                return sddm
         except (OSError, RuntimeError):
             pass
-    return True
+    return GDM
+
+
+def default_requires_child_extension() -> bool:
+    """Choose offline activation when the child has no live desktop pairing."""
+    return default_login_manager().requires_child_extension
 
 
 def broker_manages_use() -> bool:

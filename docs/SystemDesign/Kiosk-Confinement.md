@@ -339,8 +339,8 @@ GDM can save its session selection before running the entry command.
 
 GDM's PAM stack receives no selected-command input. Do not infer a desktop barrier
 from `PAM_SERVICE`, saved routing or `XDG_SESSION_TYPE`. The limited-child
-refusals of non-GDM services and X11 sessions refuse a whole route, not a
-desktop, and never apply to the never-limited station. Public chooser
+refusals of unpaired services and X11 sessions apply to entire routes.
+The station has its own admission rules. Public chooser
 reachability and independently observed execution are separate requirements.
 A station chooser unexposed during normal passwordless entry is a finite no-route
 disposition, not denial of a selected alternate executable or a universal fence.
@@ -366,8 +366,12 @@ desktop to `oh-no-parent-control` even when SDDM remembers Plasma. The
 discards the greeter's command for the station. Only the fixed kiosk entry
 can run. For an ordinary account the distribution's Wayland script receives
 the selected command intact as one argument.
-[Package activation and installed checks](Plasma.md#kubuntu-2604-lts) remain
-pending.
+The [Ubuntu DEB](Plasma.md#kubuntu-2604-lts) configures the X11 greeter
+and Wayland session command under quarantine. A boot-relative cutoff rejects
+helpers started before the command was published. The station and managed
+desktop stay on Wayland. Station entry remains available to show the restart
+notice and diagnostics when policy operations are unavailable pending a
+reboot. Installed qualification remains pending.
 
 ### Request-session actions
 
@@ -377,11 +381,11 @@ pending.
 | About, Help and What's New | Kiosk omits Help and disables external links while retaining readable, dismissible in-app information. The child overlay keeps permitted links. |
 | Error reports and editor | Kiosk hides and guards attachments/download choosers, keeps Privacy in-app and rejects external editor navigation/new windows. Parent attachments and export remain available. |
 | Preferences, reminders and language | Notification actions are dismiss/fixed Preferences only; previews supply no arbitrary launch action. Locale preparation restarts only the fixed vendor authentication-agent unit. Preserve useful dialogs and genuine selected-parent authentication. |
-| Cancel, Escape, result and app exit | Public GNOME sign-out has a bounded 750-ms handoff with app-quit fallback; app success/failure requests session shutdown. Return to GDM and fresh usable entry, with no desktop fallback. Authentication denial/Cancel grants nothing. |
+| Cancel, Escape, result and app exit | Public GNOME sign-out has a bounded 750-ms handoff with app-quit fallback. App success or failure requests session shutdown. Return to the sign-in screen for fresh entry with no desktop fallback. Authentication denial or cancellation grants nothing. |
 
 Standalone terminal/TTY, SSH and other exposed actions/consumed inputs retain
-their distinct confinement obligations; the limited-child non-GDM refusal does
-not cover the station account. Remote-desktop testing is excluded;
+their distinct confinement obligations. Limited-child sign-in restrictions
+do not cover the station account. Remote-desktop testing is excluded;
 no remote acceptance or all-provider protection is claimed. Trusted-code
 compromise and arbitrary station-code execution remain outside the threat model.
 

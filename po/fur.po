@@ -2015,7 +2015,7 @@ msgstr "Vierç il jutori su lis plateformis supuartadis."
 msgid "Close the unsupported platform notice."
 msgstr "Siere l’avîs de plateforme no supuartade."
 
-#. Translators: Parent app note under the Screen Time Limit switch. Keep "GNOME",
-#. the desktop's name, unchanged.
-msgid "With screen time limits, this child can sign in only to GNOME. If they are signed into another desktop now, the change applies after they sign out."
-msgstr "Cul limit dal timp di schermi, chest frut al pues jentrâ dome in GNOME. Se cumò al è jentrât intun altri scritori, il cambiament al vâl dopo che al jes de session."
+#. Translators: The desktop is GNOME or KDE Plasma.
+#, python-format
+msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
+msgstr "Cul limit dal timp di schermi, chest frut al pues jentrâ dome in %(desktop)s. Al à di doprâ ogni volte la schermade di acès. Se cumò al è jentrât intun altri scritori, il cambiament al vâl dopo che al jes de session."

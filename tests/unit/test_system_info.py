@@ -265,8 +265,16 @@ def test_rpm_collection_does_not_depend_on_distribution_identity(monkeypatch, os
 def test_runtime_roots_track_declared_dependencies():
     control = (Path(__file__).resolve().parents[2] / "debian/control").read_text()
     depends = next(line for line in control.splitlines() if line.startswith("Depends: "))
-    declared = {part.strip() for part in depends.removeprefix("Depends: ").split(",") if "${" not in part}
+    declared = {name.strip() for part in depends.removeprefix("Depends: ").split(",")
+                if "${" not in part for name in part.split("|")}
     assert set(info.RUNTIME_ROOTS) == declared
+
+
+def test_kubuntu_reports_installed_desktop_dependencies_without_gnome_shell():
+    names = set(info.DIAGNOSTIC_PACKAGES) - {"gdm3", "gnome-shell"} | {"sddm", "plasma-session-wayland"}
+    result = info.dependency_info({name: SimpleNamespace(installed=installed(name)) for name in names})
+    assert result["status"] == "complete"
+    assert {row["name"] for row in result["packages"]} == names | {"quill"}
 
 
 def test_bundled_quill_version_matches_shipped_notice():

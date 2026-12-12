@@ -2,7 +2,7 @@
 import copy
 from dataclasses import replace
 
-from account_language import AccountLanguage, ROLE, LOCALE
+from account_language import AccountLanguage, CHINESE_LANGUAGE_VALUES, ROLE, LOCALE
 from installed_journey import InstalledJourney
 from journey_blocks import fresh_desktop, station_entry
 from native_fixtures import fixture_actions
@@ -110,8 +110,8 @@ def renewed_language_entry(journey, guard, before):
     # declared Chinese locale. Preserve the actual renewed API representation
     # for the later package-upgrade comparison, with every other field exact.
     renewed_language = current['preserved']['accounts'][journey.language_uid]['language']
-    require(journey.language_confirmation['confirmed_language'] in (LOCALE, 'zh_CN')
-            and renewed_language in (LOCALE, 'zh_CN'), 'chinese-kiosk:renewed-language')
+    require(journey.language_confirmation['confirmed_language'] in CHINESE_LANGUAGE_VALUES
+            and renewed_language in CHINESE_LANGUAGE_VALUES, 'chinese-kiosk:renewed-language')
     expected['preserved']['accounts'][journey.language_uid]['language'] = renewed_language
     # The supported logout/login deliberately replaces only the bound admin
     # session. read_identity independently requires its active fixture owner.

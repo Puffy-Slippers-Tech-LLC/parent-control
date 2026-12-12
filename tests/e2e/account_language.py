@@ -9,6 +9,10 @@ from account_language_guest import LOCALE, ROLE
 from session_control import ACCOUNTS, local_graphical
 
 
+# Ubuntu AccountsService may omit the encoding suffix for this DESK13 setting.
+CHINESE_LANGUAGE_VALUES = (LOCALE, 'zh_CN')
+
+
 def compare_desktop_entry(before, after):
     """Preserve languages across login, accounting for its departed greeter.
 
@@ -108,7 +112,7 @@ class AccountLanguage:
         # Ubuntu AccountsService's language-validate strips the encoding suffix.
         # Accept only these two representations of the one declared binding;
         # report the actual API value, never infer confirmation from submission.
-        require(language in (LOCALE, 'zh_CN'), 'account-language:confirmed-language')
+        require(language in CHINESE_LANGUAGE_VALUES, 'account-language:confirmed-language')
         expected = copy.deepcopy(before)
         expected['accounts'][expected['target_uid']]['language'] = language
         require(first == expected, 'account-language:preservation-or-setting')

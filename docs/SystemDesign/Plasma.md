@@ -319,12 +319,13 @@ usable input in the retained desktop.
 
 ## Request station and child panel
 
-Selecting the reserved account at the greeter must open the confined GNOME
-Kiosk session without a password or a manual session-menu change, including on
-first use and after an ordinary user signs out. Bind that account to the fixed
-product entry before admission and keep its password locked. Preserve ordinary
-accounts' chosen session commands. Exit returns to the active greeter and
-leaves other sessions usable. [Station admission and confinement](Kiosk-Confinement.md#graphical-session-selection) · [Kiosk entry](../../tools/kiosk_entry.c)
+SDDM remembers one session choice for the whole greeter. A child can open the
+station with Plasma still selected, including on first use. The
+[Wayland session hook](../../tools/sddm_session.c) sends the reserved account
+directly to the shared [kiosk entry](../../tools/kiosk_entry.c). Ordinary
+accounts keep their chosen command. The same GNOME Kiosk session starts the
+request form and Polkit agent, then returns to the greeter on exit.
+[Station admission and confinement](Kiosk-Confinement.md#graphical-session-selection)
 
 Provision one widget on the child's panel through Plasma's scripting API.
 Reapplying the saved toggle must preserve the panel layout and avoid duplicate
@@ -342,15 +343,14 @@ panel's primary action launches the shared fullscreen GTK overlay through its
 desktop entry. Pass the click's Wayland activation token and let the existing
 GTK application present its open window on repeated clicks. [Time until lock](Screen-Time.md#time-until-lock) · [Child request desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop) · [Wayland activation](https://wayland.app/protocols/xdg-activation-v1)
 
-Two display operations need Plasma integration. The GTK overlay currently asks
-Mutter for the primary monitor and falls back to compositor placement. Verify
-placement under KWin. The station reads the selected child's saved Mutter
-`monitors.xml` and applies a matching layout inside GNOME Kiosk. KWin saves a
-Plasma child's layout as `kwinoutputconfig.json` in the same configuration
-directory, readable while the child is signed out. Reuse the broker's bounded
-reader for that file and the station's matching and apply code. Add one
-parser from KWin's format into the form the station already matches, and
-refactor the existing code where that lets both formats share it. [GTK display helper](../../kiosk/oh_no_parent_control_kiosk/display_config.py) · [Broker layout reader](../../broker/oh_no_parent_control/display_config.py) · [Station display requirement](../Specification.md#request-station) · [KWin saved layout](https://github.com/KDE/kwin/blob/v6.6.5/src/outputconfigurationstore.cpp#L891-L896)
+The GTK overlay asks Mutter for the primary monitor and falls back to compositor
+placement. Verify placement under KWin. In the station, the broker can read
+the selected child's [saved display layout](State.md#persistent-and-derived-state)
+while the child is signed out. The [GTK display helper](../../kiosk/oh_no_parent_control_kiosk/display_config.py)
+converts [KWin outputs and setups](https://github.com/KDE/kwin/blob/v6.6.5/src/outputconfigurationstore.cpp#L1297-L1511)
+into the same layout used for Mutter. Both use the same mode selection,
+unchanged-screen check and persistent application in GNOME Kiosk.
+[Station display requirement](../Specification.md#request-station)
 
 ## Distribution integration
 
@@ -374,9 +374,23 @@ Apply the Ubuntu PAM integration through the existing `pam-auth-update` path. Ch
 on Kubuntu. GNOME Shell extension recovery belongs to the GNOME desktop
 integration. [Build target mapping](../../tools/build_targets.py) · [DEB dependencies](../../debian/control) · [Distro PAM integration](../../packaging/distro_pam.py) · [Kubuntu image manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest)
 
-For station routing, use SDDM's documented Wayland `SessionCommand` hook to
-select the fixed kiosk entry for the reserved account and pass ordinary
-accounts' commands through. The successful retained-input probe used
+Station routing awaits package activation. Install the
+[Wayland configuration](../../data/sddm.conf.d/90-oh-no-parent-control.conf)
+under `/etc/sddm.conf.d` and the [PAM profile](../../data/pam-configs/oh-no-parent-control-sddm)
+through `pam-auth-update`. Verify the effective station account check before
+any early local-user success and the session check before `pam_systemd`.
+Keep the package-owned account quarantined while changing routes. Each
+[SDDM helper loads its configuration at startup](https://github.com/sddm/sddm/blob/4fe234b/src/common/ConfigReader.h#L40-L45).
+Before enabling passwordless entry, ensure helpers started with the old
+command can no longer admit the station. Lock the station password for
+SDDM, including on upgrade from a deleted password. Check that
+the [Ubuntu session script](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#SessionCommand=~2)
+is available for ordinary accounts. Publish the executable
+`/usr/libexec/oh-no-parent-control-sddm-session` only once the manager's
+hooks are ready. Preserve the active login manager and administrator settings
+through upgrade and removal.
+
+The successful retained-input probe used
 `DisplayServer=x11` for the **greeter**. Keep that choice local to the Kubuntu
 integration pending packaged validation. The managed child's desktop is
 Wayland throughout. [SDDM Wayland session command](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L179-L183) · [SDDM greeter backend](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L39-L47)

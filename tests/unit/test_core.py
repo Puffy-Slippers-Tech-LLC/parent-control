@@ -833,6 +833,18 @@ def test_startup_confirmed_extension_failure_keeps_saved_policy_and_broker_avail
     assert accounts.events == []
 
 
+@pytest.mark.parametrize(('service', 'plasma'), (('gdm-password', False), ('sddm', True)))
+def test_request_station_reads_its_paired_desktop_layout_for_a_signed_out_child(sddm_hooks, service, plasma):
+    sddm_hooks.touch()
+    station = local_session('station', 991, desktop='oh-no-parent-control', service=service)
+    sessions = mock.Mock()
+    sessions.for_user.side_effect = lambda uid, **_: (station,) if uid == 991 else ()
+    reader = mock.Mock(return_value='saved layout')
+    broker = Broker(make_broker()._config_loader, Authorizer(), Accounts(), sessions=sessions, monitors_reader=reader)
+    assert broker.get_child_monitors_config(991, 1001) == 'saved layout'
+    reader.assert_called_once_with(1001, **({'plasma': True} if plasma else {}))
+
+
 class CoreTests(unittest.TestCase):
     def test_child_deadline_selects_native_fallback_and_live_grant(self):
         accounts = Accounts()

@@ -1,3 +1,4 @@
+import json
 import os
 from types import SimpleNamespace
 
@@ -19,7 +20,7 @@ SAVED = """<monitors version="2">
   </configuration>
   <configuration>
     <layoutmode>logical</layoutmode>
-    <logicalmonitor><x>0</x><y>0</y><scale>1.5</scale><primary>yes</primary>
+    <logicalmonitor><x>0</x><y>0</y><scale>1.25</scale><primary>yes</primary>
       <monitor><monitorspec><connector>DP-1</connector><vendor>GSM</vendor>
         <product>LG</product><serial>0x01</serial></monitorspec>
         <mode><width>2560</width><height>1440</height><rate>59.951</rate></mode></monitor>
@@ -30,18 +31,18 @@ SAVED = """<monitors version="2">
 
 def state(mode_id, scale, layout_mode=1):
     modes = [('1920x1080@60', 1920, 1080, 60.0, 1.0, [1.0, 1.25], {'is-current': mode_id == '1920x1080@60'}),
-             ('2560x1440@59.951', 2560, 1440, 59.95100021, 1.0, [1.0, 1.5],
+             ('2560x1440@59.951', 2560, 1440, 59.95100021, 1.0, [1.0, 1.25],
               {'is-current': mode_id == '2560x1440@59.951'})]
     return (7, [(SPEC, modes, {})], [(0, 0, scale, 0, True, [SPEC], {})],
             {'layout-mode': layout_mode, 'supports-changing-layout-mode': True})
 
 
 def test_matching_screen_is_left_alone_and_different_screen_gets_saved_mode_and_scale():
-    assert plan(SAVED, state('2560x1440@59.951', 1.5)) == ('unchanged', None)
+    assert plan(SAVED, state('2560x1440@59.951', 1.25)) == ('unchanged', None)
     outcome, arguments = plan(SAVED, state('1920x1080@60', 1.0))
     assert outcome == 'applied'
-    assert arguments.unpack() == (7, 2, [(0, 0, 1.5, 0, True, [('DP-1', '2560x1440@59.951', {})])], {'layout-mode': 1})
-    outcome, arguments = plan(SAVED, state('2560x1440@59.951', 1.5, layout_mode=2))
+    assert arguments.unpack() == (7, 2, [(0, 0, 1.25, 0, True, [('DP-1', '2560x1440@59.951', {})])], {'layout-mode': 1})
+    outcome, arguments = plan(SAVED, state('2560x1440@59.951', 1.25, layout_mode=2))
     assert outcome == 'applied' and arguments.unpack()[3] == {'layout-mode': 1}
 
 
@@ -52,7 +53,7 @@ def test_saved_copy_in_the_current_layout_mode_is_preferred():
         text = (f'<monitors version="2"><configuration>{first}</configuration>'
                 f'<configuration>{second}</configuration></monitors>')
         for layout_mode in (1, 2):
-            assert plan(text, state('2560x1440@59.951', 1.5, layout_mode)) == ('unchanged', None)
+            assert plan(text, state('2560x1440@59.951', 1.25, layout_mode)) == ('unchanged', None)
 
 
 def test_layout_for_other_monitors_or_unavailable_mode_is_not_applied():
@@ -60,6 +61,83 @@ def test_layout_for_other_monitors_or_unavailable_mode_is_not_applied():
     assert plan(SAVED, other) == ('unmatched', None)
     assert plan(SAVED.replace('59.951', '144.000'), state('1920x1080@60', 1.0)) == ('unmatched', None)
     assert plan('<monitors version="1"/>', state('1920x1080@60', 1.0)) == ('unmatched', None)
+
+
+VIRTUAL = ('Virtual-1', '', '', '')
+INTERNAL = ('eDP-1', 'LGD', 'Internal panel', '')
+KWIN = json.dumps([
+    {'name': 'outputs', 'data': [
+        {'connectorName': 'DP-1', 'edidIdentifier': 'GSM 123 456 1 2025 0',
+         'edidHash': '900150983cd24fb0d6963f7d28e17f72', 'scale': 1.25, 'transform': 'Rotated90',
+         'mode': {'width': 2560, 'height': 1440, 'refreshRate': 59951, 'flags': 1}},
+        {'connectorName': 'Virtual-1', 'scale': 1,
+         'mode': {'width': 1280, 'height': 800, 'refreshRate': 60000}},
+        {'connectorName': 'eDP-1'},
+    ]},
+    {'name': 'setups', 'data': [
+        {'lidClosed': False, 'outputs': [
+            {'outputIndex': 0, 'enabled': True, 'position': {'x': 1280, 'y': 0}, 'priority': 0},
+            {'outputIndex': 1, 'enabled': True, 'position': {'x': 0, 'y': 0}, 'priority': 1},
+            {'outputIndex': 2, 'enabled': False, 'position': {'x': 0, 'y': 0}, 'priority': 2},
+        ]},
+    ]},
+])
+
+
+def plasma_state(mode_id, scale, *, matches):
+    serial, monitors, current, properties = state(mode_id, scale)
+    monitors.extend([(VIRTUAL, [('1280x800@60', 1280, 800, 60.0, 1.0, [1.0], {'is-current': True})], {}),
+                     (INTERNAL, [('1366x768@60', 1366, 768, 60.0, 1.0, [1.0], {'is-current': not matches})], {})])
+    if matches:
+        current = [(0, 0, 1.0, 0, False, [VIRTUAL], {}), (1280, 0, scale, 1, True, [SPEC], {})]
+    else:
+        current.extend([(1920, 0, 1.0, 0, False, [VIRTUAL], {}), (3200, 0, 1.0, 0, False, [INTERNAL], {})])
+    return serial, monitors, current, properties
+
+
+def resources(edid=b'abc', serial=7):
+    return (serial, [], [(0, 0, 0, [], 'DP-1', [], [], {'edid': edid}),
+                         (1, 0, -1, [], 'eDP-1', [], [], {})], [], 0, 0)
+
+
+def test_plasma_layout_maps_mode_scale_position_priority_and_disabled_output():
+    outcome, arguments = plan(KWIN, plasma_state('1920x1080@60', 1.0, matches=False), resources())
+    assert outcome == 'applied'
+    assert arguments.unpack() == (7, 2, [(0, 0, 1.0, 0, False, [('Virtual-1', '1280x800@60', {})]),
+                                          (1280, 0, 1.25, 1, True, [('DP-1', '2560x1440@59.951', {})])],
+                                  {'layout-mode': 1})
+    assert plan(KWIN, plasma_state('2560x1440@59.951', 1.25, matches=True), resources()) == ('unchanged', None)
+
+
+def test_plasma_layout_rejects_wrong_edid_changed_outputs_and_invalid_setup():
+    current = plasma_state('1920x1080@60', 1.0, matches=False)
+    assert plan(KWIN, current, resources(edid=b'other monitor')) == ('unmatched', None)
+    assert plan(KWIN, current, resources(serial=6)) == ('unmatched', None)
+    assert plan(KWIN.replace('59951', '144000'), current, resources()) == ('unmatched', None)
+    assert plan(KWIN.replace('"scale": 1.25', '"scale": 1.5'), current, resources()) == ('unmatched', None)
+    assert plan(KWIN.replace('"outputIndex": 1', '"outputIndex": -1'), current, resources()) == ('unmatched', None)
+    assert plan('[invalid JSON]', current, resources()) == ('unmatched', None)
+
+
+def test_plasma_closed_lid_layout_cannot_override_matching_open_lid_mirror():
+    output_section, setup_section = json.loads(KWIN)
+    external, _, panel = output_section['data']
+    external['uuid'] = '12345678-1234-5678-1234-567812345678'
+    panel['mode'] = {'width': 1366, 'height': 768, 'refreshRate': 60000}
+    output_section['data'] = [external, panel]
+    external_entry = {'outputIndex': 0, 'enabled': True, 'position': {'x': 0, 'y': 0}, 'priority': 0}
+    panel_entry = {'outputIndex': 1, 'enabled': False, 'position': {'x': 0, 'y': 0}, 'priority': 1}
+    closed = {'lidClosed': True, 'outputs': [external_entry, panel_entry]}
+    opened = {'lidClosed': False, 'outputs': [
+        external_entry, {**panel_entry, 'enabled': True, 'replicationSource': external['uuid']},
+    ]}
+    serial, monitors, current, properties = plasma_state('1920x1080@60', 1.0, matches=False)
+    laptop = (serial, [monitors[0], monitors[2]], [current[0], current[2]], properties)
+    setup_section['data'] = [{'lidClosed': False, 'outputs': [external_entry]}, closed,
+                             {**closed, 'lidClosed': False}]
+    assert plan(json.dumps([output_section, setup_section]), laptop, resources())[0] == 'applied'
+    setup_section['data'][-1] = opened
+    assert plan(json.dumps([output_section, setup_section]), laptop, resources()) == ('unmatched', None)
 
 
 def test_primary_monitor_is_the_gtk_monitor_of_gnomes_primary_display(monkeypatch):
@@ -89,6 +167,10 @@ def test_reader_returns_owned_child_file_and_empty_when_absent(tmp_path):
     assert read_monitors_config(uid, lookup) == ''
     (tmp_path / '.config/monitors.xml').write_text(SAVED, encoding='utf-8')
     assert read_monitors_config(uid, lookup) == SAVED
+    assert read_monitors_config(uid, lookup, plasma=True) == ''
+    (tmp_path / '.config/kwinoutputconfig.json').write_text(KWIN, encoding='utf-8')
+    assert read_monitors_config(uid, lookup, plasma=True) == KWIN
+    assert read_monitors_config(uid, lookup) == SAVED
     with pytest.raises(PermissionError):
         read_monitors_config(uid + 1, lookup)
 
@@ -102,10 +184,10 @@ def test_reader_refuses_links_and_oversized_files(tmp_path):
     with pytest.raises(OSError):
         read_monitors_config(os.getuid(), lookup)
     (tmp_path / '.config/monitors.xml').unlink()
-    (tmp_path / '.config/monitors.xml').write_bytes(b' ' * (MAX_MONITORS_CONFIG_BYTES + 1))
+    (tmp_path / '.config/kwinoutputconfig.json').write_bytes(b' ' * (MAX_MONITORS_CONFIG_BYTES + 1))
     with pytest.raises(ValueError):
-        read_monitors_config(os.getuid(), lookup)
-    (tmp_path / '.config/monitors.xml').unlink()
+        read_monitors_config(os.getuid(), lookup, plasma=True)
+    (tmp_path / '.config/kwinoutputconfig.json').unlink()
     (tmp_path / '.config').rmdir()
     (tmp_path / '.config').symlink_to(tmp_path)
     with pytest.raises(OSError):

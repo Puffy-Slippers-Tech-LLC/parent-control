@@ -11,7 +11,7 @@
 | [x] | 018 | Keep screen limits in place when a parent replaces a timer | 002, 003 | Shared approval, native time settings and recovery when saved minutes coexist with another timer | Host checks, backend review and DEB build passed. |
 | [x] | 004 | Check access at the Kubuntu sign-in screen | 001, 003, 017, 018 | SDDM admission for fresh sign-in and return to a retained desktop | Host checks, backend review and DEB build passed. |
 | [x] | 005 | Protect and unlock the retained Plasma desktop | 002, 003 | KScreenLocker admission and managed-child system-bus restrictions | Host checks, backend review and DEB build passed. |
-| [ ] | 006 | [Open the request station from the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/006.md) | 004 | Passwordless station routing, confinement and the child's saved display layout | 2–3 h |
+| [x] | 006 | Open the request station from the Kubuntu sign-in screen | 004 | Passwordless station routing, confinement and the child's saved display layout | Host checks, backend review and DEB build passed. |
 | [ ] | 007 | [Show the countdown and open requests from the Plasma panel](Kubuntu-26.04-Tasks/007.md) | 002, 005 | Live widget activation, reminders and the shared request window | 2–4 h |
 | [ ] | 008 | [Replace automatic child sign-in in the tests](Kubuntu-26.04-Tasks/008.md) | 001, 003 | Command-driven setup and guarded password sign-in for affected GNOME tests | 2–4 h |
 | [ ] | 009 | [Install Kubuntu support with the shared Ubuntu package](Kubuntu-26.04-Tasks/009.md) | 004, 005, 006, 007, 008 | DEB lifecycle, limited-child automatic sign-in refusal and localized Parent guidance | 2–4 h |

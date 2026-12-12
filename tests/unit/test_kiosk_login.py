@@ -135,6 +135,7 @@ def native_entries(tmp_path_factory):
     identity = directory / "identity.c"
     wellbeing = directory / "wellbeing"
     kiosk = directory / "kiosk"
+    sddm = directory / "sddm-session"
     # Observe the fixed exec boundary without host accounts or a graphical session.
     identity.write_text('''#define _GNU_SOURCE
 #include <pwd.h>
@@ -151,9 +152,17 @@ struct passwd *__wrap_getpwnam(const char *name) {
     if (strcmp(name, "oh-no-parent-control") != 0)
         _exit(2);
     const char *identity = getenv("TEST_IDENTITY");
-    if (strcmp(identity, "missing") == 0)
+    if (strcmp(identity, "missing") == 0 || strcmp(identity, "unprovisioned") == 0)
         return NULL;
     account.pw_uid = __wrap_getuid() + (strcmp(identity, "ordinary") == 0);
+    return &account;
+}
+struct passwd *__wrap_getpwuid(uid_t uid) {
+    static struct passwd account;
+    if (uid != __wrap_getuid() || strcmp(getenv("TEST_IDENTITY"), "unprovisioned") != 0)
+        return NULL;
+    account.pw_name = "ordinary";
+    account.pw_uid = uid;
     return &account;
 }
 int __wrap_execv(const char *path, char *const argv[]) {
@@ -167,20 +176,22 @@ int __wrap_execv(const char *path, char *const argv[]) {
 }
 ''')
     compiler = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                "-Wl,--wrap=getuid", "-Wl,--wrap=getpwnam", "-Wl,--wrap=execv", str(identity)]
+                "-Wl,--wrap=getuid", "-Wl,--wrap=getpwnam", "-Wl,--wrap=getpwuid",
+                "-Wl,--wrap=execv", str(identity)]
     for output, source, options in (
         (wellbeing, "tools/kiosk_session.c", ['-DKIOSK_LAUNCH_ROLE="wellbeing"']),
         (kiosk, "tools/kiosk_entry.c", []),
+        (sddm, "tools/sddm_session.c", []),
     ):
         subprocess.run([*compiler, *options, "-o", str(output), str(ROOT / source)],
                        check=True, capture_output=True, text=True, timeout=30,
                        pass_fds=scratch_descriptors())
-    return wellbeing, kiosk
+    return wellbeing, kiosk, sddm
 
 
 @pytest.mark.parametrize("identity", ["ordinary", "missing", "kiosk"])
 def test_station_entry_launches_gnome_kiosk_only_for_station_uid(native_entries, identity):
-    _, kiosk = native_entries
+    _, kiosk, _ = native_entries
     environment = dict(os.environ, TEST_IDENTITY=identity, USER="oh-no-parent-control")
     result = subprocess.run([str(kiosk)], env=environment, capture_output=True, text=True, timeout=5,
                             pass_fds=scratch_descriptors())
@@ -197,7 +208,7 @@ def test_station_entry_launches_gnome_kiosk_only_for_station_uid(native_entries,
 
 @pytest.mark.parametrize("identity", ["ordinary", "kiosk"])
 def test_wellbeing_entry_preserves_ordinary_settings_environment(native_entries, tmp_path, identity):
-    wellbeing, _ = native_entries
+    wellbeing, _, _ = native_entries
     settings = {
         "DCONF_PROFILE": str(tmp_path / "profile"),
         "XDG_CONFIG_HOME": str(tmp_path / "config"),
@@ -219,6 +230,31 @@ def test_wellbeing_entry_preserves_ordinary_settings_environment(native_entries,
             assert observed[name] == value
         else:
             assert name not in observed
+
+
+@pytest.mark.parametrize("identity,expected", [
+    ("ordinary", "/etc/sddm/wayland-session"),
+    ("unprovisioned", "/etc/sddm/wayland-session"),
+    ("kiosk", "/usr/libexec/oh-no-parent-control-kiosk-entry"),
+    ("missing", None),
+])
+def test_sddm_routes_actual_station_uid_before_the_selected_command(native_entries, identity, expected):
+    _, _, sddm = native_entries
+    selected = '/usr/bin/startplasma-wayland --some-argument "two words"; $UNEXPANDED'
+    environment = dict(os.environ, TEST_IDENTITY=identity,
+                       USER="ordinary" if identity == "kiosk" else "oh-no-parent-control")
+    result = subprocess.run([str(sddm), selected], env=environment, capture_output=True,
+                            text=True, timeout=5, pass_fds=scratch_descriptors())
+    if expected is None:
+        assert result.returncode != 0
+        assert result.stdout == ""
+        assert result.stderr.endswith("reason=identity-lookup\n")
+    else:
+        assert result.returncode == 0
+        command, _ = result.stdout.split("\n\n", 1)
+        assert command.splitlines() == ([expected, expected, selected]
+                                         if expected == "/etc/sddm/wayland-session"
+                                         else [expected, expected])
 
 
 def test_selected_pam_entry_ignores_python_startup_environment(tmp_path):

@@ -57,18 +57,22 @@ MAX_COMMAND_TIMEOUT_MS = 4 * 60 * 60 * 1000
 # A command moved to the background keeps running up to this limit, so a test run
 # of many E2E cases reaches its verdict. The CLI default would stop it after 30 minutes.
 BACKGROUND_TIMEOUT_MS = 24 * 60 * 60 * 1000
-BACKGROUND_GUIDANCE = (
-    'When a developer message arrives during a running command, the launcher moves the '
-    'command to the background so the message reaches you; it keeps running and its '
-    'completion starts your next turn. Answer the message. Unless it asks for other work, do '
-    'not poll, sleep, start another copy or change files meanwhile: end your turn. If a '
-    'structured result is required while the command continues, submit status `continue`; the '
-    'launcher discards it and accepts only a result given after the command finishes. Read its '
-    'named output file only after the completion notice: until then the output is incomplete.'
-)
-DEVELOPER_MESSAGE = (
-    'Respond directly to the developer message below in visible text before making another '
-    'tool call or submitting your result. Then continue the assigned work.\n\n'
+# Claude answers a developer message through this tool of the launcher's own MCP
+# server: notes written between tool calls may not reach Watch.
+REPLY_SERVER = 'developer'
+REPLY_TOOL = f'mcp__{REPLY_SERVER}__reply'
+CHAT_GUIDANCE = (
+    f'The developer can send a message during the work. Answer it with the {REPLY_TOOL} tool '
+    'before any other tool call, then continue the assignment. The developer reads that '
+    'message exactly as written, while notes you write between tool calls may not reach '
+    'them; use the tool only for these answers. So that the message reaches you, the '
+    'launcher moves a running command or helper you are waiting for to the background; it '
+    "keeps running and its completion, with a helper's report, starts your next turn. Unless "
+    'the message asks for other work, do not poll, sleep, start another copy or change files '
+    'meanwhile: end your turn. If a structured result is required while it runs, submit a '
+    'placeholder (status `continue` where the schema has one); the launcher discards it and '
+    "accepts only a result given after it finishes. Read a moved command's named output file "
+    'only after the completion notice: until then the output is incomplete.'
 )
 # Inherited identities and overrides would attach to, or reconfigure, another session.
 INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
@@ -76,9 +80,14 @@ INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
              'CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
 
 
+def own_command(mode):
+    """This file serves its sessions' hooks and reply tool itself."""
+    return sys.executable, '-EsB', str(Path(__file__).resolve()), mode
+
+
 def standalone_hook():
     """Catch common forms that lose the launcher's native sandbox exclusion."""
-    command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--standalone-hook'))
+    command = shlex.join(own_command('--standalone-hook'))
     return {'PreToolUse': [{'matcher': 'Bash', 'hooks': [
         {'type': 'command', 'if': f'Bash({prefix} *)', 'command': command}
         for prefix in (TEST_RUNNER, './' + TEST_RUNNER, PROPAGATE, './' + PROPAGATE, *GIT_REMOTE)]}]}
@@ -103,8 +112,8 @@ def standalone_hook_result(command):
 
 
 def interactive_hook():
-    """Keep commands and helpers joined; a developer message moves a command instead."""
-    command = shlex.join((sys.executable, '-EsB', str(Path(__file__).resolve()), '--interactive-hook'))
+    """Start commands and helpers joined; only a developer message moves them."""
+    command = shlex.join(own_command('--interactive-hook'))
     return {'matcher': 'Bash|Agent', 'hooks': [{'type': 'command', 'command': command}]}
 
 
@@ -119,6 +128,34 @@ def interactive_hook_result(event):
         return {}
     # Without a permission decision, the ordinary rules still decide.
     return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': value | changes}}
+
+
+def reply_mcp():
+    command, *arguments = own_command('--reply-server')
+    return json.dumps({'mcpServers': {REPLY_SERVER: {'command': command, 'args': arguments}}})
+
+
+def reply_server():
+    """Offer the reply tool over stdio MCP; the launcher shows each call's message."""
+    results = {
+        'initialize': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {}},
+                       'serverInfo': {'name': REPLY_SERVER, 'version': '1'}},
+        'tools/list': {'tools': [{
+            'name': 'reply',
+            'description': 'Send the developer a message. The developer sees its text exactly as written.',
+            'inputSchema': {'type': 'object', 'required': ['message'], 'properties': {
+                'message': {'type': 'string', 'description': 'Your reply to the developer.'}}}}]},
+        'tools/call': {'content': [{'type': 'text', 'text': 'Delivered.'}]},
+        'ping': {}}
+    for line in sys.stdin:
+        try:
+            request = json.loads(line)
+            identity, result = request['id'], results.get(request['method'])
+        except (ValueError, KeyError, TypeError):
+            continue  # Notifications carry no ID and need no answer.
+        answer = ({'error': {'code': -32601, 'message': 'Method not found'}} if result is None else
+                  {'result': result})
+        print(json.dumps({'jsonrpc': '2.0', 'id': identity, **answer}), flush=True)
 
 
 def host_policy(root):
@@ -143,21 +180,23 @@ def host_policy(root):
 def settings(request, *, interactive=False):
     """Workspace sessions run other shell commands in a fail-closed OS sandbox."""
     if request.permissions == 'read_only':
-        return {'permissions': {'allow': list(READ_TOOLS)}}
-    allowed, denied = host_policy(request.root)
-    hooks = standalone_hook()
+        value = {'permissions': {'allow': list(READ_TOOLS)}, 'hooks': {'PreToolUse': []}}
+    else:
+        allowed, denied = host_policy(request.root)
+        value = {
+            'permissions': {'allow': [*READ_TOOLS, *(f'Bash({command})' for command in allowed)],
+                            'deny': [f'Bash({command})' for command in denied]},
+            'hooks': standalone_hook(),
+            # Ubuntu's AppArmor bwrap profile strips the capability Claude's Unix
+            # socket seccomp filter needs. Sockets stay open; files and network stay confined.
+            'sandbox': {'enabled': True, 'failIfUnavailable': True, 'autoAllowBashIfSandboxed': True,
+                        'allowUnsandboxedCommands': False, 'excludedCommands': allowed,
+                        'network': {'allowAllUnixSockets': True}},
+        }
     if interactive:
-        hooks['PreToolUse'].append(interactive_hook())
-    return {
-        'permissions': {'allow': [*READ_TOOLS, *(f'Bash({command})' for command in allowed)],
-                        'deny': [f'Bash({command})' for command in denied]},
-        'hooks': hooks,
-        # Ubuntu's AppArmor bwrap profile strips the capability Claude's Unix
-        # socket seccomp filter needs. Sockets stay open; files and network stay confined.
-        'sandbox': {'enabled': True, 'failIfUnavailable': True, 'autoAllowBashIfSandboxed': True,
-                    'allowUnsandboxedCommands': False, 'excludedCommands': allowed,
-                    'network': {'allowAllUnixSockets': True}},
-    }
+        value['permissions']['allow'].append(REPLY_TOOL)
+        value['hooks']['PreToolUse'].append(interactive_hook())
+    return value
 
 
 def session_instructions(request, roles, *, interactive=False):
@@ -172,12 +211,11 @@ def session_instructions(request, roles, *, interactive=False):
             'outside the sandbox (with network access) only when the whole Bash command '
             'matches its grant: where instructions say to set the working directory, run '
             '`cd` as its own Bash call (the directory persists), then the bare command, never '
-            '`cd DIR && command`. Answer a developer message that arrives during the work in '
-            'visible text before the next tool call, then continue the assignment.\n\n')
+            '`cd DIR && command`.\n\n')
     if request.permissions == 'workspace':
         text += WORKSPACE_GUIDANCE + '\n\n'
-        if interactive:
-            text += BACKGROUND_GUIDANCE + '\n\n'
+    if interactive:
+        text += CHAT_GUIDANCE + '\n\n'
     text += request.instructions
     if interactive:
         text += CLAUDE_QUESTION_INSTRUCTIONS
@@ -378,7 +416,7 @@ class ClaudeAdapter:
                 '--input-format', 'text' if batch else 'stream-json',
                 '--model', request.model, '--effort', request.effort,
                 '--no-session-persistence', '--setting-sources', 'project',
-                '--strict-mcp-config', '--mcp-config', NO_MCP, '--no-chrome',
+                '--strict-mcp-config', '--mcp-config', NO_MCP if batch else reply_mcp(), '--no-chrome',
                 '--permission-mode', 'acceptEdits' if workspace else 'dontAsk',
                 '--permission-prompts', 'none', '--tools', ','.join(tools),
                 '--settings', json.dumps(settings(request, interactive=not batch)),
@@ -397,10 +435,10 @@ class ClaudeAdapter:
         child_environment.update(
             CLAUDE_CODE_DISABLE_AUTO_MEMORY='1', CLAUDE_CODE_RETRY_WATCHDOG='0',
             ENABLE_CLAUDEAI_MCP_SERVERS='false',
-            # Only the configured roles, no forks, and helpers always joined.
+            # Only the configured roles and no forks.
             CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS='1', CLAUDE_CODE_FORK_SUBAGENT='0',
-            # Read-only and batch sessions receive no developer messages to move commands for.
-            CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='0' if workspace and not batch else '1',
+            # Batch sessions receive no developer messages to move commands or helpers for.
+            CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1' if batch else '0',
             # A moved test run must outlast idle waiting while VM guests use host memory.
             CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP='1',
             CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS='1',
@@ -495,6 +533,10 @@ class ClaudeStream:
         if kind == 'text' and packet['type'] == 'assistant' and block.get('text'):
             yield SessionEvent('text', {'id': f"{packet.get('uuid')}:{index}", 'text': block['text'],
                                         'complete': True})
+        elif kind == 'tool_use' and block.get('name') == REPLY_TOOL:
+            # Claude's answer to a developer message is its own text, not tool activity.
+            if text := str((block.get('input') or {}).get('message') or ''):
+                yield SessionEvent('text', {'id': block.get('id'), 'text': text, 'complete': True})
         elif kind == 'tool_use' and block.get('name') != 'StructuredOutput':
             item = tool_item(block)
             if item['type'] != 'todo_list':
@@ -535,13 +577,15 @@ class ClaudeProtocol(ClaudeStream):
     """Interactive turns; the shared AppSession owns mailbox and acceptance gates.
 
     Claude reads input sent during a native turn after the running tool call, or
-    starts another native turn when it arrives too late for that. A running
-    command moves to the background for the input, so only other tool calls such
-    as helpers delay it; the moved command's completion also starts a turn. A
-    result is therefore final only once the CLI is idle with every steered
-    message read and no background command left. A usage limit waits for the same
+    starts another native turn when it arrives too late for that. While input is
+    unread, the command or helper Claude waits for moves to the background, so
+    it waits only for the response Claude is writing or a command in its first
+    seconds; the moved task's completion also starts a turn. Claude answers
+    through the reply tool, shown as its text.
+    A result is therefore final only once the CLI is idle with every steered
+    message read and no background task left. A usage limit waits for the same
     boundary and leaves the conversation open. An interrupt stops background
-    commands, withdraws unread messages, which return through retry_input after
+    tasks, withdraws unread messages, which return through retry_input after
     cleanup, and discards the candidate.
     Model choices come from the initialize catalog; changes apply to later turns.
     """
@@ -561,7 +605,7 @@ class ClaudeProtocol(ClaudeStream):
         self.unread = {}  # Steered message UUID to text, until Claude reads it.
         self.withdrawals = {}
         self.withdrawn = []
-        self.background = {}  # Running background task ID to its displayed command, if any.
+        self.background = {}  # Running background task ID to its displayed item, if any.
         self.idle = True
         self.candidate = None
         self.question = None
@@ -584,10 +628,6 @@ class ClaudeProtocol(ClaudeStream):
                   'parent_tool_use_id': None, 'session_id': '', 'uuid': identity}
         if developer:
             packet['origin'] = {'kind': 'human'}
-            # Preserve native slash commands. A normal follow-up carries its reply
-            # instruction where Claude picks it up during the ongoing assignment.
-            if not text.lstrip().startswith('/'):
-                packet['message']['content'] = DEVELOPER_MESSAGE + text
         self.send(packet)
         return identity
 
@@ -607,10 +647,13 @@ class ClaudeProtocol(ClaudeStream):
 
     def steer(self, text):
         self.unread[self.user(text, developer=True)] = text
-        # The command keeps running; Claude can answer without waiting for it.
-        for identity, item in self.tools.items():
-            if item['type'] == 'command_execution':
-                self.control_request('background_tasks', tool_use_id=identity)
+        for identity in self.tools:
+            self.move(identity)
+
+    def move(self, identity):
+        # A running command or helper continues in the background, so Claude reads
+        # the message without waiting for it. Other calls stay as they are.
+        self.control_request('background_tasks', tool_use_id=identity)
 
     def list_models(self):
         pass  # The session's catalog is fixed and was published at initialization.
@@ -676,10 +719,12 @@ class ClaudeProtocol(ClaudeStream):
                 self.question = question
                 return
         result = packet.get('tool_use_result')
-        task = result.get('backgroundTaskId') if isinstance(result, dict) else None
+        # A moved command names its task; a moved helper is the task.
+        task = (result.get('backgroundTaskId') or result.get('agentId')
+                if isinstance(result, dict) else None)
         if (block.get('type') == 'tool_result' and task in self.background
                 and (item := self.tools.pop(block.get('tool_use_id'), None))):
-            # Display a moved command as running until its own completion.
+            # Display a moved command or helper as running until its own completion.
             self.background[task] = item
         else:
             yield from super().block(packet, index, block)
@@ -691,14 +736,17 @@ class ClaudeProtocol(ClaudeStream):
             self.background = {entry['task_id']: known.get(entry['task_id'])
                                for entry in packet.get('tasks') or ()}
             if self.interrupted:
-                # A command can reach the background just after the interrupt.
+                # A task can reach the background just after the interrupt.
                 self.stop(self.background.keys() - known.keys())
+        elif kind == 'task_started' and self.unread and packet.get('tool_use_id') in self.tools:
+            # It started after the message, or too recently to be moved when that was sent.
+            self.move(packet['tool_use_id'])
         elif kind == 'task_notification' and (item := self.background.get(task)):
             self.background[task] = None
-            completed = packet.get('status') == 'completed'
-            yield SessionEvent('item', {'complete': True, 'item': dict(
-                item, status='completed' if completed else 'failed', exit_code=None,
-                aggregated_output=output_tail(packet.get('output_file')))})
+            item = dict(item, status='completed' if packet.get('status') == 'completed' else 'failed')
+            if item['type'] == 'command_execution':
+                item.update(exit_code=None, aggregated_output=output_tail(packet.get('output_file')))
+            yield SessionEvent('item', {'complete': True, 'item': item})
         elif kind == 'session_state_changed':
             self.idle = packet.get('state') == 'idle'
             yield from self.settle_idle()
@@ -726,7 +774,7 @@ class ClaudeProtocol(ClaudeStream):
                 self.withdrawn.append(self.unread.pop(identity))
                 yield from self.settle_idle()
         elif request.startswith(('stop_task-', 'background_tasks-')):
-            pass  # An error means the command had already finished.
+            pass  # An error means the task had already finished.
         elif request in self.model_changes:
             model, effort = self.model_changes.pop(request)
             if response.get('subtype') == 'success':
@@ -749,7 +797,11 @@ class ClaudeProtocol(ClaudeStream):
         yield usage_event(packet)
         if self.interrupted:
             return
-        # A turn that only waits for a background command has no result to give yet.
+        if packet.get('num_turns') == 0 and packet.get('is_error') is False:
+            # No model turn ran, as for each background completion answered together
+            # with a later one: the answer comes with that later result.
+            return
+        # A turn that only waits for a background task has no result to give yet.
         self.candidate = result_event(packet, structured=self.structured and not self.background
                                       and self.question is None)
         if (self.candidate is not None and self.candidate.kind == 'failure'
@@ -806,7 +858,9 @@ class ClaudeGoalProtocol(ClaudeProtocol):
         yield from super().settle(event)
 
 
-if __name__ == '__main__' and sys.argv[1:] in (['--standalone-hook'], ['--interactive-hook']):
+if __name__ == '__main__' and sys.argv[1:] == ['--reply-server']:
+    reply_server()
+elif __name__ == '__main__' and sys.argv[1:] in (['--standalone-hook'], ['--interactive-hook']):
     tool = json.load(sys.stdin)
     print(json.dumps(interactive_hook_result(tool) if sys.argv[1:] == ['--interactive-hook'] else
                      standalone_hook_result(tool['tool_input']['command'])))

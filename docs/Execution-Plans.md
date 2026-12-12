@@ -220,21 +220,25 @@ When `agent` is `claude`, there is no native goal API for headless sessions. The
 appended system prompt of every coordinator and in every helper role prompt, and
 maps goal-activation wording to it. This is an instruction, not native goal
 state: it gives no automatic continuation. The adapter forwards live Watch chat
-as developer input and asks Claude to reply visibly before resuming the task.
+as developer input. Claude answers through the launcher's reply tool before
+resuming the task, and Watch shows that answer as Claude wrote it.
 Watch reports when Claude queues and picks up the message. Claude can read it
-when its current tool calls finish. A running command moves
+when its current tool calls finish. A running command or helper moves
 [to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running
-while Claude answers. A message that arrives too late for the turn, or a finished
-background command, starts a follow-up turn. Each fresh `claude -p` session ends
+while Claude answers, so the message waits only for a response Claude is already
+writing or a command in its first seconds. A message that arrives too late for
+the turn, or a finished background
+command or helper, starts a follow-up turn. Each fresh `claude -p` session ends
 when Claude is idle without a pending question, unread developer input or a
-running background command, once the launcher has a result to hand to the
-workflow. Plan sessions keep their structured result schema. Interrupting a turn
-stops background commands, withdraws unread messages and delivers them after
-owned cleanup.
+running background command or helper, once the launcher has a result to hand to
+the workflow. Plan sessions keep their structured result schema. Interrupting a
+turn stops background commands and helpers, withdraws unread messages and
+delivers them after owned cleanup.
 Sessions do not persist or resume Claude conversations. Native roles are fixed
-per session: built-in agents and forks are disabled, helpers run in the foreground
-and are joined, and the delegation concurrency and depth limits are enforced
-natively. Read-only roles get only file read/search tools.
+per session: built-in agents and forks are disabled, helpers start in the
+foreground and leave it only for a developer message, and the delegation
+concurrency and depth limits are enforced natively. Read-only roles get only
+file read/search tools.
 
 If native turn submission reports an active-turn output-schema conflict, the
 shared Codex adapter reads that same thread, interrupts its active turn and waits
@@ -665,7 +669,7 @@ For both agents, plan, test repair and translation sessions stay open like an
 interactive CLI. Watch shows them as waiting, without a deadline or automatic
 continuation. A chat message continues the same conversation; `/model` can select
 another model first. A boundary stop or cancellation ends the wait. A Claude
-background command that finishes meanwhile can still continue the session.
+background command or helper that finishes meanwhile can still continue the session.
 Batch commit and worktree-conflict helpers accept no input, so the shared supervisor
 retries them every 10 minutes until they run or are cancelled. `codex exec` omits
 the limit code, so a terminal `turn.failed` is matched by its "hit your usage limit"

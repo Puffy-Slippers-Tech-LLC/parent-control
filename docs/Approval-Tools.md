@@ -144,7 +144,9 @@ when you need a persistent session goal.
 When `config/environment.json` or a launcher's `--agent` option selects `claude`, launchers run
 `claude -p` with a per-session policy from [agent_claude.py](../tools/agent_claude.py).
 They load only project settings and instructions, with no personal settings,
-plugins, MCP servers, auto memory or session persistence. Nothing is installed
+plugins, auto memory or session persistence. The only MCP server is the
+launcher's own reply tool, through which Claude answers Watch chat in interactive
+and goal sessions. Nothing is installed
 into `~/.claude`. Permission prompts are denied automatically. Workspace
 sessions accept edits in the checkout and any added directories. Other shell
 commands run in a fail-closed sandbox (bubblewrap and socat, installed by
@@ -165,12 +167,14 @@ file. The launcher hook rejects these common forms before execution
 and tells the agent to retry the same command as a standalone call.
 The default shell command timeout is unchanged. A session may request a timeout
 of up to four hours for one command. In interactive and goal sessions, a launcher
-hook keeps commands and helpers in the foreground. When a developer message
-arrives, the launcher moves the coordinator's running command to the background,
-so Claude answers without waiting for it. A command that exceeds its timeout also
-moves there. A moved command keeps running for up to 24 hours, so test runs of
-many cases reach their verdict, and its completion starts Claude's next turn. Read-only
-sessions have only the read and search tools. `./setup.sh` reports Claude login
+hook starts commands and helpers in the foreground. While a developer message is
+unread, the launcher moves the command or helper the coordinator is waiting for
+to the background, so Claude answers without waiting for it. A command that
+exceeds its timeout also moves there. A moved command keeps running for up to 24
+hours, so test runs of many cases reach their verdict. The completion of a moved
+command or helper starts Claude's next turn, and the launcher accepts a result
+only after it. Read-only sessions have only the read and search tools besides the
+reply tool. `./setup.sh` reports Claude login
 and sandbox readiness; it does not log in or install the CLI.
 
 ### Local state and worktree portability

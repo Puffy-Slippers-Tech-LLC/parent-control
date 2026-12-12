@@ -1281,11 +1281,11 @@ The other account's native policy must still match its independent original
 witness after purge and fresh reinstall; its erased preference record must not
 be replayed. Saved-data deletion and policy preservation are separate assertions.
 
-The `session` area prepares a one-shot GDM autologin fixture across a second
-reboot. Offline recovery and the service-by-service PAM expiry checks belong to
-the installed-expiry case in `enforcement` and are not repeated during graphical
-preparation. The session case establishes its own guarded zero-time policy,
-extension and autologin setup without requiring a preceding area to pass.
+The `session` area prepares its fixture across a second reboot, then uses the
+shared guarded GDM password entry for the child. Offline recovery and the
+service-by-service PAM expiry checks belong to the installed-expiry case in
+`enforcement` and are not repeated during graphical preparation. The session
+case establishes its own zero-time policy and extension setup.
 
 Select one graphical expiry history with a single `--id` or exact
 `--area session --test` selector, or select several through the area runner.
@@ -1437,7 +1437,7 @@ collection, worker/callback closure and baseline restoration; the VM ended
 powered off. Fedora remains unqualified; no customer-case credit is supplied.
 
 The `extension` area (system ID 295) owns the standalone native GNOME monitor
-history in `system_extension_monitor.verify`. It uses a fresh autologin desktop
+history in `system_extension_monitor.verify`. It uses guarded password entry
 with saved controls initially off, then stages saved-enabled policy through the
 installed preference store so startup and explicit recovery cannot satisfy the
 monitor checks. A temporary, exactly restored AccountsService desktop-language
@@ -1468,11 +1468,18 @@ The runner stages the existing guarded session logout command and restores the
 outer VM only after this complete history. Select it with `system --id 295`, which
 now runs this history.
 
+The failure-reporting history also uses fresh password entry. For the two
+entries that isolate the extension monitor from PAM recovery, the fixture
+temporarily clears the native grant and then the limit type. It preserves the
+saved enabled policy and restores and verifies the complete account state
+before measuring the monitor in the replacement Shell.
+
 The `startup` area (system ID 298),
 `test_child_extension_startup_recovery`, keeps offline startup, a real reboot
 and live broker restarts in one installed history. Its pre-GDM witness verifies
 durable recovery before a child session can supply another recovery action.
-The fresh native desktop must then report the extension configured and active.
+The runner then performs guarded password sign-in. The fresh native desktop
+must report the extension configured and active.
 Individual and global disablement in the live desktop are repaired during
 broker construction, before monitoring starts; a healthy restart performs no
 extension writes. Exact saved controls, grants, other extension choices and
@@ -1621,7 +1628,10 @@ verifies the parts of the
 [approved time states](../../docs/SystemDesign/Approved-Time-States.md) that a
 customer cannot trigger. It observes the relevant logind and usage calls and
 checks the saved balance against the recorded usage. The case reboots between
-its two switch paths to start each with a fresh desktop.
+its two switch paths. The shared guarded password entry observes a fresh child
+desktop after each boot before the case exercises that switch path.
+The raw switch phase restores the prepared fixture passwords after its two
+approval prompts so the second boot can verify the same credentials.
 
 - After a raw VT switch GNOME keeps counting. `PauseGrant` is refused, and
   `PauseAllowance` saves the grant before it signs the child out.
@@ -1675,12 +1685,14 @@ chooses its history:
   uses commit `0be15fa5433d4375ee9ad522f1ced5254f1683f9` with a lower private
   package revision.
   A saved-only grant keeps its seconds and app choice. A second child has an
-  active desktop, a legacy saved balance and a live fixed timer with an
-  unfinished pause. Migration preserves the pending work before broker
+  active desktop entered through guarded password sign-in, a legacy saved
+  balance and a live fixed timer with an unfinished pause. Migration preserves
+  the pending work before broker
   activation. The broker abandons that pause once, holds status in recovery
   while the desktop stays unlocked, then merges the preserved credit at a
-  normal lock. The merged saved grant uses the stricter app choice. After the
-  reboot, this child's automatic sign-in starts the whole merged grant once.
+  normal lock. The merged saved grant keeps the previously approved app time.
+  After the reboot, this child's guarded password sign-in starts the whole
+  merged grant once, including that app time.
 - Use `--upgrade-inputs --upgrade-from=v2.0` for the newest earlier release
   preceding the store. A real Polkit-approved kiosk request starts a fixed
   grant before the store exists. After the update and reboot, the grant keeps

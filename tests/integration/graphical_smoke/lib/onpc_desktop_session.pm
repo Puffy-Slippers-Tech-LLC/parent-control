@@ -454,6 +454,21 @@ sub qualify_retained_denial {
     $journey->finish();
 }
 
+sub fixture_desktop {
+    onpc_progress::operation('Signing in to the declared fixture desktop');
+    my ($exchange, $declared, $challenges, $role) = @_;
+    die 'desk:fixture-entry-plan' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ($role eq 'child' || $role eq 'standard');
+    my $journey = onpc_journey->new(exchange => $exchange,
+        prefix => 'fixture-desktop', review => 0);
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+    my $account = $role eq 'child' ? 'child' : 'other-child';
+    enter_desktop($journey, 'gdm', $account, 'fresh', 'success', 'login');
+    $journey->finish();
+}
+
 sub extension_login {
     onpc_progress::operation('Restoring parental control through child login and unlock');
     my ($exchange, $declared, $challenges) = @_;

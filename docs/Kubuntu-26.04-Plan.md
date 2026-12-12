@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **008 — [Replace automatic child sign-in in the tests](Kubuntu-26.04-Tasks/008.md)**.
+Next task: **009 — [Install Kubuntu support with the shared Ubuntu package](Kubuntu-26.04-Tasks/009.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

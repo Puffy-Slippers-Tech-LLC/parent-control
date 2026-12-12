@@ -58,13 +58,22 @@ def test_previous_package_policy_preservation(record_testsuite_property):
         phase](record_testsuite_property)
 
 
-def test_saved_grant_update(record_testsuite_property):
+def test_saved_grant_update(record_testsuite_property, capfd):
+    from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
     from system_saved_grant_update import prepare, verify_updated, verify_reboot
     phase = os.environ['ONPC_SYSTEM_PHASE']
     guest.require(phase in ('previous-policy', 'installed', 'rebooted'),
                   'saved-grant-update:test-phase')
-    {'previous-policy': prepare, 'installed': verify_updated, 'rebooted': verify_reboot}[
-        phase](record_testsuite_property)
+
+    def request_entry():
+        with capfd.disabled():
+            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-FIXTURE-DESKTOP-ENTRY', timeout=660)
+
+    if phase == 'installed':
+        verify_updated(record_testsuite_property)
+    else:
+        {'previous-policy': prepare, 'rebooted': verify_reboot}[phase](
+            record_testsuite_property, request_entry)
 
 
 def test_trusted_native_upgrade_fixtures(record_testsuite_property):

@@ -16,7 +16,7 @@ import system_guest as guest
 from system_assertions import accepted, call, counting_daily_allowance
 from system_caller import PersistentCaller
 from system_extension_monitor import Shell, UUID
-from system_graphical_expiry import TIMER, TIMER_UNIT, child_session, timer_identity, wait_for
+from system_graphical_expiry import TIMER, TIMER_UNIT, password_session, timer_identity, wait_for
 from system_session_expiry import LIMITS, identities, installed_manager
 from timer_trace_bus import monitor_timer
 
@@ -180,7 +180,7 @@ def covered(records):
 
 
 def session_active(uid, expected_session):
-    session = child_session(uid)
+    session = password_session(uid)
     if session is None or session[0] != expected_session:
         return False
     state = guest.parse_properties(guest.run(['loginctl', 'show-session', expected_session,
@@ -309,7 +309,7 @@ def verify(record):
     child = accounts['child']
     manager = installed_manager()
     account, _ = manager._account(child)
-    session, _ = wait_for(lambda: child_session(child), 'checkpoint:autologin')
+    session, _ = wait_for(lambda: password_session(child), 'checkpoint:password-session')
     address = wait_for(lambda: manager._live_session_address(account), 'checkpoint:child-bus')
     shell = Shell(account, address)
     try:

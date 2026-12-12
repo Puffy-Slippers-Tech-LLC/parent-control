@@ -1,6 +1,6 @@
 """A one-shot, installed GDM expiry fixture on the guarded automation guest.
 
-The account hook only seeds a real AccountsService grant. The stock
+The authentication hook only seeds a real AccountsService grant. The stock
 GDM/PAM path still decides admission and creates the desktop. This is fixture
 setup, not a customer login/authentication journey. Outer VM restoration owns
 all cleanup. The crash history signals only its identity-recorded broker;
@@ -28,8 +28,9 @@ from system_session_expiry import (
 )
 
 FIXTURE = Path('/var/lib/onpc-test-graphical-expiry')
+CHILD_DESKTOP_READY = guest.PAYLOAD / 'results' / 'fixture-child-desktop-ready.json'
 SEED = Path('/usr/libexec/onpc-test-graphical-expiry-seed')
-PAM = Path('/etc/pam.d/gdm-autologin')
+PAM = Path('/etc/pam.d/gdm-password')
 BOOT_UNIT = 'onpc-test-graphical-expiry-broker.service'
 BOOT_SERVICE = Path('/etc/systemd/system') / BOOT_UNIT
 BOOT_DROPIN = Path('/etc/systemd/system/display-manager.service.d/onpc-test-graphical-expiry.conf')
@@ -108,18 +109,13 @@ def _seed_security_type():
             and re.fullmatch(r'[a-zA-Z0-9_]+', context[2]) else 'unavailable')
 
 
-def seed_account_stack(original, *, fedora):
-    """Seed before the one native account include, preserving the complete stack."""
-    matches = []
-    for index, line in enumerate(original.splitlines(keepends=True)):
-        body = line.partition('#')[0].strip()
-        pattern = (r'account\s+(?:include|substack)\s+(?:system-auth|password-auth)'
-                   if fedora else r'@include\s+common-account')
-        if re.fullmatch(pattern, body):
-            matches.append(index)
-    guest.require(len(matches) == 1, 'expiry:gdm-pam-account-include')
+def seed_auth_stack(original):
+    """Seed before the installed authentication step asks about remaining time."""
     lines = original.splitlines(keepends=True)
-    lines.insert(matches[0], f'account required pam_exec.so quiet quiet_log {SEED}\n')
+    first_auth = next((index for index, line in enumerate(lines)
+                       if re.match(r'(?:-?auth\s|@include\s+common-auth\b)', line.lstrip())), None)
+    guest.require(first_auth is not None, 'expiry:gdm-pam-auth-stack')
+    lines.insert(first_auth, f'auth required pam_exec.so quiet quiet_log type=auth {SEED}\n')
     return ''.join(lines)
 
 
@@ -134,11 +130,13 @@ def prepare():
                   'expiry:gdm-pam-file')
     original = pam_source.read_text()
     fedora = guest.package_path().suffix == '.rpm'
-    seeded_stack = seed_account_stack(original, fedora=fedora)
+    seeded_stack = seed_auth_stack(original)
     accepted(call(accounts['parent'], 'SetParentControl', '(ubu)', (accounts['child'], True, 0)))
     manager = installed_manager()
     account, _ = manager._account(accounts['child'])
-    guest.require(manager._shell_owner(account) is None, 'expiry:graphical-fixture-already-live')
+    guest.require(manager._shell_owner(account) is None
+                  and account_property(accounts['child'], 'org.freedesktop.Accounts.User',
+                                       'AutomaticLogin') is False, 'expiry:graphical-fixture-already-live')
     manager._set_boolean(account, 'disable-user-extensions', True)
     FIXTURE.mkdir(mode=0o700)
     (FIXTURE / 'prepared.json').write_text(json.dumps({
@@ -158,27 +156,27 @@ def prepare():
         stream.write(seeded_stack)
     if fedora:
         guest.run(['restorecon', str(SEED), str(PAM)])
-    guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
-               f'/org/freedesktop/Accounts/User{accounts["child"]}',
-               'org.freedesktop.Accounts.User', 'SetAutomaticLogin', 'b', 'true'])
-    guest.require(account_property(accounts['child'], 'org.freedesktop.Accounts.User',
-                                   'AutomaticLogin') is True, 'expiry:autologin-readback')
 
 
 def seed():
     marker = guest.guard()
     accounts = identities()
+    guest.require(os.environ.get('PAM_TYPE') == 'auth'
+                  and os.environ.get('PAM_SERVICE') == PAM.name, 'expiry:seed-pam-service')
+    if os.environ.get('PAM_USER') != pwd.getpwuid(accounts['child']).pw_name:
+        return
     prepared = json.loads((FIXTURE / 'prepared.json').read_text())
     boot = Path('/proc/sys/kernel/random/boot_id').read_text()
     guest.require(prepared['run'] == marker['run'] and prepared['boot'] != boot,
                   'expiry:seed-reboot-boundary')
-    guest.require(os.environ.get('PAM_TYPE') == 'account'
-                  and os.environ.get('PAM_SERVICE') == 'gdm-autologin'
-                  and os.environ.get('PAM_USER') == pwd.getpwuid(accounts['child']).pw_name,
-                  'expiry:seed-pam-identity')
+    seeded = FIXTURE / 'seeded.json'
+    # Subsequent unlocks, fresh replacement entries and PAM probes must run
+    # normally. The first attempt alone seeds credit and records its worker.
+    if seeded.is_file():
+        guest.require(json.loads(seeded.read_text())['boot'] == boot, 'expiry:seed-boot-changed')
+        return
     # Exclusive creation makes this a one-shot grant even if GDM retries.
     pending = FIXTURE / 'seed-attempt.json'
-    guest.require(not (FIXTURE / 'seeded.json').exists(), 'expiry:seed-already-complete')
     with pending.open('x') as stream:
         attempt = {'boot': boot, 'worker': os.getppid(), 'seed_pid': os.getpid(),
                    'started_epoch': time.time(), 'uid': os.getuid(), 'euid': os.geteuid(),
@@ -208,11 +206,10 @@ def seed():
         stream.truncate()
         json.dump({'boot': boot, 'worker': os.getppid(), 'broker_invocation': invocation,
                    'deadline': deadline, 'remaining_seconds': round(deadline - time.time(), 3)}, stream)
-    pending.rename(FIXTURE / 'seeded.json')
+    pending.rename(seeded)
 
 
-def child_session(uid, *, service='gdm-autologin'):
-    guest.require(service in ('gdm-autologin', 'gdm-password'), 'expiry:session-service')
+def password_session(uid):
     rows = guest.run(['loginctl', 'list-sessions', '--no-legend', '--no-pager']).splitlines()
     guest.require(len(rows) <= 32, 'expiry:session-inventory')
     matches = []
@@ -230,7 +227,7 @@ def child_session(uid, *, service='gdm-autologin'):
             '-p', 'Service', '-p', 'Remote', '-p', 'Scope', '-p', 'LockedHint']).splitlines())
         if props.get('User') == str(uid) and props.get('Class') == 'user':
             guest.require(props.get('Type') in ('wayland', 'x11')
-                          and props.get('Service') == service
+                          and props.get('Service') == PAM.name
                           and props.get('Remote') == 'no', 'expiry:unexpected-child-session')
             matches.append((session, props))
     guest.require(len(matches) <= 1, 'expiry:duplicate-child-session')
@@ -250,10 +247,37 @@ def wait_for(predicate, category, timeout=90):
     raise guest.GuestError(category)
 
 
-def screen_lock_observation(child, session, manager, account, *, service='gdm-autologin'):
+def wait_for_desktop(path, request, *, timeout):
+    marker = guest.guard()
+    guest.require(not os.path.lexists(path), 'fixture-desktop:receipt-collision')
+    print('\n' + request, flush=True)
+    wait_for(path.exists, 'fixture-desktop:entry-timeout', timeout=timeout)
+    info = path.lstat()
+    guest.require(stat.S_ISREG(info.st_mode) and info.st_uid == info.st_gid == 0
+                  and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600
+                  and info.st_size <= 1024, 'fixture-desktop:receipt-owner')
+    guest.require(json.loads(path.read_text()) == {
+        'run': marker['run'], 'boot': Path('/proc/sys/kernel/random/boot_id').read_text()},
+        'fixture-desktop:receipt-identity')
+    path.unlink()
+
+
+def acknowledge_desktop(path):
+    """Publish the acknowledgement after the attached worker has closed."""
+    marker = guest.guard()
+    guest.require(not os.path.lexists(path), 'fixture-desktop:receipt-collision')
+    pending = path.with_suffix('.pending')
+    with pending.open('x') as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        json.dump({'run': marker['run'],
+                   'boot': Path('/proc/sys/kernel/random/boot_id').read_text()}, stream)
+    pending.rename(path)
+
+
+def screen_lock_observation(child, session, manager, account):
     """Supporting native state only; guarded graphical input proves protection."""
     guest.guard()
-    current = child_session(child, service=service)
+    current = password_session(child)
     guest.require(current is not None and current[0] == session, 'expiry:desktop-ended')
     state = {'logind_locked': current[1]['LockedHint'] == 'yes',
              'password_mode': account_property(child, 'org.freedesktop.Accounts.User', 'PasswordMode')}
@@ -282,7 +306,7 @@ def startup_observation():
     guest.guard()
     accounts = identities()
     wait_for(lambda: (FIXTURE / 'seeded.json').is_file(), 'expiry:gdm-seed-not-observed')
-    session, props = wait_for(lambda: child_session(accounts['child']),
+    session, props = wait_for(lambda: password_session(accounts['child']),
                               'expiry:gdm-session-missing')
     manager = installed_manager()
     account, _ = manager._account(accounts['child'])
@@ -324,7 +348,9 @@ def graphical_history(command):
         boot = Path('/proc/sys/kernel/random/boot_id').read_text()
         guest.require(seeded['boot'] == boot and 0 < seeded['remaining_seconds'] <= PAM_GRANT_SECONDS,
                       'expiry:initial-seed')
-        session, props = wait_for(lambda: child_session(child), 'expiry:gdm-session-missing')
+        session, props = wait_for(lambda: password_session(child), 'expiry:gdm-session-missing')
+        guest.require(account_property(child, 'org.freedesktop.Accounts.User', 'AutomaticLogin') is False,
+                      'expiry:autologin-enabled')
         manager = installed_manager()
         account, _ = manager._account(child)
         wait_for(lambda: manager._shell_owner(account), 'expiry:gnome-shell-unavailable')
@@ -333,7 +359,7 @@ def graphical_history(command):
             # Witness the original login scope beyond expiry before issuing
             # setup time for the separate, measured natural-lock history.
             wait_for_grant_expiry(seeded['deadline'])
-            current = child_session(child)
+            current = password_session(child)
             guest.require(current is not None and current[0] == session
                           and current[1]['Scope'] == props['Scope']
                           and guest.run(['systemctl', 'is-active', props['Scope']]) == 'active',
@@ -374,7 +400,7 @@ def graphical_history(command):
             return timer_history(command, history, path, accounts)
         if history.get('session_replacement'):
             return replacement_history(command, history, path, accounts)
-        current = child_session(child)
+        current = password_session(child)
         guest.require(current is not None and current[0] == history['session']
                       and current[1]['Scope'] == history['scope']
                       and guest.run(['systemctl', 'is-active', history['scope']]) == 'active'
@@ -915,21 +941,21 @@ def replacement_history(command, history, path, accounts):
     guest.require(index < len(sequence) and command == sequence[index],
                   'expiry:replacement-order')
     if command == 'replacement-arm':
-        current = child_session(child)
+        current = password_session(child)
         guest.require(current is not None and current[0] == history['session']
                       and current[1]['Scope'] == history['scope'],
                       'expiry:original-session-changed')
         history['original_expiry'] = grant(child, 600)
         result = {'remaining_seconds': history['original_expiry'] - time.time()}
     elif command == 'replacement-entitlement':
-        wait_for(lambda: child_session(child) is None, 'expiry:original-session-not-ended')
+        wait_for(lambda: password_session(child) is None, 'expiry:original-session-not-ended')
         guest.require(history['original_expiry'] - time.time() >= 300,
                       'expiry:replacement-setup-headroom')
         deadline = grant(child, 1200)
         history['replacement_grant'] = account_property(child, LIMITS, 'ActiveExtension')
         result = {'remaining_seconds': deadline - time.time()}
     else:
-        current = child_session(child, service='gdm-password')
+        current = password_session(child)
         guest.require(current is not None and current[0] != history['session']
                       and current[1]['Scope'] != history['scope'],
                       'expiry:replacement-session-not-new')
@@ -1195,7 +1221,7 @@ def verify(record):
     seed_result = json.loads((FIXTURE / 'seeded.json').read_text())
     guest.require(seed_result['boot'] == Path('/proc/sys/kernel/random/boot_id').read_text()
                   and 0 < seed_result['remaining_seconds'] <= PAM_GRANT_SECONDS, 'expiry:initial-seed')
-    session, props = wait_for(lambda: child_session(child), 'expiry:gdm-session-missing')
+    session, props = wait_for(lambda: password_session(child), 'expiry:gdm-session-missing')
     scope = props['Scope']
     runtime = guest.run(['systemctl', 'show', scope, '--property=RuntimeMaxUSec', '--value'])
     invocation = guest.run(['systemctl', 'show', guest.BROKER, '--property=InvocationID', '--value'])
@@ -1236,7 +1262,7 @@ def verify(record):
                   and manager._list(account, 'enabled-extensions') == enabled
                   and manager._list(account, 'disabled-extensions') == disabled,
                   'expiry:live-recovery-readback')
-    guest.require(child_session(child)[0] == session, 'expiry:recovery-ended-session')
+    guest.require(password_session(child)[0] == session, 'expiry:recovery-ended-session')
     record('onpc.expiry.live-recovery',
            'monitor-or-startup-recovery; configured-and-active; switch-and-selections-verified')
     with validation_stage('session-validation', 'zero-time-pam'):
@@ -1257,7 +1283,7 @@ def verify(record):
         observation_deadline = time.monotonic() + REQUEST_EXTENSION_SECONDS + 20
         while time.time() <= old_deadline + 0.5:
             guest.require(time.monotonic() < observation_deadline, 'expiry:extension-clock-discontinuity')
-            guest.require(child_session(child)[0] == session, 'expiry:extended-session-ended')
+            guest.require(password_session(child)[0] == session, 'expiry:extended-session-ended')
             time.sleep(0.25)
     guest.require(guest.run(['systemctl', 'is-active', scope]) == 'active'
                   and guest.run(['systemctl', 'show', scope, '--property=RuntimeMaxUSec', '--value'])
@@ -1289,7 +1315,7 @@ if __name__ == '__main__':
                 'outage-recovery', 'outage-complete')
     guest.require(len(sys.argv) == 2 and sys.argv[1] in (
         'prepare', 'broker-ready', 'host-observe', 'approval-natural', 'approval-peer',
-        'approval-finish', *commands),
+        'approval-finish', 'desktop-ready', *commands),
                   'expiry:graphical-arguments')
     if sys.argv[1] == 'host-observe':
         print(json.dumps(startup_observation(), sort_keys=True))
@@ -1297,6 +1323,8 @@ if __name__ == '__main__':
         pending_approval(sys.argv[1])
     elif sys.argv[1] == 'approval-finish':
         finish_pending_approval()
+    elif sys.argv[1] == 'desktop-ready':
+        acknowledge_desktop(CHILD_DESKTOP_READY)
     elif sys.argv[1] in commands:
         print(json.dumps(graphical_history(sys.argv[1]), sort_keys=True))
     else:

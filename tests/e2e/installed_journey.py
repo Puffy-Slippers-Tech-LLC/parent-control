@@ -428,6 +428,15 @@ class JourneyPlan:
         return ('ready', 'setup-detached', *self.screen_tags)
 
     @property
+    def worker_invocations(self):
+        reply = {}
+        if self.invocations:
+            reply['invocations'] = list(self.invocations)
+        if self.challenges:
+            reply['challenge_bindings'] = {key: list(value) for key, value in self.challenges.items()}
+        return reply
+
+    @property
     def needs_daytime_preset(self):
         """Keep ordinary daily access independent of the guest's calendar."""
         if self.stage_actions.get('setup-detached') in (
@@ -697,6 +706,9 @@ class InstalledJourney:
         self.context.lease.guard()
         self.transport.call(kiosk_journal_command(fields[2]), timeout=20)
 
+    def observe_system_stage(self, binding, reply):
+        return system_operation(self.transport, binding)
+
     def check_settings(self, stage, observed):
         """Compare recipe-supplied values before fixture actions or durable reply."""
         if not self.plan.settings_checks:
@@ -916,15 +928,11 @@ class InstalledJourney:
             require(plan.activity_entries[stage] in self.activity_observations, 'ui:missing-app-activity')
         observed = {'stage': stage, 'outcome': 'observed' if self.review else 'passed'}
         if stage == 'ready':
-            reply = {plan.worker_mode: True}
+            reply = {plan.worker_mode: True, **plan.worker_invocations}
             if plan.overlay_request is not None:
                 reply['overlay_request'] = list(plan.overlay_request)
             if plan.kiosk_request is not None:
                 reply['kiosk_request'] = list(plan.kiosk_request)
-            if plan.invocations:
-                reply['invocations'] = list(plan.invocations)
-            if plan.challenges:
-                reply['challenge_bindings'] = {key: list(value) for key, value in plan.challenges.items()}
             if self.review:
                 reply[plan.review_mode] = True
         elif stage == 'setup-detached' and self.attached_transport is not None:
@@ -1004,6 +1012,7 @@ class InstalledJourney:
                 observed['setup']['assets'] = context.asset_transfer.observe(self.vm)
             reply = {'setup_complete': True}
         else:
+            reply = {'observed': stage}
             # Harness boot identity is continuity metadata, never a product
             # policy/session probe or customer assertion.
             reboot_results = [index for index, pair in enumerate(plan.reboot_transitions) if stage == pair[1]]
@@ -1095,7 +1104,7 @@ class InstalledJourney:
                 if tag.startswith('command:'):
                     observed['command'] = command_documentation.observe(self.transport, tag[8:])
                 elif tag.startswith('system:'):
-                    observed['system'] = system_operation(self.transport, tag[7:])
+                    observed['system'] = self.observe_system_stage(tag[7:], reply)
             require(type(current) is str and re.fullmatch(r'[0-9a-f]{64}', current)
                     and (self.boot is None or self.boot == current), plan.prefix + ':boot-changed')
             self.boot = current
@@ -1118,7 +1127,6 @@ class InstalledJourney:
             if tag in ('ui:desktop', 'ui:fresh-parent-desktop'):
                 observed['desktop_preparation'] = session_control.observe(
                     self.transport, 'parent-continuous-activity')
-            reply = {'observed': stage}
             if 'vt_recipient' in observed.get('system', {}):
                 reply['vt_recipient'] = observed['system']['vt_recipient']
             # The worker types a text-console password after this reply. Recordings
@@ -1285,7 +1293,7 @@ def record_installed_journey(recorder, context, plan, *, timeout=1800, actions=N
             recorder.assertion('visible-result', artifact_ids=[ref])
         enter('end')
         recorder.continuity(boot=boot)
-        artifact('continuity', 'continuity', {'boot_sha256': boot, 'stages': list(plan.stages)})
+        artifact('continuity', 'continuity', {'boot_sha256': boot, 'stages': list(journey.plan.stages)})
         artifact('outcome', 'outcomes', {'outcome': worker['outcome']})
         artifact('worker-cleanup', 'cleanup', {name: worker[name] for name in
             ('worker_stopped', 'callback_closed', 'shutdown_verified')})

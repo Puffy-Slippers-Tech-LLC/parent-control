@@ -1760,6 +1760,16 @@ sub run {
         onpc_fresh_thirty_allowance::run(\&exchange, 'existing');
         return;
     }
+    if ($ready->{fixture_child_desktop} || $ready->{fixture_standard_desktop}) {
+        die 'desk:ambiguous-fixture-entry' if $ready->{fixture_child_desktop}
+            && $ready->{fixture_standard_desktop};
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_desktop_session::fixture_desktop(\&exchange,
+            $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{fixture_child_desktop} ? 'child' : 'standard');
+        return;
+    }
     if ($ready->{extension_login}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
@@ -1907,16 +1917,14 @@ sub run {
         onpc_app_restart::run(\&exchange);
         return;
     }
-    for my $mode ('desktop_choice_case', 'console_refusal_case') {
-        if ($ready->{$mode}) {
-            console('sut')->disable();
-            exchange('setup-detached', undef);
-            onpc_sign_in_routes->can($mode)->(\&exchange, $ready->{invocations},
-                $ready->{challenge_bindings});
-            return;
-        }
+    if ($ready->{console_refusal_case}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sign_in_routes::console_refusal_case(\&exchange, $ready->{invocations},
+            $ready->{challenge_bindings});
+        return;
     }
-    for my $mode ('desktop_sign_in', 'console_sign_in') {
+    for my $mode ('desktop_choice_case', 'desktop_sign_in', 'console_sign_in') {
         if ($ready->{$mode}) {
             console('sut')->disable();
             exchange('setup-detached', undef);

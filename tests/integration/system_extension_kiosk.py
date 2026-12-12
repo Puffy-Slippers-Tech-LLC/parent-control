@@ -18,7 +18,7 @@ from system_extension_monitor import (
     BrokerEvents, DISABLED_CHOICE, ENABLED_CHOICE, Shell, UUID,
     invocation, native_choices, state_digest,
 )
-from system_graphical_expiry import child_session, wait_for
+from system_graphical_expiry import password_session, wait_for
 from system_session_expiry import LIMITS, grant, identities, installed_manager
 
 
@@ -30,7 +30,7 @@ def verify(record):
     other_parent = pwd.getpwnam('onpc-parent-casey').pw_uid
     kiosk = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
     manager = installed_manager()
-    session, props = wait_for(lambda: child_session(child), 'extension-kiosk:child-session')
+    session, props = wait_for(lambda: password_session(child), 'extension-kiosk:child-session')
     account, _ = manager._account(child)
     shell = Shell(account, manager.session_bus_address(child))
     password = FixturePassword()
@@ -41,7 +41,7 @@ def verify(record):
         return info.get('state') == 1 and info.get('enabled') is True and shell.enabled()
 
     def retained():
-        current = child_session(child)
+        current = password_session(child)
         guest.require(current is not None and current[0] == session
                       and current[1]['Scope'] == props['Scope']
                       and guest.run(['systemctl', 'is-active', props['Scope']]) == 'active',

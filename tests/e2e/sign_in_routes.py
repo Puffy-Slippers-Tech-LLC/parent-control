@@ -1,12 +1,11 @@
 """Desktop, SSH and text-console sign-in by command over the owned VM's guarded SSH.
 
-This module is also sent to the guest in a stdin packet. It uses public system
-interfaces only: AccountsService routing with one GDM automatic login per
-desktop attempt, the stock SSH client and server, the stock getty on VT6,
-logind, the process list and the boot journal. It uses no GUI input,
-coordinates or accessibility tree. At the text console the worker
-(onpc_sign_in_routes.pm) types the account name and password after each
-recipient check here.
+This module is also sent to the guest in a stdin packet. AccountsService
+selects the desktop before the worker's guarded graphical authentication.
+Logind, the process list and the boot journal independently prove the result.
+For console routes the module uses the stock SSH client and server and the
+stock getty on VT6. The worker types the account name and password at the
+text console after each recipient check here.
 """
 
 import json
@@ -56,9 +55,10 @@ BINDINGS = {'desktop-capability': (None, 'capability', None),
             'console-ssh-root': (None, 'ssh-root', None)}
 for _role in ACCOUNTS:
     for _desktop in DESKTOPS:
-        BINDINGS[f'desktop-{_role}-{_desktop}-runs'] = (_role, 'runs', _desktop)
-    for _desktop in ('plasma', 'xfce', 'sway'):
-        BINDINGS[f'desktop-{_role}-{_desktop}-refused'] = (_role, 'refused', _desktop)
+        for _result in ('runs',) if _desktop == 'default' else ('runs', 'refused'):
+            _binding = f'desktop-{_role}-{_desktop}-{_result}'
+            BINDINGS[_binding] = (_role, _result, _desktop)
+            BINDINGS[_binding + '-prepare'] = (_role, 'prepare', _desktop)
     for _desktop in ('plasma', 'default'):
         BINDINGS[f'desktop-{_role}-saved-{_desktop}'] = (_role, 'saved', _desktop)
     for _result in ('refused', 'signed-in'):
@@ -67,7 +67,8 @@ for _role in WORKER_ROLES:
     for _step in ('login-ready', 'password-ready', 'refused', 'signed-in'):
         BINDINGS[f'console-vt-{_role}-{_step}'] = (_role, 'vt-' + _step, None)
 LABELS = {'capability': 'Checking the baseline desktops for desktop sign-in',
-          'runs': 'Signing in to a desktop by command and signing out',
+          'prepare': 'Selecting the desktop for the guarded graphical sign-in',
+          'runs': 'Checking the entered desktop and signing out',
           'visit': 'Visiting a desktop by command when the baseline has it',
           'refused': 'Checking that a desktop sign-in is refused',
           'saved': 'Reading the saved desktop choice',
@@ -280,24 +281,17 @@ def restart_display_manager():
     run(['/usr/bin/systemctl', 'restart', 'display-manager.service'], timeout=90)
 
 
-def sign_in(account, desktop, expected):
-    """One automatic GDM login; automatic login is always cleared after the outcome."""
-    uid = account.pw_uid
-    session, kind, names = DESKTOPS[desktop]
-    accounts = Accounts(uid)
+def desktop_routing(accounts, desktop):
     require(accounts.get('AutomaticLogin') is False, 'automatic-login-preset')
     wait_for(greeter_session, 'greeter-not-ready', GREETER_WAIT_SECONDS)
+    session, kind, _ = DESKTOPS[desktop]
     if session is not None:
         accounts.set('Session', 's', session)
         accounts.set('SessionType', 's', kind)
-    cursor = journal_cursor()
 
-    def refused():
-        require(not desktop_processes(uid, names), 'desktop-opened')
-        record = refusal_record(cursor, uid, kind)
-        # A Wayland refusal shows the greeter again. An X11 refusal leaves GDM's
-        # automatic-login display with neither a session nor a greeter.
-        return record if record and not sessions(uid) and (kind == 'x11' or greeter_session()) else None
+
+def desktop_running(uid, desktop, service):
+    _, kind, names = DESKTOPS[desktop]
 
     def running():
         current = sessions(uid)
@@ -308,39 +302,74 @@ def sign_in(account, desktop, expected):
         if props.get('State') != 'active' or not desktop_processes(uid, names):
             return None
         # GDM leaves logind's Desktop empty here; the desktop's own processes identify it.
-        for name, wanted in (('Service', 'gdm-autologin'), ('Type', kind)):
+        for name, wanted in (('Service', service), ('Type', kind), ('Remote', 'no')):
             # Session fields are fixed system values; name the mismatch for diagnosis.
             value = props.get(name) or ''
             require(value == wanted, f'unexpected-{name.lower()}-'
                     + (re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')[:32] or 'none'))
         return identity
 
-    try:
-        accounts.set('AutomaticLogin', 'b', True)
-        restart_display_manager()
-        outcome = (wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS) if expected == 'refused'
-                   else wait_for(running, 'desktop-not-running', START_WAIT_SECONDS))
-    finally:
-        accounts.set('AutomaticLogin', 'b', False)
-    if expected != 'refused':
-        time.sleep(STABLE_SECONDS)
-        identity = outcome
-        current = sessions(uid)
-        found = desktop_processes(uid, names)
-        require(list(current) == [identity] and current[identity].get('State') == 'active' and found,
-                'desktop-not-stable')
-        run(['/usr/bin/loginctl', 'terminate-session', identity])
-        # Signed out means the session has ended; an X11 teardown takes about 45 s on Fedora.
-        wait_for(lambda: not sessions(uid, closing=True), 'sign-out-incomplete', GREETER_WAIT_SECONDS)
-    # GDM's own return after an automatic login varies: it can replace the new
-    # greeter (Plasma), wait for an X11 teardown or show none (X11 refusal).
-    # A restart gives every later step a fresh greeter.
+    identity = wait_for(running, 'desktop-not-running', START_WAIT_SECONDS)
+    time.sleep(STABLE_SECONDS)
+    require(running() == identity, 'desktop-not-stable')
+    return identity, desktop_processes(uid, names)
+
+
+def desktop_sign_out(uid, desktop, running):
+    identity, found = running
+    require(found, 'desktop-not-stable')
+    run(['/usr/bin/loginctl', 'terminate-session', identity])
+    # GDM can wait for X11 teardown or replace its first greeter after Plasma.
+    wait_for(lambda: not sessions(uid, closing=True), 'sign-out-incomplete', GREETER_WAIT_SECONDS)
     restart_display_manager()
     wait_for_greeter()
-    if expected == 'refused':
-        require(not sessions(uid) and not desktop_processes(uid, names), 'desktop-reopened')
-        return {'result': 'refused', 'record': outcome}
-    return {'result': 'ran', 'type': kind, 'processes': found, 'signed_out': True}
+    return {'result': 'ran', 'type': DESKTOPS[desktop][1], 'processes': found, 'signed_out': True}
+
+
+def desktop_refused(uid, desktop, cursor):
+    _, kind, names = DESKTOPS[desktop]
+
+    def refused():
+        require(not desktop_processes(uid, names), 'desktop-opened')
+        record = refusal_record(cursor, uid, kind)
+        # Wayland must return to the greeter after the session gate exits.
+        return record if record and not sessions(uid) and (kind == 'x11' or greeter_session()) else None
+
+    record = wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS)
+    if kind == 'x11':
+        # PAM can leave GDM on the failed password prompt. Reopen the greeter
+        # only after independently observing the refusal and no desktop.
+        restart_display_manager()
+    wait_for_greeter()
+    require(not sessions(uid) and not desktop_processes(uid, names), 'desktop-reopened')
+    return {'result': 'refused', 'record': record}
+
+
+def valid_desktop_receipt(receipt, binding):
+    return (type(receipt) is dict and receipt.keys() == {'binding', 'uid', 'cursor'}
+            and receipt['binding'] == binding and type(receipt['uid']) is int
+            and receipt['uid'] >= 1000 and type(receipt['cursor']) is str
+            and 0 < len(receipt['cursor']) <= 512
+            and receipt['cursor'].isascii() and receipt['cursor'].isprintable())
+
+
+def desktop_visit(account, desktop):
+    """The unlimited Parent's existing package-removal compatibility check."""
+    uid = account.pw_uid
+    accounts = Accounts(uid)
+    original = accounts.routing()
+    try:
+        desktop_routing(accounts, desktop)
+        try:
+            accounts.set('AutomaticLogin', 'b', True)
+            restart_display_manager()
+            running = desktop_running(uid, desktop, 'gdm-autologin')
+        finally:
+            accounts.set('AutomaticLogin', 'b', False)
+        return desktop_sign_out(uid, desktop, running)
+    finally:
+        accounts.set('Session', 's', original[0])
+        accounts.set('SessionType', 's', original[1])
 
 
 def capability():
@@ -351,7 +380,7 @@ def capability():
     return {'result': 'capable', 'x11': gdm_x11()}
 
 
-def desktop_attempt(account, action, desktop):
+def desktop_attempt(account, action, desktop, binding, receipt):
     if action == 'saved':
         accounts = Accounts(account.pw_uid)
         saved = [accounts.get('Session'), accounts.get('XSession')]
@@ -361,21 +390,26 @@ def desktop_attempt(account, action, desktop):
     if action == 'visit' and not installed(desktop):
         return {'result': 'not-applicable', 'reason': desktop + '-not-installed'}
     if DESKTOPS[desktop][1] == 'x11' and not gdm_x11():
+        require(receipt is None and action != 'prepare', 'desktop-x11-changed')
         return {'result': 'not-applicable', 'reason': 'gdm-x11-unavailable'}
     # Sway is installed by the case itself; the other desktops come from the baseline.
     require(desktop == 'default' or installed(desktop),
             'desktop-missing' + ('' if desktop == 'sway' else '; ' + REFRESH))
-    if action != 'visit':
-        return sign_in(account, desktop, action)
-    # A visit leaves the account's saved choice as it found it, so later
-    # sign-ins through the GDM account list still open GNOME.
+    if action == 'visit':
+        return desktop_visit(account, desktop)
     accounts = Accounts(account.pw_uid)
-    original = accounts.routing()
-    try:
-        return sign_in(account, desktop, 'runs')
-    finally:
-        accounts.set('Session', 's', original[0])
-        accounts.set('SessionType', 's', original[1])
+    if action == 'prepare':
+        keep_kms_console_off()
+        desktop_routing(accounts, desktop)
+        return {'result': 'prepared', 'receipt': {'binding': binding.removesuffix('-prepare'),
+                'uid': account.pw_uid, 'cursor': journal_cursor()}}
+    require(valid_desktop_receipt(receipt, binding) and receipt['uid'] == account.pw_uid,
+            'desktop-attempt-order')
+    require(accounts.get('AutomaticLogin') is False, 'automatic-login-enabled')
+    if action == 'refused':
+        return desktop_refused(account.pw_uid, desktop, receipt['cursor'])
+    running = desktop_running(account.pw_uid, desktop, 'gdm-password')
+    return desktop_sign_out(account.pw_uid, desktop, running)
 
 
 # SSH ------------------------------------------------------------------------
@@ -554,8 +588,13 @@ def guest_main(packet):
         binding = packet.get('binding')
         require(binding in BINDINGS and os.geteuid() == 0, 'binding')
         role, action, desktop = BINDINGS[binding]
-        require(set(packet) == ({'binding', 'password'} if action in SSH_PASSWORD_ACTIONS
-                                else {'binding'}), 'packet')
+        fields = {'binding'}
+        if action in SSH_PASSWORD_ACTIONS:
+            fields.add('password')
+        receipt = packet.get('receipt')
+        if action in ('runs', 'refused') and receipt is not None:
+            fields.add('receipt')
+        require(packet.keys() == fields, 'packet')
         # The transport's marker guard binds every command to the owned run and
         # VM; the system-test guard would also demand the package, which case 139 removes.
         result = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
@@ -571,7 +610,7 @@ def guest_main(packet):
             return {**result, **ssh_attempt(account, action[4:], packet['password'])}
         if action.startswith('vt-'):
             return {**result, **vt_attempt(role, account, action[3:])}
-        return {**result, **desktop_attempt(account, action, desktop)}
+        return {**result, **desktop_attempt(account, action, desktop, binding, receipt)}
     except SignInError as error:
         return {'error': str(error)}
     except Exception as error:
@@ -583,7 +622,7 @@ def guest_main(packet):
         return {'error': 'sign-in:unexpected-' + re.sub(r'[^a-z0-9]+', '-', detail.lower()).strip('-')[:64]}
 
 
-def expected_reply(result, role, action, desktop):
+def expected_reply(result, binding, role, action, desktop):
     """Whether a guest reply has exactly the shape this binding declares."""
     body = {key: value for key, value in result.items()
             if key not in ('operation', 'outcome', 'interface')}
@@ -592,6 +631,9 @@ def expected_reply(result, role, action, desktop):
         return body.keys() == {'result', 'x11'} and value == 'capable' and type(body['x11']) is bool
     if action == 'saved':
         return body.keys() == {'result', 'session'} and value == 'saved' and type(body['session']) is str
+    if action == 'prepare':
+        return (body.keys() == {'result', 'receipt'} and value == 'prepared'
+                and valid_desktop_receipt(body['receipt'], binding.removesuffix('-prepare')))
     if desktop is not None and value == 'not-applicable':
         return body.keys() == {'result', 'reason'} and (
             body['reason'] == 'gdm-x11-unavailable' and DESKTOPS[desktop][1] == 'x11'
@@ -615,7 +657,7 @@ def expected_reply(result, role, action, desktop):
                     'vt-signed-in': {'result': 'signed-in', 'signed_out': True}}[action]
 
 
-def observe(transport, binding):
+def observe(transport, binding, *, receipt=None):
     """Shared controller leaf; the transport already binds the owned VM and attempt."""
     import watch_activity
     from private_artifacts import require as expect
@@ -623,6 +665,10 @@ def observe(transport, binding):
     expect(binding in BINDINGS, 'sign-in:binding')
     role, action, desktop = BINDINGS[binding]
     packet = {'program': Path(__file__).read_text(), 'binding': binding}
+    if receipt is not None:
+        expect(action in ('runs', 'refused') and valid_desktop_receipt(receipt, binding),
+               'sign-in:desktop-attempt-order')
+        packet['receipt'] = receipt
     if action in SSH_PASSWORD_ACTIONS:
         from test_account_password import read_password
         packet['password'] = read_password()
@@ -641,5 +687,5 @@ def observe(transport, binding):
                and guidance in ('', REFRESH) else 'sign-in:operation-failed')
     common = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
     expect({key: result.get(key) for key in common} == common
-           and expected_reply(result, role, action, desktop), 'sign-in:response')
+           and expected_reply(result, binding, role, action, desktop), 'sign-in:response')
     return result

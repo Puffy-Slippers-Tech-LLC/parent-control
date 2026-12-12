@@ -18,7 +18,7 @@ import time
 import system_guest as guest
 from system_assertions import accepted, account_property, call
 from system_caller import FixturePassword, PersistentCaller, TextAgent
-from system_graphical_expiry import child_session, wait_for
+from system_graphical_expiry import password_session, wait_for
 from system_previous_upgrade import binding, boot, load_state, save_state
 from system_removal import GRANTS, LIMITS, grant_record, installed_grant_store
 from system_session_expiry import grant, identities
@@ -31,13 +31,12 @@ FIXED_SECONDS = 14400  # Outlasts the update and reboot, so the tuple stays live
 RELEASE_GRANT_SECONDS = 43200
 REPLACEMENT_SECONDS = 900
 SCHEMA1_COMMIT = '0be15fa5433d4375ee9ad522f1ced5254f1683f9'
-ACCOUNTS = 'org.freedesktop.Accounts'
-ACCOUNTS_USER = ACCOUNTS + '.User'
+ACCOUNTS_USER = 'org.freedesktop.Accounts.User'
 RECOVERY_PENDING = guest.BUS + '.Error.RecoveryPending'
 BUSY = guest.BUS + '.Error.Busy'
 
 
-def prepare(record):
+def prepare(record, request_entry):
     marker = guest.guard()
     guest.wait_for_boot()
     previous = guest.PAYLOAD / ('previous-package' + guest.package_path().suffix)
@@ -61,11 +60,12 @@ def prepare(record):
     accounts = identities()
     state = {'schema': 1, 'binding': binding(marker), 'boot': boot(), 'old_version': old,
              'feature': feature, 'accounts': accounts}
-    state.update((prepare_feature if feature else prepare_release)(accounts, record))
+    state.update(prepare_feature(accounts, record, request_entry) if feature else
+                 prepare_release(accounts, record))
     save_state(state)
 
 
-def prepare_feature(accounts, record):
+def prepare_feature(accounts, record, request_entry):
     parent, child, other = accounts['parent'], accounts['child'], accounts['other']
     for uid in (child, other):
         accepted(call(parent, 'SetParentControl', '(ubu)', (uid, True, DAILY_MINUTES)))
@@ -81,21 +81,20 @@ def prepare_feature(accounts, record):
     guest.activate_broker()
     verify_saved(accounts, saved, previous_digest=saved_digest)
     record('onpc.saved-grant-update.broker-restart', 'exact-saved-seconds-and-app-choice')
-    guest.require(child_session(other) is None and not account_property(
-        other, ACCOUNTS_USER, 'AutomaticLogin'), 'saved-grant-update:desktop-fixture-not-fresh')
+    require_fresh_desktop(other)
     grant(other, FIXED_SECONDS)
-    guest.run(['busctl', '--system', 'call', ACCOUNTS, f'/org/freedesktop/Accounts/User{other}',
-               ACCOUNTS_USER, 'SetAutomaticLogin', 'b', 'true'])
-    guest.require(account_property(other, ACCOUNTS_USER, 'AutomaticLogin') is True,
-                  'saved-grant-update:autologin-not-prepared')
     guest.prepare_activation_greeter()
-    session = wait_for(lambda: active_unlocked_session(other),
-                       'saved-grant-update:child-desktop-not-ready')
-    # Match the package's own boundary: its exclusion marker, then a verified
-    # broker stop. The transition stays pending until the candidate starts.
+    session = enter_fresh_desktop(other, request_entry)
+    # Match the package's exclusion boundary. Recent desktop clients can queue
+    # activation and cancel the stop job even though the marker blocks startup.
+    # Mask only during the stop and leave the marker in place for migration.
     guest.require(not os.path.lexists(MIGRATION_MARKER), 'saved-grant-update:marker-present')
     MIGRATION_MARKER.touch(mode=0o644, exist_ok=False)
-    guest.run(['systemctl', 'stop', guest.BROKER], timeout=60)
+    mask = guest.runtime_service_mask(guest.BROKER, category='saved-grant-update')
+    try:
+        guest.run(['systemctl', 'stop', guest.BROKER], timeout=60)
+    finally:
+        guest.remove_runtime_service_mask(guest.BROKER, mask, category='saved-grant-update')
     guest.require(guest.run(['systemctl', 'show', '--property=ActiveState', '--value', guest.BROKER])
                   in ('inactive', 'failed'), 'saved-grant-update:broker-not-stopped')
     current = store.load(other, pwd.getpwuid(other).pw_name)
@@ -174,8 +173,21 @@ def verify_saved(accounts, saved, *, previous_digest=None):
                   'saved-grant-update:saved-seconds-or-app-choice-changed')
 
 
+def require_fresh_desktop(child):
+    guest.require(password_session(child) is None and
+                  account_property(child, ACCOUNTS_USER, 'AutomaticLogin') is False,
+                  'saved-grant-update:desktop-fixture-not-fresh')
+
+
+def enter_fresh_desktop(child, request_entry):
+    require_fresh_desktop(child)
+    request_entry()
+    return wait_for(lambda: active_unlocked_session(child),
+                    'saved-grant-update:child-desktop-not-ready', timeout=240)
+
+
 def active_unlocked_session(child):
-    current = child_session(child)
+    current = password_session(child)
     if (current is not None and current[1]['LockedHint'] == 'no' and guest.run([
             'loginctl', 'show-session', current[0], '--property=Active', '--value']) == 'yes'):
         return current[0]
@@ -234,14 +246,14 @@ def verify_fallback(state, record):
     guest.run(['loginctl', 'lock-session', session], timeout=15)
 
     def locked():
-        current = child_session(child)
+        current = password_session(child)
         return current is not None and current[0] == session and current[1]['LockedHint'] == 'yes'
 
     wait_for(locked, 'saved-grant-update:normal-desktop-lock-missing')
-    verify_merged(state)
+    verify_merged(state, record)
 
 
-def verify_merged(state):
+def verify_merged(state, record):
     accounts = state['accounts']
     child = accounts['other']
     status = settled_status(accounts, child)
@@ -255,21 +267,39 @@ def verify_merged(state):
     guest.require(isinstance(saved, dict) and
                   SAVED_SECONDS + max(0, earned - DAILY_MINUTES * 60) <= saved['seconds'] <= SAVED_SECONDS + earned,
                   'saved-grant-update:merged-balance-outside-cutover-bounds')
+    # The prior saved balance carries app time. The old timer adds only desktop time.
     expected = dict(migrated_pending(state['pending']), legacy_saved=False, intent=None,
                     revision=state['pending']['revision'] + 3,
                     fixed={'issued_at': live[0], 'duration': live[1], 'credit_seconds': 0,
                            'ended_by_pause': True, 'soft_app_end': 0},
-                    saved={'seconds': saved['seconds'], 'soft_app_seconds': 0})
-    guest.require(observed == expected and status[0] == expected['revision'] and
-                  status[3] == status[6] == saved['seconds'] and
-                  status[5] == 0 and status[7:9] == ['none', 0],
-                  'saved-grant-update:only-one-strict-saved-grant-not-observed')
+                    saved={'seconds': saved['seconds'], 'soft_app_seconds': SAVED_SECONDS})
+    merged = (observed == expected and status[0] == expected['revision']
+              and status[3] == status[6] == saved['seconds']
+              and status[5] == 0 and status[7:9] == ['none', 0])
+    if not merged:
+        record('onpc.saved-grant-update.merge-mismatch', json.dumps({
+            'record_fields': sorted(key for key in observed.keys() | expected.keys()
+                                    if observed.get(key) != expected.get(key)),
+            'expected_revision': expected['revision'],
+            'recorded_revision': observed['revision'],
+            'status_revision': status[0],
+            'expected_saved_seconds': saved['seconds'],
+            'expected_soft_app_seconds': SAVED_SECONDS,
+            'saved_soft_app_seconds': saved.get('soft_app_seconds'),
+            'available_saved_seconds': status[3],
+            'stored_saved_seconds': status[6],
+            'running_seconds': status[5],
+            'running_mode': status[7],
+            'running_deadline': status[8],
+        }, sort_keys=True))
+    guest.require(merged,
+                  'saved-grant-update:merged-saved-grant-not-observed')
 
 
-def verify_entered(state):
-    """The automatic sign-in starts the whole merged grant, whichever boot merged it."""
+def verify_entered(state, request_entry):
+    """Password sign-in starts the whole merged grant, whichever boot merged it."""
     child = state['accounts']['other']
-    wait_for(lambda: active_unlocked_session(child), 'saved-grant-update:rebooted-child-not-ready')
+    enter_fresh_desktop(child, request_entry)
     status = settled_status(state['accounts'], child)
     observed, _ = grant_record(child)
     source = state['running']
@@ -282,11 +312,11 @@ def verify_entered(state):
     expected = dict(migrated_pending(state['pending']), legacy_saved=False, intent=None, saved=None,
                     revision=observed['revision'],
                     fixed={'issued_at': live[0], 'duration': live[1], 'credit_seconds': credit,
-                           'ended_by_pause': False, 'soft_app_end': 0})
+                           'ended_by_pause': False, 'soft_app_end': live[0] + SAVED_SECONDS})
     guest.require(observed == expected and 0 < live[1] - credit <= DAILY_MINUTES * 60 and
                   status[0] == observed['revision'] and status[4] > 0 and 0 < status[5] <= credit and
                   status[6] == 0 and status[7:9] == ['fixed', sum(live)],
-                  'saved-grant-update:only-one-strict-running-grant-not-observed')
+                  'saved-grant-update:merged-running-grant-not-observed')
 
 
 def verify_deadline(state):
@@ -366,7 +396,7 @@ def replace_deadline(state, record):
     record('onpc.saved-grant-update.replacement', 'new-fixed-approval-replaced-old-deadline')
 
 
-def verify_reboot(record):
+def verify_reboot(record, request_entry):
     marker = guest.guard()
     state = load_state(marker)
     guest.require(boot() != state['boot'] and guest.reboot_cleared(),
@@ -374,10 +404,10 @@ def verify_reboot(record):
     guest.installed()
     if state['feature']:
         verify_saved(state['accounts'], state['saved'])
-        verify_entered(state)
+        verify_entered(state, request_entry)
     else:
         verify_deadline(state)
         replace_deadline(state, record)
     record('onpc.saved-grant-update.rebooted',
-           'saved-only-grant-kept; automatic-sign-in-started-the-merged-grant-once' if state['feature'] else
+           'saved-only-grant-kept; password-sign-in-started-the-merged-grant-once' if state['feature'] else
            'deadline-kept-through-reboot-then-replaced-by-new-fixed-approval')

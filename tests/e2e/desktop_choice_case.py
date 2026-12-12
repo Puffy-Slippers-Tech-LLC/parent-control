@@ -1,8 +1,8 @@
 """Case 278: a child with screen-time limits can sign in only to GNOME.
 
 Jamie edits Jordan's limit in Parent through the existing GDM and PARENT blocks.
-Every other sign-in uses the command-driven desktop block; Sway is installed
-from its downloaded local packages after the limit is on.
+Desktop choice uses the command-driven block followed by guarded graphical
+authentication. Sway is installed from the baseline's downloaded local packages.
 """
 
 from accessible_ui import NAMED_CHILD_OPERATIONS
@@ -10,24 +10,46 @@ from installed_journey import InstalledJourney, JourneyPlan, record_installed_jo
 from journey_blocks import fresh_desktop, limit_visit, prefixed_stages
 from package_command import PackageCommand
 from private_artifacts import require
+import sign_in_routes
 
 
-def plan(prefix, worker_mode, steps, *, stage_actions=None):
+def plan(prefix, worker_mode, steps, *, stage_actions=None, x11=True):
     """One ordered journey; each step's stages follow the previous step's."""
-    screens = {stage: tag for _, stages in steps for stage, tag in stages.items()}
-    logins = [login for login in ('enable', 'disable') if login + '-installed-greeter' in screens]
+    screens, phases, challenges = {}, {}, {}
+    invocations = set()
+    for step, stages in steps:
+        for stage, tag in stages.items():
+            role, action, desktop = sign_in_routes.BINDINGS.get(tag.removeprefix('system:'),
+                                                                 (None, None, None))
+            entry = {}
+            if action in ('runs', 'refused') and (x11 or desktop != 'xfce'):
+                login_role = 'other-child' if role == 'standard' else role
+                authentication = fresh_desktop(login_role)
+                del authentication['desktop']  # SIGN01 observes the actual destination.
+                login = prefixed_stages(stage, authentication)
+                entry = {stage + '-prepare': tag + '-prepare', **login}
+                invocations.update(login)
+                first, second = tuple(login)[-2:]
+                challenges[stage] = (login_role, first, second)
+            entry[stage] = tag
+            if action == 'refused' and desktop in ('plasma', 'sway'):
+                returned = stage + '-returned'
+                entry[returned] = 'ui:gdm-returned'
+                invocations.add(returned)
+            screens.update(entry)
+            phases.update(dict.fromkeys(entry, step))
+    for login in ('enable', 'disable'):
+        if login + '-installed-greeter' in screens:
+            invocations.update(prefixed_stages(login, fresh_desktop('parent')))
+            challenges[login] = ('parent', login + '-recipient-qualified', login + '-recipient-rechecked')
     return JourneyPlan(
         prefix=prefix, worker_mode=worker_mode, screen_tags=screens,
-        phases={'ready': 'setup', 'setup-detached': 'setup',
-                **{stage: step for step, stages in steps for stage in stages},
-                next(iter(screens)): 'start'},
+        phases={'ready': 'setup', 'setup-detached': 'setup', **phases, 'capability': 'start'},
         stage_actions=stage_actions or {},
         child_bindings={stage: 'existing' for stage, tag in screens.items()
                         if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
-        invocations=tuple(stage for login in logins
-                          for stage in prefixed_stages(login, fresh_desktop('parent'))),
-        challenges={login: ('parent', login + '-recipient-qualified', login + '-recipient-rechecked')
-                    for login in logins})
+        invocations=tuple(stage for stage in screens if stage in invocations),
+        challenges=challenges)
 
 
 # The qualified FLOW16 binding for Jordan: limit on with 30 minutes, so daily
@@ -56,13 +78,14 @@ PLAN = plan('desktop-choice-case', 'desktop_choice_case', STEPS,
             stage_actions={'enable-notice': 'install-sway'})
 
 # Live qualification of the desktop block alone: unlimited accounts only.
-QUALIFICATION_PLAN = plan('desktop-sign-in', 'desktop_sign_in', (
+QUALIFICATION_STEPS = (
     ('step-1', {'capability': 'system:desktop-capability',
                 'riley-plasma': 'system:desktop-child-plasma-runs',
                 'riley-saved-plasma': 'system:desktop-child-saved-plasma',
                 'jamie-gnome': 'system:desktop-parent-default-runs',
                 'jamie-xfce': 'system:desktop-parent-xfce-runs',
-                'jamie-plasma-visit': 'system:desktop-parent-plasma-visit'}),))
+                'jamie-plasma-visit': 'system:desktop-parent-plasma-visit'}),)
+QUALIFICATION_PLAN = plan('desktop-sign-in', 'desktop_sign_in', QUALIFICATION_STEPS)
 
 
 def install_sway(journey, guard):
@@ -77,7 +100,34 @@ def install_sway(journey, guard):
 class DesktopChoiceJourney(InstalledJourney):
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
         require(actions is None, 'desktop-choice:unexpected-actions')
-        super().__init__(context, progress, plan, actions={'install-sway': install_sway})
+        super().__init__(context, progress, plan,
+                         actions={'install-sway': install_sway} if plan.stage_actions else None)
+        self.desktop_receipt = None
+
+    def observe_system_stage(self, binding, reply):
+        _, action, _ = sign_in_routes.BINDINGS.get(binding, (None, None, None))
+        if action == 'capability':
+            result = sign_in_routes.observe(self.transport, binding)
+            if not result['x11']:
+                current = self.plan
+                steps = QUALIFICATION_STEPS if current is QUALIFICATION_PLAN else STEPS
+                self.plan = plan(current.prefix, current.worker_mode, steps,
+                                 stage_actions=current.stage_actions, x11=False)
+            reply.update(self.plan.worker_invocations)
+            return result
+        if action == 'prepare':
+            require(self.desktop_receipt is None, 'desktop-choice:attempt-order')
+            result = sign_in_routes.observe(self.transport, binding)
+            self.desktop_receipt = result.pop('receipt')
+            return result
+        if action in ('runs', 'refused'):
+            receipt, self.desktop_receipt = self.desktop_receipt, None
+            return sign_in_routes.observe(self.transport, binding, receipt=receipt)
+        return super().observe_system_stage(binding, reply)
+
+    def validate(self):
+        require(self.desktop_receipt is None, 'desktop-choice:attempt-incomplete')
+        return super().validate()
 
 
 def execute(recorder, context):

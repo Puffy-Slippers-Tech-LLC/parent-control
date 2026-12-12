@@ -1,4 +1,7 @@
 """300k latest-only install, first Chinese notice and one reboot; no approval."""
+from copy import deepcopy
+
+from account_language import CHINESE_LANGUAGE_VALUES
 from chinese_kiosk_lifecycle import (
     ChinesePresentationMixin, renewed_desktop, renewed_language_entry, set_desktop_language)
 from customer_reboot import refuse_reboot
@@ -6,7 +9,7 @@ from installed_journey import JourneyPlan
 from journey_blocks import product_free_desktop, station_entry
 from native_fixtures import fixture_actions
 from package_command import BINDING, PackageCommand
-from package_install import observe_current_install, submit_install
+from package_install import submit_install
 from package_upgrade import refuse_input
 from private_artifacts import require
 from product_free_entry import ProductFreeEntryJourney
@@ -90,6 +93,27 @@ def current_actions(*, include_refusal=True):
         'install-package': submit_install}
 
 
+def observe_current_install(command, before, language_uid):
+    """Verify the install and preserve the selected account's Chinese setting."""
+    require(command is not None and command.binding == BINDING, 'package-install:missing-command')
+    output, current = command.read_result(include_identity=True)
+    require(before['version'] is None, 'package-install:unexpected-entry-version')
+    expected = deepcopy(before['preserved'])
+    preserved = dict(current['preserved'])
+    preserved['accounts'] = {uid: preserved['accounts'].get(uid) for uid in expected['accounts']}
+    # The renewed locale may appear with or without its encoding suffix on a
+    # later AccountsService read. Allow that variation only for the DESK13 user.
+    language = (preserved['accounts'][language_uid] or {}).get('language')
+    require(language in CHINESE_LANGUAGE_VALUES, 'chinese-kiosk:renewed-language')
+    expected['accounts'][language_uid]['language'] = language
+    require(preserved == expected, 'package-install:preservation')
+    require(current['packages'] == before['packages'], 'package-install:inputs-changed')
+    require(current['boot'] == before['boot'], 'package-install:boot-continuity')
+    require(current['session'] == before['session'], 'package-install:session-changed')
+    return {**output, 'installed_version': current['version'], 'boot_sha256': current['boot'],
+            'preservation_verified': True, 'independent_readback': True}
+
+
 class ChineseInstallJourney(ChinesePresentationMixin, ProductFreeEntryJourney):
     """Shared current-install comparisons; consumers declare the entire plan."""
     def __init__(self, context, progress, plan, *, actions=None):
@@ -101,7 +125,7 @@ class ChineseInstallJourney(ChinesePresentationMixin, ProductFreeEntryJourney):
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         if stage in ('package-result', 'package-reread'):
-            observed['package'] = observe_current_install(self.package, self.install_entry)
+            observed['package'] = observe_current_install(self.package, self.install_entry, self.language_uid)
             command = PackageCommand(self.transport, self.context.verified)
             refuse_input(command, BINDING, command.verified.inputs['package_sha256'],
                          command.identity, 'package:replay')

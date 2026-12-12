@@ -352,7 +352,13 @@ class PackageDeploymentTests(unittest.TestCase):
     def test_package_has_all_runtime_dependencies(self):
         control = (ROOT / "debian/control").read_text(encoding="utf-8")
         dependencies = next(line.removeprefix("Depends: ") for line in control.splitlines() if line.startswith("Depends: ")).split(", ")
-        for dependency in ("fapolicyd", "gnome-shell", "gir1.2-malcontent-0", "gir1.2-gstreamer-1.0", "gir1.2-webkit-6.0", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "libpam-malcontent", "mate-polkit-bin", "polkitd", "python3-gi-cairo", "systemd-sysusers", "update-notifier", "update-notifier-common"):
+        for dependency in (
+            "fapolicyd", "gnome-shell | plasma-session-wayland", "gir1.2-malcontent-0",
+            "gir1.2-gstreamer-1.0", "gir1.2-webkit-6.0", "gstreamer1.0-plugins-base",
+            "gstreamer1.0-plugins-good", "libpam-malcontent", "mate-polkit-bin", "polkitd",
+            "python3-gi-cairo", "systemd-sysusers", "update-notifier", "update-notifier-common",
+            "xserver-xorg",
+        ):
             self.assertIn(dependency, dependencies)
 
     def test_postinst_reasserts_kiosk_identity_and_enforcement_services(self):

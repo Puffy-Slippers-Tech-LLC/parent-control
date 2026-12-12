@@ -74,9 +74,8 @@ outside this distribution restriction. [PAM module](../../tools/pam_oh_no_parent
 
 These rows are the only differences between the two managers, and each
 follows from how the manager works. The SDDM column comes from the probed
-SDDM source and the autologin probe. The development sign-in fixture relies
-on the same entry and type at a password sign-in. Confirm logind's `Desktop`
-on the installed system. [Development sign-in fixture](../../tests/integration/baseline_kde_login.py) · [SDDM PAM services](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L220-L226) · [SDDM session environment](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L446-L460) · [SDDM last session](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L498-L508)
+SDDM source and the autologin probe. Confirm logind's `Service`, `Type` and
+`Desktop` on the installed system after native password sign-in. [Kubuntu sign-in testing](../../tests/integration/Environment.md#kubuntu-sign-in-testing) · [SDDM PAM services](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L220-L226) · [SDDM session environment](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L446-L460) · [SDDM last session](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L498-L508)
 
 - **Automatic sign-in.** A limited child signs in at the greeter on every
   login manager. PAM refuses both `sddm-autologin` and `gdm-autologin` for
@@ -85,8 +84,7 @@ on the installed system. [Development sign-in fixture](../../tests/integration/b
 - **Shared override directory.** SDDM's default session directories start
   with `/usr/local/share/wayland-sessions`, where the gate sync writes GDM's
   overrides. `plasma` stays out of the global ungated list, or GDM would admit
-  it too. SDDM therefore starts the gated copy of the Plasma entry, as the
-  development sign-in fixture already found. The gate
+  it too. SDDM therefore starts the gated copy of the Plasma entry. The gate
   reads the manager from its own logind session, like every other check, and
   refuses a limited child under GDM and rechecks distribution eligibility
   under SDDM. SDDM's `open_session` step checks the selected entry. [SDDM session directories](https://github.com/sddm/sddm/blob/4fe234b/src/common/Configuration.h#L82-L83) · [SDDM entry lookup](https://github.com/sddm/sddm/blob/4fe234b/src/common/Session.cpp#L221-L230)
@@ -408,10 +406,13 @@ is available for ordinary accounts. Publish the executable
 hooks are ready. Preserve the active login manager and administrator settings
 through upgrade and removal.
 
-The successful retained-input probe used
-`DisplayServer=x11` for the **greeter**. Keep that choice local to the Kubuntu
-integration pending packaged validation. The managed child's desktop is
-Wayland throughout. [SDDM Wayland session command](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L179-L183) · [SDDM greeter backend](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L39-L47)
+Stock Kubuntu uses a Wayland greeter and ships without an X server. The
+SDDM drop-in selects X11 for the greeter because the [retained session
+probe](#usage-expiry-and-retained-input) recovered keyboard input with that
+setting. The shared DEB depends on `xserver-xorg` for the server and input
+drivers, even when APT omits recommended packages. The managed child's
+desktop and the request station stay on Wayland.
+[SDDM Wayland session command](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L179-L183) · [SDDM greeter backend](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L39-L47)
 
 ## Later Plasma targets
 

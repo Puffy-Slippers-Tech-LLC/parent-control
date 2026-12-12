@@ -67,6 +67,7 @@ SDDM = LoginManager(
     requires_child_extension=False,
 )
 LOGIN_MANAGERS = (GDM, SDDM)
+DISPLAY_MANAGER_UNIT = Path("/etc/systemd/system/display-manager.service")
 
 # Ungated in the shared Wayland override: GDM's desktops and the station.
 # SDDM starts the gated copy of plasma; the gate admits it there.
@@ -95,6 +96,18 @@ def desktop_pairing(service: str, desktop: str, kind: str) -> LoginManager | Non
     if manager is not None and kind == SESSION_TYPE and desktop in manager.live_desktops:
         return manager
     return None
+
+
+def default_requires_child_extension() -> bool:
+    """Choose offline activation when the child has no live desktop pairing."""
+    # Keep GDM's durable activation unless the administrator selected SDDM
+    # and its hooks are installed. This is never used to authorize entry.
+    if login_manager("sddm") is not None:
+        try:
+            return DISPLAY_MANAGER_UNIT.resolve().name != "sddm.service"
+        except (OSError, RuntimeError):
+            pass
+    return True
 
 
 def broker_manages_use() -> bool:

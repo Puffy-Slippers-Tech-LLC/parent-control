@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Id": "com.puffyslippers.ohnoParentControl",
+        "Name": "Oh No! Parent Control",
+        "Version": "1.0",
+        "Icon": "com.puffyslippers.OhNoParentControl",
+        "Category": "Date and Time"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

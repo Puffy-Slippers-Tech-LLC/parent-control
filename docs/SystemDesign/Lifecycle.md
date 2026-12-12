@@ -56,7 +56,7 @@ gate in managed child accounts. Actual import and activation errors still fail;
 ### Broker readiness
 
 Construction reconciles current AccountsService filters into fapolicyd, reasserts
-the packaged extension for preference-enabled eligible children, attempts
+the packaged extension for eligible children with enabled controls on the GNOME route, attempts
 stale live-session runtime-cap cleanup, and checks saved-time records before
 registering D-Bus. Shared policy or extension-dependency failures block
 readiness. Failed child account/home
@@ -88,7 +88,9 @@ Normal operation starts [extension enablement monitoring](Screen-Time.md#extensi
 for eligible child sessions. Session/account lifecycle notifications refresh the
 observed buses; child-local connection failures do not block management for other
 children. Broker shutdown releases its subscriptions and monitoring resources.
-Diagnostics-only startup creates no such worker.
+Where SDDM hooks are active, the [Plasma panel worker](Plasma.md#request-station-and-child-panel)
+starts after registration. Its success has no bearing on broker readiness.
+Diagnostics-only startup creates neither worker.
 
 `GetStartupTimings` exposes six role-checked monotonic construction/reconciliation/
 cleanup/registration timestamps. Automatic diagnostics record fixed elapsed phases,
@@ -355,7 +357,8 @@ grants no permission to remove installed state or test evidence.
 | `/usr/bin/oh-no-parent-control{,-child,-parent}` | Request/overlay and Parent entrypoints |
 | `/usr/libexec/oh-no-parent-control-*` | Fixed broker, usage, PAM, session-gate, migration, provisioning, trust and removal helpers |
 | `/usr/lib/oh-no-parent-control/{broker,parent,kiosk,common}/` | Product modules |
-| `/usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/` | Immutable extension and Wellbeing modules |
+| `/usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/` | Immutable extension, Wellbeing and shared panel modules, including the Plasma session controller on Ubuntu |
+| `/usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/` | Native Plasma widget on Ubuntu |
 | `/etc/oh-no-parent-control/config.json` | Private machine configuration |
 | `/var/lib/oh-no-parent-control/preferences/` | Authoritative per-user records |
 | `/var/log/oh-no-parent-control/<component>/` | Structured events/rotations |

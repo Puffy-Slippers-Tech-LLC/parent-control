@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {createIndicator} from './support/indicator.mjs';
+import {createIndicator, loadPanelAdapter} from './support/indicator.mjs';
 import {diagnosticEnvelope} from '../../child/diagnosticEvents.mjs';
 
 const diagnosticCatalog = JSON.parse(readFileSync(new URL(
@@ -18,6 +18,110 @@ import {
     requestCompletionState,
     shouldPrepareSession,
 } from '../../child/indicatorLogic.mjs';
+
+test('Plasma reconciles only its own widgets, without moving an existing instance', () => {
+    const {Id: plugin, Version: version} = JSON.parse(readFileSync(new URL(
+        '../../child/plasma/metadata.json', import.meta.url))).KPlugin;
+    const panel = screen => ({
+        screen,
+        items: [{type: 'clock'}],
+        widgets(type) { return this.items.filter(widget => widget.type === type); },
+        addWidget(type) {
+            const widget = {type, version: this.failLoad ? '' : version,
+                remove: () => this.items.splice(this.items.indexOf(widget), 1)};
+            this.items.push(widget);
+            return widget;
+        },
+    });
+    const secondary = panel(1);
+    const primary = panel(0);
+    const types = [];
+    const confirmations = [];
+    const reconcile = vm.runInNewContext(readFileSync(new URL(
+        '../../broker/oh_no_parent_control/plasma_panel.js', import.meta.url), 'utf8'), {
+        panels: () => [secondary, primary], knownWidgetTypes: types,
+        print: message => confirmations.push(message),
+    });
+    assert.throws(() => reconcile(true), /unavailable/);
+    assert.deepEqual(confirmations, []);
+    types.push(plugin);
+    reconcile(true);
+    const original = primary.items[1];
+    reconcile(true);
+    assert.equal(primary.items[1], original);
+    assert.equal(primary.items.length, 2);
+    assert.equal(secondary.items.length, 1);
+    const moved = secondary.addWidget(plugin);
+    reconcile(true);
+    assert.equal(secondary.items[1], moved);
+    assert.equal(primary.items.length, 1);
+    secondary.screen = -1;
+    assert.throws(() => reconcile(true));
+    assert.equal(secondary.items[1], moved);
+    assert.equal(primary.items.length, 1, 'leave the chosen panel intact for reconnect');
+    const visible = primary.addWidget(plugin);
+    reconcile(true);
+    assert.equal(primary.items[1], visible);
+    assert.equal(secondary.items.length, 1, 'a detached copy must not displace the visible one');
+    types.pop();
+    assert.throws(() => reconcile(true), /unavailable/);
+    assert.equal(primary.items[1], visible);
+    // A missing plugin can leave its ID and placement on a disconnected
+    // panel. Neither disconnection nor a failed load should lose that choice.
+    visible.remove();
+    const placeholder = secondary.addWidget(plugin);
+    placeholder.version = '';
+    types.push(plugin);
+    assert.throws(() => reconcile(true));
+    assert.equal(secondary.items[1], placeholder);
+    assert.equal(primary.items.length, 1);
+    secondary.screen = 1;
+    // A loaded copy on a disconnected output cannot stand in for this
+    // connected panel. Only drop it once the visible replacement loads.
+    const detached = primary.addWidget(plugin);
+    primary.screen = -1;
+    secondary.failLoad = true;
+    assert.throws(() => reconcile(true));
+    assert.equal(primary.items[1], detached);
+    assert.equal(secondary.items.length, 2);
+    assert.equal(secondary.items[1], placeholder);
+    secondary.failLoad = false;
+    reconcile(true);
+    assert.equal(primary.items.length, 1);
+    assert.equal(secondary.items.length, 2);
+    assert.notEqual(secondary.items[1], placeholder);
+    assert.ok(secondary.items[1].version);
+    primary.screen = 0;
+    secondary.items[1].version = '';
+    reconcile(true);
+    assert.equal(primary.items.length, 1, 'keep the secondary placement even with the primary available');
+    assert.equal(secondary.items.length, 2);
+    assert.ok(secondary.items[1].version);
+    types.pop();
+    reconcile(false);
+    reconcile(false);
+    for (const target of [primary, secondary])
+        assert.deepEqual(target.items, [{type: 'clock'}]);
+    assert.deepEqual(confirmations, Array(8).fill('onpc-panel-ready'));
+});
+
+test('each Plasma click invokes the child desktop entry even with an open window', () => {
+    const context = {};
+    vm.runInNewContext(readFileSync(new URL('../../child/plasma/contents/ui/launcher.js',
+        import.meta.url), 'utf8'), context);
+    const entry = 'com.puffyslippers.OhNoParentControl.ChildRequest.desktop';
+    assert.equal(context.desktop, 'applications:' + entry);
+    const file = readFileSync(new URL('../../data/applications/' + entry, import.meta.url), 'utf8');
+    assert.match(file, /^Exec=\/usr\/bin\/oh-no-parent-control-child$/m);
+    assert.match(file, /^DBusActivatable=false$/m);
+    const launches = [];
+    const tasks = {count: 2, makeModelIndex: row => row,
+        data: (row, role) => role === 'launcher' && row === 1,
+        requestNewInstance: index => launches.push(index)};
+    context.openRequest(tasks, 'launcher');
+    context.openRequest(tasks, 'launcher');
+    assert.deepEqual(launches, [1, 1]);
+});
 
 test('layout refreshes cannot postpone the countdown tick', () => {
     // Execute the production scheduler with a deterministic GLib clock. No
@@ -539,6 +643,7 @@ test('panel API becomes unavailable at lock or greeter before actors are hidden'
     const sessionMode = {isLocked: false, isGreeter: false};
     const context = vm.createContext({Main: {sessionMode},
         GLib: {get_monotonic_time: () => 5_000_000}, UiError: Error});
+    loadPanelAdapter(context);
     const source = readFileSync(
         new URL('../../child/gnomeApplicationUiAdapter.js', import.meta.url), 'utf8')
         .replace(/^import[^\n]+\n/gm, '')

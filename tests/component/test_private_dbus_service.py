@@ -375,7 +375,7 @@ def test_monitor_shutdown_drains_removed_watch_hello_after_delayed_completion(db
             assert monitor._attempts == {}
             manager.set_enabled.assert_not_called()
             manager.report_failure.assert_not_called()
-            broker.reconcile_enabled_child.assert_not_called()
+            broker.reconcile_child_extension.assert_not_called()
     finally:
         if monitor is not None:
             monitor.close()

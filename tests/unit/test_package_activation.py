@@ -50,6 +50,8 @@ def test_user_manager_recovery_updates_require_a_fresh_manager(tmp_path, path):
 
 def test_shell_only_suppression_client_update_still_needs_session_renewal():
     assert activation_for(f'{_activation["EXTENSION_PATH"]}/wellbeingSuppression.js') == 'session-renewal'
+    assert activation_for('usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml') == 'session-renewal'
+    assert activation_for('usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service') == 'session-renewal'
 
 
 @pytest.mark.parametrize('name', ['kiosk_preparation_input.py', 'kiosk_view_receipt.py',

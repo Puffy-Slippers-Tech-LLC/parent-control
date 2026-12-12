@@ -2903,13 +2903,15 @@ class Application(Adw.Application):
             self._preferences_requested = False
             window._show_preferences(tab='reminders')
 
+    # GTK has already applied the caller's platform data in both handlers.
+    # GApplication.activate() would replace it with this process's startup data.
     def _preferences_activated(self, *_args):
         self._preferences_requested = True
-        self.activate()
+        self.emit('activate')
 
     def do_command_line(self, command_line):
         self._preferences_requested |= '--preferences' in command_line.get_arguments()
-        self.activate()
+        self.emit('activate')
         return 0
 
 

@@ -49,6 +49,8 @@ The broker is divided into these layers:
   and termination, including desktop application scopes and their descendants
 - `extension_manager.py`: safe per-child activation and runtime verification of
   the immutable GNOME extension payload
+- [Plasma panel worker](../../broker/oh_no_parent_control/plasma_panel.py) for
+  independent reconciliation of the saved choice on the child's live bus
 - `config.py` and `logs.py`: fail-closed machine configuration and broker-owned
   component logs
 - `data_migration.py`: offline, version-stepped migration of saved application
@@ -507,12 +509,17 @@ saved preference. The broker rechecks saved enablement under its transaction loc
 An approved request initializes `DailyLimit` from saved preferences and enables
 Malcontent limits if necessary before applying the filter and grant. Unlike the
 child request, the kiosk request does not require `parent_control_enabled` to
-be true. It does not change that saved toggle. When the saved toggle is on,
+be true. It does not change that saved toggle. On GNOME, when the saved toggle is on,
 the kiosk approval reasserts child-extension activation after verifying the
 grant, recovering GNOME's global extension switch if needed. Activation failure
 restores the prior extension settings and rolls back the account transaction;
 the existing post-termination strict-filter rule still applies. A saved-off
 control does not activate the extension.
+On [Plasma](Plasma.md#login-manager-and-desktop-pairing), the panel worker
+retries independently. Grant recovery also applies this distinction to
+older records that requested extension activation. For a signed-out child,
+the configured SDDM service with installed hooks defers panel setup until
+sign-in. This offline choice cannot authorize entry.
 Both installed request forms nevertheless disable submission when that toggle
 is false. This UI guard is narrower than the kiosk D-Bus method's authorization.
 

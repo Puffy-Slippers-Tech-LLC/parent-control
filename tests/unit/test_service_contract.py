@@ -66,7 +66,7 @@ def test_extension_monitor_retains_cheap_busy_retry_without_session_probes():
     monitor.manager = ExtensionManager()
     monitor.broker = mock.Mock()
     monitor.broker.extension_reconciliation_busy.return_value = True
-    monitor.broker.reconcile_enabled_child.side_effect = Busy()
+    monitor.broker.reconcile_child_extension.side_effect = Busy()
     watch = _Watch(1001, connection=object(), shell_present=True, failures=MAX_BACKOFF_LEVEL)
     monitor.watches = {1001: watch}
     monitor._later = mock.Mock()
@@ -98,7 +98,7 @@ def test_healthy_extension_observation_leaves_the_policy_transaction_slot_free(h
 
     assert watch.observed_state == (1, True)
     assert watch.failures == 0
-    monitor.broker.reconcile_enabled_child.assert_not_called()
+    monitor.broker.reconcile_child_extension.assert_not_called()
     assert monitor.manager.mock_calls == []
 
 
@@ -112,7 +112,7 @@ def test_extension_monitor_retries_failed_activation_indefinitely_with_capped_fa
     monitor.manager = ExtensionManager()
     monitor.broker = mock.Mock()
     monitor.broker.extension_reconciliation_busy.return_value = False
-    monitor.broker.reconcile_enabled_child.side_effect = lambda _uid, action, **_kwargs: (action(), True)[1]
+    monitor.broker.reconcile_child_extension.side_effect = lambda _uid, action, **_kwargs: (action(), True)[1]
     monitor._observe = mock.Mock(return_value=({"state": 2}, True))
     monitor.manager.set_enabled = mock.Mock(side_effect=RuntimeError("temporary verification failure"))
     monitor.manager.report_failure = mock.Mock()
@@ -164,7 +164,7 @@ def test_extension_monitor_keeps_deferred_report_after_recovery_and_reports_it_o
         ChildExtensionUnavailable(), None])
     monitor.broker = mock.Mock()
     monitor.broker.extension_reconciliation_busy.return_value = False
-    monitor.broker.reconcile_enabled_child.side_effect = lambda _uid, action, **_kwargs: (action(), True)[1]
+    monitor.broker.reconcile_child_extension.side_effect = lambda _uid, action, **_kwargs: (action(), True)[1]
     monitor._observe = mock.Mock(return_value=({"state": 3, "error": ""}, True))
     monitor._later = mock.Mock()
     watch = _Watch(1001, connection=object(), shell_present=True)
@@ -207,7 +207,7 @@ def test_explicit_recovery_rearms_without_a_healthy_observation_and_keeps_deferr
     monitor.manager = ExtensionManager()
     monitor.broker = mock.Mock()
     monitor.broker.extension_reconciliation_busy.return_value = False
-    monitor.broker.reconcile_enabled_child.side_effect = lambda _uid, action, **_kwargs: (action(), True)[1]
+    monitor.broker.reconcile_child_extension.side_effect = lambda _uid, action, **_kwargs: (action(), True)[1]
     monitor._observe = mock.Mock(return_value=({"state": 3, "error": ""}, True))
     effects = []
     display_ready = not deferred
@@ -650,9 +650,11 @@ def test_production_policy_uses_only_validated_original_permissive_mode(permissi
     if permissive:
         plasma_policy.assert_called_once_with(connection)
         assert dependencies.plasma_policy is plasma_policy.return_value
+        assert dependencies.plasma_panel_factory is runtime.PlasmaPanel
     else:
         plasma_policy.assert_not_called()
         assert dependencies.plasma_policy is None
+        assert dependencies.plasma_panel_factory is None
 
 
 @pytest.mark.parametrize('markers, expected', (
@@ -982,6 +984,7 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
 
     service = Service.__new__(Service)
     service._policy_pass_wake = threading.Event()
+    panel = service._plasma_panel = mock.Mock()
 
     def wakes(member, parameters):
         service._policy_pass_wake.clear()
@@ -993,13 +996,16 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
 
     # GNOME records its own use, so only Plasma's hooks need the wake-up.
     assert not wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
+    panel.wake.assert_not_called()
     sddm_hooks.touch()
     assert wakes("PropertiesChanged", properties({"LockedHint": GLib.Variant("b", True)}))
     assert wakes("PropertiesChanged", properties({}, ["Active"]))
     # The broker's own idle hints do not wake it again.
     assert not wakes("PropertiesChanged", properties({"IdleHint": GLib.Variant("b", True)}))
+    assert wakes("SessionNew", GLib.Variant("(so)", ("c7", "/org/freedesktop/login1/session/c7")))
     assert wakes("SessionRemoved", GLib.Variant("(so)", ("c7", "/org/freedesktop/login1/session/c7")))
     assert wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
+    assert panel.wake.call_count == 5
 
     service.connection, service._sddm_return = mock.Mock(), mock.Mock()
     service._grant_recovery_lock = threading.Lock()
@@ -1009,6 +1015,7 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
     service._login_signal_id = 7
     service.close()
     service.connection.signal_unsubscribe.assert_called_once_with(7)
+    panel.close.assert_called_once_with()
 
 
 def signatures(xml):

@@ -13,7 +13,7 @@ import {canOpenRequest, requestCompletionState} from './indicatorLogic.mjs';
 import {TranslationContext} from './localization.js';
 import {ChildApplicationUi} from './applicationUi.js';
 import {GnomeApplicationUiAdapter} from './gnomeApplicationUiAdapter.js';
-import {ReminderPreview} from './reminderPreview.js';
+import {createReminderPreview} from './reminderBanner.js';
 import {WellbeingSuppression} from './wellbeingSuppression.js';
 import {LockedSessionFocus} from './lockedSessionFocus.js';
 import {SessionDiagnostics} from './sessionDiagnostics.js';
@@ -76,7 +76,7 @@ export default class OhNoParentControlExtension extends Extension {
             try { this._errors.report(error, 'wellbeing'); } catch (_error) { /* optional feature */ }
         }
         try {
-            this._reminderPreview = new ReminderPreview(this._appName, appLogoPath(this),
+            this._reminderPreview = createReminderPreview(this._appName, appLogoPath(this),
                 this._translations, () => this._showRequest(true));
         } catch (_error) {
             // Preview availability must not disable countdown or locking.

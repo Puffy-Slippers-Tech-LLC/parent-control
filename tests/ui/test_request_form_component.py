@@ -1337,6 +1337,50 @@ def test_child_overlay_uses_fixed_child_identity(launch_ui, request_ui,
     assert not calls(path, "ListManagedUsers")
 
 
+def test_child_overlay_activation_reuses_its_wayland_surface(
+        launch_ui, request_ui, wait_for_accessible_state):
+    initial_token = 'onpc-test-child-request-initial'
+    primary, protocol_log = launch_ui('child_overlay_preview', environment_overrides={
+        'WAYLAND_DEBUG': 'client', 'XDG_ACTIVATION_TOKEN': initial_token,
+    })
+    select_request_time(request_ui, wait_for_accessible_state)
+
+    def activated_surface(token):
+        # These synthetic tokens witness protocol delivery to the compositor.
+        # Focus still depends on a compositor accepting a real click token.
+        pattern = rf'xdg_activation_v1[#@]\d+\.activate\("{re.escape(token)}", (wl_surface[#@]\d+)\)'
+        match = re.search(pattern, protocol_log.read_text(encoding='utf-8', errors='replace'))
+        return match.group(1) if match else None
+
+    wait_for_accessible_state(
+        lambda: activated_surface(initial_token), 'initial Wayland activation on the request surface')
+    original_surface = activated_surface(initial_token)
+    # Check the request belongs to the activated window. Other GTK surfaces
+    # (popovers, dialogs) cannot establish fullscreen placement for it.
+    protocol = protocol_log.read_text(encoding='utf-8', errors='replace')
+    shell_surface = re.search(
+        rf'get_xdg_surface\(new id (xdg_surface[#@]\d+), {re.escape(original_surface)}\)', protocol)
+    assert shell_surface
+    toplevel = re.search(
+        rf'{re.escape(shell_surface[1])}\.get_toplevel\(new id (xdg_toplevel[#@]\d+)\)', protocol)
+    assert toplevel and f'{toplevel[1]}.set_fullscreen(' in protocol
+    # The component entry uses the same application ID and command-line
+    # dispatch on the private bus. A relay exits after the existing app handles it.
+    for token in ('onpc-test-child-request-repeat-one', 'onpc-test-child-request-repeat-two'):
+        relay, _log = launch_ui('request_component_preview', complete_language_setup=False,
+                                environment_overrides={
+                                    'ONPC_REQUEST_COMPONENT_OVERLAY': '1',
+                                    'XDG_ACTIVATION_TOKEN': token,
+                                })
+        assert relay.wait(timeout=10) == 0
+        wait_for_accessible_state(lambda: activated_surface(token) is not None,
+                                  'fresh Wayland activation from the repeat launcher')
+        assert activated_surface(token) == original_surface
+
+    assert primary.poll() is None
+    assert request_ui.getValue('kiosk-request-tabs') == 'request'
+
+
 @pytest.mark.parametrize("overlay, scenario, expected", (
     (False, "denied", "Request denied"), (True, "denied", "Request denied"),
     (False, "cancelled", "Estimated remaining time: 1h 17m"),

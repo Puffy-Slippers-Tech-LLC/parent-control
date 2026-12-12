@@ -16,6 +16,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import (
 )
 from .child_bus import connect_child_bus
 from .core import Busy
+from .desktops import needs_logind_protection
 from .extension_manager import ChildExtensionFailed, ChildExtensionUnavailable, UUID, _load_error_fields
 
 SHELL = "org.gnome.Shell"
@@ -79,6 +80,7 @@ class _Watch:
     last_recovery: float = 0
     recovery_interrupted: bool = False
     recovery_pending: bool = False
+    disabled_reconciled: bool = False
     observed_state: tuple | None = None
     observed_selection: tuple | None = None
     diagnostic_decision: tuple | None = None
@@ -303,6 +305,7 @@ class ExtensionMonitor:
                 watch.closed_handler = None
             connection.close(None, None, None)
         watch.shell_present = False
+        watch.disabled_reconciled = False
 
     def _bus_closed(self, watch):
         # The bus can disappear before delivering Shell's owner-loss signal.
@@ -343,6 +346,7 @@ class ExtensionMonitor:
                 watch.shell_owner = identity
                 # A replacement Shell can fail independently of the last one.
                 watch.failure_signaled = False
+                watch.disabled_reconciled = False
 
     @staticmethod
     def _call(watch, destination, path, interface, method, parameters, signature):
@@ -521,6 +525,25 @@ class ExtensionMonitor:
         except Exception:
             pass
 
+    def _reconcile_disabled(self, watch, revision):
+        def disable():
+            if not self._stopped.is_set():
+                self.manager.set_enabled(watch.uid, False)
+
+        with self.manager.command_budget(3, self._stopped):
+            watch.disabled_reconciled = self.broker.reconcile_child_extension(
+                watch.uid, disable, expected_enabled=False, expected_revision=revision,
+            )
+        self._clear_recovery(watch)
+
+    def _clear_recovery(self, watch):
+        self._decision(watch, "policy-ineligible", "unchanged")
+        watch.failed = watch.reported = watch.report_pending = False
+        watch.failure_signaled = False
+        watch.last_recovery = 0
+        watch.recovery_interrupted = False
+        watch.recovery_pending = False
+
     @operation_scope
     def _check(self, watch):
         if self._stopped.is_set() or self.watches.get(watch.uid) is not watch:
@@ -540,11 +563,27 @@ class ExtensionMonitor:
             revision = self.broker.extension_reconciliation_revision()
             if self.broker.extension_reconciliation_busy():
                 raise Busy("another request is already in progress")
+            # Only systems that can save a toggle through Plasma can leave
+            # an earlier GNOME selection behind while saving it off.
+            desired = not needs_logind_protection() or self.broker.extension_policy_enabled(watch.uid)
+            if desired:
+                watch.disabled_reconciled = False
+            elif not watch.disabled_reconciled:
+                # Check durable GNOME settings once even if the old extension
+                # is inactive because the global switch is currently off.
+                self._reconcile_disabled(watch, revision)
+                watch.failures = 0
+                return
             # User-controlled reply latency never holds the policy lock.
             # These observations authorize nothing; the locked callback below
             # reloads the current account/roles/preferences before any effect.
             info, user_extensions_enabled = self._observe(watch)
             watch.probe_stage = "none"
+            if not desired:
+                if info["state"] == 1 or info.get("enabled") is True:
+                    self._reconcile_disabled(watch, revision)
+                watch.failures = 0
+                return
             # A healthy observation with no live recovery or report state is
             # diagnostic only. Leave the transaction slot free for approvals.
             now = time.monotonic()
@@ -560,16 +599,11 @@ class ExtensionMonitor:
                 watch.failures = 0
                 return
             with self.manager.command_budget(3, self._stopped):
-                enabled = self.broker.reconcile_enabled_child(watch.uid,
+                applied = self.broker.reconcile_child_extension(watch.uid,
                     lambda: self._reconcile(watch, info, user_extensions_enabled),
                     expected_revision=revision)
-            if not enabled:
-                self._decision(watch, "policy-ineligible", "unchanged")
-                watch.failed = watch.reported = watch.report_pending = False
-                watch.failure_signaled = False
-                watch.last_recovery = 0
-                watch.recovery_interrupted = False
-                watch.recovery_pending = False
+            if not applied:
+                self._clear_recovery(watch)
             watch.failures = 0
         except _ChangingState:
             self._decision(watch, "changing-state", "wait")

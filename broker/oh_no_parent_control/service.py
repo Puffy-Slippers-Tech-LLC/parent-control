@@ -45,6 +45,7 @@ from .dependency_diagnostics import (
 )
 from .logs import DailyLogWriter, configure_broker_logging
 from .grant_store import GrantStore
+from .plasma_panel import PlasmaPanel
 from .plasma_policy import PlasmaPolicy
 from .preferences import PreferenceStore, decode_preferences
 from .sddm_return import SddmReturnEvidence
@@ -379,6 +380,7 @@ class ServiceDependencies:
     sessions: Any = None
     realtime: Any = time.time
     plasma_policy: Any = None
+    plasma_panel_factory: Any = None
 
 
 def production_dependencies(connection) -> ServiceDependencies:
@@ -389,6 +391,7 @@ def production_dependencies(connection) -> ServiceDependencies:
         connection, FapolicydPolicy(tolerate_rule_errors=True,
                                    early_pattern_guards=originally_permissive_policy()), preferences,
     )
+    supports_plasma = needs_logind_protection()
     return ServiceDependencies(
         credentials=credentials,
         accounts=accounts,
@@ -404,13 +407,15 @@ def production_dependencies(connection) -> ServiceDependencies:
         extension_monitor_factory=ExtensionMonitor,
         grant_store=GrantStore(),
         sessions=LogindSessions(connection),
-        plasma_policy=PlasmaPolicy(connection) if needs_logind_protection() else None,
+        plasma_policy=PlasmaPolicy(connection) if supports_plasma else None,
+        plasma_panel_factory=PlasmaPanel if supports_plasma else None,
     )
 
 
 class Service:
     diagnostics_only = False
     _has_plasma_policy = False
+    _plasma_panel = None
 
     def __init__(self, connection, log_writer, *, dependencies=None, diagnostics_only=False):
         # Real monotonic time, independent of injected policy/usage clocks.
@@ -533,6 +538,8 @@ class Service:
         if dependencies.extension_monitor_factory is not None:
             self._extension_monitor = dependencies.extension_monitor_factory(
                 self.broker, dependencies.extensions, self.connection)
+        if dependencies.plasma_panel_factory is not None:
+            self._plasma_panel = dependencies.plasma_panel_factory(self.broker, dependencies.extensions)
         if dependencies.grant_store is not None:
             self._grant_recovery_executor = ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="broker-grant-recovery",
@@ -590,6 +597,8 @@ class Service:
             if not {"Active", "LockedHint"} & {*changed, *invalidated}:
                 return
         self._policy_pass_wake.set()
+        if self._plasma_panel is not None:
+            self._plasma_panel.wake()
 
     @operation_scope
     def _reconcile_plasma_policy(self):
@@ -710,11 +719,19 @@ class Service:
                  register_ms=(self._startup_times["register_finished_ns"] -
                               self._startup_times["register_started_ns"]) // 1_000_000,
                  total_ms=(self._startup_times["register_finished_ns"] - start) // 1_000_000)
+        if self._plasma_panel is not None:
+            try:
+                self._plasma_panel.start()
+            except RuntimeError as error:
+                get_logger("core").warning("core.plasma-panel", stage="startup", error_type=error_code(error))
         self._grant_changed()
 
     def close(self):
         """Release transport resources owned by this service instance."""
         self._sddm_return.close()
+        if self._plasma_panel is not None:
+            self._plasma_panel.close()
+            self._plasma_panel = None
         with self._grant_recovery_lock:
             recovery_executor = self._grant_recovery_executor
             self._grant_recovery_executor = None
@@ -980,6 +997,8 @@ class Service:
                 saved = self.broker.set_parent_control(
                     caller_uid, target_uid, enabled, daily_limit_minutes,
                 )
+                if self._plasma_panel is not None:
+                    self._plasma_panel.wake()
                 invocation.return_value(GLib.Variant("(s)", (json.dumps(saved),)))
             elif method == "RevokeOneTimeGrant":
                 target_uid, = parameters.unpack()

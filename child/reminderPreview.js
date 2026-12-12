@@ -1,8 +1,5 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
-import {showReminderBanner} from './reminderBanner.js';
 import {TranslationContext} from './localization.js';
 
 const NAME = 'com.puffyslippers.OhNoParentControl.ReminderPreview';
@@ -20,11 +17,10 @@ const XML = `<node><interface name="${NAME}">
 
 /** Same-user editor delivery through the real countdown banner renderer. */
 export class ReminderPreview {
-    constructor(title, logoPath, translations, openPreferences) {
-        this.title = title;
+    constructor(translations, canShow, showBanner, connection = Gio.DBus.session) {
         this.translations = translations;
-        this.openPreferences = openPreferences;
-        this.icon = new Gio.FileIcon({file: Gio.File.new_for_path(logoPath)});
+        this.canShow = canShow;
+        this.showBanner = showBanner;
         this.current = null;
         this.serial = 0;
         this.pending = 0;
@@ -32,7 +28,7 @@ export class ReminderPreview {
         this.active = false;
         this.watch = 0;
         this.owner = 0;
-        this.connection = Gio.DBus.session;
+        this.connection = connection;
         this.uid = Gio.Credentials.new().get_unix_user();
         this.cancellable = new Gio.Cancellable();
         this.exported = Gio.DBusExportedObject.wrapJSObject(XML, this);
@@ -66,8 +62,7 @@ export class ReminderPreview {
             return;
         }
         this._dispatch(invocation, sender => {
-            if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
-                throw new Error('Unavailable');
+            if (!this.canShow()) throw new Error('Unavailable');
             const identity = this.current?.sender === sender && this.current.id === replaces
                 ? replaces : ++this.serial;
             // The editor can have a newer language than the panel's cache.
@@ -79,17 +74,19 @@ export class ReminderPreview {
                 translations.apply(language);
             }
             this.dismiss();
-            const banner = showReminderBanner(this.title, this.icon, body, MessageTray.Urgency.CRITICAL,
-                seconds, translations, this.openPreferences);
-            this.current = {...banner, sender, id: identity};
-            banner.source.connect('destroy', () => {
-                if (this.current?.source === banner.source) this.dismiss(false);
+            const banner = this.showBanner(body, seconds, translations, () => {
+                if (this.current === banner) this.dismiss(false);
             });
+            this.current = Object.assign(banner, {sender, id: identity});
             this.watch = Gio.bus_watch_name_on_connection(this.connection, sender,
                 Gio.BusNameWatcherFlags.NONE, null, () => {
-                    if (this.current?.source === banner.source) this.dismiss();
+                    if (this.current === banner) this.dismiss();
                 });
-            return new GLib.Variant('(u)', [identity]);
+            const reply = new GLib.Variant('(u)', [identity]);
+            return banner.ready ? banner.ready.then(() => reply, error => {
+                if (this.current === banner) this.dismiss();
+                throw error;
+            }) : reply;
         });
     }
 
@@ -109,11 +106,11 @@ export class ReminderPreview {
         this.connection.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
             'org.freedesktop.DBus', 'GetConnectionUnixUser', new GLib.Variant('(s)', [sender]),
             new GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 3000, this.cancellable,
-            (connection, result) => {
+            async (connection, result) => {
                 try {
                     const [uid] = connection.call_finish(result).deep_unpack();
                     if (uid !== this.uid || this.closed || !this.active) throw new Error('Unavailable');
-                    invocation.return_value(operation(sender));
+                    invocation.return_value(await operation(sender));
                 } catch (_error) {
                     invocation.return_dbus_error(`${NAME}.Unavailable`, 'Preview unavailable');
                 } finally {
@@ -123,12 +120,12 @@ export class ReminderPreview {
         this.pending++;
     }
 
-    dismiss(destroySource = true) {
+    dismiss(destroyBanner = true) {
         const current = this.current;
         this.current = null;
         if (this.watch) Gio.bus_unwatch_name(this.watch);
         this.watch = 0;
-        if (destroySource) current?.source.destroy();
+        if (destroyBanner) current?.dismiss();
     }
 
     close() {

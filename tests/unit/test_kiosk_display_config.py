@@ -3,7 +3,7 @@ import os
 from types import SimpleNamespace
 
 import pytest
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 from oh_no_parent_control.display_config import MAX_MONITORS_CONFIG_BYTES, read_monitors_config
 from oh_no_parent_control_kiosk import display_config
@@ -153,6 +153,26 @@ def test_primary_monitor_is_the_gtk_monitor_of_gnomes_primary_display(monkeypatc
         raise GLib.Error('DisplayConfig unavailable')
     monkeypatch.setattr(display_config.Gio, 'bus_get_sync', unavailable)
     assert primary_monitor(display) is None
+
+
+def test_overlay_lets_compositor_place_fullscreen_without_mutter(monkeypatch):
+    from unittest.mock import Mock
+
+    from oh_no_parent_control_kiosk.main import RequestWindow
+
+    def missing_mutter(*_args):
+        raise GLib.Error.new_literal(Gio.dbus_error_quark(), 'No Mutter DisplayConfig service',
+                                     Gio.DBusError.NAME_HAS_NO_OWNER)
+
+    bus = SimpleNamespace(call_sync=missing_mutter)
+    monkeypatch.setattr(display_config.Gio, 'bus_get_sync', lambda *_args: bus)
+    window = Mock(_child_overlay=True)
+    # A Wayland desktop such as Plasma has no Mutter service. GTK asks the
+    # compositor to choose the fullscreen output even with multiple monitors.
+    window.get_display.return_value.get_monitors.return_value = [Mock(), Mock()]
+    RequestWindow._fullscreen(window)
+    window.fullscreen.assert_called_once_with()
+    window.fullscreen_on_monitor.assert_not_called()
 
 
 def make_home(tmp_path):

@@ -7,6 +7,20 @@ export function remainingSeconds(endTime, currentTime) {
     return Math.ceil(endTime - currentTime);
 }
 
+// Preserve zero during the broker's lock window. An early revocation or
+// pause returns to total time immediately, allowing for whole-second replies.
+export function softAppDeadline(current, seconds, now) {
+    if (seconds > 0) return now + seconds * 1_000_000;
+    return current > now + 1_000_000 ? 0 : current;
+}
+
+export function timeUntilLock(total, softEnd, now) {
+    const left = softEnd - now;
+    return softEnd && left > -15_000_000
+        ? {seconds: Math.max(0, Math.min(Math.ceil(left / 1_000_000), total)), softApp: true}
+        : {seconds: total, softApp: false};
+}
+
 // The day can start later than 00:00 where clocks change at midnight. The margin
 // covers whole-second clocks and the conversion to a monotonic deadline.
 export function endsAtMidnight(endTime) {

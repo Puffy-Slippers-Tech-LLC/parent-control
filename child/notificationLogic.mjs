@@ -1,4 +1,6 @@
-/* Reminder decisions shared by Shell and isolated engineering tests. */
+/* Reminder decisions shared by the child desktops. */
+export const REMINDER_POPUP_SECONDS = 5;
+
 export function notificationPreferences(raw) {
     if (!raw || typeof raw.show_in_fullscreen !== 'boolean' ||
         !Array.isArray(raw.reminders) || raw.reminders.length > 64)
@@ -21,6 +23,21 @@ export function reminderSeconds(reminder) {
     return reminder.value * (reminder.unit === 'minute' ? 60 : 1);
 }
 
+export function currentReminder(preferences, reminder) {
+    const saved = preferences.reminders.find(candidate => candidate.id === reminder.id);
+    return saved && saved.value === reminder.value && saved.unit === reminder.unit &&
+        saved.text === reminder.text ? saved : null;
+}
+
+export function observeReminder(current, visible) {
+    if (!current) return null;
+    return {delivery_id: current.id, visible, fullscreen: current.isFullscreen(), seconds: current.seconds,
+        soft_app: current.softApp,
+        body: visible ? current.notification.body : null,
+        urgency: visible ? current.urgency : null,
+        countdown: visible ? current.countdown() : null};
+}
+
 // softApp says that the time until lock is soft-app time; default text names it.
 export function reminderText(reminder, translations, softApp = false, remaining = null) {
     if (reminder.text.trim()) return reminder.text;
@@ -37,6 +54,36 @@ export class ReminderSchedule {
     constructor() {
         this.previous = null;
         this.delivered = new Set();
+        this.softApp = false;
+    }
+
+    retainThresholds(previous, reminders) {
+        // Changing a threshold rearms its ID. Text and language edits do not.
+        const thresholds = new Map(previous.map(reminder => [reminder.id, reminderSeconds(reminder)]));
+        const unchanged = new Set(reminders.filter(reminder =>
+            thresholds.get(reminder.id) === reminderSeconds(reminder)).map(reminder => reminder.id));
+        this.delivered = new Set([...this.delivered].filter(id => unchanged.has(id)));
+    }
+
+    sample(reminders, remaining, active, softApp) {
+        const timeKindChanged = this.softApp !== softApp;
+        this.softApp = softApp;
+        if (!active || remaining <= 0) {
+            this.previous = null;
+            return {clear: true, reminder: null};
+        }
+        if (!reminders) return {clear: false, reminder: null};
+        let clear = false;
+        if (timeKindChanged && this.previous !== null) {
+            // Entering game time crosses passed thresholds. Returning to total
+            // time starts from the current balance.
+            this.delivered.clear();
+            this.previous = softApp ? Infinity : null;
+            clear = true;
+        } else if (this.previous !== null && remaining > this.previous + 2) {
+            clear = true;
+        }
+        return {clear, reminder: this.update(reminders, remaining, active)};
     }
 
     update(reminders, remaining, active) {
@@ -57,7 +104,10 @@ export class ReminderSchedule {
         return crossed[0] ?? null;
     }
 
-    nextDelay(reminders, remaining, fallback) {
+    nextDelay(reminders, remaining, fallback, current = null) {
+        // Second-based defaults keep counting even above one minute.
+        if (current && !current.text.trim() && (current.unit === 'second' || remaining <= 60))
+            fallback = Math.min(fallback, 1);
         return reminders.reduce((delay, reminder) => {
             const until = remaining - reminderSeconds(reminder);
             return until > 0 ? Math.min(delay, until) : delay;

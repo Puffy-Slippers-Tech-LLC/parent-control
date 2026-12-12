@@ -7,6 +7,19 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {describeControl} from './accessibility.js';
 import {logInfo} from './logger.js';
+import {REMINDER_POPUP_SECONDS} from './notificationLogic.mjs';
+import {ReminderPreview} from './reminderPreview.js';
+
+export function createReminderPreview(title, logoPath, translations, openPreferences) {
+    const icon = new Gio.FileIcon({file: Gio.File.new_for_path(logoPath)});
+    return new ReminderPreview(translations, () => !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter,
+        (body, seconds, context, onClosed) => {
+            const banner = showReminderBanner(title, icon, body, MessageTray.Urgency.CRITICAL,
+                seconds, context, openPreferences);
+            banner.source.connect('destroy', onClosed);
+            return banner;
+        });
+}
 
 // Shell's tray times out noncritical banners after four seconds. Own only
 // this product's chrome and lifetime so fullscreen urgency stays independent.
@@ -132,7 +145,7 @@ function createBanner(source, icon, body, urgency, seconds, translations, openPr
     message.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
     content.add_child(message);
     const autoClose = seconds >= 60;
-    const totalSeconds = autoClose ? 5 : Math.max(0, Math.ceil(seconds));
+    const totalSeconds = autoClose ? REMINDER_POPUP_SECONDS : Math.max(0, Math.ceil(seconds));
     const countdown = createCountdown(totalSeconds, translations);
     content.add_child(countdown.actor);
     card.add_child(content);
@@ -234,7 +247,7 @@ function createBanner(source, icon, body, urgency, seconds, translations, openPr
         syncTooltip();
         // Start on delivery, never while fullscreen suppresses the banner.
         if (card.visible && autoClose && deadline === null) {
-            deadline = GLib.get_monotonic_time() + 5000000;
+            deadline = GLib.get_monotonic_time() + REMINDER_POPUP_SECONDS * 1_000_000;
             tick();
             timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, tick);
         }

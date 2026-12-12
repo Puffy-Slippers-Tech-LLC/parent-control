@@ -1,0 +1,186 @@
+"""Exercise the shipped child controller on isolated system and session buses."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from contextlib import ExitStack
+from datetime import datetime, timezone
+
+from gi.repository import Gio, GLib
+
+from common.oh_no_parent_control_ui.application_ui_client import UIClient
+from oh_no_parent_control.core import TimeStatus
+from tests.support.dbus import close_connection, open_bus, private_service, spin_until
+from tests.support.paths import ROOT
+
+
+PANEL = 'com.puffyslippers.OhNoParentControl.Plasma'
+PATH = '/com/puffyslippers/OhNoParentControl/Plasma'
+OVERLAY = 'com.puffyslippers.OhNoParentControl.ChildRequest'
+LOGIN = 'org.freedesktop.login1'
+PROPERTIES = 'org.freedesktop.DBus.Properties'
+NOTIFICATIONS = 'org.freedesktop.Notifications'
+DBUS = 'org.freedesktop.DBus'
+
+
+def bus_call(bus, method, args):
+    return bus.call_sync(DBUS, '/org/freedesktop/DBus', DBUS, method, args, None,
+                         Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
+
+
+def register(owned, bus, path, xml, handler):
+    interface = Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0]
+    registration = bus.register_object_with_closures2(path, interface, handler, None, None)
+    owned.callback(bus.unregister_object, registration)
+
+
+def start_panel(owned, harness, child):
+    schemas = child / 'schemas'
+    schemas.mkdir(parents=True)
+    for source in (ROOT / 'child').glob('*.*js'):
+        shutil.copyfile(source, child / source.name)
+    for source in ('data/brand.json', 'common/oh_no_parent_control_ui/languages.json',
+                   'common/oh_no_parent_control_ui/diagnostic_catalog.json',
+                   'child/schemas/com.puffyslippers.oh-no-parent-control.child.gschema.xml'):
+        target = schemas if source.endswith('.xml') else child
+        shutil.copyfile(ROOT / source, target / source.rsplit('/', 1)[-1])
+    subprocess.run(['glib-compile-schemas', str(schemas)], check=True, timeout=10)
+    subprocess.run([sys.executable, str(ROOT / 'tools/export_messages.py'),
+                    '--output', str(child / 'messages.json')], check=True, timeout=10)
+    env = {**os.environ, 'DBUS_SESSION_BUS_ADDRESS': harness.session_bus.address,
+           'DBUS_SYSTEM_BUS_ADDRESS': harness.system_bus.address, 'GSETTINGS_BACKEND': 'memory',
+           'HOME': str(child), 'XDG_CONFIG_HOME': str(child / 'config')}
+    log = owned.enter_context((child / 'panel.log').open('w'))
+    process = subprocess.Popen(['gjs', '-m', str(child / 'plasmaService.js')],
+                               env=env, stdout=log, stderr=subprocess.STDOUT)
+
+    def reap():
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+    owned.callback(reap)
+    return process
+
+
+def test_child_panel_follows_time_reminders_and_session_lifetime(private_service, tmp_path):
+    harness = private_service
+    system = harness.server
+    uid = os.getuid()
+    session_path = '/org/freedesktop/login1/session/c1'
+    state = {'Active': GLib.Variant('b', True), 'LockedHint': GLib.Variant('b', False),
+             'Remote': GLib.Variant('b', False), 'Type': GLib.Variant('s', 'wayland'),
+             'User': GLib.Variant('(uo)', (uid, '/user'))}
+    actions, notifications, closed = [], [], []
+    grant_end = 0
+    broker = harness.broker
+    broker.get_own_soft_app_lock_end = lambda caller: grant_end
+    broker.get_own_notifications = lambda caller: {
+        'show_in_fullscreen': False,
+        'reminders': [{'id': 'save', 'unit': 'second', 'value': 15, 'text': 'Save <now>'}],
+    }
+
+    def session_info(_bus, _sender, _path, _iface, _method, args, invocation):
+        if _method == 'GetSession':
+            assert args.unpack() == ('auto',)
+            invocation.return_value(GLib.Variant('(o)', (session_path,)))
+            return
+        assert args.unpack() == (LOGIN + '.Session',)
+        invocation.return_value(GLib.Variant('(a{sv})', (state,)))
+
+    def notify(_bus, _sender, _path, _iface, method, args, invocation):
+        if method == 'Notify':
+            notifications.append(args.unpack())
+            invocation.return_value(GLib.Variant('(u)', (7,)))
+        else:
+            closed.append(args.unpack()[0])
+            invocation.return_value(None)
+
+    def lock(value, path=session_path):
+        changed = {'LockedHint': GLib.Variant('b', value)}
+        if path == session_path:
+            state.update(changed)
+        system.emit_signal(None, path, PROPERTIES, 'PropertiesChanged',
+                           GLib.Variant('(sa{sv}as)', (LOGIN + '.Session', changed, [])))
+
+    def view(fullscreen=False):
+        reply = shell.call_sync(PANEL, PATH, PANEL, 'View', GLib.Variant('(sbb)', ('42', False, fullscreen)),
+                                None, Gio.DBusCallFlags.NONE, 3000, None)
+        return json.loads(reply.unpack()[0])
+
+    with ExitStack() as owned:
+        shell = open_bus(harness.session_bus.address)
+        owned.callback(close_connection, shell)
+        for bus, name in ((shell, 'org.kde.plasmashell'), (shell, NOTIFICATIONS),
+                          (system, LOGIN), (system, 'org.freedesktop.Accounts')):
+            assert bus_call(bus, 'RequestName', GLib.Variant('(su)', (name, 0))) == 1
+        register(owned, system, '/org/freedesktop/login1', f'''<node><interface name="{LOGIN}.Manager">
+            <method name="GetSession"><arg type="s"/><arg type="o" direction="out"/></method>
+            </interface></node>''', session_info)
+        register(owned, system, session_path, f'''<node><interface name="{PROPERTIES}">
+            <method name="GetAll"><arg type="s"/><arg type="a{{sv}}" direction="out"/></method>
+            </interface></node>''', session_info)
+        register(owned, shell, '/org/freedesktop/Notifications', f'''
+            <node><interface name="{NOTIFICATIONS}"><method name="Notify">
+            <arg type="s"/><arg type="u"/><arg type="s"/><arg type="s"/><arg type="s"/>
+            <arg type="as"/><arg type="a{{sv}}"/><arg type="i"/><arg type="u" direction="out"/>
+            </method><method name="CloseNotification"><arg type="u"/></method></interface></node>''', notify)
+        subscription = shell.signal_subscribe(PANEL, PANEL, 'Action', PATH, None, Gio.DBusSignalFlags.NONE,
+                                               lambda *args: actions.append(args[-1].unpack()))
+        owned.callback(shell.signal_unsubscribe, subscription)
+        process = start_panel(owned, harness, tmp_path / 'child')
+        spin_until(lambda: process.poll() is not None or
+                   bus_call(shell, 'NameHasOwner', GLib.Variant('(s)', (PANEL,))))
+        assert process.poll() is None, (tmp_path / 'child/panel.log').read_text()
+        spin_until(lambda: view()['visible'])
+        ui = UIClient('child-panel', connection=shell)
+        assert ui.getText('child-remaining-time') == '00:02'
+        initial = ui.getValue('child-remaining-time')
+        assert 145 <= initial <= 150
+        assert ('get_time_status', (uid, uid, 0)) in broker.calls
+        assert ('get_own_language', (uid,)) in broker.calls
+        lock(True, '/org/freedesktop/login1/session/c2')
+        spin_until(lambda: view()['seconds'] < initial)
+        assert broker.calls.count(('get_time_status', (uid, uid, 0))) == 1
+        ui.activate('child-request-button')
+        ui.activate('child-countdown-menu')
+        spin_until(lambda: actions == [('42', 'request'), ('42', 'menu')])
+        enabled = ui.getValue('child-countdown-animation-toggle')
+        ui.setValue('child-countdown-animation-toggle', not enabled)
+        assert view()['animation'] is not enabled
+
+        assert bus_call(shell, 'RequestName', GLib.Variant('(su)', (OVERLAY, 0))) == 1
+        grant_end = datetime(2026, 9, 3, tzinfo=timezone.utc).timestamp() + 14
+        shell.emit_signal(None, '/com/puffyslippers/OhNoParentControl/ChildRequest',
+                          OVERLAY + '1', 'CountdownChanged', None)
+        spin_until(lambda: view(True)['seconds'] == 14)
+        assert not notifications
+        assert not ui.getElementById('child-request-button').enabled
+        assert view()['label'] == '14'
+        spin_until(lambda: bool(notifications))
+        assert notifications[0][4] == 'Save &lt;now&gt;'
+        assert notifications[0][6]['urgency'] == 1
+        spin_until(lambda: ui.getSurfaceById('child-time-notification').getText(
+            'child-time-notification-message') == 'Save <now>')
+        grant_end = 0
+        assert bus_call(shell, 'ReleaseName', GLib.Variant('(s)', (OVERLAY,))) == 1
+        spin_until(lambda: view()['seconds'] > 140 and closed == [7])
+        lock(True)
+        spin_until(lambda: not view()['visible'])
+        assert not ui.getElementById('child-request-button').enabled
+        lock(False)
+        spin_until(lambda: view()['visible'] and broker.calls.count(('prepare_own_session', (uid,))) == 2)
+        broker.behaviors['get_time_status'] = TimeStatus(0, 0, 0, 0)
+        system.emit_signal(None, f'/org/freedesktop/Accounts/User{uid}', PROPERTIES, 'PropertiesChanged',
+                           GLib.Variant('(sa{sv}as)', ('com.endlessm.ParentalControls.SessionLimits',
+                                                      {}, ['ActiveExtension'])))
+        spin_until(lambda: not view()['visible'])
+        assert ui.getValue('child-remaining-time') == 0
+        shell.call_sync(PANEL, PATH, PANEL, 'Detach', GLib.Variant('(s)', ('42',)),
+                        None, Gio.DBusCallFlags.NONE, 3000, None)
+        assert process.wait(timeout=5) == 0

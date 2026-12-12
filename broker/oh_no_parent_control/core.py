@@ -27,7 +27,10 @@ from typing import IO, Callable, Iterable, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
-from .desktops import UNGATED_DESKTOPS, broker_manages_use, desktop_pairing, login_manager, paired_session
+from .desktops import (
+    UNGATED_DESKTOPS, broker_manages_use, default_requires_child_extension, desktop_pairing,
+    login_manager, needs_logind_protection, paired_session,
+)
 from .display_config import read_monitors_config
 from .grant_store import (
     MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
@@ -328,6 +331,7 @@ class _RedeemAttempt:
     keep_entry_filter: bool = False
     entry_closure_attempted: bool = False
     entry_restore_failure: _EntryAppFailure | None = None
+    requires_child_extension: bool = True
     publication_uncertain: bool = field(init=False)
 
     def __post_init__(self):
@@ -903,10 +907,71 @@ class Broker:
         self._extensions.collect_diagnostics((user.uid for user in users), saved_states=states,
                                              operation_ids=references)
 
+    def _requires_child_extension(self, uid: int) -> bool:
+        if needs_logind_protection() and self._sessions is not None:
+            try:
+                sessions = self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            except Exception:
+                # The default only describes a signed-out child. A failed
+                # query could hide a live GNOME session that needs activation.
+                return True
+            else:
+                pairings = [pairing for session in sessions if (pairing := _live_desktop_pairing(session)) is not None]
+                if pairings:
+                    return any(pairing.requires_child_extension for pairing in pairings)
+        return default_requires_child_extension()
+
+    def plasma_panel_targets(self) -> tuple[tuple[SessionState, UserAccount, bool], ...] | None:
+        """Read the saved choice for each eligible account with a paired Plasma session."""
+        revision = self._transaction_revision
+        if self._request_lock.locked():
+            return None
+        config = self._load_config()
+        users = {user.uid: user for user in self._accounts.list_users() if self._eligible(config, user)}
+        sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        targets = []
+        for session in sessions:
+            pairing = _live_desktop_pairing(session)
+            user = users.get(session.uid)
+            if user is not None and pairing is not None and not pairing.requires_child_extension:
+                try:
+                    enabled = self._load_request_preferences(user.uid)["parent_control_enabled"]
+                except BackendFailure as error:
+                    LOG.warning("core.plasma-panel", stage="preferences", error_type=error_code(error))
+                else:
+                    targets.append((session, user, enabled))
+        # Never knowingly publish preferences seen while a transaction was
+        # still writing. The worker repeats its observation on the next pass.
+        return tuple(targets) if revision == self._transaction_revision else None
+
+    def plasma_panel_target_revision(self, expected: SessionState, user: UserAccount, enabled: bool) -> int | None:
+        """Revalidate an effect after potentially slow child-bus discovery."""
+        revision = self._transaction_revision
+        if self._request_lock.locked():
+            return None
+        session = self._sessions.find(expected.path, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        pairing = _live_desktop_pairing(session) if session is not None else None
+        if pairing is None or pairing.requires_child_extension or not _same_session(session, expected):
+            return None
+        config = self._load_config()
+        try:
+            current = self._accounts.get_user(user.uid)
+        except AccountMissing:
+            return None
+        if (current == user and self._eligible(config, current) and
+                self._load_request_preferences(user.uid)["parent_control_enabled"] == enabled and
+                self.plasma_panel_revision_is_current(revision)):
+            return revision
+        return None
+
+    def plasma_panel_revision_is_current(self, revision: int) -> bool:
+        """Check whether a write overlapped a broker policy transaction."""
+        return not self._request_lock.locked() and self._transaction_revision == revision
+
     def refresh_enabled_extensions(self) -> tuple[int, ...]:
         """Reassert enabled children; retry unavailable child integrations at startup."""
         config = self._load_config()
-        if self._preferences is None or self._extensions is None:
+        if self._preferences is None:
             raise BackendFailure("extension management is unavailable")
         try:
             users = self._accounts.list_users()
@@ -915,12 +980,14 @@ class Broker:
 
         refreshed = []
         for user in users:
-            if not self._eligible(config, user):
+            if not self._eligible(config, user) or not self._requires_child_extension(user.uid):
                 continue
             with operation():
                 try:
                     preferences = self._preferences.load(user.uid)
                     if preferences["parent_control_enabled"]:
+                        if self._extensions is None:
+                            raise BackendFailure("extension management is unavailable")
                         LOG.info("core.extension-startup", outcome="started")
                         try:
                             self._extensions.set_enabled(user.uid, True, recover_global_switch=True)
@@ -947,9 +1014,13 @@ class Broker:
         """Discover child sessions; this snapshot never authorizes a later write."""
         config = self._load_config()
         return tuple(user.uid for user in self._accounts.list_users()
-                     if self._eligible(config, user))
+                     if self._eligible(config, user) and self._requires_child_extension(user.uid))
 
-    def reconcile_enabled_child(self, target_uid, action, *, expected_revision=None):
+    def extension_policy_enabled(self, uid: int) -> bool:
+        """Read the saved toggle as a scheduling hint for the live GNOME monitor."""
+        return self._load_request_preferences(uid)["parent_control_enabled"]
+
+    def reconcile_child_extension(self, target_uid, action, *, expected_enabled=True, expected_revision=None):
         """Revalidate a session hint under the same lock as parent policy writes."""
         if not self._acquire_request_lock("extension-monitor"):
             raise Busy("another request is already in progress")
@@ -963,7 +1034,8 @@ class Broker:
             target = self._accounts.get_user(target_uid)
             if not self._eligible(config, target):
                 return False
-            if not self._load_request_preferences(target.uid)["parent_control_enabled"]:
+            if (self.extension_policy_enabled(target.uid) != expected_enabled or
+                    not self._requires_child_extension(target.uid)):
                 return False
             action()
             return True
@@ -1752,8 +1824,10 @@ class Broker:
                 if not preferences["parent_control_enabled"]:
                     return False
                 if caller_uid == 0:
-                    self._recover_grant_record_locked(target)
-                if not recover_extension:
+                    # Root uses the route-specific PAM entry points even
+                    # when the child's desktop has not registered yet.
+                    self._recover_grant_record_locked(target, requires_child_extension=recover_extension)
+                if not recover_extension or (caller_uid != 0 and not self._requires_child_extension(target.uid)):
                     return True
                 if self._extensions is None:
                     raise BackendFailure("extension management is unavailable")
@@ -2638,7 +2712,7 @@ class Broker:
                 self._prepare_entry_logind_policy(target.uid, protects_logind=protects_logind, limited=True)
                 self._check_grant_account(self._load_config(), target)
                 check_handoff()
-            record = self._recover_grant_record_locked(target)
+            record = self._recover_grant_record_locked(target, requires_child_extension=requires_child_extension)
             use = self._read_daily_use(target.uid) if configured else None
             now = self._now()
             daily = self._daily_remaining(preferences, use, now) if use is not None else 0
@@ -2770,7 +2844,8 @@ class Broker:
 
         self._start_saved_grant(context.target, record, context.preferences, daily, int(now.timestamp()),
                                 lambda: self._recheck_saved_time_context(context, record),
-                                activate_child_extension=context.request_kind == "kiosk")
+                                activate_child_extension=(context.request_kind == "kiosk" and
+                                                          self._requires_child_extension(context.target.uid)))
 
     def _start_saved_grant(self, target, record, preferences, daily, issued_at, recheck, *,
                            activate_child_extension, entry=False, check_handoff=None):
@@ -3153,7 +3228,7 @@ class Broker:
         raise _GrantAccountInvalidated("saved-time account changed")
 
     def _recover_grant_record_locked(
-            self, target: UserAccount, *, revision: int | None = None,
+            self, target: UserAccount, *, revision: int | None = None, requires_child_extension: bool | None = None,
     ) -> GrantRecord | None:
         if self._grant_store is None and revision is None:
             return None
@@ -3177,7 +3252,7 @@ class Broker:
                 with self._accounts.bind_grant_mutations(record.uid, record.username):
                     record = self._recover_pause_intent(record)
             elif isinstance(record.intent, RedeemIntent):
-                record = self._recover_redeem_intent(record)
+                record = self._recover_redeem_intent(record, requires_child_extension=requires_child_extension)
             if record.daily_credit_edit is not None:
                 record = self._settle_daily_credit_edit(record)
             record = self._reconcile_grant_locked(target, record)
@@ -4414,7 +4489,7 @@ class Broker:
             )
         target = self._grant_mutation_target(config, target_uid)
         LOG.info("core.016", enabled=enabled, daily_limit_minutes=daily_limit_minutes)
-        if self._preferences is None or self._extensions is None:
+        if self._preferences is None:
             raise BackendFailure("extension management is unavailable")
         def entering(value):
             LOG.info("core.parent-control-stage", stage=value, outcome="started")
@@ -4424,19 +4499,22 @@ class Broker:
         try:
             current = self._preferences.load(target.uid)
             previous = current["parent_control_enabled"]
-            extension_changed = enabled != previous
-            allowance_changed = (enabled and not extension_changed and
+            toggle_changed = enabled != previous
+            extension_changed = toggle_changed and self._requires_child_extension(target.uid)
+            if extension_changed and self._extensions is None:
+                raise BackendFailure("extension management is unavailable")
+            allowance_changed = (enabled and not toggle_changed and
                                  daily_limit_minutes != current["daily_time_limit_minutes"])
             policy_owned = False
             protect_live_desktop = False
-            if extension_changed and self._plasma_policy is not None:
+            if toggle_changed and self._plasma_policy is not None:
                 if enabled:
                     protect_live_desktop = self._has_logind_protected_desktop(target.uid)
                 if protect_live_desktop or not enabled:
                     policy_owned = target.uid in self._logind_policy_owners()
             record = None
             time_repair_pending = False
-            if extension_changed:
+            if toggle_changed:
                 time_repair_pending = self._withdraw_saved_time(config, target)
             else:
                 record = self._recover_grant_record_locked(target)
@@ -4456,8 +4534,8 @@ class Broker:
                                                     previous_native_limit=old_daily_limit,
                                                     previous_native_type=old_limit_type if enabled else None)
             adopts_entry_settings = pending is not None and pending.daily_credit_edit.entry_previous_type is not None
-            LOG.info("core.parent-control-state", previous=previous, requested=enabled, changed=extension_changed)
-            if not enabled and not extension_changed:
+            LOG.info("core.parent-control-state", previous=previous, requested=enabled, changed=toggle_changed)
+            if not enabled and not toggle_changed:
                 issued, duration = old_extension
                 if issued <= int(self._now().timestamp()) < issued + duration:
                     # Kiosk approval can enable native limits while the saved
@@ -4474,7 +4552,7 @@ class Broker:
             desired_limit_type = DAILY_LIMIT_FLAG if enabled else 0
             desired_daily_limit = daily_limit_minutes * 60 if enabled else 0
             expected_schedule = old_daily_schedule
-            expected_extension = (0, 0) if extension_changed else None
+            expected_extension = (0, 0) if toggle_changed else None
             publication_attempted = False
             preferences_save_started = False
             policy_attempted = False
@@ -4496,14 +4574,14 @@ class Broker:
                         else:
                             self._write_time_state(
                                 target.uid, desired_limit_type, desired_daily_limit,
-                                old_daily_schedule, (0, 0) if extension_changed else old_extension,
+                                old_daily_schedule, (0, 0) if toggle_changed else old_extension,
                             )
                     else:
                         stage = entering("daily-limit")
                         self._accounts.set_daily_limit(target.uid, desired_daily_limit)
                         if self._accounts.get_daily_limit(target.uid) != desired_daily_limit:
                             raise BackendFailure("daily-limit verification failed")
-                        if extension_changed:
+                        if toggle_changed:
                             stage = entering("grant")
                             self._write_extension(target.uid, (0, 0))
                         elif pending is not None and not adopts_entry_settings:
@@ -5263,7 +5341,8 @@ class Broker:
 
     def _run_approved_grant(self, target, preferences, approver, kind, source, record,
                             seconds, midnight, allow_soft, correlation_id, admit, validate, sender):
-        activate = kind == "kiosk" and preferences["parent_control_enabled"]
+        activate = (kind == "kiosk" and preferences["parent_control_enabled"] and
+                    self._requires_child_extension(target.uid))
         credit = None
         if midnight is None:
             if self._preferences is None or self._timer_usage is None:
@@ -5467,11 +5546,18 @@ class Broker:
             raise AccessDenied("parent control is not enabled for this account")
         return preferences
 
-    def _recover_redeem_intent(self, record: GrantRecord) -> GrantRecord:
+    def _recover_redeem_intent(self, record: GrantRecord, *, requires_child_extension: bool | None = None) -> GrantRecord:
         """Resolve one child's durable redemption under the transaction lock."""
         assert isinstance(record.intent, RedeemIntent)
-        attempt = _RedeemAttempt(record, record.intent,
-                                 termination_may_have_changed_processes=record.intent.termination_started)
+        # Older intents recorded GNOME activation on every kiosk route. Only
+        # the paired desktop (or the default before sign-in) can require it.
+        if requires_child_extension is None:
+            requires_child_extension = (record.intent.activate_child_extension and
+                                        self._requires_child_extension(record.uid))
+        attempt = _RedeemAttempt(
+            record, record.intent, requires_child_extension=requires_child_extension,
+            termination_may_have_changed_processes=record.intent.termination_started,
+        )
         with self._accounts.bind_grant_mutations(record.uid, record.username):
             result, _ = self._resolve_redeem_intent(attempt, str(uuid.uuid4()))
         return result
@@ -5564,7 +5650,8 @@ class Broker:
                 try:
                     self._apply(uid, preferences, desired_filter, intent.destination,
                                 correlation_id, patterns, admit=recheck, redeem=attempt,
-                                activate_child_extension=intent.activate_child_extension)
+                                activate_child_extension=intent.activate_child_extension and
+                                attempt.requires_child_extension)
                 except (_GrantAccountInvalidated, _GrantRecordSuperseded):
                     raise
                 except BrokerError:
@@ -6431,7 +6518,8 @@ class Broker:
     ) -> None:
         self._require_redeem_live(attempt, attempt.intent.destination)
         intent = attempt.intent
-        if intent.activate_child_extension and self._redeem_current(intent):
+        if (intent.activate_child_extension and attempt.requires_child_extension and
+                self._redeem_current(intent)):
             if self._extensions is None:
                 raise BackendFailure("extension management is unavailable")
             try:

@@ -327,24 +327,39 @@ accounts keep their chosen command. The same GNOME Kiosk session starts the
 request form and Polkit agent, then returns to the greeter on exit.
 [Station admission and confinement](Kiosk-Confinement.md#graphical-session-selection)
 
-Provision one widget on the child's panel through Plasma's scripting API.
-Reapplying the saved toggle must preserve the panel layout and avoid duplicate
-instances. Show the countdown on the unlocked desktop with usable time.
-Use the existing JavaScript time formatter and reminder scheduler from both
-the GNOME extension and the QML widget. They take plain values and have no
-Shell imports. Keep a single source for each module and use the child's
-existing language and reminder preferences. Panel rendering, notifications
-and window activation use the native desktop APIs. [Countdown functions](../../child/indicatorLogic.mjs) · [Reminder functions](../../child/notificationLogic.mjs) · [QML JavaScript imports](https://doc.qt.io/qt-6/qtqml-javascript-imports.html) · [KDE panel scripting](https://develop.kde.org/docs/plasma/scripting/api/)
+The [broker worker](../../broker/oh_no_parent_control/plasma_panel.py) reads
+committed choices for eligible Plasma sessions. After locating each bus,
+it rechecks the account, session and saved choice. It connects as the child to
+the live user bus and sends a [fixed script](../../broker/oh_no_parent_control/plasma_panel.js)
+to the current shell owner. It keeps one working instance, preferring a
+connected display, and waits for a disconnected panel to return. If Plasma
+retained a placeholder for a missing plugin, the worker verifies a replacement
+on that same panel before removing the placeholder. It never moves other
+widgets. A missing shell, panel or plugin is reported and retried outside
+the enforcement transaction. [KDE panel scripting](https://develop.kde.org/docs/plasma/scripting/api/)
 
-Read usable time with `GetTimeStatus(child_uid, 0)` and running soft-app time
-with `GetOwnSoftAppLockSeconds`. Count down locally on a monotonic clock and
-refresh on grant or session changes and after overlay actions or close. The
-panel's primary action launches the shared fullscreen GTK overlay through its
-desktop entry. Pass the click's Wayland activation token and let the existing
-GTK application present its open window on repeated clicks. [Time until lock](Screen-Time.md#time-until-lock) · [Child request desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop) · [Wayland activation](https://wayland.app/protocols/xdg-activation-v1)
+The [QML applet](../../child/plasma/contents/ui/main.qml) asks its
+[session controller](../../child/plasmaPanel.js) for the display once a second.
+The controller accepts the shell's requests only while attached to that owner
+and exits on removal or loss of the shell. It uses the same installed
+[formatter](../../child/indicatorLogic.mjs), [reminder scheduler](../../child/notificationLogic.mjs),
+language catalogues and settings as GNOME. [Native reminders](../../child/plasmaNotifications.js)
+use the desktop notification service. The panel is visible only on the active,
+unlocked desktop with positive usable time.
+
+The controller reads `GetTimeStatus(child_uid, 0)` and `GetOwnSoftAppLockSeconds`
+and counts down on the monotonic clock. Grant and session changes, overlay
+actions and overlay exit refresh the estimate. Sign-in and unlock also repeat
+`PrepareOwnSession` independently of display updates. The [launcher](../../child/plasma/contents/ui/launcher.js)
+asks Plasma's task model to run the [desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop)
+on each click. KIO obtains the [Wayland activation token](https://github.com/KDE/kio/blob/v6.23.0/src/gui/kprocessrunner.cpp#L311-L329).
+The GTK application presents its existing window with the new caller's token.
+[Time until lock](Screen-Time.md#time-until-lock)
 
 The GTK overlay asks Mutter for the primary monitor and falls back to compositor
-placement. Verify placement under KWin. In the station, the broker can read
+placement. With no target output, [KWin uses the window's output](https://github.com/KDE/kwin/blob/v6.6.5/src/xdgshellwindow.cpp#L1720-L1740).
+Verify focus and placement in the [installed session](#installed-qualification).
+In the station, the broker can read
 the selected child's [saved display layout](State.md#persistent-and-derived-state)
 while the child is signed out. The [GTK display helper](../../kiosk/oh_no_parent_control_kiosk/display_config.py)
 converts [KWin outputs and setups](https://github.com/KDE/kwin/blob/v6.6.5/src/outputconfigurationstore.cpp#L1297-L1511)

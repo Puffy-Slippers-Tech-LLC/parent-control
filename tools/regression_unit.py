@@ -73,6 +73,10 @@ with mocked credential changes. Every descriptor and source is released within
 its case; no live bus, account or shared path is used.
 Version-check reload cases dispatch private GLib sources with a mocked child
 connection and settings commands; subscription and close ownership stay local.
+Plasma activation and shutdown use private session and transport doubles.
+The test releases stalled lookups and joins its worker and shutdown threads. The desktop
+switch uses a pytest-private service link, with no host settings or live bus.
+These remain compatible unit cases with no UI or cleanup inventory entry.
 
 Translation's native admission check sources one pytest-private NVM stub in a
 bounded, waited Bash child. Its PATH and shell-startup canary stay private; no

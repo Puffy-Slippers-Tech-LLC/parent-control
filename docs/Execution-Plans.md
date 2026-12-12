@@ -172,7 +172,8 @@ Resolve the fallback when its logical session starts and retain it through every
 capacity retry, including automatic plan-controller reload. Later metadata edits
 affect new logical sessions, not an admitted session's retry policy.
 The top-level `agent` field (`codex` or `claude`) selects the provider for every
-repository-owned session; there is no cross-agent fallback. The Claude presets'
+repository-owned session; there is no cross-agent fallback. The launcher option
+[`--agent`](#common-launcher-interface) supersedes it for one run. The Claude presets'
 initial mapping uses Fable 5.2 for frontier reasoning, Opus 5.5 for
 workhorse coding and Haiku 5.5 for bargain tasks, following the official
 [model lineup](https://platform.claude.com/docs/en/about-claude/models/overview)
@@ -325,6 +326,15 @@ Report meaningful failures and unresolved work in the normal handoff.
 Shared public launchers and standalone VM tools accept optional `--vmhost NAME[,NAME...]`,
 using the [shared VM filter](Mandates/VM-Mandate.MD#target-selection).
 The narrowed canonical VM names use the existing attachment/resume binding rules.
+
+Public commands using the shared controller accept `--agent NAME`, naming a provider
+under `agents` in the executing checkout's `config/environment.json`. It
+supersedes that file's top-level `agent` for the run that
+command starts, including its helpers, conflict recovery, controller reloads and
+queued or remote start. The file is never edited. An active run keeps its agent.
+A later command uses the configured agent unless it repeats the option;
+`fix-tests --resume` restores it with the other omitted options, and Watch's Resume
+repeats it.
 
 Public commands using the shared controller accept `--branch NAME`, selecting a
 branch from `config/environment.json`. Without it, the matching `launchers` entry's

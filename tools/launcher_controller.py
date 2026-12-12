@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from agent_adapter import AGENT_VARIABLE, resolve_selection
 from host_dispatch import git as _git, require_checkout as _local_checkout, ssh_command, tool_host
 from launcher_source_sync import SyncBusy, SyncError, synchronize_checkout as _startup_sync
 
@@ -15,6 +16,8 @@ from launcher_source_sync import SyncBusy, SyncError, synchronize_checkout as _s
 DESTINATION = 'ONPC_LAUNCHER_DESTINATION'
 BRANCH_HELP = ('--branch NAME selects a config/environment.json branch; default: '
                'this launcher\'s default_branch, then the current checkout branch.')
+AGENT_HELP = ('--agent NAME selects a provider under agents in config/environment.json for a run '
+              'started by this command, overriding its agent value; an active run keeps its agent.')
 _pending_startup = None
 _public_invocation = None
 _QUEUE_CONTROLS = ('--queue-list', '--queue-cancel')
@@ -214,7 +217,7 @@ def dispatch(entry):
     root = Path(__file__).resolve().parents[1]
     name = Path(sys.argv[0]).name
     public_argv = list(sys.argv[1:])
-    arguments, selected = [], None
+    arguments, selected, agent = [], None, None
     pinned_branch = None
     reset_lease = None
     synced = False
@@ -229,6 +232,15 @@ def dispatch(entry):
             selected = next(tokens, '') if token == '--branch' else token.partition('=')[2]
             if not selected or selected.startswith('-'):
                 raise ValueError('--branch requires a configured branch name')
+        elif token == '--agent' or token.startswith('--agent='):
+            if agent is not None:
+                raise ValueError('specify --agent only once')
+            agent = next(tokens, '') if token == '--agent' else token.partition('=')[2]
+            if not agent or agent.startswith('-'):
+                raise ValueError('--agent requires a configured agent name')
+            # Keep the option for remote, restarted and queued controllers;
+            # _entry removes it before the workflow parses its arguments.
+            arguments.append(f'--agent={agent}')
         else:
             arguments.append('--stop' if token == '--kill' and name in ('run-tests', 'fix-tests') else token)
 
@@ -305,6 +317,11 @@ def dispatch(entry):
                     os.execve('/usr/bin/python3', ['/usr/bin/python3', '-IBu', str(command),
                               *arguments], env)
 
+    if agent is not None:
+        # Placement has settled: this checkout's configuration names the agents.
+        # Synchronization can already need one to resolve conflicts.
+        os.environ[AGENT_VARIABLE] = resolve_selection(root, agent).name
+
     if pinned_branch is not None and not synced:
         _pending_startup = (pinned_branch, arguments)
         changed = _early_sync(root, pinned_branch, arguments)
@@ -357,12 +374,14 @@ def _entry(root, name, pinned_branch, arguments, entry, *, public_argv=None, res
     fresh = '--start-fresh' in options
     if fresh and any(arg.partition('=')[0] in (*_CONTROLS, '--resume') for arg in options):
         raise ValueError('--start-fresh requires a new run command.')
-    request_arguments = [arg for arg in options if arg != '--start-fresh'] + forwarded
+    agent = [arg for arg in options if arg.startswith('--agent=')]
+    request_arguments = [arg for arg in options if arg != '--start-fresh' and arg not in agent] + forwarded
     vm_test_launcher = name in ('run-tests', 'fix-tests')
     arguments = vm_config.host_arguments(request_arguments) if name == 'execute-plan' else request_arguments
     sys.argv[1:] = arguments
     if any(arg in ('--help', '-h') for arg in arguments):
         print(BRANCH_HELP, flush=True)
+        print(AGENT_HELP, flush=True)
         print('--queue-list lists waiting jobs, --queue-cancel TICKET removes one, '
               'and --start-fresh explicitly starts a new run after interruption.', flush=True)
         if vm_test_launcher or name == 'execute-plan':
@@ -370,7 +389,7 @@ def _entry(root, name, pinned_branch, arguments, entry, *, public_argv=None, res
     import test_source
     previous_invocation = _public_invocation
     _public_invocation = Invocation(name, original_arguments if public_argv is None else public_argv,
-                                    pinned_branch, request_arguments, options, fresh, reset_lease)
+                                    pinned_branch, [*agent, *request_arguments], options, fresh, reset_lease)
     if reset_lease is not None:
         os.set_inheritable(reset_lease, False)
     try:

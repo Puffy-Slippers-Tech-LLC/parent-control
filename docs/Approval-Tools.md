@@ -141,7 +141,7 @@ when you need a persistent session goal.
 
 ### Launcher Claude sessions
 
-When `config/environment.json` selects `"agent": "claude"`, launchers run
+When `config/environment.json` or a launcher's `--agent` option selects `claude`, launchers run
 `claude -p` with a per-session policy from [agent_claude.py](../tools/agent_claude.py).
 They load only project settings and instructions, with no personal settings,
 plugins, MCP servers, auto memory or session persistence. Nothing is installed

@@ -16,6 +16,7 @@ import uuid
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from agent_adapter import AGENT_VARIABLE
 from detached_launcher import _start_record, busy, current_run, durable_json, environment, lock
 from test_storage import directory as storage_directory
 
@@ -247,7 +248,7 @@ def wake(root, directory):
                      test_source.STARTUP_READER, test_source.STARTUP_WRITER, BATCH, VARIABLE,
                      host_compute.VARIABLE, host_compute.TOKENS, vm_pool.VARIABLE, watch_control.VARIABLE,
                      REPAIR_QUEUE, REPAIR_RESULTS, 'ONPC_RUNNER_INVOCATION', 'ONPC_WATCH_RUN',
-                     'ONPC_LAUNCHER_CONTROLLER_ROOT', 'ONPC_MAKE_VM', 'ONPC_E2E_VM',
+                     'ONPC_LAUNCHER_CONTROLLER_ROOT', AGENT_VARIABLE, 'ONPC_MAKE_VM', 'ONPC_E2E_VM',
                      'MAKELEVEL', 'MAKEFLAGS', 'MFLAGS'):
             child_environment.pop(name, None)
         subprocess.Popen([sys.executable, '-IBu', str(Path(__file__).resolve()),

@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import detached_launcher as launcher
 import repair_hold
-from agent_adapter import resolve_selection, resolve_workflow_profile
+from agent_adapter import AGENT_VARIABLE, resolve_selection, resolve_workflow_profile
 from test_commands import repair_inventory, repair_host_only_request
 from test_results import OBSERVATION_BLOCKED_STATUS, REPAIR_VALIDATION
 
@@ -52,7 +52,7 @@ def previous_request(root):
                     pass
     saved = max(candidates, key=lambda value: value[0])[1] if candidates else {}
     request = {}
-    for key in ('vm', 'vmhost', 'model', 'effort'):
+    for key in ('vm', 'vmhost', 'agent', 'model', 'effort'):
         if isinstance(saved.get(key), str):
             request[key] = saved[key]
     for key in ('rounds', 'tasks'):
@@ -533,6 +533,9 @@ def main(argv=None):
     for name in ('vm', 'model', 'effort', 'rounds', 'tasks'):
         supplied = getattr(args, name)
         request[name] = supplied if supplied is not None else saved.get(name)
+    request['agent'] = os.environ.get(AGENT_VARIABLE) or saved.get('agent')
+    if request['agent']:
+        os.environ[AGENT_VARIABLE] = request['agent']
     request['rounds'] = request['rounds'] or 1
     if request['rounds'] < 1:
         parser.error('--rounds must be positive')

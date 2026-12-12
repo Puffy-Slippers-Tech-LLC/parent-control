@@ -1606,7 +1606,7 @@
         const heading = element('span', 'heading-text', headingRow);
         // Separate from the case title, so a narrow tile never truncates the time.
         const caseTime = element('span', 'heading-time', headingRow);
-        caseTime.title = 'Case running time / last recorded Run Time on this VM family (hh:mm)';
+        caseTime.title = 'Case running time / estimated Run Time from case history (hh:mm)';
         const description = entry.kind === 'vm' ? element('div', 'case-description', content) : null;
         if (description) description.hidden = true;
         const step = element('div', 'step', content);

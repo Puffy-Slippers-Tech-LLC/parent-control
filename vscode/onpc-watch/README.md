@@ -493,10 +493,12 @@ use the slowest child. Cases also sort by that child's raw duration, longest fir
 Durations use seconds below one minute (`20s`) and rounded whole minutes otherwise
 (`12m`). Run time includes VM preparation
 before the first selected case starts, matching the recording's preparation
-boundary. VM tiles show the running case's time on the same clock after its title, followed by
-the latest recorded Run Time of that case on any connected VM of the same family, as
-`hh:mm/hh:mm` (`[266] Title | 01:05/01:20`), or `01:05/?` when none is available. The
-running time continues through the case's phases and reboots. Narrow tiles truncate
+boundary. VM tiles show elapsed time and estimated Run Time after the title in
+`hh:mm/hh:mm` format (`[266] Title | 01:05/01:20`). Watch uses the newest time for
+the same case and VM family across connected sources. If none exists, it uses the
+longest time for that case on the same host with the same package format, then
+the longest time for that case anywhere. Only cases without available history
+show `01:05/?`. The clock continues through the case's phases and reboots. Narrow tiles truncate
 the title, never the times. Both stay visible with **View** and **SSH** off. Older timings use the linked recording's saved duration as a lower
 bound when preparation was omitted. Repair sessions and earlier retries
 are excluded; system lifecycle phases in one execution attempt are added together.

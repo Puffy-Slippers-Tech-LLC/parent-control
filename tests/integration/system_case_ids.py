@@ -671,6 +671,12 @@ CASES = (
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})
 
+# Histories that start from an earlier package need their own inputs and attempt.
+# The current-package suite omits exactly these cases; the system category then
+# schedules each one. A release names the only source that history accepts;
+# None covers every release in the upgrade matrix.
+UPGRADE_HISTORIES = MappingProxyType({287: None, 288: None, 320: 'v2.0'})
+
 # Reserved identities are neither executable bindings nor accepted results.
 # Equivalent authorization inputs retain their original IDs while representative
 # cases cover their permission classes. Never reuse these numeric IDs.

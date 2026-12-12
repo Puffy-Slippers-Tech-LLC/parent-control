@@ -109,15 +109,17 @@ def vm_upgrade_sources(root, vm, *, revision, source=None):
     if source is None:
         return upgrade_matrix(root, package_format, **options)
     # Explicit replays keep their source after it ages out of the date window.
-    current, history = supported_releases(root, package_format, **options)
-    if version_key(current) < version_key(vm.min_product_version):
-        return current, []
+    current, history = release_history(root, revision=revision)
     if source not in {'v' + version for version, _ in history}:
-        raise ValueError(f'{source} is not a supported earlier release on {vm.family}')
-    return current, [source[1:]]
+        raise ValueError(f'{source} is not a dated release before v{current}')
+    _, supported = supported_releases(root, package_format, **options)
+    return current, [version for version, _ in supported if 'v' + version == source]
 
 
 def no_upgrade_source(vm, current):
+    if version_key(current) > version_key(vm.min_product_version):
+        return (f'{vm.family}: the requested release is older than the minimum supported '
+                f'product version, v{vm.min_product_version}.')
     if current != vm.min_product_version:
         return f'{vm.family}: the product will be supported in a future release, v{vm.min_product_version}.'
     return (f'{vm.family}: v{current} is already the minimum supported product version. '

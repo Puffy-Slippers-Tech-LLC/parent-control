@@ -65,6 +65,12 @@ BINDINGS['second-parent-desktop-identity'] = ('second-parent', 'desktop-identity
 BINDINGS['child-desktop-identity'] = ('child', 'desktop-identity')
 BINDINGS['standard-desktop-identity'] = ('standard', 'desktop-identity')
 LABELS['desktop-identity'] = 'Verifying the preserved desktop identity'
+BINDINGS['parent-plasma-desktop'] = ('parent', 'plasma-desktop')
+BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
+BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
+LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
+LABELS['plasma-logout'] = 'Signing out of the Parent Plasma desktop'
+PLASMA_DESKTOP = {'Service': 'sddm', 'Type': 'wayland', 'Desktop': 'KDE'}
 for _action in ('overview-open', 'overview-close'):
     BINDINGS['standard-' + _action] = ('standard', _action)
 LABELS['overview-open'] = 'Showing the desktop panel above fullscreen work'
@@ -76,6 +82,7 @@ for _role in ACCOUNTS:
 LOGOUT_COMMAND = ['/usr/bin/gnome-session-quit', '--logout', '--no-prompt']
 TRANSITION_WAIT_SECONDS = 180
 TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepare-greeter',
+                               'plasma-desktop', 'plasma-logout',
                                'enter-locked', 'enter-locked-from-parent',
                                'overview-open', 'overview-close', 'desktop-identity'))
 # GNOME can wait over a minute for a session client to finish. Leave room for
@@ -165,15 +172,17 @@ def session_ids(*, deadline=None):
     return identities
 
 
-def session_scan(*, deadline=None):
+def session_scan(*, deadline=None, desktop_metadata=False):
     """Collect properties sequentially; this alone is not a stable snapshot."""
     options = {} if deadline is None else {'deadline': deadline}
+    properties = ('User', 'Active', 'Remote', 'Class', 'Type', 'Seat', 'LockedHint', 'State')
+    if desktop_metadata:
+        properties += ('Service', 'Desktop')
     result = {}
     for identity in session_ids(**options):
         try:
             raw = call(['/usr/bin/loginctl', 'show-session', identity, '--no-pager',
-                        '-p', 'User', '-p', 'Active', '-p', 'Remote', '-p', 'Class',
-                        '-p', 'Type', '-p', 'Seat', '-p', 'LockedHint', '-p', 'State'],
+                        *('--property=' + name for name in properties)],
                        **options)
         except subprocess.CalledProcessError:
             # Logout can remove a session between list and show. Confirm that
@@ -183,8 +192,7 @@ def session_scan(*, deadline=None):
         pairs = [line.split('=', 1) for line in raw.splitlines()]
         require(all(len(pair) == 2 for pair in pairs), 'session-properties')
         props = dict(pairs)
-        require(len(props) == len(pairs) and set(props) == {
-            'User', 'Active', 'Remote', 'Class', 'Type', 'Seat', 'LockedHint', 'State'},
+        require(len(props) == len(pairs) and props.keys() == set(properties),
             'session-properties')
         # Opening/closing take precedence over foreground status in logind;
         # neither lifecycle state determines the independent Active property.
@@ -197,7 +205,7 @@ def session_scan(*, deadline=None):
     return result
 
 
-def sessions(*, diagnostic=None, deadline=None):
+def sessions(*, diagnostic=None, deadline=None, desktop_metadata=False):
     """Require convergent readback before interpreting session relationships.
 
     A seat switch can happen between show-session calls: the old desktop can
@@ -209,6 +217,8 @@ def sessions(*, diagnostic=None, deadline=None):
     An optional monotonic deadline bounds every command in the scan batch.
     """
     options = {} if deadline is None else {'deadline': deadline}
+    if desktop_metadata:
+        options['desktop_metadata'] = True
     previous = session_scan(**options)
     scans = [previous]
     for _ in range(3):
@@ -258,6 +268,54 @@ def source_identity(current, uid):
              and item['User'] == str(uid) and item['Class'] in ('user', 'user-early')]
     require(owned == [identity], 'ambiguous-source')
     return identity
+
+
+def active_graphical(current):
+    active = [(identity, props) for identity, props in current.items()
+              if local_graphical(props) and props['Active'] == 'yes']
+    require(len(active) <= 1, 'active-session')
+    return active[0] if active and active[0][1]['State'] != 'opening' else None
+
+
+def sddm_greeter(current):
+    active = active_graphical(current)
+    if active is None or active[1]['Class'] != 'greeter':
+        return None
+    identity, props = active
+    account = pwd.getpwnam('sddm')
+    require(props['Service'] == 'sddm-greeter' and props['User'] == str(account.pw_uid)
+            and account.pw_uid > 0, 'sddm-greeter-owner')
+    return identity, account.pw_uid
+
+
+def plasma_metadata(current, uid):
+    identity = source_identity(current, uid)
+    props = current[identity]
+    metadata = {name: props[name] for name in PLASMA_DESKTOP}
+    require(metadata == PLASMA_DESKTOP and props['LockedHint'] == 'no', 'plasma-session')
+    return identity, metadata
+
+
+def plasma_entry(account, *, logout=False):
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    uid = account.pw_uid
+    if logout:
+        before = sessions(deadline=deadline, desktop_metadata=True)
+        source, _metadata = plasma_metadata(before, uid)
+        call(['/usr/bin/busctl', '--user', 'call', 'org.kde.Shutdown', '/Shutdown',
+              'org.kde.Shutdown', 'logout'], deadline=deadline, env=environment(account),
+             user=uid, group=account.pw_gid, extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
+    while time.monotonic() < deadline:
+        current = sessions(deadline=deadline, desktop_metadata=True)
+        if logout:
+            if source not in current and sddm_greeter(current):
+                return {'destination': 'greeter'}
+        else:
+            active = active_graphical(current)
+            if active is not None and active[1]['Class'] != 'greeter':
+                return plasma_metadata(current, uid)[1]
+        time.sleep(.2)
+    raise SessionError('session:plasma-destination-timeout')
 
 
 def source_session(current, uid, *, locked=False, deadline=None):
@@ -805,6 +863,9 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
     if action == 'desktop-identity':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 'session_sha256': unlocked_desktop_identity(account.pw_uid), 'unlocked': True}
+    if action in ('plasma-desktop', 'plasma-logout'):
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                **plasma_entry(account, logout=action == 'plasma-logout')}
     if action == 'command-refused':
         current = sessions()
         active = [props for props in current.values()
@@ -972,6 +1033,11 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
                              input=Path(__file__).read_bytes(), timeout=timeout)
     require(type(raw) is bytes and 0 < len(raw) <= 1024, 'response-bound')
     result = json.loads(raw)
+    if action in ('plasma-desktop', 'plasma-logout'):
+        require(result == {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                           **(PLASMA_DESKTOP if action == 'plasma-desktop' else {'destination': 'greeter'})},
+                'plasma-response')
+        return result
     if selection:
         expected = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
         if action == 'verify-station-refusal':

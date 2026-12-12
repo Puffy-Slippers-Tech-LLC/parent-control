@@ -222,6 +222,7 @@ class VerifiedInputs:
                  package_only=False):
         self.root, self.lease = Path(root), lease
         self.assets = Path(assets) if assets is not None else None
+        self.package_only = package_only
         self._failure = None
         self._contracts = []
         self._plan = copy.deepcopy(plan)

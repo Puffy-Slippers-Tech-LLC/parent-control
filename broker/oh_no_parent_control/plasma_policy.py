@@ -10,12 +10,14 @@ import secrets
 import stat
 import subprocess
 import threading
+from time import monotonic
 
 from gi.repository import Gio, GLib
 
 from .config import UINT32_MAX
 from .desktops import desktop_pairing
-from .plasma_lock import verified_compositor
+from .extension_manager import ChildExtensionSessionLost
+from .plasma_lock import PlasmaSessionMismatch, verified_compositor
 
 POLICY_PATH = Path("/run/oh-no-parent-control-plasma/limits.conf")
 POLICY_OWNER = 0
@@ -29,6 +31,7 @@ LOGIN_NAME = "org.freedesktop.login1"
 BUS_NAME = "org.freedesktop.DBus"
 BUS_PATH = "/org/freedesktop/DBus"
 LOCKER_NAME_ON_BUS = "org.kde.screensaver"
+LOCKER_STARTUP_SECONDS = 30
 POLICY_USER = re.compile(rb'  <policy user="([1-9][0-9]{3,9})">\n')
 DENIED_METHODS = {"Session": ("Unlock", "SetIdleHint"), "Manager": ("UnlockSession", "UnlockSessions")}
 _UNCONFIRMED = object()
@@ -59,6 +62,7 @@ class PlasmaPolicy:
         self._sessions = sessions
         self._transport = transport
         self._configured_lockers = {}
+        self._protected_before_login = {}
 
     @contextmanager
     def _directory(self):
@@ -164,9 +168,17 @@ class PlasmaPolicy:
             entries.append("other::---")
             read_acl = ("/usr/bin/getfacl", "--omit-header", "--numeric")
             expected = "\n".join(entries)
-            changed = self._locker_acl(descriptor, *read_acl) != expected
+            current = self._locker_acl(descriptor, *read_acl)
+            changed = current != expected
             if changed:
                 self._configured_lockers.clear()
+                # Changing another child's access need not invalidate a login
+                # that retained read access throughout the change.
+                previous = set(current.splitlines())
+                self._protected_before_login = {
+                    uid: since for uid, since in self._protected_before_login.items()
+                    if uid in uids and f"user:{uid}:r--" in previous
+                }
                 self._locker_acl(descriptor, "/usr/bin/setfacl", "--set", ",".join(entries))
                 if self._locker_acl(descriptor, *read_acl) != expected:
                     raise RuntimeError("Plasma locker policy access could not be verified")
@@ -189,32 +201,65 @@ class PlasmaPolicy:
                     and pairing.protects_logind]
         previous = self._configured_lockers.pop(uid, None)
         if not sessions:
-            return  # KWin loads the ACL-protected configuration on its next start.
+            if enabled:
+                # Fresh SDDM entry installs both protections before pam_systemd
+                # registers the desktop. KWin reads the protected file at startup.
+                self._protected_before_login.setdefault(uid, monotonic())
+            return
         session, = sessions
         configured = (session.path, session.started_monotonic, enabled)
         if configured != previous:
-            endpoint = self._transport.session_bus_endpoint(uid)
-            if endpoint is None:
-                raise RuntimeError("Plasma session bus is unavailable for locker configuration")
-            with self._transport.live_child_bus(endpoint, 3, cancelled=threading.Event()) as (bus, remaining):
-                def call(destination, path, interface, method, parameters, signature):
-                    return bus.call_sync(destination, path, interface, method, parameters,
-                                         GLib.VariantType.new(signature), Gio.DBusCallFlags.NO_AUTO_START,
-                                         max(1, int(remaining() * 1000)), None).unpack()
-
-                owner, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetNameOwner",
-                              GLib.Variant("(s)", (LOCKER_NAME_ON_BUS,)), "(s)")
-                if not Gio.dbus_is_unique_name(owner):
-                    raise RuntimeError("invalid Plasma locker bus owner")
-                pid, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetConnectionUnixProcessID",
-                            GLib.Variant("(s)", (owner,)), "(u)")
-                with verified_compositor(pid, uid, LOCKER_LINK.parent if enabled else None):
-                    self._sessions.verify_plasma_compositor(session, pid, timeout_seconds=remaining())
-                    call(owner, "/ScreenSaver", LOCKER_NAME_ON_BUS, "configure", None, "()")
-                if enabled and session.locked:
-                    # End any grace period established under the old policy.
-                    self._sessions.lock(session.session_id, timeout_seconds=remaining())
+            try:
+                self._reload_locker(session, enabled)
+            except (ChildExtensionSessionLost, PlasmaSessionMismatch, ProcessLookupError,
+                    FileNotFoundError, GLib.Error) as error:
+                missing = isinstance(error, ChildExtensionSessionLost)
+                if isinstance(error, GLib.Error):
+                    domain = Gio.dbus_error_quark()
+                    missing = error.matches(domain, Gio.DBusError.NAME_HAS_NO_OWNER)
+                    if not (missing or error.matches(domain, Gio.DBusError.SERVICE_UNKNOWN)
+                            or error.matches(domain, Gio.DBusError.NO_REPLY)
+                            or error.matches(domain, Gio.DBusError.UNKNOWN_OBJECT)
+                            or Gio.DBusError.get_remote_error(error) == f"{LOGIN_NAME}.NoSuchSession"):
+                        raise
+                # A pending reload stays uncached for the next policy pass.
+                protected = self._protected_before_login.get(uid)
+                started = session.started_monotonic / 1_000_000
+                if (missing and enabled and not session.locked and protected is not None and protected < started
+                        and 0 <= monotonic() - started < LOCKER_STARTUP_SECONDS):
+                    return
+                # Losing the bus owner, process or session object does not
+                # prove logout. Check the desktop independently with logind.
+                current = self._sessions.find(session.path, timeout_seconds=3)
+                if current is not None and current.state != "closing":
+                    raise
+                return
         self._configured_lockers[uid] = configured
+
+    def _reload_locker(self, session, enabled: bool) -> None:
+        uid = session.uid
+        endpoint = self._transport.session_bus_endpoint(uid)
+        if endpoint is None:
+            raise ChildExtensionSessionLost("Plasma session bus is unavailable for locker configuration")
+        with self._transport.live_child_bus(endpoint, 3, cancelled=threading.Event()) as (bus, remaining):
+            def call(destination, path, interface, method, parameters, signature):
+                return bus.call_sync(destination, path, interface, method, parameters,
+                                     GLib.VariantType.new(signature), Gio.DBusCallFlags.NO_AUTO_START,
+                                     max(1, int(remaining() * 1000)), None).unpack()
+
+            owner, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetNameOwner",
+                          GLib.Variant("(s)", (LOCKER_NAME_ON_BUS,)), "(s)")
+            self._protected_before_login.pop(uid, None)
+            if not Gio.dbus_is_unique_name(owner):
+                raise RuntimeError("invalid Plasma locker bus owner")
+            pid, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetConnectionUnixProcessID",
+                        GLib.Variant("(s)", (owner,)), "(u)")
+            with verified_compositor(pid, uid, LOCKER_LINK.parent if enabled else None):
+                self._sessions.verify_plasma_compositor(session, pid, timeout_seconds=remaining())
+                call(owner, "/ScreenSaver", LOCKER_NAME_ON_BUS, "configure", None, "()")
+            if enabled and session.locked:
+                # End any grace period established under the old policy.
+                self._sessions.lock(session.session_id, timeout_seconds=remaining())
 
     def _ensure_loaded(self, content: bytes | None) -> None:
         if content != self._loaded:

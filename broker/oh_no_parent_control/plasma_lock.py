@@ -23,6 +23,10 @@ _DRM_CARD = re.compile(r"/dev/dri/card[0-9]+")
 _DRM_CLIENT_ID = re.compile(rb"^drm-client-id:\s*([0-9]+)$", re.MULTILINE)
 
 
+class PlasmaSessionMismatch(RuntimeError):
+    """Logind could not bind the compositor to the selected desktop."""
+
+
 def _executable_matches(process, installed):
     try:
         info = installed.stat()
@@ -71,7 +75,9 @@ def verified_compositor(pid, uid, config_directory=None):
         process = _PROC / str(pid)
         poller = select.poll()
         poller.register(pidfd, select.POLLIN)
-        if (poller.poll(0) or not _executable_matches(process, _KWIN) or not _belongs_to(process, uid)):
+        if poller.poll(0):
+            raise ProcessLookupError("Plasma compositor exited before locker configuration")
+        if not _executable_matches(process, _KWIN) or not _belongs_to(process, uid):
             raise RuntimeError("Plasma locker does not belong to the native compositor")
         if config_directory is not None:
             with (process / "environ").open("rb") as source:
@@ -109,7 +115,9 @@ def verified_compositor(pid, uid, config_directory=None):
                         if metadata.st_uid != 0 or metadata.st_mode & 0o022:
                             raise RuntimeError("Plasma compositor has an untrusted system config location")
         yield
-        if poller.poll(0) or not _executable_matches(process, _KWIN):
+        if poller.poll(0):
+            raise ProcessLookupError("Plasma compositor exited during locker configuration")
+        if not _executable_matches(process, _KWIN):
             raise RuntimeError("Plasma compositor changed during locker configuration")
 
 

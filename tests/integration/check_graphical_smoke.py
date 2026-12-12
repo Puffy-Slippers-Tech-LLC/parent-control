@@ -761,6 +761,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
          parent_input=False, parent_standard_input=False, parent_about=False,
          parent_access=False, desktop_session_logout=False, desktop_session_switch=False,
          gdm_navigation=False, gdm_recipient=False, gdm_product_free=False,
+         sddm_sign_in=False,
          kiosk_entry=False, request_exit=False, parent_toggle=False,
          fresh_desktop=None, shell_search_results=False, parent_search_launch=False,
          shell_search=False, parent_terminal_provider=False,
@@ -1767,6 +1768,9 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             and (not (install or install_refusal) or (assets is not None and serial
             and provision_credentials)), 'smoke:installation-prerequisites')
     require(type(serial) is bool and (not serial or provision_credentials), 'smoke:serial-credentials')
+    require(type(sddm_sign_in) is bool and (not sddm_sign_in or
+            (assets is not None and provision_credentials and not serial and fixture_selection is None)),
+            'smoke:sddm-sign-in-prerequisites')
     if parent_setup or fixture_selection is not None:
         from system_fixture_preparation import command_selection
         fixture_selection = command_selection(fixture_selection)
@@ -1857,6 +1861,8 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             result['scope'] = 'installed-gdm-navigation-qualification'
         if gdm_recipient:
             result['scope'] = 'installed-gdm-recipient-qualification'
+        if sddm_sign_in:
+            result['scope'] = 'installed-sddm-sign-in-qualification'
         if gdm_product_free:
             result['scope'] = 'product-free-gdm-qualification'
         if fresh_desktop is not None:
@@ -2259,10 +2265,10 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     staged = directory / 'assets'
                     result['source_preflight'] = stage_qualification_assets(
                         assets, staged, commands, dual_packages=dual_packages,
-                        package_only=parent_setup or fixture_selection is not None
+                        package_only=parent_setup or sddm_sign_in or fixture_selection is not None
                                      or kiosk_entry == 'update-reentry' or kiosk_whats_new)
                 if (product_free_entry or parent_entry is not None or lock_surface is not None or parent_setup or parent_about or parent_access or desktop_session_logout
-                        or desktop_session_switch or gdm_navigation or gdm_recipient or kiosk_entry
+                        or desktop_session_switch or gdm_navigation or gdm_recipient or sddm_sign_in or kiosk_entry
                         or kiosk_preferences_confinement or request_preset_controls or kiosk_whats_new or baseline_app_effects or baseline_auth_pause or baseline_journey or active_grant_disable or confinement_usability
                         or parent_language or parent_language_isolation or parent_hebrew_policy or parent_rtl or parent_dialog_language or kiosk_language or kiosk_language_restoration or overlay_language or panel_language_refresh or overlay_reminder_editing or kiosk_reminder_binding or reminder_child_station_binding or reminder_fullscreen_preference or chinese_native_auth or fresh_desktop is not None or shell_search_results or parent_search_launch or native_grid_usable or riley_native_grid or native_app or native_desktop_route or native_desktop_new_window or native_desktop_usable or native_files_usable or native_files_routes or native_denial or native_space_path or native_comma_path or versioned_appimage_assets or native_policy_closure or flatpak_retained_work or shared_target_launchers or app_activity or retained_app_visits
                         or child_saved_work or repeated_saved_work or shell_search or parent_terminal_provider or license_viewer_provider
@@ -2271,7 +2277,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     installed_setup.stage(directory, staged, result['inputs_sha256'],
                         **({'bundle': installed_setup.inputs(ROOT, product_failure_signal=True)}
                            if kiosk_feedback_confinement or active_grant_disable == 'engineering' else {}),
-                        **({'package_only': True} if parent_setup or fixture_selection is not None
+                        **({'package_only': True} if parent_setup or sddm_sign_in or fixture_selection is not None
                             or kiosk_entry == 'update-reentry' or kiosk_whats_new else {}),
                         **({'upgrade': True} if kiosk_entry == 'update-reentry' or kiosk_whats_new else {}))
                     staged = directory / 'input'
@@ -2336,6 +2342,9 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                 if gdm_recipient:
                     from parent_setup_qualification import GdmRecipientQualification
                     qualification_class = GdmRecipientQualification
+                if sddm_sign_in:
+                    from kubuntu_sddm_sign_in import SddmSignInQualification
+                    qualification_class = SddmSignInQualification
                 if fresh_desktop == 'parent':
                     from parent_setup_qualification import FreshParentDesktopQualification
                     qualification_class = FreshParentDesktopQualification

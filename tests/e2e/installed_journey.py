@@ -146,6 +146,7 @@ class JourneyPlan:
     invocations: tuple = ()
     assertions_after: dict = field(default_factory=dict)
     challenges: dict = field(default_factory=dict)
+    greeter_provider: str = 'gdm'
     reboot_transition: tuple = ()
     additional_reboot_transitions: tuple = ()
     modal_reboots: dict = field(default_factory=dict)
@@ -172,6 +173,7 @@ class JourneyPlan:
     ordinary_daytime: bool = False
 
     def __post_init__(self):
+        require(self.greeter_provider in ('gdm', 'sddm'), self.prefix + ':greeter-provider')
         require(type(self.work_texts) is dict and all(
             stage in self.screen_tags and self.screen_tags[stage].removeprefix('ui:') in accessible_ui.WORK_OPERATIONS
             and type(state) is tuple and len(state) == 2
@@ -384,10 +386,9 @@ class JourneyPlan:
                     and second in self.invocations and not {first, second} & used
                     and stages.index(second) == stages.index(first) + 1,
                     self.prefix + ':challenge-plan')
-            recipient = ('gdm-parent-recipient' if role == 'parent' else
-                         'gdm-second-parent-recipient' if role == 'second-parent' else
-                         'gdm-child-recipient' if role == 'child' else 'gdm-standard-recipient')
-            focus = (('gdm-focused', 'gdm-product-free-focused') if role == 'parent' else
+            recipient = accessible_ui.greeter_recipient_operation(self.greeter_provider, role)
+            focus = ((f'sddm-{role}-username-set',) if self.greeter_provider == 'sddm' else
+                     ('gdm-focused', 'gdm-product-free-focused') if role == 'parent' else
                      ('gdm-second-parent-focused',) if role == 'second-parent' else
                      ('gdm-child-focused', 'gdm-product-free-child-focused') if role == 'child' else
                      ('gdm-standard-focused', 'gdm-product-free-standard-focused',
@@ -415,7 +416,7 @@ class JourneyPlan:
     def challenge_at(self, stage):
         for identity, (role, first, second) in self.challenges.items():
             if stage in (first, second):
-                return {'id': identity, 'role': role, 'surface': 'gdm',
+                return {'id': identity, 'role': role, 'surface': self.greeter_provider,
                         'check': 'qualified' if stage == first else 'rechecked'}
         return None
 
@@ -684,7 +685,7 @@ class InstalledJourney:
         self.failure_collected = True
         for command in (
             ['journalctl', '-b', '--no-pager', '-n', '600',
-             '--unit=gdm.service', '--unit=display-manager.service',
+             '--unit=gdm.service', '--unit=sddm.service', '--unit=display-manager.service',
              '--unit=systemd-logind.service'],
             ['journalctl', '-b', '--no-pager', '-n', '600',
              '--grep=avc:|apparmor=|onpc_kiosk|onpc-kiosk|oh-no-parent-control'],
@@ -960,7 +961,9 @@ class InstalledJourney:
                      or getattr(context, 'installed_snapshot', None)),
                     plan.prefix + ':installed-snapshot-required')
             require(not install_current or
-                    context.lease.capture.state['guest'].get('fixture_boundary') != 'clean',
+                    context.lease.capture.state['guest'].get('fixture_boundary') != 'clean'
+                    or (plan.greeter_provider == 'sddm' and context.verified.package_only
+                        and getattr(context, 'fixture_selection', None) is None),
                     'fixtures:e2e-install-current-not-qualified')
             if self.watch_progress is not None:
                 self.watch_progress.operation('Preparing the application connection')
@@ -991,7 +994,8 @@ class InstalledJourney:
                 if install_current:
                     from installed_setup import InstalledSetup
                     observed['setup'] = InstalledSetup(
-                        context.directory, context.verified, transport).run(guard, verify=False)
+                        context.directory, context.verified, transport).run(
+                            guard, verify=plan.greeter_provider == 'sddm')
                 else:
                     prepared = prepare_installed_setup(context, transport, guard,
                         observer=getattr(context, 'fixture_observer', None))
@@ -1178,6 +1182,8 @@ class InstalledJourney:
                 self.watch_progress.operation(
                     'Preparing the login-keyring prompt'
                     if plan.stage_actions[stage] == 'prepare-keyring'
+                    else 'Keeping the test connection open through sign-in'
+                    if plan.stage_actions[stage] == 'keep-ssh-session'
                     else 'Checking command refusal outside the fixture desktop'
                     if plan.stage_actions[stage] == 'refuse-command'
                     else 'Qualifying bounded synthetic fixture files'

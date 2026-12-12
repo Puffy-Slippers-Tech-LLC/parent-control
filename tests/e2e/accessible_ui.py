@@ -1048,6 +1048,23 @@ GREETER_NAVIGATION = frozenset({'gdm-list', 'gdm-other-list', 'gdm-standard-list
                                 'gdm-product-free-standard-list'})
 GREETER_OPERATIONS |= frozenset({'gdm-product-free-provider', 'gdm-installed-accounts'})
 GREETER_OPERATIONS |= CHILD_GREETER_OPERATIONS
+SDDM_GREETER_OPERATIONS = frozenset({
+    'sddm-greeter-ready', 'sddm-manual-username',
+    *(f'sddm-{role}-{step}' for role in ('parent', 'child')
+      for step in ('username-set', 'recipient', 'recipient-rechecked')),
+})
+GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
+OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
+
+
+def greeter_recipient_operation(surface, role):
+    if surface == 'sddm' and role in ('parent', 'child'):
+        return f'sddm-{role}-recipient'
+    require(surface == 'gdm', 'ui:challenge-provider')
+    return 'gdm-' + {'parent': 'parent', 'second-parent': 'second-parent',
+                     'other-child': 'standard', 'child': 'child'}[role] + '-recipient'
+
+
 GREETER_NAVIGATION |= frozenset({'gdm-child-list', 'gdm-product-free-child-list'})
 GDM_NONSECRET_OPERATIONS = frozenset({
     'gdm-list', 'gdm-focused', 'gdm-other-list', 'gdm-other-focused',
@@ -1891,6 +1908,13 @@ EXTERNAL_PROVIDER_CONTRACTS = {
         },
         'blocked_consumers': ('GDM account selection/login', 'greeter result observation',
                               'kiosk entry'),
+    },
+    'sddm': {
+        'application_id': None,
+        'surfaces': {'greeter': (None, {
+            'manual-entry': None, 'username': None, 'password': None,
+        })},
+        'blocked_consumers': ('retained desktop return', 'request station entry'),
     },
     'gnome-shell-polkit-agent': {
         'application_id': None,
@@ -8691,7 +8715,7 @@ class AccessibleUI:
         self.wait(lambda: overview_active() is False, 'launch-overview-closed')
         self.input_uncertain = False
 
-    def launch_parent_command(self, *, standard=False):
+    def launch_parent_command(self, *, standard=False, plasma=False):
         """PARENT01: submit one fixed public executable as the desktop user.
 
         The user service manager supplies the graphical session environment.
@@ -8700,6 +8724,8 @@ class AccessibleUI:
         """
         require(not self.input_uncertain, 'ui:uncertain-input')
         require_active_launch_session()
+        if plasma:
+            session_control.plasma_metadata(session_control.sessions(desktop_metadata=True), os.getuid())
 
         def prompt_free():
             self.invalidate_observation()
@@ -8728,10 +8754,13 @@ class AccessibleUI:
             if str(error) == 'ui:timeout:parent-launch-prompt' and startup_prompt is not None:
                 raise startup_prompt from error
             raise
-        self.desktop_result(EXISTING_CHILD if standard else getattr(self, 'management_parent', PARENT), 'success')
-        self.prepare_launch_desktop()
+        if not plasma:
+            self.desktop_result(EXISTING_CHILD if standard else getattr(self, 'management_parent', PARENT), 'success')
+            self.prepare_launch_desktop()
         require_active_launch_session()
         self.wait(prompt_free, 'parent-launch-final-prompt', prompt_in_predicate=True)
+        if plasma:
+            session_control.plasma_metadata(session_control.sessions(desktop_metadata=True), os.getuid())
         self.input_uncertain = True
         subprocess.run([
             '/usr/bin/systemd-run', '--user', '--quiet', '--collect',
@@ -14979,6 +15008,124 @@ class AccessibleUI:
         self.kiosk_exit_target(with_window=True, overlay=overlay)
         self.close_id('kiosk-request-window')
 
+    def sddm_greeter_frame(self):
+        """Pin one native SDDM owner on the active greeter's accessibility bus."""
+        deadline = time.monotonic() + 10
+        require(session_control.sddm_greeter(session_control.sessions(
+                deadline=deadline, desktop_metadata=True)) == self.sddm_binding,
+                'ui:sddm-session-changed')
+        desktop = self.api.get_desktop(0)
+        if desktop is None:
+            return None
+        count = desktop.get_child_count()
+        require(0 <= count <= 16, 'ui:sddm-application-bound')
+        apps = [desktop.get_child_at_index(index) for index in range(count)]
+        require(all(node is not None for node in apps), 'ui:incomplete-tree')
+        owners = [node for node in apps if node.get_role_name() == 'application'
+                  and node.get_name() == 'sddm-greeter-qt6']
+        require(len(owners) <= 1, 'ui:sddm-ambiguous-owner')
+        if not owners:
+            return None
+        owner = owners[0]
+        pid = owner.get_process_id()
+        require(type(pid) is int and pid > 1, 'ui:sddm-process')
+        process = Path('/proc') / str(pid)
+        require(process.stat().st_uid == os.getuid()
+                and (process / 'exe').readlink() == Path('/usr/bin/sddm-greeter-qt6'),
+                'ui:sddm-process')
+        frames = [node for node in self.nodes(owner, strict=True, protect_text=True)
+                  if node.get_role_name() == 'frame' and self.showing(node)
+                  and self.has_state(node, self.api.StateType.ACTIVE)]
+        require(len(frames) <= 1, 'ui:sddm-ambiguous-frame')
+        return (frames[0], process) if frames else None
+
+    def sddm_greeter_operation(self, operation):
+        def surface():
+            result = self.sddm_greeter_frame()
+            if result is None:
+                return None
+            frame, process = result
+            nodes = list(self.nodes(frame, strict=True, protect_text=True))
+            visible = [node for node in nodes if self.showing(node)]
+            return frame, process, visible
+
+        def unique(nodes, role, name=None):
+            controls = [node for node in nodes if node.get_role_name() == role
+                        and (name is None or node.get_name() == name)]
+            require(len(controls) <= 1, 'ui:sddm-ambiguous-control')
+            return controls[0] if controls else None
+
+        def usable(node, *states):
+            return node is not None and all(self.has_state(node, getattr(self.api.StateType, state))
+                                           for state in ('ENABLED', 'SENSITIVE', *states))
+
+        if operation == 'sddm-greeter-ready':
+            _, process, _ = self.wait(surface, operation)
+            locale = [item[5:].decode('ascii') for item in (process / 'environ').read_bytes().split(b'\x00')
+                      if item.startswith(b'LANG=')]
+            require(locale == ['en_US.UTF-8'] and greeter_keyboard_sources() == [['xkb', 'us']],
+                    'ui:sddm-locale-keyboard')
+            version = subprocess.check_output(['/usr/bin/dpkg-query', '--show', '--showformat=${Version}',
+                                               'sddm'], text=True, timeout=5).strip()
+            require(re.fullmatch(r'[A-Za-z0-9.+:~-]{1,128}', version), 'ui:sddm-version')
+            return {'version': version, 'locale': locale[0], 'keyboard': [['xkb', 'us']]}
+
+        manual = operation == 'sddm-manual-username'
+        if manual:
+            def manual_button():
+                result = surface()
+                if result is None:
+                    return None
+                button = unique(result[2], 'button', 'Other…')
+                return button if usable(button) else None
+
+            button = self.wait(manual_button, 'sddm-other-entry')
+            action = button.get_action_iface()
+            require(action is not None, 'ui:sddm-other-action')
+            press = [index for index in range(action.get_n_actions())
+                     if action.get_action_name(index) == 'Press']
+            require(len(press) == 1, 'ui:sddm-other-action')
+            self.input_uncertain = True
+            require(action.do_action(press[0]), 'ui:sddm-other-action')
+            self.invalidate_observation()
+
+        recipient = not manual and not operation.endswith('-username-set')
+        expected = '' if manual else session_control.ACCOUNTS[operation.split('-')[1]]
+
+        def verified_fields():
+            result = surface()
+            if result is None:
+                return None
+            _, process, nodes = result
+            # Qt exposes the outgoing account form during the page transition.
+            # Wait for it to disappear before identifying the manual form.
+            if unique(nodes, 'button', 'Other…') is not None:
+                return None
+            username, password = unique(nodes, 'text'), unique(nodes, 'password text')
+            if not usable(username, 'EDITABLE') or not usable(password, 'EDITABLE'):
+                return None
+            focus = password if recipient else username
+            if not self.has_state(focus, self.api.StateType.FOCUSED):
+                return None
+            require(not self.has_state(username if recipient else password, self.api.StateType.FOCUSED),
+                    'ui:sddm-ambiguous-focus')
+            identity, secret = username.get_text_iface(), password.get_text_iface()
+            require(identity is not None and secret is not None, 'ui:sddm-text-interface')
+            count = self.api.Text.get_character_count(identity)
+            require(count == len(expected) and (not count or
+                    self.api.Text.get_text(identity, 0, count) == expected), 'ui:sddm-wrong-recipient')
+            require(self.api.Text.get_character_count(secret) == 0, 'ui:sddm-password-not-empty')
+            require(session_control.sddm_greeter(session_control.sessions(
+                    deadline=time.monotonic() + 10, desktop_metadata=True)) == self.sddm_binding,
+                    'ui:sddm-session-changed')
+            # Send only an opaque stamp. The controller compares the same
+            # greeter process and field on its two fresh recipient reads.
+            since = (process / 'stat').read_text().rsplit(') ', 1)[1].split()[19]
+            return hashlib.sha256(repr((self.sddm_binding, process.name, since, password.path)).encode()).hexdigest()
+
+        proof = self.wait(verified_fields, operation)
+        return proof if recipient else None
+
     def password_recipient(self, name):
         """Read only public identity, masked role, focus and empty length.
 
@@ -16966,6 +17113,12 @@ class AccessibleUI:
                 self.return_initial_notice()
             else:
                 result['initial'] = self.cancel_initial_language()
+        elif operation in SDDM_GREETER_OPERATIONS:
+            value = self.sddm_greeter_operation(operation)
+            if operation == 'sddm-greeter-ready':
+                result['sddm_provider'] = value
+            elif value is not None:
+                result['sddm_recipient'] = value
         elif operation in GREETER_OPERATIONS:
             if operation in GDM_DENIAL_OPERATIONS:
                 def return_state():
@@ -17125,8 +17278,10 @@ class AccessibleUI:
             self.help_desktop_clear()
         elif operation == 'standard-system-prompt':
             self.desktop_result(EXISTING_CHILD, 'success')
-        elif operation in ('parent-command-launch', 'standard-parent-command-launch'):
-            self.launch_parent_command(standard=operation == 'standard-parent-command-launch')
+        elif operation in ('parent-command-launch', 'standard-parent-command-launch',
+                           'plasma-parent-command-launch'):
+            self.launch_parent_command(standard=operation == 'standard-parent-command-launch',
+                                       plasma=operation == 'plasma-parent-command-launch')
         elif operation == 'child-command-launch':
             self.require_child_overlay_session(bound_child)
             self.launch_child_command(child=bound_child)
@@ -18238,6 +18393,34 @@ def observation_environment(account, operation):
     return session_environment(account)
 
 
+def sddm_greeter_binding():
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        current = session_control.sessions(deadline=deadline, desktop_metadata=True)
+        binding = session_control.sddm_greeter(current)
+        if binding is not None:
+            require(subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'sddm.service'],
+                    stdin=subprocess.DEVNULL, timeout=5).returncode == 0, 'ui:sddm-service-inactive')
+            return binding
+        require(session_control.active_graphical(current) is None, 'ui:sddm-wrong-foreground')
+        time.sleep(.2)
+    raise UiError('ui:timeout:sddm-greeter')
+
+
+def enable_sddm_accessibility():
+    """Enable Qt's public accessibility bridge on the owned greeter bus."""
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    address = ('org.a11y.Bus', '/org/a11y/bus', 'org.freedesktop.DBus.Properties')
+    prop = ('org.a11y.Status', 'IsEnabled')
+    enabled = bus.call_sync(*address, 'Get', GLib.Variant('(ss)', prop),
+                            None, Gio.DBusCallFlags.NONE, 3000, None).unpack()
+    require(enabled in ((True,), (False,)), 'ui:sddm-accessibility')
+    if enabled == (False,):
+        bus.call_sync(*address, 'Set', GLib.Variant('(ssv)', (*prop, GLib.Variant('b', True))),
+                      None, Gio.DBusCallFlags.NONE, 3000, None)
+
+
 def desktop_prompt_diagnostic(ui):
     """Observe a refused return to desktop; never dismiss or accept a prompt."""
     # Match public policy messages locally; retain only standard action IDs,
@@ -18634,10 +18817,15 @@ def main():
         require(greeter_return_binding(time.monotonic() + 5) == GREETER_RETURN_BINDING,
                 'ui:greeter-binding-changed')
     greeter = sys.argv[1] in GREETER_OPERATIONS
+    sddm = sys.argv[1] in SDDM_GREETER_OPERATIONS
     kiosk = sys.argv[1] in KIOSK_SESSION_OPERATIONS or sys.argv[1] == 'station-default-entry'
     require(os.geteuid() == 0, 'ui:fixture-identity')
     branch_owner = None
-    if sys.argv[1] in STATION_BRANCH_OPERATIONS:
+    sddm_binding = None
+    if sddm:
+        sddm_binding = sddm_greeter_binding()
+        account = pwd.getpwuid(sddm_binding[1])
+    elif sys.argv[1] in STATION_BRANCH_OPERATIONS:
         account, branch_owner = greeter_account(
             station_branch=True,
             station_required=sys.argv[1] in ('station-default-entry', 'station-initial-entry')
@@ -18691,6 +18879,8 @@ def main():
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi, GLib
     Atspi.set_timeout(2000, 5000)
+    if sddm:
+        enable_sddm_accessibility()
 
     def reset_atspi_client():
         # Reconnect this observer's client after a graphical-session handoff.
@@ -18711,6 +18901,7 @@ def main():
         # reacquisition and the deadline; nested UI waits cannot renew it.
         ui.timeout = 0
     ui.branch_owner = branch_owner
+    ui.sddm_binding = sddm_binding
     ui.native_ignore_binding = native_ignore_binding
     ui.management_parent = MANAGEMENT_PARENTS[management_parent or 'parent']
     ui.overlay_request = overlay_request

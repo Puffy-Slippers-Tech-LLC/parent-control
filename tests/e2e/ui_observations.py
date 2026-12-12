@@ -963,6 +963,9 @@ OPERATION_LABELS.update({operation: 'Entering Sam’s own administrator desktop'
                         for operation in accessible_ui.SECOND_PARENT_GREETER_OPERATIONS |
                         {'second-parent-desktop'}})
 OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily minutes for the selected child'
+OPERATION_LABELS['plasma-parent-command-launch'] = 'Opening the Parent App on Plasma'
+OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its intended input'
+                         for operation in accessible_ui.SDDM_GREETER_OPERATIONS})
 
 
 def saved_time_state(value, surface):
@@ -1867,24 +1870,29 @@ class UiObservations:
         require(not self.challenge_failed, 'ui:challenge-previous-failure')
         try:
             require(type(challenge) is dict and set(challenge) == {
-                'id', 'role', 'surface', 'check'} and challenge['surface'] == 'gdm'
+                'id', 'role', 'surface', 'check'} and challenge['surface'] in ('gdm', 'sddm')
                 and challenge['role'] in ('parent', 'second-parent', 'other-child', 'child')
                 and challenge['check'] in ('qualified', 'rechecked')
                 and type(challenge['id']) is str and bool(challenge['id']), 'ui:challenge')
             identity = (challenge['id'], challenge['role'], challenge['surface'])
             first = challenge['check'] == 'qualified'
-            recipient = ('gdm-parent-recipient' if challenge['role'] == 'parent'
-                         else 'gdm-second-parent-recipient' if challenge['role'] == 'second-parent'
-                         else 'gdm-child-recipient' if challenge['role'] == 'child'
-                         else 'gdm-standard-recipient')
+            sddm = challenge['surface'] == 'sddm'
+            recipient = accessible_ui.greeter_recipient_operation(challenge['surface'], challenge['role'])
             require(operation == recipient + ('' if first else '-rechecked'), 'ui:challenge')
+            pending = self.pending_challenge
             if first:
                 require(challenge['id'] not in self.challenges, 'ui:challenge-replay')
+                if sddm:
+                    require(self.last_operation == f"sddm-{challenge['role']}-username-set",
+                            'ui:challenge-order')
                 self.challenges.add(challenge['id'])
             else:
-                require(self.pending_challenge == identity, 'ui:challenge-order')
+                require(pending is not None and pending[0] == identity, 'ui:challenge-order')
             result = self.observe(operation)
-            self.pending_challenge = identity if first else None
+            stamp = result.get('sddm_recipient') if sddm else None
+            if not first:
+                require(pending[1] == stamp, 'ui:challenge-recipient-changed')
+            self.pending_challenge = (identity, stamp) if first else None
             return result
         except BaseException:
             self.challenge_failed = True
@@ -2105,6 +2113,19 @@ class UiObservations:
                     and (not self.boot_guard or proof == self.boot_guard), 'ui:boot-changed')
             self.boot_proof = proof
         expected = {'operation': operation, 'outcome': 'passed', 'interface': 'ApplicationUI+external-provider'}
+        if operation == 'sddm-greeter-ready':
+            provider = result.get('sddm_provider')
+            require(type(provider) is dict and provider.keys() == {'version', 'locale', 'keyboard'}
+                    and type(provider['version']) is str
+                    and re.fullmatch(r'[A-Za-z0-9.+:~-]{1,128}', provider['version'])
+                    and provider['locale'] == 'en_US.UTF-8' and provider['keyboard'] == [['xkb', 'us']],
+                    'ui:sddm-provider-response')
+            expected['sddm_provider'] = provider
+        if operation in accessible_ui.SDDM_GREETER_OPERATIONS and '-recipient' in operation:
+            stamp = result.get('sddm_recipient')
+            require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp),
+                    'ui:sddm-recipient-response')
+            expected['sddm_recipient'] = stamp
         if parent is not None:
             expected['management_parent'] = parent
         if operation in ('minecraft-opened', 'minecraft-close-ready', 'minecraft-stop'):

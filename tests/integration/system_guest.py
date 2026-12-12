@@ -583,9 +583,9 @@ def before_install(display_pam='gdm-password'):
     print('onpc-system: stage=pre-install outcome=passed', flush=True)
 
 
-def install(display_pam='gdm-password'):
+def install(display_pam='gdm-password', *, recommends=False):
     before_install(display_pam)
-    install_package()
+    install_package(recommends=recommends)
 
 
 def sample_install_trust(stop, samples):
@@ -671,7 +671,7 @@ def sample_install_trust(stop, samples):
             break
 
 
-def install_package():
+def install_package(*, recommends=False):
     """Install through Make and return its private transaction stdout path."""
     from contextlib import redirect_stdout
     import threading
@@ -691,7 +691,7 @@ def install_package():
         observer = None
     failed = True
     try:
-        install_recipe(run, guard, package_path())
+        install_recipe(run, guard, package_path(), recommends=recommends)
         # Later diagnostic commands advance the shared sequence. Keep the
         # native transaction's identity for callers checking its receipt.
         transaction = commands.directory / f'command-{commands.sequence:04d}.txt'
@@ -1382,12 +1382,17 @@ def collect_native_checkpoints(output, redacted):
         (output / source.name).write_text(redacted(contents))
 
 
-def install_setup():
+def install_setup(*, kiosk_examples=False):
     marker = guard()
     require(sha(PAYLOAD / 'selected-inputs.json') == marker['selected_inputs_sha256'],
             'selected-inputs-digest')
     display_manager = unit_properties(DISPLAY, 'Id')['Id']
-    install('sddm' if display_manager == 'sddm.service' else 'gdm-password')
+    install('sddm' if display_manager == 'sddm.service' else 'gdm-password', recommends=kiosk_examples)
+    if kiosk_examples:
+        # Exercise the session menu users get from a normal Kubuntu install.
+        sessions = Path('/usr/share/wayland-sessions')
+        for example in ('gnome-kiosk-script-wayland', 'org.gnome.Kiosk.SearchApp.Session'):
+            require((sessions / f'{example}.desktop').is_file(), f'setup:missing-session:{example}')
 
 
 def install_suite():
@@ -1489,6 +1494,8 @@ def main(argv=None):
             install_previous(original_debdb=True)
         elif argv == ['upgrade', '--match-activation']:
             upgrade(match_activation=True)
+        elif argv == ['install-setup', '--kiosk-examples']:
+            install_setup(kiosk_examples=True)
         else:
             require(argv in (['guard'], ['before-install'], ['install'],
                              ['install-previous'], ['upgrade'], ['install-setup'],

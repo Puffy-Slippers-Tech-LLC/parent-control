@@ -564,7 +564,10 @@ to refresh its product-free baseline and create a current app snapshot.
 Run `tools/run-tests system --vm NAME --vmhost HOST check_kubuntu_sddm_sign_in`
 for the focused installed check. It uses the stock SDDM and Plasma packages,
 the baseline's `at-spi2-core` and `gir1.2-atspi-2.0`, and the English (US)
-greeter keyboard.
+greeter keyboard. The fresh installation includes APT recommendations and
+checks that GNOME Kiosk's Script and Search Appliance sessions are present.
+After reboot the administrator must enter Plasma without changing the
+[greeter's session selection](../../docs/SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
 The runner keeps one SSH session open from before the administrator signs out
 through the child's sign-in. Ending newly opened SSH sessions on the greeter
 would invalidate the packaged sign-in check's session evidence.

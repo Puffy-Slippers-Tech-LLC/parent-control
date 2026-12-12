@@ -220,6 +220,9 @@ if [ "$1" = configure ]; then
         /usr/share/applications/com.puffyslippers.OhNoParentControl.Parent.desktop
     chmod 0640 \
         /usr/share/applications/com.puffyslippers.OhNoParentControl.Parent.desktop
+    # Plasma can index the directory during unpack, while only root can
+    # read Parent. Permission changes alone do not advance its cache stamp.
+    touch -cm /usr/share/applications
 
     # Malcontent ships sysusers definitions, but its service
     # startup can run before those accounts exist on a clean installation.

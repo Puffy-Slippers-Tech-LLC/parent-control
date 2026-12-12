@@ -88,6 +88,15 @@ SDDM source and the autologin probe. Confirm logind's `Service`, `Type` and
   reads the manager from its own logind session, like every other check, and
   refuses a limited child under GDM and rechecks distribution eligibility
   under SDDM. SDDM's `open_session` step checks the selected entry. [SDDM session directories](https://github.com/sddm/sddm/blob/4fe234b/src/common/Configuration.h#L82-L83) · [SDDM entry lookup](https://github.com/sddm/sddm/blob/4fe234b/src/common/Session.cpp#L221-L230)
+- **First login after installation.** SDDM remembers the absolute path to
+  Plasma. Once the gated copy takes precedence, the old path no longer
+  matches and [SDDM defaults to the first visible session](https://github.com/sddm/sddm/blob/4fe234b/src/greeter/SessionModel.cpp#L125-L175).
+  Both [Kiosk Script](https://github.com/GNOME/gnome-kiosk/blob/50.0/kiosk-script/wayland-sessions/gnome-kiosk-script-wayland.desktop.in)
+  and [Search Appliance](https://github.com/GNOME/gnome-kiosk/blob/50.0/search-app/wayland-sessions/org.gnome.Kiosk.SearchApp.Session.desktop.in)
+  sort ahead of Plasma. With SDDM selected and Plasma installed, the gate
+  sync sets `NoDisplay=true` on its copies of these two GNOME Kiosk examples.
+  This also excludes a previously remembered example from the menu. The
+  vendor files, SDDM state and dedicated request station stay intact.
 - **Runtime cap.** The same row tells the PAM account step and the broker's
   startup cleanup where to clear Malcontent's session runtime cap, so expiry
   locks the desktop with its apps intact.
@@ -389,6 +398,13 @@ for enforcement. The station uses GNOME Kiosk and the GNOME Session binaries
 and common files. The DEB uses `pam-auth-update` for common PAM stacks.
 GNOME Shell extension recovery belongs to the GNOME desktop
 integration. [Build target mapping](../../tools/build_targets.py) · [DEB dependencies](../../debian/control) · [Distro PAM integration](../../packaging/distro_pam.py) · [Kubuntu image manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest)
+
+Plasma can index applications while the package manager is still unpacking
+the [administrator-only Parent launcher](Broker.md#accounts-and-roles).
+After granting the administrator group read access, [package configuration](../../packaging/lifecycle/postinst.in)
+updates the modification time of `/usr/share/applications` so
+[KService rechecks its cache](https://github.com/KDE/kservice/blob/v6.23.0/src/sycoca/ksycoca.cpp#L578-L608)
+in the running session.
 
 The [Ubuntu integration](../../packaging/ubuntu_plasma.py) installs the
 [Wayland configuration](../../data/sddm.conf.d/90-oh-no-parent-control.conf)

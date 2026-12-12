@@ -28,8 +28,7 @@ tools/execute-plan 'docs/Kubuntu-26.04-Plan.md' --vmhost 'myserver' \
   --vm 'kubuntu26.04-x86_64,ubuntu26.04-x86_64'
 ```
 
-Use the affected checks and cleanup in each brief. Product tasks 001–007,
-009 and 016 use `gpt-6.2-sol` with `xhigh` effort. Core backend changes
+Use the affected checks and cleanup in each brief. Core backend changes
 require independent review through the configured `backend-reviewer` profile.
 For edits that affect the build or payload, run the queued DEB build after the
 final affected edit in that task.

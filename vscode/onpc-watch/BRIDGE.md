@@ -126,9 +126,13 @@ three fields.
 
 Adapters advertising `capabilities.case_times: true` accept `case_times`, up to 256
 `[category, id, family]` string triples for the cases running on any source. The
-response's `case_times` array holds `{category, id, family, seconds, completed_at}`
-for each one with a recorded Run Time, looked up once when the case first appears in
-the request; the bridge shows the newest across sources.
+response's `case_times` array holds the latest `{category, id, family, host,
+package_format, seconds, completed_at}` per VM for each requested category and ID,
+including other families. The reader looks up history when the case first appears.
+The bridge prefers the newest same-family time across sources, then the longest
+same-host, same-format time, then the longest time for that case. Both `host` and
+`package_format` must be known for the middle choice. They may be null or absent
+on timing records and running cases. Older readers return only requested families.
 
 In an update response, `screen.image` may also be omitted to reuse the preceding
 desktop for that viewer's producer identity and dimensions. Cursor metadata is
@@ -214,7 +218,7 @@ authoritative after exit; the UI does not freeze the first idle response.
 A viewer entry has string fields `id`, `source` (producer identity), `kind` (`vm`
 or `ui`), `label`, `heading`, `step`, `status`, `activity`; booleans `active` and
 `locked`; optional string `description`; optional `case_run`
-(`{category, id, family, seconds}`: the running case, its VM family and elapsed
+(`{category, id, family, host, package_format, seconds}`: the running case, its VM details and elapsed
 seconds; `category` is null when the suite is unknown); optional `memory` (`{text, sample, segments}`);
 and optional `screen`.
 `source` identifies the frame producer generation and changes when its cached

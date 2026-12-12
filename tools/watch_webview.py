@@ -327,35 +327,39 @@ class Viewer:
         self.span_cache[key] = current
         return rows
 
-    def vm_family(self, root, name):
-        # VMs known only from a live controller carry no family.
-        return getattr(self.configured.get(root, {}).get(name), 'family', None) or name
+    def timing_vm(self, root, name):
+        # VMs known only from a live controller may lack registry metadata.
+        vm = self.configured.get(root, {}).get(name)
+        host = getattr(vm, 'host', None)
+        return dict(family=getattr(vm, 'family', None) or name,
+                    host=host.name if host else None,
+                    package_format=getattr(vm, 'package_format', None))
 
     def case_times(self, wanted):
-        """Latest recorded Run Time per running (suite, case ID, VM family).
-
-        Looked up once when a case starts, and kept until it stops running.
-        """
-        wanted = set(map(tuple, wanted))
+        """Cache each running case's latest time per VM across checkouts."""
+        wanted = {(category, identifier) for category, identifier, _family in wanted}
         self.recorded_cases = {key: value for key, value in self.recorded_cases.items() if key in wanted}
         started = wanted - self.recorded_cases.keys()
         if started:
             from vm_run_times import load
-            self.recorded_cases.update(dict.fromkeys(started))
+            self.recorded_cases.update({key: {} for key in started})
             for root in self.roots:
                 try:
                     rows = load(root)
                 except (OSError, ValueError):
                     continue  # Estimates are optional; Run Time reports the error.
                 for row in rows:
-                    key = row['category'], str(row['id']), self.vm_family(root, row['vm'])
+                    key = row['category'], str(row['id'])
                     if key not in started:
                         continue
-                    previous = self.recorded_cases[key]
-                    if previous is None or row['completed_at'] > previous['completed_at']:
-                        self.recorded_cases[key] = dict(category=key[0], id=key[1], family=key[2],
-                            seconds=row['seconds'], completed_at=row['completed_at'])
-        return [value for value in self.recorded_cases.values() if value is not None]
+                    times = self.recorded_cases[key]
+                    name = row['vm']
+                    if name not in times or row['completed_at'] > times[name][0]:
+                        times[name] = row['completed_at'], row['seconds'], root
+        return [dict(category=category, id=identifier, seconds=seconds, completed_at=completed,
+                     **self.timing_vm(root, name))
+                for (category, identifier), times in self.recorded_cases.items()
+                for name, (completed, seconds, root) in times.items()]
 
     def launcher_command(self, action):
         """Resolve only a displayed, unchanged run into its public invocation."""
@@ -858,7 +862,11 @@ class Viewer:
             self.images.clear()
         search = request.get('file_search')
         file_suggestions = self.file_search(search) if search else None
-        self.roots.update(self.discovery.poll() or {})
+        discovered = self.discovery.poll() or {}
+        if discovered.keys() - self.roots.keys():
+            # A running case may have history only in a newly discovered checkout.
+            self.recorded_cases.clear()
+        self.roots.update(discovered)
         changed = self.discovery.poll_vms()
         if changed is not None:
             self.configured = changed
@@ -936,7 +944,7 @@ class Viewer:
             if case and 'case_started_ns' in case:
                 # Elapsed, not a start time: monotonic clocks differ across SSH hosts.
                 view['case_run'] = dict(category=case.get('suite'), id=case['case_id'],
-                    family=self.vm_family(root, name),
+                    **self.timing_vm(root, name),
                     seconds=max(0, (time.monotonic_ns() - case['case_started_ns']) // 1_000_000_000))
             view['status'] = re.sub(r' - (\([^()]+\))$', r' \1',
                                    re.sub(r'\bsnapshot "([^"]+)"', r'snapshot \1', view['status']))

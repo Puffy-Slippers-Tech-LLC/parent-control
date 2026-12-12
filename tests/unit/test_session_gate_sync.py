@@ -3,6 +3,7 @@
 import pytest
 
 import session_gate_sync as sync
+from oh_no_parent_control import desktops
 
 GATE = "/usr/libexec/oh-no-parent-control-session-gate"
 
@@ -48,6 +49,39 @@ def test_every_desktop_outside_the_allowlist_starts_through_the_gate(dirs):
         "TryExec=/usr/bin/startplasma-wayland\nDesktopNames=KDE\n"
         f"{sync.MARKER}\n")
     assert sorted(p.name for p in (local / "wayland-sessions").iterdir()) == ["plasma.desktop"]
+
+
+def test_sddm_fallback_skips_kiosk_examples_after_plasma_moves_to_local(dirs, monkeypatch):
+    _, local, system = dirs
+    monkeypatch.setattr(sync, "default_login_manager", lambda: desktops.SDDM)
+    examples = {
+        "gnome-kiosk-script-wayland":
+            "[Desktop Entry]\nExec=gnome-session --session gnome-kiosk-script\nNoDisplay=false\n",
+        "org.gnome.Kiosk.SearchApp.Session":
+            "[Desktop Entry]\nExec=gnome-session --session org.gnome.Kiosk.SearchApp\n",
+    }
+    for identifier, text in examples.items():
+        session(system, identifier, text)
+    session(system, "plasma", "[Desktop Entry]\nName=Plasma\nExec=startplasma-wayland\n")
+    session(system, "oh-no-parent-control", "[Desktop Entry]\nExec=kiosk-entry\n")
+    session(system, "sway", "[Desktop Entry]\nExec=sway\n")
+
+    sync.sync([local, system])
+    for identifier, original in examples.items():
+        assert override(system, identifier).read_text() == original
+        entry = override(local, identifier).read_text()
+        command = original.split("Exec=")[1].splitlines()[0]
+        assert f"Exec={GATE} {command}\n" in entry
+        assert entry.count("NoDisplay=") == 1 and "NoDisplay=true\n" in entry
+    visible = sorted(path.stem for path in (local / sync.SESSIONS).glob("*.desktop")
+                     if "NoDisplay=true" not in path.read_text())
+    assert visible == ["plasma", "sway"]
+    assert not override(local, "oh-no-parent-control").exists()
+
+    monkeypatch.setattr(sync, "default_login_manager", lambda: desktops.GDM)
+    sync.sync([local, system])
+    assert "NoDisplay=false\n" in override(local, "gnome-kiosk-script-wayland").read_text()
+    assert "NoDisplay=" not in override(local, "org.gnome.Kiosk.SearchApp.Session").read_text()
 
 
 def test_marker_closes_the_main_group_before_actions(dirs):

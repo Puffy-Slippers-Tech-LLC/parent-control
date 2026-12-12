@@ -173,7 +173,7 @@ class InstalledSetup:
             self.verified.fixture_prepared = prepared
             return prepared
 
-    def run(self, guard, *, verify=True, upgrade=False, observe_failures=None):
+    def run(self, guard, *, verify=True, upgrade=False, observe_failures=None, kiosk_examples=False):
         """Install and verify after reboot, or stage a powered-off suite snapshot."""
         self.provision(guard)
         run = self.verified.lease.state['run']
@@ -200,9 +200,10 @@ class InstalledSetup:
                 elif failures is not None:
                     failures.start(at_boot=True)
             else:
-                recipe['prepare'](self.transport,
-                    system.guest_command(run, 'install-setup' if verify else 'install-suite'), guard,
-                    reboot=verify)
+                command = system.guest_command(run, 'install-setup' if verify else 'install-suite')
+                if kiosk_examples:
+                    command.append('--kiosk-examples')
+                recipe['prepare'](self.transport, command, guard, reboot=verify)
                 if verify:
                     self.transport.call(system.guest_command(run, 'verify-setup'), timeout=660)
         except Exception as error:

@@ -993,9 +993,10 @@ class InstalledJourney:
             else:
                 if install_current:
                     from installed_setup import InstalledSetup
+                    sddm = plan.greeter_provider == 'sddm'
                     observed['setup'] = InstalledSetup(
                         context.directory, context.verified, transport).run(
-                            guard, verify=plan.greeter_provider == 'sddm')
+                            guard, verify=sddm, kiosk_examples=sddm)
                 else:
                     prepared = prepare_installed_setup(context, transport, guard,
                         observer=getattr(context, 'fixture_observer', None))

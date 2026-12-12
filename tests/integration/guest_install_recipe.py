@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 
-def install(run, guard, package):
+def install(run, guard, package, *, recommends=False):
     # Use the checkout's frozen public installation entry point for current
     # and previous packages. It owns dependency resolution and reinstalls.
     makefile = Path(__file__).resolve().parent / 'install-source/Makefile'
@@ -18,9 +18,10 @@ def install(run, guard, package):
         # Restored snapshots can contain zchunk metadata that DNF cannot reuse.
         run(['dnf', 'clean', 'metadata'])
         guard()
+    apt_recommends = '--install-recommends' if recommends else '--no-install-recommends'
     run(['make', '--no-print-directory', '-C', str(makefile.parent), 'install',
          'INSTALL_PACKAGE=' + str(package.resolve()),
-         'APT=apt-get -o DPkg::Lock::Timeout=120 --no-install-recommends -y',
+         f'APT=apt-get -o DPkg::Lock::Timeout=120 {apt_recommends} -y',
          'DNF=dnf -y'], timeout=2400)
 
 

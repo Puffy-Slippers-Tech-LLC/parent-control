@@ -16,13 +16,14 @@ import sys
 import syslog
 
 sys.path.append("/usr/lib/oh-no-parent-control/broker")
-from oh_no_parent_control.desktops import UNGATED_DESKTOPS  # noqa: E402
+from oh_no_parent_control.desktops import SDDM, UNGATED_DESKTOPS, default_login_manager  # noqa: E402
 
 GATE = "/usr/libexec/oh-no-parent-control-session-gate"
 MARKER = "X-Oh-No-Parent-Control-Gate=true"
 OVERRIDE_ROOT = Path("/usr/local/share")
 SESSIONS = "wayland-sessions"
 GROUP = "[Desktop Entry]"
+GNOME_KIOSK_EXAMPLES = frozenset({"gnome-kiosk-script-wayland", "org.gnome.Kiosk.SearchApp.Session"})
 
 
 def data_dirs() -> list[Path]:
@@ -54,24 +55,31 @@ def entry_value(lines: list[str], key: str) -> str | None:
     return None
 
 
-def gated(text: str) -> str | None:
+def gated(text: str, *, no_display: bool = False) -> str | None:
     """The original entry with the gate before its command, or None if nothing to gate."""
     lines = text.removesuffix("\n").split("\n")
     command = entry_value(lines, "Exec")
     if not command or entry_value(lines, "Hidden") == "true":
         return None
+    additions = [MARKER]
+    if no_display:
+        additions.append("NoDisplay=true")
     result, group = [], None
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("["):
             if group == GROUP:
-                result.append(MARKER)
+                result.extend(additions)
             group = stripped
-        elif group == GROUP and stripped.partition("=")[0].strip() == "Exec":
-            line = f"Exec={GATE} {command}"
+        elif group == GROUP:
+            key = stripped.partition("=")[0].strip()
+            if key == "Exec":
+                line = f"Exec={GATE} {command}"
+            elif no_display and key == "NoDisplay":
+                continue
         result.append(line)
     if group == GROUP:
-        result.append(MARKER)
+        result.extend(additions)
     return "\n".join(result) + "\n"
 
 
@@ -87,6 +95,10 @@ def desired(directories: list[Path]) -> dict[str, str]:
             if path.parent == overrides and is_marked(path):
                 continue
             found[identifier] = path
+    # SDDM remembers an absolute path. Moving Plasma to the override
+    # directory invalidates that choice, so the first visible entry wins.
+    # Both GNOME Kiosk examples sort before Plasma on a stock install.
+    hide_examples = not SDDM.desktops.isdisjoint(found) and default_login_manager() is SDDM
     result = {}
     for identifier, path in found.items():
         # A file at or before our override directory cannot be shadowed.
@@ -95,7 +107,7 @@ def desired(directories: list[Path]) -> dict[str, str]:
                           f"onpc.session-gate sync outcome=not-gated session={identifier}")
             continue
         try:
-            text = gated(read(path))
+            text = gated(read(path), no_display=hide_examples and identifier in GNOME_KIOSK_EXAMPLES)
         except OSError:  # GDM skips an unreadable file too.
             syslog.syslog(syslog.LOG_WARNING,
                           f"onpc.session-gate sync outcome=unreadable session={identifier}")

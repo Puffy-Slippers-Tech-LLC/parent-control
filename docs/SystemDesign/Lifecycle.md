@@ -94,6 +94,8 @@ Diagnostics-only startup creates no such worker.
 cleanup/registration timestamps. Automatic diagnostics record fixed elapsed phases,
 not invocation IDs, PIDs, bus names or absolute timestamps. Diagnostic-write
 failure does not gate readiness. GDM has no broker-readiness dependency.
+When installed, SDDM's greeter hook can start the broker on demand for its
+[sign-in evidence](Plasma.md#evidence-for-a-return-through-sddm).
 
 ### Boot enforcement and recovery
 

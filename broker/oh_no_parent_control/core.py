@@ -1020,9 +1020,14 @@ class Broker:
 
         # A positive native endpoint remains binding even after it expires.
         allowance = native_deadline_realtime_usec or timer_deadline_realtime_usec
-        grant = (issued + duration) * 1_000_000 if duration else 0
-        if grant - after[1] > UINT32_MAX * 1_000_000:
-            raise BackendFailure("remaining-time grant is invalid")
+        grant = 0
+        if duration:
+            grant_start = issued * 1_000_000
+            if grant_start - after[1] > UINT32_MAX * 1_000_000:
+                raise BackendFailure("remaining-time grant is invalid")
+            # A timer counts only if it has started or the allowance lasts until it starts.
+            if grant_start <= max(allowance, after[1]):
+                grant = grant_start + duration * 1_000_000
         # Use the earlier proven offset, consuming sampling and transport time.
         offset = min(before[0] - before[1], after[0] - after[1])
         deadline = max(0, max(allowance, grant) + offset)
@@ -2516,7 +2521,9 @@ class Broker:
             sessions = self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
             raise BackendFailure("retained session could not be verified") from error
-        candidates = tuple(session for session in sessions if session.service == service)
+        # A closing session has signed out. SDDM never returns to it.
+        candidates = tuple(session for session in sessions
+                           if session.service == service and session.state != "closing")
         if len(candidates) != 1:
             raise AccessDenied("retained session changed before desktop entry")
         session, = candidates
@@ -2699,7 +2706,8 @@ class Broker:
         def check_usable():
             now = self._now()
             epoch = int(now.timestamp())
-            if not (self._daily_remaining(current_preferences, use, now) or remaining_seconds(intent.destination, epoch)):
+            if not (self._daily_remaining(current_preferences, use, now) or
+                    self._usable_extension_seconds(intent.destination, epoch)):
                 raise _EntryDailyExhausted("usable time ended during session entry")
             return 0 < intent.soft_app_end <= epoch
 

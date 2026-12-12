@@ -456,12 +456,13 @@ def test_sddm_unrestricted_account_keeps_native_entry(sddm, monkeypatch):
 
 
 def test_sddm_fresh_account_checks_time_and_only_a_verified_entry_starts_saved_time(sddm):
-    sddm.sessions = [[desktop()]]  # SDDM does not reuse a session from GDM.
+    # SDDM reuses neither a session from GDM nor a desktop the child signed out of.
+    sddm.sessions = [[desktop(), plasma("4", State="closing")]]
     assert sddm.sddm(ACCOUNT) == "FRESH_ALLOWED"
     assert sddm.calls == ["GetTimeStatus"]
     sddm.verify_fresh.assert_called_once_with(sddm.connection, 1002, "child", "sddm")
     assert sddm.sddm(ENTER) == "ALLOWED"
-    assert sddm.calls == ["GetTimeStatus", "ListSessions", "Get", "EnterDesktopForService"]
+    assert sddm.calls == ["GetTimeStatus", "ListSessions", "GetAll", "GetAll", "EnterDesktopForService"]
     sddm.verify_fresh.assert_called_once()  # The PAM handle carries the account proof.
     sddm.verify_command.assert_called_once_with("plasma", sddm.command)
 
@@ -520,6 +521,24 @@ def test_sddm_refuses_fresh_entry_if_a_session_appears_before_opening(sddm):
     sddm.sessions = [[plasma()]]
     assert sddm.sddm(ENTER) == "ERROR"
     assert "EnterDesktopForService" not in sddm.calls
+
+
+def test_first_greeter_after_boot_may_start_the_broker(monkeypatch):
+    """Nothing else asks for the on-demand broker before SDDM's first greeter."""
+    from oh_no_parent_control import sddm_return
+
+    monkeypatch.setattr(sddm_return, "_helper_origin", lambda: (None, 4321, 1))
+    connection = mock.Mock()
+    connection.call_sync.return_value = GLib.Variant("(b)", (True,))
+    monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", lambda *_args: connection)
+    for name, value in {"PAM_SERVICE": "sddm-greeter", "PAM_TYPE": "open_session", "PAM_USER": "sddm"}.items():
+        monkeypatch.setenv(name, value)
+    assert session_limit_check.main(["--observe-sddm-greeter"]) == 0
+    *call, flags, timeout, _cancellable = connection.call_sync.call_args.args
+    assert (call[3], call[4].unpack()) == ("ObserveSddmReturn", (4321,))
+    assert (flags, timeout) == (Gio.DBusCallFlags.NONE, 25_000)
+    connection.call_sync.side_effect = GLib.Error("the broker did not start")
+    assert session_limit_check.main(["--observe-sddm-greeter"]) == 1  # The greeter still starts.
 
 
 def test_sddm_reads_root_helpers_launch_mode(monkeypatch, tmp_path):

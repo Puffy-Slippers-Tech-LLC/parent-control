@@ -850,6 +850,12 @@ class CoreTests(unittest.TestCase):
                     1001, 0 if native is None else (wall + native) * 1_000_000,
                     0 if fallback is None else (wall + fallback) * 1_000_000)
                 self.assertEqual(deadline, max(0, (100 + expected) * 1_000_000))
+        # A timer that has not started counts only when the allowance lasts until it does.
+        for native, start, expected in ((40, 30, 150), (40, 60, 40), (-10, 60, -10)):
+            with self.subTest(native=native, start=start):
+                accounts.extension = (wall + start, 120)
+                deadline = broker.calculate_own_deadline(1001, (wall + native) * 1_000_000, 0)
+                self.assertEqual(deadline, max(0, (100 + expected) * 1_000_000))
 
     def test_child_deadline_latency_consumes_the_original_interval_without_rounding(self):
         accounts = Accounts()
@@ -6984,6 +6990,21 @@ def test_replaced_sddm_return_keeps_saved_time(redemption, sddm_hooks, monkeypat
                            for event in state.accounts.events)
 
 
+def test_sddm_return_passes_over_a_desktop_the_child_signed_out_of(redemption, sddm_hooks):
+    state = redemption
+    sddm_hooks.touch()
+    seed_record(state.store, saved=SavedBalance(300))
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    signed_out = replace(session, session_id="signed-out", state="closing")
+    state.sessions.for_user.side_effect = lambda *_args, **_kwargs: (signed_out, session)
+
+    with pytest.raises(AccessDenied):
+        state.broker.enter_desktop(0, session.uid, session.service, signed_out.session_id, signed_out.started_monotonic)
+    assert state.record().saved == SavedBalance(300)
+    assert state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+    assert state.record().saved is None and state.accounts.extension == (state.epoch, 420)
+
+
 @pytest.mark.parametrize("replacement", ("none", "disabled limits", "cap beside disabled limits",
                                          "schedule beside disabled limits", "grant", "independent policy",
                                          "before publication"))
@@ -7389,13 +7410,15 @@ def test_immediate_approval_keeps_saved_soft_app_time_beside_a_scheduled_timer(p
     assert after.fixed == FixedGrant(state.accounts.extension, state.epoch + approval_delay + 120, credit_seconds=600)
 
 
-def test_large_scheduled_timer_preserves_saved_time_across_status_and_recovery(parked_entry_repair):
+def test_large_scheduled_timer_preserves_saved_time_across_status_and_recovery(parked_entry_repair, sddm_hooks):
     state = parked_entry_repair
+    sddm_hooks.touch()
     record = state.record()
     saved = SavedBalance(300, 120)
     timer = state.accounts.extension = (state.epoch + 600, UINT32_MAX - 500)
     state.store.write(replace(record, saved=saved, deadline=timer))
     state.restart()
+    state.broker._realtime = lambda: state.clock().timestamp()
     state.broker.recover_grants_at_startup()
 
     def unexpected_recovery(_uid):
@@ -7414,8 +7437,23 @@ def test_large_scheduled_timer_preserves_saved_time_across_status_and_recovery(p
     assert state.accounts.limit_type == 1
     assert state.record().saved == saved and state.record().deadline == state.accounts.extension == timer
     assert state.broker.calculate_own_remaining_time(1001, 120) == 120
+    allowance_deadline = (state.epoch + 120) * 1_000_000
+    assert state.broker.calculate_own_deadline(1001, allowance_deadline, 0) == (state.monotonic() + 120) * 1_000_000
+    long_allowance_deadline = (state.epoch + 900) * 1_000_000
+    timer_deadline = (sum(timer) - state.epoch + int(state.monotonic())) * 1_000_000
+    assert state.broker.calculate_own_deadline(1001, long_allowance_deadline, 0) == timer_deadline
+
+    state.sessions.resolve.return_value = None
+    assert state.broker.enter_desktop(0, 1001, "sddm")
+    assert state.record().saved == saved and state.record().deadline == state.accounts.extension == timer
+
     state.sleep(timer[0] - state.epoch)
+    session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = session
+    assert state.broker.enter_desktop(0, session.uid, session.service, session.session_id, session.started_monotonic)
+    assert state.record().saved == saved and state.record().deadline == state.accounts.extension == timer
     assert state.broker.calculate_own_remaining_time(1001, 120) == timer[1]
+    assert state.broker.calculate_own_deadline(1001, allowance_deadline, 0) == timer_deadline
 
 
 @pytest.mark.parametrize(("daily_cap", "schedule_changed", "interrupted"), (
@@ -8233,6 +8271,7 @@ def test_sddm_recovery_restores_disabled_limits_after_the_native_timer_can_be_re
 
 
 @pytest.mark.parametrize("outcome", ("soft time ends", "grant ends", "filter fails when grant ends", "all time ends",
+                                     "clock rolls back before issuance",
                                      "soft time ends during decision write", "withdrawn after failed filter",
                                      "withdrawn after failed native update"))
 def test_sddm_return_rechecks_time_after_the_final_usage_read(redemption, sddm_hooks, monkeypatch, outcome):
@@ -8243,7 +8282,8 @@ def test_sddm_return_rechecks_time_after_the_final_usage_read(redemption, sddm_h
     state.accounts.filter = (False, STRICT)
     session = replace(state.child, service="sddm", desktop="KDE", active=False, locked=True, state="online")
     state.sessions.resolve.return_value = session
-    exhausted = outcome == "all time ends"
+    clock_rollback = outcome == "clock rolls back before issuance"
+    exhausted = outcome == "all time ends" or clock_rollback
     withdraw = outcome.startswith("withdrawn")
     property_written = outcome == "withdrawn after failed native update"
     filter_fails = outcome == "filter fails when grant ends" or withdraw
@@ -8253,8 +8293,13 @@ def test_sddm_return_rechecks_time_after_the_final_usage_read(redemption, sddm_h
     def read_usage(_uid, **_bounds):
         if not during_write and state.accounts.extension == (state.epoch, 420) and not state.elapsed():
             assert state.accounts.filter == (False, ("org.example.Game",))
-            state.sleep(elapsed)
-        return ((state.epoch - 120, state.epoch),) if exhausted and state.elapsed() else ()
+            state.sleep(1 if clock_rollback else elapsed)
+            if clock_rollback:
+                monkeypatch.setattr(state.broker, "_now", lambda: state.clock() - timedelta(seconds=2))
+        if exhausted and state.elapsed():
+            usage_end = state.epoch - 1 if clock_rollback else state.epoch
+            return ((usage_end - 120, usage_end),)
+        return ()
 
     state.usage.query_usage.side_effect = read_usage
     original_set_filter = state.accounts.set_filter

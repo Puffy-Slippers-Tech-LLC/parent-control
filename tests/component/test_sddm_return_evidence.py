@@ -28,6 +28,7 @@ def display(dbusmock_system, sddm_hooks):
             assert reply.unpack() == (1,)
         sessions = {}
         details = {}
+        ending = []
 
         def register(path, xml, method):
             node = Gio.DBusNodeInfo.new_for_xml(xml)
@@ -36,7 +37,10 @@ def display(dbusmock_system, sddm_hooks):
             owned.callback(connection.unregister_object, identifier)
 
         def list_sessions(_connection, _sender, _path, _interface, _method, _args, invocation):
-            invocation.return_value(GLib.Variant("(a(susso))", (sorted(sessions.values()),)))
+            listed = sorted(sessions.values())
+            while ending:
+                remove(ending.pop())
+            invocation.return_value(GLib.Variant("(a(susso))", (listed,)))
 
         register(sddm_return.LOGIN_PATH, """<node><interface name='org.freedesktop.login1.Manager'>
           <method name='ListSessions'><arg type='a(susso)' direction='out'/></method>
@@ -52,11 +56,11 @@ def display(dbusmock_system, sddm_hooks):
           <method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/>
           <arg type='v' direction='out'/></method></interface></node>""", seats)
 
-        def add(session_id, seat, started, service="sddm"):
+        def add(session_id, seat, started, service="sddm", state="online"):
             path = f"{sddm_return.LOGIN_PATH}/session/{session_id}"
             sessions[session_id] = (session_id, 1002, "child", seat, path)
             already_registered = session_id in details
-            details[session_id] = (started, service)
+            details[session_id] = (started, service, state)
             if already_registered:
                 return
 
@@ -64,11 +68,11 @@ def display(dbusmock_system, sddm_hooks):
                 if session_id not in sessions:
                     invocation.return_dbus_error("org.freedesktop.login1.NoSuchSession", "session ended")
                     return
-                started, service = details[session_id]
+                started, service, state = details[session_id]
                 invocation.return_value(GLib.Variant("(a{sv})", ({
                     "Id": GLib.Variant("s", session_id), "Service": GLib.Variant("s", service),
                     "Class": GLib.Variant("s", "user"), "Desktop": GLib.Variant("s", "KDE"),
-                    "State": GLib.Variant("s", "online"), "Type": GLib.Variant("s", "wayland"),
+                    "State": GLib.Variant("s", state), "Type": GLib.Variant("s", "wayland"),
                     "TimestampMonotonic": GLib.Variant("t", started), "Remote": GLib.Variant("b", False),
                     "User": GLib.Variant("(uo)", (1002, "/org/freedesktop/login1/user/_1002")),
                 },)))
@@ -77,7 +81,10 @@ def display(dbusmock_system, sddm_hooks):
               <method name='GetAll'><arg type='s' direction='in'/><arg type='a{sv}' direction='out'/>
               </method></interface></node>""", properties)
 
-        def remove(session_id):
+        def remove(session_id, *, while_listing=False):
+            if while_listing:
+                ending.append(session_id)
+                return
             *_, path = sessions.pop(session_id)
             connection.emit_signal(None, sddm_return.LOGIN_PATH, sddm_return.LOGIN + ".Manager",
                                    "SessionRemoved", GLib.Variant("(so)", (session_id, path)))
@@ -101,6 +108,7 @@ def boot_ns():
 def test_return_evidence_survives_only_its_own_observation(
         display, dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
     add, _ = display
+    add("c0", "seat0", 500, state="closing")  # SDDM never returns to a signed-out desktop.
     add("c1", "seat0", 1000)
     cmdline = tmp_path / "cmdline"
     arguments = b"sddm-helper\0--socket\0/run/socket\0--id\0" + b"1\0--user\0child\0"
@@ -150,14 +158,24 @@ def test_fresh_start_requires_evidence_that_no_session_was_selected(
             return result.result()
 
         monkeypatch.setattr(harness.service.credentials, "uid", lambda _: 0)
+        # SDDM returns to none of these: the desktop just signed out of, its
+        # service manager and a console login that ends during the snapshot.
+        add("ended", "seat0", 500, state="closing")
+        add("manager", "seat0", 600, "systemd-user")
+        add("console", "seat0", 700, "login")
+        remove("console", while_listing=True)
         assert observe(harness) == (True,)
         helper_started = boot_ns()
         assert verified()
+        remove("manager")
+        assert verified()
         # SDDM may retain an old --start argument while selecting this session.
-        add("chosen", "seat1", 1000)
+        # logind can give it an ID whose earlier removal changed nothing.
+        remove("ended")
+        add("ended", "seat1", 1000)
         helper_started = boot_ns()
         assert not verified()
-        remove("chosen")
+        remove("ended")
         assert not verified()  # The missing selected session does not make this fresh.
         assert observe(harness) == (True,)
         assert not verified()  # An earlier helper cannot use the later greeter's snapshot.

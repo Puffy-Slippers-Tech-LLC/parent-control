@@ -572,11 +572,18 @@ countdown, lock and unlock behavior outside its scope.
 
 The fixture lives in
 [`baseline_kde_login.py`](baseline_kde_login.py). Product package sources and
-install payloads exclude it. To retire the fixture for release, disable it in
-`baseline_kde_login.enabled` and reprepare the affected baselines first.
-Preparation removes the owned PAM profile and SDDM drop-in and replaces the
-derived product snapshots. Then delete the fixture and its preparation and
-snapshot verification calls.
+install payloads exclude it. To retire it, request the disabled state from
+[preparation](prepare_vm.py) and [baseline verification](baseline_guest.py)
+and remove the [app snapshot](../e2e/app_snapshot.py) requirement for an
+active fixture. Keep the helper source unchanged during cleanup. Preparation
+compares the installed helper with that source byte for byte before removal.
+
+Reprepare affected baselines through `tools/prepare-vm`. Verify removal of
+the owned helper, PAM profile, active PAM references and SDDM drop-in, and
+replace derived snapshots. Retire the helper, its source inventory entry
+and its callers once cleanup is verified. Ensure older snapshots cannot be
+reused with the fixture active. Verify the final preparation sources produce
+a clean baseline before testing packaged sign-in.
 
 ## Reusable preparation ownership
 

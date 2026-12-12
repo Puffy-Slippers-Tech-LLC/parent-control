@@ -155,10 +155,12 @@ and bounded, waited Git children. They change no real checkout, credentials or
 remote refs; commit execution is doubled at the controller boundary. Existing
 unit overlap remains safe, with no cleanup or UI inventory membership.
 
-Kiosk display-config checks parse fixed XML with process-local Mutter state
-tuples and read only pytest-private home trees; they open no bus, display,
-service, child process or shared path. Compatible unit overlap applies; the
-module has no cleanup or UI inventory membership.
+Kiosk display checks parse fixed XML and JSON with process-local display
+state and read only pytest-private home trees. The login checks compile and
+run the SDDM hook in the existing private native fixture with bounded, waited
+children and intercepted account and exec calls. Neither needs a live account,
+bus, display or login manager. Both remain compatible with unit overlap and
+have no cleanup or UI inventory membership.
 
 Session gate checks compile one small program with a bounded, waited compiler
 child and run it against a stand-in check in pytest-private directories; like

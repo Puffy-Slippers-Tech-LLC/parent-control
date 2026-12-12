@@ -268,7 +268,7 @@ remain operational/API failures, not evidence of an attack.
 After a temporary helper/NSS failure, restore the authoritative dependency and
 retry entry; the failure never substitutes for a successful identity check.
 
-Saved session/type and `XDG_SESSION_TYPE` have no admission vote. Provisioning
+For GDM, saved session/type and `XDG_SESSION_TYPE` have no admission vote. Provisioning
 owns initial AccountsService routing; sign-in does not query or rewrite it.
 Stale alternate/empty/`x11` preferences and routing-discovery outages must not
 veto actual dedicated Wayland execution. Saved defaults and command resolution
@@ -337,7 +337,7 @@ user can choose their desktop in the session menu on the next attempt, since
 GDM can save its session selection before running the entry command.
 [GNOME Shell session menu change](https://github.com/GNOME/gnome-shell/commit/e2aa1ff1d4)
 
-Native PAM receives no selected-command input. Do not infer a desktop barrier
+GDM's PAM stack receives no selected-command input. Do not infer a desktop barrier
 from `PAM_SERVICE`, saved routing or `XDG_SESSION_TYPE`. The limited-child
 refusals of non-GDM services and X11 sessions refuse a whole route, not a
 desktop, and never apply to the never-limited station. Public chooser
@@ -346,6 +346,28 @@ A station chooser unexposed during normal passwordless entry is a finite no-rout
 disposition, not denial of a selected alternate executable or a universal fence.
 Do not manufacture reachability with authentication delay, privileged greeter
 selection or saved-routing mutation.
+
+#### SDDM station routing
+
+The [SDDM profile](../../data/pam-configs/oh-no-parent-control-sddm) supplies
+passwordless authentication only for the reserved account on `sddm`. The
+[native module](../../tools/pam_oh_no_parent_control.c) holds the admission
+lease and binds the locked account's UID to the PAM handle. The
+[identity helper](../../tools/oh-no-parent-control-login-check) checks package
+ownership, the SDDM launch attempt and the configured Wayland session command.
+Missing or conflicting routing refuses station entry. Restoring the managed
+setting permits a fresh attempt. Ordinary users continue through native
+authentication and account policy.
+
+Before logind registers a new session, the station requires the same handle's
+successful account check and a Wayland user session. PAM sets the session
+desktop to `oh-no-parent-control` even when SDDM remembers Plasma. The
+[session command](../../tools/sddm_session.c) checks the actual UID and
+discards the greeter's command for the station. Only the fixed kiosk entry
+can run. For an ordinary account the distribution's Wayland script receives
+the selected command intact as one argument.
+[Package activation and installed checks](Plasma.md#kubuntu-2604-lts) remain
+pending.
 
 ### Request-session actions
 

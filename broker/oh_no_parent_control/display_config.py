@@ -1,4 +1,4 @@
-"""Bounded read of a child's saved Mutter monitor layout for the kiosk."""
+"""Bounded read of a child's saved monitor layout for the kiosk."""
 
 from __future__ import annotations
 
@@ -18,13 +18,14 @@ def _owned(descriptor: int, uid: int, kind) -> os.stat_result:
     return status
 
 
-def read_monitors_config(uid: int, account_lookup=pwd.getpwuid) -> str:
-    """Return the child's ``~/.config/monitors.xml`` text, or "" when absent.
+def read_monitors_config(uid: int, account_lookup=pwd.getpwuid, *, plasma: bool = False) -> str:
+    """Return the child's saved layout text for the paired desktop, or "" when absent.
 
     The broker reads as root, so components below the account's home are opened
     without following links and must be owned by the child. A planted link or
     foreign file is refused rather than disclosed to the kiosk.
     """
+    filename = "kwinoutputconfig.json" if plasma else "monitors.xml"
     descriptors = []
     try:
         try:
@@ -32,7 +33,7 @@ def read_monitors_config(uid: int, account_lookup=pwd.getpwuid) -> str:
             _owned(descriptors[-1], uid, stat.S_ISDIR)
             descriptors.append(os.open(".config", _DIRECTORY | _NO_FOLLOW, dir_fd=descriptors[-1]))
             _owned(descriptors[-1], uid, stat.S_ISDIR)
-            descriptors.append(os.open("monitors.xml", os.O_RDONLY | os.O_CLOEXEC | _NO_FOLLOW,
+            descriptors.append(os.open(filename, os.O_RDONLY | os.O_CLOEXEC | _NO_FOLLOW,
                                        dir_fd=descriptors[-1]))
         except FileNotFoundError:
             return ""

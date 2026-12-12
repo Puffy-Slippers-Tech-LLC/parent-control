@@ -15,6 +15,7 @@
 #include <security/pam_modules.h>
 #include <security/pam_modutil.h>
 #include <security/pam_ext.h>
+#include <shadow.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,7 @@
 #define ACCOUNT_DATA "oh-no-parent-control.kiosk-account-checked"
 #define DESKTOP_DATA "oh-no-parent-control.desktop-checked"
 #define SDDM_FRESH_DATA "oh-no-parent-control.sddm-fresh-account"
+#define SDDM_STATION_DATA "oh-no-parent-control.sddm-station"
 #define LOCKER_LOCAL_USER_DATA "oh-no-parent-control.locker-local-user"
 /* The helper owns the pairing. This names the one service whose attempt the
  * module binds to its helper, its account check and the PAM conversation. */
@@ -72,6 +74,11 @@
 struct sddm_fresh_account {
     uid_t uid;
     char username[];
+};
+
+struct sddm_station {
+    uid_t uid;
+    int account_checked;
 };
 
 /* pam_malcontent sets this data only for an account with session limits,
@@ -240,10 +247,11 @@ kiosk_identity(pam_handle_t *pamh, const char **user, const char **service)
 
 static int
 run_kiosk_check(pam_handle_t *pamh, const char *user, const char *service,
-                const char *operation)
+                const char *operation, const uid_t *expected_uid)
 {
     char *user_env = NULL, *service_env = NULL;
-    char *environment[4] = {NULL, NULL, NULL, NULL};
+    char uid_env[sizeof("ONPC_PAM_UID=18446744073709551615")];
+    char *environment[5] = {NULL};
     char *arguments[] = {(char *) LOGIN_CHECK_PATH, (char *) operation, NULL};
     const void *lease = NULL;
     struct timespec start, now, pause = {0, 10000000};
@@ -259,6 +267,10 @@ run_kiosk_check(pam_handle_t *pamh, const char *user, const char *service,
     environment[0] = user_env;
     environment[1] = service_env;
     environment[2] = (char *) "PATH=/usr/sbin:/usr/bin:/sbin:/bin";
+    if (expected_uid != NULL) {
+        snprintf(uid_env, sizeof(uid_env), "ONPC_PAM_UID=%lu", (unsigned long) *expected_uid);
+        environment[3] = uid_env;
+    }
     if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
         free(user_env); free(service_env);
         return PAM_SYSTEM_ERR;
@@ -309,6 +321,94 @@ release_account(pam_handle_t *pamh, void *data, int status)
     (void) pamh;
     (void) status;
     free(data);
+}
+
+static struct sddm_station *
+sddm_station_data(pam_handle_t *pamh)
+{
+    const void *data = NULL;
+    return pam_get_data(pamh, SDDM_STATION_DATA, &data) == PAM_SUCCESS ?
+        (struct sddm_station *) data : NULL;
+}
+
+static int
+locked_station_uid(uid_t *uid)
+{
+    struct passwd account, *found;
+    struct spwd shadow, *secret;
+    char buffer[16384], shadow_buffer[16384];
+    if (getpwnam_r(KIOSK_ACCOUNT_NAME, &account, buffer, sizeof(buffer), &found) != 0 ||
+        found == NULL || strcmp(account.pw_name, KIOSK_ACCOUNT_NAME) != 0 || account.pw_uid == 0)
+        return 0;
+    int locked = getspnam_r(KIOSK_ACCOUNT_NAME, &shadow, shadow_buffer, sizeof(shadow_buffer), &secret) == 0 &&
+        secret != NULL && strcmp(shadow.sp_namp, KIOSK_ACCOUNT_NAME) == 0 &&
+        (shadow.sp_pwdp[0] == '!' || shadow.sp_pwdp[0] == '*');
+    explicit_bzero(shadow_buffer, sizeof(shadow_buffer));
+    if (locked)
+        *uid = account.pw_uid;
+    return locked;
+}
+
+static int
+authenticate_sddm_station(pam_handle_t *pamh)
+{
+    const char *user = NULL, *service = NULL;
+    if (pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS ||
+        service == NULL || strcmp(service, SDDM_SERVICE) != 0)
+        return PAM_IGNORE;
+    if (sddm_station_data(pamh) != NULL &&
+        pam_set_data(pamh, SDDM_STATION_DATA, NULL, NULL) != PAM_SUCCESS)
+        return PAM_SYSTEM_ERR;
+    if (pam_get_item(pamh, PAM_USER, (const void **) &user) != PAM_SUCCESS ||
+        user == NULL || strcmp(user, KIOSK_ACCOUNT_NAME) != 0)
+        return PAM_IGNORE;
+    int result = admission(pamh);
+    uid_t uid;
+    if (result != PAM_SUCCESS)
+        return result;
+    if (!locked_station_uid(&uid))
+        return PAM_AUTH_ERR;
+    result = run_kiosk_check(pamh, user, service, "--kiosk-auth", &uid);
+    if (result != PAM_SUCCESS)
+        return result;
+    struct sddm_station *station = malloc(sizeof(*station));
+    if (station == NULL)
+        return PAM_BUF_ERR;
+    *station = (struct sddm_station) {.uid = uid, .account_checked = 0};
+    result = pam_set_data(pamh, SDDM_STATION_DATA, station, release_account);
+    if (result != PAM_SUCCESS)
+        free(station);
+    return result;
+}
+
+static int
+check_sddm_station(pam_handle_t *pamh, const struct sddm_station *station,
+                   const char *user, const char *service, const char *operation)
+{
+    uid_t uid;
+    if (station == NULL || !locked_station_uid(&uid) || uid != station->uid)
+        return PAM_PERM_DENIED;
+    return run_kiosk_check(pamh, user, service, operation, &uid);
+}
+
+static int
+open_sddm_station(pam_handle_t *pamh, const struct sddm_station *station,
+                  const char *user, const char *service)
+{
+    const char *type = pam_getenv(pamh, "XDG_SESSION_TYPE");
+    const char *class = pam_getenv(pamh, "XDG_SESSION_CLASS");
+    if (station == NULL || !station->account_checked || type == NULL || strcmp(type, "wayland") != 0 ||
+        class == NULL || strcmp(class, "user") != 0 ||
+        check_sddm_station(pamh, station, user, service, "--kiosk-session") != PAM_SUCCESS)
+        return PAM_SESSION_ERR;
+
+    /* SDDM passed the selected entry's metadata. Register and start the
+     * actual station instead. This hook precedes pam_systemd. */
+    if (pam_putenv(pamh, "DESKTOP_SESSION=oh-no-parent-control") != PAM_SUCCESS ||
+        pam_putenv(pamh, "XDG_SESSION_DESKTOP=oh-no-parent-control") != PAM_SUCCESS ||
+        pam_putenv(pamh, "XDG_CURRENT_DESKTOP=GNOME-Kiosk:GNOME") != PAM_SUCCESS)
+        return PAM_SESSION_ERR;
+    return PAM_SUCCESS;
 }
 
 static int
@@ -585,12 +685,23 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
         return result == PAM_SUCCESS && locker_inner(pamh, service, LOCKER_INNER_REACHED) ? PAM_SUCCESS : PAM_IGNORE;
     }
     if (argc == 1 && strcmp(argv[0], "kiosk") == 0) {
+        struct sddm_station *station = sddm_station_data(pamh);
+        if (station != NULL)
+            station->account_checked = 0;
         result = kiosk_identity(pamh, &user, &service);
+        if (station != NULL && (result != PAM_SUCCESS || strcmp(service, SDDM_SERVICE) != 0))
+            return PAM_PERM_DENIED;
         if (result != PAM_SUCCESS)
             return result == PAM_IGNORE ? PAM_SUCCESS : result;
+        if (strcmp(service, SDDM_SERVICE) == 0) {
+            result = check_sddm_station(pamh, station, user, service, "--kiosk-account");
+            if (result == PAM_SUCCESS)
+                station->account_checked = 1;
+            return result;
+        }
         if (strcmp(service, "systemd-user") == 0)
             return PAM_SUCCESS;
-        result = run_kiosk_check(pamh, user, service, "--kiosk-account");
+        result = run_kiosk_check(pamh, user, service, "--kiosk-account", NULL);
         /* Remember failure too: a previously successful account check cannot
          * authorize session opening after a later failed account check. */
         if (pam_set_data(pamh, ACCOUNT_DATA, (void *) (result == PAM_SUCCESS ? "allowed" : "denied"), NULL) != PAM_SUCCESS)
@@ -644,6 +755,8 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
     const char *username = NULL, *service = NULL;
     int result;
     (void) flags;
+    if (argc == 1 && strcmp(argv[0], "sddm-station") == 0)
+        return authenticate_sddm_station(pamh);
     int locker_post = argc == 1 && strcmp(argv[0], "locker-finish") == 0;
     if (argc != 0 && !locker_post && (argc != 1 || strcmp(argv[0], "locker") != 0)) return PAM_SERVICE_ERR;
     result = locker_post ? pam_get_item(pamh, PAM_USER, (const void **) &username) :
@@ -665,7 +778,9 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
 PAM_EXTERN int
 pam_sm_setcred(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
-    (void) pamh; (void) flags;
+    (void) flags;
+    if (argc == 1 && strcmp(argv[0], "sddm-station") == 0)
+        return sddm_station_data(pamh) != NULL ? PAM_SUCCESS : PAM_IGNORE;
     if (argc == 1 && (strcmp(argv[0], "locker") == 0 || strcmp(argv[0], "locker-finish") == 0))
         return PAM_IGNORE;  /* Native PAM owns credential refresh on both paths. */
     return argc == 0 ? PAM_SUCCESS : PAM_SERVICE_ERR;
@@ -755,11 +870,16 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
             return result;
     }
     result = kiosk_identity(pamh, &user, &service);
+    const struct sddm_station *station = sddm_station_data(pamh);
+    if (station != NULL && (result != PAM_SUCCESS || strcmp(service, SDDM_SERVICE) != 0))
+        return PAM_SESSION_ERR;
     if (result != PAM_SUCCESS) return result == PAM_IGNORE ? PAM_SUCCESS : PAM_SESSION_ERR;
+    if (strcmp(service, SDDM_SERVICE) == 0)
+        return open_sddm_station(pamh, station, user, service);
     if (strcmp(service, "systemd-user") == 0) return PAM_SUCCESS;
     if (pam_get_data(pamh, ACCOUNT_DATA, &checked) != PAM_SUCCESS || checked == NULL ||
         strcmp(checked, "allowed") != 0) return PAM_SESSION_ERR;
-    result = run_kiosk_check(pamh, user, service, "--kiosk-session");
+    result = run_kiosk_check(pamh, user, service, "--kiosk-session", NULL);
     return result == PAM_SUCCESS ? PAM_SUCCESS : PAM_SESSION_ERR;
 }
 

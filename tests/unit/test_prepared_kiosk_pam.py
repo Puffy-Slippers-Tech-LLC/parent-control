@@ -177,11 +177,121 @@ def test_ownership_conflict_rejects_entry_and_restoration_allows_retry(routing, 
     assert helper.main(['--kiosk-account']) == helper.main(['--kiosk-session']) == 0
 
 
+@pytest.fixture
+def sddm_route(routing, monkeypatch, tmp_path):
+    helper, _state = routing
+    main = tmp_path / 'etc/sddm.conf'
+    dropin = main.parent / 'sddm.conf.d/90-oh-no-parent-control.conf'
+    launcher, entry = tmp_path / 'sddm-session', tmp_path / 'kiosk-entry'
+    for name, value in [('SDDM_CONFIG', dropin), ('SDDM_MAIN_CONFIG', main),
+                        ('SDDM_SESSION_COMMAND', launcher), ('KIOSK_ENTRY', entry)]:
+        monkeypatch.setattr(helper, name, value)
+    monkeypatch.setattr(helper, 'sddm_requests_launch', lambda: True)
+    monkeypatch.setenv('PAM_SERVICE', 'sddm')
+    monkeypatch.setenv('ONPC_PAM_UID', '12345')
+    # Match installed permissions even on hosts with a group-writable umask.
+    main.parent.mkdir(mode=0o755)
+    dropin.parent.mkdir(mode=0o755)
+    payload = ROOT / 'data/sddm.conf.d/90-oh-no-parent-control.conf'
+    dropin.write_text(payload.read_text().replace('/usr/libexec/oh-no-parent-control-sddm-session',
+                                                  str(launcher)))
+    dropin.chmod(0o644)
+    for path in (launcher, entry):
+        path.touch(mode=0o755)
+        path.chmod(0o755)
+    main.write_text('[X11]\nSessionCommand=/vendor/x11-session\n[General]\nDisplayServer=x11\n')
+    main.chmod(0o644)
+    return helper, dropin, main
+
+
+def test_sddm_route_requires_package_identity_and_effective_wayland_binding(sddm_route, monkeypatch):
+    helper, dropin, main = sddm_route
+    assert helper.main(['--kiosk-auth']) == helper.main(['--kiosk-session']) == 0
+
+    # SDDM reads a legacy section alias and even snippets without a .conf suffix.
+    conflict = dropin.with_name('99-local')
+    conflict.write_text('[WaylandDisplay]\nSessionCommand=/vendor/custom-session # local\n')
+    conflict.chmod(0o644)
+    assert helper.main(['--kiosk-auth']) != 0
+    conflict.unlink()
+    with main.open('a') as settings:
+        settings.write('[Wayland]\nSessionCommand=/vendor/custom-session\n')
+    assert helper.main(['--kiosk-session']) != 0
+    main.unlink()
+    assert helper.main(['--kiosk-account']) == 0
+    monkeypatch.setenv('ONPC_PAM_UID', '23456')
+    assert helper.main(['--kiosk-auth']) != 0
+    monkeypatch.setenv('ONPC_PAM_UID', '12345')
+    monkeypatch.setattr(helper, 'sddm_requests_launch', lambda: False)
+    assert helper.main(['--kiosk-auth']) != 0
+    monkeypatch.setattr(helper, 'sddm_requests_launch', lambda: True)
+    dropin.unlink()
+    assert helper.main(['--kiosk-auth']) != 0
+
+
+@pytest.mark.parametrize('contents', [
+    '\ufeff[Wayland]\n\ufeffSessionCommand=/vendor/custom-session\n',
+    '[Wayland]\n\x1c[X11]\nSessionCommand=/vendor/custom-session\n',
+])
+def test_sddm_route_refuses_overrides_seen_by_qt(sddm_route, contents):
+    helper, dropin, _main = sddm_route
+    local = dropin.with_name('99-local')
+    local.write_text(contents, encoding='utf-8')
+    local.chmod(0o644)
+    assert helper.main(['--kiosk-auth']) != 0
+
+
+def test_sddm_route_allows_trusted_group_writes_to_local_config(sddm_route, monkeypatch):
+    helper, dropin, _main = sddm_route
+    theme = dropin.with_name('theme.conf')
+    theme.write_text('[Theme]\nCurrent=breeze\n')
+    theme.chmod(0o664)
+    trusted_gid = theme.stat().st_gid
+    monkeypatch.setattr(helper, '_OWNER_GID', trusted_gid)
+    assert helper.main(['--kiosk-auth']) == 0
+    monkeypatch.setattr(helper, '_OWNER_GID', trusted_gid + 1)
+    # Changing the trusted group can also affect the separate UID marker's
+    # parent directories. Check the refusal of the theme file itself.
+    with pytest.raises(ValueError, match='^unsafe SDDM configuration$'):
+        helper.verify_sddm_configuration()
+
+    monkeypatch.setattr(helper, '_OWNER_GID', dropin.parent.stat().st_gid)
+    theme.chmod(0o644)
+    dropin.parent.chmod(0o775)
+    assert helper.main(['--kiosk-auth']) == 0
+    dropin.parent.chmod(0o777)
+    assert helper.main(['--kiosk-auth']) != 0
+
+
 @pytest.fixture(scope='module')
 def compiled(tmp_path_factory):
     directory = tmp_path_factory.mktemp('onpc-prepared-pam')
     module, runtime = directory / 'product.so', directory / 'runtime.so'
     helper = directory / 'helper'
+    identities = directory / 'station.c'
+    identities.write_text('''#include <pwd.h>
+#include <shadow.h>
+#include <stdlib.h>
+#include <string.h>
+int __real_getpwnam_r(const char *, struct passwd *, char *, size_t, struct passwd **);
+int __wrap_getpwnam_r(const char *name, struct passwd *entry, char *buffer, size_t size,
+                    struct passwd **result) {
+    if (strcmp(name, "kiosk-canary") != 0)
+        return __real_getpwnam_r(name, entry, buffer, size, result);
+    entry->pw_name = (char *) name;
+    entry->pw_uid = getenv("TEST_STATION_CHANGED_UID") == NULL ? 12345 : 23456;
+    *result = entry;
+    return 0;
+}
+int __wrap_getspnam_r(const char *name, struct spwd *entry, char *buffer, size_t size, struct spwd **result) {
+    (void) buffer;
+    (void) size;
+    entry->sp_namp = (char *) name;
+    entry->sp_pwdp = getenv("TEST_STATION_UNLOCKED") == NULL ? "!" : "password-configured";
+    *result = entry;
+    return 0;
+}
+''')
     common = ['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror']
     subprocess.run([*common, f'-DLOGIN_CHECK_PATH="{helper}"', f'-DSESSION_LIMIT_CHECK_PATH="{helper}"',
                     '-DKIOSK_ACCOUNT_NAME="kiosk-canary"',
@@ -189,7 +299,8 @@ def compiled(tmp_path_factory):
                     f'-DKIOSK_ADMISSION_DISABLED="{directory / "removing"}"',
                     f'-DKIOSK_ADMISSION_LOCK_OWNER={os.getuid()}', '-DKIOSK_LOGIN_TIMEOUT_SECONDS=1',
                     '-DKIOSK_ADMISSION_TIMEOUT_SECONDS=1',
-                    '-o', str(module), str(PAM_MODULE), '-lpam'],
+                    '-Wl,--wrap=getpwnam_r', '-Wl,--wrap=getspnam_r',
+                    '-o', str(module), str(PAM_MODULE), str(identities), '-lpam'],
                    check=True, capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors())
     subprocess.run([*common, '-o', str(runtime), str(ROOT / 'tests/support/pam_runtime_fixture.c'), '-lpam'],
                    check=True, capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors())
@@ -224,9 +335,13 @@ def native(compiled, tmp_path):
     for name in ('pam_authenticate', 'pam_setcred', 'pam_acct_mgmt', 'pam_open_session', 'pam_close_session', 'pam_end'):
         getattr(pam, name).argtypes = [ctypes.c_void_p, ctypes.c_int]
     pam.pam_putenv.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    pam.pam_getenv.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    pam.pam_getenv.restype = ctypes.c_char_p
+    pam.pam_set_item.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p]
 
     @contextmanager
-    def transaction(user='kiosk-canary', service='gdm-password', transport='wayland', stack=None):
+    def transaction(user='kiosk-canary', service='gdm-password', transport='wayland', stack=None,
+                    session_class='user'):
         (tmp_path / service).write_text(stack if stack is not None else
             f'account required {module} kiosk\nsession required {module} kiosk\n')
         handle, conversation = ctypes.c_void_p(), Conversation()
@@ -235,6 +350,8 @@ def native(compiled, tmp_path):
         try:
             if transport is not None:
                 assert pam.pam_putenv(handle, f'XDG_SESSION_TYPE={transport}'.encode()) == 0
+            if session_class is not None:
+                assert pam.pam_putenv(handle, f'XDG_SESSION_CLASS={session_class}'.encode()) == 0
             yield handle
         finally:
             assert pam.pam_end(handle, 0) == 0
@@ -260,6 +377,87 @@ def test_native_account_session_binding_and_exact_environment(native, monkeypatc
         assert 'XDG_SESSION_TYPE' not in environment
         assert environment['PATH'] == '/usr/sbin:/usr/bin:/sbin:/bin'
         assert 'PYTHONPATH' not in environment
+
+
+def sddm_station_stack(native, *, ordinary_password='pam_deny.so', auth_prefix='', account_prefix=''):
+    profile = (PROFILES / 'oh-no-parent-control-sddm').read_text()
+    assert 'Auth-Type: Primary\n' in profile
+    station_rule = profile.split('\nAuth:\n', 1)[1].splitlines()[0].strip()
+    # These are the representative Ubuntu primary auth rules followed by
+    # pam-auth-update's fallback and positive accounting entries.
+    return (auth_prefix + 'auth ' + station_rule.replace('success=end', 'success=2').replace(
+                'pam_oh_no_parent_control.so', str(native.module)) + '\n'
+            f'auth [success=1 default=ignore] {ordinary_password}\n'
+            'auth requisite pam_deny.so\n'
+            'auth required pam_permit.so\n'
+            + account_prefix + f'account required {native.module} kiosk\n'
+            f'session required {native.module} kiosk\n')
+
+
+def test_sddm_station_passwordless_entry_registers_confined_wayland_identity(native):
+    with native.transaction(service='sddm', stack=sddm_station_stack(native)) as handle:
+        for setting in (b'DESKTOP_SESSION=plasma', b'XDG_SESSION_DESKTOP=KDE', b'XDG_CURRENT_DESKTOP=KDE'):
+            assert native.pam.pam_putenv(handle, setting) == 0
+        assert native.pam.pam_authenticate(handle, 0) == 0
+        assert native.pam.pam_acct_mgmt(handle, 0) == 0
+        assert native.pam.pam_setcred(handle, 2) == 0  # PAM_ESTABLISH_CRED
+        assert native.pam.pam_open_session(handle, 0) == 0
+        assert native.pam.pam_getenv(handle, b'XDG_SESSION_TYPE') == b'wayland'
+        assert native.pam.pam_getenv(handle, b'DESKTOP_SESSION') == b'oh-no-parent-control'
+        assert native.pam.pam_getenv(handle, b'XDG_SESSION_DESKTOP') == b'oh-no-parent-control'
+        assert native.pam.pam_getenv(handle, b'XDG_CURRENT_DESKTOP') == b'GNOME-Kiosk:GNOME'
+        with (native.directory / 'admission').open('rb') as lifecycle:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(lifecycle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    assert [arguments for arguments, _env in native.calls()] == [
+        ['--kiosk-auth'], ['--kiosk-account'], ['--kiosk-session']]
+    assert all(env['ONPC_PAM_UID'] == '12345' for _arguments, env in native.calls())
+
+
+@pytest.mark.parametrize('transport,session_class', [('x11', 'user'), (None, 'user'), ('wayland', 'greeter')])
+def test_sddm_station_cannot_open_another_transport_or_class(native, transport, session_class):
+    with native.transaction(service='sddm', stack=sddm_station_stack(native),
+                            transport=transport, session_class=session_class) as handle:
+        assert native.pam.pam_authenticate(handle, 0) == native.pam.pam_acct_mgmt(handle, 0) == 0
+        assert native.pam.pam_setcred(handle, 2) == 0
+        assert native.pam.pam_open_session(handle, 0) != 0
+    assert [arguments for arguments, _env in native.calls()] == [['--kiosk-auth'], ['--kiosk-account']]
+
+
+def test_sddm_station_rejects_missing_or_changed_handle_binding(native, monkeypatch):
+    stack = sddm_station_stack(native)
+    with native.transaction(service='sddm', stack=stack) as handle:
+        assert native.pam.pam_acct_mgmt(handle, 0) != 0
+        assert native.pam.pam_authenticate(handle, 0) == 0
+        assert native.pam.pam_open_session(handle, 0) != 0
+        assert native.pam.pam_acct_mgmt(handle, 0) == 0
+        monkeypatch.setenv('TEST_STATION_CHANGED_UID', 'true')
+        assert native.pam.pam_open_session(handle, 0) != 0
+        monkeypatch.delenv('TEST_STATION_CHANGED_UID')
+        assert native.pam.pam_set_item(handle, 2, b'ordinary') == 0  # PAM_USER
+        assert native.pam.pam_acct_mgmt(handle, 0) != 0
+        assert native.pam.pam_open_session(handle, 0) != 0
+
+
+def test_sddm_station_bypass_respects_denials_and_never_uses_an_unlocked_password(native, monkeypatch):
+    for kind in ('auth', 'account'):
+        stack = sddm_station_stack(native, **{f'{kind}_prefix': f'{kind} required pam_deny.so\n'})
+        with native.transaction(service='sddm', stack=stack) as handle:
+            if kind == 'auth':
+                assert native.pam.pam_authenticate(handle, 0) != 0
+            else:
+                assert native.pam.pam_authenticate(handle, 0) == 0
+                assert native.pam.pam_acct_mgmt(handle, 0) != 0
+    stack = sddm_station_stack(native, ordinary_password='pam_permit.so')
+    monkeypatch.setenv('TEST_STATION_UNLOCKED', 'true')
+    with native.transaction(service='sddm', stack=stack) as handle:
+        assert native.pam.pam_authenticate(handle, 0) != 0
+    with native.transaction(service='sddm', user='ordinary', stack=stack) as handle:
+        assert native.pam.pam_authenticate(handle, 0) == native.pam.pam_acct_mgmt(handle, 0) == 0
+    with native.transaction(service='sddm', user='ordinary', stack=sddm_station_stack(native)) as handle:
+        assert native.pam.pam_authenticate(handle, 0) != 0
+    with native.transaction(service='gdm-password', stack=sddm_station_stack(native)) as handle:
+        assert native.pam.pam_authenticate(handle, 0) != 0
 
 
 @pytest.mark.parametrize('status,expected', [(1, 6), (2, 4), (99, 4)])

@@ -76,6 +76,12 @@ def _helper_origin():
     return process, daemon, started
 
 
+def sddm_requested_launch(username):
+    """Check the root PAM caller has an SDDM launch command for this user."""
+    process, _, _ = _helper_origin()
+    return sddm_launch_command(process, username) is not None
+
+
 def observe_greeter(connection):
     """Called synchronously in the root greeter's open_session before launch."""
     _, daemon, _ = _helper_origin()

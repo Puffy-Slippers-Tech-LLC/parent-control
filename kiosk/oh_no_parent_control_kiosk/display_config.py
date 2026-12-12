@@ -1,17 +1,19 @@
 """Show the kiosk with the selected child's saved desktop resolution and scale.
 
-Mutter keeps each account's layout in ``monitors.xml``; the station account has
-its own. The broker returns the selected child's file. The configuration whose
-monitors match the connected ones is applied persistently: GNOME Kiosk confirms
-it at once and Mutter saves it as the station's layout, so the next station
-session starts with it. A layout that already matches the screen is not applied
-again, which avoids a mode set and its visible flicker. Mutter
-validates every applied value; an unusable saved layout leaves the screen as is.
+The broker returns the selected child's saved Mutter or KWin layout. The
+configuration whose monitors match the connected ones is applied persistently.
+GNOME Kiosk confirms it at once and Mutter saves it as the station's layout, so
+the next station session starts with it. Matching the current screen avoids a
+mode set and its visible flicker. Mutter validates every applied value and keeps
+the current screen when a saved layout cannot be used.
 """
 
 from __future__ import annotations
 
+import json
+import struct
 import xml.etree.ElementTree as ElementTree
+from hashlib import md5
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -25,7 +27,10 @@ DISPLAY_PATH = '/org/gnome/Mutter/DisplayConfig'
 PERSISTENT_METHOD = 2
 LAYOUT_MODES = {'logical': 1, 'physical': 2}
 ROTATIONS = {'normal': 0, 'left': 1, 'upside_down': 2, 'right': 3}
+KWIN_TRANSFORMS = ('Normal', 'Rotated90', 'Rotated180', 'Rotated270',
+                   'Flipped', 'Flipped90', 'Flipped180', 'Flipped270')
 STATE_SIGNATURE = '(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})'
+RESOURCES_SIGNATURE = '(ua(uxiiiiiuaua{sv})a(uxiausauaua{sv})a(uxuudu)ii)'
 TIMEOUT_MS = 10000
 
 
@@ -105,16 +110,104 @@ def saved_configurations(text):
     return tuple(configurations)
 
 
-def _mode_id(modes, width, height, rate, variable, interlaced):
-    for mode_id, mode_width, mode_height, mode_rate, _preferred, _scales, properties in modes:
+def _kwin_matching_outputs(setup, outputs, specs, edid_hashes):
+    matching = {}
+    for entry in setup['outputs']:
+        index = entry['outputIndex']
+        if type(index) is not int or not 0 <= index < len(outputs):
+            raise ValueError('invalid KWin output index')
+        output = outputs[index]
+        connector = output['connectorName']
+        spec = specs[connector]
+        saved_hash = output.get('edidHash', '')
+        if (spec in matching or saved_hash != edid_hashes.get(connector, '') or
+                (not saved_hash and output.get('edidIdentifier', ''))):
+            raise ValueError('KWin output identity does not match')
+        matching[spec] = entry, output
+    if len(matching) != len(specs):
+        raise ValueError('incomplete KWin setup')
+    return matching
+
+
+def _kwin_configuration(matching):
+    enabled = []
+    for spec, (entry, output) in matching.items():
+        active = entry['enabled']
+        if type(active) is not bool:
+            raise ValueError('invalid KWin output state')
+        if not active:
+            continue
+        if entry.get('replicationSource') not in (None, ''):
+            raise ValueError('KWin output is a replica')
+        mode = output['mode']
+        width, height, millihertz = (mode[key] for key in ('width', 'height', 'refreshRate'))
+        if any(type(value) is not int or not 0 < value < 2**31 for value in (width, height, millihertz)):
+            raise ValueError('invalid KWin output mode')
+        scale = output.get('scale', 1)
+        transform = KWIN_TRANSFORMS.index(output.get('transform', 'Normal'))
+        x, y = (entry['position'][axis] for axis in ('x', 'y'))
+        priority = entry.get('priority', 2**31 - 1)
+        if (type(scale) not in (int, float) or not 0 < scale <= 5 or
+                any(type(value) is not int or not -(2**31) <= value < 2**31 for value in (x, y)) or
+                type(priority) is not int or not 0 <= priority < 2**31):
+            raise ValueError('invalid KWin output layout')
+        # KWin saves integer millihertz. Its mode flags describe provenance,
+        # while the station always requests a fixed, progressive KWin mode.
+        member = (spec[0], width, height, millihertz / 1000, False, False, False)
+        enabled.append((priority, x, y, scale, transform, (member,)))
+    if not enabled:
+        raise ValueError('no enabled KWin output')
+    # Both compositors use logical positions. Mutter requires a zero origin.
+    left = min(item[1] for item in enabled)
+    top = min(item[2] for item in enabled)
+    primary = min(range(len(enabled)), key=lambda index: enabled[index][0])
+    logical = tuple(sorted((x - left, y - top, scale, transform, index == primary, members)
+                           for index, (_, x, y, scale, transform, members) in enumerate(enabled)))
+    return frozenset(matching), LAYOUT_MODES['logical'], logical
+
+
+def _kwin_configurations(text, monitors, resources):
+    try:
+        sections = {section['name']: section['data'] for section in json.loads(text)}
+        outputs, setups = sections['outputs'], sections['setups']
+        if not isinstance(outputs, list) or not isinstance(setups, list):
+            return ()
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return ()
+    specs = {spec[0]: tuple(spec) for spec, _, _ in monitors}
+    if len(specs) != len(monitors):
+        return ()
+    # Mutter exposes the raw EDID on GetResources, and KWin stores its MD5.
+    edid_hashes = {output[4]: md5(bytes(edid), usedforsecurity=False).hexdigest()
+                   for output in resources[2] if (edid := output[-1].get('edid'))}
+    configurations = set()
+    for setup in setups:
+        try:
+            matching = _kwin_matching_outputs(setup, outputs, specs, edid_hashes)
+        except (KeyError, TypeError, ValueError):
+            continue
+        try:
+            configurations.add(_kwin_configuration(matching))
+        except (KeyError, TypeError, ValueError):
+            # A matching setup still matters when it cannot be applied. A
+            # different lid state must not replace it just because it can.
+            return ()
+    # The same outputs can be saved in different lid states. A choice between
+    # conflicting layouts requires information the display state does not give.
+    return configurations if len(configurations) == 1 else ()
+
+
+def _matching_mode(modes, width, height, rate, variable, interlaced):
+    for mode in modes:
+        _mode_id, mode_width, mode_height, mode_rate, _preferred, _scales, properties = mode
         if ((mode_width, mode_height) == (width, height) and abs(mode_rate - rate) < 0.001 and
                 (properties.get('refresh-rate-mode') == 'variable') == variable and
                 bool(properties.get('is-interlaced', False)) == interlaced):
-            return mode_id
+            return mode
     return None
 
 
-def plan(text, state):
+def plan(text, state, resources=None):
     """Return ``(outcome, arguments)``; arguments are set only for ``applied``.
 
     ``unchanged`` means the screen already shows the saved layout and must not be
@@ -124,8 +217,17 @@ def plan(text, state):
     modes = {spec[0]: modes for spec, modes, _properties in monitors}
     connected = frozenset(tuple(spec) for spec, _modes, _properties in monitors)
     current_layout = properties.get('layout-mode')
+    kwin = text.lstrip().startswith('[')
+    if kwin:
+        if resources is None or resources[0] != serial:
+            return 'unmatched', None
+        configurations = _kwin_configurations(text, monitors, resources)
+        if current_layout is None:
+            current_layout = LAYOUT_MODES['logical']
+    else:
+        configurations = saved_configurations(text)
     # Mutter may save one copy per layout mode; prefer the screen's current mode.
-    saved = min((item for item in saved_configurations(text) if item[0] == connected),
+    saved = min((item for item in configurations if item[0] == connected),
                 key=lambda item: item[1] not in (None, current_layout), default=None)
     if saved is None:
         return 'unmatched', None
@@ -145,9 +247,15 @@ def plan(text, state):
     for x, y, scale, transform, primary, logical_members in logical_monitors:
         members = []
         for connector, width, height, rate, variable, interlaced, underscanning in logical_members:
-            mode_id = _mode_id(modes[connector], width, height, rate, variable, interlaced)
-            if mode_id is None:
+            mode = _matching_mode(modes[connector], width, height, rate, variable, interlaced)
+            if mode is None:
                 return 'unmatched', None
+            if kwin and not layout_changed:
+                # Mutter advertises and validates these scales as float32.
+                scale, = struct.unpack('f', struct.pack('f', scale))
+                if scale not in mode[5]:
+                    return 'unmatched', None
+            mode_id = mode[0]
             members.append((connector, mode_id,
                             {'underscanning': GLib.Variant('b', True)} if underscanning else {}))
         arguments.append((x, y, scale, transform, primary, members))
@@ -196,17 +304,33 @@ class ChildDisplay:
                 self._report('absent')
                 return
             bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-            bus.call(DISPLAY_NAME, DISPLAY_PATH, DISPLAY_NAME, 'GetCurrentState', None,
-                     GLib.VariantType(STATE_SIGNATURE), Gio.DBusCallFlags.NONE, TIMEOUT_MS,
-                     None, lambda bus, result: self._state(bus, result, text, revision))
+            if text.lstrip().startswith('['):
+                bus.call(DISPLAY_NAME, DISPLAY_PATH, DISPLAY_NAME, 'GetResources', None,
+                         GLib.VariantType(RESOURCES_SIGNATURE), Gio.DBusCallFlags.NONE, TIMEOUT_MS,
+                         None, lambda bus, result: self._resources(bus, result, text, revision))
+            else:
+                self._get_state(bus, text, revision)
         except Exception as error:
             self._report('failed', error)
 
-    def _state(self, bus, result, text, revision):
+    def _resources(self, bus, result, text, revision):
         if revision != self._revision:
             return
         try:
-            outcome, arguments = plan(text, bus.call_finish(result).unpack())
+            self._get_state(bus, text, revision, bus.call_finish(result).unpack())
+        except Exception as error:
+            self._report('failed', error)
+
+    def _get_state(self, bus, text, revision, resources=None):
+        bus.call(DISPLAY_NAME, DISPLAY_PATH, DISPLAY_NAME, 'GetCurrentState', None,
+                 GLib.VariantType(STATE_SIGNATURE), Gio.DBusCallFlags.NONE, TIMEOUT_MS, None,
+                 lambda bus, result: self._state(bus, result, text, revision, resources))
+
+    def _state(self, bus, result, text, revision, resources=None):
+        if revision != self._revision:
+            return
+        try:
+            outcome, arguments = plan(text, bus.call_finish(result).unpack(), resources)
             if arguments is None:
                 self._report(outcome)
                 return

@@ -9,7 +9,7 @@
 | [x] | 003 | Honor screen limits when app blocking fails | 001 | Shared sign-in and unlock decision, app blocking and retry | Verified time decides entry after app errors. Host checks, review and DEB build passed. |
 | [x] | 017 | Identify the desktop Kubuntu will return to | 001 | Establish the selected retained session's identity from before SDDM starts authentication | Host checks, backend review and DEB build passed. |
 | [x] | 018 | Keep screen limits in place when a parent replaces a timer | 002, 003 | Shared approval, native time settings and recovery when saved minutes coexist with another timer | Host checks, backend review and DEB build passed. |
-| [ ] | 004 | [Check access at the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/004.md) | 001, 003, 017, 018 | SDDM admission for fresh sign-in and return to a retained desktop | 2–4 h |
+| [x] | 004 | Check access at the Kubuntu sign-in screen | 001, 003, 017, 018 | SDDM admission for fresh sign-in and return to a retained desktop | Host checks, backend review and DEB build passed. |
 | [ ] | 005 | [Protect and unlock the retained Plasma desktop](Kubuntu-26.04-Tasks/005.md) | 002, 003 | KScreenLocker admission and managed-child system-bus restrictions | 2–4 h |
 | [ ] | 006 | [Open the request station from the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/006.md) | 004 | Passwordless station routing, confinement and the child's saved display layout | 2–3 h |
 | [ ] | 007 | [Show the countdown and open requests from the Plasma panel](Kubuntu-26.04-Tasks/007.md) | 002, 005 | Live widget activation, reminders and the shared request window | 2–4 h |

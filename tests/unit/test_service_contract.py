@@ -958,7 +958,7 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
     assert wakes("SessionRemoved", GLib.Variant("(so)", ("c7", "/org/freedesktop/login1/session/c7")))
     assert wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
 
-    service.connection = mock.Mock()
+    service.connection, service._sddm_return = mock.Mock(), mock.Mock()
     service._grant_recovery_lock = threading.Lock()
     service._grant_recovery_executor = service._extension_monitor = service._policy_rescan_thread = None
     service._grant_signal_id = service._app_filter_signal_id = service._registration_id = None

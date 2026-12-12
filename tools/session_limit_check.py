@@ -277,20 +277,22 @@ def _sddm_wayland_command(desktop: str, command: bytes) -> bool:
 
 
 def _has_sddm_session(uid: int, username: str, service: str, connection) -> bool:
-    """Any surviving SDDM session makes a carried-over launch command ambiguous."""
+    """A live SDDM session makes a carried-over launch command ambiguous.
+
+    SDDM never returns to a closing session, as after signing out.
+    """
     sessions, = _call(connection, LOGIN_PATH, LOGIN_NAME + ".Manager", "ListSessions",
                       GLib.Variant("()", ()), "(a(susso))", destination=LOGIN_NAME).unpack()
     for _session_id, listed_uid, name, _seat, path in sessions:
         if name != username and listed_uid != uid:
             continue
-        observed_service, = _call(
-            connection, path, PROPERTIES_INTERFACE, "Get",
-            GLib.Variant("(ss)", (LOGIN_SESSION_INTERFACE, "Service")), "(v)",
-            destination=LOGIN_NAME,
-        ).unpack()
+        session, = _call(connection, path, PROPERTIES_INTERFACE, "GetAll",
+                         GLib.Variant("(s)", (LOGIN_SESSION_INTERFACE,)), "(a{sv})",
+                         destination=LOGIN_NAME).unpack()
+        observed_service = session["Service"]
         if type(observed_service) is not str or not observed_service:
             raise ValueError("unverified SDDM session service")
-        if observed_service == service:
+        if observed_service == service and session["State"] != "closing":
             return True
     return False
 
@@ -455,7 +457,8 @@ def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
     if arguments == ["--observe-sddm-greeter"]:
         # An optional root pam_exec session hook after greeter registration.
-        # Its failure prevents verified returns, while the greeter can start.
+        # Its failure refuses limited children at this greeter, which can
+        # still start.
         if (os.environ.get("PAM_SERVICE"), os.environ.get("PAM_TYPE"), os.environ.get("PAM_USER")) != (
                 "sddm-greeter", "open_session", "sddm"):
             return 1

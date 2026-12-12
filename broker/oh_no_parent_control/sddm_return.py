@@ -27,12 +27,16 @@ REMOVED_MATCH = (f"type='signal',sender='{LOGIN}',path='{LOGIN_PATH}',"
 OWNER_MATCH = (f"type='signal',sender='{BUS}',path='{BUS_PATH}',"
                f"interface='{BUS}',member='NameOwnerChanged',arg0=")
 MATCHES = (REMOVED_MATCH, OWNER_MATCH + f"'{LOGIN}'", OWNER_MATCH + f"'{DISPLAY}'")
+SNAPSHOT_ATTEMPTS = 3
+# The bus's own default limit for starting a service.
+BROKER_START_MS = 25_000
 
 
-def _call(connection, name, path, interface, method, parameters, signature):
+def _call(connection, name, path, interface, method, parameters, signature, *,
+          flags=Gio.DBusCallFlags.NO_AUTO_START, timeout_ms=3000):
     return connection.call_sync(
         name, path, interface, method, parameters, GLib.VariantType.new(signature),
-        Gio.DBusCallFlags.NO_AUTO_START, 3000, None,
+        flags, timeout_ms, None,
     ).unpack()
 
 
@@ -75,8 +79,11 @@ def _helper_origin():
 def observe_greeter(connection):
     """Called synchronously in the root greeter's open_session before launch."""
     _, daemon, _ = _helper_origin()
+    # The broker starts on demand. Nothing else asks for it before the first
+    # greeter after boot, and a limited child cannot sign in unobserved.
     observed, = _call(connection, BROKER, BROKER_PATH, BROKER, "ObserveSddmReturn",
-                      GLib.Variant("(u)", (daemon,)), "(b)")
+                      GLib.Variant("(u)", (daemon,)), "(b)",
+                      flags=Gio.DBusCallFlags.NONE, timeout_ms=BROKER_START_MS)
     return observed
 
 
@@ -107,6 +114,9 @@ class Observation:
     logind_owner: str
     fenced_at: int
     candidates: dict
+    # SDDM reuses only an online session of its own service. A session with
+    # another service, or already closing, can never become one.
+    unselectable: set
 
 
 class SddmReturnEvidence:
@@ -133,10 +143,16 @@ class SddmReturnEvidence:
         with self._lock:
             if (message.get_sender() == self._logind_owner and message.get_path() == LOGIN_PATH
                     and message.get_interface() == LOGIN + ".Manager" and message.get_member() == "SessionRemoved"):
-                # logind can recycle IDs. An old observation cannot classify
-                # a removal by ID, including one that first belonged to a tty.
                 self._changes += 1
-                self._observation = None
+                observed = self._observation
+                body = message.get_body()
+                removed = body.unpack()[0] if body is not None and body.get_type_string() == "(so)" else None
+                if observed is not None and removed in observed.unselectable:
+                    # logind can recycle IDs, so this excuses one removal.
+                    # The next session with this ID could be SDDM's choice.
+                    observed.unselectable.discard(removed)
+                else:
+                    self._observation = None
             elif (message.get_sender() == BUS and message.get_path() == BUS_PATH
                   and message.get_interface() == BUS and message.get_member() == "NameOwnerChanged"
                   and message.get_body().unpack()[0] in (LOGIN, DISPLAY)):
@@ -167,35 +183,45 @@ class SddmReturnEvidence:
                 _call(self.connection, BUS, BUS_PATH, BUS, "AddMatch",
                       GLib.Variant("(s)", (rule,)), "()")
                 self._matches.append(rule)
-            with self._lock:
-                changes = self._changes
-            display_owner = self._bus("GetNameOwner", DISPLAY, "(s)")
-            if self._bus("GetConnectionUnixProcessID", display_owner, "(u)") != daemon:
-                return False
-            logind_owner = self._bus("GetNameOwner", LOGIN, "(s)")
-            with self._lock:
-                self._logind_owner = logind_owner
-                self._observation = None
-            candidates = {}
-            for session_id, uid, username, _seat, path in self._sessions(logind_owner):
-                properties = self._properties(logind_owner, path)
-                if SDDM.signs_in(properties["Service"]):
-                    candidates.setdefault(username, []).append(
-                        (uid, session_id, path, properties["TimestampMonotonic"]))
-            # Seats is read on the daemon's main thread, which also performs
-            # selection and starts the PAM helper. A helper already selected
-            # by any greeter before this fence must have started by now.
-            _call(self.connection, display_owner, DISPLAY_PATH, PROPERTIES, "Get",
-                  GLib.Variant("(ss)", (DISPLAY, "Seats")), "(v)")
-            fenced_at = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-            with self._lock:
-                if self._changes != changes:
-                    return False
-                self._observation = Observation(display_owner, daemon, logind_owner,
-                                                fenced_at, candidates)
-            return True
+            # A session can end while they are read, most likely the desktop
+            # that has just signed out. Read them again.
+            return any(self._snapshot(daemon) for _ in range(SNAPSHOT_ATTEMPTS))
         finally:
             self._operation.release()
+
+    def _snapshot(self, daemon):
+        with self._lock:
+            changes = self._changes
+        display_owner = self._bus("GetNameOwner", DISPLAY, "(s)")
+        if self._bus("GetConnectionUnixProcessID", display_owner, "(u)") != daemon:
+            return False
+        logind_owner = self._bus("GetNameOwner", LOGIN, "(s)")
+        with self._lock:
+            self._logind_owner = logind_owner
+            self._observation = None
+        candidates, unselectable = {}, set()
+        for session_id, uid, username, _seat, path in self._sessions(logind_owner):
+            try:
+                properties = self._properties(logind_owner, path)
+            except GLib.Error:
+                return False  # It ended after it was listed.
+            if SDDM.signs_in(properties["Service"]) and properties["State"] != "closing":
+                candidates.setdefault(username, []).append(
+                    (uid, session_id, path, properties["TimestampMonotonic"]))
+            else:
+                unselectable.add(session_id)
+        # Seats is read on the daemon's main thread, which also performs
+        # selection and starts the PAM helper. A helper already selected
+        # by any greeter before this fence must have started by now.
+        _call(self.connection, display_owner, DISPLAY_PATH, PROPERTIES, "Get",
+              GLib.Variant("(ss)", (DISPLAY, "Seats")), "(v)")
+        fenced_at = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+        with self._lock:
+            if self._changes != changes:
+                return False
+            self._observation = Observation(display_owner, daemon, logind_owner,
+                                            fenced_at, candidates, unselectable)
+        return True
 
     def lookup(self, uid, username, service, daemon, started, *, fresh=False):
         if not SDDM.signs_in(service) or not self._operation.acquire(blocking=False):
@@ -212,8 +238,13 @@ class SddmReturnEvidence:
             if len(original) != (0 if fresh else 1):
                 return None
             current = []
-            for session_id, listed_uid, name, _seat, path in self._sessions(observed.logind_owner):
-                if name != username and listed_uid != uid:
+            sessions = self._sessions(observed.logind_owner)
+            with self._lock:
+                # Removals reach the filter before this reply, so a listed ID
+                # that is still excused names the snapshot's own session.
+                unselectable = set(observed.unselectable)
+            for session_id, listed_uid, name, _seat, path in sessions:
+                if (name != username and listed_uid != uid) or session_id in unselectable:
                     continue
                 properties = self._properties(observed.logind_owner, path)
                 if properties["Service"] != service:

@@ -264,9 +264,12 @@ authorize or write a grant.
 derives the eligible child from bus credentials and returns absolute monotonic
 microseconds. Both inputs are absolute realtime microseconds; zero means no
 endpoint. Inputs and the result must be safe integers for GJS. No caller-selected
-target or grant is accepted. The broker prefers a positive native endpoint,
-even after expiry, otherwise uses the timer endpoint, then takes the maximum with its live
-AccountsService grant. Inputs retain the existing child-observation trust and
+target or grant is accepted. The broker uses a positive native endpoint even
+after expiry, falling back to the timer endpoint only when the native one is
+absent. A live AccountsService grant can extend the countdown. A scheduled
+grant can extend it only if the allowance lasts until the grant starts.
+The broker checks the wait and duration separately, since their sum can
+exceed either limit. Inputs retain the existing child-observation trust and
 authorize no writes. The older calculation methods remain compatible.
 Clock mapping, refresh and failure behavior belong to
 [countdown and expiry](Screen-Time.md#countdown-and-expiry-enforcement).
@@ -452,7 +455,8 @@ The helper supplies its reply deadline on a clock that includes time spent
 suspended. The broker checks that the helper still owns its bus connection
 and rechecks a retained session under the grant lock. Saved time stays
 reversible until the broker verifies the attempt and usable time at
-handoff. When app access expires during this check, the broker attempts both
+handoff. If the clock moves back before the grant's start, only remaining
+daily time can permit entry. When app access expires during this check, the broker attempts both
 to restore the blocks and to close matching apps. The login manager owns the
 subsequent unlock or launch.
 

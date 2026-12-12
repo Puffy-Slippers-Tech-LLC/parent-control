@@ -47,8 +47,10 @@ desktop, verify the local logind session, its UID and its start time.
 One table in the shared desktop module holds a row per login manager. The
 session-limit helper, the broker's session lookup and runtime-cap cleanup, and
 the gate sync ask it. The native PAM module takes its answer from the helper
-it already runs, so C keeps no second list. A row takes effect only where the
-package has installed that manager's hooks; SDDM's row looks for its packaged
+it already runs, so C keeps no second list. It names SDDM's sign-in service
+only to bind that attempt to its helper, account check and PAM message. A row
+takes effect only where the package has installed that manager's hooks.
+SDDM's row looks for its packaged
 hook executable. That file switches the row on by itself, so the package
 installs it only once the manager's PAM hooks are in place. A later manager
 adds a row and its hooks. [PAM module](../../tools/pam_oh_no_parent_control.c) · [Session-limit helper](../../tools/session_limit_check.py) · [Desktop IDs](../../broker/oh_no_parent_control/desktops.py) · [Broker session lookup and cap cleanup](../../broker/oh_no_parent_control/adapters.py) · [Gate sync](../../tools/session_gate_sync.py)
@@ -132,17 +134,26 @@ target.
 SDDM keeps the chosen session ID in the daemon. The optional root
 `sddm-greeter` session hook runs the session-limit helper with
 `--observe-sddm-greeter` after logind registers the greeter and before it
-starts. The broker snapshots the sessions from every seat, including
-inactive and closing SDDM sessions. It then reads the daemon's public
+starts. On the first greeter after boot, the broker may not yet be running.
+The hook requests activation over D-Bus and waits up to 25 seconds for the
+reply. The broker snapshots the sessions from every seat, including inactive
+and closing SDDM sessions. It then reads the daemon's public
 `org.freedesktop.DisplayManager.Seats` property on the same main thread that
 chooses the session and starts each sign-in helper. The snapshot applies to
 helpers started after that read, regardless of which greeter requested them.
 An earlier selection cannot borrow a later greeter's snapshot.
 
-The broker observes logind removals before collecting the snapshot. A removal
-invalidates the snapshot because a competing session can become eligible and
-disappear before PAM sees it, and logind can reuse session IDs. After
-authentication, `verified_return` checks the helper's user and launch mode.
+The broker observes logind removals before collecting the snapshot. SDDM
+returns only to an online session of its own service. If a session ends
+during collection, the broker retries the snapshot up to twice. It excludes
+sessions from other services and those already closing at sign-out. It
+ignores the first removal of each excluded ID because that session could
+never be selected. Any other removal invalidates the snapshot, including
+the end of a remote login that began while the greeter waited. A competing
+session could have appeared and disappeared before PAM saw it, and logind
+can reuse IDs.
+
+After authentication, `verified_return` checks the helper's user and launch mode.
 Exactly one possible target must have been observed for the account, it must
 remain the only candidate, and its UID, service, session ID, start time and
 paired desktop must still match. A broker restart or change of logind or
@@ -151,8 +162,9 @@ fresh evidence.
 For a fresh sign-in, the helper must carry a launch command and the
 observation must rule out a retained destination for that child. SDDM can
 unlock an earlier selection as soon as the account check succeeds, before
-`open_session`. A session disappearing during authentication therefore
-invalidates the evidence even if the current session list is empty. The
+`open_session`. A session SDDM could have chosen that disappears during
+authentication therefore invalidates the evidence even if the current session
+list is empty. A closing session is no destination for either route. The
 account check binds its fresh-session proof to the account name and numeric
 UID for the session check on the same PAM handle. A limited child needs a
 new greeter observation if the earlier observation has been invalidated.
@@ -162,7 +174,10 @@ Ordinary accounts and the station keep their own sign-in routes.
 After a failed fresh sign-in, the same greeter can pass its previous launch command to
 the root helper during a return. A launch command together with an existing
 SDDM session leaves the destination uncertain, so the hook refuses the
-attempt before starting saved time. Retrying on that greeter can give the
+attempt before starting saved time. The entry hook must run before
+`pam_systemd` registers the new session. Its own session then never counts as
+existing, and a refusal leaves no session whose removal would invalidate the
+greeter's evidence. Retrying on that greeter can give the
 same result. Signing in to another account, letting the greeter close, then
 choosing **Switch User** opens a fresh greeter if the seat has none. Qualify
 that recovery with the child's desktop retained during installed testing.

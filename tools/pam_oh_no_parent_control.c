@@ -56,6 +56,9 @@
 #define ACCOUNT_DATA "oh-no-parent-control.kiosk-account-checked"
 #define DESKTOP_DATA "oh-no-parent-control.desktop-checked"
 #define SDDM_FRESH_DATA "oh-no-parent-control.sddm-fresh-account"
+/* The helper owns the pairing. This names the one service whose attempt the
+ * module binds to its helper, its account check and the PAM conversation. */
+#define SDDM_SERVICE "sddm"
 #define RUNTIME_MAX_DATA "systemd.runtime_max_sec"
 
 struct sddm_fresh_account {
@@ -343,7 +346,7 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
     if (child == 0) {
         /* Keep the entry worker's bus connection tied to the SDDM helper
          * that is holding this PAM attempt. */
-        if (strcmp(service, "sddm") == 0 &&
+        if (strcmp(service, SDDM_SERVICE) == 0 &&
             (prctl(PR_SET_PDEATHSIG, SIGKILL, 0L, 0L, 0L) != 0 || getppid() != parent))
             _exit(127);
         int null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
@@ -367,7 +370,7 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
     if (WEXITSTATUS(status) == 1) {
         /* SDDM's generic failure string omits the reason. Use the existing
          * Malcontent translation in the PAM information conversation. */
-        if (operation != NULL && strcmp(service, "sddm") == 0)
+        if (operation != NULL && strcmp(service, SDDM_SERVICE) == 0)
             pam_info(pamh, dgettext("malcontent", "User ‘%s’ has no time remaining"), "[Child user]");
         return PAM_ACCT_EXPIRED;
     }
@@ -420,7 +423,7 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
         return PAM_SUCCESS;
     if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
         return PAM_USER_UNKNOWN;
-    if (strcmp(service, "sddm") == 0) {
+    if (strcmp(service, SDDM_SERVICE) == 0) {
         result = pam_set_data(pamh, SDDM_FRESH_DATA, NULL, NULL);
         if (result != PAM_SUCCESS)
             return result;
@@ -511,7 +514,7 @@ enter_desktop(pam_handle_t *pamh)
         pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS ||
         service == NULL || *service == '\0')
         return PAM_SESSION_ERR;
-    if (strcmp(service, "sddm") == 0) {
+    if (strcmp(service, SDDM_SERVICE) == 0) {
         const void *fresh_account = NULL;
         if (pam_get_data(pamh, SDDM_FRESH_DATA, &fresh_account) != PAM_SUCCESS || fresh_account == NULL)
             return PAM_SESSION_ERR;

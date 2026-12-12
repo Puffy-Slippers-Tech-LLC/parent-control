@@ -613,7 +613,8 @@ The checked-in Codex profile selects `workhorse` at Standard speed; see
 and explicit effort overrides.
 Each new repair session reads the current defaults; editing them does not change
 an already running session. `--model` and `--effort` override their respective
-profile values, including remembered explicit overrides on `--resume`. Model and
+profile values, and [`--agent`](../docs/Execution-Plans.md#common-launcher-interface)
+overrides the configured agent, including remembered explicit overrides on `--resume`. Model and
 effort must resolve to nonempty tokens. Missing or malformed profiles fail without hidden defaults;
 the native runtime still determines model and effort support.
 Before running tests, a new launcher runs `codex update` or `claude update` for

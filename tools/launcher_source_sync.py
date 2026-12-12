@@ -8,12 +8,13 @@ from pathlib import Path
 import signal
 import subprocess
 
+from agent_adapter import AGENT_VARIABLE
 from host_dispatch import git, require_checkout
 
 
 STATUS = 78
 BOUNDARY_AGENT_ENV = 'ONPC_TEST_SYNC_UPSTREAM'
-BOUNDARY_AGENT_ENV_KEYS = ('PATH', 'NVM_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR')
+BOUNDARY_AGENT_ENV_KEYS = ('PATH', 'NVM_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', AGENT_VARIABLE)
 
 
 class SyncError(ValueError):
@@ -232,7 +233,9 @@ def synchronize_checkout(root, branch, *, previous_runs=(), retained_start=False
                     from agent_adapter import resolve_profile, resolve_selection
                     try:
                         # Pin the profile before the pull can conflict with its config.
-                        selection = resolve_selection(root)
+                        # Test workers carry the launcher's --agent only in these settings.
+                        settings = json.loads(os.environ.get(BOUNDARY_AGENT_ENV, '{}')) if boundary else {}
+                        selection = resolve_selection(root, settings.get(AGENT_VARIABLE))
                         profile = resolve_profile('conflict_resolver', selection=selection)
                     except ValueError as error:
                         profile_error = error

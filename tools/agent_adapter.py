@@ -1,17 +1,21 @@
 """Session preparation and protocol boundary; acceptance belongs to launchers.
 
 Live sessions pin their executing checkout's selection. The checked-in `agent`
-field selects one of two fixed adapters; there is no cross-agent fallback.
+field, or a launcher's --agent, selects one of two fixed adapters; there is no
+cross-agent fallback.
 Agent-free policy defaults need no selection.
 """
 
 from dataclasses import dataclass, replace
+import os
 from pathlib import Path
 import re
 import subprocess
 from typing import Iterator, Literal, NamedTuple, Protocol
 
 
+# Set by the launcher controller for --agent and inherited by its detached run.
+AGENT_VARIABLE = 'ONPC_LAUNCHER_AGENT'
 Role = Literal['backend_reviewer', 'monitor', 'worker', 'translator']
 ProfileRole = Literal['implementation', 'backend_reviewer', 'monitor',
                       'worker', 'translator', 'commit_helper', 'conflict_resolver']
@@ -64,7 +68,7 @@ WORKFLOWS = {
 class AgentSelection:
     """One logical session's choice from its executing checkout, never provenance."""
 
-    name: Literal['codex', 'claude']
+    name: str
     root: Path
 
     def record(self) -> dict:
@@ -74,8 +78,7 @@ class AgentSelection:
     @classmethod
     def from_record(cls, value: dict, *, root: Path) -> 'AgentSelection':
         if (not isinstance(value, dict) or set(value) != {'name', 'root'}
-                or value['name'] not in ('codex', 'claude')
-                or not isinstance(value['root'], str)
+                or not all(isinstance(item, str) and item for item in value.values())
                 or value['root'] != str(root.resolve())):
             raise ValueError('invalid executing checkout agent selection handoff')
         return cls(value['name'], root.resolve())
@@ -85,13 +88,17 @@ class AgentSelection:
         if self.name == 'claude':
             from agent_claude import ClaudeAdapter
             return ClaudeAdapter(self.root)
-        from agent_codex import CodexAdapter
-        return CodexAdapter(self.root)
+        if self.name == 'codex':
+            from agent_codex import CodexAdapter
+            return CodexAdapter(self.root)
+        raise ValueError(f'agent {self.name} has no launcher adapter')
 
 
-def resolve_selection(root: Path) -> AgentSelection:
+def resolve_selection(root: Path, override: str | None = None) -> AgentSelection:
     """Read only the executing checkout, after branch/host dispatch has settled.
 
+    A launcher's --agent supersedes the configured agent for its run only. It
+    must name a provider configured beside `tools` under `agents`.
     Legacy agent-free documents may omit agent; a live selection must not.
     Resolving records configuration, not CLI readiness or model access. Callers
     retain this frozen value through turns/helpers/retries without rereading it.
@@ -100,11 +107,18 @@ def resolve_selection(root: Path) -> AgentSelection:
     root = root.resolve()
     try:
         document = read_document(root / 'config/environment.json')
-        if 'agent' not in document:
+        override = override or os.environ.get(AGENT_VARIABLE)
+        if override:
+            profiles = document.get('agents')
+            providers = [name for name in profiles if name != 'tools'] if isinstance(profiles, dict) else []
+            if override not in providers:
+                raise ValueError(f'--agent {override} is not configured under agents; '
+                                 f'choose from: {", ".join(providers) or "none"}')
+        elif 'agent' not in document:
             raise ValueError('agent is required for a live session')
     except ValueError as error:
         raise ValueError(f'Cannot select an agent for executing checkout {root}: {error}') from error
-    return AgentSelection(document['agent'], root)
+    return AgentSelection(override or document['agent'], root)
 
 
 class ModelProfile(NamedTuple):
@@ -476,7 +490,6 @@ def report_readiness(root: Path, environment: dict[str, str]) -> None:
 
 
 if __name__ == '__main__':
-    import os
     import sys
 
     # Isolated Python setup invocations do not add the script directory.

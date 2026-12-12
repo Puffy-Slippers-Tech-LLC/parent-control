@@ -311,10 +311,10 @@ sub enter_kiosk_mate_password {
             my $game = ($journey->{prefix} // '') =~ /\Agame-(?:expiry|fullscreen)-request\z/
                 && ($journey->{stage_prefix} // '') eq 'request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'other-child,parent,600,1';
-            my $reminders = ($journey->{prefix} // '') =~ /\Areminder-notifications-(first|enabled|disabled|after)\z/
+            my $reminders = ($journey->{prefix} // '') =~ /\Areminder-notifications-(first|enabled|disabled|persistence|after)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
-                && ref($request) eq 'ARRAY' && join(',', @$request) eq
-                    ($1 eq 'first' ? 'child,parent,240,0' : 'child,parent,480,0');
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,'
+                    . ($1 eq 'first' ? 240 : $1 eq 'persistence' ? 600 : 480) . ',0';
             $game ||= ($journey->{prefix} // '') =~ /\Agame-access-(request|recovery)\z/
                 && ($journey->{stage_prefix} // '') eq $1 . '-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq

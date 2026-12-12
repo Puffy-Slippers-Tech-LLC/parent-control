@@ -180,10 +180,11 @@ cannot certify an active generation.
 
 [Session-entry reconciliation](#session-entry-reconciliation) checks that the
 restored blocks are effective before closing apps. A short-lived system
-service starts outside the broker's private mounts and drops to the selected
-child's UID and groups before inspecting any target. It must open a fixed
-unaffected file and receive the kernel's `EPERM` refusal when opening each
-present concrete native target and each present ELF match for a native
+service starts outside the broker's private mounts, drops to the selected
+child's UID and groups, and checks files from a fresh non-dumpable process.
+This gives the policy daemon the child's identity from the first read. The probe
+must open a fixed unaffected file and receive the kernel's `EPERM` refusal for
+each present concrete native target and each present ELF match for a native
 wildcard. It opens the resolved file for a concrete symlink and scans only
 regular entries for wildcards. Missing payloads and wildcard directories can
 remain absent. A readable non-ELF wildcard match leaves entry unconfirmed when
@@ -192,7 +193,8 @@ verify the separate execute guard for those files. Ordinary non-executable
 documents may still open. An omitted rule for a present payload that needs it,
 unexpected object or filesystem error, inaccessible control or service failure
 also leaves entry unconfirmed. Refusals from FUSE mounts cannot confirm
-enforcement. The service has finite queue, start, runtime and stop limits.
+enforcement. The packaged execution-probe unit drop-in bounds queue time.
+The transient service also has finite start, runtime and stop limits.
 The broker retries for up to ten seconds and rejects results returned after
 that deadline. If confirmation fails, the broker still attempts to close the
 matching apps under the child's current policy and reports the app failure.

@@ -18,6 +18,7 @@ DEFAULT_GRANT_SECONDS = 240
 # Keep five minutes at observer readiness, with three minutes available for
 # returning from approval, desktop entry and the real game's launch and setup.
 RENEWAL_GRANT_SECONDS = 480
+SIGN_OUT_GRANT_SECONDS = 600
 # Riley's S rule matches neither the native activity nor the game, so her
 # later approvals leave soft apps off and her warnings count total time.
 ALLOW_SOFT = False
@@ -77,19 +78,23 @@ for name, seconds, entry in (('first', DEFAULT_GRANT_SECONDS, 'fresh'),
                     name + '-greeter': 'ui:gdm-returned'})
     ACTIONS[name + '-warning'] = 'observe-' + name
 
-# Save independent final choices before reboot, without another grant.
+# Save the final choices, then allow a normal sign-out from the retained game
+# desktop. Rebooting with that desktop still locked left a Shell crash report.
 SCREENS.update(prefixed_stages('persistence', obtain_time(initial='observed',
-    child='fixture-child', approver='fixture-parent', duration_seconds=RENEWAL_GRANT_SECONDS,
+    child='fixture-child', approver='fixture-parent', duration_seconds=SIGN_OUT_GRANT_SECONDS,
     allow_soft=ALLOW_SOFT, exit='automatic')))
-for stage in tuple(SCREENS):
-    if stage.startswith('persistence-approval-') or stage == 'persistence-new-returned':
-        del SCREENS[stage]
-SCREENS.update({'persistence-cancel': 'ui:kiosk-request-cancel',
-                'persistence-returned': 'ui:gdm-station-returned',
+SCREENS.update({**prefixed_stages('persistence-riley', desktop_entry('child', source='gdm', entry='retained')),
+                'persistence-riley-desktop': 'system:child-desktop-identity',
+                'persistence-riley-logout': 'system:child-logout',
+                'persistence-riley-gdm-logged-out': 'ui:gdm-returned',
                 **prefixed_stages('reboot-parent', fresh_desktop('parent')),
+                **prefixed_stages('reboot-parent', parent_management()),
+                'sign-out-revoke-open': 'ui:revoke-open',
+                'sign-out-revoke-confirm': 'ui:revoke-confirm',
+                'sign-out-revoke-cleared': 'ui:revoke-cleared-balances',
                 'reboot-requested': 'system:parent-desktop-identity',
                 'reboot-greeter': 'ui:gdm-list'})
-LOGINS['reboot-parent'] = 'parent'
+LOGINS.update({'persistence-riley': 'child', 'reboot-parent': 'parent'})
 SCREENS.update(prefixed_stages('after', obtain_time(initial='observed',
     child='fixture-child', approver='fixture-parent', duration_seconds=RENEWAL_GRANT_SECONDS,
     allow_soft=ALLOW_SOFT, exit='automatic')))
@@ -119,9 +124,11 @@ PLAN = JourneyPlan(prefix='reminder-notifications', worker_mode='reminder_notifi
     child_bindings={**PROFILE_PLAN.child_bindings, 'jordan-zero': 'existing'},
     match_checks=PROFILE_PLAN.match_checks, access_checks=PROFILE_PLAN.access_checks,
     kiosk_request=('child', 'parent', RENEWAL_GRANT_SECONDS, ALLOW_SOFT),
-    kiosk_requests={stage: ('child', 'parent', DEFAULT_GRANT_SECONDS, ALLOW_SOFT)
+    kiosk_requests={stage: ('child', 'parent', seconds, ALLOW_SOFT)
+                    for prefix, seconds in (('first', DEFAULT_GRANT_SECONDS),
+                                            ('persistence', SIGN_OUT_GRANT_SECONDS))
                     for stage, tag in SCREENS.items()
-                    if stage.startswith('first-') and tag[3:] in (
+                    if stage.startswith(prefix + '-') and tag[3:] in (
                         'kiosk-request-select', 'kiosk-request-estimate',
                         'kiosk-bound-mate-open', 'kiosk-bound-mate-qualified',
                         'kiosk-bound-mate-rechecked', 'kiosk-bound-mate-submit-success')},
@@ -178,6 +185,10 @@ class ReminderNotificationsJourney(DailySoftProfileJourney):
         elif stage == 'disabled-riley-desktop':
             require(observed['system']['session_sha256'] == self.retained_child_session,
                     'reminder-notifications:retained-child-session-changed')
+        elif stage == 'sign-out-revoke-cleared':
+            balances = observed['ui']['revoke_cancel']['balances']
+            require(all(balances[key]['seconds'] == 0 for key in ('daily', 'one_time', 'total')),
+                    'reminder-notifications:sign-out-grant-cleared')
         if '-policy-' in stage:
             value = observed['ui']['language_policy']
             saved = {key: deepcopy(value[key]) for key in ('settings', 'rows')}
@@ -282,7 +293,9 @@ class ReminderNotificationsJourney(DailySoftProfileJourney):
         journey.reminder(guard, 'save', 'jordan')
         require(journey.saved(guard, child='jordan') == {**journey.jordan_defaults, 'records': []},
                 'reminder-notifications:saved-empty')
-        journey.select(guard, 'riley')
+        journey.select(guard, 'riley', SIGN_OUT_GRANT_SECONDS)
+        journey.ui.observe('kiosk-request-estimate')
+        guard()
         return journey.final_preferences
 
     @staticmethod

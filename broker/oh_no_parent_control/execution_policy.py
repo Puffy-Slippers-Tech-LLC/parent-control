@@ -9,6 +9,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import (
     emit_failure, emit_failure_once, error_code, get_logger, record_exception,
 )
 import os
+import secrets
 import stat
 import subprocess
 import tempfile
@@ -437,11 +438,15 @@ class FapolicydPolicy:
         outside it. Bound both the systemd job and the service lifetime.
         """
         try:
+            # The packaged prefix drop-in bounds the queued job. Some systemd
+            # releases reject JobTimeoutSec on transient unit creation.
+            unit = "onpc-execution-probe-refusal-" + secrets.token_hex(16) + ".service"
             # Paths travel over stdin, keeping unit metadata and argv redacted.
             completed = subprocess.run(
                 (SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
+                 "--unit=" + unit,
                  "--description=Oh No! Parent Control app refusal check", "--expand-environment=no",
-                 "--no-ask-password", "--working-directory=/", f"--property=JobTimeoutSec={PROBE_SECONDS}",
+                 "--no-ask-password", "--working-directory=/",
                  f"--property=TimeoutStartSec={PROBE_SECONDS}", f"--property=RuntimeMaxSec={PROBE_SECONDS}",
                  "--property=TimeoutStopSec=1", "--property=KillSignal=SIGKILL",
                  "--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID", "--property=LimitCORE=0",

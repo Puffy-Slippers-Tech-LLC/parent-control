@@ -876,9 +876,12 @@ class EnforcementConfirmationTests(unittest.TestCase):
         command, options = runs[0]
         self.assertEqual(command[0], "/usr/bin/systemd-run")
         for option in ("--pipe", "--wait", "--property=NoNewPrivileges=yes",
-                       "--property=JobTimeoutSec=2", "--property=TimeoutStartSec=2",
+                       "--property=TimeoutStartSec=2",
                        "--property=RuntimeMaxSec=2", "--property=TimeoutStopSec=1"):
             self.assertIn(option, command[:command.index("--")])
+        unit, = (arg for arg in command if arg.startswith("--unit="))
+        self.assertRegex(unit, r"^--unit=onpc-execution-probe-refusal-[0-9a-f]{32}\.service$")
+        self.assertFalse(any(arg.startswith("--property=JobTimeoutSec=") for arg in command))
         self.assertEqual(command[-4:-1], ("/usr/bin/python3", "-I", "-S"))
         self.assertNotIn("/usr/bin/game", command)
         self.assertEqual(json.loads(options["input"]),

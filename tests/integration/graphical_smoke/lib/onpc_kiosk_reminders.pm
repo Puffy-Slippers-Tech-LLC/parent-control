@@ -12,6 +12,7 @@ use onpc_app_rows ();
 
 use constant DEFAULT_GRANT_SECONDS => 240;
 use constant RENEWAL_GRANT_SECONDS => 480;
+use constant SIGN_OUT_GRANT_SECONDS => 600;
 
 sub run {
     onpc_progress::operation('Qualifying child-bound reminder saves across request surfaces');
@@ -221,13 +222,19 @@ sub notifications {
         $journey->seen($_) for ("$name-warning", "$name-leave-lock", "$name-greeter");
     }
     my $persistence = $journey->scope('persistence');
-    $persistence->{kiosk_request} = ['child', 'parent', RENEWAL_GRANT_SECONDS, 0];
-    onpc_request_flow::prepare($persistence, 'new', 'new', 'observed',
-        'fixture-child', 'fixture-parent', RENEWAL_GRANT_SECONDS, 0, 'kiosk');
-    $journey->seen($_) for ('persistence-cancel', 'persistence-returned');
-    onpc_gdm::sign_in_challenge($journey, 'reboot-parent',
+    $persistence->{kiosk_request} = ['child', 'parent', SIGN_OUT_GRANT_SECONDS, 0];
+    onpc_request_flow::obtain_time($persistence, 'observed',
+        'fixture-child', 'fixture-parent', SIGN_OUT_GRANT_SECONDS, 0, 'automatic');
+    my $child_desktop = onpc_desktop_session::enter_desktop($journey, 'gdm', 'child',
+        'retained', 'success', 'persistence-riley');
+    $journey->consume_observation('persistence-riley-desktop', $child_desktop);
+    $journey->seen($_) for ('persistence-riley-logout', 'persistence-riley-gdm-logged-out');
+    my $reboot_desktop = onpc_gdm::sign_in_challenge($journey, 'reboot-parent',
         'reboot-parent-installed-greeter', 'reboot-parent-parent-focused', 'reboot-parent-desktop');
-    $journey->seen($_) for ('reboot-requested', 'reboot-greeter');
+    $journey->consume_observation('reboot-parent-desktop', $reboot_desktop);
+    onpc_parent::named_management($journey, 'reboot-parent', 'child');
+    $journey->seen($_) for ('sign-out-revoke-open', 'sign-out-revoke-confirm',
+        'sign-out-revoke-cleared', 'reboot-requested', 'reboot-greeter');
     my $after = $journey->scope('after');
     $after->{kiosk_request} = ['child', 'parent', RENEWAL_GRANT_SECONDS, 0];
     onpc_request_flow::obtain_time($after, 'observed',

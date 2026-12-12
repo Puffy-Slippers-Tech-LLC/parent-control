@@ -2848,6 +2848,7 @@ def test_system_listing_is_host_safe_and_lists_only_registered_tests():
     assert commands.execution_selections(ROOT, [('system', [])]) == [
         ('system', []), ('system', ['--id', '287', '--upgrade-inputs']),
         ('system', ['--id', '288', '--upgrade-inputs']),
+        ('system', ['--id', '320', '--upgrade-inputs', '--upgrade-from=v2.0']),
         *(('system', [name]) for name in scheduled)]
     dispatcher = runpy.run_path(str(ROOT / 'tools/onpc-test-runner'))
     with pytest.raises(ValueError, match='check-selector-conflict'):

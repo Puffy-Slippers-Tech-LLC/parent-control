@@ -65,7 +65,7 @@ CATEGORIES = {
     'artifacts': CategorySpec('two fresh package/fixture builds and reproducibility; build, prepare (verified reuse), verify PATH, compare FIRST SECOND'),
     'graphical-worker': CategorySpec('contained host graphical-worker transfer, exit and interruption checks; no VM'),
     'package-notice': CategorySpec('host-native APT/dpkg notice lifecycle in private chroots; Ubuntu/Debian hosts only'),
-    'system': CategorySpec('installed lifecycle, security and registered standalone checks; separate 287/288 upgrades by default; --id N[,N...] or --area/--test focuses selection; optional --artifacts; --previous-artifacts, --list', scope='vm'),
+    'system': CategorySpec('installed lifecycle, security and registered standalone checks; separate 287/288/320 upgrades by default; --id N[,N...] or --area/--test focuses selection; optional --artifacts; --previous-artifacts, --list', scope='vm'),
     'e2e': CategorySpec('all runnable E2E cases by default; --subcategory NAME; --id N[,N...] selects exact coverage IDs; --list; optional --artifacts (otherwise built automatically)', scope='vm',
                         subcategories=(SubcategorySpec('general', vm_tags='general'),
                                        SubcategorySpec('e2e-heavy', vm_tags='heavy'))),
@@ -238,21 +238,33 @@ def system_check_selection(args):
 
 
 def execution_selections(root, selections):
-    """Expand complete leaves; focused routes retain their original guards."""
+    """Expand complete leaves and prepare inputs for upgrade cases chosen by ID.
+
+    Other focused routes retain their original guards.
+    """
     result = []
     for kind, args in selections:
-        if kind == 'system' and not args:
-            result.extend((kind, options) for options in (
-                [], ['--id', '287', '--upgrade-inputs'],
-                ['--id', '288', '--upgrade-inputs']))
-            import runpy
+        focused = args[1].split(',') if kind == 'system' and len(args) == 2 and args[0] == '--id' else None
+        if kind != 'system' or (args and focused is None):
+            result.append((kind, list(args)))
+            continue
+        import runpy
+        from upgrade_history import FROM_OPTION
+        registry = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                                      'tests/integration/system_case_ids.py'))
+        upgrades = {str(identifier): source for identifier, source in registry['UPGRADE_HISTORIES'].items()}
+        if focused is None:
+            result.append((kind, []))
+        elif current := [identifier for identifier in focused if identifier not in upgrades]:
+            result.append((kind, ['--id', ','.join(current)]))
+        result.extend((kind, ['--id', identifier, '--upgrade-inputs', *([FROM_OPTION + source] if source else [])])
+                      for identifier, source in upgrades.items() if focused is None or identifier in focused)
+        if focused is None:
             listing = runpy.run_path(str(root / 'tests/integration/system_checks.py'))
             names = listing['runnable'](root / 'tests/integration')
             if not names:
                 raise ValueError('system inventory contains no registered checks')
             result.extend((kind, [name]) for name in names)
-        else:
-            result.append((kind, list(args)))
     return result
 
 
@@ -459,7 +471,8 @@ Complete categories (combine in any order; host runs before VM work)
   Latest category-ID-VMs.webm files live in output/test-runs/recordings/.
   VM names follow numeric config IDs; no timestamp, age or size rotation.
   system --id N[,N...] selects persistent IDs shown by system --list.
-  Bare system runs 287 and 288 for each eligible source release on each VM family.
+  Bare system runs 287 and 288 for each eligible source release on each VM family,
+  and 320 from v2.0. Families whose minimum version is newer skip that source.
   system --list includes the registered standalone installed checks.
   system CHECK selects a named standalone check or engineering qualification.
   E2E building blocks are not standalone registrations. A focused qualification

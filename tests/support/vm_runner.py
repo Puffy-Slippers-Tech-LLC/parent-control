@@ -106,8 +106,6 @@ INVENTORIES = {
     'startup': ('test_child_extension_startup_recovery',),
 }
 
-# Comprehensive activation remains selected separately from lightweight
-# installation prerequisites; default selection schedules only the full history.
 RECOVERY_INVENTORIES = {
     **INVENTORIES,
     'removal': tuple(history.case_id for history in runner.REMOVAL_HISTORIES),

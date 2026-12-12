@@ -35,7 +35,8 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import prepare_baseline as baseline
-from system_case_ids import UNBOUND_CASES, identity_for_case, parse_recording_ids, validate_inventory
+from system_case_ids import (BY_ID, UNBOUND_CASES, UPGRADE_HISTORIES, identity_for_case, parse_recording_ids,
+                             validate_inventory)
 from system_removal_ownership import OWNERSHIP_GROUPS
 from system_removal_identity import IDENTITY_FILESYSTEM_GROUPS
 
@@ -50,7 +51,7 @@ FIRST_CONFIGURE_CASE = 'test_first_configuration_interruption_retry'
 FIRST_CONFIGURE_PHASES = ('first-configure', 'first-configure-rebooted')
 PREVIOUS_POLICY_CASE = 'test_previous_package_policy_preservation'
 PREVIOUS_POLICY_PHASES = ('previous-policy', 'installed', 'rebooted')
-# Explicit-only history on the same old-package/update/reboot phases.
+# This history uses the same old-package/update/reboot phases.
 SAVED_GRANT_UPDATE_CASE = 'test_saved_grant_update'
 PREVIOUS_HISTORY_CASES = (PREVIOUS_POLICY_CASE, SAVED_GRANT_UPDATE_CASE)
 TRUSTED_FIXTURES_CASE = 'test_trusted_native_upgrade_fixtures'
@@ -600,29 +601,19 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
         chosen = {name: tuple(case for case in cases if (name, case) in selected)
                   for name, cases in chosen.items()}
         chosen = {name: cases for name, cases in chosen.items() if cases}
-    if KIOSK_ACTIVATION_CASE in chosen.get('package', ()):
-        # The comprehensive installation history includes the same readiness
-        # assertions. Keep readiness independently selectable and available as
-        # a lightweight prerequisite, without scheduling a duplicate history.
-        chosen['package'] = tuple(case for case in chosen['package']
-                                  if case not in PACKAGE_READINESS_CASES)
-    # Qualification and the saved-time update are explicit, isolated old-package
-    # histories. In particular, --previous-artifacts alone must not add them to
-    # an upgrade suite.
-    explicit = (TRUSTED_FIXTURES_CASE, SAVED_GRANT_UPDATE_CASE)
-    if test not in explicit and not identities and 'package' in chosen:
-        chosen['package'] = tuple(case for case in chosen['package'] if case not in explicit)
+    if test is None and not identities and 'package' in chosen:
+        # The system category schedules these separately with earlier-package
+        # inputs. An explicit package pair adds only policy preservation here.
+        upgrades = {BY_ID[identifier].case_id for identifier in UPGRADE_HISTORIES}
+        if fresh_install:
+            upgrades.remove(PREVIOUS_POLICY_CASE)
+        chosen['package'] = tuple(case for case in chosen['package'] if case not in upgrades)
     trusted_fixtures = TRUSTED_FIXTURES_CASE in chosen.get('package', ())
     require(not trusted_fixtures or chosen == {'package': (TRUSTED_FIXTURES_CASE,)},
             'selection:trusted-fixtures-requires-isolated-history')
     require(SAVED_GRANT_UPDATE_CASE not in chosen.get('package', ()) or
             chosen == {'package': (SAVED_GRANT_UPDATE_CASE,)},
             'selection:saved-grant-update-requires-isolated-history')
-    # This optional history needs explicit earlier-package inputs. Ordinary
-    # current-package suites keep their independent baseline histories.
-    if not fresh_install and test is None and not identities and 'package' in chosen:
-        chosen['package'] = tuple(case for case in chosen['package']
-                                  if case != PREVIOUS_POLICY_CASE)
     require(not fresh_install or not any(history.case_id in chosen.get('removal', ())
             for history in REMOVAL_HISTORIES[1:]), 'selection:recovery-requires-current-package')
     require(not fresh_install or FIRST_CONFIGURE_CASE not in chosen.get('package', ()),
@@ -745,7 +736,7 @@ def resume_selection(selection, completed, *, fresh_install=False):
                           ((item.prerequisite and (item.area != 'removal' or
                                                   item.case_id in histories)) or
                            item.case_id in histories or
-                           item.case_id in PACKAGE_READINESS_CASES)))
+                           (fresh_install and item.case_id in PACKAGE_READINESS_CASES))))
     phases = tuple(phase for phase in selection.phases if any(item.phase == phase for item in remaining))
     return replace(selection, phases=phases, executions=remaining)
 

@@ -647,10 +647,16 @@ decision cannot clear another ticket's hold. See the
 verification and close-out. Rounds span all selected families and host work;
 logical task charges do not multiply with the VM count.
 
-`tools/run-tests vm` and `all` include current-package system tests, two separate
-upgrade histories (287 policy preservation and 288 trusted native fixtures),
-registered standalone checks and ready E2E cases. Bare `system` schedules both
-histories for every eligible source release on each VM family. Each uses
+`vm` and `all` include every runnable system and ready E2E case, for both
+`tools/run-tests` and `tools/fix-tests`. System work comprises current-package
+tests, three separate upgrade histories (287 policy preservation, 288 trusted
+native fixtures and 320 saved time) and registered standalone checks. Bare
+`system` schedules 287 and 288 for every eligible source release on each VM
+family, and 320 from v2.0. `UPGRADE_HISTORIES` in the
+[case registry](system_case_ids.py) owns both their omission from the
+current-package suite and their separate scheduling. Selecting them by ID, as in
+`tools/fix-tests system --id 320`, prepares the same inputs. Callers never supply a
+source release. Each uses
 the existing `--id N --upgrade-inputs` route and its independent preparation,
 restore, failure reporting, resume prerequisites and cleanup. History 289 remains
 pending and is never selected. Other pending/retired system IDs and pending E2E
@@ -1532,9 +1538,9 @@ excludes older sources from the window. The minimum is 1.0 for Ubuntu 26.04,
 2.0 for Fedora 44 and 45, 2.1 for Ubuntu 26.10, and 3.0 for Kubuntu 26.04.
 When the window is empty, the runner uses the newest eligible earlier release.
 A missing minimum is a configuration error. If the minimum is above main, the
-system upgrade checks report the future support version and skip, including
-explicit `--upgrade-from` requests. Automatic selection also skips a family
-when main is already at its minimum.
+system upgrade checks report the future support version and skip. They also
+skip a family when main is already at its minimum or the requested source
+release is older than that minimum, including for `--upgrade-from` requests.
 Skips succeed without starting an upgrade attempt. Each selected source gets a
 separate attempt and checkpoint identity bound to the target build.
 
@@ -1670,11 +1676,11 @@ Normal removal clears a running grant, purge clears a saved grant, and each
 reinstall verifies empty grant status. The RPM post-erase history shares the
 interrupted-removal fixture.
 
-`package` → `test_saved_grant_update` (ID **320**) is an explicit, isolated
+`package` → `test_saved_grant_update` (ID **320**) is an isolated
 engineering history on the same `previous-policy`, `installed` and `rebooted`
-phases and `--match-activation` update. Bare and package-wide selections never
-add it, so the default 287/288 selection is unchanged. The previous package
-chooses its history:
+phases and `--match-activation` update. Bare `system` and `vm` schedule its v2.0
+history automatically; the schema 1 history below is run manually. The previous
+package chooses its history:
 
 - Use `tools/run-tests artifacts prepare --saved-grant-schema1-inputs
   --package-format deb --build-target ubuntu26.04` to prepare the verified
@@ -1693,7 +1699,7 @@ chooses its history:
   normal lock. The merged saved grant keeps the previously approved app time.
   After the reboot, this child's guarded password sign-in starts the whole
   merged grant once, including that app time.
-- Use `--upgrade-inputs --upgrade-from=v2.0` for the newest earlier release
+- The scheduled history uses v2.0, the newest earlier release
   preceding the store. A real Polkit-approved kiosk request starts a fixed
   grant before the store exists. After the update and reboot, the grant keeps
   its original start and duration. Status reports a `deadline` grant with no

@@ -166,8 +166,10 @@ grant, PAM or fapolicyd mutation participates.
 Engineering checks do not establish native banner or installed-system acceptance.
 
 `SetPreferences` cannot alter `parent_control_enabled`. `SetParentControl`
-applies screen-time settings to the account and controls child-extension
-activation when the saved toggle changes. `SetPreferences` can save a daily
+applies screen-time settings to the account and controls the child panel
+when the saved toggle changes. [Plasma panel activation](Plasma.md#request-station-and-child-panel)
+follows the committed choice independently of enforcement. The extension
+activation and rollback rules below apply to GNOME. `SetPreferences` can save a daily
 limit value but does not apply it to Malcontent. Grant approval can also
 initialize Malcontent `LimitType` and `DailyLimit`; see
 [grant transactions](Broker.md#authorization-and-grant-transactions).
@@ -257,6 +259,12 @@ the global switch when necessary and enables the product extension while
 preserving other extensions' individual choices. Healthy sessions wait for
 notifications. A healthy observation with no active recovery or report state to
 reconcile records diagnostics without taking the policy transaction lock.
+
+On systems with SDDM hooks, a child may disable controls in Plasma after
+using GNOME. When GNOME returns, the monitor also checks a saved-off choice
+against the product extension's durable selection. It revalidates the desktop
+and saved choice under the transaction lock before clearing stale activation.
+It leaves the global switches and other extensions alone.
 
 A bounded helper authenticates as the selected child and hands its authenticated
 Unix socket to the root worker. The worker reaps that helper before using the

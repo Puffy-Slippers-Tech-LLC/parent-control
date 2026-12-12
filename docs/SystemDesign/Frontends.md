@@ -134,8 +134,10 @@ lock confirmation, defaulting to Cancel. The overlay closes after a successful
 lock and transfer. A failed deferred approval shows the error and refreshes
 status. Using saved time at the station shows **Timer running** and returns to
 sign-in. After a change to running time, the overlay requests a refresh through
-its registered session-bus name. The panel refreshes the usable-time deadline
-when it started that overlay process. The
+its registered session-bus name. GNOME verifies the process it launched.
+The [Plasma panel](Plasma.md#request-station-and-child-panel) follows the
+owner of the registered name across repeat launches. Both refresh the
+usable-time deadline on overlay actions and exit. The
 [public IDs](../TestAutomation/Application-UI-API.md#shared-request-form-and-language-chooser)
 identify the controls.
 
@@ -150,7 +152,7 @@ session-bus `ApplicationUI1` protocol. The
 [API reference](../TestAutomation/Application-UI-API.md) owns methods, endpoints,
 canonical values and dynamic IDs.
 
-Desktop-neutral clients call GTK/Shell adapters that use existing widgets,
+Desktop-neutral clients call GTK, GNOME and Plasma adapters that use existing widgets,
 signals and user handlers. Language-independent selector values survive
 translation and popup changes. Page visibility, sensitivity, modal ownership,
 target uniqueness and broker authorization remain authoritative. Registration

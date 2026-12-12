@@ -61,6 +61,9 @@ DEMANDS = {
     # Plasma policy checks reload a separate dbusmock daemon with a private
     # config and socket. Clients close before the daemon is stopped. No live
     # system policy, account or desktop is used, and admission is unchanged.
+    # The Plasma panel runs one reaped GJS process with in-memory settings
+    # on the component's two private buses. Schema and message generation
+    # finish first in tmp_path. No host shell, display or shared files.
     'component': Demand(2, GIB),
     'fixture-runtime': Demand(2, GIB),
     'source': Demand(2, GIB),
@@ -83,6 +86,8 @@ DEMANDS = {
     # Overlay refresh checks own a private bus on a unique abstract socket and
     # one short child at a time in the GJS worker's bounded process group.
     # No host desktop, settings, files or cache.
+    # Plasma layout and launch checks run the packaged scripts with in-memory
+    # panels and task models. They only read checkout assets.
     'child-node': Demand(2, GIB),
     'child-gjs': Demand(1, GIB),
     'backend': Demand(1, GIB),

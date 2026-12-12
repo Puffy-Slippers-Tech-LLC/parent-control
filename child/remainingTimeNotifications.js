@@ -1,11 +1,10 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
-import {ReminderSchedule, notificationPreferences, reminderSeconds, reminderText} from './notificationLogic.mjs';
+import {ReminderSchedule, currentReminder, observeReminder, reminderSeconds, reminderText} from './notificationLogic.mjs';
+import {readNotificationPreferences} from './notificationSettings.js';
 import {showReminderBanner} from './reminderBanner.js';
 import {logInfo} from './logger.js';
-
-const BUS = 'com.puffyslippers.OhNoParentControl1';
 
 /** Own only this extension's Shell notifications, never other apps' banners. */
 export class RemainingTimeNotifications {
@@ -21,7 +20,6 @@ export class RemainingTimeNotifications {
         this.source = null;
         this.current = null;
         this.lastDelivery = null;
-        this.softApp = false;
         this.deliveryGeneration = GLib.uuid_string_random();
         this.closed = false;
         this.pending = false;
@@ -31,70 +29,37 @@ export class RemainingTimeNotifications {
     refresh() {
         if (this.closed || this.pending) return;
         this.pending = true;
-        Gio.DBus.system.call(BUS, '/com/puffyslippers/OhNoParentControl1', BUS,
-            'GetOwnNotifications', null, new GLib.VariantType('(s)'), Gio.DBusCallFlags.NONE,
-            5000, this.cancellable, (connection, result) => {
-                this.pending = false;
-                if (this.closed) return;
-                try {
-                    const [encoded] = connection.call_finish(result).deep_unpack();
-                    const preferences = notificationPreferences(JSON.parse(encoded));
-                    // Delivery belongs to a threshold as well as an ID. Editing
-                    // a delivered reminder must not suppress its new, later
-                    // threshold; text/language edits must not replay it.
-                    const previous = new Map(this.preferences?.reminders.map(reminder =>
-                        [reminder.id, reminderSeconds(reminder)]) ?? []);
-                    const unchanged = new Set(preferences.reminders.filter(reminder =>
-                        previous.get(reminder.id) === reminderSeconds(reminder))
-                        .map(reminder => reminder.id));
-                    this.schedule.delivered = new Set([...this.schedule.delivered]
-                        .filter(id => unchanged.has(id)));
-                    this.preferences = preferences;
-                    logInfo('child.reminder-settings', {count: preferences.reminders.length,
-                        fullscreen: preferences.show_in_fullscreen});
-                    if (this.current) {
-                        const saved = this.preferences.reminders.find(reminder =>
-                            reminder.id === this.current.reminder.id);
-                        if (!saved || JSON.stringify(saved) !== JSON.stringify(this.current.reminder))
-                            this.clear();
-                        else {
-                            this.current.urgency = this.preferences.show_in_fullscreen ? 'critical' : 'high';
-                            this.current.notification.urgency = this.preferences.show_in_fullscreen
-                                ? MessageTray.Urgency.CRITICAL : MessageTray.Urgency.HIGH;
-                            this.current.notification.body = reminderText(saved, this.translations,
-                                this.current.softApp, this.current.seconds);
-                        }
-                    }
-                    this.changed();
-                } catch (error) {
-                    // Preserve the last saved configuration on read failure.
-                    this.onError?.(error, 'reminder-settings');
+        readNotificationPreferences(this.cancellable, preferences => {
+            this.pending = false;
+            if (this.closed) return;
+            this.schedule.retainThresholds(this.preferences?.reminders ?? [], preferences.reminders);
+            this.preferences = preferences;
+            logInfo('child.reminder-settings', {count: preferences.reminders.length,
+                fullscreen: preferences.show_in_fullscreen});
+            if (this.current) {
+                const saved = currentReminder(preferences, this.current.reminder);
+                if (!saved) this.clear();
+                else {
+                    this.current.urgency = preferences.show_in_fullscreen ? 'critical' : 'high';
+                    this.current.notification.urgency = preferences.show_in_fullscreen
+                        ? MessageTray.Urgency.CRITICAL : MessageTray.Urgency.HIGH;
+                    this.current.notification.body = reminderText(saved, this.translations,
+                        this.current.softApp, this.current.seconds);
                 }
-            });
+            }
+            this.changed();
+        }, error => {
+            this.pending = false;
+            // Preserve the last saved configuration on read failure.
+            if (!this.closed) this.onError?.(error, 'reminder-settings');
+        });
     }
 
     // remaining is the time until lock; softApp says that it is soft-app time.
     update(remaining, active, softApp = false) {
         if (this.closed) return;
-        const timeKindChanged = this.softApp !== softApp;
-        this.softApp = softApp;
-        if (!active || remaining <= 0) {
-            this.clear();
-            this.schedule.previous = null;
-            return;
-        }
-        if (!this.preferences) return;
-        if (timeKindChanged && this.schedule.previous !== null) {
-            // Entering game time crosses its passed thresholds at once.
-            // Returning to total time starts from its current balance.
-            this.clear();
-            this.schedule.delivered.clear();
-            this.schedule.previous = softApp ? Infinity : null;
-        } else if (this.schedule.previous !== null && remaining > this.schedule.previous + 2) {
-            // Renewed time makes the previous warning stale.
-            this.clear();
-        }
-        const reminder = this.schedule.update(this.preferences.reminders, remaining, active);
+        const {clear, reminder} = this.schedule.sample(this.preferences?.reminders, remaining, active, softApp);
+        if (clear) this.clear();
         try {
             if (reminder) this.show(reminder);
             else if (this.current) {
@@ -113,12 +78,8 @@ export class RemainingTimeNotifications {
     }
 
     nextDelay(remaining, fallback) {
-        // Second-based defaults must keep counting even above one minute.
-        if (this.current && !this.current.reminder.text.trim() &&
-            (this.current.reminder.unit === 'second' || remaining <= 60))
-            fallback = Math.min(fallback, 1);
-        return this.preferences
-            ? this.schedule.nextDelay(this.preferences.reminders, remaining, fallback) : fallback;
+        return this.schedule.nextDelay(this.preferences?.reminders ?? [], remaining, fallback,
+            this.current?.reminder);
     }
 
     show(reminder) {
@@ -131,7 +92,7 @@ export class RemainingTimeNotifications {
 
     present(reminder) {
         const seconds = this.schedule.previous ?? reminderSeconds(reminder);
-        const softApp = this.softApp;
+        const softApp = this.schedule.softApp;
         const body = reminderText(reminder, this.translations, softApp, seconds);
         const urgency = this.preferences.show_in_fullscreen ? 'critical' : 'high';
         const banner = showReminderBanner(this.title, this.icon, body,
@@ -157,13 +118,7 @@ export class RemainingTimeNotifications {
     }
 
     observeCurrent(visible) {
-        const current = this.current;
-        if (!current) return null;
-        return {delivery_id: current.id, visible, fullscreen: current.isFullscreen(), seconds: current.seconds,
-            soft_app: current.softApp,
-            body: visible ? current.notification.body : null,
-            urgency: visible ? current.urgency : null,
-            countdown: visible ? current.countdown() : null};
+        return observeReminder(this.current, visible);
     }
 
     clear() {

@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -21,6 +22,7 @@ from oh_no_parent_control.extension_manager import (
     ExtensionManager, _CommandCancelled, _load_error_fields,
 )
 from oh_no_parent_control import child_bus, extension_monitor
+from oh_no_parent_control.plasma_panel import PlasmaPanel, panel_script
 
 
 SHELL_OWNER = ":1.50"
@@ -254,6 +256,156 @@ class ChildBusTransportTests(unittest.TestCase):
             transport.close()
             peer.close()
             context.pop_thread_default()
+
+
+class PlasmaPanelTests(unittest.TestCase):
+    def test_widget_calls_pin_the_childs_shell_and_require_a_positive_result(self):
+        from gi.repository import Gio, GLib
+
+        connection = mock.Mock()
+        oversized = mock.Mock(get_size=mock.Mock(return_value=65537))
+        connection.call_sync.side_effect = (
+            GLib.Variant("(s)", (":1.50",)), GLib.Variant("(s)", ("onpc-panel-ready\n",)),
+            GLib.Variant("(s)", (":1.51",)), GLib.Variant("(s)", ("",)),
+            oversized,
+        )
+        account = SimpleNamespace(pw_uid=1001, pw_name="private-child")
+        endpoint = (account, "unix:path=/unused")
+
+        @contextmanager
+        def child_bus(target, timeout, *, cancelled):
+            self.assertEqual((target, timeout), (endpoint, 3))
+            self.assertFalse(cancelled.is_set())
+            yield connection, lambda: 0.25
+
+        broker = mock.Mock(plasma_panel_revision_is_current=lambda _revision: True)
+        panel = PlasmaPanel(broker, SimpleNamespace(live_child_bus=child_bus))
+        self.assertTrue(panel._set_enabled(endpoint, panel_script(True), 0))
+        with self.assertRaisesRegex(RuntimeError, "did not confirm"):
+            panel._set_enabled(endpoint, panel_script(False), 0)
+        with self.assertRaisesRegex(ValueError, "oversized"):
+            panel._set_enabled(endpoint, panel_script(True), 0)
+        oversized.unpack.assert_not_called()
+
+        owner, enable, replacement, disable, malformed = (call.args for call in connection.call_sync.call_args_list)
+        for query in (owner, replacement, malformed):
+            self.assertEqual(query[:4], ("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                        "org.freedesktop.DBus", "GetNameOwner"))
+            self.assertEqual(query[4].unpack(), ("org.kde.plasmashell",))
+        for call, unique_name, enabled in ((enable, ":1.50", "true"), (disable, ":1.51", "false")):
+            self.assertEqual(call[:4], (unique_name, "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript"))
+            script, = call[4].unpack()
+            self.assertIn("com.puffyslippers.ohnoParentControl", script)
+            self.assertTrue(script.endswith(f"}})({enabled});"))
+            self.assertNotIn(account.pw_name, script)
+            self.assertEqual(call[6:8], (Gio.DBusCallFlags.NO_AUTO_START, 250))
+
+        connection.call_sync.reset_mock(side_effect=True)
+        connection.call_sync.return_value = GLib.Variant("(s)", (":1.52",))
+        broker.plasma_panel_revision_is_current = mock.Mock(side_effect=(True, False))
+        self.assertFalse(panel._set_enabled(endpoint, panel_script(True), 0))
+        connection.call_sync.assert_called_once()
+        self.assertEqual(connection.call_sync.call_args.args[3], "GetNameOwner")
+
+    def test_shutdown_cancels_stalled_authentication_or_scripting(self):
+        from gi.repository import GLib
+
+        account = SimpleNamespace(pw_uid=1001, pw_name="child")
+        user = SimpleNamespace(uid=1001, username="child")
+        desktop = SimpleNamespace(path="/session", started_monotonic=1)
+        broker = mock.Mock(plasma_panel_targets=lambda: ((desktop, user, True),),
+                           plasma_panel_target_revision=lambda *_args: 0,
+                           plasma_panel_revision_is_current=lambda _revision: True)
+        address = "unix:path=/unused"
+
+        for stage in ("authentication", "scripting"):
+            with self.subTest(stage=stage):
+                manager = ExtensionManager()
+                panel = PlasmaPanel(broker, manager)
+                entered, cancelled = threading.Event(), threading.Event()
+                connection = mock.Mock(is_closed=lambda: False)
+                attempt = SimpleNamespace(pending=True)
+
+                def release_attempt():
+                    attempt.pending = False
+
+                attempt.cancel = mock.Mock(side_effect=release_attempt)
+
+                def connect(_account, _address, _context, completed, *, timeout):
+                    if stage == "authentication":
+                        entered.set()
+                    else:
+                        completed(connection, None)
+                    return attempt
+
+                def call(_destination, _path, _interface, member, _parameters, _reply_type, _flags, _timeout, cutoff):
+                    if member == "GetNameOwner":
+                        return GLib.Variant("(s)", (":1.50",))
+                    entered.set()
+                    deadline = time.monotonic() + 2
+                    while not cutoff.is_cancelled() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    if cutoff.is_cancelled():
+                        cancelled.set()
+                    raise RuntimeError("socket call ended")
+
+                connection.call_sync.side_effect = call
+                with (mock.patch.object(manager, "session_bus_endpoint", return_value=(account, address)),
+                      mock.patch.object(manager, "_live_session_address", return_value=address),
+                      mock.patch("oh_no_parent_control.extension_manager.connect_child_bus", side_effect=connect)):
+                    panel.start()
+                    try:
+                        self.assertTrue(entered.wait(2))
+                    finally:
+                        panel.close()
+                self.assertFalse(attempt.pending)
+                attempt.cancel.assert_called_once_with()
+                self.assertFalse(panel._thread.is_alive())
+                if stage == "authentication":
+                    connection.call_sync.assert_not_called()
+                    connection.close_sync.assert_not_called()
+                else:
+                    self.assertTrue(cancelled.is_set())
+                    self.assertEqual([call.args[3] for call in connection.call_sync.call_args_list],
+                                     ["GetNameOwner", "evaluateScript"])
+                    connection.close_sync.assert_called_once_with(None)
+
+    def test_shutdown_does_not_wait_for_child_bus_discovery_or_allow_a_late_dispatch(self):
+        user = SimpleNamespace(uid=1001, username="child")
+        desktop = SimpleNamespace(path="/session", started_monotonic=1)
+        broker = mock.Mock(plasma_panel_targets=lambda: ((desktop, user, True),))
+        lookup_started, release_lookup, closed = threading.Event(), threading.Event(), threading.Event()
+
+        def lookup(_uid):
+            lookup_started.set()
+            if not release_lookup.wait(5):
+                raise TimeoutError("test did not release lookup")
+            return SimpleNamespace(pw_uid=1001, pw_name="child"), "unix:path=/unused"
+
+        transport = mock.Mock(session_bus_endpoint=lookup)
+        panel = PlasmaPanel(broker, transport)
+
+        def close():
+            panel.close()
+            closed.set()
+
+        stopping = threading.Thread(target=close)
+        panel.start()
+        try:
+            self.assertTrue(lookup_started.wait(2))
+            stopping.start()
+            self.assertTrue(closed.wait(2))
+            self.assertTrue(panel._thread.is_alive())  # The lookup is still stalled.
+        finally:
+            release_lookup.set()
+            panel.close()
+            if stopping.ident is not None:
+                stopping.join(2)
+            panel._thread.join(2)
+        self.assertFalse(panel._thread.is_alive())
+        self.assertFalse(stopping.is_alive())
+        broker.plasma_panel_target_revision.assert_not_called()
+        transport.live_child_bus.assert_not_called()
 
 
 class LoadDiagnosticsTests(unittest.TestCase):
@@ -1156,6 +1308,20 @@ class ExtensionManagerTests(unittest.TestCase):
         )
         verify.assert_not_called()
         set_list.assert_not_called()
+
+    def test_reconciling_an_already_disabled_gnome_extension_does_not_write_settings(self):
+        account = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid(), pw_name="child", pw_dir="unused")
+        with (tempfile.TemporaryDirectory() as directory,
+              mock.patch.object(self.manager, "_account", return_value=(account, Path(directory))),
+              mock.patch.object(self.manager, "_list", side_effect=[["another-extension"], []]),
+              mock.patch.object(self.manager, "_shell_owner", return_value=SHELL_IDENTITY),
+              mock.patch.object(self.manager, "_runtime_state", return_value=(False, False)),
+              mock.patch.object(self.manager, "_run_command") as run,
+              mock.patch.object(self.manager, "_set_list") as write):
+            self.manager.set_enabled(account.pw_uid, False)
+
+        run.assert_not_called()
+        write.assert_not_called()
 
     def test_live_transition_waits_for_settings_without_replaying_input(self):
         for enabled in (False, True):

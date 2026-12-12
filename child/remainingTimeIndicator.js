@@ -23,6 +23,8 @@ import {
     formatRemainingTime,
     remainingSeconds,
     shouldPrepareSession,
+    softAppDeadline,
+    timeUntilLock,
 } from './indicatorLogic.mjs';
 const ROLE = 'screenTimeRemaining';
 const TIMER_BUS_NAME = 'org.freedesktop.MalcontentTimer1';
@@ -661,14 +663,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             if (this._destroyed || this._brokerOwner !== owner)
                 return;
             const now = GLib.get_monotonic_time();
-            // Zero while counted soft-app time is left, as after a pause or a
-            // revocation, returns to total time at once. Zero at the end keeps
-            // the hold until the lock. The broker rounds up to whole seconds, so
-            // its end can come a second early.
-            if (seconds > 0)
-                this._softAppLockUsec = now + seconds * 1_000_000;
-            else if (this._softAppLockUsec > now + 1_000_000)
-                this._softAppLockUsec = 0;
+            this._softAppLockUsec = softAppDeadline(this._softAppLockUsec, seconds, now);
             this._softAppLockRetries = 0;
             this._softAppLockReported = false;
         }, error => {
@@ -712,10 +707,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
     // Soft-app time ends no later than the total, often at the same moment, so
     // estimate rounding only caps the number and never switches the kind.
     _timeUntilLock(total = this._remainingSeconds()) {
-        const left = this._softAppLockUsec - GLib.get_monotonic_time();
-        return this._softAppLockUsec && left > -LOCK_WINDOW_USEC
-            ? {seconds: Math.max(0, Math.min(Math.ceil(left / 1_000_000), total)), softApp: true}
-            : {seconds: total, softApp: false};
+        return timeUntilLock(total, this._softAppLockUsec, GLib.get_monotonic_time());
     }
 
     _brokerOwnerChanged(owner) {

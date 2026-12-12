@@ -82,6 +82,13 @@ ACTIVATION_MANIFEST_PATHS += $(DATADIR)/oh-no-parent-control/00-oh-no-parent-con
 ACTIVATION_MANIFEST_PATHS += $(LIBEXECDIR)/oh-no-parent-control-fedora-execution-policy
 endif
 CHILD_DIR := child
+PLASMA_DIR := $(DATADIR)/plasma/plasmoids/com.puffyslippers.ohnoParentControl
+PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
+PLASMA_UI := main.qml launcher.js
+PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
+ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
+ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
+endif
 EXTENSION_SOURCES := accessibility.js branding.js diagnosticEvents.mjs errorHandler.js indicatorLogic.mjs logger.js remainingTimeIndicator.js sessionPreparationClient.js timeCalculationClient.js timerQuery.js
 EXTENSION_SOURCES += gettext.mjs languages.mjs localization.js applicationUi.js gnomeApplicationUiAdapter.js
 EXTENSION_SOURCES += notificationLogic.mjs remainingTimeNotifications.js reminderBanner.js reminderPreview.js
@@ -91,6 +98,7 @@ EXTENSION_SOURCES += resumeEstimateRefresh.js
 EXTENSION_SOURCES += sessionDiagnostics.js
 EXTENSION_SOURCES += sessionUnlock.js
 EXTENSION_SOURCES += overlayRefresh.js
+EXTENSION_SOURCES += panelApplicationUiAdapter.js notificationSettings.js
 # Explicit production modules prevent preview/test helpers from entering the package.
 COMMON_SOURCES := __init__.py about.py accessibility.py gtk_automation.py app_policy.py diagnostic_events.py diagnostic_catalog.json diagnostic_bundle.py diagnostic_privacy.py diagnostic_report.py diagnostic_timezones.json diagnostics.py system_info.py duration.py errors.py feedback.py feedback_transport.py rich_text_editor.py user_icon.py languages.py languages.json localization.py
 COMMON_SOURCES += message.py messages.py translation_widgets.py reboot.py
@@ -112,7 +120,7 @@ PARENT_SOURCES := __init__.py client.py main.py language_dialog.py whats_new_dia
 BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py catalog.py config.py core.py data_migration.py desktops.py diagnostics.py execution_policy.py execution_probe.py extension_manager.py extension_monitor.py grant_diagnostics.py grant_store.py logs.py preferences.py probe_channel.py probe_generation.py service.py uninstall.py
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
 BROKER_SOURCES += child_bus.py display_config.py execution_refusal_probe.py
-BROKER_SOURCES += sddm_return.py plasma_policy.py plasma_lock.py
+BROKER_SOURCES += sddm_return.py plasma_policy.py plasma_lock.py plasma_panel.py plasma_panel.js
 PRODUCT_USER_SERVICES := oh-no-parent-control-app.service oh-no-parent-control-polkit-agent.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-notifications.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-wellbeing.service
@@ -199,6 +207,8 @@ PACKAGE_SOURCE_FILES += packaging/package_activation.py packaging/check_package.
 	$(addprefix packaging/lifecycle/,preinst.in postinst.in prerm.in postrm.in grants.inc) \
 	rpm/oh-no-parent-control.spec.in rpm/Containerfile
 PACKAGE_SOURCE_FILES += tools/export_messages.py
+PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metadata.json \
+	$(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) data/dbus-1/services/$(PLASMA_SERVICE)
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
@@ -454,7 +464,7 @@ test-all-verify:
 
 check-source:
 	@$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -Werror -fsyntax-only tools/pam_oh_no_parent_control.c
-	@for file in extension.js $(filter %.js %.mjs,$(EXTENSION_SOURCES)); do node --check "$(CHILD_DIR)/$$file"; done
+	@for file in extension.js $(filter %.js %.mjs,$(EXTENSION_SOURCES)) $(PLASMA_SOURCES) plasma/contents/ui/launcher.js; do node --check "$(CHILD_DIR)/$$file"; done
 	@$(PYTHON) tools/verify_test_traceability.py --mode stage
 	# Generated allocations and sibling worktrees are not this checkout's source.
 	@$(PYTHON) -c 'import ast,pathlib; [ast.parse(p.read_text(), filename=str(p)) for p in pathlib.Path(".").glob("**/*.py") if p.parts[0] not in ("output", ".worktrees") and ".git" not in p.parts]'
@@ -667,6 +677,14 @@ endif
 	install -d "$(DESTDIR)$(SYSTEMD_USER_DIR)/default.target.wants" "$(DESTDIR)$(DATADIR)/dbus-1/services"
 	ln -sf ../oh-no-parent-control-wellbeing.service "$(DESTDIR)$(SYSTEMD_USER_DIR)/default.target.wants/oh-no-parent-control-wellbeing.service"
 	install -m 0644 data/dbus-1/services/com.puffyslippers.OhNoParentControl.Wellbeing.service "$(DESTDIR)$(DATADIR)/dbus-1/services/"
+ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
+	# Both panel clients load the very same trusted modules, schema and catalogues.
+	install -m 0644 $(addprefix child/,$(PLASMA_SOURCES)) "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)/"
+	install -m 0644 data/dbus-1/services/$(PLASMA_SERVICE) "$(DESTDIR)$(DATADIR)/dbus-1/services/"
+	install -d "$(DESTDIR)$(PLASMA_DIR)/contents/ui"
+	install -m 0644 child/plasma/metadata.json "$(DESTDIR)$(PLASMA_DIR)/"
+	install -m 0644 $(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) "$(DESTDIR)$(PLASMA_DIR)/contents/ui/"
+endif
 	install -m 0644 data/systemd/user/gnome-session@oh-no-parent-control.target.d/session.conf "$(DESTDIR)$(SYSTEMD_USER_DIR)/gnome-session@oh-no-parent-control.target.d/"
 	install -d "$(DESTDIR)$(DATADIR)/gnome-session/sessions" "$(DESTDIR)$(DATADIR)/wayland-sessions" "$(DESTDIR)$(DATADIR)/applications" "$(DESTDIR)$(DATADIR)/icons/hicolor/512x512/apps"
 	install -m 0644 data/gnome-session/sessions/oh-no-parent-control.session "$(DESTDIR)$(DATADIR)/gnome-session/sessions/"

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {ReminderSchedule, notificationPreferences, reminderSeconds, reminderText} from '../../child/notificationLogic.mjs';
-import {createIndicator} from './support/indicator.mjs';
+import {REMINDER_POPUP_SECONDS, ReminderSchedule, currentReminder, notificationPreferences,
+    observeReminder, reminderSeconds, reminderText} from '../../child/notificationLogic.mjs';
+import {createIndicator, loadPanelAdapter} from './support/indicator.mjs';
 import {diagnosticEnvelope} from '../../child/diagnosticEvents.mjs';
 import {displayState} from '../../child/indicatorLogic.mjs';
 
@@ -176,10 +177,16 @@ function harness() {
         Pango: {WrapMode: {WORD_CHAR: 2}, EllipsizeMode: {NONE: 0}},
         Main: {sessionMode, layoutManager},
         MessageTray: {Source, Notification: SignalObject, Urgency: {CRITICAL: 3, HIGH: 2}, PrivacyScope: {USER: 0}},
-        ReminderSchedule, notificationPreferences, reminderSeconds, reminderText,
+        REMINDER_POPUP_SECONDS, ReminderSchedule, currentReminder, notificationPreferences,
+        observeReminder, reminderSeconds, reminderText,
     });
+    const settingsSource = readFileSync(new URL('../../child/notificationSettings.js', import.meta.url), 'utf8')
+        .replace(/^import[\s\S]*?;\n/gm, '')
+        .replace('export function readNotificationPreferences', 'function readNotificationPreferences');
+    vm.runInContext(settingsSource, context);
     const bannerSource = readFileSync(new URL('../../child/reminderBanner.js', import.meta.url), 'utf8')
         .replace(/^import[\s\S]*?;\n/gm, '')
+        .replace('export function createReminderPreview', 'function createReminderPreview')
         .replace('export function showReminderBanner', 'function showReminderBanner');
     vm.runInContext(bannerSource, context);
     const source = readFileSync(new URL('../../child/remainingTimeNotifications.js', import.meta.url), 'utf8')
@@ -649,13 +656,15 @@ test('preview source destruction releases its sender watch without recursive des
     h.context.GLib.Variant = class {};
     const source = readFileSync(new URL('../../child/reminderPreview.js', import.meta.url), 'utf8')
         .replace(/^import[\s\S]*?;\n/gm, '')
-        .replace('export class ReminderPreview', 'globalThis.Preview = class');
+        .replace('export class ReminderPreview', 'globalThis.ReminderPreview = class');
     vm.runInContext(source, h.context);
-    const preview = Object.assign(Object.create(h.context.Preview.prototype), {
-        title: 'Product', icon: new h.context.Gio.FileIcon({file: '/logo.png'}),
-        translations, openPreferences: () => {}, serial: 0, watch: 0,
-        _dispatch: (_invocation, operation) => operation('sender'),
-    });
+    h.context.Gio.DBus.session = {};
+    h.context.Gio.Credentials = {new: () => ({get_unix_user: () => 1000})};
+    h.context.Gio.DBusExportedObject = {wrapJSObject: () => ({export() {}})};
+    h.context.Gio.BusNameOwnerFlags = {DO_NOT_QUEUE: 0};
+    h.context.Gio.bus_own_name_on_connection = () => 1;
+    const preview = h.context.createReminderPreview('Product', '/logo.png', translations, () => {});
+    preview._dispatch = (_invocation, operation) => operation('sender');
     preview.PreviewTimedAsync(['Save now', 0, 60], {});
     const current = preview.current;
     let destructions = 0;
@@ -774,6 +783,7 @@ test('notification UI adapter exposes actual current text and canonical urgency 
     const Main = {sessionMode: {isLocked: false, isGreeter: false}};
     const h = harness();
     const context = vm.createContext({Main, GLib: h.context.GLib});
+    loadPanelAdapter(context);
     const source = readFileSync(new URL('../../child/gnomeApplicationUiAdapter.js', import.meta.url), 'utf8')
         .replace(/^import[\s\S]*?;\n/gm, '')
         .replace('export class GnomeApplicationUiAdapter', 'globalThis.Adapter = class');

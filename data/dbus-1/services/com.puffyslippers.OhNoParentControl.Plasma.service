@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=com.puffyslippers.OhNoParentControl.Plasma
+Exec=/usr/bin/gjs -m /usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/plasmaService.js

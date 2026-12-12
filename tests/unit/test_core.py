@@ -716,31 +716,31 @@ def test_session_extension_hints_revalidate_policy_and_roles_under_transaction_l
     accounts, preferences = Accounts(), Preferences()
     broker = make_broker(accounts=accounts, preferences=preferences)
     action = mock.Mock()
-    assert not broker.reconcile_enabled_child(1001, action)
+    assert not broker.reconcile_child_extension(1001, action)
     preferences.values[1001]["parent_control_enabled"] = True
     revision = broker.extension_reconciliation_revision()
     assert not broker.extension_reconciliation_busy()
-    assert broker.reconcile_enabled_child(1001, lambda: None, expected_revision=revision)
+    assert broker.reconcile_child_extension(1001, lambda: None, expected_revision=revision)
     # A completed recovery between observation and locking invalidates even
     # an otherwise eligible, saved-enabled action; its try-lock is released.
     revision = broker.extension_reconciliation_revision()
     assert broker.recover_child_extension(0, 1001)
     with pytest.raises(Busy):
-        broker.reconcile_enabled_child(1001, action, expected_revision=revision)
+        broker.reconcile_child_extension(1001, action, expected_revision=revision)
     action.assert_not_called()
     with mock.patch.object(action, "side_effect", RuntimeError()):
         with pytest.raises(RuntimeError):
-            broker.reconcile_enabled_child(1001, action)
-    assert broker.reconcile_enabled_child(1001, lambda: None)
+            broker.reconcile_child_extension(1001, action)
+    assert broker.reconcile_child_extension(1001, lambda: None)
     broker._request_lock.acquire()
     try:
         with pytest.raises(Busy):
-            broker.reconcile_enabled_child(1001, action)
+            broker.reconcile_child_extension(1001, action)
     finally:
         broker._request_lock.release()
     accounts.users[1001] = replace(accounts.users[1001], is_admin=True)
     action.reset_mock()
-    assert not broker.reconcile_enabled_child(1001, action)
+    assert not broker.reconcile_child_extension(1001, action)
     assert 1001 not in broker.extension_watch_uids()
     action.assert_not_called()
     assert accounts.events == []
@@ -4194,6 +4194,192 @@ def plasma(pause_transaction, sddm_hooks):
     return state
 
 
+@pytest.fixture
+def offline_display_manager(tmp_path, monkeypatch, sddm_hooks):
+    from oh_no_parent_control import desktops
+
+    sddm_hooks.touch()
+    alias = tmp_path / "display-manager.service"
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", alias)
+
+    def select(unit):
+        alias.symlink_to(tmp_path / unit)
+
+    return select
+
+
+def test_plasma_panel_retries_the_saved_toggle_when_the_child_signs_in(offline_display_manager, saved_time_events):
+    from oh_no_parent_control.plasma_panel import PlasmaPanel
+
+    offline_display_manager("sddm.service")
+    accounts, preferences = Accounts(), Preferences()
+    accounts.limit_type = 0
+    accounts.saved_session.update(Session="plasma", XSession="plasma", SessionType="wayland")
+    extensions = mock.Mock(set_enabled=mock.Mock(side_effect=ChildExtensionUnavailable))
+    sessions = mock.Mock(for_user=mock.Mock(return_value=()))
+    broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions, sessions=sessions)
+    endpoint = (SimpleNamespace(pw_uid=1001, pw_name="child"), "unix:path=/unused")
+    transport = mock.Mock(session_bus_endpoint=mock.Mock(return_value=endpoint))
+    panel = PlasmaPanel(broker, transport)
+    with mock.patch.object(panel, "_set_enabled", side_effect=(RuntimeError("private@example.test"), True, True)) as set_panel:
+        assert broker.set_parent_control(1003, 1001, True, 60)["parent_control_enabled"]
+        assert broker.recover_child_extension(1003, 1001)
+        assert broker.refresh_enabled_extensions() == ()
+        assert accounts.saved_session["Session"] == "plasma"
+        panel.reconcile()
+        set_panel.assert_not_called()
+
+        desktop = local_session("plasma", 1001, service="sddm", desktop="KDE")
+        sessions.for_user.return_value = (desktop,)
+        sessions.find.return_value = desktop
+        panel.reconcile()
+        saved_time_events(("core.plasma-panel", {"stage": "widget", "error_type": "RuntimeError"}))
+        assert (accounts.limit_type, accounts.daily_limit) == (2, 3600)
+        assert preferences.load(1001)["parent_control_enabled"]
+        panel.reconcile()
+        panel.reconcile()  # The successful retry is retained for this session and choice.
+        assert set_panel.call_args_list == [mock.call(endpoint, mock.ANY, mock.ANY)] * 2
+        assert all(call.args[1].endswith("})(true);") for call in set_panel.call_args_list)
+
+        assert not broker.set_parent_control(1003, 1001, False, 60)["parent_control_enabled"]
+        panel.reconcile()
+        set_panel.assert_called_with(endpoint, mock.ANY, mock.ANY)
+        assert set_panel.call_args.args[1].endswith("})(false);")
+        assert set_panel.call_count == 3 and accounts.limit_type == 0
+    extensions.set_enabled.assert_not_called()
+
+
+@pytest.mark.parametrize("change_during", ("first child's scripting", "second child's bus lookup"))
+def test_panel_revalidates_the_second_child_after_a_slow_operation(offline_display_manager, change_during):
+    from oh_no_parent_control.plasma_panel import PlasmaPanel
+
+    offline_display_manager("sddm.service")
+    accounts, preferences = Accounts(), Preferences()
+    users = (accounts.users[1001], accounts.users[1002])
+    desktops = {f"/org/freedesktop/login1/session/plasma{user.uid}": local_session(
+        f"plasma{user.uid}", user.uid, service="sddm", desktop="KDE",
+    ) for user in users}
+    sessions = mock.Mock()
+    sessions.for_user.return_value = tuple(desktops.values())
+    sessions.find.side_effect = lambda path, **_bounds: desktops[path]
+    broker = make_broker(accounts=accounts, preferences=preferences, sessions=sessions)
+    transport = mock.Mock()
+    panel = PlasmaPanel(broker, transport)
+    dispatched = []
+
+    def promote_second():
+        accounts.users[1002] = replace(users[1], is_admin=True)
+
+    def lookup(uid):
+        if uid == 1002 and change_during == "second child's bus lookup" and not accounts.users[uid].is_admin:
+            promote_second()
+        return SimpleNamespace(pw_uid=uid, pw_name=accounts.users[uid].username), "unix:path=/unused"
+
+    def send(endpoint, _script, _revision):
+        dispatched.append(endpoint[0].pw_uid)
+        if endpoint[0].pw_uid == 1001 and change_during == "first child's scripting":
+            promote_second()
+        return True
+
+    transport.session_bus_endpoint.side_effect = lookup
+    with mock.patch.object(panel, "_set_enabled", side_effect=send):
+        panel.reconcile()
+        assert dispatched == [1001]
+        assert 1002 not in panel._applied
+
+        accounts.users[1002] = users[1]
+        change_during = None
+        panel.reconcile()
+        assert dispatched == [1001, 1002]
+
+
+def test_signed_out_gdm_still_requires_the_extension_when_both_routes_are_installed(offline_display_manager):
+    offline_display_manager("gdm.service")
+    accounts, preferences = Accounts(), Preferences()
+    accounts.limit_type = 0
+    extensions = mock.Mock(set_enabled=mock.Mock(side_effect=ChildExtensionUnavailable))
+    broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions)
+
+    with pytest.raises(BackendFailure):
+        broker.set_parent_control(1003, 1001, True, 60)
+
+    extensions.set_enabled.assert_called_once_with(1001, True, recover_global_switch=True)
+    assert not preferences.load(1001)["parent_control_enabled"]
+    assert accounts.limit_type == 0
+
+
+def test_gnome_recovery_revalidates_the_childs_desktop_on_a_system_selected_for_sddm(offline_display_manager):
+    offline_display_manager("sddm.service")
+    preferences, extensions = Preferences(), Extensions()
+    preferences.values[1001]["parent_control_enabled"] = True
+    gnome = local_session("gnome", 1001, service="gdm-password", desktop="gnome")
+    plasma = local_session("plasma", 1001, service="sddm", desktop="KDE")
+    sessions = mock.Mock(for_user=mock.Mock(return_value=(gnome,)))
+    broker = make_broker(preferences=preferences, extensions=extensions, sessions=sessions)
+    action = mock.Mock()
+
+    assert 1001 in broker.extension_watch_uids()
+    revision = broker.extension_reconciliation_revision()
+    sessions.for_user.return_value = (plasma,)
+    assert not broker.reconcile_child_extension(1001, action, expected_revision=revision)
+    assert broker.recover_child_extension(1003, 1001, on_recovered=action)
+    action.assert_not_called()
+    assert not extensions.calls
+
+    # The root PAM endpoint identifies a GDM attempt even during the switch.
+    assert broker.recover_child_extension(0, 1001)
+    assert extensions.calls == [(1001, True)]
+
+    # An unavailable live-session listing cannot prove that the child is
+    # signed out or on Plasma, even though SDDM is selected for the next login.
+    sessions.for_user.side_effect = TimeoutError
+    assert broker.recover_child_extension(1003, 1001)
+    assert extensions.calls == [(1001, True), (1001, True)]
+
+
+def test_return_to_gnome_clears_previous_activation_after_disabling_control_in_plasma(offline_display_manager):
+    from oh_no_parent_control.extension_manager import ExtensionManager
+    from oh_no_parent_control.extension_monitor import ExtensionMonitor, _Watch
+
+    offline_display_manager("sddm.service")
+    preferences, accounts = Preferences(), Accounts()
+    gnome = local_session("gnome", 1001, service="gdm-password", desktop="gnome")
+    plasma = local_session("plasma", 1001, service="sddm", desktop="KDE")
+    sessions = mock.Mock(for_user=mock.Mock(return_value=(gnome,)))
+    manager = ExtensionManager()
+    broker = make_broker(preferences=preferences, accounts=accounts, extensions=manager, sessions=sessions)
+    durable_enabled = False
+
+    def set_enabled(_uid, enabled, **_kwargs):
+        nonlocal durable_enabled
+        if sessions.for_user.return_value == (plasma,):
+            raise ChildExtensionUnavailable("GNOME is unavailable on Plasma")
+        durable_enabled = enabled
+
+    with mock.patch.object(manager, "set_enabled", side_effect=set_enabled) as activation:
+        assert broker.set_parent_control(1003, 1001, True, 60)["parent_control_enabled"]
+        assert durable_enabled
+
+        sessions.for_user.return_value = (plasma,)
+        assert not broker.set_parent_control(1003, 1001, False, 60)["parent_control_enabled"]
+        assert accounts.limit_type == 0
+        assert durable_enabled  # The GNOME settings will be available again on return.
+        assert 1001 not in broker.extension_watch_uids()
+        activation.assert_called_once_with(1001, True, recover_global_switch=True)
+
+        sessions.for_user.return_value = (gnome,)
+        assert 1001 in broker.extension_watch_uids()
+        watch = _Watch(1001, connection=object(), shell_present=True)
+        monitor = ExtensionMonitor.__new__(ExtensionMonitor)
+        monitor.broker, monitor.manager, monitor.watches = broker, manager, {1001: watch}
+        monitor._stopped = threading.Event()
+        monitor._observe = mock.Mock(return_value=({"state": 2, "enabled": False}, True))
+        monitor._check(watch)
+        monitor._check(watch)
+        assert not durable_enabled
+        assert activation.call_args_list == [mock.call(1001, True, recover_global_switch=True), mock.call(1001, False)]
+
+
 @pytest.mark.parametrize("end", ("lock", "switch away", "sleep or shut down", "sign out",
                                  "sign out, still closing"))
 def test_plasma_use_counts_while_the_desktop_is_active_and_unlocked(plasma, end):
@@ -6318,6 +6504,42 @@ def redemption(saved_time_session, tmp_path):
     state.record = lambda: state.store.load(1001, "child")
     restart()
     return state
+
+
+@pytest.mark.parametrize("action", ("kiosk approval", "recover old approval"))
+def test_a_plasma_kiosk_grant_completes_without_an_available_panel(redemption, offline_display_manager, action):
+    offline_display_manager("sddm.service")
+    state = redemption
+    state.authorizer.resolve_session = state.sessions.resolve
+    state.sessions.resolve.return_value = state.kiosk
+    state.usage.query_usage_as.return_value = ()
+    state.extensions.set_enabled = mock.Mock(side_effect=ChildExtensionUnavailable)
+    destination = (state.epoch, 420)
+
+    if action == "kiosk approval":
+        # The station receives the decision. Verify the applied seconds
+        # independently from the native timer and persisted grant below.
+        assert submit_request(state.broker, "kiosk")[1] == "approved"
+    else:
+        # Simulate an older broker which published the grant and left an
+        # activation request in the journal before it could finish the record.
+        seed_record(state.store, intent=RedeemIntent(
+            (0, 0), destination, 0, True, activate_child_extension=True,
+            fixed_credit_seconds=300, approved_request=True, publication_started=True,
+        ))
+        state.accounts.extension = destination
+        state.broker.recover_grants_at_startup()
+
+    committed = state.record()
+    assert committed.intent is None and committed.saved is None
+    assert committed.fixed == FixedGrant(destination, 0, credit_seconds=300)
+    assert state.accounts.extension == destination
+    state.restart()
+    state.accounts.events.clear()
+    state.broker.recover_grants_at_startup()
+    assert state.record() == committed and state.accounts.extension == destination
+    assert not any(event[0] == "set_extension" for event in state.accounts.events)
+    state.extensions.set_enabled.assert_not_called()
 
 
 def test_approved_time_uses_the_same_balance_for_child_kiosk_and_parent(redemption):

@@ -8,7 +8,9 @@ updates and broker authorization remain in those ordinary paths.
 Implementation: [GTK service](../../common/oh_no_parent_control_ui/application_ui.py),
 [Python client](../../common/oh_no_parent_control_ui/application_ui_client.py),
 [panel transport](../../child/applicationUi.js),
-[GNOME adapter](../../child/gnomeApplicationUiAdapter.js), and
+[shared panel controls](../../child/panelApplicationUiAdapter.js),
+[GNOME adapter](../../child/gnomeApplicationUiAdapter.js),
+[Plasma adapter](../../child/plasmaPanel.js), and
 [rich editor adapter](../../common/oh_no_parent_control_ui/rich_editor/application_ui.js).
 The [frontend design](../SystemDesign/Frontends.md#application-ui-api) owns the
 component boundaries; the [UI mandate](../Mandates/UI-Automation-Mandate.MD#application-ui-api)
@@ -61,7 +63,7 @@ No system-bus method, privileged helper or new background service is required.
 | Parent | `com.puffyslippers.OhNoParentControl.Parent` | `/com/puffyslippers/OhNoParentControl/Parent` | `parent-window` |
 | Kiosk request station | `com.puffyslippers.OhNoParentControl` | `/com/puffyslippers/OhNoParentControl` | `kiosk-request-window` |
 | Child request overlay | `com.puffyslippers.OhNoParentControl.ChildRequest` | `/com/puffyslippers/OhNoParentControl/ChildRequest` | `kiosk-request-window` |
-| Child GNOME panel | `com.puffyslippers.OhNoParentControl.ChildUI` | `/com/puffyslippers/OhNoParentControl/ApplicationUI` | `child-screen-time-indicator` |
+| Child panel on GNOME or Plasma | `com.puffyslippers.OhNoParentControl.ChildUI` | `/com/puffyslippers/OhNoParentControl/ApplicationUI` | `child-screen-time-indicator` |
 
 `ListSurfaces() -> s` returns JSON surface metadata: `id`, `application_id`,
 `type`, `visible`, `enabled`, `modal` and `parent_id`. Dialogs such as
@@ -128,8 +130,9 @@ The transport consumes an adapter contract: enumerate surfaces, resolve scoped
 elements, describe capabilities and dispatch finite operations. `GtkUIAdapter`
 implements the GTK side without GNOME Shell imports. Panel transport consumes
 `listSurfaces()`, `elements(surfaceId)` and `close()`; its GNOME adapter alone
-interprets Shell session state and actors. A KDE implementation can supply a
-new panel adapter behind the same `child-panel` endpoint and ID/value contract.
+interprets Shell session state and actors. The Plasma controller checks the
+attached applet and the active, unlocked session. Its adapter routes actions
+to that applet through the same `child-panel` endpoint and ID/value contract.
 Applications retain toolkit/library dependencies such as GTK and GLib; these
 do not require running the GNOME desktop. The normal test facade has no desktop
 detection or adapter imports, and a language with its own D-Bus library can use
@@ -357,7 +360,7 @@ product's own indicator, detached, or while a request is active. Shell hiding
 the surrounding panel during fullscreen play does not change logical availability.
 Setting the animation option changes no policy or time grant.
 
-The `child-time-notification` surface exists while the extension owns
+The `child-time-notification` surface exists while the panel owns
 a current system notification. IDs are stable across language and reminder
 configuration changes:
 

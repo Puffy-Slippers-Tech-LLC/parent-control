@@ -215,6 +215,14 @@ class ExtensionManager:
         endpoint = self.session_bus_endpoint(uid)
         return endpoint[1] if endpoint is not None else None
 
+    @contextmanager
+    def live_child_bus(self, endpoint, timeout, *, cancelled):
+        """Authenticate on a previously resolved live child-bus endpoint."""
+        with self.command_budget(timeout, cancelled):
+            account, address = endpoint
+            with self._live_child_bus(account, address, timeout) as (connection, _context, remaining):
+                yield connection, remaining
+
     def _live_session_address(self, account):
         _command, environment, transport = self._command(account, ())
         return environment.get("DBUS_SESSION_BUS_ADDRESS") if transport == "live-session" else None
@@ -1086,6 +1094,8 @@ class ExtensionManager:
         if (enabled and not restore_switch and not restore_version_check and UUID in old_enabled and
                 UUID not in old_disabled and
                 (not shell_available or old_runtime == (True, True))):
+            return None
+        if not enabled and UUID not in old_enabled and (not shell_available or old_runtime == (False, False)):
             return None
 
         def restore_lists():

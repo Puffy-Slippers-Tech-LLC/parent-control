@@ -147,6 +147,8 @@ from pathlib import PurePosixPath
 # Request component previews disable interactive file watching so checkout edits
 # cannot replace their pinned endpoint or fixture state. The same owned process,
 # private display/bus and cleanup remain; existing compatible buckets still apply.
+# Repeat overlay activation uses that same isolated preview and one waited
+# relay at a time. The private protocol log stays in the fixture's output.
 # Parent language Save refusal diagnostics make two read-only calls on the same
 # pinned endpoint after failed input, retaining bounded public metadata in the
 # existing failure stream. No file, connection, process or cleanup owner is added;

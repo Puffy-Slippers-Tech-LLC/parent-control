@@ -30,8 +30,8 @@ def checkout_metadata():
     root = watch_root(ROOT)
     value = dict(checkout=str(root))
     if root != ROOT:
-        from vm_config import selected
-        value['vm_id'] = selected().id
+        from vm_config import current_branch, selected
+        value.update(vm_id=selected().id, branch=current_branch())
     return value
 
 

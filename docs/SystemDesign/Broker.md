@@ -460,6 +460,14 @@ daily time can permit entry. When app access expires during this check, the brok
 to restore the blocks and to close matching apps. The login manager owns the
 subsequent unlock or launch.
 
+For direct Plasma unlock, the root PAM worker calls `EnterLockedDesktop`
+with the same retained identity and deadline, plus the native locker's
+process ID. The broker requires an active local desktop and checks that
+this process still belongs to its native lock before and during the same
+entry transaction. Only confirmed exhaustion returns false. An unavailable
+check refuses unlock with an error. No credential reaches the broker.
+[Plasma unlock and lock confirmation](Plasma.md#direct-plasma-unlock)
+
 During rollback the broker compares each native timer or temporary setting
 with the value recorded for that step. It preserves an observed replacement
 timer alongside the saved balance. AccountsService exposes separate property

@@ -8,6 +8,7 @@
  * The small shared lease preserves existing package-removal ownership only. */
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <libintl.h>
 #include <pwd.h>
 #include <security/pam_appl.h>
@@ -23,10 +24,13 @@
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <syslog.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "plasma_locker_pam.h"
 
 #ifndef SESSION_LIMIT_CHECK_PATH
 #define SESSION_LIMIT_CHECK_PATH "/usr/libexec/oh-no-parent-control-session-limit-check"
@@ -36,6 +40,9 @@
 #endif
 #ifndef KIOSK_ACCOUNT_NAME
 #define KIOSK_ACCOUNT_NAME "oh-no-parent-control"
+#endif
+#ifndef LOCKER_ADMIN_GROUP
+#define LOCKER_ADMIN_GROUP "sudo"
 #endif
 #ifndef KIOSK_ADMISSION_LOCK
 #define KIOSK_ADMISSION_LOCK "/run/oh-no-parent-control-kiosk-admission.lock"
@@ -56,6 +63,7 @@
 #define ACCOUNT_DATA "oh-no-parent-control.kiosk-account-checked"
 #define DESKTOP_DATA "oh-no-parent-control.desktop-checked"
 #define SDDM_FRESH_DATA "oh-no-parent-control.sddm-fresh-account"
+#define LOCKER_LOCAL_USER_DATA "oh-no-parent-control.locker-local-user"
 /* The helper owns the pairing. This names the one service whose attempt the
  * module binds to its helper, its account check and the PAM conversation. */
 #define SDDM_SERVICE "sddm"
@@ -296,7 +304,7 @@ run_kiosk_check(pam_handle_t *pamh, const char *user, const char *service,
 }
 
 static void
-release_fresh_account(pam_handle_t *pamh, void *data, int status)
+release_account(pam_handle_t *pamh, void *data, int status)
 {
     (void) pamh;
     (void) status;
@@ -382,12 +390,186 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
             return PAM_BUF_ERR;
         account->uid = *expected_uid;
         strcpy(account->username, username);
-        int result = pam_set_data(pamh, SDDM_FRESH_DATA, account, release_fresh_account);
+        int result = pam_set_data(pamh, SDDM_FRESH_DATA, account, release_account);
         if (result != PAM_SUCCESS)
             free(account);
         return result;
     }
     return PAM_SYSTEM_ERR;
+}
+
+/* The marker is set on a new PAM handle by the socket-activated root worker.
+ * The unprivileged locker cannot use it to skip the authentication hook or
+ * the account policy, even if it sets its own PAM environment. */
+static int
+locker_inner(pam_handle_t *pamh, const char *service, const char *expected)
+{
+    const char *marker = pam_getenv(pamh, LOCKER_INNER_ENV);
+    return getuid() == LOCKER_AUTHORITY_UID && geteuid() == LOCKER_AUTHORITY_UID &&
+        locker_factor(service) >= 0 && marker != NULL && strcmp(marker, expected) == 0;
+}
+
+static int
+locker_administrator(const char *user, gid_t primary_group)
+{
+    /* PAM's group wrappers cache results on the handle. This lookup must see
+     * a role change since the start of the same authentication conversation. */
+    struct group group, *found = NULL;
+    char buffer[16384];
+    if (getgrnam_r(LOCKER_ADMIN_GROUP, &group, buffer, sizeof(buffer), &found) != 0 || found == NULL)
+        return 0;
+    if (primary_group == group.gr_gid)
+        return 1;
+    for (char **member = group.gr_mem; member != NULL && *member != NULL; member++) {
+        if (strcmp(*member, user) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int
+locker_unrestricted(pam_handle_t *pamh, const char *user, const char *service,
+                    uid_t uid, gid_t primary_group)
+{
+    return uid == 0 || strcmp(user, KIOSK_ACCOUNT_NAME) == 0 ||
+        locker_administrator(user, primary_group) ||
+        run_session_limit_check(pamh, user, service, NULL, NULL) == PAM_SUCCESS;
+}
+
+static int
+locker_finish(pam_handle_t *pamh, const char *user, const char *service)
+{
+    if (locker_factor(service) < 0)
+        return PAM_SERVICE_ERR;
+    if (locker_inner(pamh, service, LOCKER_INNER_NATIVE)) {
+        int result = pam_putenv(pamh, LOCKER_INNER_ENV "=" LOCKER_INNER_REACHED);
+        return result == PAM_SUCCESS ? PAM_IGNORE : result;
+    }
+
+    const void *original = NULL;
+    uid_t uid = getuid();
+    gid_t primary_group;
+    if (pam_get_data(pamh, LOCKER_LOCAL_USER_DATA, &original) != PAM_SUCCESS || original == NULL ||
+        strcmp(original, user) != 0 || geteuid() != uid || !locker_identity(uid, user, &primary_group))
+        return PAM_USER_UNKNOWN;
+    if (!locker_unrestricted(pamh, user, service, uid, primary_group))
+        return PAM_PERM_DENIED;
+    return locker_account_matches(uid, user) ? PAM_IGNORE : PAM_USER_UNKNOWN;
+}
+
+static int
+locker_converse(pam_handle_t *pamh, int fd, int64_t deadline, const struct locker_packet *packet)
+{
+    const struct pam_conv *conversation = NULL;
+    if (pam_get_item(pamh, PAM_CONV, (const void **) &conversation) != PAM_SUCCESS ||
+        conversation == NULL || conversation->conv == NULL)
+        return PAM_CONV_ERR;
+    struct pam_message message = {packet->kind, (const char *) packet->data};
+    const struct pam_message *messages[] = {&message};
+    struct pam_response *response = NULL;
+    int result = conversation->conv(1, messages, &response, conversation->appdata_ptr);
+    const int prompt = packet->kind == PAM_PROMPT_ECHO_OFF || packet->kind == PAM_PROMPT_ECHO_ON;
+    char *text = response != NULL ? response->resp : NULL;
+    /* A native prompt can stay open after the privileged attempt ends. Do
+     * not relay a later response or reuse it for a fresh attempt. */
+    int64_t now = locker_boottime_ms();
+    if (result == PAM_SUCCESS && now >= 0 && now < deadline &&
+        (prompt ? text != NULL && response->resp_retcode == 0 : text == NULL)) {
+        size_t size = text != NULL ? strnlen(text, LOCKER_TEXT_MAX + 1) : 0;
+        if (!locker_send(fd, LOCKER_RESPONSE, text, size))
+            result = PAM_CONV_ERR;
+    } else {
+        result = PAM_CONV_ERR;
+    }
+    if (text != NULL) {
+        explicit_bzero(text, strlen(text));
+        free(text);
+    }
+    free(response);
+    return result;
+}
+
+static int
+locker_authenticate(pam_handle_t *pamh, const char *user, const char *service)
+{
+    int factor = locker_factor(service);
+    if (factor < 0)
+        return PAM_SERVICE_ERR;
+    if (locker_inner(pamh, service, LOCKER_INNER_START)) {
+        int result = pam_putenv(pamh, LOCKER_INNER_ENV "=" LOCKER_INNER_NATIVE);
+        return result == PAM_SUCCESS ? PAM_IGNORE : result;
+    }
+
+    int result = pam_set_data(pamh, LOCKER_LOCAL_USER_DATA, NULL, NULL);
+    if (result != PAM_SUCCESS)
+        return result;
+    uid_t uid = getuid();
+    gid_t primary_group;
+    if (geteuid() != uid || !locker_identity(uid, user, &primary_group))
+        return PAM_USER_UNKNOWN;
+    if (locker_unrestricted(pamh, user, service, uid, primary_group)) {
+        char *original = strdup(user);
+        if (original == NULL)
+            return PAM_BUF_ERR;
+        result = pam_set_data(pamh, LOCKER_LOCAL_USER_DATA, original, release_account);
+        if (result != PAM_SUCCESS)
+            free(original);
+        return result == PAM_SUCCESS ? PAM_IGNORE : result;
+    }
+
+    char *expected_user = strdup(user);
+    if (expected_user == NULL)
+        return PAM_BUF_ERR;
+
+    /* The worker derives the canonical name from its kernel-authenticated
+     * peer UID. The client sends only the native factor and PAM responses. */
+    struct sockaddr_un address = {.sun_family = AF_UNIX, .sun_path = LOCKER_SOCKET_PATH};
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) {
+        free(expected_user);
+        return PAM_SYSTEM_ERR;
+    }
+    struct ucred peer;
+    socklen_t size = sizeof(peer);
+    result = PAM_SYSTEM_ERR;
+    int64_t start = locker_boottime_ms();
+    if (start < 0 || connect(fd, (const struct sockaddr *) &address, sizeof(address)) != 0 ||
+        getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || size != sizeof(peer) ||
+        peer.uid != LOCKER_AUTHORITY_UID || !locker_send(fd, (unsigned char) factor, NULL, 0))
+        goto done;
+
+    for (;;) {
+        struct locker_packet packet;
+        int length = locker_receive(fd, -1, start + LOCKER_ATTEMPT_MS, &packet);
+        if (length == 1 && packet.kind == LOCKER_RESULT && packet.data[0] < _PAM_RETURN_VALUES &&
+            packet.data[0] != PAM_IGNORE) {
+            result = packet.data[0];
+            break;
+        }
+        if (length == 0 && packet.kind == LOCKER_EXHAUSTED) {
+            pam_info(pamh, dgettext("malcontent", "User ‘%s’ has no time remaining"), "[Child user]");
+            result = PAM_ACCT_EXPIRED;
+            break;
+        }
+        if (length < 0 || packet.kind < PAM_PROMPT_ECHO_OFF || packet.kind > PAM_TEXT_INFO ||
+            memchr(packet.data, '\0', length) != NULL)
+            break;
+        if (locker_converse(pamh, fd, start + LOCKER_ATTEMPT_MS, &packet) != PAM_SUCCESS) {
+            result = PAM_CONV_ERR;
+            break;
+        }
+    }
+
+done:
+    close(fd);
+    const char *authenticated = NULL;
+    if (result == PAM_SUCCESS &&
+        (pam_get_item(pamh, PAM_USER, (const void **) &authenticated) != PAM_SUCCESS ||
+         authenticated == NULL || strcmp(expected_user, authenticated) != 0 ||
+         !locker_account_matches(uid, expected_user)))
+        result = PAM_USER_UNKNOWN;
+    free(expected_user);
+    return result;
 }
 
 PAM_EXTERN int
@@ -398,6 +580,10 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
     uid_t uid;
     int result;
     (void) flags;
+    if (argc == 1 && strcmp(argv[0], "locker-inner") == 0) {
+        result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
+        return result == PAM_SUCCESS && locker_inner(pamh, service, LOCKER_INNER_REACHED) ? PAM_SUCCESS : PAM_IGNORE;
+    }
     if (argc == 1 && strcmp(argv[0], "kiosk") == 0) {
         result = kiosk_identity(pamh, &user, &service);
         if (result != PAM_SUCCESS)
@@ -457,12 +643,21 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
     const char *username = NULL, *service = NULL;
     int result;
-    (void) flags; (void) argv;
-    if (argc != 0) return PAM_SERVICE_ERR;
-    if (pam_get_user(pamh, &username, NULL) != PAM_SUCCESS || username == NULL || *username == '\0')
+    (void) flags;
+    int locker_post = argc == 1 && strcmp(argv[0], "locker-finish") == 0;
+    if (argc != 0 && !locker_post && (argc != 1 || strcmp(argv[0], "locker") != 0)) return PAM_SERVICE_ERR;
+    result = locker_post ? pam_get_item(pamh, PAM_USER, (const void **) &username) :
+        pam_get_user(pamh, &username, NULL);
+    if (result != PAM_SUCCESS || username == NULL || *username == '\0')
         return PAM_USER_UNKNOWN;
     if (pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS || service == NULL || *service == '\0')
         return PAM_SERVICE_ERR;
+    if (locker_post)
+        return locker_finish(pamh, username, service);
+    if (argc == 1)
+        return locker_authenticate(pamh, username, service);
+    if (locker_factor(service) >= 0)
+        return PAM_IGNORE;  /* The dedicated auth hook holds the unlock. */
     result = run_session_limit_check(pamh, username, service, "--authenticate", NULL);
     return result == PAM_IGNORE ? PAM_SUCCESS : result;
 }
@@ -470,7 +665,9 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
 PAM_EXTERN int
 pam_sm_setcred(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
-    (void) pamh; (void) flags; (void) argv;
+    (void) pamh; (void) flags;
+    if (argc == 1 && (strcmp(argv[0], "locker") == 0 || strcmp(argv[0], "locker-finish") == 0))
+        return PAM_IGNORE;  /* Native PAM owns credential refresh on both paths. */
     return argc == 0 ? PAM_SUCCESS : PAM_SERVICE_ERR;
 }
 

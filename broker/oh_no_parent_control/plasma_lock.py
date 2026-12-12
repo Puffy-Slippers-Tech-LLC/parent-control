@@ -1,0 +1,211 @@
+"""Observe KWin's native lock at the kernel boundary on Plasma Wayland."""
+
+import ctypes
+import os
+import re
+import select
+import socket
+import stat
+import sysconfig
+import time
+from contextlib import ExitStack
+from functools import lru_cache
+from pathlib import Path
+
+
+_PROC = Path("/proc")
+_KWIN = Path("/usr/bin/kwin_wayland")
+_GREETERS = tuple(Path(directory) / "kscreenlocker_greet" for directory in (
+    "/usr/libexec", "/usr/lib/libexec",
+    f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/libexec",
+))
+_DRM_CARD = re.compile(r"/dev/dri/card[0-9]+")
+_DRM_CLIENT_ID = re.compile(rb"^drm-client-id:\s*([0-9]+)$", re.MULTILINE)
+
+
+def _executable_matches(process, installed):
+    try:
+        info = installed.stat()
+    except FileNotFoundError:
+        return False
+    return (info.st_uid == 0 and stat.S_ISREG(info.st_mode) and not info.st_mode & 0o022
+            and os.path.samestat(info, (process / "exe").stat()))
+
+
+def _belongs_to(process, uid):
+    expected = [str(uid).encode()] * 4
+    with (process / "status").open("rb") as status:
+        return next((line.split()[1:] == expected
+                     for line in status if line.startswith(b"Uid:")), False)
+
+
+def _locker_ids(uid, deadline):
+    names = tuple(str(path) for path in _GREETERS)
+    with os.scandir(_PROC) as entries:
+        for entry in entries:
+            if time.monotonic() >= deadline:
+                return
+            if not entry.name.isdigit():
+                continue
+            process = Path(entry.path)
+            try:
+                # The exe link narrows discovery. A pinned process and inode
+                # comparison establish identity, including for nondumpable greeters.
+                if os.readlink(process / "exe") in names and _belongs_to(process, uid):
+                    yield int(entry.name)
+            except OSError:
+                continue
+
+
+def _pin(stack, pid):
+    descriptor = os.pidfd_open(pid)
+    stack.callback(os.close, descriptor)
+    return descriptor
+
+
+@lru_cache(maxsize=1)
+def _libc():
+    library = ctypes.CDLL(None, use_errno=True)
+    library.pidfd_getfd.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_uint)
+    library.getsockopt.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint))
+    return library
+
+
+def _locker_channel(stack, process, pidfd):
+    with (process / "cmdline").open("rb") as command:
+        args = command.read(4096).split(b"\0")
+    option = args.index(b"--ksldfd")
+    value = args[option + 1]
+    if args.count(b"--ksldfd") != 1 or len(value) > 10 or not value.isdigit():
+        raise ValueError("invalid Plasma locker descriptor")
+    target = int(value)
+    if target > 2**31 - 1:
+        raise ValueError("invalid Plasma locker descriptor")
+    descriptor = _libc().pidfd_getfd(pidfd, target, 0)
+    if descriptor < 0:
+        raise OSError(ctypes.get_errno(), "could not inspect Plasma locker descriptor")
+    stack.callback(os.close, descriptor)
+    return descriptor
+
+
+def _socket_option(descriptor, option, words=1):
+    # Do not wrap the duplicate in a Python socket. Its default timeout could
+    # change O_NONBLOCK on the original greeter's file description as well.
+    value = (ctypes.c_uint * words)()
+    length = ctypes.c_uint(ctypes.sizeof(value))
+    if _libc().getsockopt(descriptor, socket.SOL_SOCKET, option, value, ctypes.byref(length)) < 0:
+        raise OSError(ctypes.get_errno(), "could not inspect Plasma locker socket")
+    if length.value != ctypes.sizeof(value):
+        raise ValueError("invalid Plasma locker socket option")
+    return tuple(value)
+
+
+def native_lock_active(uid, deadline, compositor_matches_session, *, locker_pid=None):
+    """Confirm a current direct greeter child and its private channel to the seat compositor."""
+    if not hasattr(os, "pidfd_open"):
+        return False
+    for pid in (locker_pid,) if locker_pid is not None else _locker_ids(uid, deadline):
+        if time.monotonic() >= deadline:
+            return False
+        try:
+            with ExitStack() as processes:
+                greeter_pidfd = _pin(processes, pid)
+                greeter = _PROC / str(pid)
+                if (not any(_executable_matches(greeter, path) for path in _GREETERS)
+                        or not _belongs_to(greeter, uid)):
+                    continue
+                channel = _locker_channel(processes, greeter, greeter_pidfd)
+                if (_socket_option(channel, socket.SO_DOMAIN) != (socket.AF_UNIX,)
+                        or _socket_option(channel, socket.SO_TYPE) != (socket.SOCK_STREAM,)):
+                    continue
+                peer_pid, peer_uid, _ = _socket_option(channel, socket.SO_PEERCRED, 3)
+                if peer_pid <= 1 or peer_uid != uid:
+                    continue
+                compositor_pidfd = _pin(processes, peer_pid)
+                compositor = _PROC / str(peer_pid)
+                if not _executable_matches(compositor, _KWIN) or not _belongs_to(compositor, uid):
+                    continue
+                with (greeter / "stat").open("rb") as process_stat:
+                    parent_pid = int(process_stat.read(4096).rsplit(b") ", 1)[1].split()[1])
+                if parent_pid != peer_pid:
+                    continue
+                # Upstream starts this socket pair only after KWin starts
+                # filtering input, and closes its peer in KSldApp::doUnlock.
+                # A greeter can briefly outlive unlock, so its PID alone is
+                # insufficient. This check never reads or writes the channel.
+                poller = select.poll()
+                poller.register(channel, select.POLLRDHUP)
+                poller.register(greeter_pidfd, select.POLLIN)
+                poller.register(compositor_pidfd, select.POLLIN)
+                if not poller.poll(0) and compositor_matches_session(peer_pid) and not poller.poll(0):
+                    return time.monotonic() < deadline
+        except (AttributeError, OSError, ValueError, IndexError):
+            continue
+    return False
+
+
+def _drm_clients(pid, deadline):
+    process = _PROC / str(pid)
+    with os.scandir(process / "fd") as entries:
+        for entry in entries:
+            if time.monotonic() >= deadline:
+                return
+            try:
+                if not _DRM_CARD.fullmatch(os.readlink(entry.path)):
+                    continue
+                device = entry.stat()
+                if not stat.S_ISCHR(device.st_mode):
+                    continue
+                with (process / "fdinfo" / entry.name).open("rb") as info:
+                    match = _DRM_CLIENT_ID.search(info.read(4096))
+                if match is not None:
+                    yield device.st_rdev, int(match[1])
+            except FileNotFoundError:
+                continue
+
+
+@lru_cache(maxsize=1)
+def _udev():
+    library = ctypes.CDLL("libudev.so.1")
+    for name, result, arguments in (
+        ("udev_new", ctypes.c_void_p, ()),
+        ("udev_unref", ctypes.c_void_p, (ctypes.c_void_p,)),
+        ("udev_device_new_from_devnum", ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_char, ctypes.c_uint64)),
+        ("udev_device_unref", ctypes.c_void_p, (ctypes.c_void_p,)),
+        ("udev_device_get_property_value", ctypes.c_char_p, (ctypes.c_void_p, ctypes.c_char_p)),
+    ):
+        function = getattr(library, name)
+        function.restype = result
+        function.argtypes = arguments
+    return library
+
+
+def _device_seat(device_number):
+    library = _udev()
+    udev = library.udev_new()
+    if not udev:
+        return None
+    with ExitStack() as resources:
+        resources.callback(library.udev_unref, udev)
+        device = library.udev_device_new_from_devnum(udev, b"c", device_number)
+        if not device:
+            return None
+        resources.callback(library.udev_device_unref, device)
+        return library.udev_device_get_property_value(device, b"ID_SEAT") or b"seat0"
+
+
+def owns_seat_device(compositor_pid, logind_pid, seat, deadline):
+    """Match the same DRM open file held by KWin and logind, including on an inactive VT."""
+    try:
+        with ExitStack() as processes:
+            logind_pidfd = _pin(processes, logind_pid)
+            compositor_files = set(_drm_clients(compositor_pid, deadline))
+            for device, client in _drm_clients(logind_pid, deadline):
+                if (device, client) in compositor_files and _device_seat(device) == seat.encode():
+                    poller = select.poll()
+                    poller.register(logind_pidfd, select.POLLIN)
+                    return not poller.poll(0) and time.monotonic() < deadline
+    except OSError:
+        pass
+    return False

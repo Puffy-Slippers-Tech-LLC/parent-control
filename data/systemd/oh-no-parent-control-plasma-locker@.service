@@ -1,0 +1,12 @@
+[Unit]
+Description=Oh No! Parent Control Plasma locker authentication attempt
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/oh-no-parent-control-plasma-locker-auth
+User=root
+StandardInput=socket
+StandardOutput=null
+NoNewPrivileges=yes
+LimitCORE=0
+RuntimeMaxSec=5min

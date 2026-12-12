@@ -9,6 +9,8 @@ import gi
 import gi.repository
 from gi.repository import Gio, GLib
 
+from tools import plasma_locker_check
+
 
 # These unit checks supply session-limit results themselves. Do not require the
 # installed product's Malcontent typelib just to import the helper on the host.
@@ -30,6 +32,54 @@ class Reply:
 
     def unpack(self):
         return self.value
+
+
+@pytest.fixture
+def locker_entry(monkeypatch):
+    session = SimpleNamespace(uid=1002, service="sddm", session_id="3", started_monotonic=140)
+    authority = mock.Mock()
+    authority.locker_session.side_effect = (session, session)
+    connection = mock.Mock()
+    transport = SimpleNamespace(read=mock.Mock(return_value=b"P"), write=mock.Mock())
+    monkeypatch.setattr(plasma_locker_check, "os", transport)
+    monkeypatch.setattr(plasma_locker_check, "time",
+                        SimpleNamespace(CLOCK_BOOTTIME=42, clock_gettime_ns=lambda _clock: 10_000))
+    monkeypatch.setattr(plasma_locker_check.Gio, "bus_get_sync", lambda *_args: connection)
+    monkeypatch.setattr(plasma_locker_check, "LogindSessions", lambda _bus: authority)
+    return session, authority, connection, transport
+
+
+@pytest.mark.parametrize("allowed,expected", [(True, b"A"), (False, b"D")])
+def test_locker_entry_relays_only_the_verified_session_and_broker_result(locker_entry, allowed, expected):
+    _, authority, connection, transport = locker_entry
+    connection.call_sync.return_value = GLib.Variant("(b)", (allowed,))
+    assert plasma_locker_check.verify_attempt(1002, 4321) == 0
+    assert authority.locker_session.call_args_list == [mock.call(1002, 4321, timeout_seconds=5.0)] * 2
+    args = connection.call_sync.call_args.args
+    assert args[:4] == (plasma_locker_check.BROKER_NAME, plasma_locker_check.BROKER_PATH,
+                        plasma_locker_check.BROKER_NAME, "EnterLockedDesktop")
+    assert args[4].get_type_string() == "(usstut)"
+    assert args[4].unpack() == (1002, "sddm", "3", 140, 4321, 120_000_010_000)
+    assert transport.write.call_args_list == [mock.call(1, b"R"), mock.call(1, expected)]
+
+
+def test_locker_entry_refuses_a_session_change_during_native_authentication(locker_entry):
+    session, authority, connection, transport = locker_entry
+    replacement = SimpleNamespace(**vars(session))
+    replacement.session_id = "4"
+    authority.locker_session.side_effect = (session, replacement)
+    with pytest.raises(ValueError, match="session changed"):
+        plasma_locker_check.verify_attempt(1002, 4321)
+    connection.call_sync.assert_not_called()
+    transport.write.assert_called_once_with(1, b"R")
+
+
+def test_locker_entry_does_not_report_broker_errors_as_exhaustion(locker_entry):
+    _, _, connection, transport = locker_entry
+    connection.call_sync.side_effect = GLib.Error("authority unavailable")
+    with pytest.raises(GLib.Error):
+        plasma_locker_check.verify_attempt(1002, 4321)
+    transport.write.assert_called_once_with(1, b"R")
 
 
 @pytest.fixture

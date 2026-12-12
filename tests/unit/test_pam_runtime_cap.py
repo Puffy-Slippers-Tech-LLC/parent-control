@@ -1,9 +1,13 @@
 """Exercise the compiled module through real libpam with private configuration."""
 
 import ctypes
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import os
 import pwd
+import socket
 import subprocess
+import time
 
 import pytest
 
@@ -85,12 +89,21 @@ def pam_username(service):
 
 
 @contextmanager
-def pam_transaction(confdir, service, *, messages=None):
+def pam_transaction(confdir, service, *, messages=None, username=None, password=None, on_prompt=None):
     """Dispatch a private stack without opening a real login session."""
     pam = load_private_pam(confdir)
 
     class Message(ctypes.Structure):
         _fields_ = [("style", ctypes.c_int), ("text", ctypes.c_char_p)]
+
+    class Response(ctypes.Structure):
+        _fields_ = [("text", ctypes.c_void_p), ("retcode", ctypes.c_int)]
+
+    libc = ctypes.CDLL(None)
+    libc.calloc.argtypes = [ctypes.c_size_t, ctypes.c_size_t]
+    libc.calloc.restype = ctypes.c_void_p
+    libc.strdup.argtypes = [ctypes.c_char_p]
+    libc.strdup.restype = ctypes.c_void_p
 
     @ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.POINTER(Message)),
                       ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p)
@@ -99,6 +112,13 @@ def pam_transaction(confdir, service, *, messages=None):
         if messages is not None:
             messages.extend((entries[i].contents.style, entries[i].contents.text.decode())
                             for i in range(count))
+        if count == 1 and entries[0].contents.style == 1:
+            if on_prompt is not None:
+                on_prompt()
+            if password is None:
+                return 19  # PAM_CONV_ERR, the native locker's cancellation result.
+            response[0] = libc.calloc(count, ctypes.sizeof(Response))
+            ctypes.cast(response[0], ctypes.POINTER(Response))[0].text = libc.strdup(password)
         return 0
 
     class Conversation(ctypes.Structure):
@@ -115,7 +135,7 @@ def pam_transaction(confdir, service, *, messages=None):
     pam.pam_getenv.restype = ctypes.c_char_p
     handle = ctypes.c_void_p()
     conversation = Conversation(ctypes.cast(converse, ctypes.c_void_p), None)
-    assert pam.pam_start_confdir(service.encode(), pam_username(service).encode(),
+    assert pam.pam_start_confdir(service.encode(), (username or pam_username(service)).encode(),
                                 ctypes.byref(conversation), str(confdir).encode(),
                                 ctypes.byref(handle)) == 0
     try:
@@ -395,7 +415,7 @@ def test_without_account_hook_one_second_cap_reaches_session(pam_modules, tmp_pa
     assert session_result != 0
 
 
-@pytest.mark.parametrize("bypass", [None, 0, 1, 2, 3])
+@pytest.mark.parametrize("bypass", [None, 0, 1, 2, 3, 4])
 def test_packaged_account_stack_scopes_cap_and_entry_to_malcontent_accounts(
         pam_modules, entry_check, tmp_path, bypass):
     product, fixture = pam_modules
@@ -406,7 +426,7 @@ def test_packaged_account_stack_scopes_cap_and_entry_to_malcontent_accounts(
     for line in account.splitlines():
         if not line.strip():
             continue
-        if "pam_succeed_if.so" in line or "pam_exec.so" in line:
+        if any(module in line for module in ("pam_succeed_if.so", "pam_exec.so", "locker-inner")):
             control = line[:line.index("]") + 1].strip()
             result = "success" if gates == bypass else "ignore"
             lines.append(f"account {control} {fixture} {result}")
@@ -419,9 +439,158 @@ def test_packaged_account_stack_scopes_cap_and_entry_to_malcontent_accounts(
             lines.append(f"account required {product}")
         else:
             pytest.fail("unhandled packaged PAM entry")
-    assert gates == 4
+    assert gates == 5
     expected = "infinity" if bypass is None else "37"
     lines.append(f"session required {fixture} {expected}")
     (tmp_path / "gdm-password").write_text("\n".join(lines) + "\n")
     assert run_pam(tmp_path) == (0, 0)
     assert len(entry_check.calls) == (bypass is None)
+
+
+@pytest.fixture
+def locker_route(request, tmp_path, short_runtime, entry_check, pam_modules):
+    uid = os.getuid()
+    if uid == 0:
+        pytest.skip("the private locker fixture needs an unprivileged test account")
+    socket_path = short_runtime / "locker"
+    product, daemon = tmp_path / "locker.so", tmp_path / "locker-auth"
+    policy, mode = tmp_path / "policy", tmp_path / "mode"
+    finished_auth = tmp_path / "finished-auth"
+    policy.write_text(f'''#!/usr/bin/python3 -I
+import os
+from pathlib import Path
+import sys
+
+assert sys.argv[1:] == [{str(uid)!r}, {str(os.getpid())!r}]
+result = Path({str(mode)!r}).read_text()
+if result != 'stale':
+    os.write(1, b'R')
+    if os.read(0, 1) == b'P':
+        Path({str(finished_auth)!r}).write_text('authenticated')
+        if result != 'unavailable':
+            os.write(1, b'D' if result == 'zero' else b'A')
+''')
+    policy.chmod(0o700)
+    mode.write_text("allow")
+    entry_check.allow(status=1)
+    build_flags = ["-Wall", "-Wextra", "-Werror", f"-DLOCKER_AUTHORITY_UID={uid}"]
+    client_timeout = getattr(request, "param", 10_000)
+    for command in (
+        ["-shared", "-fPIC", f'-DLOCKER_SOCKET_PATH="{socket_path}"', f"-DLOCKER_ATTEMPT_MS={client_timeout}",
+         f'-DSESSION_LIMIT_CHECK_PATH="{entry_check.path}"', '-DLOCKER_ADMIN_GROUP="onpc-fixture-missing"',
+         "-o", str(product), str(ROOT / "tools/pam_oh_no_parent_control.c")],
+        [f'-DLOCKER_POLICY_CHECK_PATH="{policy}"', f'-DLOCKER_PAM_CONF_DIR="{tmp_path}"', "-DLOCKER_ATTEMPT_MS=10000",
+         "-Wl,--export-dynamic", "-o", str(daemon), str(ROOT / "tools/plasma_locker_auth.c"),
+         str(ROOT / "tests/support/pam_audit_fixture.c")],
+    ):
+        subprocess.run(["cc", *build_flags, *command, "-lpam"], check=True, capture_output=True,
+                       text=True, timeout=30, pass_fds=scratch_descriptors())
+    hook = (ROOT / "data/pam-configs/oh-no-parent-control-plasma-locker").read_text().replace(
+        "pam_oh_no_parent_control.so", str(product))
+    for service, factor in (("kde", "password"), ("kde-fingerprint", "fingerprint"),
+                            ("kde-smartcard", "smartcard")):
+        native = f"onpc-native-{service}"
+        (tmp_path / service).write_text(hook.replace("@NATIVE_SERVICE@", native))
+        (tmp_path / native).write_text(
+            f"auth sufficient {pam_modules[1]} locker-{factor}\n"
+            "auth requisite pam_deny.so\n"
+            f"account requisite {pam_modules[1]} success\n"
+            f"account [success=1 default=ignore] {product} locker-inner\n"
+            f"account requisite {pam_modules[1]} error\n"
+        )
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
+        listener.bind(str(socket_path))
+        listener.listen()
+        listener.settimeout(5)
+
+        def serve():
+            accepted, _ = listener.accept()
+            with accepted:
+                subprocess.run([str(daemon)], stdin=accepted, stdout=subprocess.DEVNULL,
+                               check=True, timeout=15, pass_fds=scratch_descriptors())
+
+        yield serve, mode, finished_auth
+
+
+@pytest.mark.parametrize("service,mode,password,expected,finished,prompts", [
+    ("kde", "allow", b"private-fixture-token", 0, True, ["locker-password"]),
+    ("kde-fingerprint", "allow", None, 0, True, ["Private fingerprint notice"]),
+    ("kde-smartcard", "allow", b"private-fixture-token", 0, True, ["locker-smartcard"]),
+    ("kde", "allow", b"wrong", PAM_AUTH_ERR, False, ["locker-password"]),
+    ("kde", "allow", None, 19, False, ["locker-password"]),
+    ("kde", "account-expired", b"private-fixture-token", PAM_ACCT_EXPIRED, False, ["locker-password"]),
+    ("kde", "stale", b"private-fixture-token", 4, False, []),
+    ("kde", "unavailable", b"private-fixture-token", PAM_PERM_DENIED, True, ["locker-password"]),
+    ("kde", "zero", b"private-fixture-token", PAM_ACCT_EXPIRED, True, ["locker-password"]),
+])
+def test_locker_authenticates_the_native_factor_before_policy(
+        locker_route, pam_modules, tmp_path, service, mode, password, expected, finished, prompts):
+    serve, policy_mode, finished_auth = locker_route
+    policy_mode.write_text(mode)
+    if mode == "account-expired":
+        stack = tmp_path / f"onpc-native-{service}"
+        stack.write_text(stack.read_text().replace(f"account requisite {pam_modules[1]} success",
+                                                  f"account requisite {pam_modules[1]} expired"))
+    messages = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(serve)
+        with pam_transaction(tmp_path, service, username=pwd.getpwuid(os.getuid()).pw_name,
+                             password=password, messages=messages) as (pam, handle):
+            # KScreenLocker admits on pam_authenticate alone.
+            assert pam.pam_authenticate(handle, 0) == expected
+        worker.result()
+    assert finished_auth.exists() is finished
+    if mode == "zero":
+        style, explanation = messages.pop()
+        assert style == PAM_TEXT_INFO and "[Child user]" in explanation
+    assert [message for _, message in messages] == prompts
+
+
+def test_confirmed_unrestricted_locker_keeps_native_auth_without_policy_socket(
+        locker_route, entry_check, tmp_path):
+    _, _, finished_auth = locker_route
+    entry_check.allow()
+    username = pwd.getpwuid(os.getuid()).pw_name
+    with pam_transaction(tmp_path, "kde", username=username, password=b"private-fixture-token") as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == 0
+    assert entry_check.calls == [f"unrestricted kde {username}"] * 2
+    assert not finished_auth.exists()
+
+
+def test_limits_enabled_during_the_native_password_prompt_refuse_unlock(locker_route, entry_check, tmp_path):
+    _, _, finished_auth = locker_route
+    entry_check.allow()
+    username = pwd.getpwuid(os.getuid()).pw_name
+
+    def enable_limits():
+        entry_check.status.write_text("1\n")
+
+    # The native module succeeds via a sufficient rule. It must still reach
+    # the verified exemption after the prompt, without sending the password
+    # to a different authentication attempt.
+    with pam_transaction(tmp_path, "kde", username=username, password=b"private-fixture-token",
+                         on_prompt=enable_limits) as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == PAM_PERM_DENIED
+    assert entry_check.calls == [f"unrestricted kde {username}"] * 2
+    assert not finished_auth.exists()
+
+
+@pytest.mark.parametrize("locker_route", [2000], indirect=True)
+def test_locker_password_reply_after_attempt_deadline_is_cancelled(locker_route, tmp_path):
+    serve, _, finished_auth = locker_route
+    messages = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(serve)
+        with pam_transaction(tmp_path, "kde", username=pwd.getpwuid(os.getuid()).pw_name,
+                             password=b"private-fixture-token", messages=messages,
+                             on_prompt=lambda: time.sleep(2.1)) as (pam, handle):
+            assert pam.pam_authenticate(handle, 0) == 19  # PAM_CONV_ERR
+        worker.result()
+    assert [message for _, message in messages] == ["locker-password"]
+    assert not finished_auth.exists()
+
+
+def test_locker_does_not_accept_a_foreign_account(locker_route, entry_check, tmp_path):
+    with pam_transaction(tmp_path, "kde", username="root") as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == 10  # PAM_USER_UNKNOWN
+    assert entry_check.calls == []

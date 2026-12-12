@@ -58,6 +58,9 @@ DEMANDS = {
     # recorded child. No host desktop/settings/units; existing admission fits.
     # Deadline dispatch overlaps one Event-gated request on those private buses;
     # finally releases and joins the existing worker through its async reply.
+    # Plasma policy checks reload a separate dbusmock daemon with a private
+    # config and socket. Clients close before the daemon is stopped. No live
+    # system policy, account or desktop is used, and admission is unchanged.
     'component': Demand(2, GIB),
     'fixture-runtime': Demand(2, GIB),
     'source': Demand(2, GIB),

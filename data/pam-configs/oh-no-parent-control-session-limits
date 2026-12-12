@@ -8,6 +8,7 @@ Auth:
  required pam_oh_no_parent_control.so
 Account-Type: Additional
 Account:
+ [success=6 default=ignore] pam_oh_no_parent_control.so locker-inner
  [success=5 default=ignore] pam_succeed_if.so quiet service = systemd-user
  [success=4 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control
  [success=3 default=ignore] pam_succeed_if.so quiet user ingroup sudo

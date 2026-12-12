@@ -15,6 +15,7 @@ import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 
 import gi
 
@@ -25,8 +26,9 @@ from .core import (
     AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
     NativeGrantRefused, NativeTimerUnexpired, SessionState, UserAccount,
 )
-from .desktops import login_manager
+from .desktops import desktop_pairing, login_manager
 from .execution_policy import ExecutionPolicyError, native_confirmation_inputs
+from .plasma_lock import native_lock_active, owns_seat_device
 
 DBUS_NAME = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
@@ -114,6 +116,10 @@ def _resolve_login_session(read, sender, *, before_display=None):
     """Resolve the sender's PID or its user manager's primary display."""
     pid, = read(DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, "GetConnectionUnixProcessID",
                 GLib.Variant("(s)", (sender,)), "(u)")
+    return _session_for_pid(read, pid, before_display=before_display)
+
+
+def _session_for_pid(read, pid, *, before_display=None):
     parameters = GLib.Variant("(u)", (pid,))
     try:
         path, = read(LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE,
@@ -156,8 +162,11 @@ class LogindSessions:
         return reply
 
     def _owner(self, timeout_seconds):
+        return self._owner_before(_bounded_deadline(timeout_seconds))
+
+    def _owner_before(self, deadline):
         owner, = self._call(
-            _bounded_deadline(timeout_seconds), DBUS_NAME, DBUS_PATH, DBUS_INTERFACE,
+            deadline, DBUS_NAME, DBUS_PATH, DBUS_INTERFACE,
             "GetNameOwner", GLib.Variant("(s)", (LOGIN_NAME,)), "(s)",
         ).unpack()
         return owner
@@ -196,7 +205,75 @@ class LogindSessions:
                 return None
             raise
 
-    def _get(self, path, deadline):
+    def locker_session(self, uid: int, pid: int, *, timeout_seconds: float) -> SessionState:
+        """Bind the direct PAM peer to a currently locked Plasma desktop."""
+        if type(uid) is not int or not 0 < uid < 2**32 or type(pid) is not int or not 1 < pid < 2**31:
+            raise ValueError("invalid Plasma locker peer")
+        deadline = _bounded_deadline(timeout_seconds)
+
+        def read(*args):
+            return self._call(deadline, *args).unpack()
+
+        path, display = _session_for_pid(read, pid)
+        if path is None:
+            raise RuntimeError("Plasma locker has no desktop session")
+        session = self._get(path, deadline, locker_pid=pid)
+        if (session.uid != uid or session.state != "active" or not session.active or not session.locked
+                or (display is not None and session.session_id != display[0])):
+            raise RuntimeError("Plasma locker session could not be verified")
+        return session
+
+    def _get(self, path, deadline, *, locker_pid=None):
+        session, seat = self._read_session(path, deadline)
+        pairing = desktop_pairing(session.service, session.desktop, session.kind)
+        plasma = pairing is not None and pairing.protects_logind
+        if not plasma and locker_pid is None:
+            return session
+        locked = False
+        if plasma and seat and not session.remote and session.state in {"active", "online"}:
+            try:
+                locked = native_lock_active(
+                    session.uid, deadline,
+                    lambda pid: self._plasma_compositor_matches(session, seat, pid, deadline),
+                    locker_pid=locker_pid,
+                )
+            except (GLib.Error, OSError):
+                # Missing positive evidence means the session continues to
+                # count as unlocked and cannot confirm an expiry lock.
+                pass
+        return replace(session, locked=locked)
+
+    def _plasma_compositor_matches(self, session, seat, pid, deadline):
+        owner = self._owner_before(deadline)
+        if self._name not in {LOGIN_NAME, owner}:
+            return False
+        observed = LogindSessions(self.connection, owner)
+
+        def read(*args):
+            return observed._call(deadline, *args).unpack()
+
+        path, display = _session_for_pid(read, pid)
+        if path != session.path or (display is not None and display[0] != session.session_id):
+            return False
+        if display is not None:
+            # Plasma's systemd user service can run outside the login scope.
+            # In that case require exactly one login of this UID on the seat
+            # before accepting the user manager's display association.
+            entries, = read(LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE,
+                            "ListSessions", None, "(a(susso))")
+            if [(sid, path) for sid, uid, _, listed_seat, path in entries
+                    if uid == session.uid and listed_seat == seat] != [(session.session_id, session.path)]:
+                return False
+        logind_pid, = read(DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, "GetConnectionUnixProcessID",
+                            GLib.Variant("(s)", (owner,)), "(u)")
+        if not owns_seat_device(pid, logind_pid, seat, deadline):
+            return False
+        current, current_seat = observed._read_session(session.path, deadline)
+        return (current_seat == seat and self._owner_before(deadline) == owner
+                and replace(current, locked=session.locked, idle=session.idle,
+                            idle_since_monotonic=session.idle_since_monotonic) == session)
+
+    def _read_session(self, path, deadline):
         if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path):
             raise ValueError("invalid logind session path")
         properties = self._call(
@@ -222,7 +299,7 @@ class LogindSessions:
         if (not SESSION_SCOPE_ID.fullmatch(session_id) or state not in LOGIN_SESSION_STATES
                 or not kind or not started_monotonic):
             raise RuntimeError("invalid logind session properties")
-        return SessionState(
+        session = SessionState(
             path=path, session_id=session_id, uid=uid,
             remote=get("Remote", "b"), active=get("Active", "b"), locked=get("LockedHint", "b"),
             state=state, kind=kind, started_monotonic=started_monotonic,
@@ -232,6 +309,8 @@ class LogindSessions:
             idle=get("IdleHint", "b", None),
             idle_since_monotonic=get("IdleSinceHintMonotonic", "t", 0),
         )
+        seat, _seat_path = get("Seat", "(so)", ("", "/"))
+        return session, seat
 
     def for_user(self, uid: int | None, *, timeout_seconds: float) -> tuple[SessionState, ...]:
         """Return the user's sessions, or every session for None."""

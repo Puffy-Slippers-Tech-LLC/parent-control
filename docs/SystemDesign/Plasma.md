@@ -191,17 +191,71 @@ Failed**. Accept that at the SDDM greeter: do not patch or replace the theme
 and add no second channel. Record the limit against `ONPC-CORE-TIME-008` when
 the route is added. [SDDM PAM messages](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L312-L318) · [SDDM information message](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L519-L537) · [Plasma SDDM theme](https://github.com/KDE/plasma-desktop/blob/v6.6.5/sddm-theme/Main.qml#L513-L516)
 
-Scope system-bus policy to prevent managed child processes from unlocking
-directly or overriding the adapter's idle hint. Counting and expiry also trust
-the session's locked hint, which its owner and KScreenLocker both set; the
-policy must keep a forged locked hint from stopping either. Preserve permitted
-lock, read and recovery operations. On retained entry after soft-app time ends, restore the
+On retained entry after soft-app time ends, restore the
 effective app blocks and close matching child-owned apps before input returns
 on the normal path. Report an app-only failure and retry in the child's
 session. Failed or cancelled authentication leaves grants and apps
 alone. A production check must account for the gap between rule compilation
 and active enforcement. The child component repeats reconciliation after
 sign-in and unlock with the existing caller-scoped `PrepareOwnSession`. [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Enforcement acknowledgement limit](Applications.md#notification-recovery-and-acknowledgement-limit)
+
+### Direct Plasma unlock
+
+KScreenLocker accepts the result of PAM authentication before refreshing
+credentials. Wrap the original authentication rules for each enabled native
+service (`kde`, `kde-fingerprint` and `kde-smartcard`) with the
+[locker hooks](../../data/pam-configs/oh-no-parent-control-plasma-locker).
+Keep early successes inside the native PAM substack. Administrators, the
+station and confirmed unrestricted accounts keep their native authentication.
+Check the exemption again before returning success. A change during a prompt
+can require a new attempt. For a limited child the
+[PAM module](../../tools/pam_oh_no_parent_control.c) holds the conversation
+open while a [root PAM worker](../../tools/plasma_locker_auth.c) runs the
+same native authentication and account checks. The worker takes the user
+and process from the kernel's credentials for the accepted connection.
+Only the two PAM endpoints exchange prompts and replies.
+
+The [session check](../../tools/plasma_locker_check.py) binds that process
+to the active locked desktop before authentication, checks it again after
+success and calls the broker's root-only
+[`EnterLockedDesktop`](Broker.md#authorization-and-grant-transactions).
+The worker holds the attempt until the broker replies. Only a confirmed
+zero balance sends the existing time-limit explanation through PAM.
+
+The [session adapter](../../broker/oh_no_parent_control/adapters.py) checks
+the [native locker](../../broker/oh_no_parent_control/plasma_lock.py)
+independently of logind's writable `LockedHint`. It checks the live greeter,
+its private connection to its KWin parent, and the graphics device KWin
+shares with logind on the same seat. A user service outside the login scope
+needs an unambiguous login on that seat and the matching logind display.
+Without this evidence the broker cannot confirm a lock or pause use of an
+active desktop. The locker can keep reporting the hint to wake the broker.
+
+The [broker's system-bus rules](../../broker/oh_no_parent_control/plasma_policy.py)
+deny the protected UID direct logind unlocks and idle writes. Apply protection
+before enabling limits on a retained Plasma desktop, including during a
+[station approval](Broker.md#authorization-and-grant-transactions) with the
+saved switch off. The broker reconciles the rules during entry, when limits
+change, on startup and in the periodic pass. It checks ownership before
+replacement and retries a failed reload. The rules leave reads, lock
+requests, native locked-state reports and privileged recovery available.
+
+Package activation and installed checks remain pending. The package must
+provide a root-owned `/run/oh-no-parent-control-plasma` directory (0755)
+writable by the broker and include its `limits.conf` with
+`ignore_missing="yes"` in the system bus configuration. Preserve it across
+broker restarts. Install the [socket](../../data/systemd/oh-no-parent-control-plasma-locker.socket)
+and [worker service](../../data/systemd/oh-no-parent-control-plasma-locker@.service)
+with the PAM-linked worker and the session check at
+`/usr/libexec/oh-no-parent-control-plasma-locker-check`. The worker requires
+kernel support for `SO_PEERPIDFD`. Refresh the
+[common account stack](../../data/pam-configs/oh-no-parent-control-session-limits)
+before activating the hooks. Only the worker's inner PAM handle skips the
+duplicate product time checks. Enforce password protection and zero grace
+for managed children so the native locker requires authentication on every
+return. Keep admission closed while installing the SDDM hook and restarting
+the broker. Its startup selects the policy adapter from the installed hooks.
+Check that the broker has loaded the rules before opening admission.
 
 ## Usage, expiry and recovery
 
@@ -238,7 +292,7 @@ At the deadline, recheck usable time and session identity. At zero the
 adapter locks the retained desktop, keeps its apps open and leaves other
 users' sessions usable. Reuse what the broker does at a soft-app end: the
 usable-time deadline joins the pass that already wakes for that end, and the
-lock goes through logind and waits for the session's locked hint. Logind lock,
+lock goes through logind and waits for [native confirmation](#direct-plasma-unlock). Logind lock,
 switch, session, sleep and shutdown signals also wake the pass, which applies
 deadlines before its policy sync. A deadline runs only
 while the desktop is in use; switching back rechecks it. Confirm the native
@@ -247,9 +301,16 @@ on GNOME: the session is not frozen and no second barrier is added. A lock that
 cannot be confirmed is retried on the next pass and reported. Keep the desktop
 protected at expiry across a helper or broker interruption and restore
 monitoring from current session and grant state. While usage reads fail, the
-last verified deadline still applies, including after an unlock. The broker's
-existing soft-app end check still applies. Expiry of a grant alone permits use
-while daily time remains. [Soft-app end](Applications.md#soft-app-end)
+last verified deadline still applies, including after an unlock. Daily use
+pauses during suspend. A running grant keeps its original end time even if
+the next read after resume fails. Expiry of a grant alone permits use while
+daily time remains. [Soft-app end](Applications.md#soft-app-end)
+
+When a station approval enables native limits with the saved switch off,
+only the running grant supplies time. Check that timer directly at entry
+and expiry, even when daily usage cannot be read. Soft-app permission can
+end before the grant. Restore the blocks even if the newly admitted desktop
+has yet to appear in logind.
 
 The locked desktop keeps running, so the child's session-bus services stay
 available to the broker during approval and entry. Release the same validated

@@ -594,6 +594,11 @@ def inspect_guest(guestfs, disk, script_digest):
                         for path in guest_contract.guest_tools.dormant_paths(os_id)),
                 'guest:directory-fixture-not-clean')
         require(marker["preparation_script_sha256"] == script_digest, "guest:script-digest")
+        if script_digest == guest_contract.preparation_digest():
+            from baseline_guest import RETIRED_KDE_LOGIN_SOURCE, reject_retired_kde_login
+            reject_retired_kde_login(g)
+            require(not (g.exists(RETIRED_KDE_LOGIN_SOURCE) or g.is_symlink(RETIRED_KDE_LOGIN_SOURCE)),
+                    'guest:retired-kde-login-source-retained')
         require(g.read_file("/etc/hostname").decode().strip() == guest_contract.HOSTNAME and
                 g.read_file("/etc/machine-id").decode().strip() == marker["guest"]["machine_id"],
                 "guest:identity")

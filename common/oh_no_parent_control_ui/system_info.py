@@ -26,7 +26,7 @@ RUNTIME_ROOTS = (
     "libapparmor1", "libglib2.0-bin", "liblmdb0", "libpam-malcontent", "libpam-runtime", "malcontent",
     "mate-polkit-bin", "polkitd", "python3", "python3-apt", "python3-gi",
     "python3-gi-cairo", "python3-requests", "sudo", "systemd-sysusers", "systemd-tmpfiles",
-    "update-notifier", "update-notifier-common",
+    "update-notifier", "update-notifier-common", "xserver-xorg",
 )
 PACKAGE_NAMES = frozenset(RUNTIME_ROOTS) | frozenset((
     PACKAGE, "quill", "gjs", "mutter", "systemd", "dbus", "dbus-daemon",

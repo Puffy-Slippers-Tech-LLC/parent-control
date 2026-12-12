@@ -23,6 +23,9 @@ UNIT = '/etc/systemd/system/onpc-baseline-preparation.service'
 LINK = '/etc/systemd/system/multi-user.target.wants/onpc-baseline-preparation.service'
 SOURCE_RETIREMENT = STAGE + '/source-retirement.json'
 SOURCE_STAGING = STAGE + '/source-staging.json'
+RETIRED_KDE_LOGIN = 'onpc-test-kde-login'
+RETIRED_KDE_LOGIN_SOURCE = STAGE + '/checkout/tests/integration/baseline_kde_login.py'
+RETIRED_KDE_LOGIN_SHA256 = 'bb7b29467a039db3c3e943178d31aa214f757b8520ab2721a1817ebdf8aaf74f'
 REPO_TAG = 'parent-control'
 REPO_MOUNT = f'/home/{PROVISIONING_USER}/parent-control'
 STAGED_MOVABLE_SOURCES = (*prepare_vm.SNAPSHOT_SOURCE_SYMBOLS,
@@ -423,6 +426,30 @@ def prepare_source_retirement(g, legacy_marker):
         g.sync()
 
 
+def reject_retired_kde_login(g):
+    """Refuse old active exceptions before a guest boot or current capture."""
+    paths = ('/etc/' + RETIRED_KDE_LOGIN, '/usr/share/pam-configs/' + RETIRED_KDE_LOGIN,
+             '/etc/sddm.conf.d/90-' + RETIRED_KDE_LOGIN + '.conf')
+    recovery = ('guest:retired-kde-login; restore a baseline without the fixture or '
+                'reprovision this VM from stock Kubuntu through tools/newvm')
+    require(not any(g.exists(path) or g.is_symlink(path) for path in paths), recovery)
+    for path in ('/etc/pam.d/common-account', '/etc/pam.d/common-session'):
+        if g.exists(path):
+            require(all(RETIRED_KDE_LOGIN.encode() not in line.partition(b'#')[0]
+                        for line in g.read_file(path).splitlines()), recovery)
+
+
+def retire_staged_kde_login_source(g):
+    """Remove only the verified inert source left by earlier preparation."""
+    path = RETIRED_KDE_LOGIN_SOURCE
+    if g.exists(path) or g.is_symlink(path):
+        from baseline_fixtures import regular
+        regular(g, path, 0, 0, 0o600)
+        require(g.checksum('sha256', path) == RETIRED_KDE_LOGIN_SHA256,
+                'guest:retired-kde-login-source-changed; restore a clean baseline or reprovision this VM')
+        g.rm(path)
+
+
 def verify_clean_sources(g):
     """No movable source bytes survive capture; avatar and recovery data stay."""
     paths = (*prepare_vm.FIXTURE_SOURCE_FILES, 'tests/fixtures/gui_runtime.py',
@@ -503,6 +530,8 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
         from baseline_console import reconcile as reconcile_console
         from baseline_fixtures import (
             RECORD, PURPOSE, reconcile_clean, _retirement_plan, refresh_clean_compiled, regular)
+        reject_retired_kde_login(g)
+        retire_staged_kde_login_source(g)
         marker_path = str(prepare_vm.MARKER)
         marker = None
         legacy = False
@@ -700,8 +729,6 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
     with operation('Configuring the permanent developer share'):
         checkout = developer_checkout()
         with mounted(guestfs, capture) as g:
-            import baseline_kde_login
-            baseline_kde_login.verify(g, baseline_kde_login.enabled(prepare_vm.vm_config.selected()))
             configured = configure_developer_mount(g, checkout)
         if configured:
             publish_developer_share(capture, checkout)

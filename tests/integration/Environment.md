@@ -43,7 +43,8 @@ The launcher then runs
 [manual preparation](#reusable-preparation-ownership) with
 [tagged apps](#tagged-third-party-apps)
 to capture the baseline and current app snapshot for Ubuntu and Fedora.
-Kubuntu uses manual `--baseline-only` preparation for desktop feasibility work.
+Kubuntu uses manual `--baseline-only` preparation for its product-free baseline.
+Use auto preparation when the installed checks need the current app snapshot.
 Both paths refresh the test tool UUID pins and leave the guest off.
 
 Full provisioning also needs `xorriso`, `openssl` and the existing
@@ -554,36 +555,22 @@ Use `tools/test-vm --vm NAME start` and `exec` for owned guest investigation,
 then `stop` to restore the baseline.
 [Maintenance commands](../../docs/Approval-Tools.md#the-configured-test-vms)
 
-### Kubuntu development sign-in
+### Kubuntu sign-in testing
 
-`tools/prepare-vm` automatically enables the development sign-in fixture on
-registered Kubuntu VMs. Use `tools/prepare-vm --vm NAME --mode manual` on a
-powered-off, product-free guest to prepare both the baseline and current product
-snapshot. Use `--baseline-only` when you only need the baseline. Preparation
-replaces old snapshots under the normal confirmation rules.
+Use `tools/prepare-vm --vm NAME --mode auto` on the powered-off Kubuntu VM
+to refresh its product-free baseline and create a current app snapshot.
 
 For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
 the default display manager if prompted, and reboot when the package requests
-it. The product snapshot created from that baseline already carries the same
-VM-local fixture. In SDDM choose **Plasma (Wayland)** and sign in as one of
-the prepared test children with available time. The fixture keeps password
-authentication and the Malcontent account check. It leaves the GNOME-based
-countdown, lock and unlock behavior outside its scope.
+it. In SDDM choose **Plasma (Wayland)** and sign in with the password of a
+prepared test child with usable time. The baseline and app snapshot use the
+packaged sign-in path.
 
-The fixture lives in
-[`baseline_kde_login.py`](baseline_kde_login.py). Product package sources and
-install payloads exclude it. To retire it, request the disabled state from
-[preparation](prepare_vm.py) and [baseline verification](baseline_guest.py)
-and remove the [app snapshot](../e2e/app_snapshot.py) requirement for an
-active fixture. Keep the helper source unchanged during cleanup. Preparation
-compares the installed helper with that source byte for byte before removal.
-
-Reprepare affected baselines through `tools/prepare-vm`. Verify removal of
-the owned helper, PAM profile, active PAM references and SDDM drop-in, and
-replace derived snapshots. Retire the helper, its source inventory entry
-and its callers once cleanup is verified. Ensure older snapshots cannot be
-reused with the fixture active. Verify the final preparation sources produce
-a clean baseline before testing packaged sign-in.
+Preparation rejects a baseline with the retired `onpc-test-kde-login` helper,
+PAM profile or rules, or SDDM override. Restore a baseline free of the fixture,
+or reprovision the VM from the stock Kubuntu image through
+[the unattended provisioning route](#unattended-vm-provisioning). Then run auto
+preparation to replace outdated app snapshots.
 
 ## Reusable preparation ownership
 

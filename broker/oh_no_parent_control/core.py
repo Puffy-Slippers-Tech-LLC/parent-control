@@ -546,7 +546,7 @@ class Broker:
                  whats_new_loader=WhatsNewCatalog.load,
                  grant_store: GrantStore | None = None,
                  sessions: Sessions | None = None, sleep=time.sleep,
-                 monitors_reader: Callable[[int], str] = read_monitors_config,
+                 monitors_reader: Callable[..., str] = read_monitors_config,
                  on_soft_app_end: Callable[[], None] = lambda: None,
                  plasma_policy: LogindPolicy | None = None):
         self._config_loader = config_loader
@@ -4077,7 +4077,23 @@ class Broker:
     def get_child_monitors_config(self, caller_uid: int, target_uid: int) -> str:
         """Return the selected child's saved desktop monitor layout for the kiosk."""
         target_uid = self._kiosk_language_target(caller_uid, target_uid)
+        plasma = False
+        plasma_manager = login_manager("sddm")
+        if plasma_manager is not None and self._sessions is not None:
+            # The station's sign-in manager identifies the paired desktop even
+            # when the child is signed out. Only read that desktop's file.
+            try:
+                sessions = self._sessions.for_user(caller_uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            except Exception as error:
+                raise BackendFailure("station sessions are unavailable") from error
+            managers = {login_manager(session.service) for session in self._live_graphical_sessions(sessions)
+                        if self._allowance_desktop(session, kiosk=True)}
+            if len(managers) != 1:
+                return ""
+            plasma = plasma_manager in managers
         try:
+            if plasma:
+                return self._monitors_reader(target_uid, plasma=True)
             return self._monitors_reader(target_uid)
         except (OSError, ValueError, KeyError) as error:
             raise BackendFailure("child monitor configuration is unavailable") from error

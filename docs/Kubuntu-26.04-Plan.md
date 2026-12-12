@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **006 — [Open the request station from the Kubuntu sign-in screen](Kubuntu-26.04-Tasks/006.md)**.
+Next task: **007 — [Show the countdown and open requests from the Plasma panel](Kubuntu-26.04-Tasks/007.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

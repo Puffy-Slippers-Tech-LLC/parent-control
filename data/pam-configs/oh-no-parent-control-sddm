@@ -1,6 +1,9 @@
 Name: Oh No Parent Control SDDM session entry
 Default: no
 Priority: 1100
+Auth-Type: Primary
+Auth:
+ [success=end ignore=ignore default=die] pam_oh_no_parent_control.so sddm-station
 Session-Interactive-Only: yes
 Session-Type: Additional
 Session:

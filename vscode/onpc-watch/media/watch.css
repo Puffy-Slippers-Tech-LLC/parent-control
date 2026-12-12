@@ -579,7 +579,7 @@ nav button { flex-shrink: 0; }
     color: var(--vscode-descriptionForeground);
     font: var(--vscode-editor-font-size) var(--vscode-editor-font-family);
 }
-.vm .status { color: #0066ff; }
+.vm .heading-time, .vm .status { color: #0066ff; }
 .card-footer { display: flex; flex-shrink: 0; align-items: center; min-width: 0; }
 .card-footer .status { flex: 1; min-width: 0; font: inherit; contain: inline-size; }
 .vm-memory { flex-shrink: 0; padding-left: 8px; }

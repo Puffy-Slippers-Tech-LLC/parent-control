@@ -5069,7 +5069,9 @@ pattern and login autostart that
 supplies. FIX05 continues to verify those
 inputs after ordinary restore. The stable `lunarclient.desktop` alias selects the
 current file within `Applications/Lunar Client-*.AppImage`; neither filename,
-integration hash nor application digest is fixed to a release. The shared
+integration hash nor application digest is fixed to a release. The generated
+AppImageLauncher entry must point to the same AppImage. The stable alias and
+sign-in entry must also carry their exact launcher arguments. The shared
 package-aware preflight uses idempotent public `ail-cli integrate` for
 AppImages and supplies a missing AppImageLauncher first-run configuration whenever
 that helper is installed, on either OS. Flatpak exports are independently

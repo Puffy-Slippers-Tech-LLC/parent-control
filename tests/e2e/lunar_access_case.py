@@ -1,4 +1,5 @@
 """Case 253: Jordan's launcher access follows Jamie's approvals across reboot."""
+from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
 import time
@@ -243,10 +244,21 @@ class LunarAccessJourney(MinecraftAccessJourney):
         require(rows.get(lunar) == [choice, 'precise' if flatpak else 'pattern']
                 and rows.get(MINECRAFT_POLICY_APP) == [choice, 'precise'],
                 'lunar-access:saved-choices')
+        rules = dict(policy['rules'])
+        version_pattern = None
         if not flatpak:
-            require(dict(policy['rules']).get(LUNAR_POLICY_APP)
-                    == self.profile['targets']['version_pattern'], 'lunar-access:version-pattern')
-        saved = {key: deepcopy(policy[key]) for key in ('settings', 'apps', 'rules')}
+            version_pattern = self.profile['targets']['version_pattern']
+            require(rules.get(lunar) == version_pattern, 'lunar-access:version-pattern')
+        # AppImageLauncher can regenerate the versioned desktop ID on update.
+        # Compare those rows by the exact wildcard while retaining the stable
+        # alias, every other app ID, and the number and policy of all rows.
+        def policy_id(app):
+            if version_pattern is not None and app != lunar and rules[app] == version_pattern:
+                return None
+            return app
+
+        saved = (deepcopy(policy['settings']), Counter(
+            (policy_id(app), *access, rules[app]) for app, access in rows.items()))
         if stage == 'soft-policy':
             self.saved_policy = saved
         elif stage != 'allowed-policy':

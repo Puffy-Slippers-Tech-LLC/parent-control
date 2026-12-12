@@ -131,31 +131,37 @@ def verify(action, preparation):
         line.startswith('interpreter ') and Path(line.removeprefix('interpreter ')) == interpreter
         for line in binfmt), 'appimagelauncher-binfmt')
 
-    def desktop(relative, hidden=False):
+    def desktop(relative):
         parser = configparser.ConfigParser(interpolation=None, strict=True)
         parser.read_string(read(relative, modes=(0o600, 0o644, 0o664, 0o700, 0o755, 0o775)).decode())
         entry = parser['Desktop Entry']
-        expected = [str(original), '--no-sandbox'] + (['--hidden'] if hidden else ['%U'])
-        require(entry['Type'] == 'Application' and shlex.split(entry['Exec']) == expected
+        return entry
+
+    def verify_desktop(entry, code, arguments=None):
+        command_line = shlex.split(entry['Exec'])
+        require(entry['Type'] == 'Application' and command_line[:1] == [str(original)]
                 and entry.get('TryExec') == str(original)
                 and entry.get('Hidden', 'false') == 'false'
                 and entry.get('X-GNOME-Autostart-enabled', 'true') == 'true'
-                and entry.get('Terminal', 'false') == 'false', 'launcher-route')
-        return entry
+                and entry.get('Terminal', 'false') == 'false', code)
+        if arguments is not None:
+            require(command_line[1:] == arguments, code + ':arguments')
 
-    integrated = (home / '.local/share/applications').glob('appimagekit_*-Lunar_Client.desktop')
-    matching = []
-    for path in integrated:
-        parser = configparser.ConfigParser(interpolation=None)
-        parser.read_string(read(str(path.relative_to(home)),
-            modes=(0o600, 0o644, 0o664, 0o700, 0o755, 0o775)).decode())
-        if parser['Desktop Entry'].get('TryExec') == str(original):
-            matching.append(path)
+    applications = home / '.local/share/applications'
+    matching = {}
+    for path in applications.glob('appimagekit_*-Lunar_Client.desktop'):
+        entry = desktop(str(path.relative_to(home)))
+        if entry.get('TryExec') == str(original):
+            matching[path.name] = entry
     require(len(matching) == 1, 'integrated-launcher')
-    integrated_name = matching[0].name
-    desktop('.local/share/applications/' + integrated_name)
-    desktop('.local/share/applications/lunarclient.desktop')
-    desktop('.config/autostart/lunarclient.desktop', hidden=True)
+    integrated_name, integrated_entry = next(iter(matching.items()))
+    # AppImageLauncher inherits arguments from the vendor desktop entry. The
+    # stable alias and sign-in entry supply the arguments used by this case.
+    verify_desktop(integrated_entry, 'integrated-launcher-route')
+    verify_desktop(desktop('.local/share/applications/lunarclient.desktop'),
+                   'alias-route', ['--no-sandbox', '%U'])
+    verify_desktop(desktop('.config/autostart/lunarclient.desktop'),
+                   'autostart-route', ['--no-sandbox', '--hidden'])
     return {'profile': 'lunar-manual', 'files': files,
             'appimagelauncher': package, 'minecraft_commit': minecraft_commit,
             'autostart': 'desktop-login',

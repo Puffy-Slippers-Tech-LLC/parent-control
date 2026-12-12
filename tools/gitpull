@@ -1,0 +1,42 @@
+#!/usr/bin/python3 -IB
+"""Pull each configured checkout in order from the local host."""
+import argparse
+from itertools import groupby
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests/integration'))
+import vm_config
+
+
+def commands():
+    document = json.loads((ROOT / 'config/environment.json').read_text())
+    branches = vm_config.branch_registry(document)
+    hosts = vm_config.host_registry(document)
+    for name, entries in groupby(branches.values(), key=lambda entry: entry['host']):
+        host = hosts[name]
+        pulls = (['git', '-C', entry['repo_root'], 'pull'] for entry in entries)
+        if host.transport == 'local':
+            yield from pulls
+        else:
+            port = ['-p', str(host.ssh_port)] if host.ssh_port else []
+            yield ['ssh', *port, '--', name, ' && '.join(map(shlex.join, pulls))]
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dry-run', action='store_true', help='print commands without running them')
+    args = parser.parse_args()
+    try:
+        for command in commands():
+            print(shlex.join(command), flush=True)
+            if not args.dry_run:
+                subprocess.run(command, check=True)
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

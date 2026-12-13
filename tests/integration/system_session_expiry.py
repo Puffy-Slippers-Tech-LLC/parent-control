@@ -19,9 +19,10 @@ import system_guest as guest
 from system_assertions import accepted, account_property, account_state, account_states, call
 
 LIMITS = 'com.endlessm.ParentalControls.SessionLimits'
-SERVICES = ('gdm-password', 'gdm-autologin', 'login', 'sshd')
-# A child with screen-time limits signs in only through GDM; other services
-# refuse the account phase and record their service name.
+GDM_PASSWORD = 'gdm-password'
+UNPAIRED_SERVICES = ('login', 'sshd')
+SERVICES = (GDM_PASSWORD, 'gdm-autologin', *UNPAIRED_SERVICES)
+# Automatic and unpaired sign-ins refuse limited children at the account step.
 PAM_PERM_DENIED = 6
 NON_GDM_DENIAL = 'onpc.pam limited sign-in outcome=denied route=non-gdm service='
 # Installed admission and scope discovery must have time to run while the
@@ -54,6 +55,9 @@ class PamScopeObserver:
         guest.require(re.fullmatch(r'[a-zA-Z0-9_-]+', session), 'expiry:pam-session-identity')
         path = self.call('org.freedesktop.login1', '/org/freedesktop/login1',
                          'org.freedesktop.login1.Manager', 'GetSession', '(s)', (session,), '(o)')
+        guest.require(self.property('org.freedesktop.login1', path,
+                      'org.freedesktop.login1.Session', 'Class') == 'background',
+                      'expiry:pam-session-class')
         scope = self.property('org.freedesktop.login1', path,
                               'org.freedesktop.login1.Session', 'Scope')
         guest.require(isinstance(scope, str) and
@@ -187,16 +191,17 @@ def pam_probe(service):
                   'expiry:pam-start')
     opened = False
     try:
-        # No desktop is launched. An unspecified session deliberately excludes
-        # the broker's graphical-only fallback from making this check pass.
-        guest.require(pam.pam_putenv(handle, b'XDG_SESSION_TYPE=unspecified') == 0,
-                      'expiry:pam-environment')
+        if service == GDM_PASSWORD:
+            # Match GDM's required Wayland type. The synthetic background scope
+            # is outside the broker's runtime-cap recovery for user desktops.
+            for setting in (b'XDG_SESSION_TYPE=wayland', b'XDG_SESSION_CLASS=background'):
+                guest.require(pam.pam_putenv(handle, setting) == 0, 'expiry:pam-environment')
         deadline = grant(uid, PAM_GRANT_SECONDS)
         account = pam.pam_acct_mgmt(handle, 0)
         print(json.dumps({'stage': 'account', 'status': account,
                           'remaining_seconds': round(deadline - time.time(), 3)}), flush=True)
-        if not service.startswith('gdm-'):
-            guest.require(account == PAM_PERM_DENIED, 'expiry:non-gdm-account-admitted')
+        if service != GDM_PASSWORD:
+            guest.require(account == PAM_PERM_DENIED, 'expiry:pam-account-not-refused')
             return
         guest.require(account == 0, 'expiry:pam-account-denied')
         session = pam.pam_open_session(handle, 0)
@@ -242,8 +247,10 @@ def observe_pam_scope(service, record):
     # the bounded terminal transport so only PTY descriptors cross that
     # boundary; retain the same installed PAM worker and independent results.
     terminal = guest.package_path().suffix == '.rpm'
-    cursor = json.loads(guest.run(['journalctl', '-b', '--no-pager', '-n', '1', '-o', 'json'],
-                                  timeout=10))['__CURSOR']
+    cursor = None
+    if service in UNPAIRED_SERVICES:
+        cursor = json.loads(guest.run(['journalctl', '-b', '--no-pager', '-n', '1', '-o', 'json'],
+                                      timeout=10))['__CURSOR']
     raw = guest.commands.run([
         'systemd-run', '--quiet', '--wait', '--pipe', '--collect',
         '--unit=' + unit, '--property=Type=exec',
@@ -259,16 +266,17 @@ def observe_pam_scope(service, record):
     record('onpc.expiry.pam.' + service, json.dumps([
         {key: value for key, value in observation.items() if key != 'scope'}
         for observation in observations], sort_keys=True))
-    if not service.startswith('gdm-'):
+    if service != GDM_PASSWORD:
         guest.require(status == 0 and len(observations) == 1 and observations[0]['stage'] == 'account'
-                      and observations[0]['status'] == PAM_PERM_DENIED, 'expiry:non-gdm-refusal-witness')
-        # pam_syslog prefixes the module and phase to the product's record.
-        deadline = time.monotonic() + 10
-        while not any(line.endswith(NON_GDM_DENIAL + service) for line in guest.run(
-                ['journalctl', '--no-pager', '-b', '-o', 'cat', '--after-cursor=' + cursor],
-                timeout=10).splitlines()):
-            guest.require(time.monotonic() < deadline, 'expiry:non-gdm-refusal-record')
-            time.sleep(0.25)
+                      and observations[0]['status'] == PAM_PERM_DENIED, 'expiry:pam-refusal-witness')
+        if cursor is not None:
+            # pam_syslog prefixes the module and phase to the product's record.
+            deadline = time.monotonic() + 10
+            while not any(line.endswith(NON_GDM_DENIAL + service) for line in guest.run(
+                    ['journalctl', '--no-pager', '-b', '-o', 'cat', '--after-cursor=' + cursor],
+                    timeout=10).splitlines()):
+                guest.require(time.monotonic() < deadline, 'expiry:non-gdm-refusal-record')
+                time.sleep(0.25)
         return
     guest.require(len(observations) >= 2 and observations[0]['stage'] == 'account'
                   and observations[0]['status'] == 0

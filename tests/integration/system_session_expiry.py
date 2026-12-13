@@ -7,6 +7,7 @@ outer VM lease restores the guest; no process or session is discovered for killi
 
 import ctypes
 import configparser
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import pwd
@@ -29,6 +30,7 @@ NON_GDM_DENIAL = 'onpc.pam limited sign-in outcome=denied route=non-gdm service=
 # guest is busy. The native module tests exercise the exact one-second cap.
 PAM_GRANT_SECONDS = 150
 PAM_SCOPE_TIMEOUT = PAM_GRANT_SECONDS + 60
+PAM_SCOPE_CLASS = 'background-light'
 # Cover both reply/readback pairs, the switch readback and the next
 # authentication with room left before the original grant expires.
 REQUEST_EXTENSION_SECONDS = 600
@@ -56,7 +58,7 @@ class PamScopeObserver:
         path = self.call('org.freedesktop.login1', '/org/freedesktop/login1',
                          'org.freedesktop.login1.Manager', 'GetSession', '(s)', (session,), '(o)')
         guest.require(self.property('org.freedesktop.login1', path,
-                      'org.freedesktop.login1.Session', 'Class') == 'background',
+                      'org.freedesktop.login1.Session', 'Class') == PAM_SCOPE_CLASS,
                       'expiry:pam-session-class')
         scope = self.property('org.freedesktop.login1', path,
                               'org.freedesktop.login1.Session', 'Scope')
@@ -165,7 +167,7 @@ def verify_usage_reader_recovery(record):
     record('onpc.usage-read.recovered', 'identical-query-succeeded; accounts-unchanged; mask-removed')
 
 
-def pam_probe(service):
+def pam_probe(service, report):
     guest.require(service in SERVICES, 'expiry:pam-service')
     accounts = identities()
     uid = accounts['child']
@@ -189,33 +191,39 @@ def pam_probe(service):
     guest.require(pam.pam_start(service.encode(), pwd.getpwuid(uid).pw_name.encode(),
                                ctypes.byref(conversation), ctypes.byref(handle)) == 0,
                   'expiry:pam-start')
+
+    def witness(stage, **values):
+        print(json.dumps({'stage': stage, **values}), file=report, flush=True)
+
     opened = False
     try:
         if service == GDM_PASSWORD:
-            # Match GDM's required Wayland type. The synthetic background scope
-            # is outside the broker's runtime-cap recovery for user desktops.
-            for setting in (b'XDG_SESSION_TYPE=wayland', b'XDG_SESSION_CLASS=background'):
+            # Match GDM's required Wayland type. This class still creates a
+            # scope, but excludes desktop cap repair and starts no user manager.
+            for setting in (b'XDG_SESSION_TYPE=wayland',
+                            f'XDG_SESSION_CLASS={PAM_SCOPE_CLASS}'.encode('ascii')):
                 guest.require(pam.pam_putenv(handle, setting) == 0, 'expiry:pam-environment')
         deadline = grant(uid, PAM_GRANT_SECONDS)
         account = pam.pam_acct_mgmt(handle, 0)
-        print(json.dumps({'stage': 'account', 'status': account,
-                          'remaining_seconds': round(deadline - time.time(), 3)}), flush=True)
+        witness('account', status=account, remaining_seconds=round(deadline - time.time(), 3))
         if service != GDM_PASSWORD:
             guest.require(account == PAM_PERM_DENIED, 'expiry:pam-account-not-refused')
             return
         guest.require(account == 0, 'expiry:pam-account-denied')
         session = pam.pam_open_session(handle, 0)
+        if session != 0:
+            witness('session-open-failed', status=session)
         guest.require(session == 0, 'expiry:pam-open-session')
         opened = True
         session_id = pam.pam_getenv(handle, b'XDG_SESSION_ID')
         guest.require(session_id is not None, 'expiry:pam-session-identity')
         scope, scope_path, runtime = observer.scope(session_id.decode())
-        print(json.dumps({'stage': 'scope-created', 'runtime_max': runtime, 'scope': scope}), flush=True)
+        witness('scope-created', runtime_max=runtime, scope=scope)
         guest.require(runtime == 'infinity', 'expiry:finite-gdm-scope')
         wait_for_grant_expiry(deadline)
         guest.require(observer.active(scope_path),
                       'expiry:scope-ended-at-old-deadline')
-        print(json.dumps({'stage': 'past-deadline', 'scope_active': True}), flush=True)
+        witness('past-deadline', scope_active=True)
     finally:
         if opened:
             guest.require(pam.pam_close_session(handle, 0) == 0, 'expiry:pam-close')
@@ -241,28 +249,46 @@ def verify_pam_scopes(record, services=SERVICES):
 def observe_pam_scope(service, record):
     marker = guest.guard()
     unit = 'onpc-expiry-' + marker['run'] + '-' + service
-    # --pipe passes its output descriptors to PID 1. Fedora's enforcing
-    # SELinux policy refuses the runner's regular temporary-file descriptors
-    # before the service starts (fedora-selinux/selinux-policy#3287). Reuse
-    # the bounded terminal transport so only PTY descriptors cross that
-    # boundary; retain the same installed PAM worker and independent results.
-    terminal = guest.package_path().suffix == '.rpm'
     cursor = None
     if service in UNPAIRED_SERVICES:
         cursor = json.loads(guest.run(['journalctl', '-b', '--no-pager', '-n', '1', '-o', 'json'],
                                       timeout=10))['__CURSOR']
-    raw = guest.commands.run([
-        'systemd-run', '--quiet', '--wait', '--pipe', '--collect',
-        '--unit=' + unit, '--property=Type=exec',
-        f'--property=RuntimeMaxSec={PAM_SCOPE_TIMEOUT + 15}',
-        '--setenv=ONPC_EXPECTED_RUN=' + marker['run'],
-        '--setenv=PYTHONDONTWRITEBYTECODE=1',
-        '/usr/bin/python3', '-B', str(guest.PAYLOAD / 'system_session_expiry.py'),
-        '--pam', service], timeout=PAM_SCOPE_TIMEOUT + 30, check=False,
-        merge_stderr=False, terminal=terminal)
-    status = guest.commands.last_returncode
-    observations = [json.loads(line) for line in raw.decode().splitlines()
-                    if line.startswith('{')]
+    with ExitStack() as resources:
+        directory = resources.enter_context(tempfile.TemporaryDirectory(
+            prefix='pam-scope-', dir=guest.PAYLOAD / 'private'))
+        report = Path(directory) / 'observations.jsonl'
+        caller = '/usr/bin/python3'
+        caller_properties = []
+        if service == GDM_PASSWORD and guest.package_path().suffix == '.rpm':
+            from system_kiosk_confinement import caller_identity, pam_caller_executable
+
+            # Start in GDM's domain before its PAM stack sets the next-exec
+            # context. PID 1 starts the labeled worker just as it starts GDM.
+            context, _ = caller_identity(service)
+            caller = resources.enter_context(pam_caller_executable(guest.PAYLOAD, service))
+            caller_properties = ['--property=SELinuxContext=' + context]
+        # Keep the worker off the runner's PTY, which pam_selinux would try
+        # to relabel. The report stays available after PAM moves the worker
+        # out of this unit and into the logind session scope.
+        guest.commands.run([
+            'systemd-run', '--quiet', '--wait', '--collect',
+            '--unit=' + unit, '--property=Type=exec',
+            f'--property=RuntimeMaxSec={PAM_SCOPE_TIMEOUT + 15}',
+            *caller_properties,
+            '--setenv=ONPC_EXPECTED_RUN=' + marker['run'],
+            '--setenv=PYTHONDONTWRITEBYTECODE=1',
+            str(caller), '-B', str(guest.PAYLOAD / 'system_session_expiry.py'),
+            '--pam', service, str(report)], timeout=PAM_SCOPE_TIMEOUT + 30, check=False,
+            merge_stderr=False)
+        status = guest.commands.last_returncode
+        if status != 0:
+            try:
+                guest.commands.run(['journalctl', '--no-pager', '-b', '-u', unit, '-n', '30'],
+                                   timeout=10, check=False, merge_stderr=False)
+            except guest.CommandError:
+                print('onpc-system: expiry PAM probe journal unavailable', flush=True)
+        guest.require(report.is_file(), 'expiry:pam-witness-file')
+        observations = [json.loads(line) for line in report.read_text(encoding='utf-8').splitlines()]
     record('onpc.expiry.pam.' + service, json.dumps([
         {key: value for key, value in observation.items() if key != 'scope'}
         for observation in observations], sort_keys=True))
@@ -709,8 +735,7 @@ def verify_offline_recovery(record):
 if __name__ == '__main__':
     try:
         guest.guard()
-        guest.require(len(sys.argv) == 3, 'expiry:arguments')
-        if sys.argv[1] == '--pam-password':
+        if len(sys.argv) == 3 and sys.argv[1] == '--pam-password':
             guest.require(sys.argv[2] in ('account', 'authenticate'), 'expiry:pam-password-phase')
             payload = json.loads(sys.stdin.buffer.read(1024))
             guest.require(isinstance(payload, dict) and set(payload) == {'uid', 'password'}
@@ -719,8 +744,13 @@ if __name__ == '__main__':
             print(json.dumps(pam_password_in_process(payload['uid'], payload['password'].encode('ascii'),
                              account_only=sys.argv[2] == 'account')), flush=True)
         else:
-            guest.require(sys.argv[1] == '--pam', 'expiry:arguments')
-            pam_probe(sys.argv[2])
+            guest.require(len(sys.argv) == 4 and sys.argv[1] == '--pam', 'expiry:arguments')
+            report = Path(sys.argv[3])
+            guest.require(report.parent.parent == guest.PAYLOAD / 'private' and
+                          report.parent.name.startswith('pam-scope-') and
+                          report.name == 'observations.jsonl', 'expiry:pam-witness-path')
+            with report.open('x', encoding='utf-8') as stream:
+                pam_probe(sys.argv[2], stream)
     except Exception as error:
         category = str(error) if isinstance(error, guest.GuestError) else type(error).__name__
         print('onpc-system: stage=expiry-probe outcome=failed category=' + category,

@@ -91,19 +91,26 @@ def caller_identity(service):
 
 
 @contextmanager
-def pam_caller_command(directory, service, *, expected_selinux='Enforcing'):
+def pam_caller_executable(directory, service, *, expected_selinux='Enforcing'):
     """Give an engineering PAM worker the real Fedora caller's object labels.
 
     The native module's owned admission lease is created by the vendor caller.
     This fixture changes no policy and adds no arbitrary-code product route.
     """
     guest.guard(expected_selinux=expected_selinux)
-    context, executable_type = caller_identity(service)
+    _, executable_type = caller_identity(service)
     with tempfile.TemporaryDirectory(prefix='pam-caller-', dir=directory) as temporary:
         caller = Path(temporary) / 'caller'
         shutil.copyfile(Path('/usr/bin/python3').resolve(), caller)
         caller.chmod(0o700)
         guest.run(['/usr/bin/chcon', '-t', executable_type, str(caller)])
+        yield caller
+
+
+@contextmanager
+def pam_caller_command(directory, service, *, expected_selinux='Enforcing'):
+    with pam_caller_executable(directory, service, expected_selinux=expected_selinux) as caller:
+        context, _ = caller_identity(service)
         yield ['/usr/bin/runcon', context, str(caller), '-B']
 
 

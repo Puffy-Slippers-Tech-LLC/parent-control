@@ -569,8 +569,8 @@ No password content, secret authority or unlock submission is involved.
 Other showing Shell windows must be strict ancestors without independent
 lock/authentication controls; require unique ancestry and exclusive ownership.
 Cycles, shared paths, siblings/descendants, replaced windows and competing
-outside-window focus, password, dialog or modal markers refuse. Fedora 45
-GNOME Shell 51.1 can also mark the child's top-level lock container focused.
+outside-window focus, password, dialog or modal markers refuse. GNOME Shell can
+also mark the child's top-level lock container focused.
 Accept this duplicate only when the verified, nonmodal container is the only
 outside focus and the curtain window or the challenge's password field has sole
 focus inside the lock. Before sending one Up Arrow, use protected traversal,

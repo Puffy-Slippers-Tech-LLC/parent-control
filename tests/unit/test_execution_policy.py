@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import stat
+import subprocess
 import tempfile
 import time
 import unittest
@@ -232,8 +233,9 @@ class ExecutionPolicyTests(unittest.TestCase):
             users = (UserAccount(1001, "child", "Child", False, False, True),)
             live = (False, ())
 
-            def write(_uid, _interface, _prop, value):
+            def write(_uid, _interface, _prop, value, *, expected):
                 nonlocal live
+                self.assertIsNone(expected)
                 allowlist, targets = value.unpack()
                 live = (allowlist, tuple(targets))
 
@@ -829,8 +831,6 @@ class ExecutionPolicyTests(unittest.TestCase):
                     self.assertEqual(run.call_count, 4)
 
     def test_reload_command_errors_are_bounded_and_do_not_log_output(self):
-        import subprocess
-
         for error in (OSError("private-output"), subprocess.TimeoutExpired("private-command", 15)):
             with self.subTest(error=type(error).__name__):
                 policy = FapolicydPolicy()
@@ -850,9 +850,14 @@ class EnforcementConfirmationTests(unittest.TestCase):
                 patterns=(), policy=None, run_seconds=0):
         clock = [100.0]
         runs = []
+        request_paths = []
 
         def run(command, **options):
-            runs.append((command, options))
+            request_argument, = (arg for arg in command if arg.startswith("--property=StandardInput=file:"))
+            path = Path(request_argument.removeprefix("--property=StandardInput=file:"))
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            request_paths.append(path)
+            runs.append((command, options, json.loads(path.read_text(encoding="ascii"))))
             result = results.pop(0) if len(results) > 1 else results[0]
             clock[0] += run_seconds
             if isinstance(result, Exception):
@@ -860,7 +865,9 @@ class EnforcementConfirmationTests(unittest.TestCase):
             return SimpleNamespace(returncode=result)
 
         policy = policy or FapolicydPolicy()
-        with (mock.patch("oh_no_parent_control.execution_policy.subprocess.run", side_effect=run),
+        with (tempfile.TemporaryDirectory() as directory,
+              mock.patch("oh_no_parent_control.execution_policy.PROBE_RUNTIME_ROOT", directory),
+              mock.patch("oh_no_parent_control.execution_policy.subprocess.run", side_effect=run),
               mock.patch("oh_no_parent_control.execution_policy.time.monotonic", lambda: clock[0]),
               mock.patch("oh_no_parent_control.execution_policy.time.sleep",
                          lambda seconds: clock.__setitem__(0, clock[0] + seconds))):
@@ -868,23 +875,28 @@ class EnforcementConfirmationTests(unittest.TestCase):
                 policy.confirm_blocked(1001, targets, patterns)
             finally:
                 self.elapsed = clock[0] - 100.0
+                self.assertEqual(len(request_paths), len(set(request_paths)))
+                self.assertTrue(all(not path.exists() for path in request_paths))
         return runs
 
     def test_waits_until_the_child_cannot_open_a_blocked_file(self):
         runs = self.confirm([refusal.OPENED, 0, refusal.REFUSED], patterns=("/apps/Game*.AppImage",))
         self.assertEqual(len(runs), 3)
-        command, options = runs[0]
+        command, options, request = runs[0]
         self.assertEqual(command[0], "/usr/bin/systemd-run")
-        for option in ("--pipe", "--wait", "--property=NoNewPrivileges=yes",
+        for option in ("--wait", "--property=NoNewPrivileges=yes",
                        "--property=TimeoutStartSec=2",
                        "--property=RuntimeMaxSec=2", "--property=TimeoutStopSec=1"):
             self.assertIn(option, command[:command.index("--")])
+        self.assertNotIn("--pipe", command)
         unit, = (arg for arg in command if arg.startswith("--unit="))
         self.assertRegex(unit, r"^--unit=onpc-execution-probe-refusal-[0-9a-f]{32}\.service$")
         self.assertFalse(any(arg.startswith("--property=JobTimeoutSec=") for arg in command))
         self.assertEqual(command[-4:-1], ("/usr/bin/python3", "-I", "-S"))
         self.assertNotIn("/usr/bin/game", command)
-        self.assertEqual(json.loads(options["input"]),
+        self.assertNotIn("input", options)
+        self.assertEqual(options["stdin"], subprocess.DEVNULL)
+        self.assertEqual(request,
                          [1001, 110.0, ["/usr/bin/game"], ["/apps/Game*.AppImage"], [], []])
         self.assertEqual((options["env"], options["timeout"]), ({"LC_ALL": "C"}, 5))
 
@@ -909,9 +921,9 @@ class EnforcementConfirmationTests(unittest.TestCase):
         policy._rule_issues = ((1001, "target", "/apps/Game.AppImage"),
                                (1001, "pattern", "/apps/Game*.AppImage"),
                                (1002, "target", "/usr/bin/game"))
-        (_command, options), = self.confirm([refusal.REFUSED], policy=policy,
-                                            patterns=("/apps/Game*.AppImage",))
-        self.assertEqual(json.loads(options["input"])[4:],
+        (_command, _options, request), = self.confirm([refusal.REFUSED], policy=policy,
+                                                      patterns=("/apps/Game*.AppImage",))
+        self.assertEqual(request[4:],
                          [["/apps/Game.AppImage"], ["/apps/Game*.AppImage"]])
 
     def test_real_probe_checks_current_targets_and_live_wildcard_matches(self):

@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from .dependency_diagnostics import notification_error_reason
 from .execution_refusal_probe import OPENED, REFUSED
+from .probe_generation import RUNTIME_ROOT as PROBE_RUNTIME_ROOT
 
 LOG = get_logger("execution-policy")
 
@@ -441,24 +442,30 @@ class FapolicydPolicy:
             # The packaged prefix drop-in bounds the queued job. Some systemd
             # releases reject JobTimeoutSec on transient unit creation.
             unit = "onpc-execution-probe-refusal-" + secrets.token_hex(16) + ".service"
-            # Paths travel over stdin, keeping unit metadata and argv redacted.
-            completed = subprocess.run(
-                (SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
-                 "--unit=" + unit,
-                 "--description=Oh No! Parent Control app refusal check", "--expand-environment=no",
-                 "--no-ask-password", "--working-directory=/",
-                 f"--property=TimeoutStartSec={PROBE_SECONDS}", f"--property=RuntimeMaxSec={PROBE_SECONDS}",
-                 "--property=TimeoutStopSec=1", "--property=KillSignal=SIGKILL",
-                 "--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID", "--property=LimitCORE=0",
-                 "--property=NoNewPrivileges=yes",
-                 "--", SYSTEM_PYTHON, "-I", "-S", REFUSAL_PROBE),
-                input=json.dumps(request).encode("ascii"),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-                env={"LC_ALL": "C"},
-                timeout=timeout,
-            )
+            # Let systemd open a private request file. Forwarding the broker's
+            # standard descriptors with --pipe can reset the manager connection.
+            with tempfile.NamedTemporaryFile(mode="w", encoding="ascii", prefix="refusal-",
+                                             dir=PROBE_RUNTIME_ROOT) as source:
+                json.dump(request, source)
+                source.flush()
+                completed = subprocess.run(
+                    (SYSTEMD_RUN, "--quiet", "--wait", "--collect", "--service-type=exec",
+                     "--unit=" + unit,
+                     "--description=Oh No! Parent Control app refusal check", "--expand-environment=no",
+                     "--no-ask-password", "--working-directory=/",
+                     "--property=StandardInput=file:" + source.name,
+                     f"--property=TimeoutStartSec={PROBE_SECONDS}", f"--property=RuntimeMaxSec={PROBE_SECONDS}",
+                     "--property=TimeoutStopSec=1", "--property=KillSignal=SIGKILL",
+                     "--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID", "--property=LimitCORE=0",
+                     "--property=NoNewPrivileges=yes",
+                     "--", SYSTEM_PYTHON, "-I", "-S", REFUSAL_PROBE),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    env={"LC_ALL": "C"},
+                    timeout=timeout,
+                )
         except (OSError, subprocess.SubprocessError):
             return "failed"
         return {REFUSED: "refused", OPENED: "opened"}.get(completed.returncode, "failed")

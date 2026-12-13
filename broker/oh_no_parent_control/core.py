@@ -628,8 +628,9 @@ class Broker:
             pause.released.set()
 
     @contextmanager
-    def _transaction(self, diagnostic_kind, *, timeout=0):
-        if not self._acquire_request_lock(diagnostic_kind, timeout=timeout):
+    def _transaction(self, diagnostic_kind):
+        """Hold the transaction lock, first waiting for another transaction to finish."""
+        if not self._acquire_request_lock(diagnostic_kind, timeout=TRANSACTION_WAIT_SECONDS):
             raise Busy("another request is already in progress")
         try:
             yield
@@ -1817,7 +1818,7 @@ class Broker:
         # instead of rejecting a valid login when background monitoring wins
         # the lock. Reload target and policy once the lock is held.
         operation = "extension-recovery" if recover_extension else "grant-recovery"
-        with self._transaction(operation, timeout=TRANSACTION_WAIT_SECONDS):
+        with self._transaction(operation):
             for retry in (False, True):
                 if recover_extension and not self._is_admin(caller_uid):
                     raise AccessDenied("administrator access is required")
@@ -2350,9 +2351,7 @@ class Broker:
 
     @buffer_saved_time_logs
     def pause_grant(self, caller_uid: int, sender: str, target_uid: int, revision: int) -> None:
-        if not self._acquire_request_lock("pause"):
-            raise Busy("another request is already in progress")
-        try:
+        with self._transaction("pause"):
             if type(revision) is not int or not 0 <= revision <= UINT64_MAX:
                 raise InvalidRequest("grant record revision is invalid")
             context = self._saved_time_context(caller_uid, sender, target_uid)
@@ -2365,8 +2364,6 @@ class Broker:
                     self._pause_grant_locked(context, record, lock=True)
                 except GrantAccountChanged:
                     self._reject_invalid_grant(record)
-        finally:
-            self._release_request_lock()
 
     def _daily_allowance(self, uid: int, preferences: dict, request_kind: str) -> tuple[int, bool]:
         """Return the daily allowance left and whether it is in use.
@@ -2430,7 +2427,7 @@ class Broker:
             if password and approval.authenticate(target.label, str(target.uid), message) != "approved":
                 return False
 
-            with self._transaction("pause", timeout=TRANSACTION_WAIT_SECONDS):
+            with self._transaction("pause"):
                 def validate_unnamed_desktop():
                     if originals[0].desktop:
                         return
@@ -2617,9 +2614,7 @@ class Broker:
 
     @buffer_saved_time_logs
     def use_saved_time(self, caller_uid: int, sender: str, target_uid: int, revision: int) -> None:
-        if not self._acquire_request_lock("redemption"):
-            raise Busy("another request is already in progress")
-        try:
+        with self._transaction("redemption"):
             if type(revision) is not int or not 0 <= revision <= UINT64_MAX:
                 raise InvalidRequest("grant record revision is invalid")
             context = self._saved_time_context(caller_uid, sender, target_uid)
@@ -2632,8 +2627,6 @@ class Broker:
                         self._redeem_saved_time_locked(context, record)
                 except GrantAccountChanged:
                     self._reject_invalid_grant(record)
-        finally:
-            self._release_request_lock()
 
     @contextmanager
     def _log_redemption(self, surface: str, record: GrantRecord):
@@ -5285,7 +5278,7 @@ class Broker:
                 LOG.info("core.027", request=correlation_id, outcome=outcome)
                 return correlation_id, outcome, 0
 
-            with self._transaction(diagnostic, timeout=TRANSACTION_WAIT_SECONDS):
+            with self._transaction(diagnostic):
                 if (record is not None and remaining and tracked_mode in ("fixed", "deadline") and
                         not remaining_seconds(source, int(self._now().timestamp()))):
                     # A status read can settle a timer that expired during the prompt.

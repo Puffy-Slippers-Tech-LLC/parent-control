@@ -39,6 +39,14 @@ function systemCall(name, path, iface, method, args, reply) {
     });
 }
 
+// The panel retries these broker calls after two seconds. Busy only means
+// another transaction is running, so it is not a failure to record.
+function recordRetriedFailure(error, operation) {
+    if (!(error instanceof GLib.Error) ||
+        Gio.DBusError.get_remote_error(error) !== `${BROKER}.Error.Busy`)
+        recordChildFailure(error, operation);
+}
+
 class PlasmaApplicationUi extends PanelApplicationUiAdapter {
     _state() {
         const panel = this._indicator;
@@ -188,7 +196,7 @@ export class PlasmaPanel {
             if (this.closed || this.preparation !== attempt) return;
             this.preparation = null;
             this.nextRefresh = GLib.get_monotonic_time() + 2_000_000;
-            recordChildFailure(error, 'session-prepare');
+            recordRetriedFailure(error, 'session-prepare');
         });
     }
 
@@ -221,9 +229,9 @@ export class PlasmaPanel {
             ]);
             if (this.closed || revision !== this.revision) return;
             if (status.status === 'fulfilled') this.deadline = status.value;
-            else recordChildFailure(status.reason, 'countdown-refresh');
+            else recordRetriedFailure(status.reason, 'countdown-refresh');
             if (soft.status === 'fulfilled') this.softEnd = soft.value;
-            else recordChildFailure(soft.reason, 'soft-app-lock');
+            else recordRetriedFailure(soft.reason, 'soft-app-lock');
             if (status.status === 'rejected' || soft.status === 'rejected')
                 this.nextRefresh = GLib.get_monotonic_time() + 2_000_000;
             this.changed();

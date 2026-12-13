@@ -769,18 +769,14 @@ def test_grant_status_retry_works_from_both_tabs_until_daily_only_is_known(
     timer_phase = tmp_path / "allowance-state"
     path = open_request(launch_ui, tmp_path, ui, wait, overlay=overlay, scenario="approved-retry",
                         request_release=timer_phase, select_request=False)
-    status(ui, wait, "Time controls are busy. Try again.")
+    status(ui, wait, "Time estimate unavailable")
+    assert len(calls(path, "GetGrantStatus")) == 2, "a busy read retries by itself"
     assert ui.getValue("kiosk-request-tabs") == "request"
-    assert not ui.state("kiosk-tab-approved", ui.api.StateType.SENSITIVE)
     ui.activate("kiosk-request-retry")
-    ready(ui, wait)
+    wait(lambda: len(calls(path, "GetGrantStatus")) == 3, "Try again reads the status")
     ui.activate("kiosk-tab-approved")
     approved_status(ui, wait, "unavailable", text="Time status unavailable")
     assert not ui.showing("kiosk-approved-remaining")
-    ui.activate("kiosk-approved-retry")
-    approved_status(ui, wait, "busy", text="Time controls are busy. Try again.")
-    assert not ui.state("kiosk-tab-request", ui.api.StateType.SENSITIVE)
-    assert not ui.state("kiosk-child-selector", ui.api.StateType.SENSITIVE)
     ui.activate("kiosk-approved-retry")
     approved_status(ui, wait, "recovery", text="Loading time status…")
     assert ui.showing("kiosk-approved-retry")

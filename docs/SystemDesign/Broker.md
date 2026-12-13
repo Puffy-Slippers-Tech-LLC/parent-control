@@ -530,8 +530,9 @@ is false. This UI guard is narrower than the kiosk D-Bus method's authorization.
 
 The broker admits one request that can prompt at a time. It checks and recovers
 current state under the transaction lock, releases the lock while the prompt is
-open, and takes it again after approval, waiting up to 30 seconds for another
-transaction. A parent's change to the child's limits, app rules or controls can
+open, and takes it again after approval. Approvals, pauses and saved-time use
+wait up to 30 seconds for another transaction, so background checks do not
+refuse them. A parent's change to the child's limits, app rules or controls can
 therefore complete while a prompt is open, and the approval is then refused. So
 is an approval whose grant record or live grant changed, except when a status
 read settled a timer that expired during the prompt.

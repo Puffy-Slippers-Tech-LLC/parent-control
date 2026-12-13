@@ -34,6 +34,8 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     the Primary Display, like other GNOME notifications.
 
   Robustness and Reliability Improvements
+  * Screen Time: Children with screen time left can still sign in if blocking
+    a game fails.
   * Child App: Fixed bursts of repeated checks with the broker when pausing or
     using approved time.
   * Child App: Retries saving recent screen time when the parental controls
@@ -50,7 +52,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
   * Diagnostics: Fixed folders in the downloaded log ZIP that could not be
     opened after extracting.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Thu, 10 Dec 2026 00:16:04 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sun, 13 Dec 2026 01:58:13 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

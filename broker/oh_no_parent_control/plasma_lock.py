@@ -1,6 +1,7 @@
 """Observe KWin's native lock at the kernel boundary on Plasma Wayland."""
 
 import ctypes
+import fcntl
 import os
 import re
 import select
@@ -20,7 +21,6 @@ _GREETERS = tuple(Path(directory) / "kscreenlocker_greet" for directory in (
     f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/libexec",
 ))
 _DRM_CARD = re.compile(r"/dev/dri/card[0-9]+")
-_DRM_CLIENT_ID = re.compile(rb"^drm-client-id:\s*([0-9]+)$", re.MULTILINE)
 
 
 class PlasmaSessionMismatch(RuntimeError):
@@ -130,6 +130,14 @@ def _libc():
     return library
 
 
+def _duplicate_fd(stack, pidfd, target):
+    descriptor = _libc().pidfd_getfd(pidfd, target, 0)
+    if descriptor < 0:
+        raise OSError(ctypes.get_errno(), "could not inspect Plasma session descriptor")
+    stack.callback(os.close, descriptor)
+    return descriptor
+
+
 def _locker_channel(stack, process, pidfd):
     with (process / "cmdline").open("rb") as command:
         args = command.read(4096).split(b"\0")
@@ -140,11 +148,7 @@ def _locker_channel(stack, process, pidfd):
     target = int(value)
     if target > 2**31 - 1:
         raise ValueError("invalid Plasma locker descriptor")
-    descriptor = _libc().pidfd_getfd(pidfd, target, 0)
-    if descriptor < 0:
-        raise OSError(ctypes.get_errno(), "could not inspect Plasma locker descriptor")
-    stack.callback(os.close, descriptor)
-    return descriptor
+    return _duplicate_fd(stack, pidfd, target)
 
 
 def _socket_option(descriptor, option, words=1):
@@ -203,22 +207,14 @@ def native_lock_active(uid, deadline, compositor_matches_session, *, locker_pid=
     return False
 
 
-def _drm_clients(pid, deadline):
-    process = _PROC / str(pid)
-    with os.scandir(process / "fd") as entries:
+def _card_descriptors(pid, deadline):
+    with os.scandir(_PROC / str(pid) / "fd") as entries:
         for entry in entries:
             if time.monotonic() >= deadline:
                 return
             try:
-                if not _DRM_CARD.fullmatch(os.readlink(entry.path)):
-                    continue
-                device = entry.stat()
-                if not stat.S_ISCHR(device.st_mode):
-                    continue
-                with (process / "fdinfo" / entry.name).open("rb") as info:
-                    match = _DRM_CLIENT_ID.search(info.read(4096))
-                if match is not None:
-                    yield device.st_rdev, int(match[1])
+                if _DRM_CARD.fullmatch(os.readlink(entry.path)):
+                    yield int(entry.name)
             except FileNotFoundError:
                 continue
 
@@ -254,16 +250,30 @@ def _device_seat(device_number):
 
 
 def owns_seat_device(compositor_pid, logind_pid, seat, deadline):
-    """Match the same DRM open file held by KWin and logind, including on an inactive VT."""
+    """Match the open file description logind passed to KWin via TakeDevice."""
     try:
-        with ExitStack() as processes:
-            logind_pidfd = _pin(processes, logind_pid)
-            compositor_files = set(_drm_clients(compositor_pid, deadline))
-            for device, client in _drm_clients(logind_pid, deadline):
-                if (device, client) in compositor_files and _device_seat(device) == seat.encode():
-                    poller = select.poll()
-                    poller.register(logind_pidfd, select.POLLIN)
-                    return not poller.poll(0) and time.monotonic() < deadline
-    except OSError:
+        with ExitStack() as stack:
+            logind = _pin(stack, logind_pid)
+            compositor = _pin(stack, compositor_pid)
+            poller = select.poll()
+            poller.register(logind, select.POLLIN)
+            poller.register(compositor, select.POLLIN)
+            cards = []
+            for number in _card_descriptors(logind_pid, deadline):
+                card = _duplicate_fd(stack, logind, number)
+                device = os.fstat(card)
+                if (stat.S_ISCHR(device.st_mode) and _DRM_CARD.fullmatch(os.readlink(f"/proc/self/fd/{card}"))
+                        and _device_seat(device.st_rdev) == seat.encode()):
+                    cards.append(card)
+            if not cards:
+                return False
+            # Driver fdinfo (including drm-client-id) is optional. Compare the
+            # kernel objects directly: another open of the same card must fail.
+            for number in _card_descriptors(compositor_pid, deadline):
+                with ExitStack() as candidate:
+                    fd = _duplicate_fd(candidate, compositor, number)
+                    if any(fcntl.fcntl(fd, fcntl.F_DUPFD_QUERY, card) == 1 for card in cards):
+                        return not poller.poll(0) and time.monotonic() < deadline
+    except (AttributeError, OSError):
         pass
     return False

@@ -37,6 +37,8 @@ def activation_for(path: str) -> str:
     # PAM stack or listening socket. Never restart the display manager in place.
     if path in {
         "usr/share/oh-no-parent-control/90-oh-no-parent-control.conf",
+        "usr/share/sddm/themes/.oh-no-parent-control/Login.qml",
+        "usr/share/sddm/themes/.oh-no-parent-control/qmldir",
         "usr/share/pam-configs/oh-no-parent-control-sddm",
         "usr/share/pam-configs/oh-no-parent-control-sddm-greeter",
         "usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker",

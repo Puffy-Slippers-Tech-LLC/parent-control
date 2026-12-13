@@ -12,6 +12,7 @@ KIOSK_OWNERSHIP = Path('var/lib/oh-no-parent-control/package-created-kiosk-uid')
 OWNERSHIP_ROOT = Path('/')
 SDDM_CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 SDDM_MAIN_CONFIG = Path('/etc/sddm.conf')
+SDDM_VENDOR_CONFIG = Path('/usr/lib/sddm/sddm.conf.d')
 SDDM_SESSION_COMMAND = Path('/usr/libexec/oh-no-parent-control-sddm-session')
 KIOSK_ENTRY = Path('/usr/libexec/oh-no-parent-control-kiosk-entry')
 MAX_SDDM_CONFIG = 256 * 1024
@@ -84,11 +85,40 @@ def sddm_settings(path):
         if equals:
             key = key.strip(_QT_WHITESPACE)
             if ((section in ('Wayland', 'WaylandDisplay') and key == 'SessionCommand') or
-                    (section == 'General' and key == 'DisplayServer')):
+                    (section == 'General' and key == 'DisplayServer') or
+                    (section == 'Theme' and key in ('Current', 'ThemeDir'))):
                 settings[key] = value.strip(_QT_WHITESPACE)
         elif line.startswith('[') and line.endswith(']'):
             section = line[1:-1]
     return settings
+
+
+def earlier_snippet(path):
+    return path.parent == SDDM_CONFIG.parent and path.name.casefold() < SDDM_CONFIG.name.casefold()
+
+
+def station_theme(local):
+    """Only extend a known theme when the installed drop-in can select it."""
+    vendor = {}
+    try:
+        if SDDM_VENDOR_CONFIG.is_dir():
+            for path in SDDM_VENDOR_CONFIG.iterdir():
+                if not path.name.startswith('.') and not path.is_dir():
+                    vendor[path] = sddm_settings(path)
+    except (OSError, ValueError):
+        # Optional artwork must never block PAM setup.
+        return None
+    if any('ThemeDir' in settings for settings in (*local.values(), *vendor.values())):
+        return None
+    if any('Current' in settings and not earlier_snippet(path) for path, settings in local.items()):
+        return None
+    # Local snippets supersede the vendor directory. Avoid guessing the
+    # locale-dependent ordering of competing choices in either layer.
+    for layer in (local, vendor):
+        names = {settings['Current'] for settings in layer.values() if 'Current' in settings}
+        if names:
+            return names.pop() if len(names) == 1 else None
+    return 'ubuntu-theme'
 
 
 def verify_sddm_configuration(*, greeter=False, installed=True):
@@ -108,15 +138,19 @@ def verify_sddm_configuration(*, greeter=False, installed=True):
     # settings outrank distro snippets. QDir's locale can change file order.
     paths = (path for path in SDDM_CONFIG.parent.iterdir()
              if path != SDDM_CONFIG and not path.name.startswith('.') and not path.is_dir())
+    local = {}
+
     def conflicts(path):
-        for key, value in sddm_settings(path).items():
+        settings = sddm_settings(path)
+        if greeter:
+            local[path] = settings
+        for key, value in settings.items():
             if key not in expected or expected[key] == value:
                 continue
             # Kubuntu ships an earlier Wayland greeter setting. Its own
             # snippet survives while our later setting selects X11. A later
             # local override and the main config still have precedence.
-            if (key == 'DisplayServer' and path.parent == SDDM_CONFIG.parent and
-                    path.name.casefold() < SDDM_CONFIG.name.casefold()):
+            if key == 'DisplayServer' and earlier_snippet(path):
                 continue
             return True
         return False
@@ -133,6 +167,10 @@ def verify_sddm_configuration(*, greeter=False, installed=True):
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != _OWNER_UID or
                 info.st_mode & 0o022 or info.st_mode & 0o111 != 0o111):
             raise ValueError('missing SDDM session launcher')
+    if greeter:
+        name = station_theme(local)
+        if name in ('breeze', 'kubuntu', 'kubuntu-light', 'ubuntu-theme'):
+            return name
 
 
 def sddm_requests_launch():
@@ -176,7 +214,9 @@ def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
     if arguments in (['--verify-sddm-configuration'], ['--preflight-sddm-configuration']) and os.geteuid() == 0:
         try:
-            verify_sddm_configuration(greeter=True, installed=arguments[0].startswith('--verify-'))
+            theme = verify_sddm_configuration(greeter=True, installed=arguments[0].startswith('--verify-'))
+            if theme:
+                print(theme)
         except (OSError, ValueError) as error:
             print(f'oh-no-parent-control: {error}', file=sys.stderr)
             return 2

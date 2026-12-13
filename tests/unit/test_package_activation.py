@@ -54,8 +54,12 @@ def test_shell_only_suppression_client_update_still_needs_session_renewal():
     assert activation_for('usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service') == 'session-renewal'
 
 
-def test_sddm_configuration_needs_a_clean_greeter_but_locker_attempts_load_new_code(tmp_path):
-    config = Path('usr/share/oh-no-parent-control/90-oh-no-parent-control.conf')
+@pytest.mark.parametrize('config', [
+    Path('usr/share/oh-no-parent-control/90-oh-no-parent-control.conf'),
+    Path('usr/share/sddm/themes/.oh-no-parent-control/Login.qml'),
+    Path('usr/share/sddm/themes/.oh-no-parent-control/qmldir'),
+])
+def test_sddm_configuration_needs_a_clean_greeter_but_locker_attempts_load_new_code(tmp_path, config):
     worker = Path('usr/libexec/oh-no-parent-control-plasma-locker-auth')
     for path in (config, worker):
         (tmp_path / path).parent.mkdir(parents=True)

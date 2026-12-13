@@ -2735,14 +2735,21 @@ def test_ubuntu_sddm_configuration_locks_the_owned_station_before_publishing_the
     assert selected_manager.readlink() == Path('sddm.service')
 
 
-def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_settings(tmp_path, monkeypatch):
+@pytest.fixture
+def plasma_integration(tmp_path, monkeypatch):
     machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
     migration = machine.migration
     monkeypatch.setattr(sys, 'dont_write_bytecode', True)
     monkeypatch.setitem(sys.modules, 'lifecycle_migration', migration)
     monkeypatch.setitem(sys.modules, 'distro_pam', load_module('test_desktop_distro_pam',
                                                                ROOT / 'packaging/distro_pam.py'))
-    desktop = load_module('test_ubuntu_plasma_lifecycle', ROOT / 'packaging/ubuntu_plasma.py')
+    return load_module('test_ubuntu_plasma_lifecycle', ROOT / 'packaging/ubuntu_plasma.py')
+
+
+def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_settings(
+        tmp_path, monkeypatch, plasma_integration):
+    desktop = plasma_integration
+    migration = sys.modules['lifecycle_migration']
     target = tmp_path / 'etc/sddm.conf.d/90-oh-no-parent-control.conf'
     target.parent.mkdir(mode=0o755)
     receipt = migration.STATE_DIRECTORY / ('installed-plasma-' + target.name)
@@ -2775,6 +2782,38 @@ def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_s
     with pytest.raises(ValueError, match='preserving conflicting Plasma locker configuration'):
         desktop.locker_config(install=True)
     assert locker.read_text() == '[Daemon]\nTimeout=2\n'
+
+
+def test_station_theme_and_locker_configuration_are_published_separately(tmp_path, plasma_integration):
+    desktop = plasma_integration
+    for name in ('CONFIG', 'THEMES', 'SHARE', 'LAUNCHER', 'LIFECYCLE', 'FENCE', 'SYSTEMD'):
+        setattr(desktop, name, tmp_path / getattr(desktop, name).relative_to('/'))
+    desktop.LIFECYCLE.mkdir(parents=True)
+    desktop.FENCE.parent.mkdir()
+    desktop.LAUNCHER.parent.mkdir()
+    desktop.write(desktop.LIFECYCLE / 'sddm-session', b'launcher', 0o755)
+    template = (ROOT / 'data/sddm.conf.d' / desktop.CONFIG.name).read_bytes()
+    desktop.write(desktop.SHARE / desktop.CONFIG.name, template, 0o644)
+    theme = desktop.THEMES / '.oh-no-parent-control/breeze'
+    (theme / 'base').mkdir(parents=True)
+    for file in ('Main.qml', 'Login.qml', 'qmldir', 'metadata.desktop', 'theme.conf',
+                 'base/Login.qml', 'base/Background.qml', 'base/KeyboardButton.qml', 'base/SessionButton.qml'):
+        (theme / file).touch()
+    locker = tmp_path / 'etc/pam.d/kde'
+    desktop.lockers = lambda: [(locker, b'locker PAM')]
+    desktop.sddm_installed = lambda: True
+    desktop.run = lambda args: subprocess.CompletedProcess(args, 0, stdout='breeze\n')
+    desktop.verify_pam = desktop.verify_stock_session = desktop.verify_socket = lambda: None
+    desktop.locker_config = lambda **kwargs: None
+    desktop.LIBEXEC = desktop.LAUNCHER.parent
+    for name in ('auth', 'check'):
+        (desktop.LIBEXEC / ('oh-no-parent-control-plasma-locker-' + name)).touch(mode=0o755)
+    desktop.activate()
+    assert desktop.CONFIG.read_bytes() == template + b'\n[Theme]\nCurrent=.oh-no-parent-control/breeze\n'
+    assert locker.read_bytes() == b'locker PAM'
+    (theme / 'base/Login.qml').unlink()
+    desktop.activate()
+    assert desktop.CONFIG.read_bytes() == template
 
 
 @pytest.mark.parametrize('legacy', [False, True])

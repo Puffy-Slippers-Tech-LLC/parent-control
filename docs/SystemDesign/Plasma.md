@@ -235,7 +235,10 @@ The [session adapter](../../broker/oh_no_parent_control/adapters.py) checks
 the [native locker](../../broker/oh_no_parent_control/plasma_lock.py)
 independently of logind's writable `LockedHint`. It checks the live greeter,
 its private connection to its KWin parent, and the graphics device KWin
-shares with logind on the same seat. A user service outside the login scope
+shares with logind on the same seat. It uses `pidfd_getfd` and
+`F_DUPFD_QUERY` to verify that both processes hold the same open file
+description. This works on drivers that omit `drm-client-id` and rejects
+an independent open of the same card. A user service outside the login scope
 needs an unambiguous login on that seat and the matching logind display.
 Without this evidence the broker cannot confirm a lock or pause use of an
 active desktop. The locker can keep reporting the hint to wake the broker.

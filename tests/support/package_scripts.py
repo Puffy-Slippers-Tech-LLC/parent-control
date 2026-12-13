@@ -297,7 +297,8 @@ def run(arguments, **options):
     if arguments[:2] == ['usermod', '--expiredate']:
         path.write_text('unset\\n' if arguments[2] == '-1' else arguments[2] + '\\n')
         return SimpleNamespace(stdout='')
-    if arguments == ['loginctl', '--no-ask-password', '--no-legend', '--no-pager', 'list-users']:
+    if arguments in (['loginctl', '--no-ask-password', '--no-legend', '--no-pager', 'list-sessions'],
+                     ['systemctl', '--no-ask-password', 'stop', '--no-block', 'user-1006.slice']):
         return SimpleNamespace(stdout='')
     raise AssertionError('unexpected native operation: ' + repr(arguments))
 if sys.argv[-1] == 'prepare' and os.environ.get('INTERRUPT_AFTER_KIOSK_MARKER') == '1' and not EXPIRY.exists():

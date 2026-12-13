@@ -460,7 +460,7 @@ def test_fresh_kiosk_preparation_tolerates_a_process_exiting_during_the_scan(tmp
     assert machine.expires == 1
 
 
-@pytest.mark.parametrize('exit_at', ['logout', 'own-exit', 'kill', 'slow-kill', 'stuck', 'orphan'])
+@pytest.mark.parametrize('exit_at', ['logout', 'own-exit', 'orphan', 'kill', 'slow-kill', 'stuck'])
 def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
         tmp_path, monkeypatch, exit_at):
     import fcntl
@@ -494,24 +494,31 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
         if exit_at in ('logout', 'own-exit') and clock[0] >= 0.2:
             release()
 
+    kill_sessions = [['loginctl', 'kill-session', '--signal=KILL', session] for session in ('9', '8')]
+    stop = ['systemctl', 'stop', '--no-block', 'user-1006.slice']
+    kill = ['systemctl', 'kill', '--signal=KILL', 'user-1006.slice']
+
     def run(arguments, **options):
-        if arguments[0] != 'loginctl':
+        if arguments[0] not in ('loginctl', 'systemctl'):
             return native_run(arguments)
         assert options == {'timeout': 5}
-        commands.append(arguments)
+        assert arguments[1] == '--no-ask-password'
         assert machine.expires == 1
-        if arguments[-1] == 'list-users':
-            return SimpleNamespace(stdout='1001 parent\n' + (
-                f'1006 {migration.USER}\n' if held and exit_at != 'orphan' else ''))
-        if arguments[2:] == ['show-user', '1006', '--property=Sessions', '--value']:
-            return SimpleNamespace(stdout='9 8\n')
-        assert arguments[:2] == ['loginctl', '--no-ask-password']
-        assert arguments[2:] in (['kill-session', '--signal=KILL', '9'], ['kill-session', '--signal=KILL', '8'],
-                                 ['terminate-user', '1006'], ['kill-user', '--signal=KILL', '1006'])
-        if arguments[-1] == '9' or 'kill-session' in arguments and exit_at == 'own-exit':
-            # The user manager's session has no processes, and the station may already be gone.
+        if arguments[-1] == 'list-sessions':
+            # logind can forget a station whose user manager still holds the lease.
+            return SimpleNamespace(stdout='3 1001 parent seat0\n' + (
+                f'9 1006 {migration.USER} -\n8 1006 {migration.USER} seat0\n' if exit_at != 'orphan' else ''))
+        command = [arguments[0], *arguments[2:]]
+        commands.append(command)
+        assert command in (*kill_sessions, stop, kill)
+        if (command == kill_sessions[0] or command in kill_sessions and exit_at == 'own-exit' or
+                command == kill and exit_at == 'stuck'):
+            # The user manager's session has no processes, the station may already
+            # be gone, and a holder outside the slice leaves nothing to kill.
             raise migration.subprocess.CalledProcessError(1, arguments)
-        if 'kill-user' in arguments and exit_at in ('kill', 'slow-kill'):
+        if command == stop and exit_at == 'orphan':
+            release()
+        if command == kill and exit_at in ('kill', 'slow-kill'):
             assert clock[0] >= 3
             release()
         return SimpleNamespace(stdout='')
@@ -520,7 +527,7 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
     monkeypatch.setattr(migration, 'capture_policy', capture_policy)
     monkeypatch.setattr(migration, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
     try:
-        if exit_at in ('stuck', 'orphan'):
+        if exit_at == 'stuck':
             with pytest.raises(ValueError, match='admission lease or executors remain active'):
                 migration.prepare_install()
             assert 8 <= clock[0] < 8.2
@@ -530,10 +537,9 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
             assert not held
         assert lock.stat().st_ino == inode
         assert machine.expires == 1
-        # terminate-user's SIGHUP leaves SDDM on a black screen unless the session is killed first.
-        requests = [command[2] for command in commands if command[2] in ('kill-session', 'terminate-user')]
-        assert requests == ([] if exit_at == 'orphan' else ['kill-session', 'kill-session', 'terminate-user'])
-        assert any('kill-user' in command for command in commands) == (exit_at in ('kill', 'slow-kill', 'stuck'))
+        # Stopping a live session sends SIGHUP, which leaves SDDM on a black screen, so kill it first.
+        assert commands == [*(kill_sessions if exit_at != 'orphan' else ()), stop,
+                            *([kill] if exit_at in ('kill', 'slow-kill', 'stuck') else ())]
     finally:
         release()
 
@@ -613,16 +619,15 @@ def test_failed_station_termination_preserves_quarantine_and_allows_install_retr
     failure = [True]
 
     def run(arguments, **options):
-        if arguments[0] != 'loginctl':
+        if arguments[0] not in ('loginctl', 'systemctl'):
             return native_run(arguments)
-        if arguments[-1] == 'list-users':
-            name = 'parent' if failure[0] and fault == 'logind-identity' else migration.USER
-            return SimpleNamespace(stdout=f'1006 {name}\n')
         if arguments[-1] == 'list-sessions':
-            return SimpleNamespace(stdout='[]')
+            name = 'parent' if failure[0] and fault == 'logind-identity' else migration.USER
+            return SimpleNamespace(stdout=f'8 1006 {name} seat0\n')
         if failure[0]:
             raise subprocess.CalledProcessError(1, arguments)
-        fcntl.flock(held, fcntl.LOCK_UN)
+        if arguments[0] == 'systemctl':
+            fcntl.flock(held, fcntl.LOCK_UN)
         return SimpleNamespace(stdout='')
 
     monkeypatch.setattr(migration, 'run', run)

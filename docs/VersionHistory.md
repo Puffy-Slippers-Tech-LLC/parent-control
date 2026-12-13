@@ -26,6 +26,7 @@
 - **Parent App:** The Parent App and Kiosk Station notifications use less memory on computers without graphics acceleration.
 - **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
 - **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
+- **Installation:** Updates no longer fail if the computer went to sleep right after someone left Kiosk Station.
 
 ## v2.0 - 2026-11-22
 ### New Features

@@ -1688,7 +1688,8 @@ def approval_soft_app_seconds(text, child, seconds, soft, language, *, deferred=
     ending = ''
     if 'replacement' in words:
         clock = r'00:00' if seconds == 0 else r'(?:[01][0-9]|2[0-3]):[0-5][0-9]'
-        ending = ' ' + pattern('replacement', clock=clock)
+        # The approval prompt prefixes the clock with an ISO date for a deadline on another day.
+        ending = ' ' + pattern('replacement', clock=r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2} )?' + clock)
     if seconds == 0:
         ending += '| ' + pattern('replaced_saved', saved=f'(?P<saved>{duration})')
     match = re.fullmatch(request + ' (?:' + apps + ') '

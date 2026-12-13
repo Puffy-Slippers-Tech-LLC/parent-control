@@ -251,7 +251,6 @@ class ScriptedParentBroker:
 from unittest.mock import Mock
 import requests
 from common.oh_no_parent_control_ui import feedback, feedback_transport
-from parent.oh_no_parent_control_parent import main as parent_main
 
 from common.oh_no_parent_control_ui.diagnostic_bundle import build_bundle
 
@@ -362,7 +361,7 @@ if os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO") == "feedback-attachments":
                 for index in range(feedback_transport.MAX_ATTACHMENT_COUNT)
             ], None)
 
-    parent_main.FeedbackDialog = AttachedFeedbackDialog
+    feedback.FeedbackDialog = AttachedFeedbackDialog
 
 
 if os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO") == "attachment-items":
@@ -379,7 +378,7 @@ if os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO") == "attachment-items":
                 ], None)
             return result
 
-    parent_main.FeedbackDialog = AttachmentItemsDialog
+    feedback.FeedbackDialog = AttachmentItemsDialog
 
 
 startup_error = None

@@ -20,6 +20,7 @@ from common.oh_no_parent_control_ui import messages as m
 from common.oh_no_parent_control_ui.about import branding_asset_path
 from common.oh_no_parent_control_ui.accessibility import describe_control, set_automation_id
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
+from common.oh_no_parent_control_ui.rendering import configure_renderer
 from common.oh_no_parent_control_ui.translation_widgets import TranslationContext, set_text
 
 
@@ -45,6 +46,7 @@ XML = '''<node><interface name="org.freedesktop.Notifications">
 
 class NotificationApplication(Gtk.Application):
     def __init__(self):
+        configure_renderer()
         super().__init__(application_id='com.puffyslippers.OhNoParentControl.KioskNotifications')
         self._application_ui = ApplicationUI(self)
         self._banner = None

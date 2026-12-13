@@ -13,6 +13,25 @@ KIOSK_MAIN = ROOT / "kiosk/oh_no_parent_control_kiosk/main.py"
 KIOSK_CONTENT = ROOT / "kiosk/oh_no_parent_control_kiosk/request_content.py"
 
 
+def test_software_renderer_respects_devices_and_explicit_choice():
+    import os
+    from common.oh_no_parent_control_ui.rendering import configure_renderer
+
+    with patch.object(os, "environ", {}), patch.object(
+            Path, "glob", return_value=[Path("/dev/dri/renderD128")]):
+        configure_renderer()
+        assert "GSK_RENDERER" not in os.environ
+        os.environ["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        configure_renderer()
+        assert os.environ["GSK_RENDERER"] == "cairo"
+    with patch.object(os, "environ", {}), patch.object(Path, "glob", return_value=[]):
+        configure_renderer()
+        assert os.environ["GSK_RENDERER"] == "cairo"
+        os.environ["GSK_RENDERER"] = "gl"
+        configure_renderer()
+        assert os.environ["GSK_RENDERER"] == "gl"
+
+
 def test_packaged_lava_cache_preserves_native_artwork_pixels(tmp_path, monkeypatch):
     import gi
     gi.require_version('Gdk', '4.0')
@@ -247,7 +266,12 @@ class KioskRenderingTests(unittest.TestCase):
                 )
                 bind_methods(application, main.Application, (
                     'do_activate', 'do_command_line', '_preferences_activated'))
-                application.activate = application.do_activate
+
+                def emit(signal):
+                    self.assertEqual(signal, "activate")
+                    application.do_activate()
+
+                application.emit = emit
                 with patch.object(main, 'RequestWindow', Window):
                     ordinary = SimpleNamespace(get_arguments=lambda: ['request'])
                     application.do_command_line(ordinary)

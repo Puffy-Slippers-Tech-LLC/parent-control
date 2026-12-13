@@ -182,6 +182,8 @@ cannot certify an active generation.
 restored blocks are effective before closing apps. A short-lived system
 service starts outside the broker's private mounts, drops to the selected
 child's UID and groups, and checks files from a fresh non-dumpable process.
+Systemd opens the probe input from a mode-0600 file in the broker's private
+runtime directory. The broker removes the file after the launch command returns.
 This gives the policy daemon the child's identity from the first read. The probe
 must open a fixed unaffected file and receive the kernel's `EPERM` refusal for
 each present concrete native target and each present ELF match for a native

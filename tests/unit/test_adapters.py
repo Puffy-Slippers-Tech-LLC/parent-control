@@ -1,4 +1,5 @@
 import os
+import re
 import socket
 import time
 import unittest
@@ -299,6 +300,30 @@ class LogindSessionsTests(unittest.TestCase):
         delay.close()
         with self.assertRaises(BrokenPipeError):
             os.write(writer, b"x")
+
+
+def test_plasma_seat_requires_the_same_open_file_without_driver_fdinfo(tmp_path, monkeypatch):
+    # Model two /proc listings with our own descriptors and a character
+    # device that provides no DRM client id. Keep the kernel comparison real.
+    monkeypatch.setattr(plasma_lock, "_PROC", tmp_path)
+    monkeypatch.setattr(plasma_lock, "_DRM_CARD", re.compile("/dev/null"))
+    monkeypatch.setattr(plasma_lock, "_device_seat", lambda _device: b"seat0")
+    pin = plasma_lock._pin
+    monkeypatch.setattr(plasma_lock, "_pin", lambda stack, _pid: pin(stack, os.getpid()))
+    manager, compositor = tmp_path / "1/fd", tmp_path / "2/fd"
+    manager.mkdir(parents=True)
+    compositor.mkdir(parents=True)
+
+    with open("/dev/null", "rb") as card, open("/dev/null", "rb") as other:
+        (manager / str(card.fileno())).symlink_to(card.name)
+        (compositor / str(other.fileno())).symlink_to(other.name)
+        deadline = time.monotonic() + 2
+        assert not plasma_lock.owns_seat_device(2, 1, "seat0", deadline)
+        with os.fdopen(os.dup(card.fileno()), "rb") as shared:
+            (compositor / str(shared.fileno())).symlink_to(card.name)
+            assert plasma_lock.owns_seat_device(2, 1, "seat0", deadline)
+            assert not plasma_lock.owns_seat_device(2, 1, "seat1", deadline)
+            assert not plasma_lock.owns_seat_device(2, 1, "seat0", time.monotonic())
 
 
 def test_plasma_lock_witness_rejects_a_greeter_whose_native_channel_closes(tmp_path):

@@ -20,17 +20,16 @@ retried; machine APT configuration is unchanged.
 
 Before unpacking an upgrade, the shared DEB/RPM lifecycle stops the broker,
 validates the package-owned kiosk identity, and temporarily expires that account
-to block new entry. It asks logind to terminate only that user's sessions. If the
+to block new entry. It asks logind to kill that user's session, then to
+terminate the rest of that user. Killing the session first keeps another desktop
+in front on GDM and avoids SDDM's
+[black screen after logind Terminate](Broker.md#allowance-pause). If the
 station has not exited after three seconds, it requests SIGKILL for that same
 verified user, then allows five more seconds for lease release and executor exit.
 Each logind command has its own five-second timeout. An
 unreleased lease or failed native operation preserves quarantine and recovery
 state and fails with a retryable diagnostic. Parent and child desktop sessions
-are preserved. When closing a background station makes GDM open its sign-in screen
-on seat0, the lifecycle helper uses logind to return to the same previously
-active desktop if it is still unlocked and the new greeter remains in front.
-Restoration is bounded to ten seconds from the initial termination request.
-If the desktop cannot be restored, installation can proceed. Configuration
+are preserved. Configuration
 entered without pre-installation uses the same step after stopping the broker.
 Fresh account creation retains its normal
 quarantine, and successful configuration restores the original account expiry.

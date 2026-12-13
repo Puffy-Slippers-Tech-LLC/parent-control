@@ -71,6 +71,7 @@ outside this distribution restriction. [PAM module](../../tools/pam_oh_no_parent
 | logind `Desktop` of the session | The entry id, at times empty at first | The entry's `DesktopNames`, which is `KDE` for the stock Plasma entry |
 | Remembered desktop | Saved per account in AccountsService and reset when limits turn on | One last-used entry for the whole greeter, so nothing to reset per child |
 | Return to a locked desktop | GNOME's unlock, through the same services | The greeter unlocks and activates the session through logind, or KScreenLocker authenticates through `kde` |
+| [Ending the desktop](Broker.md#allowance-pause) for **Pause timer** | SIGKILL to the whole session | SIGTERM to SDDM's helper |
 
 These rows are the only differences between the two managers, and each
 follows from how the manager works. The SDDM column comes from the probed

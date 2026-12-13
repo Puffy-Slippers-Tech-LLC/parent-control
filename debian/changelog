@@ -47,12 +47,14 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     errors in the diagnostic logs.
   * Parent App: Background refreshes interrupted by a broker restart show a
     brief notification and keep the window usable.
+  * Parent App: The Parent App and Kiosk Station notifications use less memory
+    on computers without graphics acceleration.
   * Broker: Fixed a false "unexpected time increase" incident in the
     diagnostic logs after the broker restarts.
   * Diagnostics: Fixed folders in the downloaded log ZIP that could not be
     opened after extracting.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sun, 13 Dec 2026 01:58:13 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sun, 13 Dec 2026 07:29:05 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

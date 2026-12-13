@@ -11,7 +11,7 @@ keep the numeric ownership marker until this finalizer succeeds. Never delete
 runtime locks or private /run generations: their retirement belongs to reboot.
 """
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import errno
 import fcntl
 import grp
@@ -722,92 +722,14 @@ def logind(*arguments):
     return run(['loginctl', '--no-ask-password', *arguments], timeout=5).stdout.strip()
 
 
-def gdm_seat_session():
-    return logind('show-seat', 'seat0', '--property=ActiveSession', '--value')
-
-
-def session_properties(session):
-    if not re.fullmatch(r'[A-Za-z0-9]+', session):
-        return {}
-    properties = ('User', 'Seat', 'Service', 'Class', 'Type', 'Remote', 'State',
-                  'LockedHint', 'VTNr', 'TimestampMonotonic')
-    output = logind('show-session', session, *('--property=' + name for name in properties))
-    return dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
-
-
-def local_graphical_identity(properties):
-    if (properties.get('Seat') == 'seat0' and properties.get('Class') == 'user' and
-            properties.get('Type') in ('wayland', 'x11') and properties.get('Remote') == 'no'):
-        fields = tuple(properties.get(name, '') for name in ('User', 'TimestampMonotonic', 'VTNr'))
-        if all(field.isdecimal() for field in fields) and int(fields[2]) > 1:
-            return fields
-    return None
-
-
-def unlocked_desktop(properties, state):
-    if properties.get('State') == state and properties.get('LockedHint') == 'no':
-        return local_graphical_identity(properties)
-    return None
-
-
-def capture_gdm_desktop(identity):
-    try:
-        sessions = json.loads(logind('--no-pager', '--json=short', 'list-sessions')) or []
-        for row in sessions:
-            if row['uid'] == identity and row['user'] == USER and row['seat'] == 'seat0':
-                station = session_properties(row['session'])
-                if (station.get('User') == str(identity) and station.get('Service', '').startswith('gdm-') and
-                        local_graphical_identity(station) is not None):
-                    break
-        else:
-            return None
-        session = gdm_seat_session()
-        desktop = unlocked_desktop(session_properties(session), 'active')
-        if desktop is not None and int(desktop[0]) != identity:
-            return session, desktop
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        print('kiosk-lifecycle: foreground-desktop-observation-failed', file=sys.stderr)
-    return None
-
-
-def restore_gdm_desktop(desktop, teardown_started):
-    # A GDM worker exits by switching seat0 to VT 1, even when its session
-    # was in the background. Logind may still report the old foreground or
-    # be registering the greeter.
-    session, original = desktop
-    try:
-        now = time.monotonic()
-        # Limit restoration to the normal teardown and greeter startup window.
-        deadline = min(now + 2, teardown_started / 1_000_000 + 10)
-        if now >= deadline:
-            return
-        active = gdm_seat_session()
-        while active in ('', session) and time.monotonic() < deadline:
-            time.sleep(0.1)
-            active = gdm_seat_session()
-        if not active or active == session:
-            return
-        greeter = session_properties(active)
-        created = greeter.get('TimestampMonotonic', '')
-        if (greeter.get('Seat') != 'seat0' or greeter.get('Class') != 'greeter' or
-                greeter.get('Service') != 'gdm-launch-environment' or greeter.get('VTNr') != '1' or
-                greeter.get('State') != 'active' or not created.isdecimal() or
-                int(created) < teardown_started):
-            return
-        if (unlocked_desktop(session_properties(session), 'online') == original and
-                gdm_seat_session() == active and time.monotonic() < deadline):
-            logind('activate', session)
-    except (OSError, subprocess.SubprocessError):
-        print('kiosk-lifecycle: foreground-desktop-restore-failed', file=sys.stderr)
-
-
 def prepare_install():
     """Close only the owned station before acquiring its migration leases.
 
     Account expiry closes new entry while logind tears down the current visit.
-    Normal removal still refuses live sessions; installation alone requests
-    termination, escalating to SIGKILL after three seconds. Never signal a PID
-    found by scanning processes or replace a lease to bypass a live holder.
+    Normal removal still refuses live sessions; installation alone kills the
+    station's session and ends its user, escalating to SIGKILL for the whole
+    user after three seconds. Never signal a PID found by scanning processes or
+    replace a lease to bypass a live holder.
     """
     with directory(STATE_DIRECTORY) as owner:
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -837,11 +759,7 @@ def prepare_install():
                 return True
         return False
 
-    foreground = None
-    termination_requested = False
-
     def terminate(*, force=False):
-        nonlocal foreground, termination_requested
         # NSS/ownership may have changed while a native operation was running.
         if uid() != identity:
             raise ValueError('changed-kiosk-identity')
@@ -849,49 +767,48 @@ def prepare_install():
         quarantined(identity)
         if not logged_in():
             return
-        # A shared PAM lease can predate logind registration. A forced request
-        # can therefore be the first signal sent to this station.
-        desktop = None if termination_requested else capture_gdm_desktop(identity)
-        teardown_started = time.monotonic_ns() // 1000 if desktop is not None else 0
-        arguments = (['kill-user', '--signal=KILL', str(identity)] if force else
-                     ['terminate-user', str(identity)])
         try:
-            logind(*arguments)
-            termination_requested = True
-            if desktop is not None:
-                foreground = desktop, teardown_started
+            if force:
+                logind('kill-user', '--signal=KILL', str(identity))
+                return
+            # Kill the session first. A clean exit makes GDM leave the desktop
+            # in front for the login screen, and SDDM takes the SIGHUP that
+            # terminate-user also sends for a failed sign-in, leaving a black
+            # screen.
+            for session in logind('show-user', str(identity), '--property=Sessions', '--value').split():
+                # The station can exit on its own, and its user manager's
+                # session has no processes to kill.
+                with suppress(subprocess.CalledProcessError):
+                    logind('kill-session', '--signal=KILL', session)
+            logind('terminate-user', str(identity))
         except subprocess.CalledProcessError:
             # An ordinary completed logout can race the request. Only fresh
             # logind absence permits consuming that error.
             if logged_in():
                 raise
 
-    try:
-        terminate()
-        deadline = time.monotonic() + 3
-        force_checked = False
-        while True:
-            try:
-                # Reuse capture recovery and the migration's boot/lease/executor
-                # checks. A successful logind reply alone cannot prove safe exit.
-                capture_policy()
-                prepare()
-                return
-            except BlockingIOError:
-                pass
-            except ValueError as error:
-                if str(error) not in ('kiosk-processes-active', 'kiosk-executors-active'):
-                    raise
-            if time.monotonic() >= deadline:
-                if force_checked:
-                    raise ValueError('kiosk admission lease or executors remain active; retry installation')
-                terminate(force=True)
-                force_checked = True
-                deadline = time.monotonic() + 5
-            time.sleep(0.1)
-    finally:
-        if foreground is not None:
-            restore_gdm_desktop(*foreground)
+    terminate()
+    deadline = time.monotonic() + 3
+    force_checked = False
+    while True:
+        try:
+            # Reuse capture recovery and the migration's boot/lease/executor
+            # checks. A successful logind reply alone cannot prove safe exit.
+            capture_policy()
+            prepare()
+            return
+        except BlockingIOError:
+            pass
+        except ValueError as error:
+            if str(error) not in ('kiosk-processes-active', 'kiosk-executors-active'):
+                raise
+        if time.monotonic() >= deadline:
+            if force_checked:
+                raise ValueError('kiosk admission lease or executors remain active; retry installation')
+            terminate(force=True)
+            force_checked = True
+            deadline = time.monotonic() + 5
+        time.sleep(0.1)
 
 
 def prepare_remove():

@@ -307,14 +307,28 @@ session through the cutoff. At the deadline it ends the surviving revalidated
 original identities through logind even if usage is unverified.
 No elapsed credit is manufactured. The whole open interval can be lost.
 
-The overlay sends logind Terminate, and GDM returns to the sign-in screen. The
-station sends logind Kill with SIGKILL for the whole session scope. GDM's session
-worker [switches to the sign-in screen](https://gitlab.gnome.org/GNOME/gdm/-/blob/50.1/daemon/gdm-session-worker.c)
-on every clean exit, even when another session is in front. A killed worker
-cannot switch, so the station stays in front. gnome-session
-[stops the desktop services](https://gitlab.gnome.org/GNOME/gnome-session/-/blob/50.0/gnome-session/leader-systemd.c)
-when its leader dies, as it does after a clean request. PAM's session-close
-modules do not run for the killed session.
+The [login manager's row](../../broker/oh_no_parent_control/desktops.py) sets
+how the broker ends the desktop, from either surface. The station stays in front
+of a background desktop. A desktop that was in front gives way to the sign-in
+screen, or on SDDM to another desktop that is still signed in.
+
+- **GDM:** logind Kill with SIGKILL for the whole session scope. GDM's session
+  worker [switches to the sign-in screen](https://gitlab.gnome.org/GNOME/gdm/-/blob/50.1/daemon/gdm-session-worker.c)
+  on every clean exit, even when another session is in front. A killed worker
+  cannot switch. gnome-session
+  [stops the desktop services](https://gitlab.gnome.org/GNOME/gnome-session/-/blob/50.0/gnome-session/leader-systemd.c)
+  when its leader dies, as it does after a clean request. PAM's session-close
+  modules do not run for the killed session.
+- **SDDM:** SIGTERM to the session leader, SDDM's
+  [helper](https://github.com/sddm/sddm/blob/4fe234b/src/helper/HelperApp.cpp),
+  which stops Plasma and closes the session. An open KDE crash dialog can delay
+  that past the broker's five-second check. The form then shows a failure, and
+  the sign-out completes later. After SIGKILL, Plasma's services keep
+  running for about ten seconds, and a child who signs in again meanwhile gets a
+  black screen. logind Terminate also sends SIGHUP, which the helper does not
+  handle. SDDM reads that death, signal 1, as
+  [authentication error 1](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp)
+  and keeps the dead display, a black screen.
 
 The broker independently verifies desktop exit, and the station refreshes
 the measured allowance state.

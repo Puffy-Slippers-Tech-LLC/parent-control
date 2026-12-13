@@ -722,14 +722,18 @@ def logind(*arguments):
     return run(['loginctl', '--no-ask-password', *arguments], timeout=5).stdout.strip()
 
 
+def systemctl(*arguments):
+    run(['systemctl', '--no-ask-password', *arguments], timeout=5)
+
+
 def prepare_install():
     """Close only the owned station before acquiring its migration leases.
 
-    Account expiry closes new entry while logind tears down the current visit.
+    Account expiry closes new entry while systemd tears down the current visit.
     Normal removal still refuses live sessions; installation alone kills the
-    station's session and ends its user, escalating to SIGKILL for the whole
-    user after three seconds. Never signal a PID found by scanning processes or
-    replace a lease to bypass a live holder.
+    station's session and stops its user slice, escalating to SIGKILL for the
+    whole slice after three seconds. Never signal a PID found by scanning
+    processes or replace a lease to bypass a live holder.
     """
     with directory(STATE_DIRECTORY) as owner:
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -744,20 +748,10 @@ def prepare_install():
                 raise ValueError('changed-kiosk-identity')
             verify_pam(saved)
         # Validate existing lease authority before changing the account or
-        # requesting logind work. Holding a shared lease is expected here.
+        # stopping the station. Holding a shared lease is expected here.
         for path in LOCKS:
             read(path, private=path != LOCKS[0], optional=True)
         quarantine(identity)
-
-    def logged_in():
-        rows = logind('--no-legend', '--no-pager', 'list-users').splitlines()
-        for row in rows:
-            fields = row.split()
-            if fields and int(fields[0]) == identity:
-                if len(fields) < 2 or fields[1] != USER:
-                    raise ValueError('changed-kiosk-logind-identity')
-                return True
-        return False
 
     def terminate(*, force=False):
         # NSS/ownership may have changed while a native operation was running.
@@ -765,27 +759,29 @@ def prepare_install():
             raise ValueError('changed-kiosk-identity')
         account(identity, unique=True)
         quarantined(identity)
-        if not logged_in():
+        # Stop systemd's slice instead of logind's user. If the computer
+        # suspends just after the station exits, logind fails to stop the
+        # frozen user manager, then forgets the user and leaves it running.
+        station = f'user-{identity}.slice'
+        if force:
+            # The slice can be gone while a sign-in outside it holds the lease.
+            with suppress(subprocess.CalledProcessError):
+                systemctl('kill', '--signal=KILL', station)
             return
-        try:
-            if force:
-                logind('kill-user', '--signal=KILL', str(identity))
-                return
-            # Kill the session first. A clean exit makes GDM leave the desktop
-            # in front for the login screen, and SDDM takes the SIGHUP that
-            # terminate-user also sends for a failed sign-in, leaving a black
-            # screen.
-            for session in logind('show-user', str(identity), '--property=Sessions', '--value').split():
-                # The station can exit on its own, and its user manager's
-                # session has no processes to kill.
-                with suppress(subprocess.CalledProcessError):
-                    logind('kill-session', '--signal=KILL', session)
-            logind('terminate-user', str(identity))
-        except subprocess.CalledProcessError:
-            # An ordinary completed logout can race the request. Only fresh
-            # logind absence permits consuming that error.
-            if logged_in():
-                raise
+        # Kill the session first. A clean exit makes GDM leave the desktop in
+        # front for the login screen, and SDDM takes the SIGHUP that stopping
+        # a session also sends for a failed sign-in, leaving a black screen.
+        for row in logind('--no-legend', '--no-pager', 'list-sessions').splitlines():
+            session, session_uid, name = row.split()[:3]
+            if int(session_uid) != identity:
+                continue
+            if name != USER:
+                raise ValueError('changed-kiosk-logind-identity')
+            # The station can exit on its own, and its user manager's session
+            # has no processes to kill.
+            with suppress(subprocess.CalledProcessError):
+                logind('kill-session', '--signal=KILL', session)
+        systemctl('stop', '--no-block', station)
 
     terminate()
     deadline = time.monotonic() + 3
@@ -793,7 +789,7 @@ def prepare_install():
     while True:
         try:
             # Reuse capture recovery and the migration's boot/lease/executor
-            # checks. A successful logind reply alone cannot prove safe exit.
+            # checks. A successful stop request alone cannot prove safe exit.
             capture_policy()
             prepare()
             return

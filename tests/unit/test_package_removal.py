@@ -407,7 +407,7 @@ def test_kiosk_home_is_removed_even_when_deluser_leaves_it(machine):
     assert result.returncode == 0, result.stderr
     assert not (machine.root / "home/oh-no-parent-control").exists()
     assert not (machine.root / "account").exists()
-    assert "terminate-user" not in machine.commands
+    assert ".slice" not in machine.commands
     assert machine.commands.index("UncacheUser") < machine.commands.index(machine.delete_account)
 
 

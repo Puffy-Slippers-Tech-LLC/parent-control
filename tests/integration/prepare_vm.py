@@ -727,6 +727,22 @@ def configure_terminal_shortcut(username: str, *, runner: Runner, os_id: str) ->
         raise PreparationError('verify:terminal-shortcut', 'terminal shortcut is not enabled')
 
 
+def enable_numlock(*, sddm: bool) -> None:
+    """Start Plasma desktops and the SDDM greeter with NumLock on.
+
+    KWin starts with NumLock off, unlike GNOME, which remembers it per account.
+    The system-wide default covers every account and SDDM's Wayland greeter. The
+    product selects SDDM's X11 greeter, which reads SDDM's own setting instead.
+    """
+    files = {'/etc/xdg/kcminputrc': '[Keyboard]\nNumLock=0\n'}  # 0 means on.
+    if sddm:
+        files['/etc/sddm.conf.d/30-onpc-numlock.conf'] = '[General]\nNumlock=on\n'
+    for name, contents in files.items():
+        path = Path(name)
+        path.write_text(contents)
+        path.chmod(0o644)  # Preparation's umask would hide it from the accounts.
+
+
 def reconcile_accounts(
     existing: dict[str, ExistingAccount | None],
     password: str,
@@ -1149,12 +1165,14 @@ def main(password=None) -> int:
         runner.run(["hostnamectl", "set-hostname", HOSTNAME])
         guest = dataclasses.replace(guest, hostname=HOSTNAME)
         print("prepare-vm: [stage:accounts] reconciling four fixed test identities", file=sys.stderr)
-        # SDDM does not require GNOME Shell schemas or GNOME first-login setup.
         display_manager = runner.run([
             'systemctl', 'show', '--property=Id', '--value', 'display-manager.service',
         ]).stdout.strip()
+        sddm = display_manager == 'sddm.service'
+        enable_numlock(sddm=sddm)
+        # SDDM does not require GNOME Shell schemas or GNOME first-login setup.
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
-                                      version=guest.version, gnome_desktop=display_manager != 'sddm.service')
+                                      version=guest.version, gnome_desktop=not sddm)
         password = ""
         try:
             pwd.getpwnam(PROVISIONING_USER)

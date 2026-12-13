@@ -419,9 +419,10 @@ class CallerCredentials:
 
 
 class AccountsService:
-    def __init__(self, connection, execution_policy=None, preferences=None):
+    def __init__(self, connection, execution_policy=None, preferences=None, *, snap_policy=None):
         self.connection = connection
         self._execution_policy = execution_policy
+        self._snap_policy = snap_policy
         self._preferences = preferences
         self._execution_policy_lock = threading.RLock()
         self._grant_mutation_account: ContextVar[tuple[int, str] | None] = ContextVar(
@@ -775,14 +776,36 @@ class AccountsService:
         """Make native execution rules match every current app blocklist."""
         self._sync_execution_policy()
 
+    @property
+    def snap_policy_enabled(self) -> bool:
+        return self._snap_policy is not None
+
+    def owns_snap_policy(self, uid: int) -> bool:
+        with self._execution_policy_lock:
+            return self._snap_policy.owns(uid)
+
+    def sync_snap_policy(self, uid: int, strict: tuple[str, ...], active: tuple[str, ...],
+                         soft_end: int, *, required: bool) -> None:
+        with self._execution_policy_lock:
+            bound = self._grant_mutation_account.get()
+            username = bound[1] if bound is not None and bound[0] == uid else None
+            self._snap_policy.sync(uid, strict, active, soft_end, required=required, expected_username=username)
+
+    def prune_snap_policy(self, uids: set[int]) -> None:
+        with self._execution_policy_lock:
+            self._snap_policy.prune(uids)
+
     def confirm_blocked(self, target_uid: int, targets: tuple[str, ...],
                         patterns: tuple[str, ...]) -> None:
-        """Wait until native execution rules refuse the child these blocked files."""
+        """Wait until execution rules refuse the child these blocked files."""
         if self._execution_policy is None:
             if any(native_confirmation_inputs(targets, patterns)):
                 raise ExecutionPolicyError("native execution policy is unavailable")
-            return
-        self._execution_policy.confirm_blocked(target_uid, targets, patterns)
+        else:
+            self._execution_policy.confirm_blocked(target_uid, targets, patterns)
+        if self._snap_policy is not None:
+            with self._execution_policy_lock:
+                self._snap_policy.confirm_blocked(target_uid, targets)
 
     def validate_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]]) -> None:
         """Render the candidate aggregate without changing account or rule state."""
@@ -791,9 +814,8 @@ class AccountsService:
     def get_policy_warnings(self, target_uid: int) -> tuple[str, ...]:
         """Map omitted rules to saved app IDs; callers must authorize the target."""
         with self._execution_policy_lock:
-            if self._execution_policy is None:
-                return ()
-            issues = [issue for issue in self._execution_policy.rule_issues
+            issues = [issue for backend in (self._execution_policy, self._snap_policy)
+                      if backend is not None for issue in backend.rule_issues
                       if issue[0] == target_uid]
             if not issues:
                 return ()

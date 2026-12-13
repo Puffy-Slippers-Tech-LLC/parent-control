@@ -1627,6 +1627,30 @@ The selector is explicit and isolated; ordinary current-package or upgrade
 selections do not add it. Its passing result qualifies inputs, without granting
 candidate-upgrade or customer GUI acceptance.
 
+### Firefox at desktop entry
+
+System **323** runs in the enforcement area on Ubuntu and Kubuntu.
+The `vm`, `e2e` and `e2e-general` categories include it once per eligible
+family. Select it directly with `tools/run-tests system --vm NAME --id 323`
+or `tools/run-tests e2e-general --vm NAME --id 323`. It requires the
+distribution's Firefox Snap, including its GeckoDriver command. It runs offline
+with either [Snap Store setting](Environment.md#reusable-preparation-ownership).
+A missing browser or a failing positive control fails the check.
+
+The test saves Hard for the child's catalogued Firefox and uses a test policy ID
+for Soft on GeckoDriver, a separate command in the same package. With zero daily
+time it authenticates a station-account request through Polkit and calls the
+installed broker's fresh-entry method for the guest's display manager. It checks
+process execution using `--version` through the public launcher, `snap run`
+and the mounted browser binary. It also checks the second command and another
+child. During a separate fault step the normal broker is stopped under the
+owned mask. The installed entry code must recover missing kernel rules before
+background reconciliation can run. Revocation and clearing policy have their
+own launch checks. The VM lease restores the baseline on failure.
+
+This engineering check leaves graphical sign-in, window usability and closure
+to [Snap acceptance](../../docs/SystemDesign/Snap-Enforcement.md#conditions-for-shipping).
+
 ### Saved-time engineering checks
 
 `saved-time-lock::test_saved_time_lock_before_capture` (system **321**)

@@ -1,4 +1,4 @@
-"""Native enforcement witnesses, used only inside the guarded installed guest."""
+"""Application enforcement witnesses used only inside the guarded installed guest."""
 
 import errno
 from contextlib import nullcontext
@@ -160,6 +160,72 @@ def observe_catalog(accounts, record, *, caller):
 def call(uid, method, signature='()', args=()):
     reply = broker_call(uid, method, signature, args, category='enforcement:caller-reply')
     return accepted(reply, category='enforcement:broker-call-failed')
+
+
+FIREFOX = '/snap/bin/firefox'
+GECKODRIVER = '/snap/bin/firefox.geckodriver'
+# Ubuntu's env can collapse EPERM and unrelated exec errors into one message.
+# Report the kernel result directly from the child user's transient service.
+EXEC_BROWSER = f"""
+import errno, os, sys
+try:
+    os.execv(sys.argv[1], sys.argv[1:])
+except OSError as error:
+    if error.errno != errno.EPERM:
+        raise
+    sys.stdout.buffer.write({DENIED!r})
+    sys.exit(77)
+"""
+
+
+def firefox_launch(account, route, *, allowed):
+    """Run a fresh command in the account's user manager without opening a window."""
+    commands = {
+        'firefox': [FIREFOX],
+        'snap-run': ['/usr/bin/snap', 'run', 'firefox'],
+        'browser': ['/usr/bin/python3', '-IB', '-c', EXEC_BROWSER,
+                    '/snap/firefox/current/usr/lib/firefox/firefox'],
+        'driver': [GECKODRIVER],
+    }
+    output = guest.commands.run([
+        'systemd-run', '--user', '--machine=' + account.pw_name + '@.host',
+        '--quiet', '--collect', '--wait', '--pipe', '--setenv=LC_ALL=C',
+        *commands[route], '--version'], timeout=90, check=False)
+    status = guest.commands.last_returncode
+    version = b'geckodriver ' if route == 'driver' else b'Mozilla Firefox '
+    if allowed:
+        guest.require(status == 0 and version in output, f'firefox:{route}:expected-version:{status}')
+    elif route == 'browser':
+        guest.require(status == 77 and output == DENIED, f'firefox:browser:expected-eperm:{status}')
+    else:
+        # A missing command, failed transport or broken app is never a denial.
+        guest.require(status in (1, 126) and b'operation not permitted' in output.lower()
+                      and version not in output, f'firefox:{route}:expected-denial:{status}')
+
+
+def recover_firefox_at_entry(child, service):
+    """Remove only this child's rules with the periodic reconciler stopped."""
+    from gi.repository import Gio
+    with guest.isolated_broker_for_faults():
+        previous_path = sys.path[:]
+        sys.path[:0] = ['/usr/lib/oh-no-parent-control', '/usr/lib/oh-no-parent-control/broker']
+        try:
+            from oh_no_parent_control.service import production_dependencies
+        finally:
+            sys.path[:] = previous_path
+        dependencies = production_dependencies(Gio.bus_get_sync(Gio.BusType.SYSTEM, None))
+        broker = dependencies.broker_factory(
+            dependencies.config_loader, dependencies.authorizer, dependencies.accounts,
+            dependencies.preferences, dependencies.extensions, dependencies.timer_usage,
+            dependencies.application_catalog, dependencies.running_apps,
+            grant_store=dependencies.grant_store, sessions=dependencies.sessions,
+            plasma_policy=dependencies.plasma_policy)
+        with dependencies.accounts.bind_grant_mutations(child.pw_uid, child.pw_name):
+            dependencies.accounts.sync_snap_policy(child.pw_uid, (), (), 0, required=True)
+        firefox_launch(child, 'firefox', allowed=True)
+        guest.require(broker.enter_desktop(0, child.pw_uid, service), 'firefox:entry-after-loss')
+        firefox_launch(child, 'firefox', allowed=False)
+        firefox_launch(child, 'driver', allowed=True)
 
 
 def native_paths(variant):

@@ -913,6 +913,22 @@ def test_login_recovery_dispatch_uses_bus_identity_and_worker_errors():
         service._extension_monitor.recovered.assert_not_called()
 
 
+def test_snap_enumeration_outage_isolated_at_startup_and_retried_on_refresh():
+    service = Service.__new__(Service)
+    service._has_snap_policy = True
+    service.accounts = mock.Mock()
+    service.broker = mock.Mock()
+    service.broker.reconcile_snap_policy.side_effect = [OSError("private"), None]
+    with mock.patch("oh_no_parent_control.service.emit_failure_once") as failure:
+        service._refresh_snap_policy(strict=True)
+        service._sync_execution_policy_after_signal()
+    failure.assert_called_once()
+    service.accounts.sync_execution_policy.assert_called_once_with()
+    assert service.broker.reconcile_snap_policy.call_args_list == [
+        mock.call(strict=True), mock.call(strict=False),
+    ]
+
+
 @pytest.mark.parametrize("plasma_policy, usable_recheck, sync_seconds, expected_wait", (
     (False, 8, 3, 5),
     (True, 8, 3, 5),

@@ -31,6 +31,8 @@ ACTIVATION_MANIFEST_PATHS = \
 	$(LIBEXECDIR)/oh-no-parent-control-execution-policy-probe \
 	$(LIBEXECDIR)/oh-no-parent-control-execution-probe-gate \
 	$(LIBEXECDIR)/oh-no-parent-control-execution-probe-witness \
+	$(LIBEXECDIR)/oh-no-parent-control-snap-policy \
+	$(PRODUCT_LIBDIR)/snap_policy.bpf.o \
 	$(LIBEXECDIR)/oh-no-parent-control-session-limit-check \
 	$(LIBEXECDIR)/oh-no-parent-control-session-gate \
 	$(LIBEXECDIR)/oh-no-parent-control-session-gate-sync \
@@ -45,6 +47,7 @@ ACTIVATION_MANIFEST_PATHS = \
 	$(SYSTEMD_SYSTEM_DIR)/fapolicyd.service.d/oh-no-parent-control-recovery.conf \
 	$(SYSTEMD_SYSTEM_DIR)/fapolicyd.service.d/oh-no-parent-control-readiness.conf \
 	$(SYSTEMD_SYSTEM_DIR)/display-manager.service.d/oh-no-parent-control.conf \
+	$(SYSTEMD_SYSTEM_DIR)/systemd-user-sessions.service.d/oh-no-parent-control.conf \
 	$(SYSTEMD_SYSTEM_DIR)/onpc-execution-probe-.service.d/oh-no-parent-control-timeout.conf \
 	$(SYSTEMD_USER_DIR)/oh-no-parent-control-app.service \
 	$(SYSTEMD_USER_DIR)/oh-no-parent-control-polkit-agent.service \
@@ -134,6 +137,7 @@ PARENT_SOURCES := __init__.py client.py main.py language_dialog.py whats_new_dia
 BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py catalog.py config.py core.py data_migration.py desktops.py diagnostics.py execution_policy.py execution_probe.py extension_manager.py extension_monitor.py grant_diagnostics.py grant_store.py logs.py preferences.py probe_channel.py probe_generation.py service.py uninstall.py
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
 BROKER_SOURCES += child_bus.py display_config.py execution_refusal_probe.py
+BROKER_SOURCES += snap_identity.py snap_policy.py
 BROKER_SOURCES += sddm_return.py plasma_policy.py plasma_lock.py plasma_panel.py plasma_panel.js
 PRODUCT_USER_SERVICES := oh-no-parent-control-app.service oh-no-parent-control-polkit-agent.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-notifications.service
@@ -206,6 +210,7 @@ PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	data/systemd/fapolicyd.service.d/oh-no-parent-control-recovery.conf \
 	data/systemd/fapolicyd.service.d/oh-no-parent-control-readiness.conf \
 	data/systemd/display-manager.service.d/oh-no-parent-control.conf \
+	data/systemd/systemd-user-sessions.service.d/oh-no-parent-control.conf \
 	data/systemd/fedora/oh-no-parent-control-execution-policy-ready.service \
 	data/systemd/fedora/display-manager.service.d/oh-no-parent-control.conf \
 	data/systemd/onpc-execution-probe-.service.d/oh-no-parent-control-timeout.conf \
@@ -234,6 +239,7 @@ PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/pl
 	data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
 	packaging/lifecycle_migration.py packaging/distro_pam.py packaging/fedora_selinux.py
+PACKAGE_SOURCE_FILES += tools/snap_policy.c tools/snap_policy.bpf.c tools/snap_policy.h
 
 .PHONY: publish updateversion bump-version build install uninstalldeb check-release-version check check-unit check-component check-test-fixtures build-test-fixtures build-test-artifacts verify-test-artifacts check-child-node check-child-gjs check-child-shell check-marker check-coverage check-static check-shell check-gjs _install-product-files _generate-package-activation-manifest pack-extension install-extension preview-kiosk preview-parent preview-child preview-child-overlay
 
@@ -617,6 +623,11 @@ ifeq ($(PACKAGE_DISTRIBUTION),fedora)
 endif
 	install -m 0755 tools/execution_policy_ready.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-execution-policy-ready"
 	install -m 0755 tools/execution_policy_probe "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-execution-policy-probe"
+	clang -target bpfel -O2 -g -fdebug-compilation-dir=. -Wall -Werror \
+		-I/usr/include/$(shell $(CC) -dumpmachine) \
+		-c tools/snap_policy.bpf.c -o "$(DESTDIR)$(PRODUCT_LIBDIR)/snap_policy.bpf.o"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $(LDFLAGS) \
+		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-snap-policy" tools/snap_policy.c -lbpf
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $(LDFLAGS) \
 		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-execution-probe-gate" tools/execution_probe_gate.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $(LDFLAGS) \
@@ -704,6 +715,8 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 endif
 	install -m 0644 data/fapolicyd/99-oh-no-parent-control-allow.rules "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	install -m 0644 data/systemd/oh-no-parent-control-broker.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
+	install -D -m 0644 data/systemd/systemd-user-sessions.service.d/oh-no-parent-control.conf \
+		"$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/systemd-user-sessions.service.d/oh-no-parent-control.conf"
 	install -m 0644 data/systemd/oh-no-parent-control-session-gate.service data/systemd/oh-no-parent-control-session-gate.path "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
 	install -d "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/accounts-daemon.service.d"
 	install -m 0644 data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/accounts-daemon.service.d/"

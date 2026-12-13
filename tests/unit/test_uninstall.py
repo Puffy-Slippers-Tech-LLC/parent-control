@@ -100,6 +100,26 @@ class Preferences:
 
 
 class UninstallTests(unittest.TestCase):
+    @mock.patch("oh_no_parent_control.uninstall.os.geteuid", return_value=0)
+    def test_abort_remove_restores_only_previously_owned_snap_denials_before_grants(self, _geteuid):
+        accounts = Accounts((1001, 1002))
+        target = "/snap/bin/firefox"
+        prefs = mock.Mock()
+        prefs.load.return_value = {"apps": {"browser": {"state": "permanent", "targets": [target]}}}
+        snap = mock.Mock()
+        snap.owns.side_effect = lambda uid: uid == 1001
+        snap.sync.side_effect = lambda uid, *_: self.assertEqual(accounts.values[uid]["extension"], (0, 0))
+        with tempfile.TemporaryDirectory() as temporary:
+            snapshot = Path(temporary) / "uninstall-enforcement.json"
+            cleaner = UninstallCleaner(accounts, None, Policy(), prefs, snapshot,
+                                       snapshot_owner=os.getuid(), snap_policy=snap)
+            cleaner.remove((1001, 1002))
+            snap.remove.assert_called_once_with()
+            cleaner.restore()
+            snap.sync.assert_called_once_with(1001, (target,), (target,))
+            self.assertEqual(accounts.values[1001]["extension"], (100, 200))
+            self.assertFalse(snapshot.exists())
+
     def test_aborted_remove_restores_validated_early_wildcard_mode(self):
         from oh_no_parent_control import uninstall, execution_policy
         for action in ('remove', 'restore'):

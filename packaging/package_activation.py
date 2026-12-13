@@ -119,10 +119,14 @@ def activation_for(path: str) -> str:
         "etc/gdm/",
         "etc/pam.d/",
         "usr/lib/systemd/system/display-manager.service.d/",
+        "usr/lib/systemd/system/systemd-user-sessions.service.d/",
         "usr/lib/systemd/system/fapolicyd.service.d/",
         "usr/lib/systemd/system/onpc-execution-probe-.service.d/",
     )) or path in {
         "usr/lib/systemd/system/oh-no-parent-control-execution-policy-ready.service",
+        # Pinned programs can survive a broker restart.
+        "usr/lib/oh-no-parent-control/snap_policy.bpf.o",
+        "usr/libexec/oh-no-parent-control-snap-policy",
         "usr/share/oh-no-parent-control/00-oh-no-parent-control-canary.rules",
         "usr/libexec/oh-no-parent-control-execution-policy-probe",
         "usr/libexec/oh-no-parent-control-kiosk-wellbeing",

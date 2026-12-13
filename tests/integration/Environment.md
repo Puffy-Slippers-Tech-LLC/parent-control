@@ -589,7 +589,9 @@ preparation to replace outdated app snapshots.
 Set `snap_is_healthy` to `false` in `config/environment.json` during a Snap Store
 outage. Auto preparation and unattended provisioning skip Snap seeding waits and
 refreshes. Baseline preparation skips Snap fixture installation and verification,
-and test launchers skip Snap cases and the Snap grid diagnostic. Native packages,
+and test launchers skip Snap fixture cases and the Snap grid diagnostic.
+The [installed Firefox check](README.md#firefox-at-desktop-entry) uses the
+browser already on Ubuntu and Kubuntu images and runs in either state. Native packages,
 Flatpaks and other test work keep their normal requirements. Building local Snap
 fixture archives is offline. Set `snap_is_healthy` to `true` when the store recovers.
 

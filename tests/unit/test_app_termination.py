@@ -7,9 +7,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from oh_no_parent_control.app_termination import (
-    AppTerminationError, RunningAppTerminator, _native_targets,
+    AppTerminationError, RunningAppTerminator, _ProcessMatch, _native_targets,
     _snap_security_labels,
 )
+from oh_no_parent_control.snap_identity import SnapApp, SnapError
 
 
 class RunningAppTerminatorTests(unittest.TestCase):
@@ -65,7 +66,7 @@ class RunningAppTerminatorTests(unittest.TestCase):
     @staticmethod
     def _process(proc_root: Path, pid: int, uid: int, executable: str,
                  security_label: str | None = None, *, parent: int = 1,
-                 started: int = 100, cgroup: str = ""):
+                 started: int = 100, cgroup: str = "", mode="enforce"):
         directory = proc_root / str(pid)
         directory.mkdir()
         (directory / "status").write_text(
@@ -81,9 +82,9 @@ class RunningAppTerminatorTests(unittest.TestCase):
         (directory / "environ").write_bytes(b"")
         (directory / "mountinfo").write_text("", encoding="utf-8")
         if security_label is not None:
-            (directory / "attr").mkdir()
-            (directory / "attr/current").write_text(
-                f"{security_label} (enforce)\n", encoding="ascii",
+            (directory / "attr/apparmor").mkdir(parents=True)
+            (directory / "attr/apparmor/current").write_text(
+                f"{security_label} ({mode})\n", encoding="ascii",
             )
 
     def test_native_matching_is_limited_to_the_approved_child_uid(self):
@@ -109,11 +110,11 @@ class RunningAppTerminatorTests(unittest.TestCase):
                 os.getuid(), ("/usr/bin/game",), ("/usr/bin/game-*",),
             )
             try:
-                self.assertEqual(sorted(pid for pid, _pidfd in matches), [101, 303])
+                self.assertEqual(sorted(match.pid for match in matches), [101, 303])
             finally:
-                for _pid, descriptor in matches:
-                    os.close(descriptor)
-                matched_fds = {descriptor for _pid, descriptor in matches}
+                for match in matches:
+                    os.close(match.descriptor)
+                matched_fds = {match.descriptor for match in matches}
                 for _pid, descriptor in opened:
                     if descriptor not in matched_fds:
                         # Nonmatching process descriptors are closed by the adapter.
@@ -124,21 +125,33 @@ class RunningAppTerminatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             proc_root = Path(directory)
             child_uid = os.getuid()
+            label = "snap.thunderbird.thunderbird"
+            scope = self._scope(child_uid, "app-gnome-game-101.scope")
             self._process(
                 proc_root, 101, child_uid,
-                "/snap/thunderbird/812/usr/lib/thunderbird/thunderbird",
-                "snap.thunderbird.thunderbird",
+                "/snap/thunderbird/812/usr/lib/thunderbird/thunderbird", label,
             )
             self._process(
                 proc_root, 202, child_uid + 1,
                 "/snap/thunderbird/812/usr/lib/thunderbird/thunderbird",
-                "snap.thunderbird.thunderbird",
+                label,
             )
             self._process(
                 proc_root, 303, child_uid,
                 "/snap/firefox/999/usr/lib/firefox/firefox",
-                "snap.firefox.firefox",
+                "snap.firefox.firefox", cgroup=scope, parent=309,
             )
+            self._process(proc_root, 304, child_uid, "/usr/bin/bash", parent=101)
+            self._process(proc_root, 305, child_uid, "/usr/bin/bash", label, mode="complain")
+            self._process(proc_root, 306, child_uid, "/usr/bin/bash", label + "//lookalike")
+            self._process(proc_root, 307, child_uid, "/usr/bin/bash", label)
+            (proc_root / "307/status").write_text(
+                f"Uid: {child_uid} {child_uid} {child_uid} {child_uid + 1}\n",
+            )
+            self._process(proc_root, 308, child_uid, "/usr/bin/bash")
+            (proc_root / "308/attr").mkdir()
+            (proc_root / "308/attr/current").write_text(f"{label} (enforce)\n")
+            self._process(proc_root, 309, child_uid, "/usr/bin/game")
             terminator = RunningAppTerminator(proc_root=proc_root)
             opened = []
 
@@ -149,29 +162,106 @@ class RunningAppTerminatorTests(unittest.TestCase):
 
             terminator._pidfd_open = pidfd_open
             matches = terminator._matching_native_processes(
-                child_uid, (), (), ("snap.thunderbird.thunderbird",),
+                child_uid, ("/usr/bin/game",), (),
+                {label: SnapApp("thunderbird", "thunderbird", "/snap/bin/thunderbird")}, ("game",),
             )
             try:
-                self.assertEqual([pid for pid, _pidfd in matches], [101])
+                self.assertEqual({match.pid for match in matches}, {101, 309})
             finally:
-                for _pid, descriptor in matches:
-                    os.close(descriptor)
-                matched_fds = {descriptor for _pid, descriptor in matches}
+                for match in matches:
+                    os.close(match.descriptor)
+                matched_fds = {match.descriptor for match in matches}
                 for descriptor in opened:
                     if descriptor not in matched_fds:
                         with self.assertRaises(OSError):
                             os.fstat(descriptor)
 
-    def test_snap_command_projects_to_app_label_not_native_executable(self):
+    def test_snap_running_queries_use_the_resolved_app_or_report_unsupported(self):
         self.assertEqual(_native_targets(("/snap/bin/thunderbird",)), ())
-        self.assertEqual(
-            _snap_security_labels(("/snap/bin/thunderbird",)),
-            ("snap.thunderbird.thunderbird",),
-        )
-        self.assertEqual(
-            _snap_security_labels(("/snap/bin/example_app.viewer",)),
-            ("snap.example_app.viewer",),
-        )
+        with mock.patch("oh_no_parent_control.app_termination.resolve_snap") as resolve:
+            resolve.side_effect = (
+                SnapApp("example_app", "viewer", "/snap/bin/example_app.viewer",
+                        supports_closure=True),
+                None,
+                SnapApp("example_app", "viewer", "/snap/bin/example_app.viewer"),
+            )
+            self.assertEqual(
+                tuple(_snap_security_labels(("/snap/bin/example_app.viewer", "/snap/bin/removed"))),
+                ("snap.example_app.viewer",),
+            )
+            with self.assertRaisesRegex(AppTerminationError, "unsupported"):
+                _snap_security_labels(("/snap/bin/example_app.viewer",))
+
+    def test_failed_snap_verification_preserves_independent_termination_targets(self):
+        unavailable = "/snap/bin/unavailable"
+        unsupported = "/snap/bin/unsupported"
+        supported = "/snap/bin/supported"
+        missing = "/snap/bin/missing"
+        native = "/usr/bin/game"
+        flatpak = "app/org.example.Game/x86_64/stable"
+        targets = (native, unavailable, unsupported, supported, flatpak, missing)
+        terminator = RunningAppTerminator()
+        with mock.patch("oh_no_parent_control.app_termination.resolve_snap") as resolve:
+            resolve.side_effect = (
+                SnapError(), SnapApp("unsupported", "unsupported", unsupported),
+                SnapApp("supported", "supported", supported, supports_closure=True),
+                None,
+            )
+            self.assertEqual(terminator.verified_targets(targets), (native, supported, flatpak, missing))
+
+    def test_snap_termination_rechecks_label_and_uid_before_signaling(self):
+        with tempfile.TemporaryDirectory() as directory:
+            proc_root = Path(directory)
+            uid = os.getuid()
+            label = "snap.thunderbird.thunderbird"
+            for pid in (101, 102, 103):
+                self._process(proc_root, pid, uid, "/usr/bin/bash", label)
+            descriptors = {}
+            signaled = []
+
+            def pin(pid, _flags):
+                descriptor = os.open("/dev/null", os.O_RDONLY)
+                descriptors[descriptor] = pid
+                return descriptor
+
+            def signal_process(descriptor, _signal, _info, _flags):
+                pid = descriptors[descriptor]
+                signaled.append(pid)
+                (proc_root / str(pid) / "status").unlink()
+
+            terminator = RunningAppTerminator(proc_root=proc_root)
+            terminator._pidfd_open = pin
+            terminator._pidfd_send_signal = signal_process
+            recheck = terminator._recheck_snap_process
+
+            def change_identity(target_uid, match):
+                if match.pid == 102:
+                    (proc_root / "102/attr/apparmor/current").write_text("unconfined\n")
+                if match.pid == 103:
+                    (proc_root / "103/status").write_text(f"Uid: {uid} {uid} {uid} {uid + 1}\n")
+                return recheck(target_uid, match)
+
+            with mock.patch.object(terminator, "_wait_for_exit"), mock.patch.object(
+                    terminator, "_recheck_snap_process", side_effect=change_identity):
+                app = SnapApp("thunderbird", "thunderbird", "/snap/bin/thunderbird")
+                count = terminator._terminate_native(uid, (), (), {label: app})
+            self.assertEqual(count, 1)
+            self.assertEqual(signaled, [101])
+
+    def test_snap_in_flight_direct_image_without_label_cannot_confirm_closure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            uid = os.getuid()
+            image = "/snap/firefox/93/usr/lib/firefox/firefox"
+            app = SnapApp("firefox", "firefox", "/snap/bin/firefox", (image,), True)
+            terminator = RunningAppTerminator(proc_root=root)
+            terminator._pidfd_open = lambda *_args: os.open("/dev/null", os.O_RDONLY)
+            terminator._pidfd_send_signal = mock.Mock()
+            with mock.patch("oh_no_parent_control.app_termination.time.sleep",
+                            side_effect=lambda _: self._process(root, 101, uid, image)):
+                with self.assertRaisesRegex(AppTerminationError, "closure"):
+                    terminator._terminate_native(uid, (), (), {app.label: app})
+            terminator._pidfd_send_signal.assert_not_called()
 
     def test_desktop_scope_matches_steam_runtime_and_game_after_launcher_exec(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -195,10 +285,10 @@ class RunningAppTerminatorTests(unittest.TestCase):
                 uid, ("/usr/lib/steam/bin_steam.sh",), (), (), ("steam",),
             )
             try:
-                self.assertEqual({pid for pid, _fd in matches}, {101, 102, 103})
+                self.assertEqual({match.pid for match in matches}, {101, 102, 103})
             finally:
-                for _pid, fd in matches:
-                    os.close(fd)
+                for match in matches:
+                    os.close(match.descriptor)
 
     def test_appimage_descendants_follow_launcher_across_runtime_scope_change(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -227,13 +317,13 @@ class RunningAppTerminatorTests(unittest.TestCase):
                     uid, ("/home/child/Applications/Lunar.AppImage",), (), (), (app_id,),
                 )
             try:
-                self.assertEqual([pid for pid, _fd in matches], [103, 102, 101])
+                self.assertEqual([match.pid for match in matches], [103, 102, 101])
                 self.assertIn("direct_match_count=1 descendant_match_count=2", logs.output[0])
                 self.assertNotIn("Lunar", str(logs.output))
                 self.assertNotIn("/home/", str(logs.output))
             finally:
-                for _pid, fd in matches:
-                    os.close(fd)
+                for match in matches:
+                    os.close(match.descriptor)
 
     def test_updated_appimage_matches_mounted_payload_and_game_without_old_scope(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -270,13 +360,13 @@ class RunningAppTerminatorTests(unittest.TestCase):
                     uid, (old,), (pattern,), (), ("new-desktop-id",),
                 )
             try:
-                self.assertEqual([pid for pid, _fd in matches], [102, 101])
+                self.assertEqual([match.pid for match in matches], [102, 101])
                 self.assertIn("appimage_match_count=1", logs.output[0])
                 self.assertNotIn(source, str(logs.output))
                 self.assertNotIn("SECRET", str(logs.output))
             finally:
-                for _pid, fd in matches:
-                    os.close(fd)
+                for match in matches:
+                    os.close(match.descriptor)
 
     def test_appimage_requires_exact_policy_and_verified_mount(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -422,7 +512,7 @@ class RunningAppTerminatorTests(unittest.TestCase):
         terminator._pidfd_send_signal = mock.Mock()
         with mock.patch.object(
                 terminator, "_matching_native_processes",
-                side_effect=[[(101, descriptor)], []],
+                side_effect=[[_ProcessMatch(101, descriptor)], []],
         ):
             count = terminator._terminate_native(
                 os.getuid(), ("/usr/bin/game",), (),

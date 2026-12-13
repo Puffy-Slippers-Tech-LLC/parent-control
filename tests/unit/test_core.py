@@ -2129,6 +2129,16 @@ class CoreTests(unittest.TestCase):
             (False, ("/usr/bin/game", "org.example.Game")),
         )
 
+    def test_app_policy_save_keeps_blocked_snap_when_child_shadows_launcher(self):
+        accounts, preferences = Accounts(), Preferences()
+        preferences.values[1001]["apps"]["game.desktop"]["targets"] = ["/snap/bin/firefox"]
+        value = preferences.load(1001)
+        catalog = lambda _user: ({"id": "game.desktop", "targets": ("/usr/bin/other",)},)
+        saved = make_broker(accounts=accounts, preferences=preferences,
+                            application_catalog=catalog).set_preferences(1003, 1001, value)
+        self.assertEqual(saved["apps"]["game.desktop"]["targets"], ["/snap/bin/firefox"])
+        self.assertIn("/snap/bin/firefox", accounts.filter[1])
+
     def test_app_policy_save_follows_replacement_launcher_through_saved_wildcard(self):
         accounts, preferences = Accounts(), Preferences()
         value = preferences.load(1001)
@@ -3957,6 +3967,25 @@ def test_soft_app_end_restores_blocks_and_locks_the_desktop(pause_transaction, s
                       ("core.soft-app-end", {"outcome": "locked"}))
 
 
+def test_soft_app_end_locks_and_restores_other_apps_when_snap_fails(pause_transaction, monkeypatch):
+    state = pause_transaction
+    state.overlay_lock()
+    state.preferences.values[1001]["apps"]["game.desktop"]["targets"] = ["/snap/bin/firefox"]
+    state.accounts.filter = (False, ("/snap/bin/firefox",))
+    monkeypatch.setattr(state.broker, "_has_snap_policy", True)
+    monkeypatch.setattr(state.accounts, "sync_snap_policy",
+                        mock.Mock(side_effect=ExecutionPolicyError("Snap unavailable")), raising=False)
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    with mock.patch(FAILURE_SINK) as reported:
+        assert state.broker.apply_soft_app_ends() is None
+        state.sessions.resolve.return_value = state.child
+        state.sleep(30)
+        assert state.broker.apply_soft_app_ends() is None
+    reported.assert_called_once()
+    state.sessions.lock.assert_called_once()
+    assert state.accounts.filter == (False, ("/snap/bin/firefox", "/usr/bin/game"))
+
+
 def test_soft_app_end_skips_a_signed_out_desktop_before_locking_the_fresh_sign_in(pause_transaction):
     state = pause_transaction
     state.child = replace(state.child, started_monotonic=2)
@@ -4682,6 +4711,91 @@ def plasma_station_approval(plasma, monkeypatch):
 
     policy.set_enabled.side_effect = change_policy
     return state, policy, owned
+
+
+@pytest.fixture
+def snap_station(plasma_station_approval, monkeypatch):
+    state, _, _ = plasma_station_approval
+    state.firefox = "/snap/bin/firefox"
+    state.soft_app = "/snap/bin/example.game"
+    state.snap_targets = (state.soft_app, state.firefox)
+    state.preferences.values[1001]["apps"]["game.desktop"]["targets"] = [state.firefox]
+    state.preferences.values[1001]["apps"]["soft.desktop"]["targets"] = [state.soft_app]
+    state.accounts.filter = (False, state.snap_targets)
+    state.accounts.extension = (0, 0)
+    state.snap_rules = {1001: (state.snap_targets, 0)}
+
+    def sync(uid, strict, active, end, *, required):
+        assert state.broker._request_lock.locked()
+        state.accounts.events.append(("sync_snap", uid, strict, active, end, state.accounts.extension))
+        state.snap_rules[uid] = (active, end)
+
+    monkeypatch.setattr(state.broker, "_has_snap_policy", True)
+    monkeypatch.setattr(state.accounts, "sync_snap_policy", mock.Mock(side_effect=sync), raising=False)
+    monkeypatch.setattr(state.accounts, "owns_snap_policy", state.snap_rules.__contains__, raising=False)
+    monkeypatch.setattr(state.accounts, "prune_snap_policy", mock.Mock(), raising=False)
+    return state
+
+
+def test_snap_hard_block_survives_station_approval_and_sddm_entry(snap_station):
+    state = snap_station
+    assert submit_request(state.broker, "kiosk")[1] == "approved"
+    source = state.accounts.extension
+    state.accounts.events.clear()
+    state.running_apps.calls.clear()
+    assert submit_request(state.broker, "kiosk", allow_soft=True)[1] == "approved"
+
+    grant = (state.epoch, 600)
+    strict = ("sync_snap", 1001, state.snap_targets, state.snap_targets, 0, source)
+    relaxed = ("sync_snap", 1001, state.snap_targets, (state.firefox,), state.epoch + 300, grant)
+    assert state.accounts.events.index(strict) < state.accounts.events.index(("set_extension", 1001, grant))
+    assert [event for event in state.accounts.events if event[0] == "sync_snap"] == [strict, relaxed]
+    assert state.snap_rules[1001] == ((state.firefox,), state.epoch + 300)
+
+    # AppFilter and the grant still agree even if Snap enforcement drifted.
+    before = state.record()
+    state.snap_rules[1001] = ((), 0)
+    state.accounts.events.clear()
+    assert state.broker.enter_desktop(0, 1001, "sddm")
+    assert [event for event in state.accounts.events if event[0] == "sync_snap"] == [relaxed]
+    assert state.snap_rules[1001] == ((state.firefox,), state.epoch + 300)
+    assert state.record() == before and state.accounts.extension == grant
+    assert state.accounts.filter == (False, (state.firefox,))
+    assert not state.running_apps.calls
+
+
+def test_snap_zero_grant_entry_reports_failed_verification_and_retries(snap_station):
+    state = snap_station
+    state.accounts.sync_snap_policy.side_effect = ExecutionPolicyError("Snap refusal unverified")
+    state.preferences.values[1001]["parent_control_enabled"] = True
+    state.accounts.limit_type = 2
+
+    # Entry still admits verified daily time. Session preparation reports the app-only failure.
+    assert state.broker.enter_desktop(0, 1001, "sddm")
+    with pytest.raises(BackendFailure, match="session application blocks could not be confirmed"):
+        state.broker.prepare_own_session(1001)
+
+    assert state.accounts.sync_snap_policy.call_args_list == [
+        mock.call(1001, state.snap_targets, state.snap_targets, 0, required=True),
+        mock.call(1001, state.snap_targets, state.snap_targets, 0, required=True),
+    ]
+    assert state.accounts.filter == (False, state.snap_targets) and state.accounts.extension == (0, 0)
+    assert not state.running_apps.calls
+
+
+def test_snap_reconciliation_preserves_hard_denial_with_a_stale_filter(snap_station):
+    state = snap_station
+    assert submit_request(state.broker, "kiosk", allow_soft=True)[1] == "approved"
+    state.accounts.filter = (False, ())
+    state.broker.reconcile_snap_policy()
+    assert state.snap_rules[1001] == (state.snap_targets, 0)
+    assert not state.running_apps.calls
+
+    # Removal clears the grant, live filter and owned Snap policy. Reinstall keeps choices dormant.
+    state.accounts.extension = (0, 0)
+    del state.snap_rules[1001]
+    state.broker.reconcile_snap_policy(strict=True)
+    assert 1001 not in state.snap_rules
 
 
 @pytest.mark.parametrize("failure", (None, "cancelled", "reload reply lost", "existing reload reply lost", "native refusal"))
@@ -7407,6 +7521,28 @@ def test_saved_entry_keeps_a_published_grant_accounted_when_extension_activation
         assert state.accounts.extension == (destination if resolved_by == "grant expired" else (0, 0))
     assert (state.record().saved, state.record().intent) == (None, None)
     assert not any(event[0] == "set_extension" for event in state.accounts.events)
+
+
+def test_published_entry_recovery_restores_other_apps_when_snap_fails(redemption, monkeypatch):
+    state = redemption
+    firefox = "/snap/bin/firefox"
+    state.preferences.values[1001]["apps"]["game.desktop"]["targets"] = [firefox]
+    grant = (state.epoch - 120, 420)
+    state.accounts.extension = grant
+    state.accounts.filter = (False, (firefox,))
+    seed_record(state.store, saved=SavedBalance(300, 120), intent=RedeemIntent(
+        (0, 0), grant, state.epoch, True, activate_child_extension=True,
+        publication_started=True, desktop_entry="published",
+    ))
+    monkeypatch.setattr(state.broker, "_has_snap_policy", True)
+    monkeypatch.setattr(state.accounts, "sync_snap_policy",
+                        mock.Mock(side_effect=ExecutionPolicyError("Snap unavailable")), raising=False)
+    monkeypatch.setattr(state.running_apps, "verified_targets",
+                        lambda targets: tuple(t for t in targets if t != firefox), raising=False)
+    state.broker.recover_grants_at_startup()
+    assert state.accounts.extension == grant
+    assert state.accounts.filter == (False, (firefox, "/usr/bin/game"))
+    assert ("terminate", 1001, ("/usr/bin/game",), ()) in state.running_apps.calls
 
 
 @pytest.mark.parametrize("soft", (0, 120))

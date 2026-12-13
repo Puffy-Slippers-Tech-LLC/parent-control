@@ -19,6 +19,7 @@ from pathlib import Path
 from .dependency_diagnostics import notification_error_reason
 from .execution_refusal_probe import OPENED, REFUSED
 from .probe_generation import RUNTIME_ROOT as PROBE_RUNTIME_ROOT
+from .snap_identity import is_snap_target
 
 LOG = get_logger("execution-policy")
 
@@ -43,13 +44,9 @@ class ExecutionPolicyError(RuntimeError):
 
 def native_confirmation_inputs(targets: tuple[str, ...], patterns: tuple[str, ...]):
     """Keep only the native identities covered by session-entry confirmation."""
-    # Catalog imports core, which imports this module. Resolve the shared Snap
-    # directories after module initialization.
-    from .catalog import SNAP_COMMAND_DIRS
-
     def native(paths):
         return tuple(path for path in paths
-                     if path.startswith('/') and Path(path).parent not in SNAP_COMMAND_DIRS)
+                     if path.startswith('/') and not is_snap_target(path))
 
     return native(targets), native(patterns)
 
@@ -283,14 +280,12 @@ class FapolicydPolicy:
         for uid in sorted(set(filters) | set(patterns)):
             if type(uid) is not int or not 0 < uid <= (1 << 32) - 1:
                 raise ExecutionPolicyError("invalid execution-policy UID")
-            targets = set(filters.get(uid, ()))
+            native_targets, native_patterns = native_confirmation_inputs(
+                filters.get(uid, ()), patterns.get(uid, ()))
+            targets = set(native_targets)
             # Concrete blocks precede every allowance, including allowances
             # from enclosing directories. Keep them if a wildcard group fails.
             for target in sorted(targets):
-                # Flatpak refs are enforced by Malcontent/Flatpak. fapolicyd
-                # rules apply only to native executable paths.
-                if not target.startswith("/"):
-                    continue
                 try:
                     clause = cls._object_clause(target)
                 except FileNotFoundError:
@@ -308,7 +303,7 @@ class FapolicydPolicy:
                 early.extend(denials)
                 lines.extend(denials)
             grouped: dict[str, list[str]] = {}
-            for pattern in patterns.get(uid, ()):
+            for pattern in native_patterns:
                 grouped.setdefault(pattern.rpartition("/")[0] or "/", []).append(pattern)
             # A directory guard and its exceptions are indivisible. Never keep
             # partial allowances or a blanket denial from a failed group.

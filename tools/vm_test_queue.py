@@ -555,6 +555,23 @@ def execute_pass(root, plan, control, execute, *, host=None,
                     group_statuses=group_statuses)
 
 
+def _system_includes(selection, case):
+    """An installed case already selected by its own suite runs only there."""
+    from test_commands import system_check_selection
+    from test_results import system_area_options
+    area, name = case['case_id'].split('::')
+    for category, options in selection:
+        if category != 'system' or system_check_selection(options):
+            continue
+        filters, _ = system_area_options(options)
+        if '--id' in filters:
+            if case['coverage_id'] in map(int, filters['--id'].split(',')):
+                return True
+        elif filters.get('--area', area) == area and filters.get('--test', name) == name:
+            return True
+    return False
+
+
 def execution_groups(root, argv, vms):
     """Resolve test routing before shared capacity admission sees candidates."""
     from test_commands import CATEGORIES, selections
@@ -578,7 +595,15 @@ def execution_groups(root, argv, vms):
             groups.append(group)
             by_key[key] = group
 
-    for category, options in selections(root, guest_args) if guest_args else []:
+    def matching(pool, key, tag):
+        candidates = [vm for vm in pool if tag in vm.vm_tags]
+        missing = {vm.family for vm in pool} - {vm.family for vm in candidates}
+        if missing or not candidates:
+            raise UnschedulableVMSelection(category, options, key, tag, missing)
+        return candidates
+
+    selection = selections(root, guest_args) if guest_args else []
+    for category, options in selection:
         spec = CATEGORIES[category]
         desktop_session = None
         classic_ids = []
@@ -589,6 +614,26 @@ def execution_groups(root, argv, vms):
             import runpy
             runner = runpy.run_path(str(root / 'tests/e2e/runner.py'))
             selected = runner['preflight'](list(options), root=root, allow_missing_artifacts=True)
+            for case in selected.get('system_cases', ()):
+                key = 'system.' + str(case['coverage_id'])
+                if key in by_key or _system_includes(selection, case):
+                    continue
+                # A graphical retry must not repeat the installed check. Leave
+                # a sole selection intact so _plan rejects a mismatched retry.
+                if focused_retry and selected['cases'] and '--resume-case=' + case['case_id'] not in controls:
+                    continue
+                eligible = [vm for vm in vms if vm.require_package_format() == case['package_format']]
+                if not eligible and selected['selector'] is None and not focused_retry:
+                    continue
+                tag = CATEGORIES['system'].vm_tags or 'general'
+                if not eligible:
+                    raise ValueError('selection:history-package-format-mismatch')
+                args = ['--id', str(case['coverage_id'])]
+                if 'artifacts' in selected:
+                    args.extend(('--artifacts', selected['artifacts']))
+                add_group(key, 'system', tag, args, matching(eligible, key, tag))
+                if focused_retry:
+                    selected['cases'] = []
             desktop_session = selected.get('desktop_session')
             if not desktop_session and not focused_retry:
                 classic_ids = sorted({case['coverage_id'] for case in selected.get('cases', ())}
@@ -605,19 +650,20 @@ def execution_groups(root, argv, vms):
                 for token in tokens:
                     if token == '--subcategory':
                         next(tokens, None)
+                    elif selected.get('system_cases') and token.partition('=')[0] == '--id':
+                        if token == '--id':
+                            next(tokens)
+                        base.append('--id=' + ','.join(str(case['coverage_id']) for case in selected['cases']))
                     elif not token.startswith('--subcategory='):
                         base.append(token)
                 children = [(child.name, child.vm_tags or spec.vm_tags or 'general',
                              [*base, '--subcategory', desktop_session or child.name])
                             for child in spec.subcategories if child.name in membership]
         for name, tag, args in children:
-            candidates = [vm for vm in vms if tag in vm.vm_tags]
-            missing = {vm.family for vm in vms} - {vm.family for vm in candidates}
             key = category + ('.' + name if name else '')
             if desktop_session:
                 key += '.' + desktop_session
-            if missing or not candidates:
-                raise UnschedulableVMSelection(category, options, key, tag, missing)
+            candidates = matching(vms, key, tag)
             add_group(key, category, tag, args, candidates)
             if name == 'general' and classic_ids:
                 classic_vms = [vm for vm in candidates if runner['classic_capable'](vm)]

@@ -63,6 +63,12 @@ gate in managed child accounts. Actual import and activation errors still fail;
 
 ### Broker readiness
 
+The packaged `systemd-user-sessions.service` drop-in orders normal user
+sessions after the broker's startup attempt. The broker first restores strict
+[Snap restrictions](Snap-Enforcement.md), then reconciles verified soft-app
+exceptions after grant recovery. A Snap failure is isolated from sign-in
+and retried on the existing policy pass. The broker holds no BPF capability.
+
 Construction reconciles current AccountsService filters into fapolicyd, reasserts
 the packaged extension for eligible children with enabled controls on the GNOME route, attempts
 stale live-session runtime-cap cleanup, and checks saved-time records before

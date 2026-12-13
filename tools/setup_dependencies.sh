@@ -26,7 +26,7 @@ if [[ $setup_platform == fedora ]]; then
     # Keep this inventory aligned with rpm/oh-no-parent-control.spec.in.
     # Development RPM builds stay native; clean publishing checks use Podman.
     # Full setup also adds the Ubuntu DEB builder.
-    rpm_packages=(rpm-build gcc gettext make pam-devel glib2 nodejs python3
+    rpm_packages=(rpm-build gcc clang libbpf-devel gettext make pam-devel glib2 nodejs python3
                   redhat-rpm-config systemd-rpm-macros tar xz)
     podman_packages=(podman shadow-utils-subid passt slirp4netns fuse-overlayfs)
     if [[ $mode == --package ]]; then
@@ -49,7 +49,7 @@ if [[ $setup_platform == fedora ]]; then
         gnome-shell gjs mutter mutter-devkit inotify-tools openssh-clients openssl \
         pipewire wireplumber pipewire-gstreamer gstreamer1-plugin-gtk4 gstreamer1-plugins-base \
         python3-dbusmock python3-gobject python3-cairo python3-hypothesis python3-pillow \
-        python3-pytest python3-pytest-cov python3-requests python3-rich \
+        python3-pytest python3-pytest-cov python3-requests python3-rich python3-pyyaml \
         python3-pip curl ripgrep ShellCheck polkit util-linux iproute ffmpeg-free \
         bubblewrap socat \
         debhelper dpkg-dev perl-Feature-Compat-Try "${podman_packages[@]}"
@@ -194,6 +194,7 @@ enable_universe
     python3-pytest-cov \
     python3-requests \
     python3-rich \
+    python3-yaml \
     python3-venv \
     curl \
     ripgrep \

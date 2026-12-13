@@ -16,11 +16,22 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/integration'))
 from guest_test_dependencies import versions as guest_dependencies
+from system_case_ids import BY_ID as SYSTEM_CASES
 import test_account_password as password_config
 import vm_config
 sys.path.pop(0)
 
 CLASSIC_COVERAGE_IDS = (22, 30)
+
+
+def general_system_cases(vm):
+    """Keep the installed check's identity and verdict separate from UI scenarios."""
+    if vm is not None and vm.require_package_format() != 'deb':
+        return ()
+    case = SYSTEM_CASES[323]
+    return (dict(case_id=f'{case.area}::{case.case_id}', coverage_id=case.numeric_id,
+                 title=case.title, category='installed-system', subcategory='general',
+                 status='ready', package_format='deb'),)
 
 
 def classic_capable(vm):
@@ -170,17 +181,23 @@ def preflight(argv, *, root=ROOT, allow_missing_artifacts=False):
     api = runpy.run_path(str(confined_file(root, 'tests/e2e/inventory.py')))
     document, digest = api['read_json'](confined_file(root, 'tests/e2e/scenarios.json'))
     ready_only = args.ready or (not args.list and args.scenario is None and args.id is None)
+    # The queue owns cross-category dispatch. A graphical worker only receives
+    # its own scenarios. Route execution per family, never by the first VM.
+    system_cases = ()
+    if not classic and (args.list or allow_missing_artifacts):
+        system_cases = general_system_cases(configured if args.list else None)
     try:
         plan = api['resolve_selection'](document, args.scenario, ready_only=ready_only,
                                         coverage_id=args.id,
                                         subcategory=args.subcategory,
-                                        require_runnable=not args.list, root=root)
+                                        require_runnable=not args.list, root=root, system_cases=system_cases)
     except api['InventoryError'] as error:
         if str(error) == 'selection:pending':
             # Diagnose the exact refused in-memory selection without rereading
             # a changing inventory or relaxing the execution refusal.
             refused = api['resolve_selection'](document, args.scenario,
-                ready_only=ready_only, coverage_id=args.id, subcategory=args.subcategory, root=root)
+                ready_only=ready_only, coverage_id=args.id, subcategory=args.subcategory, root=root,
+                system_cases=system_cases)
             error.add_note('e2e:pending-selection ' + json.dumps({
                 'inventory_sha256': digest,
                 'selector_kind': 'id' if args.id is not None else 'scenario' if args.scenario else 'ready',
@@ -202,6 +219,9 @@ def preflight(argv, *, root=ROOT, allow_missing_artifacts=False):
         plan['fixture_selection'] = fixture_selection
     if args.list:
         return plan
+    if system_cases:
+        plan['system_cases'] = [case for case in plan['cases'] if case in system_cases]
+        plan['cases'] = [case for case in plan['cases'] if case not in system_cases]
     if args.artifacts is None and allow_missing_artifacts:
         return plan
     validate_artifact_path(args.artifacts)
@@ -263,7 +283,8 @@ def main(argv=None):
             launcher = confined_file(ROOT, 'tools/run-tests')
             os.execv(str(launcher), [str(launcher), 'e2e', *arguments])
             return 0
-        argv, _ = vm_config.extract(argv, required='--list' not in argv)
+        if '--list' not in argv:
+            argv, _ = vm_config.extract(argv)
         plan = preflight(argv)
         if plan['mode'] == 'list-only':
             print(json.dumps(plan, indent=2))

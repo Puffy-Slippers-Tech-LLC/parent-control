@@ -20,6 +20,8 @@ import uuid
 
 ACCOUNT = 'oh-no-parent-control'
 SU = '/usr/bin/su'
+PAM_PERM_DENIED = 6
+PAM_IGNORE = 25
 CALLER = """import json, os, sys
 from pathlib import Path
 if len(sys.argv) == 3:
@@ -338,7 +340,11 @@ def attempt(packet):
             stamp = int(seconds) * 1000000 + int(fraction.ljust(6, '0')[:6])
             require(start <= stamp <= finished, 'native-attempt-time')
             events.append((match[3], match[4], int(match[5])))
-    native = status != 0 and events == [('enter', 'argc', 1), ('leave', 'result', 6)]
+    denial = [('enter', 'argc', 1), ('leave', 'result', PAM_PERM_DENIED)]
+    ignored = [('enter', 'argc', 1), ('leave', 'result', PAM_IGNORE)]
+    # The shared account stack can also call locker-inner, which ignores su-l.
+    # Its position relative to the kiosk hook depends on the installed PAM stack.
+    native = status != 0 and events in (denial, ignored + denial, denial + ignored)
     final_authentication_failure = any(line.endswith(b'su: Authentication failure')
                                      for line in raw.splitlines()[1:])
     messages, service = journal_messages(guest, boot, cursor, caller, finished)
@@ -374,7 +380,9 @@ def attempt(packet):
         'exit_status': status, 'authentication_refusal_observed': authentication,
         'su_authentication_failure_observed': final_authentication_failure,
         'pam_account_observed': account or native, 'native_account_refusal_observed': native,
-        'native_argc': 1 if native else None, 'native_return': 6 if native else None,
+        'native_argc': 1 if native else None,
+        'native_return': PAM_PERM_DENIED if native else None,
+        'native_account_events': events[:8],
         'native_observation_removed': True,
         'result': 'qualified' if native else 'authentication-preempted'
                   if authentication and not account else 'account-witness-missing',

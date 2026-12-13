@@ -9995,11 +9995,10 @@ class AccessibleUI:
                       and facts[focused[0]]['role'] == 'password text')
         if self.lock_role == 'child' and lock_focus and len(other_surfaces) == 1:
             wrapper = other_surfaces[0]
-            # Shell 51.1 can mark the top-level containing window focused too.
+            # Shell can mark the top-level containing window focused too.
             # Require the actual curtain or password field to own focus inside
             # the lock. The container must be a verified marker-free ancestor.
-            if (wrapper in windows and wrapper in edges[owner] and not facts[wrapper]['modal']
-                    and session_control.installed_package_version('gnome-shell').startswith('0:51.1-')):
+            if wrapper in windows and wrapper in edges[owner] and not facts[wrapper]['modal']:
                 other_surfaces.clear()
         if other_surfaces:
             # Failure-only protected structural facts; never UI text or input.

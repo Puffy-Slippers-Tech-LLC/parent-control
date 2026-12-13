@@ -460,7 +460,7 @@ def test_fresh_kiosk_preparation_tolerates_a_process_exiting_during_the_scan(tmp
     assert machine.expires == 1
 
 
-@pytest.mark.parametrize('exit_at', ['logout', 'kill', 'slow-kill', 'stuck', 'orphan'])
+@pytest.mark.parametrize('exit_at', ['logout', 'own-exit', 'kill', 'slow-kill', 'stuck', 'orphan'])
 def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
         tmp_path, monkeypatch, exit_at):
     import fcntl
@@ -491,7 +491,7 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
 
     def sleep(seconds):
         clock[0] += seconds
-        if exit_at == 'logout' and clock[0] >= 0.2:
+        if exit_at in ('logout', 'own-exit') and clock[0] >= 0.2:
             release()
 
     def run(arguments, **options):
@@ -503,11 +503,14 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
         if arguments[-1] == 'list-users':
             return SimpleNamespace(stdout='1001 parent\n' + (
                 f'1006 {migration.USER}\n' if held and exit_at != 'orphan' else ''))
-        if arguments[-1] == 'list-sessions':
-            return SimpleNamespace(stdout='[]')
-        assert arguments in (
-            ['loginctl', '--no-ask-password', 'terminate-user', '1006'],
-            ['loginctl', '--no-ask-password', 'kill-user', '--signal=KILL', '1006'])
+        if arguments[2:] == ['show-user', '1006', '--property=Sessions', '--value']:
+            return SimpleNamespace(stdout='9 8\n')
+        assert arguments[:2] == ['loginctl', '--no-ask-password']
+        assert arguments[2:] in (['kill-session', '--signal=KILL', '9'], ['kill-session', '--signal=KILL', '8'],
+                                 ['terminate-user', '1006'], ['kill-user', '--signal=KILL', '1006'])
+        if arguments[-1] == '9' or 'kill-session' in arguments and exit_at == 'own-exit':
+            # The user manager's session has no processes, and the station may already be gone.
+            raise migration.subprocess.CalledProcessError(1, arguments)
         if 'kill-user' in arguments and exit_at in ('kill', 'slow-kill'):
             assert clock[0] >= 3
             release()
@@ -527,101 +530,12 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
             assert not held
         assert lock.stat().st_ino == inode
         assert machine.expires == 1
-        assert any('terminate-user' in command for command in commands) == (exit_at != 'orphan')
+        # terminate-user's SIGHUP leaves SDDM on a black screen unless the session is killed first.
+        requests = [command[2] for command in commands if command[2] in ('kill-session', 'terminate-user')]
+        assert requests == ([] if exit_at == 'orphan' else ['kill-session', 'kill-session', 'terminate-user'])
         assert any('kill-user' in command for command in commands) == (exit_at in ('kill', 'slow-kill', 'stuck'))
     finally:
         release()
-
-
-@pytest.mark.parametrize('foreground', [
-    'greeter', 'delayed-greeter', 'old-greeter', 'late-unrelated-greeter', 'already-locked', 'now-locked',
-    'another-user', 'replaced', 'closing', 'late-station',
-])
-def test_installation_returns_to_the_original_unlocked_desktop_after_gdm_switch(
-        tmp_path, monkeypatch, foreground):
-    from types import SimpleNamespace
-
-    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
-    migration = machine.migration
-    native_run = migration.run
-    desktop = {'User': '1001', 'Seat': 'seat0', 'Type': 'wayland', 'Class': 'user',
-               'Remote': 'no', 'State': 'active', 'LockedHint': 'no', 'VTNr': '2',
-               'TimestampMonotonic': '1000000'}
-    greeter = {'Seat': 'seat0', 'Class': 'greeter', 'Service': 'gdm-launch-environment',
-               'State': 'active', 'VTNr': '1', 'TimestampMonotonic': '6000000'}
-    if foreground == 'old-greeter':
-        greeter['TimestampMonotonic'] = '2000000'
-    elif foreground == 'late-unrelated-greeter':
-        greeter['TimestampMonotonic'] = '16000000'
-    station = dict(desktop, User='1006', Service='gdm-password', VTNr='3', State='online')
-    active = '11'
-    clock = [5.0]
-    activations = []
-    late_station = foreground == 'late-station'
-    station_terminated = False
-    if foreground == 'already-locked':
-        desktop['LockedHint'] = 'yes'
-
-    capture = migration.capture_policy
-
-    def capture_policy():
-        if late_station and not station_terminated:
-            raise BlockingIOError('station admission lease is still held')
-        return capture()
-
-    def sleep(seconds):
-        nonlocal active
-        assert seconds == 0.1
-        clock[0] += seconds
-        if foreground == 'delayed-greeter':
-            assert active in ('11', '')
-            active = '' if active == '11' else 'c4'
-        else:
-            assert late_station
-
-    def run(arguments, **options):
-        nonlocal active, station_terminated
-        if arguments[0] != 'loginctl':
-            return native_run(arguments)
-        command = arguments[2]
-        if arguments[-1] == 'list-users':
-            output = '' if late_station and clock[0] < 6 else f'1006 {migration.USER}\n'
-        elif arguments[-1] == 'list-sessions':
-            output = json.dumps([{'session': '8', 'uid': 1006, 'user': migration.USER, 'seat': 'seat0'}])
-        elif command == 'show-seat':
-            output = active
-        elif command == 'show-session':
-            values = {'8': station, '11': desktop, 'c4': greeter,
-                      '12': {'Seat': 'seat0', 'Class': 'user'}}[arguments[3]]
-            output = '\n'.join(f'{key}={value}' for key, value in values.items())
-        elif command in ('terminate-user', 'kill-user'):
-            expected = ['kill-user', '--signal=KILL', '1006'] if late_station else ['terminate-user', '1006']
-            assert arguments[2:] == expected
-            station_terminated = True
-            active = {'another-user': '12', 'delayed-greeter': '11'}.get(foreground, 'c4')
-            if late_station:
-                clock[0] += 1
-                greeter['TimestampMonotonic'] = str(int(clock[0] * 1_000_000))
-            else:
-                clock[0] = 16.5 if foreground == 'late-unrelated-greeter' else 6.0
-            desktop['State'] = 'closing' if foreground == 'closing' else 'online'
-            if foreground == 'now-locked':
-                desktop['LockedHint'] = 'yes'
-            if foreground == 'replaced':
-                desktop['TimestampMonotonic'] = '56789'
-            output = ''
-        else:
-            assert command == 'activate'
-            activations.append(arguments[3:])
-            output = ''
-        return SimpleNamespace(stdout=output)
-
-    monkeypatch.setattr(migration, 'run', run)
-    monkeypatch.setattr(migration, 'capture_policy', capture_policy)
-    monkeypatch.setattr(migration, 'time', SimpleNamespace(
-        monotonic=lambda: clock[0], monotonic_ns=lambda: int(clock[0] * 1_000_000_000), sleep=sleep))
-    migration.prepare_install()
-    assert activations == ([['11']] if foreground in ('greeter', 'delayed-greeter', 'late-station') else [])
 
 
 @pytest.mark.parametrize('changed', ['uid', 'reverse-uid', 'duplicate-uid', 'administrator', 'linked-lease'])

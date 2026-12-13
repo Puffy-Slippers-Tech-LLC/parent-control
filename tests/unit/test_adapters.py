@@ -213,13 +213,15 @@ class LogindSessionsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "could not be verified"):
             self.sessions.locker_session(1001, 102, timeout_seconds=1)
 
-    def test_session_kill_sends_sigkill_to_the_whole_pinned_session(self):
+    def test_ending_a_session_signals_only_the_pinned_session(self):
         connection = mock.Mock()
         session = SessionState(self.SESSION, "c7", 1001, False, False, True, "online", "wayland", 9876)
-        LogindSessions(connection, ":1.5").send_session_action(session, "Kill")
-        name, path, _interface, method, parameters, *_rest = connection.call.call_args.args
-        self.assertEqual((name, path, method), (":1.5", self.SESSION, "Kill"))
-        self.assertEqual((parameters.get_type_string(), parameters.unpack()), ("(si)", ("all", 9)))
+        for action, signalled in (("Terminate", ("leader", 15)), ("Kill", ("all", 9))):
+            with self.subTest(action=action):
+                LogindSessions(connection, ":1.5").send_session_action(session, action)
+                name, path, _interface, method, parameters, *_rest = connection.call.call_args.args
+                self.assertEqual((name, path, method), (":1.5", self.SESSION, "Kill"))
+                self.assertEqual((parameters.get_type_string(), parameters.unpack()), ("(si)", signalled))
 
     def test_user_listing_only_reads_matching_sessions_and_rechecks_ownership(self):
         listing = GLib.Variant("(a(susso))", ([

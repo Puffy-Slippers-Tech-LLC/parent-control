@@ -347,8 +347,8 @@ the disposition of the transfer or temporary time settings.
 Lock diagnostics distinguish a failed request, an unconfirmed lock and an
 observed lock. Each sign-out pause records its surface, outcome, what ended the
 wait for the usage cutoff (the desktop ending, a recorded cutoff or the
-deadline), which end request the broker dispatched (kill from the station,
-terminate from the child's desktop; logind's reply is not observed), `none`
+deadline), which end request the broker dispatched (kill on GDM,
+terminate on SDDM; logind's reply is not observed), `none`
 when dispatch was not reached, `not-sent` when no request went out in the
 dispatch window, and the elapsed time. `not-approved` covers a declined
 password prompt and an approval that ended before admission. The pause overrun records

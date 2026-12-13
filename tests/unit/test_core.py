@@ -301,7 +301,7 @@ def test_allowance_pause_requires_complete_usage_for_early_termination(
     assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
     assert state.auth.calls == []
     assert state.actions == [("Lock", state.child.path, 0),
-                             ("Terminate", state.child.path, pytest.approx(expected_seconds))]
+                             ("Kill", state.child.path, pytest.approx(expected_seconds))]
 
 
 @pytest.mark.parametrize("has_other_child", [False, True])
@@ -317,12 +317,11 @@ def test_kiosk_allowance_pause_authenticates_only_when_another_child_exists(allo
     if has_other_child:
         assert state.auth.calls[0][0] == "kiosk-pause"
         assert state.auth.calls[0][4] == str(state.child.uid)
-    # A clean exit would make GDM replace the station with the login screen.
     assert state.actions[1:] == [("Kill", state.child.path, pytest.approx(5))]
 
 
 @pytest.mark.parametrize("caller, usage_start, expected", [
-    ("child", -10, {"outcome": "signed-out", "wait": "cutoff", "end": "terminate"}),
+    ("child", -10, {"outcome": "signed-out", "wait": "cutoff", "end": "kill"}),
     ("kiosk", -1, {"outcome": "signed-out", "wait": "deadline", "end": "kill"}),
     ("kiosk", None, {"outcome": "not-approved", "wait": "none", "end": "none"}),
 ])
@@ -396,38 +395,42 @@ def test_allowance_pause_skips_non_gnome_and_recognizes_closing(allowance_pause)
 
     def end_desktop(session, method):
         send(session, method)
-        if method == "Terminate":
+        if method == "Kill":
             state.live[session.path] = replace(session, state="closing")
 
     state.sessions.send_session_action.side_effect = end_desktop
     assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
-    assert state.actions == [("Lock", state.child.path, 0), ("Terminate", state.child.path, pytest.approx(5))]
+    assert state.actions == [("Lock", state.child.path, 0), ("Kill", state.child.path, pytest.approx(5))]
     assert state.live[other.path] == other
 
 
-@pytest.mark.parametrize("service,desktop,kind,hooks,paired", [
-    ("gdm-password", "ubuntu", "wayland", False, True),
-    ("gdm-password", "gnome", "x11", False, False),        # X11 is never a limited desktop
-    ("gdm-password", "KDE", "wayland", False, False),      # another manager's desktop
-    ("login", "gnome", "wayland", False, False),           # not a login manager
-    ("sddm", "KDE", "wayland", False, False),              # SDDM hooks absent
-    ("sddm", "KDE", "wayland", True, True),
-    ("sddm", "", "wayland", True, False),                  # SDDM always names its desktop
+@pytest.mark.parametrize("caller", ["child", "kiosk"])
+@pytest.mark.parametrize("service,desktop,kind,hooks,end", [
+    ("gdm-password", "ubuntu", "wayland", False, "Kill"),  # a clean exit would leave the station
+    ("gdm-password", "gnome", "x11", False, None),         # X11 is never a limited desktop
+    ("gdm-password", "KDE", "wayland", False, None),       # another manager's desktop
+    ("login", "gnome", "wayland", False, None),            # not a login manager
+    ("sddm", "KDE", "wayland", False, None),               # SDDM hooks absent
+    ("sddm", "KDE", "wayland", True, "Terminate"),         # killing Plasma breaks the next sign-in
+    ("sddm", "", "wayland", True, None),                   # SDDM always names its desktop
 ])
 def test_allowance_pause_follows_the_login_manager_pairing(
-        allowance_pause, sddm_hooks, service, desktop, kind, hooks, paired):
+        allowance_pause, sddm_hooks, caller, service, desktop, kind, hooks, end):
     state = allowance_pause
     if hooks:
         sddm_hooks.touch()
     child = replace(state.child, service=service, desktop=desktop, kind=kind)
-    state.sessions.resolve.return_value = child
+    source = child if caller == "child" else state.kiosk
+    state.sessions.resolve.return_value = source
     state.live[child.path] = child
-    if paired:
-        assert state.broker.pause_allowance(child.uid, ":1.42", child.uid)
-        assert state.actions[-1] == ("Terminate", child.path, pytest.approx(5))
+    if end:
+        assert state.broker.pause_allowance(source.uid, ":1.42", child.uid)
+        assert state.actions[-1] == (end, child.path, pytest.approx(5))
     else:
-        with pytest.raises(AccessDenied, match="requires a local desktop"):
-            state.broker.pause_allowance(child.uid, ":1.42", child.uid)
+        error, message = ((AccessDenied, "requires a local desktop") if caller == "child"
+                          else (Stale, "no selected local desktop"))
+        with pytest.raises(error, match=message):
+            state.broker.pause_allowance(source.uid, ":1.42", child.uid)
         assert state.actions == []
 
 
@@ -437,7 +440,7 @@ def test_allowance_pause_accepts_gdm_graphical_login_without_desktop_name(allowa
     state.sessions.resolve.return_value = child
     state.live[child.path] = child
     assert state.broker.pause_allowance(child.uid, ":1.42", child.uid)
-    assert state.actions[-1] == ("Terminate", child.path, pytest.approx(5))
+    assert state.actions[-1] == ("Kill", child.path, pytest.approx(5))
 
 
 def test_allowance_pause_does_not_sign_out_an_ambiguous_unnamed_desktop(allowance_pause):
@@ -445,7 +448,7 @@ def test_allowance_pause_does_not_sign_out_an_ambiguous_unnamed_desktop(allowanc
     unnamed = local_session("unnamed-desktop", state.child.uid, service="gdm-password")
     state.live[unnamed.path] = unnamed
     assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
-    assert state.actions[-1] == ("Terminate", state.child.path, pytest.approx(5))
+    assert state.actions[-1] == ("Kill", state.child.path, pytest.approx(5))
     assert state.live[unnamed.path] == unnamed
 
 
@@ -504,7 +507,7 @@ def test_pausing_daily_allowance_saves_a_running_grant_before_signing_out(allowa
     daily = 120 if idle else 120 - 10 - TRANSFER_MARGIN_SECONDS
     saved = 600 - TRANSFER_MARGIN_SECONDS - daily
     assert store.load(1001, "child").saved == SavedBalance(saved, saved)
-    assert [action[0] for action in state.actions] == ["Lock", "Kill" if caller == "kiosk" else "Terminate"]
+    assert [action[0] for action in state.actions] == ["Lock", "Kill"]
     assert state.actions[0][2] >= TRANSFER_MARGIN_SECONDS
 
 
@@ -520,7 +523,7 @@ def test_pausing_daily_allowance_leaves_other_grants_alone(allowance_pause, gran
     assert state.broker.pause_allowance(state.child.uid, ":1.42", state.child.uid)
     assert store.load(1001, "child") == before
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
-    assert [action[0] for action in state.actions] == ["Lock", "Terminate"]
+    assert [action[0] for action in state.actions] == ["Lock", "Kill"]
 
 
 @pytest.mark.parametrize("reason", ["rest of the day", "daily used up", "save fails", "corrupt record"])

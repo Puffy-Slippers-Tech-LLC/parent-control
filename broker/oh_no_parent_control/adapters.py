@@ -379,7 +379,13 @@ class LogindSessions:
             raise ValueError("invalid pinned session")
         if method not in {"Lock", "Terminate", "Kill"}:
             raise ValueError("invalid session action")
-        parameters = GLib.Variant("(si)", ("all", signal.SIGKILL)) if method == "Kill" else None
+        parameters = None
+        if method == "Terminate":
+            # logind's own Terminate also sends SIGHUP, which SDDM takes for a
+            # failed sign-in, leaving a black screen.
+            method, parameters = "Kill", GLib.Variant("(si)", ("leader", signal.SIGTERM))
+        elif method == "Kill":
+            parameters = GLib.Variant("(si)", ("all", signal.SIGKILL))
         # Independent calls leave the common deadline and completion checks
         # with the broker. A session that vanishes cannot delay other targets.
         self.connection.call(

@@ -79,6 +79,7 @@ class LoginManager:
     live_desktops: frozenset[str]      # logind Desktop of those sessions
     gate_refuses: bool                 # the gate in the shared override refuses
                                        # other desktops; else the manager's own hook
+    end_action: str                    # how the broker ends a desktop session
     broker_records_use: bool = False
     broker_enforces_expiry: bool = False
     protects_logind: bool = False
@@ -111,6 +112,9 @@ GDM = LoginManager(
     # publishes that name, leaving logind's Desktop empty at first.
     live_desktops=GNOME_WAYLAND | {""},
     gate_refuses=True,
+    # After a clean exit GDM switches to the sign-in screen, even when another
+    # session is in front.
+    end_action="Kill",
 )
 SDDM = LoginManager(
     services=("sddm",),  # never sddm-greeter or sddm-autologin
@@ -118,6 +122,9 @@ SDDM = LoginManager(
     desktops=frozenset({"plasma"}),
     live_desktops=frozenset({"KDE"}),  # the entry's DesktopNames
     gate_refuses=False,
+    # A killed Plasma leaves its services running, and the child's next sign-in
+    # within seconds shows a black screen.
+    end_action="Terminate",
     broker_records_use=True,
     broker_enforces_expiry=True,
     protects_logind=True,

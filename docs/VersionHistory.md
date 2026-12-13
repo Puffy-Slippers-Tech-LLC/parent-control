@@ -23,6 +23,7 @@
 - **Child App:** Retries slow clock checks so the countdown can load after sign-in on busy computers.
 - **Parent App:** Fixed routine "busy, try again" answers being recorded as errors in the diagnostic logs.
 - **Parent App:** Background refreshes interrupted by a broker restart show a brief notification and keep the window usable.
+- **Parent App:** The Parent App and Kiosk Station notifications use less memory on computers without graphics acceleration.
 - **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
 - **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
 

@@ -41,12 +41,12 @@ from common.oh_no_parent_control_ui.soft_block_status import SoftBlockStatus
 from common.oh_no_parent_control_ui import platform_support
 from common.oh_no_parent_control_ui.application_ui import ApplicationUI, bind_ui
 from common.oh_no_parent_control_ui.app_policy import replacement_policy_ids
-from common.oh_no_parent_control_ui.feedback import FeedbackDialog
 from common.oh_no_parent_control_ui.errors import (
     ErrorHandler, GENERIC_TITLE, GENERIC_DETAIL, install_exception_hooks,
     record_frontend_failure, show_startup_error, show_update_required,
 )
 from common.oh_no_parent_control_ui.user_icon import parse_listed_user
+from common.oh_no_parent_control_ui.rendering import configure_renderer
 
 from .client import (BUS_NAME, BrokerClient, configure_logging, management_access_denied,
                      broker_reboot_required, broker_unavailable)
@@ -1872,6 +1872,9 @@ class ParentWindow(Adw.ApplicationWindow):
 
     def _show_feedback(self, *_args):
         if not getattr(self, "_feedback_dialog", None):
+            # Keep WebKit and the editor out of normal management sessions.
+            from common.oh_no_parent_control_ui.feedback import FeedbackDialog
+
             self._feedback_dialog = FeedbackDialog(self)
         self._feedback_dialog.present()
 
@@ -3466,6 +3469,7 @@ class ParentWindow(Adw.ApplicationWindow):
 class Application(Adw.Application):
     def __init__(self, *, preview=False, client_factory=None, startup_error=None,
                  check_startup=False):
+        configure_renderer()
         super().__init__(application_id="com.puffyslippers.OhNoParentControl.Parent")
         self._startup_error = startup_error
         self._startup_checked = not check_startup or startup_error is not None

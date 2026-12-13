@@ -475,6 +475,12 @@ on Approved time, where the form may grow to fit it. Cancel
 stays on the left and the right action occupies the same frame on both tabs.
 Results share the same fitted container.
 
+The kiosk and child overlay keep GTK's default renderer even on software
+graphics so the animated scenery and gateway perspective remain available.
+Only Parent and the kiosk notification provider default to Cairo when there
+is no DRM render node or `LIBGL_ALWAYS_SOFTWARE=1`. They respect an explicit
+`GSK_RENDERER`.
+
 Preferences, What's New and About use the request form's scale, and the
 Preferences editors use the scale of Preferences, so their text matches what is
 behind them at every resolution and display scale. They shrink further only to

@@ -86,8 +86,10 @@ PLASMA_DIR := $(DATADIR)/plasma/plasmoids/com.puffyslippers.ohnoParentControl
 PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
 PLASMA_UI := main.qml launcher.js
 PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
+SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
+ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir
 ACTIVATION_MANIFEST_PATHS += \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check \
@@ -226,7 +228,8 @@ PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_l
 PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/plasma_locker_check.py \
 	packaging/ubuntu_plasma.py data/pam-configs/oh-no-parent-control-sddm-greeter \
 	data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-plasma-locker \
-	data/sddm.conf.d/90-oh-no-parent-control.conf data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
+	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir \
+	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	data/tmpfiles.d/oh-no-parent-control-plasma.conf data/systemd/oh-no-parent-control-broker.service.d/plasma.conf \
 	data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
@@ -674,6 +677,19 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -m 0644 packaging/ubuntu_plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
 	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
 	install -m 0644 data/sddm.conf.d/90-oh-no-parent-control.conf "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
+	# Load Background.qml in the original directory so relative wallpapers still resolve.
+	install -d "$(DESTDIR)$(SDDM_THEMES)"
+	install -m 0644 data/sddm/Login.qml data/sddm/qmldir "$(DESTDIR)$(SDDM_THEMES)/"
+	set -e; for theme in breeze kubuntu kubuntu-light; do \
+		dir="$(DESTDIR)$(SDDM_THEMES)/$$theme"; \
+		install -d "$$dir"; \
+		ln -sfn "../../$$theme" "$$dir/base"; \
+		ln -sfn ../Login.qml "$$dir/Login.qml"; \
+		ln -sfn ../qmldir "$$dir/qmldir"; \
+		for file in Main.qml metadata.desktop theme.conf theme.conf.user faces; do \
+			ln -sfn "base/$$file" "$$dir/$$file"; \
+		done; \
+	done
 	# Only the configured PAM integration publishes the live SDDM entry point.
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
 		-o "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" tools/sddm_session.c

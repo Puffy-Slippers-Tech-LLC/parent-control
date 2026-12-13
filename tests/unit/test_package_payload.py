@@ -166,6 +166,8 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
         'usr/lib/oh-no-parent-control/lifecycle/sddm-session': 'session-renewal',
         'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py': 'none',
         'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf': 'reboot',
+        'usr/share/sddm/themes/.oh-no-parent-control/Login.qml': 'reboot',
+        'usr/share/sddm/themes/.oh-no-parent-control/qmldir': 'reboot',
         'usr/share/pam-configs/oh-no-parent-control-sddm': 'reboot',
         'usr/share/pam-configs/oh-no-parent-control-sddm-greeter': 'reboot',
         'usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker': 'reboot',
@@ -185,6 +187,17 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     config.read(root / 'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf')
     assert config['General']['DisplayServer'] == 'x11'
     assert config['Wayland']['SessionCommand'] == '/usr/libexec/oh-no-parent-control-sddm-session'
+    themes = root / 'usr/share/sddm/themes'
+    for name in ('breeze', 'kubuntu', 'kubuntu-light'):
+        theme = themes / '.oh-no-parent-control' / name
+        assert (theme / 'Login.qml').read_bytes() == (ROOT / 'data/sddm/Login.qml').read_bytes()
+        assert (theme / 'base/Login.qml').resolve() == themes / name / 'Login.qml'
+        components = dict(line.split() for line in (theme / 'qmldir').read_text().splitlines())
+        assert components['Login'] == 'Login.qml'
+        for component in ('Background', 'SessionButton', 'KeyboardButton'):
+            assert (theme / components[component]).resolve() == themes / name / (component + '.qml')
+        for file in ('Main.qml', 'theme.conf', 'theme.conf.user', 'faces', 'metadata.desktop'):
+            assert (theme / file).resolve() == themes / name / file
     for command in ('auth', 'check'):
         assert os.access(root / f'usr/libexec/oh-no-parent-control-plasma-locker-{command}', os.X_OK)
 

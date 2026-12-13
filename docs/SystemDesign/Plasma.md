@@ -196,8 +196,8 @@ The time-limit reason already travels in the PAM conversation, the supported
 way to show text at a greeter or locker, and needs no product change.
 KScreenLocker displayed it in the probe. SDDM forwards such text to its theme
 as an information message, but the stock Plasma theme shows only **Login
-Failed**. Accept that at the SDDM greeter: do not patch or replace the theme
-and add no second channel. This is the greeter limitation in
+Failed**. Leave the theme's failure handling intact and add no second
+message channel. This is the greeter limitation in
 [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement). [SDDM PAM messages](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L312-L318) · [SDDM information message](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L519-L537) · [Plasma SDDM theme](https://github.com/KDE/plasma-desktop/blob/v6.6.5/sddm-theme/Main.qml#L513-L516)
 
 On retained entry after soft-app time ends, restore the
@@ -330,6 +330,28 @@ usable input in the retained desktop.
 
 ## Request station and child panel
 
+The [SDDM station tile](../../data/sddm/Login.qml) extends the installed
+Breeze, Kubuntu or Kubuntu Light login component. SDDM's
+[user model](https://github.com/sddm/sddm/blob/4fe234b/src/greeter/UserModel.cpp)
+uses fixed avatar paths and treats a shadowed password as required.
+The tile shows the packaged artwork in place of the default face. While
+selected, it hides Breeze's shared password and **Log In** row with a
+[conditional Qt binding](https://doc.qt.io/qt-6/qml-qtqml-binding.html#conditional-bindings).
+If the password field's parent is no longer a row layout, the theme keeps
+its own controls. Click, Enter or Space submits an empty password through
+the theme's normal login action. Remembering or highlighting the station
+never starts a session. Ordinary accounts and manual username entry use
+the original controls. The station password stays locked and the existing
+PAM checks still apply.
+
+[SDDM's theme API](https://github.com/sddm/sddm/wiki/Theming) provides
+the user model and login request. The
+[Qt delegate chooser](https://doc.qt.io/qt-6/qml-qtqml-models-delegatechooser.html)
+requires Qt 6.9 or newer. The login component and user delegate belong to
+Breeze. When qualifying a new theme or Plasma release, check that Escape
+leaves the station focused, arrowing away restores password entry, and
+exiting the station returns to the greeter.
+
 SDDM remembers one session choice for the whole greeter. A child can open the
 station with Plasma still selected, including on first use. The
 [Wayland session hook](../../tools/sddm_session.c) sends the reserved account
@@ -421,6 +443,16 @@ is available for ordinary accounts. Publish the executable
 `/usr/libexec/oh-no-parent-control-sddm-session` only once the manager's
 hooks are ready. Preserve the active login manager and administrator settings
 through upgrade and removal.
+
+The same managed drop-in selects the station tile for an available,
+unambiguous Breeze variant. Earlier local settings take precedence over
+vendor settings. Ubuntu's default theme qualifies when it links to Breeze.
+The DEB links to the original theme files and settings so distribution
+updates and local wallpaper choices remain in effect. A custom theme
+directory, unknown or conflicting themes, a later theme selection or a
+selection in `/etc/sddm.conf` keeps the original sign-in UI. Such screens
+may require submitting an empty password. Removing the drop-in restores
+the original theme selection.
 
 Stock Kubuntu uses a Wayland greeter and ships without an X server. The
 SDDM drop-in selects X11 for the greeter because the [retained session

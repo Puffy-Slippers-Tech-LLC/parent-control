@@ -189,6 +189,7 @@ def sddm_route(routing, monkeypatch, tmp_path):
     dropin = main.parent / 'sddm.conf.d/90-oh-no-parent-control.conf'
     launcher, entry = tmp_path / 'sddm-session', tmp_path / 'kiosk-entry'
     for name, value in [('SDDM_CONFIG', dropin), ('SDDM_MAIN_CONFIG', main),
+                        ('SDDM_VENDOR_CONFIG', tmp_path / 'vendor'),
                         ('SDDM_SESSION_COMMAND', launcher), ('KIOSK_ENTRY', entry)]:
         monkeypatch.setattr(helper, name, value)
     process = tmp_path / 'sddm-helper'
@@ -305,6 +306,46 @@ def test_sddm_install_refuses_to_override_native_greeter_choice(sddm_route):
     main.write_text('[General]\nDisplayServer=wayland\n')
     assert helper.main(['--preflight-sddm-configuration']) != 0
     assert main.read_text() == '[General]\nDisplayServer=wayland\n'
+
+
+def test_sddm_station_theme_selection_preserves_local_overrides(sddm_route, capsys):
+    helper, dropin, main = sddm_route
+    stock = dropin.with_name('20-kubuntu.conf')
+    stock.write_text('[Theme]\nCurrent=kubuntu\n')
+    stock.chmod(0o644)
+    assert helper.main(['--preflight-sddm-configuration']) == 0
+    assert capsys.readouterr().out.strip() == 'kubuntu'
+    with dropin.open('a') as config:
+        config.write('[Theme]\nCurrent=.oh-no-parent-control/kubuntu\n')
+    assert helper.main(['--verify-sddm-configuration']) == 0
+    assert capsys.readouterr().out.strip() == 'kubuntu'
+    stock.unlink()
+    for override in (main, dropin.with_name('99-local.conf')):
+        override.write_text('[Theme]\nCurrent=breeze\n')
+        override.chmod(0o644)
+        assert helper.main(['--preflight-sddm-configuration']) == 0
+        assert capsys.readouterr().out == ''
+        override.unlink()
+    assert helper.main(['--kiosk-auth']) == 0
+
+
+def test_sddm_installer_respects_vendor_theme_and_custom_directory(sddm_route, capsys):
+    helper, dropin, _main = sddm_route
+    helper.SDDM_VENDOR_CONFIG.mkdir()
+    vendor = helper.SDDM_VENDOR_CONFIG / 'defaults.conf'
+    vendor.write_text('[Theme]\nCurrent=custom\n')
+    vendor.chmod(0o644)
+    assert helper.main(['--preflight-sddm-configuration']) == 0
+    assert capsys.readouterr().out == ''
+    local = dropin.with_name('20-desktop.conf')
+    local.write_text('[Theme]\nCurrent=breeze\n')
+    local.chmod(0o644)
+    assert helper.main(['--preflight-sddm-configuration']) == 0
+    assert capsys.readouterr().out.strip() == 'breeze'
+    vendor.write_text('[Theme]\nThemeDir=/other\n')
+    assert helper.main(['--preflight-sddm-configuration']) == 0
+    assert capsys.readouterr().out == ''
+    assert helper.main(['--kiosk-auth']) == 0
 
 
 @pytest.fixture(scope='module')

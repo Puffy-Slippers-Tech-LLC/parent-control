@@ -19,6 +19,7 @@ LIFECYCLE = Path('/usr/lib/oh-no-parent-control/lifecycle')
 LIBEXEC = Path('/usr/libexec')
 LAUNCHER = LIBEXEC / 'oh-no-parent-control-sddm-session'
 CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
+THEMES = Path('/usr/share/sddm/themes')
 NATIVE_SESSION = Path('/etc/sddm/wayland-session')
 PLASMA_SESSION = Path('/usr/share/wayland-sessions/plasma.desktop')
 LOCKER_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard')
@@ -197,11 +198,29 @@ def verify_socket():
         raise ValueError('Plasma locker socket endpoint is unavailable')
 
 
+def sddm_config(*, installed):
+    """Extend only the selected Breeze theme, leaving other greeters alone."""
+    action = '--verify-sddm-configuration' if installed else '--preflight-sddm-configuration'
+    name = run([str(LOGIN_CHECK), action]).stdout.strip()
+    contents = read(SHARE / CONFIG.name)[1]
+    if name == 'ubuntu-theme':
+        # Ubuntu's default is an alternatives link, not necessarily Breeze.
+        if (THEMES / name).resolve() != THEMES / 'breeze':
+            return contents
+        name = 'breeze'
+    if name:
+        theme = '.oh-no-parent-control/' + name
+        required = ('Main.qml', 'Login.qml', 'qmldir', 'metadata.desktop', 'theme.conf',
+                    'base/Login.qml', 'base/Background.qml', 'base/KeyboardButton.qml', 'base/SessionButton.qml')
+        if all((THEMES / theme / file).is_file() for file in required):
+            contents += f'\n[Theme]\nCurrent={theme}\n'.encode()
+    return contents
+
+
 def verify():
     verify_pam()
     owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755, check=True)
-    owned(CONFIG, read(SHARE / CONFIG.name)[1], check=True)
-    run([str(LOGIN_CHECK), '--verify-sddm-configuration'])
+    owned(CONFIG, sddm_config(installed=True), check=True)
     verify_stock_session()
     active_lockers = list(lockers())
     for path, contents in active_lockers:
@@ -222,7 +241,7 @@ def activate():
     verify_stock_session()
     if not CONFIG.parent.exists():
         CONFIG.parent.mkdir(mode=0o755)
-    run([str(LOGIN_CHECK), '--preflight-sddm-configuration'])
+    config = sddm_config(installed=False)
     active_lockers = list(lockers())
     for path, mode in ((CONFIG, 0o644), (LAUNCHER, 0o755), *((path, 0o644) for path, _ in active_lockers)):
         owned(path, mode=mode, check=True)
@@ -235,14 +254,13 @@ def activate():
         if SYSTEMD.is_dir():
             run(['/usr/bin/deb-systemd-invoke', 'start', LOCKER_SOCKET])
 
-    contents = read(SHARE / CONFIG.name)[1]
     installed = read(CONFIG, optional=True)
     owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755)
-    if not installed or installed[1] != contents:
+    if not installed or installed[1] != config:
         # If configuration or publication is interrupted, deny passwordless
         # station auth until a retry has fenced every earlier helper.
         write(FENCE, b'pending\n')
-    owned(CONFIG, contents)
+    owned(CONFIG, config)
     fence = read(FENCE, private=True, optional=True)
     if fence and fence[1] == b'pending\n':
         write(FENCE, f'{time.clock_gettime_ns(time.CLOCK_BOOTTIME)}\n'.encode())

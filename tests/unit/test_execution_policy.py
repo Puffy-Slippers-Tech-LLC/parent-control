@@ -13,6 +13,8 @@ from unittest import mock
 
 from oh_no_parent_control.catalog import suggested_patterns
 from oh_no_parent_control import execution_refusal_probe as refusal
+from oh_no_parent_control import snap_policy
+from oh_no_parent_control.snap_identity import SnapApp, SnapError
 from oh_no_parent_control.execution_policy import (
     ExecutionPolicyError, FapolicydPolicy, originally_permissive_policy,
     _read_policy_mode_file,
@@ -841,6 +843,145 @@ class ExecutionPolicyTests(unittest.TestCase):
                             policy._reload()
                 self.assertEqual(run.call_args.kwargs["timeout"], 15)
                 self.assertNotIn("private-", " ".join(logs.output))
+
+
+class SnapPolicyTests(unittest.TestCase):
+    firefox = "/snap/bin/firefox"
+    browser = SnapApp("firefox", "firefox", firefox, (
+        "/snap/firefox/8763/firefox.launcher",
+        "/snap/firefox/8763/usr/lib/firefox/firefox",
+    ), True)
+    game = SnapApp("games", "play", "/var/lib/snapd/snap/bin/games.play",
+                   ("/var/lib/snapd/snap/games/99/bin/play",), True)
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name) / "snap-policy"
+        self.policy = snap_policy.SnapPolicy(self.directory, owner=os.getuid())
+        self.account = self.enterContext(mock.patch.object(snap_policy.pwd, "getpwuid"))
+        self.account.return_value.pw_name = "child"
+        self.inventory = {self.firefox: self.browser, self.game.command: self.game,
+                          "/var/lib/snapd/snap/bin/firefox": SnapApp(
+                              "firefox", "firefox", "/var/lib/snapd/snap/bin/firefox",
+                              self.browser.files, True)}
+        self.enterContext(mock.patch.object(snap_policy, "resolve_snap", side_effect=self.inventory.get))
+        self.invocations = []
+
+        def loader(path):
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            data = path.read_bytes()
+            uid, count = snap_policy.HEADER.unpack_from(data)
+            rules = {name.rstrip(b"\0").decode(): end for end, name in
+                     snap_policy.RULE.iter_unpack(data[snap_policy.HEADER.size:])}
+            self.assertEqual(count & ~snap_policy.KEEP_PREVIOUS, len(rules))
+            self.invocations.append((uid, rules))
+            path.chmod(0o400)
+
+        self.invoke = self.enterContext(mock.patch.object(snap_policy, "_invoke", side_effect=loader))
+
+    def test_separates_native_files_and_keeps_hard_alias_during_soft_time(self):
+        strict = (*self.inventory, "/usr/bin/game", "app/org.Game/x86_64/stable")
+        early, late = FapolicydPolicy._render_layers({1004: strict})
+        for rules in (early, late):
+            self.assertIn("path=/usr/bin/game", rules)
+            self.assertNotIn("/snap/", rules)
+            self.assertNotIn("org.Game", rules)
+        with (mock.patch.object(time, "clock_gettime_ns", return_value=40_000_000_000),
+              mock.patch.object(time, "time_ns", return_value=100_000_000_000)):
+            self.policy.sync(1004, strict, (self.firefox,), 160)
+        self.assertEqual(self.invocations, [(1004, {
+            **dict.fromkeys(self.browser.files, 0), self.game.files[0]: 100_000_000_000,
+        })])
+        self.policy.confirm_blocked(1004, (self.firefox, "/var/lib/snapd/snap/bin/firefox"))
+        with self.assertRaises(ExecutionPolicyError):
+            self.policy.confirm_blocked(1004, (self.game.command,))
+        with self.assertRaises(ExecutionPolicyError):
+            self.policy.confirm_blocked(1001, (self.firefox,))
+        self.policy.sync(1004, strict, (self.firefox,), 1)
+        self.assertEqual(set(self.invocations[-1][1].values()), {0})
+        self.assertEqual(self.policy._path(1004).read_bytes(), b"")
+        restarted = snap_policy.SnapPolicy(self.directory, owner=os.getuid())
+        self.assertTrue(restarted.owns(1004))
+        restarted.prune({1001})
+        self.assertEqual(self.invocations[-1], (1004, {}))
+        self.assertFalse(restarted.owns(1004))
+
+    def test_reassigned_uid_does_not_inherit_the_previous_account_policy(self):
+        self.policy.sync(1004, (self.firefox,), (self.firefox,))
+        self.account.return_value.pw_name = "new-child"
+        self.assertFalse(self.policy.owns(1004))
+        self.policy.prune({1004})
+        self.assertEqual(self.invocations[-1], (1004, {}))
+        self.assertFalse(list(self.directory.iterdir()))
+        with self.assertRaises(ExecutionPolicyError):
+            self.policy.confirm_blocked(1004, (self.firefox,))
+
+    def test_removal_recovers_only_owned_interrupted_staging(self):
+        self.directory.mkdir(mode=0o700)
+        pending = self.directory / "pending"
+        pending.touch(mode=0o600)
+        extra = self.directory / "unknown"
+        extra.touch()
+        with mock.patch.object(snap_policy.subprocess, "run"):
+            with self.assertRaises(OSError):
+                self.policy.remove()
+            self.assertTrue(extra.exists())
+            self.assertFalse(pending.exists())
+            extra.unlink()
+            self.policy.remove()
+        self.assertFalse(self.directory.exists())
+
+    def test_uid_change_during_discovery_cannot_bind_a_first_block_to_a_replacement(self):
+        def reassign(_target):
+            self.account.return_value.pw_name = "replacement"
+            return self.browser
+
+        with mock.patch.object(snap_policy, "resolve_snap", side_effect=reassign):
+            with self.assertRaises(ExecutionPolicyError):
+                self.policy.sync(1004, (self.firefox,), (self.firefox,), expected_username="child")
+        self.invoke.assert_not_called()
+        self.assertFalse(self.policy.owns(1004))
+
+    def test_unacknowledged_or_changed_policy_cannot_reuse_a_refusal(self):
+        targets = (self.firefox,)
+        self.policy.sync(1004, targets, targets)
+        self.invoke.side_effect = None
+        self.policy.sync(1004, targets, targets, required=False)
+        self.assertEqual(self.policy.rule_issues, ((1004, "target", self.firefox),))
+        with self.assertRaises(ExecutionPolicyError):
+            self.policy.confirm_blocked(1004, targets)
+        with self.assertRaises(ExecutionPolicyError):
+            self.policy.sync(1004, targets, targets)
+        with mock.patch.object(snap_policy, "resolve_snap", side_effect=SnapError()):
+            with self.assertRaises(ExecutionPolicyError):
+                self.policy.sync(1004, targets, targets)
+        self.assertEqual(self.invoke.call_count, 4)
+        self.assertTrue(self.policy.owns(1004))
+
+    def test_reassigned_rule_keeps_predecessor_and_independent_hard_denials(self):
+        stale = "/snap/bin/reassigned"
+        targets = (self.firefox, stale)
+        with (mock.patch.object(snap_policy, "resolve_snap",
+                                side_effect=[self.browser, SnapError(), self.browser]),
+              mock.patch.object(self.policy, "_publish", wraps=self.policy._publish) as publish):
+            self.policy.sync(1004, targets, targets, required=False)
+            publish.assert_called_once_with(1004, dict.fromkeys(self.browser.files, 0),
+                                            self.policy._path(1004), keep_previous=True)
+        self.assertEqual(self.policy.rule_issues, ((1004, "target", stale),))
+        self.policy.confirm_blocked(1004, (self.firefox,))
+
+    def test_no_backend_needed_for_missing_apps_and_no_relaxation_without_closure(self):
+        self.policy.sync(1004, ("/snap/bin/missing",), ())
+        self.assertFalse(self.directory.exists())
+        unsupported = SnapApp("games", "play", self.game.command, self.game.files, False)
+        self.inventory[self.game.command] = unsupported
+        with self.assertRaises(ExecutionPolicyError):
+            self.policy.sync(1004, (self.game.command,), (), int(time.time()) + 60)
+        self.assertEqual(self.invocations, [(1004, {self.game.files[0]: 0})])
+        self.assertEqual(self.policy.rule_issues, ((1004, "target", self.game.command),))
+        self.policy.sync(1004, (), ())
+        self.assertEqual(self.policy.rule_issues, ())
 
 
 class EnforcementConfirmationTests(unittest.TestCase):

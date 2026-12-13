@@ -50,6 +50,10 @@ def test_payload_excludes_development_files_and_keeps_runtime_assets(production_
         "usr/share/oh-no-parent-control/company_icon_32.png",
         "usr/lib/oh-no-parent-control/broker/oh_no_parent_control/data_migration.py",
         "usr/lib/oh-no-parent-control/broker/oh_no_parent_control/grant_store.py",
+        "usr/lib/oh-no-parent-control/broker/oh_no_parent_control/snap_identity.py",
+        "usr/lib/oh-no-parent-control/broker/oh_no_parent_control/snap_policy.py",
+        "usr/lib/oh-no-parent-control/snap_policy.bpf.o",
+        "usr/libexec/oh-no-parent-control-snap-policy",
         "usr/libexec/oh-no-parent-control-migrate-state",
         "usr/lib/oh-no-parent-control/common/oh_no_parent_control_ui/rich_editor/quill.js",
         "usr/lib/oh-no-parent-control/common/oh_no_parent_control_ui/rich_editor/LICENSE",
@@ -303,6 +307,7 @@ def test_ubuntu_retains_fapolicyd_execstartpost_readiness(production_payload):
         'fapolicyd.service.d/oh-no-parent-control-readiness.conf',
         'fapolicyd.service.d/oh-no-parent-control-recovery.conf',
         'display-manager.service.d/oh-no-parent-control.conf',
+        'systemd-user-sessions.service.d/oh-no-parent-control.conf',
     ):
         assert (system / relative).read_bytes() == (ROOT / 'data/systemd' / relative).read_bytes()
     assert not (system / 'oh-no-parent-control-execution-policy-ready.service').exists()

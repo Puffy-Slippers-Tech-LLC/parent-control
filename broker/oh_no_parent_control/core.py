@@ -43,6 +43,7 @@ from .preferences import (
     blocked_patterns, blocked_targets, validate_preferences, validate_language, validate_notifications,
     validate_time_grant_presets, MIN_TIME_GRANT_SECONDS, MAX_TIME_GRANT_SECONDS,
 )
+from .snap_identity import is_snap_target
 
 LOG = get_logger("core")
 _NO_ACKNOWLEDGEMENT = object()
@@ -178,6 +179,7 @@ class _EntryAppFailure(BackendFailure):
     retry: tuple[GrantRecord, GrantTuple] | None = None
     close_against: tuple[GrantRecord, GrantTuple] | None = None
     strict_policy_checked: bool = False
+    closure_completed: bool = False
 
 
 class _EntryReceiptPending(RecoveryPending):
@@ -360,6 +362,8 @@ class Authorizer(Protocol):
 
 
 class Accounts(Protocol):
+    snap_policy_enabled: bool
+
     def list_users(self, *, strict: bool = False) -> tuple[UserAccount, ...]: ...
     def diagnostic_user_roles(self, *, excluded_uid: int, deadline: float,
                               limit: int) -> tuple[str, list[tuple[int, str]]]: ...
@@ -374,6 +378,10 @@ class Accounts(Protocol):
     def set_filter(self, target_uid: int, value: tuple[bool, tuple[str, ...]], *,
                    expected: tuple[bool, tuple[str, ...]] | None = None) -> bool | None: ...
     def confirm_blocked(self, target_uid: int, targets: tuple[str, ...], patterns: tuple[str, ...]) -> None: ...
+    def owns_snap_policy(self, uid: int) -> bool: ...
+    def sync_snap_policy(self, uid: int, strict: tuple[str, ...], active: tuple[str, ...],
+                         soft_end: int, *, required: bool) -> None: ...
+    def prune_snap_policy(self, uids: set[int]) -> None: ...
     def get_extension(self, target_uid: int, *, deadline: float | None = None) -> GrantTuple: ...
     def set_extension(self, target_uid: int, value: GrantTuple, *,
                       deadline: float | None = None, wall_deadline: float | None = None) -> None: ...
@@ -432,6 +440,7 @@ class Sessions(Protocol):
 
 
 class RunningApps(Protocol):
+    def verified_targets(self, targets: tuple[str, ...]) -> tuple[str, ...]: ...
     def has_running(self, target_uid: int, targets: tuple[str, ...],
                     patterns: tuple[str, ...]) -> bool: ...
     def preflight(self, target_uid: int, targets: tuple[str, ...],
@@ -556,6 +565,8 @@ class Broker:
         self._config_loader = config_loader
         self._authorizer = authorizer
         self._accounts = accounts
+        self._has_snap_policy = getattr(accounts, "snap_policy_enabled", False) is True
+        self._recovering_startup = False
         self._preferences = preferences
         self._extensions = extensions
         self._timer_usage = timer_usage
@@ -1194,15 +1205,15 @@ class Broker:
         now = int(self._now().timestamp())
         state = self._soft_app_entry_state(record, live, now)
         retry = record is not None and record.entry_app_retry == live
-        if state == "none" and not retry:
-            LOG.info("core.002")
-            return False
-        if state == "current" and not retry:
-            LOG.info("core.003")
+        if state in ("none", "current") and not retry:
+            if self._has_snap_policy:
+                self._check_entry_snap_policy(target, self._load_request_preferences(target.uid), check_handoff)
+            LOG.info("core.002" if state == "none" else "core.003")
             return False
 
         preferences = self._load_request_preferences(target.uid)
         if retry and not preferences["parent_control_enabled"]:
+            self._check_entry_snap_policy(target, preferences, check_handoff)
             self._set_entry_app_retry(record, None)
             return False
         allow_soft = state == "current" and record is not None and now < self._soft_app_end(
@@ -1235,28 +1246,39 @@ class Broker:
                 LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
                 failure = self._restore_entry_filter(target.uid, desired_filter)
                 expected_filter = None if failure is not None else desired_filter
-                if failure is None:
-                    failure = self._confirm_blocked(target.uid, desired_filter[1], termination_patterns)
+                snap_failure = None
+                try:
+                    if allow_soft:
+                        self._check_entry_snap_policy(target, preferences, check_handoff)
+                    else:
+                        snap_failure = self._restore_strict_snap(target.uid, preferences)
+                except _EntryAppFailure as error:
+                    snap_failure = error
+                failure = failure or snap_failure
+                if expected_filter is not None:
+                    confirmation_failure = self._confirm_blocked(target.uid, desired_filter[1], termination_patterns)
+                    failure = failure or confirmation_failure
                 # Closure follows the current saved policy even when restoring
                 # or confirming the live filter failed.
                 if terminate_blocked_apps:
+                    close_targets = self._closure_targets(desired_filter[1], failure)
                     with _entry_app_operation("blocked applications could not be stopped"):
-                        self._preflight_blocked_apps(target.uid, desired_filter[1], termination_patterns)
+                        self._preflight_blocked_apps(target.uid, close_targets, termination_patterns)
                     verification_failure = check_entry(expected_filter, check_attempt=check_handoff)
                     failure = failure or verification_failure
                     termination_started = True
                     with _entry_app_operation("blocked applications could not be stopped"):
-                        terminated = self._stop_blocked_apps(target.uid, desired_filter[1], termination_patterns)
+                        terminated = self._stop_blocked_apps(target.uid, close_targets, termination_patterns)
                     LOG.info("core.005", count=terminated)
                 verification_failure = check_entry(expected_filter)
                 failure = failure or verification_failure
+                # The independent Snap retry must not lock a desktop that
+                # was just admitted after successful closure.
+                known = self._soft_app_ends.get(target.uid)
+                if known is not None and known[1] <= now and failure is snap_failure:
+                    self._soft_app_ends[target.uid] = (*known[:2], True)
                 if failure is not None:
                     raise failure
-            # Entering after the soft-app end applied it, as when the pass runs
-            # late after a suspend, so the pass does not lock this desktop again.
-            known = self._soft_app_ends.get(target.uid)
-            if known is not None and known[1] <= now:
-                self._soft_app_ends[target.uid] = (*known[:2], True)
             if retry and consume_retry:
                 self._set_entry_app_retry(record, None)
             LOG.info("core.006")
@@ -1276,6 +1298,20 @@ class Broker:
             if public_error is error:
                 raise
             raise public_error from error
+
+    def _check_entry_snap_policy(self, target, preferences, check_handoff) -> None:
+        if not self._has_snap_policy:
+            return
+        try:
+            with self._accounts.bind_grant_mutations(target.uid, target.username):
+                with _entry_app_operation("session application blocks could not be confirmed"):
+                    self._reconcile_account_snap_policy(
+                        target, preferences, required=True, check_attempt=check_handoff,
+                    )
+        except _EntryAppFailure as error:
+            emit_backend_failure(error, original=error.__cause__)
+            record_exception(error)
+            raise
 
     def _check_entry_timer(self, uid: int, expected: GrantTuple, *,
                            check_attempt: Callable[[], None] | None = None,
@@ -1304,6 +1340,15 @@ class Broker:
             with _entry_app_operation("session application policy could not be restored"):
                 if not self._set_verified_filter(uid, desired_filter, expected=expected):
                     raise Stale("application policy changed during session entry")
+        except _EntryAppFailure as error:
+            return error
+        return None
+
+    def _restore_strict_snap(self, uid, preferences) -> _EntryAppFailure | None:
+        """Defer a Snap failure until independent filters and closure have run."""
+        try:
+            with _entry_app_operation("Snap application blocks could not be restored"):
+                self._sync_snap_policy(uid, preferences)
         except _EntryAppFailure as error:
             return error
         return None
@@ -1418,7 +1463,11 @@ class Broker:
                         # Fresh Plasma entry installs the rule before logind
                         # registers the new desktop.
                         enabled = self._has_logind_protected_desktop(uid) or uid in self._logind_policy_owners()
-                    outcome = self._end_soft_app_time_locked(target, preferences) if enabled else "superseded"
+                    if enabled:
+                        with self._accounts.bind_grant_mutations(uid, target.username):
+                            outcome = self._end_soft_app_time_locked(target, preferences)
+                    else:
+                        outcome = "superseded"
             self._soft_app_ends[uid] = (grant, end, True)
         except Exception as error:
             emit_backend_failure(error if isinstance(error, BrokerError) else
@@ -1434,23 +1483,30 @@ class Broker:
         Open soft-blocked apps stay open behind a confirmed lock. Without one they close at once.
         """
         desired_filter = (False, blocked_targets(preferences, False))
+        snap_failure = self._restore_strict_snap(target.uid, preferences)
+        if snap_failure is not None:
+            self._check_grant_account(self._load_config(), target)
         self._set_verified_filter(target.uid, desired_filter)
         try:
             self._lock_child_desktops(SavedTimeContext(0, "", "soft-app-end", target, preferences, None),
                                       operation="soft-app-end")
-            return "locked"
+            outcome = "locked"
         except BrokerError as error:
             record_exception(error)
-        if self._running_apps is None:
-            raise BackendFailure("blocked application termination is unavailable")
-        try:
-            terminated = self._running_apps.terminate(
-                target.uid, desired_filter[1], blocked_patterns(preferences, False))
-        except Exception as error:
-            raise BackendFailure("blocked applications could not be stopped") from error
-        if type(terminated) is not int or terminated < 0:
-            raise BackendFailure("blocked application termination failed")
-        return "closed"
+            if self._running_apps is None:
+                raise BackendFailure("blocked application termination is unavailable")
+            try:
+                self._stop_blocked_apps(target.uid, self._closure_targets(desired_filter[1], snap_failure),
+                                        blocked_patterns(preferences, False))
+            except Exception as error:
+                raise BackendFailure("blocked applications could not be stopped") from error
+            outcome = "closed"
+        if snap_failure is not None:
+            # The periodic Snap pass retries the restriction independently.
+            # Do not replay a successful lock after the child unlocks.
+            emit_backend_failure(snap_failure, original=snap_failure.__cause__)
+            record_exception(snap_failure)
+        return outcome
 
     def _soft_apps_behind_lock(self, uid: int, preferences: dict) -> bool:
         """Check for a matching child-owned app and a locked graphical session."""
@@ -1549,6 +1605,102 @@ class Broker:
                     record_exception(error)
         finally:
             self._release_request_lock()
+
+    def reconcile_snap_policy(self, *, strict: bool = False) -> None:
+        """Refresh Snap revisions against current accounts, preferences and grant state."""
+        if not self._has_snap_policy or not self._acquire_request_lock():
+            return
+        try:
+            config = self._load_config()
+            users = self._accounts.list_users(strict=True)
+            eligible = [user for user in users if self._eligible(config, user)]
+            try:
+                self._accounts.prune_snap_policy({user.uid for user in eligible})
+            except Exception as error:
+                record_exception(error)
+            for target in eligible:
+                uid = target.uid
+                try:
+                    with self._accounts.bind_grant_mutations(uid, target.username):
+                        preferences = self._load_request_preferences(uid)
+                        self._reconcile_account_snap_policy(target, preferences, strict=strict)
+                except Exception as error:
+                    record_exception(error)
+        finally:
+            self._release_request_lock()
+
+    def _reconcile_account_snap_policy(self, target, preferences, *, strict=False, required=False,
+                                       check_attempt=None) -> None:
+        uid = target.uid
+        self._check_grant_account(self._load_config(), target)
+        if check_attempt is not None:
+            check_attempt()
+        if not any(map(is_snap_target, blocked_targets(preferences, False))):
+            self._sync_snap_policy(uid, preferences, required=required)
+            return
+        installed = self._accounts.owns_snap_policy(uid)
+        try:
+            live_filter = self._accounts.get_filter(uid)
+            installed = installed or (not live_filter[0] and any(map(is_snap_target, live_filter[1])))
+            live = self._read_live_grant(uid)
+        except GrantAccountChanged:
+            raise
+        except Exception:
+            if installed:
+                self._sync_snap_policy(uid, preferences, required=required)
+            raise
+        now = int(self._now().timestamp())
+        current = live[0] <= now < sum(live)
+        if not (current or installed):
+            # Reinstall preserves choices while clearing owned policy and the live blocklist.
+            return
+        desired_filter = (False, blocked_targets(preferences, True))
+        soft_end = 0
+        record = None
+        if (not strict and current and live_filter == desired_filter and self._grant_store is not None):
+            try:
+                record = self._grant_store.load_record(uid)
+            except GrantStoreError:
+                self._sync_snap_policy(uid, preferences, required=required)
+                raise
+            if (record is not None and record.username == target.username and not self._grant_is_fenced(record)
+                    and not (record.intent or record.bridge_repair or record.daily_credit_edit)):
+                mode = running_mode(record, live, sum(live) - now)
+                soft_end = min(sum(live), self._soft_app_end(record, live, mode))
+
+        def verify():
+            self._check_grant_account(self._load_config(), target)
+            if check_attempt is not None:
+                check_attempt()
+            if self._grant_is_fenced(record) or self._grant_store.load_record(uid) != record:
+                raise Stale("grant record changed while applying application policy")
+            self._verify_snap_grant(uid, preferences, desired_filter, live)
+
+        self._sync_snap_policy(uid, preferences, soft_end=soft_end, verify=verify, required=required)
+
+    def _sync_snap_policy(self, uid, preferences, *, soft_end=0, verify=None, required=True) -> None:
+        if not self._has_snap_policy:
+            return
+        strict = tuple(target for target in blocked_targets(preferences, False) if is_snap_target(target))
+        if not self._recovering_startup and soft_end > self._now().timestamp():
+            active = tuple(target for target in blocked_targets(preferences, True) if is_snap_target(target))
+            if active != strict:
+                try:
+                    verify()
+                    self._accounts.sync_snap_policy(uid, strict, active, soft_end, required=required)
+                    verify()
+                except Exception:
+                    # A replacement during the update withdraws the permission we just staged.
+                    self._accounts.sync_snap_policy(uid, strict, strict, 0, required=False)
+                    raise
+                return
+        self._accounts.sync_snap_policy(uid, strict, strict, 0, required=required)
+
+    def _verify_snap_grant(self, uid, preferences, desired_filter, expected_grant) -> None:
+        if (self._load_request_preferences(uid) != {key: value for key, value in preferences.items() if key != "personal"}
+                or self._accounts.get_filter(uid) != desired_filter
+                or self._read_live_grant(uid) != expected_grant):
+            raise Stale("application policy or grant changed during reconciliation")
 
     def apply_usable_time(self, *, balance: Callable[[int], int | None] | None = None) -> float | None:
         """Record use and apply expiry independently for each desktop pairing.
@@ -2696,8 +2848,13 @@ class Broker:
             if not configured:
                 if service is None:
                     self._prepare_entry_logind_policy(target.uid, protects_logind=False, limited=False)
-                    return True
-                if not self._plasma_limits_enabled(target.uid, False):
+                    if not self._has_snap_policy:
+                        return True
+                if service is None or not self._plasma_limits_enabled(target.uid, False):
+                    try:
+                        self._check_entry_snap_policy(target, preferences, check_handoff)
+                    except _EntryAppFailure:
+                        pass  # The child's session will retry application enforcement.
                     self._check_grant_account(self._load_config(), target)
                     check_handoff()
                     return True
@@ -2993,6 +3150,7 @@ class Broker:
                 soft_end_applied = True
             except _EntryAppFailure as error:
                 failure = error
+                soft_end_applied = error.closure_completed
             use = self._read_daily_use(uid)
             current_preferences = self._redeem_preferences(attempt.record)
 
@@ -3376,8 +3534,12 @@ class Broker:
         except GrantStoreError as error:
             record_exception(error)
             return
-        for uid in uids:
-            self.recover_grant(uid, at_startup=True)
+        self._recovering_startup = True
+        try:
+            for uid in uids:
+                self.recover_grant(uid, at_startup=True)
+        finally:
+            self._recovering_startup = False
 
     def _clear_saved_time(self, uid: int, username: str) -> GrantRecord:
         try:
@@ -3718,6 +3880,8 @@ class Broker:
                              fixed=FixedGrant(live, ended_by_pause=True, credit_seconds=0) if live[1] else None)
         try:
             self._check_record_account(record)
+            if self._has_snap_policy and live != intent.source:
+                self._sync_snap_policy(record.uid, self._load_request_preferences(record.uid), required=False)
             return self._write_grant_record(record, result)
         except _GrantAccountInvalidated:
             raise
@@ -4259,7 +4423,7 @@ class Broker:
             raise BackendFailure("application catalog is unavailable") from error
 
     def _refresh_application_targets(self, target: UserAccount,
-                                     preferences: dict) -> dict:
+                                     preferences: dict, previous: dict) -> dict:
         """Replace UI-cached targets with the child's current launcher targets."""
         if self._application_catalog is None:
             return preferences
@@ -4273,6 +4437,13 @@ class Broker:
             for desktop_id, previous_id in replacements.items():
                 preferences["apps"][desktop_id] = preferences["apps"].pop(previous_id)
             for desktop_id, policy in preferences["apps"].items():
+                # An XDG override can shadow a system Snap launcher. A save
+                # cannot transfer its existing block to a different program.
+                prior = previous["apps"].get(desktop_id)
+                if (prior and prior["state"] != "allowed" and policy["state"] != "allowed"
+                        and any(map(is_snap_target, prior["targets"]))):
+                    policy["targets"] = prior["targets"]
+                    continue
                 if desktop_id in current_targets:
                     policy["targets"] = current_targets[desktop_id]
             return validate_preferences(preferences)
@@ -4313,9 +4484,13 @@ class Broker:
         # self-updated and replaced its versioned executable. Resolve the
         # selected desktop IDs again at commit time so neither the saved
         # Malcontent target nor the execution rule points at a vanished file.
-        requested = self._refresh_application_targets(target, requested)
+        requested = self._refresh_application_targets(target, requested, current)
         try:
             old_filter = self._accounts.get_filter(target.uid)
+            old_snap_policy = self._has_snap_policy and (
+                self._accounts.owns_snap_policy(target.uid) or
+                (not old_filter[0] and any(map(is_snap_target, old_filter[1])))
+            )
         except Exception as error:
             raise BackendFailure("app filter is unavailable") from error
         desired_filter = (False, blocked_targets(requested, False))
@@ -4362,6 +4537,7 @@ class Broker:
             raise BackendFailure("the approved-time credit could not be preserved") from error
         preferences_saved = False
         termination_started = False
+        snap_attempted = False
         try:
             # Persist first so AccountsService's synchronous execution-policy
             # reconciliation compiles the matching canonical patterns with the
@@ -4374,6 +4550,10 @@ class Broker:
             sync = getattr(self._accounts, "sync_execution_policy", None)
             if sync is not None:
                 sync()
+            if self._has_snap_policy:
+                self._check_grant_account(config, target)
+                snap_attempted = True
+                self._sync_snap_policy(target.uid, saved)
             if terminate_blocked_apps:
                 termination_started = True
                 terminated = self._running_apps.terminate(
@@ -4407,6 +4587,9 @@ class Broker:
                 self._accounts.set_filter(target.uid, old_filter)
                 if self._accounts.get_filter(target.uid) != old_filter:
                     raise RuntimeError("app-filter rollback read-back mismatch")
+                if snap_attempted:
+                    self._check_grant_account(config, target)
+                    self._sync_snap_policy(target.uid, current if old_snap_policy else {"apps": {}})
                 if capped is not None and self._preferences.load(target.uid) == current:
                     self._settle_daily_credit_edit(capped, committed=False)
             except Exception as rollback_error:
@@ -4524,6 +4707,10 @@ class Broker:
             old_daily_limit = self._accounts.get_daily_limit(target.uid)
             old_daily_schedule = self._accounts.get_daily_schedule(target.uid)
             old_filter = self._accounts.get_filter(target.uid)
+            old_snap_policy = self._has_snap_policy and (
+                self._accounts.owns_snap_policy(target.uid) or
+                (not old_filter[0] and any(map(is_snap_target, old_filter[1])))
+            )
             old_extension = self._accounts.get_extension(target.uid)
             pending = self._stage_daily_credit_edit(record, current, daily_limit_minutes, live=old_extension,
                                                     previous_native_limit=old_daily_limit,
@@ -4551,6 +4738,7 @@ class Broker:
             publication_attempted = False
             preferences_save_started = False
             policy_attempted = False
+            snap_attempted = False
             self._start_timer_service(target.uid)
             try:
                 with ExitStack() as effects:
@@ -4604,6 +4792,13 @@ class Broker:
                     # Reapply the saved blocklist without terminating apps.
                     stage = entering("app-filter")
                     self._accounts.set_filter(target.uid, desired_filter)
+                    if self._has_snap_policy:
+                        self._check_grant_account(config, target)
+                        snap_attempted = True
+                        try:
+                            self._sync_snap_policy(target.uid, current)
+                        except ExecutionPolicyError as error:
+                            raise BackendFailure("app-filter verification failed") from error
 
                     stage = entering("verify")
                     self._verify_parent_time_settings(
@@ -4701,6 +4896,9 @@ class Broker:
                             target.uid, old_limit_type, old_daily_limit, old_filter,
                             old_extension, old_daily_schedule, None,
                         )
+                    if snap_attempted and not old_snap_policy:
+                        self._check_grant_account(config, target)
+                        self._sync_snap_policy(target.uid, {"apps": {}})
                     LOG.info("core.parent-control-stage", stage="rollback-account", outcome="accepted")
                 except GrantAccountChanged:
                     if pending is not None:
@@ -5081,6 +5279,9 @@ class Broker:
             termination_may_have_changed_processes = False
             self._start_timer_service(target.uid)
             try:
+                if self._has_snap_policy:
+                    self._check_grant_account(config, target)
+                    self._sync_snap_policy(target.uid, preferences)
                 self._accounts.set_filter(target.uid, desired_filter)
                 if self._accounts.get_filter(target.uid) != desired_filter:
                     raise BackendFailure("app-filter verification failed")
@@ -5392,7 +5593,9 @@ class Broker:
         desired_filter, patterns = self._approval_app_policy(target.uid, preferences, bool(soft_app_end))
         if record is None:
             applied = self._apply(target.uid, preferences, desired_filter, destination, correlation_id,
-                                  patterns, admit=admit, activate_child_extension=activate)
+                                  patterns, admit=admit, activate_child_extension=activate,
+                                  soft_app_end=soft_app_end,
+                                  verify_account=lambda: self._check_grant_account(self._load_config(), target))
         else:
             intent = RedeemIntent(source, destination, soft_app_end, credit is not None,
                                   activate_child_extension=activate, fixed_credit_seconds=credit,
@@ -5450,6 +5653,13 @@ class Broker:
         if not entry:
             self._preflight_blocked_apps(uid, desired_filter[1], patterns)
         return desired_filter, patterns
+
+    def _closure_targets(self, targets, failure):
+        # Only after an app-only failure, where independently verified apps
+        # must still close. New grants and saves always preflight every app.
+        if failure and self._running_apps is not None and any(map(is_snap_target, targets)):
+            return self._running_apps.verified_targets(targets)
+        return targets
 
     def _preflight_blocked_apps(self, uid, targets, patterns):
         if self._running_apps is None:
@@ -6004,9 +6214,15 @@ class Broker:
 
     def _set_redeem_strict_filter(self, record: GrantRecord, preferences: dict) -> None:
         self._check_current_grant_record(record)
+        failure = self._restore_strict_snap(record.uid, preferences)
         self._set_verified_filter(record.uid, (False, blocked_targets(preferences, False)))
+        if failure is not None:
+            raise failure
 
     def _restore_grant_source_policy(self, attempt, preferences, *, keep_strict=False):
+        if self._has_snap_policy:
+            self._check_current_grant_record(attempt.record)
+            self._sync_snap_policy(attempt.record.uid, preferences, required=False)
         previous_filter = attempt.original_filter or attempt.intent.original_filter
         intent = attempt.intent
         if attempt.keep_entry_filter and (not intent.soft_app_end or previous_filter is None):
@@ -6054,6 +6270,9 @@ class Broker:
     def _restore_unaccepted_entry(self, attempt: _RedeemAttempt, preferences: dict) -> GrantRecord:
         record, intent = attempt.record, attempt.intent
         uid = record.uid
+        if self._has_snap_policy:
+            self._check_current_grant_record(record)
+            self._sync_snap_policy(uid, preferences, required=False)
         try:
             live = self._read_redeem_live(attempt)
             if live == intent.destination and intent.publication_started and attempt.external is None:
@@ -6385,6 +6604,13 @@ class Broker:
         self._require_redeem_live(attempt, intent.destination)
         applied_filter = None
         if self._redeem_current(intent):
+            snap_failure = None
+            if intent.desktop_entry and patterns is not None:
+                # Recover a published entry whose soft-app time has ended.
+                # Restore independent blocks even if one Snap is unavailable.
+                snap_failure = self._restore_strict_snap(record.uid, preferences)
+            else:
+                self._sync_snap_policy(record.uid, preferences)
             if not intent.desktop_entry:
                 self._set_verified_filter(record.uid, desired_filter)
             else:
@@ -6398,7 +6624,8 @@ class Broker:
                         self._check_redeem_entry(attempt, preferences, desired_filter, intent.destination)
 
                     self._terminate_redeem_entry_apps(attempt, desired_filter[1], patterns,
-                                                      correlation_id, intent.destination, check_entry)
+                                                      correlation_id, intent.destination, check_entry,
+                                                      snap_failure=snap_failure)
                 else:
                     self._terminate_approval_apps(record.uid, desired_filter[1], patterns, correlation_id,
                                                   redeem=attempt, expected=(intent.destination,))
@@ -6411,6 +6638,7 @@ class Broker:
         self._require_redeem_live(attempt, intent.destination)
         preferences = self._redeem_preferences(record)
         desired_filter, patterns = self._approval_app_policy(record.uid, preferences, False, entry=True)
+        snap_failure = self._restore_strict_snap(record.uid, preferences)
         failure = None
         try:
             with _entry_app_operation("session application policy could not be restored"):
@@ -6427,9 +6655,11 @@ class Broker:
         if patterns is not None:
             self._terminate_redeem_entry_apps(attempt, desired_filter[1], patterns, correlation_id,
                                               intent.destination, check_entry, filter_failure=failure,
-                                              close_after_expiry=True)
+                                              snap_failure=snap_failure, close_after_expiry=True)
         if failure is not None:
             raise failure
+        if snap_failure is not None:
+            raise snap_failure
         check_entry()
 
     def _entry_policy_for_recovery(self, attempt, preferences, desired_filter) -> tuple[bool, tuple[str, ...]] | None:
@@ -6487,10 +6717,12 @@ class Broker:
                 self._entry_receipts[uid] = attempt.record
 
     def _terminate_redeem_entry_apps(self, attempt, targets, patterns, correlation_id, expected_grant, check_entry,
-                                    *, filter_failure=None, close_after_expiry=False):
+                                    *, filter_failure=None, snap_failure=None, close_after_expiry=False):
         failure = filter_failure
         if failure is None:
             failure = self._confirm_blocked(attempt.record.uid, targets, patterns)
+        failure = failure or snap_failure
+        targets = self._closure_targets(targets, failure)
         with _entry_app_operation("blocked applications could not be stopped"):
             self._preflight_blocked_apps(attempt.record.uid, targets, patterns)
 
@@ -6505,6 +6737,7 @@ class Broker:
                                       redeem=attempt, expected=(expected_grant,), check_entry=verify_entry,
                                       close_after_expiry=close_after_expiry)
         if failure is not None:
+            failure.closure_completed = filter_failure is None and snap_failure is not None
             raise failure
 
     def _complete_redeem_effects(
@@ -6543,6 +6776,18 @@ class Broker:
         # during that validation must still enter tuple recovery.
         if self._read_redeem_live(attempt) != intent.destination:
             raise BackendFailure("the live grant changed before redemption committed")
+        if applied_filter is not None and intent.soft_app_end and self._has_snap_policy:
+            def verify():
+                self._require_redeem_live(attempt, intent.destination)
+                self._verify_snap_grant(attempt.record.uid, preferences, applied_filter, intent.destination)
+
+            try:
+                with _entry_app_operation("session application policy could not be restored"):
+                    self._sync_snap_policy(attempt.record.uid, preferences, soft_end=intent.soft_app_end, verify=verify)
+            except Exception:
+                if intent.approved_request:
+                    self._write_redeem_intent(attempt, replace(attempt.intent, restore_source=True))
+                raise
 
     def _restore_redeem_attempt(self, attempt: _RedeemAttempt) -> None:
         preferences = self._redeem_preferences(attempt.record)
@@ -6579,7 +6824,9 @@ class Broker:
                termination_patterns: tuple[str, ...] | None = None,
                *, admit: Callable[[], bool],
                activate_child_extension: bool = False,
-               redeem: _RedeemAttempt | None = None) -> bool:
+               redeem: _RedeemAttempt | None = None,
+               soft_app_end: int = 0,
+               verify_account: Callable[[], object] = lambda: None) -> bool:
         old_limit_type = old_daily_limit = old_daily_schedule = old_filter = old_extension = None
         snapshot_complete = False
         added_logind_policy = False
@@ -6590,6 +6837,8 @@ class Broker:
         def check_account():
             if redeem is not None:
                 self._check_current_grant_record(redeem.record)
+            elif self._has_snap_policy:
+                verify_account()
 
         def check_entry():
             expected_filter = None if entry_filter_failure is not None else desired_filter
@@ -6685,6 +6934,9 @@ class Broker:
                                                           original_filter=original_filter, entry_filter=entry_filter))
                 self._require_redeem_live(redeem, redeem.intent.source)
             snapshot_complete = True
+            if self._has_snap_policy and not gated_entry:
+                check_account()
+                self._sync_snap_policy(target_uid, preferences)
             if initialize_time and not gated_entry:
                 prepare_time()
             if redeem is not None:
@@ -6693,7 +6945,9 @@ class Broker:
                     desired_filter = False, blocked_targets(preferences, False)
                     termination_patterns = None
             LOG.info("core.035", request=correlation_id)
+            snap_failure = None
             if gated_entry:
+                snap_failure = self._restore_strict_snap(target_uid, preferences)
                 if entry_filter_failure is None:
                     if redeem.intent.awaiting_handoff:
                         try:
@@ -6712,7 +6966,7 @@ class Broker:
                 if gated_entry:
                     self._terminate_redeem_entry_apps(redeem, desired_filter[1], termination_patterns,
                                                       correlation_id, redeem.intent.source, check_entry_time,
-                                                      filter_failure=entry_filter_failure)
+                                                      filter_failure=entry_filter_failure, snap_failure=snap_failure)
                 else:
                     termination_may_have_changed_processes = True
                     terminated = self._terminate_approval_apps(
@@ -6722,6 +6976,8 @@ class Broker:
                     termination_may_have_changed_processes = terminated > 0
             if entry_filter_failure is not None:
                 raise entry_filter_failure
+            if snap_failure is not None:
+                raise snap_failure
             LOG.info("core.038", request=correlation_id)
             if redeem is not None:
                 if gated_entry:
@@ -6755,6 +7011,12 @@ class Broker:
                 # the old exhausted balance.
                 if activate_child_extension:
                     self._extensions.set_enabled(target_uid, True, recover_global_switch=True)
+                if soft_app_end and self._has_snap_policy:
+                    def verify():
+                        check_account()
+                        self._verify_snap_grant(target_uid, preferences, desired_filter, extension)
+
+                    self._sync_snap_policy(target_uid, preferences, soft_end=soft_app_end, verify=verify)
             self._observe_grant(target_uid, *extension)
             return True
         except Exception as error:

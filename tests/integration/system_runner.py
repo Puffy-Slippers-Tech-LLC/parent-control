@@ -58,6 +58,7 @@ TRUSTED_FIXTURES_CASE = 'test_trusted_native_upgrade_fixtures'
 TRUSTED_FIXTURES_PHASE = 'trusted-fixtures'
 NATIVE_UPDATE_CASE = 'test_native_dependency_update_retained_session'
 ENFORCEMENT_STARTUP_CASE = 'test_enforcement_startup_failure_recovery'
+FIREFOX_ENTRY_CASE = 'test_firefox_hard_block_at_desktop_entry'
 ENFORCEMENT_STARTUP_PHASE = 'enforcement-startup'
 BROKER_STARTUP_CASE = 'test_broker_policy_startup_failure_recovery'
 BROKER_STARTUP_PHASE = 'broker-startup'
@@ -571,15 +572,14 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
         # independent oneshot remains outside its installed acceptance scope.
         incompatible_histories.add(ENFORCEMENT_STARTUP_CASE)
         incompatible_histories.add(BROKER_STARTUP_CASE)
+        # Only the Ubuntu and Kubuntu images ship the Firefox Snap and
+        # its enforcing per-command AppArmor profiles.
+        incompatible_histories.add(FIREFOX_ENTRY_CASE)
     require(test not in incompatible_histories, 'selection:history-package-format-mismatch')
     require(not any(identity.case_id in incompatible_histories for identity in identities),
             'selection:history-package-format-mismatch')
-    inventories['removal'] = tuple(case for case in inventories['removal']
-                                  if case not in incompatible_histories)
-    inventories['package'] = tuple(case for case in inventories['package']
-                                  if case not in incompatible_histories)
-    inventories['session'] = tuple(case for case in inventories['session']
-                                  if case not in incompatible_histories)
+    for name, cases in inventories.items():
+        inventories[name] = tuple(case for case in cases if case not in incompatible_histories)
 
     family = REMOVAL_FAMILIES.get(test) if area == 'removal' else (
         tuple(history.case_id for history in PAM_HISTORIES)
@@ -672,6 +672,8 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
         prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
     if any(item.case_id == KIOSK_AGENT_CASE for item in executions):
         prerequisites.extend(('fixture-passwords', 'actual-kiosk-agent-loss-and-recovery'))
+    if any(item.case_id == FIREFOX_ENTRY_CASE for item in executions):
+        prerequisites.append('preinstalled-firefox')
     return Selection(area, test, 'full' if area is None and recording_ids is None else 'partial', phases,
                      tuple(prerequisites), tuple(executions), available, qualification_failure)
 

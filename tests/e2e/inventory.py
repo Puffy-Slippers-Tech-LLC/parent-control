@@ -306,7 +306,7 @@ def parse_ids(value):
 
 
 def resolve_selection(document, scenario=None, *, coverage_id=None, ready_only=False,
-                      require_runnable=False, subcategory=None, root=ROOT):
+                      require_runnable=False, subcategory=None, root=ROOT, system_cases=()):
     """A family expands all variants; an explicit case remains a partial result."""
     validate_inventory(document, root=root)
     if isinstance(coverage_id, str):
@@ -319,6 +319,7 @@ def resolve_selection(document, scenario=None, *, coverage_id=None, ready_only=F
     if coverage_id is not None:
         matches = [family['id'] + '/' + variant['id'] for family in document['scenarios']
                    for variant in family['variants'] if variant['coverage_id'] in ids]
+        matches.extend(case['case_id'] for case in system_cases if case['coverage_id'] in ids)
         require(len(matches) == len(set(ids)), 'selection:unknown-id')
         scenario = matches[0] if len(matches) == 1 else ','.join(matches)
     require(scenario is None or nonempty(scenario), 'selection:empty')
@@ -348,6 +349,10 @@ def resolve_selection(document, scenario=None, *, coverage_id=None, ready_only=F
                                  'phases': family['phases'], 'interventions': family['interventions'],
                                  'assertions': family['assertions'],
                                  'expected_evidence': family['expected_evidence']})
+    selected.extend(case for case in system_cases
+                    if subcategory in (None, case['subcategory'])
+                    and (case['coverage_id'] in ids if coverage_id is not None
+                         else scenario in (None, case['case_id'])))
     require(bool(selected), 'selection:unknown')
     pending = [case['case_id'] for case in selected if case['status'] == 'pending']
     excluded = pending if ready_only else []

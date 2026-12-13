@@ -401,7 +401,15 @@ workers and schedules each selected case once per admitted VM family. Scenario
 environment labels name distributions (`ubuntu` and `fedora`). Every supported
 release family of those distributions uses the same scenario declarations.
 To narrow coverage to a release family, pass a selector such as `--vm f45`.
-It does not dispatch other test categories. Execution without `--artifacts`
+
+On Ubuntu and Kubuntu, `e2e` and `e2e-general` include
+[system case 323](../integration/README.md#firefox-at-desktop-entry) with
+`category: installed-system` in the listing. Use `--id 323` to select it alone.
+The VM queue runs its existing installed check once and records its result under
+`system`. The case supplies no graphical acceptance credit. Focused scenario
+selections, GNOME Classic and `e2e-heavy` keep their own scope.
+
+Execution without `--artifacts`
 prepares the required package artifacts automatically, reusing matching verified
 inputs or building on a miss; an explicit artifact directory uses the supplied
 verified inputs. The guarded dispatcher's mandatory cleanup-safety qualification

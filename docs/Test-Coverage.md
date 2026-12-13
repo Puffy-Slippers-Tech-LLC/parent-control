@@ -8,17 +8,17 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `u2610` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6660 | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
-| Private D-Bus component | 295 | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
+| Unit, property and contract | 6692 | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Private D-Bus component | 296 | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 378 | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
 | Child Node | 10 | — | — | — | — | — | Checks child extension JavaScript logic in Node.js. |
 | Child GJS | 1 | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 120 | 108 | 108 | 112 | 112 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| Installed system | — | 126 | 111 | 111 | 117 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 151 | 151 | 151 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7347** | **271** | **259** | **259** | **265** | **265** |  |
+| **Total** | **7380** | **277** | **262** | **262** | **270** | **270** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 

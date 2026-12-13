@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from .config import UINT32_MAX
-from .preferences import FORMAT_VERSION, PreferencesError, decode_preferences, validate_preferences
+from .preferences import FORMAT_VERSION, PreferencesError, blocked_targets, decode_preferences, validate_preferences
 
 
 LOG = get_logger("uninstall")
@@ -32,7 +32,7 @@ def _validate_snapshot(value: object) -> dict:
     if not isinstance(value, dict) or set(value) != {"version", "accounts"}:
         raise UninstallCleanupError("uninstall snapshot is invalid")
     version = value["version"]
-    if type(version) is not int or version not in (1, 2):
+    if type(version) is not int or version not in (1, 2, 3):
         raise UninstallCleanupError("uninstall snapshot version is invalid")
     if not isinstance(value["accounts"], list):
         raise UninstallCleanupError("uninstall snapshot accounts are invalid")
@@ -40,9 +40,11 @@ def _validate_snapshot(value: object) -> dict:
     seen = set()
     extension_key = "extension_enabled" if version == 1 else "extension_state"
     for account in value["accounts"]:
-        if not isinstance(account, dict) or set(account) != {
-                "uid", extension_key, "limit_type", "daily_limit",
-                "active_extension", "app_filter"}:
+        keys = {"uid", extension_key, "limit_type", "daily_limit", "active_extension", "app_filter"}
+        if version == 3:
+            keys.add("snap_policy")
+        if (not isinstance(account, dict) or set(account) != keys or
+                (version == 3 and type(account["snap_policy"]) is not bool)):
             raise UninstallCleanupError("uninstall snapshot account is invalid")
         uid = account["uid"]
         if type(uid) is not int or not 0 < uid <= UINT32_MAX or uid in seen:
@@ -184,10 +186,11 @@ class UninstallCleaner:
     """Best-effort all targets, but reject an unverified final state."""
 
     def __init__(self, accounts, extensions, execution_policy, preferences,
-                 snapshot_path: Path = SNAPSHOT_PATH, *, snapshot_owner: int = 0):
+                 snapshot_path: Path = SNAPSHOT_PATH, *, snapshot_owner: int = 0, snap_policy=None):
         self._accounts = accounts
         self._extensions = extensions
         self._execution_policy = execution_policy
+        self._snap_policy = snap_policy
         self._preferences = preferences
         self._snapshot_path = Path(snapshot_path)
         self._snapshot_owner = snapshot_owner
@@ -207,7 +210,11 @@ class UninstallCleaner:
                 "active_extension": list(active_extension),
                 "app_filter": [allowlist, list(targets)],
             })
-        return _validate_snapshot({"version": 2, "accounts": accounts})
+        owners = {uid for uid in uids if self._snap_policy is not None and self._snap_policy.owns(uid)}
+        if owners:
+            for account in accounts:
+                account["snap_policy"] = account["uid"] in owners
+        return _validate_snapshot({"version": 3 if owners else 2, "accounts": accounts})
 
     def _set_time_state(self, uid: int, limit_type: int, daily_limit: int,
                         active_extension) -> None:
@@ -288,11 +295,13 @@ class UninstallCleaner:
             clear_extension = (self._extensions is not None if snapshot["version"] == 1
                                else account["extension_state"] is not None)
             errors.extend(self._clear_account(account["uid"], clear_extension=clear_extension))
-        try:
-            self._execution_policy.remove()
-        except Exception as error:
-            LOG.error("uninstall.008", error_type=error_code(error))
-            errors.append(error)
+        for backend in (self._execution_policy, self._snap_policy):
+            if backend is not None:
+                try:
+                    backend.remove()
+                except Exception as error:
+                    LOG.error("uninstall.008", error_type=error_code(error))
+                    errors.append(error)
         if errors:
             LOG.critical("uninstall.009", failure_count=len(errors))
             raise UninstallCleanupError(
@@ -313,6 +322,15 @@ class UninstallCleaner:
         errors = []
         for state in snapshot["accounts"]:
             uid = state["uid"]
+            if state.get("snap_policy"):
+                # Restore strict launch protection before any grant. The
+                # broker revalidates the saved soft deadline on restart.
+                try:
+                    strict = blocked_targets(self._preferences.load(uid), False)
+                    self._snap_policy.sync(uid, strict, strict)
+                except Exception as error:
+                    errors.append(error)
+                    continue
             operations = (
                 ("time-state", lambda: self._set_time_state(
                     uid, state["limit_type"], state["daily_limit"],
@@ -323,7 +341,7 @@ class UninstallCleaner:
             if snapshot["version"] == 1 and self._extensions is not None:
                 operations += (("extension", lambda: self._extensions.set_enabled(
                     uid, state["extension_enabled"])),)
-            elif snapshot["version"] == 2 and state["extension_state"] is not None:
+            elif snapshot["version"] >= 2 and state["extension_state"] is not None:
                 operations += (("extension", lambda: self._require_extensions().restore_removal_state(
                     uid, tuple(state["extension_state"]))),)
             for operation, callback in operations:
@@ -393,6 +411,7 @@ def main() -> int:
     from .adapters import AccountsService
     from .execution_policy import FapolicydPolicy, originally_permissive_policy
     from .preferences import PreferenceStore
+    from .snap_policy import SnapPolicy
 
     connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
     preferences = PreferenceStore()
@@ -405,6 +424,7 @@ def main() -> int:
     )
     cleaner = UninstallCleaner(
         accounts, _extension_cleanup(Gio), execution_policy, preferences,
+        snap_policy=SnapPolicy(),
     )
     if args.restore:
         cleaner.restore()

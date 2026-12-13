@@ -12,6 +12,9 @@ import re
 from pathlib import Path
 
 from .core import UserAccount
+from .snap_identity import (
+    SnapError, is_snap_image, is_snap_target, is_snap_wrapper, resolve_snap_command,
+)
 
 
 GENERIC_LAUNCHERS = {
@@ -19,13 +22,6 @@ GENERIC_LAUNCHERS = {
     "/usr/bin/flatpak", "/usr/bin/snap",
 }
 APPIMAGE_LAUNCHERS = {"/usr/bin/AppImageLauncher"}
-SNAP_COMMAND_DIRS = (
-    Path("/snap/bin"),
-    Path("/var/lib/snapd/snap/bin"),
-)
-SNAP_LAUNCHERS = {
-    "/usr/bin/snap",
-}
 SYSTEM_APPLICATION_DIRS = (
     Path("/usr/local/share/applications"),
     Path("/usr/share/applications"),
@@ -107,35 +103,28 @@ def _flatpak_target(entry, arguments):
 
 
 def _snap_target(entry, executable: str):
-    """Keep the public snap command path as the launcher's app identity.
+    """Keep the canonical public Snap command as the launcher's app identity.
 
-    Commands in ``/snap/bin`` are symlinks to the shared ``snap`` executable,
-    but Malcontent deliberately compares the command path from the desktop
-    entry without resolving symlinks.  Resolving it here loses the individual
-    application identity and makes every Snap launcher look like the shared
-    wrapper.
+    Desktop metadata can check the result but cannot assert a Snap identity.
     """
     instance_name = entry.get("X-SnapInstanceName", "").strip()
     app_name = entry.get("X-SnapAppName", "").strip()
-    if not instance_name or not app_name or not os.path.isabs(executable):
+    if bool(instance_name) != bool(app_name):
         LOG.warning("catalog.001")
         return None
-    command = Path(os.path.normpath(executable))
-    command_names = {instance_name, f"{instance_name}.{app_name}"}
-    if command.name not in command_names or command.parent not in SNAP_COMMAND_DIRS:
-        LOG.warning("catalog.002")
-        return None
-    if not command.is_symlink():
-        LOG.warning("catalog.003")
-        return None
-    # Some distributions make /usr/bin/snap itself a symlink to snapd.
-    # Compare both resolved identities, retaining the public command below.
-    if (os.path.realpath(command) not in {os.path.realpath(path) for path in SNAP_LAUNCHERS}
-            or not command.is_file()):
+    try:
+        identity = resolve_snap_command(executable)
+    except SnapError:
         LOG.warning("catalog.004")
         return None
+    if identity is None:
+        LOG.warning("catalog.003")
+        return None
+    if instance_name and (instance_name, app_name) != (identity.instance, identity.app):
+        LOG.warning("catalog.002")
+        return None
     LOG.debug("catalog.005")
-    return str(command)
+    return identity.command
 
 
 def _executable_target(entry, home: Path):
@@ -145,12 +134,13 @@ def _executable_target(entry, home: Path):
         return None
     if not arguments:
         return None
+    executable = arguments[0]
+    if (is_snap_target(executable) or entry.get("X-SnapInstanceName", "") or
+            entry.get("X-SnapAppName", "")):
+        return _snap_target(entry, executable)
     flatpak_target = _flatpak_target(entry, arguments)
     if flatpak_target:
         return flatpak_target
-    executable = arguments[0]
-    if entry.get("X-SnapInstanceName", "") or entry.get("X-SnapAppName", ""):
-        return _snap_target(entry, executable)
     if os.path.isabs(executable):
         resolved = os.path.realpath(executable)
     else:
@@ -179,7 +169,7 @@ def _executable_target(entry, home: Path):
             return None
         resolved = os.path.realpath(arguments[1])
     if (not resolved or resolved in GENERIC_LAUNCHERS or resolved in APPIMAGE_LAUNCHERS
-            or not os.path.isfile(resolved)):
+            or is_snap_image(resolved) or is_snap_wrapper(resolved) or not os.path.isfile(resolved)):
         LOG.debug("catalog.006")
         return None
     return resolved

@@ -49,6 +49,7 @@ from .plasma_panel import PlasmaPanel
 from .plasma_policy import PlasmaPolicy
 from .preferences import PreferenceStore, decode_preferences
 from .sddm_return import SddmReturnEvidence
+from .snap_policy import SnapPolicy
 
 LOG = get_logger("service")
 BUS_NAME = "com.puffyslippers.OhNoParentControl1"
@@ -390,6 +391,7 @@ def production_dependencies(connection) -> ServiceDependencies:
     accounts = AccountsService(
         connection, FapolicydPolicy(tolerate_rule_errors=True,
                                    early_pattern_guards=originally_permissive_policy()), preferences,
+        snap_policy=SnapPolicy(),
     )
     supports_plasma = needs_logind_protection()
     extensions = ExtensionManager()
@@ -417,6 +419,7 @@ def production_dependencies(connection) -> ServiceDependencies:
 class Service:
     diagnostics_only = False
     _has_plasma_policy = False
+    _has_snap_policy = False
     _plasma_panel = None
 
     def __init__(self, connection, log_writer, *, dependencies=None, diagnostics_only=False):
@@ -465,6 +468,7 @@ class Service:
         self.accounts = dependencies.accounts
         self._now = dependencies.now
         self._has_plasma_policy = dependencies.plasma_policy is not None
+        self._has_snap_policy = getattr(dependencies.accounts, "snap_policy_enabled", False) is True
         self.broker = dependencies.broker_factory(
             dependencies.config_loader,
             dependencies.authorizer,
@@ -488,6 +492,7 @@ class Service:
         # Rules persist across broker restarts, then are reconciled against
         # AccountsService before accepting calls so deleted or changed users
         # cannot inherit stale execution policy.
+        self._refresh_snap_policy(strict=True)
         self.accounts.sync_execution_policy()
         if self._has_plasma_policy:
             self.broker.reconcile_plasma_policy(required=True)
@@ -508,6 +513,7 @@ class Service:
         self._startup_times["caps_attempted_ns"] = time.monotonic_ns()
         if dependencies.grant_store is not None:
             self.broker.recover_grants_at_startup()
+        self._refresh_snap_policy()
         self._app_filter_signal_id = self.connection.signal_subscribe(
             ACCOUNTS_NAME, PROPERTIES_INTERFACE, "PropertiesChanged",
             None, APP_FILTER_INTERFACE, Gio.DBusSignalFlags.NONE,
@@ -627,7 +633,7 @@ class Service:
             record_exception(error)
 
     def _grant_changed(self, *_args):
-        if broker_manages_use():
+        if self._has_snap_policy or broker_manages_use():
             self._policy_pass_wake.set()
         # Coalesce signal bursts; diagnostics must not create an unbounded
         # number of workers or hold up the main D-Bus loop.
@@ -699,6 +705,16 @@ class Service:
             emit_failure_once("broker", "operation", error)
             LOG.error("service.004")
             record_exception(error)
+        self._refresh_snap_policy()
+
+    def _refresh_snap_policy(self, *, strict=False):
+        if self._has_snap_policy:
+            try:
+                self.broker.reconcile_snap_policy(strict=strict)
+            except Exception as error:
+                emit_failure_once("broker", "operation", error)
+                LOG.error("service.004")
+                record_exception(error)
 
     def register(self):
         if self._registration_id is not None:

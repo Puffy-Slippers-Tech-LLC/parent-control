@@ -2672,5 +2672,15 @@
       "Turn the child's limits off and sign in again with the same key."
     ],
     "expected": "With limits on, the key is verified, PAM account management refuses entry with the product's record, and no session opens, even with daily time left. Without limits the child opens a real SSH session and can run a command."
+  },
+  "323": {
+    "summary": "Check Firefox Snap enforcement through the installed SDDM or GDM entry service.",
+    "steps": [
+      "Run Firefox and GeckoDriver as the child. Save Firefox as Hard and GeckoDriver as Soft, then verify both denials.",
+      "Authenticate a one-time request from the station account with soft apps included. Check fresh launches after desktop admission and compare another child.",
+      "Isolate the broker, remove the child's kernel rules and verify that desktop entry alone restores selective denial.",
+      "Restart the normal broker, revoke the grant and clear the rules."
+    ],
+    "expected": "Firefox stays blocked through its public command, snap run and the browser executable. The same grant permits GeckoDriver only until revocation. Another child can run Firefox and clearing the rules restores both commands."
   }
 }

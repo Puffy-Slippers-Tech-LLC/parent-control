@@ -143,11 +143,11 @@ def temporary_password(uid):
         guest.require(shadow_row() == original, 'pause-capture:original-password-not-restored')
 
 
-def approve(kiosk, accounts):
+def approve(kiosk, accounts, *, allow_soft=False):
     parent, child = accounts['parent'], accounts['child']
     with temporary_password(parent) as password, TextAgent(kiosk) as agent:
         kiosk.send({'kind': 'call', 'method': 'RequestAccess', 'signature': '(uuub)',
-                    'args': (child, parent, APPROVED_SECONDS, False)})
+                    'args': (child, parent, APPROVED_SECONDS, allow_soft)})
         agent.prompt(parent, pwd.getpwnam('onpc-parent-casey').pw_uid)
         agent.authenticate(password)
         result = accepted(kiosk.receive(), category='pause-capture:initial-approval-failed')

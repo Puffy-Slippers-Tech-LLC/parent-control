@@ -556,6 +556,13 @@ prerequisites and rootless Podman, then prepares the configured non-native
 builders as the caller. It needs no ONPC setup grant, test tooling, or UI test
 environment. Run `make install` separately to install the product.
 
+On an existing Ubuntu VM host, propagate the checkout changes to that host
+before running `./setup.sh --package` there as the checkout owner, without
+`sudo`. Both this mode and `--server` read [Build-Depends](../debian/control)
+from that local checkout, including Clang and the libbpf headers for
+[Snap enforcement](SystemDesign/Snap-Enforcement.md). A test-helper refresh
+alone leaves package prerequisites unchanged.
+
 ### Maintenance modes
 
 | Task | Command |

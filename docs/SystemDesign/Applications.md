@@ -2,8 +2,9 @@
 
 [System design overview](../System-Design.md)
 
-The broker translates desktop choices into live AccountsService filters and
-UID-scoped native execution rules. Implementation:
+The broker translates desktop choices into live AccountsService filters,
+UID-scoped native execution rules and [Snap policy](Snap-Enforcement.md).
+The main entry points are
 [catalog.py](../../broker/oh_no_parent_control/catalog.py),
 [execution_policy.py](../../broker/oh_no_parent_control/execution_policy.py),
 [app_termination.py](../../broker/oh_no_parent_control/app_termination.py),
@@ -14,13 +15,14 @@ UID-scoped native execution rules. Implementation:
 
 ### Current Snap limitation
 
-[Snap limitations and options](../Snap_Limitation.md) document the confirmed
-Fedora closure/admission failures and Ubuntu/classic verification limits.
-Saving a Snap Hard/Soft choice or filtering its launcher does not establish
-enforcement. The mechanisms and intended identities below remain implemented,
-but reliable Snap denial/closure is not currently qualified. Snap remediation
-is separate from active E2E acceptance; no process-name/cgroup fallback or
-whole-package policy has been implemented by that scope decision.
+[Snap limitations and options](../Snap_Limitation.md) document earlier failures to
+block launches on Fedora and Kubuntu, a failure to close a running app on
+Fedora, and verification limits for Ubuntu GNOME and classic Snaps. The
+[Snap backend](Snap-Enforcement.md) separates public commands from native
+execution rules. It requires verifiable app-specific files, kernel refusal
+and a trustworthy process label. [System case 323](../../tests/integration/README.md#firefox-at-desktop-entry)
+checks installed Firefox execution. Graphical qualification remains pending.
+Saving a choice or hiding a launcher alone cannot prove enforcement.
 
 Parents select policy by desktop ID; enforcement uses native executable paths,
 public Snap commands or full Flatpak refs. Blocking is the union of targets:
@@ -82,7 +84,9 @@ not preferences; diagnostics record counts rather than paths or environment.
 Broker-written AccountsService `AppFilter` values are blocklists. Complete policy
 contains hard and soft targets; approvals that leave soft-app time omit only conditional
 targets and their associated wildcard guards. Malcontent/GNOME enforce supported
-launcher, Snap and Flatpak identities. An external allowlist supplies no native
+launcher and Flatpak identities. Snap command paths stay in the filter for
+launcher integration. The broker sends their verified files to the separate
+kernel policy. An external allowlist supplies no native
 targets/patterns until it becomes a blocklist again.
 
 For native bypass routes, fapolicyd mirrors live targets into UID-scoped execute
@@ -203,7 +207,8 @@ matching apps under the child's current policy and reports the app failure.
 The broker checks usable screen time again before returning its sign-in or
 unlock decision. [Entry requirement](../Specification.md#application-access)
 
-Flatpak uses its integrated filter and Snap retains its documented limitation.
+Flatpak uses its integrated filter. The [Snap helper](Snap-Enforcement.md#one-enforcement-path)
+verifies denial separately under the child's UID.
 Native evidence is limited to opening current payloads in the service's mount
 namespace. It cannot establish the active policy generation, identify the
 responsible rule or verify future matches, unsupported storage or alternate
@@ -290,8 +295,8 @@ authoritative `ActiveExtension` and decides by
 | Grant state | Effect |
 | --- | --- |
 | Current with its soft-app end time passed, nonzero and expired, or matches the shortened tuple from a pause | Restore/verify complete saved hard and soft filters and native rules, wait for [refusal evidence](#notification-recovery-and-acknowledgement-limit), then terminate matching child-owned apps across retained sessions. |
-| Current with soft-app time left or none ever, including a replacement approval | Preserve current policy and running apps. |
-| Zero duration | No transition. |
+| Current with soft-app time left or none ever, including a replacement approval | Verify and repair Snap policy against the grant. Preserve the timer, live filter and running apps. |
+| Zero duration | Check owned Snap restrictions without changing the timer or closing apps. |
 
 The request form's remembered soft-app choice is not authority. An expired
 nonzero record is not cleared, and a passed soft-app end time stays on the

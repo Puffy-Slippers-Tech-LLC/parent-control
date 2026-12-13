@@ -1642,7 +1642,7 @@ class Run:
         if status:
             raise ValueError('E2E inventory failed')
         inventory = json.loads(listing[listing.index('{'):])
-        ready = [case['case_id'] for case in inventory['cases']]
+        ready = [case['case_id'] for case in inventory['cases'] if case.get('category') != 'installed-system']
         graphical.total = len(ready)
         graphical.nodeids = tuple(ready)
         self.report.write('\nReady E2E variants: ' + ', '.join(ready) + '\n'

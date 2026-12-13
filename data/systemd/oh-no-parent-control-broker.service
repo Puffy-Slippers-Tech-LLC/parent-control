@@ -6,7 +6,7 @@ ConditionPathExists=!/var/lib/oh-no-parent-control/migration-in-progress
 # but admits role-checked logging and export so that the outage is reportable.
 Wants=fapolicyd.service
 # Keep AccountsService available until the broker finishes stopping.
-After=fapolicyd.service accounts-daemon.service
+After=fapolicyd.service accounts-daemon.service snapd.apparmor.service
 
 [Service]
 Type=dbus

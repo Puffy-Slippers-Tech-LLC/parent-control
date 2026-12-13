@@ -32,50 +32,47 @@ def test_e2e_subcategory_routes_only_matching_workers(tmp_path, monkeypatch, qua
 
     root = Path(__file__).resolve().parents[2]
     runner = runpy.run_path(str(root / 'tests/e2e/runner.py'))
-    selected = ({'subcategory': 'e2e-heavy'} if qualification else {'cases': [
-        {'subcategory': 'general', 'coverage_id': identity} for identity in (3, 22, 30)
-    ] + [{'subcategory': 'e2e-heavy', 'coverage_id': 126}]})
-
-    def preflight(args, **kwargs):
-        if classic_profile(args):
-            return {'desktop_session': 'gnome-classic', 'cases': [
-                case for case in selected['cases'] if case['coverage_id'] in (22, 30)]}
-        if '--subcategory' in args:
-            tag = args[args.index('--subcategory') + 1]
-            return {'cases': [case for case in selected['cases'] if case['subcategory'] == tag]}
-        return selected
+    monkeypatch.setattr(runner['password_config'], 'read_password', lambda: 'fixture-password')
 
     def validate_one(root, argv):
         if argv[0] == 'system' and argv[1:]:
             raise ValueError('unexpected system options')
 
     monkeypatch.setattr(test_commands, 'validate_one', validate_one)
-    monkeypatch.setattr(runpy, 'run_path', lambda path: {**runner, 'preflight': preflight})
     workers = [SimpleNamespace(name=f'{family}-{tag}', family=family, vm_tags={tag},
+                   require_package_format=lambda distro=distribution: 'deb' if distro == 'ubuntu' else 'rpm',
                    require_build_target=lambda distribution=distribution: SimpleNamespace(distribution=distribution))
                for family, distribution in (('fedora44', 'fedora'), ('fedora45', 'fedora'), ('ubuntu26', 'ubuntu'))
                for tag in ('general', 'heavy')]
     general = [vm.name for vm in workers if 'general' in vm.vm_tags]
     heavy = [vm.name for vm in workers if 'heavy' in vm.vm_tags]
     options = ['--qualify-lunar-profile'] if qualification else []
-    groups = vm_test_queue.execution_groups(tmp_path, ['e2e', *options], workers)
+    groups = vm_test_queue.execution_groups(root, ['e2e', *options], workers)
     assert [(group['key'], group['vm_tags'], group['vms']) for group in groups] == (
-        [('e2e.general', 'general', general), ('e2e.general.gnome-classic', 'general', general[:2])]
+        [('system.323', 'general', general[2:]), ('e2e.general', 'general', general),
+         ('e2e.general.gnome-classic', 'general', general[:2])]
         if not qualification else []) + [('e2e.e2e-heavy', 'heavy', heavy)]
     assert groups[-1]['args'] == ['e2e', *options, '--subcategory', 'e2e-heavy']
     if not qualification:
-        assert groups[1]['args'] == ['e2e', '--subcategory=gnome-classic', '--id=22,30']
-        retry = vm_test_queue.execution_groups(tmp_path,
+        assert groups[0]['args'] == ['system', '--id', '323']
+        assert groups[2]['args'] == ['e2e', '--subcategory=gnome-classic', '--id=22,30']
+        full = vm_test_queue.execution_groups(root, ['vm'], workers)
+        assert [group['args'] for group in full if group['category'] == 'system'] == [['system']]
+        retry = vm_test_queue.execution_groups(root,
             ['--resume', '--resume-case=E2E-008/fresh-login', '--resume-case-only', 'e2e', '--subcategory', 'general'],
             workers)
         assert [group['key'] for group in retry] == ['e2e.general']
+        case, = runner['preflight'](['--list', '--id=323'])['cases']
+        retry = vm_test_queue.execution_groups(root,
+            ['--resume', '--resume-case=' + case['case_id'], '--resume-case-only', 'e2e-general'], workers)
+        assert [group['key'] for group in retry] == ['system.323']
         repair = validation_command({'category': 'e2e', 'case': 'E2E-008/fresh-login',
-                                     'options': groups[1]['args'][1:], 'vm': workers[0].name})
-        retry = vm_test_queue.execution_groups(tmp_path, repair[1:-2], [workers[0]])
+                                     'options': groups[2]['args'][1:], 'vm': workers[0].name})
+        retry = vm_test_queue.execution_groups(root, repair[1:-2], [workers[0]])
         assert [group['key'] for group in retry] == ['e2e.general.gnome-classic']
         assert classic_profile(retry[0]['args'])
     with pytest.raises(ValueError, match='no selected VM with vm_tags=heavy'):
-        vm_test_queue.execution_groups(tmp_path, ['e2e', *options], workers[:1])
+        vm_test_queue.execution_groups(root, ['e2e', *options], workers[:1])
     if not qualification:
         import vm_selection
         from test_results import REPAIR_QUEUE, VARIABLE, ResultStore

@@ -348,6 +348,11 @@ and `e2e-heavy` as category names, with the same options as `e2e --subcategory N
 Combining a parent with its subcategory selects the complete parent once,
 regardless of order: `tools/run-tests e2e-general e2e` selects all E2E cases,
 as does `tools/fix-tests e2e e2e-general` for repair and verification.
+On Ubuntu and Kubuntu, `e2e` and `e2e-general` also select
+[installed Firefox case 323](integration/README.md#firefox-at-desktop-entry).
+The queue dispatches it through `system` once per eligible family, including
+when `vm` or `all` already selects the enforcement area. It retains the same
+case ID, failure reporting and cleanup.
 All Lunar and Minecraft cases belong to `e2e-heavy`;
 cases declare subcategory membership, never VM tags. FIX05 uses
 `e2e --subcategory e2e-heavy --qualify-lunar-profile` through the same routing.

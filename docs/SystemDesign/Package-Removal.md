@@ -76,6 +76,10 @@ first write. Version 2 records the product's membership in both GNOME
 extension lists and its live Shell activation, or the absence of the GNOME
 integration. A child managed on Plasma may have limits without ever enabling
 the extension. Rollback preserves unrelated entries and account-wide switches.
+Version 3 adds a per-account flag when a [Snap policy](Snap-Enforcement.md)
+is owned. The stopped broker's removal helper retires validated Snap requests,
+links and maps. Aborting removal restores strict denials before restoring
+the grant. The broker verifies any remaining soft-app time at startup.
 An interrupted removal with a version 1 snapshot keeps its original boolean
 activation decision.
 If `prerm` is aborted, `postinst abort-remove` restores and

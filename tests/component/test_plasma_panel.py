@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from gi.repository import Gio, GLib
 
 from common.oh_no_parent_control_ui.application_ui_client import UIClient
-from oh_no_parent_control.core import TimeStatus
+from oh_no_parent_control.core import BackendFailure, Busy, TimeStatus
 from tests.support.dbus import close_connection, open_bus, private_service, spin_until
 from tests.support.paths import ROOT
 
@@ -108,6 +108,15 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
         system.emit_signal(None, path, PROPERTIES, 'PropertiesChanged',
                            GLib.Variant('(sa{sv}as)', (LOGIN + '.Session', changed, [])))
 
+    def extension_changed():
+        system.emit_signal(None, f'/org/freedesktop/Accounts/User{uid}', PROPERTIES, 'PropertiesChanged',
+                           GLib.Variant('(sa{sv}as)', ('com.endlessm.ParentalControls.SessionLimits',
+                                                      {}, ['ActiveExtension'])))
+
+    def child_failures():
+        return [event['fields'] for path in (tmp_path / 'logs/child').glob('????-??-??.events')
+                for event in map(json.loads, path.read_text().splitlines()) if event['event'] == 'child.failure']
+
     def view(fullscreen=False):
         reply = shell.call_sync(PANEL, PATH, PANEL, 'View', GLib.Variant('(sbb)', ('42', False, fullscreen)),
                                 None, Gio.DBusCallFlags.NONE, 3000, None)
@@ -175,10 +184,26 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
         assert not ui.getElementById('child-request-button').enabled
         lock(False)
         spin_until(lambda: view()['visible'] and broker.calls.count(('prepare_own_session', (uid,))) == 2)
+
+        # A busy broker is asked again without recording a failure; other errors are recorded.
+        replies = [Busy('in progress'), BackendFailure('unavailable'), TimeStatus(0, 90, 0, 90)]
+
+        def next_status(*_args):
+            reply = replies.pop(0) if len(replies) > 1 else replies[0]
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        broker.behaviors['get_time_status'] = next_status
+        extension_changed()
+        spin_until(lambda: len(replies) == 2)
+        assert view()['visible']
+        spin_until(lambda: 80 < view()['seconds'] <= 90, timeout=8)
+        assert [(event['operation'], event['category']) for event in child_failures()] == [
+            ('countdown-refresh', 'backend-failure')]
+
         broker.behaviors['get_time_status'] = TimeStatus(0, 0, 0, 0)
-        system.emit_signal(None, f'/org/freedesktop/Accounts/User{uid}', PROPERTIES, 'PropertiesChanged',
-                           GLib.Variant('(sa{sv}as)', ('com.endlessm.ParentalControls.SessionLimits',
-                                                      {}, ['ActiveExtension'])))
+        extension_changed()
         spin_until(lambda: not view()['visible'])
         assert ui.getValue('child-remaining-time') == 0
         shell.call_sync(PANEL, PATH, PANEL, 'Detach', GLib.Variant('(s)', ('42',)),

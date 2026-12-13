@@ -386,7 +386,9 @@ unlocked desktop with positive usable time.
 The controller reads `GetTimeStatus(child_uid, 0)` and `GetOwnSoftAppLockSeconds`
 and counts down on the monotonic clock. Grant and session changes, overlay
 actions and overlay exit refresh the estimate. Sign-in and unlock also repeat
-`PrepareOwnSession` independently of display updates. The [launcher](../../child/plasma/contents/ui/launcher.js)
+`PrepareOwnSession` independently of display updates. A failed call keeps the
+last time shown and repeats after two seconds. `Error.Busy` is expected while
+another transaction runs, so it is not logged as a failure. The [launcher](../../child/plasma/contents/ui/launcher.js)
 asks Plasma's task model to run the [desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop)
 on each click. KIO obtains the [Wayland activation token](https://github.com/KDE/kio/blob/v6.23.0/src/gui/kprocessrunner.cpp#L311-L329).
 The GTK application presents its existing window with the new caller's token.

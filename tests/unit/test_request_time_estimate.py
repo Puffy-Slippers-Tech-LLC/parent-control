@@ -41,7 +41,7 @@ def estimate_window():
         _request_revision=0,
         _estimate_in_flight=False, _estimate_debounce_id=0, _grant_tick_id=0, _artwork_frame_id=0,
         _status_read_at=0, _status_settled=None,
-        _grant_client=client, _grant_methods_missing=False, _grant_retry_step=None,
+        _grant_client=client, _grant_methods_missing=False, _grant_retry_step=0,
         _preferences_revision=1,
         _state=SimpleNamespace(in_flight=False),
         _stack=SimpleNamespace(get_visible_child_name=lambda: "request"),
@@ -138,18 +138,14 @@ def test_edit_replaces_settled_dispatch_with_typing_debounce(estimate_scheduler,
     window._persist_form_values.assert_called_once()
 
 
-@pytest.mark.parametrize('busy_during_recovery', (False, True))
-def test_initial_approved_time_recovers_automatically(estimate_scheduler, busy_during_recovery, caplog):
+@pytest.mark.parametrize('errors', (
+    ('RecoveryPending',), ('RecoveryPending', 'Busy'), ('Busy',)))
+def test_initial_approved_time_recovers_automatically(estimate_scheduler, errors, caplog):
     caplog.set_level('INFO')
     window = scheduled_estimate_window()
-    error = Gio.DBusError.new_for_dbus_error(
-        'com.puffyslippers.OhNoParentControl1.Error.RecoveryPending', 'expired grant')
     status = GrantStatus(5, 1234, 16, 0, 16, 0, 0, 'none', 0, 316, False)
-    replies = [(None, error)]
-    if busy_during_recovery:
-        busy = Gio.DBusError.new_for_dbus_error(
-            'com.puffyslippers.OhNoParentControl1.Error.Busy', 'recovery in progress')
-        replies.append((None, busy))
+    replies = [(None, Gio.DBusError.new_for_dbus_error(
+        f'com.puffyslippers.OhNoParentControl1.Error.{error}', 'try later')) for error in errors]
     replies.append((status, None))
     window._grant_client.get_grant_status.side_effect = lambda _uid, _seconds, done: done(*replies.pop(0))
 
@@ -157,7 +153,7 @@ def test_initial_approved_time_recovers_automatically(estimate_scheduler, busy_d
     estimate_scheduler.fire()
     window._request_content.set_grant_status.assert_called_once_with('recovery')
     assert estimate_scheduler.delays == [0, 1000]
-    if busy_during_recovery:
+    if len(errors) == 2:
         estimate_scheduler.fire()
         window._request_content.set_grant_status.assert_called_with('recovery')
         assert estimate_scheduler.delays == [0, 1000, 3000]
@@ -168,18 +164,23 @@ def test_initial_approved_time_recovers_automatically(estimate_scheduler, busy_d
     assert view.total_seconds == 16
     assert not estimate_scheduler.pending
     events = [decode(record.onpc_payload) for record in caplog.records]
-    outcomes = ['scheduled-recovery'] + (['scheduled-busy'] if busy_during_recovery else [])
+    outcomes = ['scheduled-busy' if error == 'Busy' else 'scheduled-recovery' for error in errors]
     expected = [dict(outcome=outcome, attempt=attempt, overlay=False)
                 for attempt, outcome in enumerate(outcomes, 1)]
     expected.append(dict(outcome='settled', attempt=len(outcomes), overlay=False))
     assert [event['fields'] for event in events if event['event'] == 'kiosk.grant-status-retry'] == expected
 
 
-def test_approved_time_offers_manual_retry_after_automatic_recovery_exhausts(estimate_scheduler, caplog):
+@pytest.mark.parametrize('error_name, state, exhausted, scheduled', (
+    ('RecoveryPending', 'unavailable', 'unavailable', 'scheduled-recovery'),
+    ('Busy', 'busy', 'still-busy', 'scheduled-busy'),
+))
+def test_approved_time_offers_manual_retry_after_automatic_retries_exhaust(
+        estimate_scheduler, error_name, state, exhausted, scheduled, caplog):
     caplog.set_level('INFO')
     window = scheduled_estimate_window()
     error = Gio.DBusError.new_for_dbus_error(
-        'com.puffyslippers.OhNoParentControl1.Error.RecoveryPending', 'recovery in progress')
+        f'com.puffyslippers.OhNoParentControl1.Error.{error_name}', 'try later')
     window._grant_client.get_grant_status.side_effect = lambda _uid, _seconds, done: done(None, error)
 
     window._queue_time_estimate(settled=True)
@@ -187,7 +188,7 @@ def test_approved_time_offers_manual_retry_after_automatic_recovery_exhausts(est
         estimate_scheduler.fire()
         window._request_content.set_grant_status.assert_called_with('recovery')
     estimate_scheduler.fire()
-    window._request_content.set_grant_status.assert_called_with('unavailable')
+    window._request_content.set_grant_status.assert_called_with(state)
     assert estimate_scheduler.delays == [0, 1000, 3000, 10000]
     assert not estimate_scheduler.pending
 
@@ -197,9 +198,9 @@ def test_approved_time_offers_manual_retry_after_automatic_recovery_exhausts(est
     assert estimate_scheduler.delays[-2:] == [0, 1000]
     events = [decode(record.onpc_payload) for record in caplog.records]
     assert [event['fields'] for event in events if event['event'] == 'kiosk.grant-status-retry'][-3:] == [
-        dict(outcome='unavailable', attempt=3, overlay=False),
+        dict(outcome=exhausted, attempt=3, overlay=False),
         dict(outcome='manual', attempt=0, overlay=False),
-        dict(outcome='scheduled-recovery', attempt=1, overlay=False),
+        dict(outcome=scheduled, attempt=1, overlay=False),
     ]
 
 
@@ -1304,6 +1305,19 @@ def test_periodic_read_keeps_the_card_while_another_operation_is_busy():
         read.call_args.args[-1](*reply_arguments)
     assert [call.args for call in form.set_grant_status.call_args_list] == [
         ("ready", balance(60)), ("ready", balance(50, counting=True))]
+
+
+def test_busy_retry_after_recovery_replaced_the_card_keeps_retrying(estimate_scheduler):
+    window = scheduled_estimate_window()
+    recovering, busy = (Gio.DBusError.new_for_dbus_error(
+        f"com.puffyslippers.OhNoParentControl1.Error.{kind}", "try later") for kind in ("RecoveryPending", "Busy"))
+    replies = [(balance(60), None), (None, recovering), (None, busy), (balance(50), None)]
+    window._grant_client.get_grant_status.side_effect = lambda _uid, _seconds, done: done(*replies.pop(0))
+    window._refresh_time_estimate()
+    window._refresh_time_estimate()
+    estimate_scheduler.fire()
+    estimate_scheduler.fire()
+    assert window._request_content.set_grant_status.call_args.args == ("ready", balance(50))
 
 
 @pytest.mark.parametrize(("saved", "message"), (

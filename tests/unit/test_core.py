@@ -3101,6 +3101,13 @@ def test_parent_disable_during_the_prompt_refuses_the_approval(active_grant_tran
     assert (accounts.limit_type, accounts.extension) == (0, (0, 0))
 
 
+def test_approval_waits_for_another_transaction_before_the_prompt():
+    broker = make_broker()
+    assert broker._acquire_request_lock("plasma-policy")
+    threading.Timer(0.05, broker._release_request_lock).start()
+    assert submit_request(broker, "kiosk")[1] == "approved"
+
+
 @pytest.mark.parametrize("released", (True, False))
 def test_approval_waits_for_another_transaction_after_the_prompt(monkeypatch, released):
     from oh_no_parent_control import core
@@ -3171,6 +3178,7 @@ def test_parent_disable_cannot_interleave_with_admitted_approval(
 @pytest.mark.parametrize("rollback", (False, True))
 def test_approval_cannot_snapshot_parent_disable_bridge_or_rollback(
         monkeypatch, active_grant_transition, rollback):
+    monkeypatch.setattr("oh_no_parent_control.core.TRANSACTION_WAIT_SECONDS", 0)
     broker, accounts, preferences, _extensions, states, now = active_grant_transition
     entered, release = threading.Event(), threading.Event()
     original_type, original_filter = accounts.set_limit_type, accounts.set_filter
@@ -5643,7 +5651,18 @@ def test_pause_cutover_uses_new_daily_allowance_after_midnight(pause_transaction
     assert state.writes == []
 
 
-def test_pause_contention_reports_saved_time_operation_categories(pause_transaction, caplog, saved_time_events):
+def test_pausing_waits_for_a_change_in_progress(pause_transaction):
+    state = pause_transaction
+    before = seed_record(state.store, fixed=FixedGrant(state.source, sum(state.source)))
+    assert state.broker._acquire_request_lock("plasma-policy")
+    threading.Timer(0.05, state.broker._release_request_lock).start()
+    state.pause(before.revision)
+    assert state.record().saved is not None
+
+
+def test_pause_contention_reports_saved_time_operation_categories(
+        pause_transaction, caplog, saved_time_events, monkeypatch):
+    monkeypatch.setattr("oh_no_parent_control.core.TRANSACTION_WAIT_SECONDS", 0)
     state = pause_transaction
     before = seed_record(state.store, fixed=FixedGrant(state.source, sum(state.source)))
     write = state.store.write
@@ -7429,6 +7448,15 @@ def test_only_the_sign_in_check_can_enter_a_desktop(redemption, caller):
     with pytest.raises(AccessDenied):
         state.broker.enter_desktop(caller, 1001)
     assert state.record() == before
+
+
+def test_using_saved_time_waits_for_a_change_in_progress(redemption):
+    state = redemption
+    before = seed_record(state.store, saved=SavedBalance(300, 300))
+    assert state.broker._acquire_request_lock("plasma-policy")
+    threading.Timer(0.05, state.broker._release_request_lock).start()
+    state.use(before.revision)
+    assert state.record().saved is None
 
 
 def test_entering_the_desktop_waits_for_a_change_in_progress(redemption):

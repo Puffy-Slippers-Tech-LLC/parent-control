@@ -80,11 +80,11 @@ nothing. The
 dialog appears and its wording. The form binds actions and asynchronous status
 to the selected child and the broker revision.
 During a mutation it suspends tab and action input. Ordinary grant expiry
-returns the remaining daily balance on the first verified read. Status reads
-retry with bounded backoff during broker recovery and after a timer action.
+returns the remaining daily balance on the first verified read. A status read
+that finds the broker busy or recovering retries after 1, 3 and 10 seconds.
 When checking a balance after the form opens, Approved time shows **Loading
-time status…** and a disabled **Loading…** button. Busy and unavailable results offer
-**Try again**.
+time status…** and a disabled **Loading…** button. If the broker is still busy
+after the retries, or the status is unavailable, the form offers **Try again**.
 
 Approved time uses the same view and timer-state projection in both forms.
 The [Approved time states](Approved-Time-States.md) design owns that

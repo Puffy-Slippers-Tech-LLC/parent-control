@@ -211,7 +211,7 @@ class Broker:
     def grant_status(self, uid, requested):
         self.status_reads += 1
         if self.scenario == "approved-retry":
-            results = ("Busy", "BackendFailure", "Busy", "RecoveryPending")
+            results = ("Busy", "BackendFailure", "BackendFailure", "RecoveryPending")
             if self.status_reads <= len(results):
                 return self.grant_error(results[self.status_reads - 1])
         if self.scenario == "estimate-unavailable":

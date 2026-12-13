@@ -1091,7 +1091,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._estimate_debounce_id = 0
         self._estimate_refresh_id = 0
         self._estimate_closed = False
-        self._grant_retry_step = None
+        self._grant_retry_step = 0
         self._grant_tick_id = 0
         self._grant_methods_missing = False
         self._status_read_at = 0
@@ -2001,7 +2001,7 @@ class RequestWindow(Adw.ApplicationWindow):
         self._whats_new.select_child(target_uid)
         self._preferences_revision += 1
         revision = self._preferences_revision
-        self._grant_retry_step = None
+        self._grant_retry_step = 0
         self._queue_time_estimate()
         if self._preview and not self._interactive_preview:
             from .preview_data import preview_preferences
@@ -2174,7 +2174,7 @@ class RequestWindow(Adw.ApplicationWindow):
         if status is not None:
             if self._grant_retry_step:
                 self._log_grant_status_retry("settled")
-            self._grant_retry_step = None
+            self._grant_retry_step = 0
             combined = status.estimate_seconds
             fixed_credit = status.saved_seconds + status.running_beyond_daily_seconds
             if requested:
@@ -2195,11 +2195,10 @@ class RequestWindow(Adw.ApplicationWindow):
             self._show_error(error)
             return
         kind = _grant_error_kind(error)
-        if kind == "Busy" and self._status_settled == (revision, selection):
+        if (kind == "Busy" and not self._grant_retry_step
+                and self._status_settled == (revision, selection)):
             return  # Keep the card through another operation; the next read updates it.
-        if kind == "RecoveryPending" and self._grant_retry_step is None:
-            self._grant_retry_step = 0
-        if (kind in {"Busy", "RecoveryPending"} and self._grant_retry_step is not None
+        if (kind in {"Busy", "RecoveryPending"}
                 and self._grant_retry_step < len(GRANT_STATUS_RETRY_SECONDS)
                 and not self._estimate_debounce_id):
             self._request_content.set_grant_status("recovery")
@@ -2217,12 +2216,11 @@ class RequestWindow(Adw.ApplicationWindow):
 
     def _log_grant_status_retry(self, outcome):
         LOG.info("kiosk.grant-status-retry", outcome=outcome,
-                 attempt=self._grant_retry_step or 0, overlay=self._child_overlay)
+                 attempt=self._grant_retry_step, overlay=self._child_overlay)
 
     def _retry_grant_status(self):
         self._grant_methods_missing = False
-        if self._grant_retry_step is not None:
-            self._grant_retry_step = 0
+        self._grant_retry_step = 0
         self._request_content.set_grant_status("recovery")
         self._log_grant_status_retry("manual")
         self._queue_time_estimate(settled=True)

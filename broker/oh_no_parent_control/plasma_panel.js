@@ -31,6 +31,10 @@
             added.remove();
             throw new Error('The widget could not be loaded');
         }
+        // Put it just before the clock. Without a clock it stays at the end.
+        const clock = panel.widgets('org.kde.plasma.digitalclock')[0];
+        if (clock && clock.index >= 0)
+            added.index = clock.index;
     }
     for (const instance of instances) {
         if (instance !== keep)

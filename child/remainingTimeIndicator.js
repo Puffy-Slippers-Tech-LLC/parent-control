@@ -132,8 +132,8 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._buttonContent.add_child(this._label);
         this._buttonContent.add_child(this._requestIcon);
+        this._buttonContent.add_child(this._label);
         this._requestButton = new St.Button({
             style_class: 'screen-time-request-button',
             child: this._buttonContent,

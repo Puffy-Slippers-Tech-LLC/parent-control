@@ -371,8 +371,9 @@ the live user bus and sends a [fixed script](../../broker/oh_no_parent_control/p
 to the current shell owner. It keeps one working instance, preferring a
 connected display, and waits for a disconnected panel to return. If Plasma
 retained a placeholder for a missing plugin, the worker verifies a replacement
-on that same panel before removing the placeholder. It never moves other
-widgets. A missing shell, panel or plugin is reported and retried outside
+on that same panel before removing the placeholder. A new widget
+goes just before the clock, or at the end of a panel without one. An existing
+widget stays where the child put it. The worker never moves other widgets. A missing shell, panel or plugin is reported and retried outside
 the enforcement transaction. [KDE panel scripting](https://develop.kde.org/docs/plasma/scripting/api/)
 
 The [QML applet](../../child/plasma/contents/ui/main.qml) asks its
@@ -382,6 +383,17 @@ and exits on removal or loss of the shell. It uses the same installed
 [formatter](../../child/indicatorLogic.mjs), [reminder scheduler](../../child/notificationLogic.mjs),
 language catalogues and settings as GNOME. The panel is visible only on the active,
 unlocked desktop with positive usable time.
+
+The widget shows the logo and then the time, in the same order as GNOME, but
+with a native look. Its tint, border, text, fonts, corners and spacing come
+from Plasma's [theme](https://develop.kde.org/docs/getting-started/kirigami/style-colors/)
+through Kirigami, so it follows the child's color scheme and accent. Only
+the logo and the final-minute glow have fixed colors. The glow copies
+[GNOME's](../../child/stylesheet.css), and the border stays still while it flashes.
+The logo shrinks on a thin panel and sits above the time on a vertical one.
+A divider appears on each side that has room for another widget before the
+panel's edge. Plasma has no public API for a widget's place in its panel, so
+the widget checks its own position in the panel window.
 
 The controller decides [when a reminder shows](../../child/plasmaNotifications.js)
 and the widget draws it in its own [popup](../../child/plasma/contents/ui/Reminder.qml),

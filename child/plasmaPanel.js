@@ -275,7 +275,7 @@ export class PlasmaPanel {
             ? text(seconds >= 3600 ? 'COMPACT_HOURS' : 'COMPACT_MINUTES',
                 {count: Math.floor(seconds / (seconds >= 3600 ? 3600 : 60))})
             : formatRemainingTime(seconds, false);
-        this.view = {visible, seconds, label,
+        this.view = {visible, seconds, label, rtl: this.translations.direction === 'rtl',
             request: text('PANEL_REQUEST_TIME', {time: label}),
             description: text('PANEL_DESCRIPTION'),
             tooltip: text(softApp ? 'PANEL_GAME_TOOLTIP' : 'PANEL_TOOLTIP',

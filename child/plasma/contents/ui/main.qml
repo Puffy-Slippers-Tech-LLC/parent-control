@@ -2,8 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Templates as Templates
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.components as PlasmaComponents3
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.workspace.dbus as DBus
@@ -17,6 +20,8 @@ PlasmoidItem {
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     property var view: ({})
     property bool pending: false
+    property bool dividerBefore: false
+    property bool dividerAfter: false
     readonly property bool available: view.visible === true
     readonly property string shownReminder: view.reminder && reminder.item?.visible ? view.reminder.id : ""
     Plasmoid.status: available ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.HiddenStatus
@@ -81,12 +86,26 @@ PlasmoidItem {
             view = {}
         })
     }
+    // Plasma has no public API for a widget's place in its panel. Draw a divider on
+    // each side that has room for another widget before the panel's edge.
+    function placeDividers() {
+        const inPanel = vertical || Plasmoid.formFactor === PlasmaCore.Types.Horizontal
+        const start = mapToItem(null, 0, 0)
+        const before = vertical ? start.y : start.x
+        const after = vertical ? Window.height - before - height : Window.width - before - width
+        const room = vertical ? width : height
+        dividerBefore = inPanel && before > room
+        dividerAfter = inPanel && after > room
+    }
     Timer {
         interval: 1000
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: root.refresh()
+        onTriggered: {
+            root.refresh()
+            root.placeDividers()
+        }
     }
     DBus.SignalWatcher {
         busType: DBus.BusType.Session
@@ -149,51 +168,109 @@ PlasmoidItem {
         }
     }
 
-    fullRepresentation: Controls.ToolButton {
+    // Colors, fonts, corners and spacing come from the current Plasma theme.
+    // Only the logo and the final-minute glow have fixed colors.
+    fullRepresentation: Templates.Button {
         id: button
+        readonly property real thickness: root.vertical ? width : height
+        readonly property bool active: hovered || visualFocus
+        readonly property real seconds: root.view.seconds ?? 0
+        readonly property real dividerSpace: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
         Layout.minimumWidth: !root.available || root.vertical ? 0 : implicitWidth
         Layout.minimumHeight: !root.available || !root.vertical ? 0 : implicitHeight
         Layout.preferredWidth: Layout.minimumWidth
         Layout.preferredHeight: Layout.minimumHeight
+        implicitWidth: implicitContentWidth + leftPadding + rightPadding
+        implicitHeight: implicitContentHeight + topPadding + bottomPadding
+        leftInset: !root.vertical && root.dividerBefore ? dividerSpace : 0
+        rightInset: !root.vertical && root.dividerAfter ? dividerSpace : 0
+        topInset: root.vertical && root.dividerBefore ? dividerSpace : 0
+        bottomInset: root.vertical && root.dividerAfter ? dividerSpace : 0
+        leftPadding: leftInset + (root.vertical ? 0 : Kirigami.Units.largeSpacing)
+        rightPadding: rightInset + (root.vertical ? 0 : Kirigami.Units.largeSpacing)
+        topPadding: topInset + (root.vertical ? Kirigami.Units.largeSpacing : 0)
+        bottomPadding: bottomInset + (root.vertical ? Kirigami.Units.largeSpacing : 0)
+        hoverEnabled: true
         visible: root.available
         enabled: root.available
+        LayoutMirroring.enabled: root.view.rtl === true
+        LayoutMirroring.childrenInherit: true
         Accessible.name: root.view.request || ""
         Accessible.description: root.view.description || ""
         onClicked: root.activate("request")
+        // Flash each time the number changes, for as long as GNOME does.
+        onSecondsChanged: if (root.view.animation && seconds < 60) flash.restart()
+        Timer { id: flash; interval: 350 }
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.RightButton
             onClicked: root.activate("menu")
         }
-        contentItem: RowLayout {
-            spacing: Kirigami.Units.smallSpacing
+        Repeater {
+            model: [root.dividerBefore, root.dividerAfter]
+            Kirigami.Separator {
+                required property int index
+                required property bool modelData
+                readonly property real inset: Kirigami.Units.smallSpacing / 2
+                visible: modelData
+                x: root.vertical ? inset : index * (button.width - width)
+                y: root.vertical ? index * (button.height - height) : inset
+                width: root.vertical ? button.width - 2 * inset : 1
+                height: root.vertical ? 1 : button.height - 2 * inset
+            }
+        }
+        background: Rectangle {
+            radius: Kirigami.Units.cornerRadius
+            color: Qt.alpha(Kirigami.Theme.highlightColor, button.down ? 0.4 : button.active ? 0.28 : 0.16)
+            border.color: Qt.alpha(Kirigami.Theme.highlightColor, button.down || button.active ? 1 : 0.6)
+            // GNOME's final-minute glow, from stylesheet.css. Keep it inside the border.
+            Item {
+                anchors { fill: parent; margins: parent.border.width }
+                clip: true
+                visible: flash.running
+                RectangularShadow {
+                    anchors { fill: parent; margins: Kirigami.Units.smallSpacing }
+                    radius: 4
+                    blur: 8 * 1.2 // Qt's documented match for an 8px CSS blur.
+                    spread: 2
+                    color: Qt.rgba(1, 123 / 255, 99 / 255, 0.95)
+                }
+            }
+        }
+        contentItem: GridLayout {
+            columns: root.vertical ? 1 : 2
+            columnSpacing: Kirigami.Units.largeSpacing
+            rowSpacing: Kirigami.Units.smallSpacing
             Kirigami.Icon {
                 id: icon
-                visible: !root.vertical
+                Layout.alignment: Qt.AlignCenter
                 source: Plasmoid.icon
-                Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                Layout.preferredWidth: Layout.preferredHeight
+                roundToIconSize: false
+                implicitWidth: Math.max(Kirigami.Units.iconSizes.small,
+                    Math.min(Kirigami.Units.iconSizes.medium, button.thickness - 2 * Kirigami.Units.smallSpacing))
+                implicitHeight: implicitWidth
+                // Fill the artwork's transparent center so that it stays clear on light panels.
+                Rectangle {
+                    anchors { fill: parent; margins: parent.width * 0.1 }
+                    z: -1
+                    radius: width * 0.15
+                    color: "#281d7e"
+                }
                 RotationAnimator on rotation {
                     running: root.available && root.view.animation && root.view.seconds <= 10
                     from: 0
                     to: 360
                     duration: 1000
                     loops: Animation.Infinite
+                    // A lock or new grant stops the spin at any angle. Stand the logo upright again.
+                    onStopped: icon.rotation = 0
                 }
             }
-            Controls.Label {
-                id: countdown
+            PlasmaComponents3.Label {
+                Layout.alignment: Qt.AlignCenter
                 text: root.view.label || ""
                 textFormat: Text.PlainText
-                horizontalAlignment: Text.AlignHCenter
-                font.bold: true
-                SequentialAnimation on opacity {
-                    running: root.available && root.view.animation && root.view.seconds < 60
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 1; to: 0.5; duration: 500 }
-                    NumberAnimation { from: 0.5; to: 1; duration: 500 }
-                    onStopped: countdown.opacity = 1
-                }
+                font: root.vertical ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
             }
         }
     }

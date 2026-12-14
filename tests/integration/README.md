@@ -1679,8 +1679,11 @@ approval prompts so the second boot can verify the same credentials.
   up both steps refuse and the grant stays saved. Fingerprint and smart card
   have no test device and stay host-tested.
 
-A native deadline while the grant is paused holds status in recovery
+A native deadline while the grant is paused holds back settled status
 until the broker removes the conflict and restores the same saved balance.
+The check observes the acknowledged native publication and broker clear in
+D-Bus order before the first successful status reply. Status can report
+recovery pending or busy while the conflict is being resolved.
 An injected native tuple exercises that reconciliation. Live qualification of
 the native **Ignore** action requires the real desktop action and resulting
 native deadline. The live adapter binds the English GNOME restriction to the

@@ -60,7 +60,7 @@ class WhatsNewDialog(Gtk.Window):
         hint = localized(Gtk.Label, label=m.WHATS_NEW_MENU_HINT, wrap=True, xalign=0,
                          hexpand=True, css_classes=['parent-whats-new-hint'])
         set_automation_id(hint, 'whats-new-menu-hint')
-        actions.append(Gtk.Image(icon_name='dialog-information-symbolic', pixel_size=24))
+        actions.append(Gtk.Image(icon_name='onpc-info-symbolic', pixel_size=24))
         actions.append(hint)
         if record.get('SeeMore') and safe_link(record['SeeMore']):
             more = localized(Gtk.LinkButton, uri=record['SeeMore'], label=m.SEE_MORE)

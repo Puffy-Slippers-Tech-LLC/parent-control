@@ -495,6 +495,10 @@ and About details scroll once they run out of room at normal physical text size.
 Preferences and What's New keep their actions outside those scrolling panels,
 and About keeps its native title bar.
 
+The Parent App, About and What's New use [bundled icons](../../common/oh_no_parent_control_ui/icons)
+where desktop icon themes differ in colour or lack one, so they look the same on
+every desktop. Title bars keep the desktop's button order and sides without its window icon.
+
 The corner controls and their native popup share a scale based on the screen's
 physical height and the space available for the translated menu. Changing the
 desktop scale keeps the trigger, menu rows and connector in proportion.

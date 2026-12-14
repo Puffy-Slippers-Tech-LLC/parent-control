@@ -777,7 +777,7 @@ class ParentWindowTests(unittest.TestCase):
             [
                 ("allowed", "object-select-symbolic", "policy-allowed"),
                 ("permanent", "window-close-symbolic", "policy-hard-blocked"),
-                ("conditional", "dialog-warning-symbolic", "policy-soft-blocked"),
+                ("conditional", "onpc-soft-blocked-symbolic", "policy-soft-blocked"),
             ],
         )
 
@@ -921,10 +921,10 @@ class ParentWindowTests(unittest.TestCase):
         account_picker = source.index("account_actions.append(self._account)")
         view_stack = source.index("pages = Adw.ViewStack")
         screen_tab = source.index(
-            'screen_limits_page, "screen-limits", m.SCREEN_LIMITS, "alarm-symbolic"'
+            'screen_limits_page, "screen-limits", m.SCREEN_LIMITS, SCREEN_LIMITS_ICON'
         )
         app_tab = source.index(
-            'app_limits_page, "app-limits", m.APP_LIMITS, "view-grid-symbolic"'
+            'app_limits_page, "app-limits", m.APP_LIMITS, APP_LIMITS_ICON'
         )
 
         self.assertLess(account_picker, view_stack)

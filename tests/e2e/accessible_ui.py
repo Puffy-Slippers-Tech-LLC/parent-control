@@ -7255,9 +7255,18 @@ class AccessibleUI:
         return {'child': CHILD_IDENTITIES[child], 'reason': 'pause-or-revoke', 'dismissed': True}
 
     def open_revoke_warning(self, child):
-        self.time_explanation_entry(child)
-        self.id_target('parent-revoke-button', root=self.parent(), sensitive=True)
-        self.activate_id('parent-revoke-button')
+        root = self.time_explanation_entry(child)
+
+        # Parent keeps Revoke unavailable while its status read is unanswered,
+        # including the retry after a Busy periodic refresh. Wait for that
+        # public state, then invoke the same qualified node.
+        def available():
+            button = self.snapshot_owned_target(
+                'parent-revoke-button', root=root, check_prompt=True)
+            return (button if button is not None and
+                    self.has_state(button, self.api.StateType.SENSITIVE) else None)
+
+        self._invoke_target(self.wait(available, 'revoke-available', prompt_in_predicate=True))
         return self.revoke_warning(child)
 
     def cancel_revoke(self, child, response='parent-revoke-cancel'):

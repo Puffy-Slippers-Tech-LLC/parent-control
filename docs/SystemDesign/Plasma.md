@@ -395,6 +395,11 @@ A divider appears on each side that has room for another widget before the
 panel's edge. Plasma has no public API for a widget's place in its panel, so
 the widget checks its own position in the panel window.
 
+Hovering over the widget shows the GNOME tooltip's text in Plasma's own
+tooltip, with an icon for each line in place of its bullet. Plasma shows a
+widget's standard tooltip properties only for a compact icon, so the widget uses a
+[`ToolTipArea`](https://api.kde.org/qml-org-kde-plasma-core-tooltiparea.html).
+
 The controller decides [when a reminder shows](../../child/plasmaNotifications.js)
 and the widget draws it in its own [popup](../../child/plasma/contents/ui/Reminder.qml),
 because Plasma's notification service cannot show a countdown bar. The popup

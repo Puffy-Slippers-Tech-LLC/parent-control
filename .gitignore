@@ -13,6 +13,7 @@
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/commit
+!/.claude/skills/mygoal
 # Independent development checkouts are not source inputs for this checkout.
 /.worktrees/
 # One-time diagnostic downloads from test machines; never commit their contents.

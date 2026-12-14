@@ -133,8 +133,9 @@ lists. See [signing setup](Publishing.md#noninteractive-signing) for publishing.
 
 When you open `claude` directly in a checkout, [CLAUDE.md](../CLAUDE.md)
 imports the shared repository instructions and the project skill directory makes
-[/commit](../.agents/skills/commit/SKILL.md) available on explicit invocation.
-Git carries the project files and relative skill link to each checkout.
+[/commit](../.agents/skills/commit/SKILL.md) and
+[/mygoal](../.agents/skills/mygoal/SKILL.md) available on explicit invocation.
+Git carries the project files and relative skill links to each checkout.
 No `./setup.sh` step is required for skill discovery. Claude Code applies its own
 workspace trust and command permissions. Use Claude's native `/goal <condition>`
 when you need a persistent session goal.

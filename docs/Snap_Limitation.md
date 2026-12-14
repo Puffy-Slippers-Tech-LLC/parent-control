@@ -3,7 +3,8 @@
 The [scope decision](#e2e-scope-decision) dates from 2026-11-05. This document
 owns the known limitation and investigation findings. The 2026-12-13
 [Snap enforcement implementation](SystemDesign/Snap-Enforcement.md) adds a
-separate kernel policy and checks it at sign-in. Graphical acceptance is
+separate kernel policy and checks it at sign-in.
+[Broader acceptance](SystemDesign/Snap-Enforcement.md#conditions-for-shipping) is
 pending. Hosts without trusted per-app labels and packages with unverified
 payloads remain outside the supported block and closure path.
 
@@ -143,9 +144,9 @@ See the [support and acceptance criteria](SystemDesign/Snap-Enforcement.md#condi
 ## E2E scope decision
 
 [System case 323](../tests/integration/README.md#firefox-at-desktop-entry)
-checks the preinstalled Firefox Snap on Ubuntu and Kubuntu through the broker
-and actual command launches. This offline engineering coverage is independent
-of the eight graphical cases below.
+checks the preinstalled Firefox Snap on Ubuntu and Kubuntu through a real child
+sign-in, launches in that desktop and closure of an open browser. This offline
+engineering coverage is independent of the eight graphical cases below.
 
 Cases **88, 90, 94, 95, 96, 97, 239 and 242** retain their inventory IDs,
 pending status and no executable bindings. They cover command/grid Hard/Soft

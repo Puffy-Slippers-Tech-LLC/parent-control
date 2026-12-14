@@ -4,8 +4,8 @@ The broker uses the same per-child Snap policy for GNOME and Plasma. It
 resolves the app behind each public Snap command, verifies kernel refusal
 under the child's UID and closes eligible processes when the operation
 requires it. [System case 323](../../tests/integration/README.md#firefox-at-desktop-entry)
-checks Firefox launches and recovery at the broker's desktop-entry boundary.
-Graphical acceptance is pending. See
+checks Firefox launches, recovery and closure around a child's password sign-in.
+[Broader acceptance](#conditions-for-shipping) is pending. See
 [application access](../Specification.md#application-access) and
 [known limitations](../Snap_Limitation.md).
 
@@ -114,7 +114,11 @@ payload or usable window. Verify the positive controls in the table, lock at
 soft expiry, unlock with daily time, and restoration of both blocks. Restore
 Allowed, open Firefox and save Hard. Only the child's copy should close.
 
-Repeat the sign-in case on Ubuntu GNOME. On Fedora with SELinux enforcing,
+System case 323 covers the password sign-in, launch routes, refusal and closure
+on Kubuntu and Ubuntu GNOME. The Kiosk Station screens, window contents, soft
+expiry and unlock with daily time remain.
+
+On Fedora with SELinux enforcing,
 use the [Snap fixtures](../TestAutomation/E2E-Building-Blocks.md#snap-fixture-preparation)
 to prove fresh denial and captured-app closure separately. Include screen-time
 control off, direct payloads, alias collisions, classic and multi-app packages,

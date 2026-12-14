@@ -1639,17 +1639,31 @@ A missing browser or a failing positive control fails the check.
 
 The test saves Hard for the child's catalogued Firefox and uses a test policy ID
 for Soft on GeckoDriver, a separate command in the same package. With zero daily
-time it authenticates a station-account request through Polkit and calls the
-installed broker's fresh-entry method for the guest's display manager. It checks
-process execution using `--version` through the public launcher, `snap run`
-and the mounted browser binary. It also checks the second command and another
-child. During a separate fault step the normal broker is stopped under the
-owned mask. The installed entry code must recover missing kernel rules before
-background reconciliation can run. Revocation and clearing policy have their
-own launch checks. The VM lease restores the baseline on failure.
+time it authenticates a station-account request through Polkit. During a
+separate fault step the normal broker is stopped under the owned mask. The
+installed entry code must recover missing kernel rules before background
+reconciliation can run.
 
-This engineering check leaves graphical sign-in, window usability and closure
-to [Snap acceptance](../../docs/SystemDesign/Snap-Enforcement.md#conditions-for-shipping).
+The child then gets daily time and a second approval with soft apps, and signs
+in on the real login screen through the guarded password worker. The runner
+restarts the login screen first, because the fault step restarted the broker and
+a [sign-in through SDDM](../../docs/SystemDesign/Plasma.md#evidence-for-a-return-through-sddm)
+needs a greeter that the running broker observed. It holds one SSH session open
+until the desktop is ready, since a remote session ending there would withdraw
+that evidence.
+
+In that desktop the test launches Firefox through the public command, `snap run`
+and the mounted browser binary, its app menu entry and a web link. It checks the
+second command and another child. After revocation it allows Firefox, opens it
+from the menu entry and waits for its page processes. Saving Hard must close
+every Firefox process of that child while another child's browser keeps running.
+Clearing the policy restores both commands before the child signs out. The VM
+lease restores the baseline on failure.
+
+Kernel labels and process identities prove refusal and closure; the test does not
+read window contents. It submits the request over D-Bus, not on the Kiosk Station
+screens. [Snap acceptance](../../docs/SystemDesign/Snap-Enforcement.md#conditions-for-shipping)
+lists what remains.
 
 ### Saved-time engineering checks
 

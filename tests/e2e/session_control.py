@@ -68,8 +68,9 @@ LABELS['desktop-identity'] = 'Verifying the preserved desktop identity'
 BINDINGS['parent-plasma-desktop'] = ('parent', 'plasma-desktop')
 BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
 BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
+BINDINGS['child-plasma-logout'] = ('child', 'plasma-logout')
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
-LABELS['plasma-logout'] = 'Signing out of the Parent Plasma desktop'
+LABELS['plasma-logout'] = 'Signing out of the Plasma desktop'
 PLASMA_DESKTOP = {'Service': 'sddm', 'Type': 'wayland', 'Desktop': 'KDE'}
 for _action in ('overview-open', 'overview-close'):
     BINDINGS['standard-' + _action] = ('standard', _action)

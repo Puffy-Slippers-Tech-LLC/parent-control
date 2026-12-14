@@ -21,7 +21,8 @@ Fedora, and verification limits for Ubuntu GNOME and classic Snaps. The
 [Snap backend](Snap-Enforcement.md) separates public commands from native
 execution rules. It requires verifiable app-specific files, kernel refusal
 and a trustworthy process label. [System case 323](../../tests/integration/README.md#firefox-at-desktop-entry)
-checks installed Firefox execution. Graphical qualification remains pending.
+checks installed Firefox launches and closure in a child's desktop.
+[Broader acceptance](Snap-Enforcement.md#conditions-for-shipping) remains pending.
 Saving a choice or hiding a launcher alone cannot prove enforcement.
 
 Parents select policy by desktop ID; enforcement uses native executable paths,

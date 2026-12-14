@@ -22,38 +22,40 @@ def test_partial_app_termination_retry(record_testsuite_property):
     partial_termination_retry(record_testsuite_property)
 
 
-def test_firefox_hard_block_at_desktop_entry(record_testsuite_property):
-    """Exercise the stock Ubuntu/Kubuntu browser offline, independent of Store fixtures."""
+def test_firefox_hard_block_at_desktop_entry(record_testsuite_property, capfd):
+    """Exercise the stock Ubuntu/Kubuntu browser offline, through a real child sign-in."""
     import json
     from pathlib import Path
     import pwd
     import time
     import system_guest as guest
-    from system_assertions import accepted, account_states, call
+    from system_assertions import accepted, account_states
     from system_caller import PersistentCaller
-    from system_enforcement import FIREFOX, GECKODRIVER, firefox_launch, recover_firefox_at_entry
-    from system_graphical_expiry import wait_for
+    from system_enforcement import (
+        FIREFOX, GECKODRIVER, firefox_launch, firefox_processes, open_firefox,
+        recover_firefox_at_entry, sign_out, signed_out_services, user_service, wait_for_firefox,
+    )
+    from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for, wait_for_desktop
     from system_saved_time_lock import approve
-    from system_wellbeing_qualification import owned_manager
 
     guest.guard()
     guest.enable_diagnostics()
-    child = pwd.getpwnam('onpc-child-jordan')
-    other = pwd.getpwnam('onpc-child-riley')
+    child = pwd.getpwnam('onpc-child-riley')
+    other = pwd.getpwnam('onpc-child-jordan')
     parent = pwd.getpwnam('onpc-parent-jamie').pw_uid
     uid = child.pw_uid
     kiosk = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
     manager = Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name
     guest.require(manager in ('sddm.service', 'gdm.service', 'gdm3.service'), 'firefox:display-manager')
-    service = 'sddm' if manager == 'sddm.service' else None
+    plasma = manager == 'sddm.service'
     peers = account_states((other.pw_uid, parent))
+    desktop = 'firefox_firefox.desktop'
     routes = ('firefox', 'snap-run', 'browser')
 
     def stage(name):
         return validation_stage('firefox', name, record=record_testsuite_property)
 
-    with (owned_manager(child, category='firefox:child'), owned_manager(other, category='firefox:peer'),
-          PersistentCaller(parent) as admin):
+    with signed_out_services(other), PersistentCaller(parent) as admin:
         def request(method, signature='(u)', *args):
             # Plasma can take the transaction lock after a settings change.
             # Only Busy confirms that the broker declined the call before writing.
@@ -64,73 +66,106 @@ def test_firefox_hard_block_at_desktop_entry(record_testsuite_property):
             reply = wait_for(attempt, 'firefox:busy:' + method, timeout=30)
             return accepted(reply, category='firefox:' + method)
 
-        with stage('positive-controls'):
-            original = request('GetPreferences')[0]
-            prefs = json.loads(original)
-            guest.require(not prefs['apps'] and not prefs['parent_control_enabled'], 'firefox:clean-policy')
-            desktop = 'firefox_firefox.desktop'
-            targets = [row[4] for row in request('ListApplications')[0] if row[0] == desktop]
-            guest.require(targets == [[FIREFOX]], 'firefox:catalog')
-            for route in (*routes, 'driver'):
-                firefox_launch(child, route, allowed=True)
+        def preferences():
+            return json.loads(request('GetPreferences')[0])
 
-        with stage('strict'):
-            request('SetParentControl', '(ubu)', True, 0)
-            original_minutes = prefs['daily_time_limit_minutes']
-            prefs = json.loads(request('GetPreferences')[0])
-            # The second real command shares the Snap but has no desktop file.
-            # Give it a test policy ID so a package-wide denial cannot pass.
-            prefs['apps'] = {
-                key: dict(state=state, targets=[target], patterns=[], user_saved_match_rule=False)
-                for key, state, target in ((desktop, 'permanent', FIREFOX),
-                                           ('onpc-driver.desktop', 'conditional', GECKODRIVER))}
-            request('SetPreferences', '(us)', json.dumps(prefs))
-            guest.require(json.loads(request('GetPreferences')[0])['apps'] == prefs['apps'],
-                          'firefox:policy-readback')
-            firefox_launch(child, 'firefox', allowed=False)
-            firefox_launch(child, 'driver', allowed=False)
-
-        with stage('station-approval'):
+        def approve_soft_apps():
             with PersistentCaller(kiosk) as station:
                 approve(station, {'parent': parent, 'child': uid}, allow_soft=True)
             approved = account_states((uid,))[uid]
             grant = approved[3]
-            guest.require(approved[1:3] == (2, 0) and grant[0] <= time.time() < sum(grant)
-                          and approved[4] == [False, [FIREFOX]], 'firefox:active-grant-and-hard-filter')
-            firefox_launch(child, 'firefox', allowed=False)
-            firefox_launch(child, 'driver', allowed=True)
+            guest.require(grant[0] <= time.time() < sum(grant) and approved[4] == [False, [FIREFOX]],
+                          'firefox:active-grant-and-hard-filter')
+            return approved
 
-        with stage(manager):
-            # Match the two PAM handoffs in session_limit_check.desktop_outcome.
-            if service == 'sddm':
-                deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 120_000_000_000
-                reply = call(0, 'EnterDesktopForService', '(usstt)',
-                             (uid, service, '', 0, deadline), allow_root=True)
-            else:
-                reply = call(0, 'EnterDesktop', '(u)', (uid,), allow_root=True)
-            guest.require(accepted(reply) == [True], 'firefox:admission')
+        def save_firefox(state):
+            prefs = preferences()
+            prefs['apps'][desktop] = dict(state=state, targets=[FIREFOX], patterns=[],
+                                          user_saved_match_rule=False)
+            request('SetPreferences', '(us)', json.dumps(prefs))
+
+        with signed_out_services(child):
+            with stage('positive-controls'):
+                original = request('GetPreferences')[0]
+                prefs = json.loads(original)
+                guest.require(not prefs['apps'] and not prefs['parent_control_enabled'], 'firefox:clean-policy')
+                targets = [row[4] for row in request('ListApplications')[0] if row[0] == desktop]
+                guest.require(targets == [[FIREFOX]], 'firefox:catalog')
+                for route in (*routes, 'driver'):
+                    firefox_launch(child, route, allowed=True)
+
+            with stage('strict'):
+                request('SetParentControl', '(ubu)', True, 0)
+                original_minutes = prefs['daily_time_limit_minutes']
+                prefs = preferences()
+                # The second real command shares the Snap but has no desktop file.
+                # Give it a test policy ID so a package-wide denial cannot pass.
+                prefs['apps'] = {
+                    key: dict(state=state, targets=[target], patterns=[], user_saved_match_rule=False)
+                    for key, state, target in ((desktop, 'permanent', FIREFOX),
+                                               ('onpc-driver.desktop', 'conditional', GECKODRIVER))}
+                request('SetPreferences', '(us)', json.dumps(prefs))
+                guest.require(preferences()['apps'] == prefs['apps'], 'firefox:policy-readback')
+                firefox_launch(child, 'firefox', allowed=False)
+                firefox_launch(child, 'driver', allowed=False)
+
+            with stage('station-approval'):
+                approved = approve_soft_apps()
+                guest.require(approved[1:3] == (2, 0), 'firefox:zero-daily-time')
+                firefox_launch(child, 'firefox', allowed=False)
+                firefox_launch(child, 'driver', allowed=True)
+
+            with stage('entry-repair'):
+                # This restarts the broker, so it must precede the real sign-in:
+                # SDDM's greeter is trusted only by the broker that saw it start.
+                recover_firefox_at_entry(child, 'sddm' if plasma else None)
+                guest.require(account_states((uid,))[uid] == approved and time.time() < sum(approved[3])
+                              and not request('GetPolicyWarnings')[0], 'firefox:grant-or-policy-changed')
+                firefox_launch(child, 'firefox', allowed=False)
+                firefox_launch(child, 'driver', allowed=True)
+
+            with stage('desktop-approval'):
+                # Settings stay locked while soft-app time runs. Daily time lets
+                # the child stay signed in once that time is revoked.
+                request('RevokeOneTimeGrant')
+                request('SetParentControl', '(ubu)', True, 600)
+                approve_soft_apps()
+
+        with stage('password-sign-in'), capfd.disabled():
+            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-FIXTURE-DESKTOP-ENTRY', timeout=780)
+
+        with stage('signed-in-launches'):
             for route in routes:
                 firefox_launch(child, route, allowed=False)
+            for route in ('menu', 'link'):
+                open_firefox(child, route, allowed=False)
             firefox_launch(child, 'driver', allowed=True)
             firefox_launch(other, 'firefox', allowed=True)
 
-        with stage('entry-repair'):
-            recover_firefox_at_entry(child, service)
-            guest.require(account_states((uid,))[uid] == approved and time.time() < sum(grant)
-                          and not request('GetPolicyWarnings')[0], 'firefox:grant-or-policy-changed')
-            firefox_launch(child, 'firefox', allowed=False)
-            firefox_launch(child, 'driver', allowed=True)
-
-        with stage('revocation-and-restoration'):
+        with stage('revocation'):
             request('RevokeOneTimeGrant')
             firefox_launch(child, 'driver', allowed=False)
             firefox_launch(child, 'firefox', allowed=False)
+
+        with stage('running-app-closure'):
+            guest.run([*user_service(other), FIREFOX, '--headless'])
+            peer_browser = wait_for_firefox(other)
+            save_firefox('allowed')
+            open_firefox(child, 'menu', allowed=True)
+            save_firefox('permanent')
+            wait_for(lambda: not firefox_processes(child), 'firefox:still-open-after-block', timeout=30)
+            guest.require(peer_browser <= firefox_processes(other).keys(), 'firefox:peer-browser-closed')
+            for route in ('menu', 'link'):
+                open_firefox(child, route, allowed=False)
+
+        with stage('restoration'):
             request('SetParentControl', '(ubu)', False, original_minutes)
             request('SetPreferences', '(us)', original)
             guest.require(request('GetPreferences')[0] == original and account_states(peers) == peers,
                           'firefox:restoration-or-peer-mismatch')
             firefox_launch(child, 'firefox', allowed=True)
             firefox_launch(child, 'driver', allowed=True)
+            sign_out(child, plasma=plasma)
 
 
 def run_checks(record, checks):

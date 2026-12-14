@@ -5,6 +5,7 @@
 
 ### Bug Fixes
 - **Screen Time:** Fixed children escaping their screen time limits by signing in to another desktop, the text console or SSH; they can now sign in only to GNOME.
+- **App Limits:** Fixed some blocked Snap apps, such as Firefox, still opening in certain cases, for example after signing in with approved time that includes soft-blocked apps.
 - **Child App:** Fixed an unnecessary error report on the child's desktop while Oh No! Parent Control is being updated.
 - **Error Reports:** Fixed "Logs could not be prepared" in reports opened during an update; logs are now collected automatically once the update finishes.
 - **Parent App:** Fixed the missing hourglass icon for “Today’s Remaining Time” on Fedora 44 and 45.

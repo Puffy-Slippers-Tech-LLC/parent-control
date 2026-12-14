@@ -673,7 +673,7 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     if any(item.case_id == KIOSK_AGENT_CASE for item in executions):
         prerequisites.extend(('fixture-passwords', 'actual-kiosk-agent-loss-and-recovery'))
     if any(item.case_id == FIREFOX_ENTRY_CASE for item in executions):
-        prerequisites.append('preinstalled-firefox')
+        prerequisites.extend(('fixture-passwords', 'preinstalled-firefox'))
     return Selection(area, test, 'full' if area is None and recording_ids is None else 'partial', phases,
                      tuple(prerequisites), tuple(executions), available, qualification_failure)
 
@@ -1900,7 +1900,8 @@ def stage_selected_inputs(selection, destination):
     inputs = [('Makefile', 'install-source/Makefile'), *COMMON_SELECTED_INPUTS]
     if selection.qualification_failure:
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
-    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE)
+    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
+                            FIREFOX_ENTRY_CASE)
            for item in selection.executions):
         # This stdlib-only command has its own guarded CLI. It does not import
         # its host observation adapter when run for one pinned desktop action.
@@ -1981,7 +1982,7 @@ def stage_selected_inputs(selection, destination):
                         baseline.digest(ROOT / 'tests/e2e/startup_observations.py')}}
     if (any(phase in selection.phases for phase in ATTACHED_ENTRY_PHASES) or
             any(item.case_id in (*GRAPHICAL_EXPIRY_CASES, SAVED_TIME_LOCK_CASE,
-                                 KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE)
+                                 KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE, FIREFOX_ENTRY_CASE)
                 for item in selection.executions)):
         # The graphical input manifest also validates its worker's deferred
         # imports, before the attached desktop observer is constructed.
@@ -2427,6 +2428,8 @@ def run_pytest(vm, run, phase, selection, *, failures, on_output=None, observe_f
     if any(item.case_id == 'test_kiosk_execution_confinement' for item in executions):
         # The four installed PAM scopes include real expiry observations.
         timeout = 1800
+    if any(item.case_id == FIREFOX_ENTRY_CASE for item in executions):
+        timeout += 900  # Adds one real sign-in and cold browser starts.
     if (phase in (*FIRST_CONFIGURE_PHASES, *PAM_PHASES, 'previous-policy', TRUSTED_FIXTURES_PHASE)
             or any(phase in history.phases for history in REMOVAL_HISTORIES)):
         timeout = 2400
@@ -2527,7 +2530,7 @@ class HistoryObservation:
 
 
 def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                          *, role='child', operation='fixture-desktop-entry'):
+                          *, role='child', operation='fixture-desktop-entry', greeter='gdm'):
     """Enter a fresh fixture desktop under the installed runner's live lease."""
     sys.path.insert(0, str(ROOT / 'tests/e2e'))
     from desktop_session import fixture_desktop_plan, run_attached
@@ -2536,7 +2539,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
     require(re.fullmatch(r'[a-z][a-z0-9-]*', operation) and fixture_context is not None
             and fixture_selection is not None, 'fixture-desktop:attached-inputs')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
-    plan = fixture_desktop_plan(role)
+    plan = fixture_desktop_plan(role, greeter)
     verified = VerifiedInputs(lease=lease, root=ROOT)
     output = directory / operation
     output.mkdir(mode=0o700)
@@ -2976,6 +2979,17 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
 
         return fixture_desktop_request(vm, run, enter_desktop, operation)
 
+    def firefox_entry(operation):
+        # SDDM refuses a limited child if a remote login that began after its
+        # greeter started has ended. Hold one SSH session open from before the
+        # greeter restarts until the child's desktop is ready.
+        with vm.persistent_session():
+            vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
+            manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
+                               'display-manager.service'], timeout=30).strip()
+            enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                  operation=operation, greeter='sddm' if manager == b'sddm.service' else 'gdm')
+
     run = lease.state['run']
     qualification_pending = False
     pytest_failures = {}
@@ -3303,6 +3317,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                         for item in selection.executions) else None)
                 if phase == SAVED_TIME_ORDINARY_PHASE:
                     guest_request = saved_time_lock_input(vm, lease)
+                if phase == 'enforcement' and any(item.case_id == FIREFOX_ENTRY_CASE
+                                                  for item in selection.executions):
+                    guest_request = fixture_desktop_request(vm, run, firefox_entry, 'firefox-child-entry')
                 after = {ENFORCEMENT_STARTUP_PHASE: lambda: verify_enforcement_recovery(vm, directory),
                          BROKER_STARTUP_PHASE: lambda: verify_broker_startup_recovery(vm, directory),
                          'session': capture_graphical_result if graphical_expiry else None}.get(phase)

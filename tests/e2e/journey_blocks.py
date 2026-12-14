@@ -533,6 +533,17 @@ def observed_text(entry, binding):
     }
 
 
+def sddm_sign_in(role):
+    """Stock SDDM manual-username entry with both recipient proofs."""
+    return {
+        f'{role}-greeter': 'ui:sddm-greeter-ready',
+        f'{role}-username': 'ui:sddm-manual-username',
+        f'{role}-username-set': f'ui:sddm-{role}-username-set',
+        f'{role}-recipient': f'ui:sddm-{role}-recipient',
+        f'{role}-recipient-rechecked': f'ui:sddm-{role}-recipient-rechecked',
+    }
+
+
 def fresh_desktop(account, expected='success', *, product_free=False):
     """Direct fixture entry, with fresh recipient proofs before secret input.
 

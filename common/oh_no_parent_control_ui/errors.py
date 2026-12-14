@@ -75,8 +75,15 @@ def request_reboot(done):
         done(error)
 
 
-def show_update_required(parent=None, *, application=None, on_close=None):
-    """One shared, localized notice for a confirmed pending product reboot."""
+def show_update_required(parent=None, *, application=None, on_close=None, fullscreen=None):
+    """One shared, localized notice for a confirmed pending product reboot.
+
+    With ``fullscreen``, the parent's own full-screen action, a full-screen
+    parent leaves full screen, confirmed by the compositor, before the reboot
+    request; a refused reboot restores it. Ubuntu 26.10's Shell crashed while
+    shutdown ended a session holding the full-screen Child App, and the crash
+    report then interrupted the next sign-in.
+    """
     from gi.repository import Gtk
     from .translation_widgets import localized, set_text
     from .accessibility import add_dialog_button, add_identified_window_controls, set_automation_id
@@ -120,11 +127,15 @@ def show_update_required(parent=None, *, application=None, on_close=None):
             reboot.set_sensitive(False)
             status.set_visible(False)
 
+            restore = fullscreen is not None and parent is not None and parent.is_fullscreen()
+
             def finished(error):
                 nonlocal pending
                 if error is not None:
                     record_exception(error)
                     pending = False
+                    if restore:
+                        fullscreen()
                     close.set_sensitive(True)
                     reboot.set_sensitive(True)
                     set_text(status, 'label', GENERIC_DETAIL)
@@ -132,7 +143,18 @@ def show_update_required(parent=None, *, application=None, on_close=None):
                 # Success means accepted, not yet rebooted. Never issue an
                 # automatic retry or dismiss into apparently working controls.
 
-            request_reboot(finished)
+            if not restore:
+                request_reboot(finished)
+                return
+
+            def left(window, _property):
+                # Request only after the compositor applied the change.
+                if not window.is_fullscreen():
+                    window.disconnect(handler)
+                    request_reboot(finished)
+
+            handler = parent.connect('notify::fullscreened', left)
+            parent.unfullscreen()
             return
         owner._update_required_dialog = None
         current.destroy()

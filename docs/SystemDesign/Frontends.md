@@ -350,9 +350,12 @@ forms retain ordinary exit behavior. Kiosk's available read endpoints resolve
 the selected child's language before showing the notice, bypassing setup.
 Repeated callbacks share one modal. Close exits without reboot; Reboot now
 calls logind `Reboot(true)` as the user, preserving OS authorization/inhibitors.
-Failures restore choices with a localized error; repeated activation is disabled
-while pending. Only exact Parent `AccessDenied` instead shows Administrator
-Required without a password challenge. Outages use startup error reporting.
+Child App first leaves full screen and waits for the compositor to confirm it.
+Ubuntu 26.10's Shell crashed when shutdown ended a session holding the
+full-screen overlay; the crash report then interrupted the next sign-in.
+Failures restore the overlay's own full screen and choices with a localized
+error; repeated activation is disabled while pending. Only exact Parent
+`AccessDenied` instead shows Administrator Required without a password challenge. Outages use startup error reporting.
 
 Screen Limits offers 0/15/30/45-minute presets, then half-hours through 1410;
 custom whole minutes are 0–1439. The backend also accepts 1440. Editing is

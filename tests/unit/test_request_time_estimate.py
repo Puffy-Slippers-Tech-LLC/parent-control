@@ -405,7 +405,7 @@ def test_reboot_notice_waits_for_child_language_and_skips_first_run_chooser():
         notice.assert_not_called()
         window._language_loaded('')
         window._apply_language.assert_called_once_with('')
-        notice.assert_called_once_with(window)
+        notice.assert_called_once_with(window, fullscreen=None)
         window._open_language_dialog.assert_not_called()
 
 

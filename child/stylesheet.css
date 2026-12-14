@@ -41,6 +41,12 @@
   text-align: left;
 }
 
+/* Light themes draw a white menu with a near-white border, which disappears on
+   a light desktop. Only deepen the shadow; the theme owns every color. */
+.popup-menu-content.screen-time-context-menu {
+  box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.35);
+}
+
 .screen-time-remaining-label:countdown {
   padding: 2px 6px;
   border-radius: 4px;

@@ -216,7 +216,7 @@ onpc_preview_prepare_presentation() {
     # often starts from a terminal with no GNOME_SHELL_SESSION_MODE at all.
     # A private mode uses Ubuntu's presentation without loading its system
     # extension list into this isolated component session.
-    local asset mode_dir="$onpc_preview_root/data/gnome-shell/modes"
+    local asset mode_data_dir="$onpc_preview_root/session-mode"
     onpc_preview_session_mode=user
     export XDG_CURRENT_DESKTOP=GNOME
     # Headless lifecycle checks use public state, not distro presentation. A
@@ -229,8 +229,12 @@ onpc_preview_prepare_presentation() {
                 return 1
             }
         done
-        mkdir -p "$mode_dir"
-        cp "$onpc_preview_source_dir/preview-session.json" "$mode_dir/onpc-preview-ubuntu.json"
+        mkdir -p "$mode_data_dir/gnome-shell/modes"
+        cp "$onpc_preview_source_dir/preview-session.json" \
+            "$mode_data_dir/gnome-shell/modes/onpc-preview-ubuntu.json"
+        # Shell reads session modes only from the system data directories and
+        # silently falls back to the stock GNOME mode for an unknown name.
+        export XDG_DATA_DIRS="$mode_data_dir:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
         onpc_preview_session_mode=onpc-preview-ubuntu
         export XDG_CURRENT_DESKTOP=ubuntu:GNOME
     fi

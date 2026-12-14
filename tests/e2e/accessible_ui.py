@@ -1456,6 +1456,20 @@ OVERLAY_REQUEST_DURATIONS = {0: 'Rest of the day', 30: '30 seconds', 60: '1 minu
                             120: '2 minutes', 150: '2 minutes, 30 seconds',
                             180: '3 minutes', 300: '5 minutes', 600: '10 minutes', 900: '15 minutes',
                             6000: '1 hour, 40 minutes', 7200: '2 hours'}
+# Whitespace-normalized request statuses while a form edit's status read is
+# pending: loading or Busy recovery, final busy, calculating, and the estimate
+# label cleared during the shared 250 ms debounce.
+REQUEST_STATUS_PENDING = {
+    'en': frozenset({'Loading time status…', 'Time controls are busy. Try again.',
+                     'Calculating time estimate…', 'Estimated remaining time:'}),
+    'de': frozenset({'Zeitstatus wird geladen…',
+                     'Die Zeitsteuerung ist beschäftigt. Versuchen Sie es erneut.',
+                     'Verfügbare Zeit wird berechnet…', 'Geschätzte verbleibende Zeit:'}),
+    'he': frozenset({'מצב הזמן בטעינה…', 'בקרי הזמן תפוסים. כדאי לנסות שוב.',
+                     'חישוב הערכת הזמן…', 'יתרת הזמן המשוערת:'}),
+    'zh-Hans': frozenset({'正在加载时间状态…', '时间控制正忙，请重试。',
+                          '正在估算可用时间…', '预计剩余时间：'}),
+}
 OVERLAY_BOUND_OPERATIONS = frozenset({*SHELL_APPROVAL_ORDER, *OVERLAY_NATIVE_OPERATIONS, *OVERLAY_OPERATIONS,
     *SHELL_PROMPT_OPERATIONS, 'overlay-shell-dismissed', 'overlay-pending-close',
     'child-command-launch', 'overlay-request-select', 'overlay-request-estimate', 'overlay-approval-immediate',
@@ -11456,14 +11470,37 @@ class AccessibleUI:
         """FLOW04: choose the caller's child, approver and finite request once."""
         child, approver, seconds, soft = self.kiosk_bound_values()
         self.select_bound_kiosk_child(child)
+        self.choose_bound_request(child, approver, seconds, soft, overlay=False)
+
+    def choose_bound_request(self, child, approver, seconds, soft, *, overlay):
+        """Enter the bound approver and finite request, one input per settled form."""
         self.open_request_time()
+        pending = REQUEST_STATUS_PENDING[self.bound_request_language()]
+
+        def settled():
+            # Each edit queues a status read. A Busy reply disables every
+            # request input until a scheduled re-read succeeds. Wait for the
+            # previous read's settled public status before the next input; a
+            # disabled control on a settled form still refuses.
+            status = self.snapshot_owned_target('kiosk-request-status', check_prompt=True)
+            require(status is not None, 'ui:kiosk-estimate-missing')
+            return ' '.join(status.get_name().split()) not in pending
+
+        prefix = 'overlay' if overlay else 'kiosk'
+        self.wait(settled, prefix + '-request-settled')
         self.set_value('kiosk-approver-selector', str(pwd.getpwnam(APPROVER_ACCOUNTS[approver]).pw_uid))
+        self.wait(settled, prefix + '-request-settled')
         self.wait(lambda: self.kiosk_valid_target('kiosk-duration-custom', child=child,
-            approver=approver), 'kiosk-request-ready')
+            approver=approver, overlay=overlay), prefix + '-request-ready')
         self.set_value('kiosk-duration-choices', '0' if seconds == 0 else 'custom')
         if seconds != 0:
+            self.wait(settled, prefix + '-request-settled')
             self.set_value('kiosk-custom-duration-units', 'minutes')
-            self.set_text('kiosk-custom-duration', KIOSK_REQUEST_MINUTES[seconds], child=child)
+            self.wait(settled, prefix + '-request-settled')
+            self.set_text('kiosk-custom-duration',
+                          (OVERLAY_REQUEST_MINUTES if overlay else KIOSK_REQUEST_MINUTES)[seconds],
+                          child=child)
+        self.wait(settled, prefix + '-request-settled')
         self.set_value('kiosk-soft-apps-toggle', soft)
 
     def read_bound_request(self, *, overlay):
@@ -11510,15 +11547,7 @@ class AccessibleUI:
             self.request_surface(observation, overlay=True, child=child)
             return True
         self.wait(ready, 'overlay-request-entry')
-        self.open_request_time()
-        self.set_value('kiosk-approver-selector', str(pwd.getpwnam(APPROVER_ACCOUNTS[approver]).pw_uid))
-        self.wait(lambda: self.kiosk_valid_target('kiosk-duration-custom', child=child,
-            approver=approver, overlay=True), 'overlay-request-ready')
-        self.set_value('kiosk-duration-choices', '0' if seconds == 0 else 'custom')
-        if seconds != 0:
-            self.set_value('kiosk-custom-duration-units', 'minutes')
-            self.set_text('kiosk-custom-duration', OVERLAY_REQUEST_MINUTES[seconds], child=child)
-        self.set_value('kiosk-soft-apps-toggle', soft)
+        self.choose_bound_request(child, approver, seconds, soft, overlay=True)
 
     def overlay_panel_form_present(self, *, child=CHILD):
         """Acquire a complete entry read before choosing the panel action."""
@@ -12774,22 +12803,13 @@ class AccessibleUI:
         require(request['child'] == CHILD_IDENTITIES[child]
                 and request['approver'] == APPROVER_IDENTITIES[approver] and request['allow_soft'] is soft,
                 'ui:kiosk-valid-choice')
-        pending = {
-            'en': ('Loading time status…', 'Time controls are busy. Try again.'),
-            'de': ('Zeitstatus wird geladen…', 'Die Zeitsteuerung ist beschäftigt. Versuchen Sie es erneut.'),
-            'he': ('מצב הזמן בטעינה…', 'בקרי הזמן תפוסים. כדאי לנסות שוב.'),
-            'zh-Hans': ('正在加载时间状态…', '时间控制正忙，请重试。'),
-        }[language]
-
         def estimate():
             node = self.snapshot_owned_target('kiosk-request-status', check_prompt=True)
             require(node is not None, 'ui:kiosk-estimate-missing')
             message = ' '.join(node.get_name().split())
-            if message in pending:
-                return None
-            if message == ('חישוב הערכת הזמן…' if language == 'he' else
-                           'Verfügbare Zeit wird berechnet…' if language == 'de' else
-                           '正在估算可用时间…' if chinese else 'Calculating time estimate…'):
+            # Every duration, including rest of day, first clears the old
+            # estimate while the shared 250 ms debounce is pending.
+            if message in REQUEST_STATUS_PENDING[language]:
                 return None
             if message == ('הערכת הזמן אינה זמינה' if language == 'he' else
                            'Zeitschätzung nicht verfügbar' if language == 'de' else
@@ -12802,10 +12822,6 @@ class AccessibleUI:
             prefix = ('יתרת הזמן המשוערת: ' if language == 'he' else
                       'Geschätzte verbleibende Zeit: ' if language == 'de' else
                       '预计剩余时间：' if chinese else 'Estimated remaining time: ')
-            # Every duration, including rest of day, first clears the old
-            # estimate while the shared 250 ms debounce is pending.
-            if message == prefix.rstrip():
-                return None
             if seconds == 0:
                 # While Rest of the day runs, the form shows that approval instead.
                 require(message in ('If approved, access until midnight.', 'Approved until midnight'),

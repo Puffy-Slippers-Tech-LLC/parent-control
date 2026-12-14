@@ -26,7 +26,7 @@ class LicensingTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn('notices_path = _data_dir() / "NOTICE"', source)
-        self.assertIn('_detail_row("dialog-information-symbolic", m.LEGAL_NOTICES,', source)
+        self.assertIn('_detail_row("onpc-info-symbolic", m.LEGAL_NOTICES,', source)
         self.assertEqual(m.LEGAL_NOTICES.source, "Legal notices")
         self.assertIn('notices_path.as_uri(), links_enabled=links_enabled', source)
         self.assertNotIn("All rights reserved.", source)

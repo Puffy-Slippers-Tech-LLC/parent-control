@@ -59,6 +59,12 @@ def identified_window_controls(automation_id: str):
     )
 
 
+def _without_window_icon(_binding, layout):
+    return ":".join(
+        ",".join(name for name in side.split(",") if name != "icon")
+        for side in layout.split(":"))
+
+
 def add_identified_window_controls(header, automation_id: str):
     """Replace a header bar's implicit buttons with one identified owner."""
     if hasattr(header, "set_show_end_title_buttons"):
@@ -66,5 +72,13 @@ def add_identified_window_controls(header, automation_id: str):
     else:
         header.set_show_title_buttons(False)
     controls = identified_window_controls(automation_id)
+    # Plasma's layout adds a small window icon, but the headers have their own
+    # logo. Keep every button on the side the desktop puts it.
+    from gi.repository import GObject, Gtk
+    settings = Gtk.Settings.get_default()
+    for target in (header, controls):
+        settings.bind_property(
+            "gtk-decoration-layout", target, "decoration-layout",
+            GObject.BindingFlags.SYNC_CREATE, _without_window_icon)
     header.pack_end(controls)
     return controls

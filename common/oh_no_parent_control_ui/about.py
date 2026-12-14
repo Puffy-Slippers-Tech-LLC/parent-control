@@ -235,11 +235,11 @@ class AboutDialog(Gtk.Window):
         content.append(_detail_row("mail-unread-symbolic", m.SUPPORT, values["contact"],
                                    email_uri, links_enabled=links_enabled))
         license_path = _data_dir() / "LICENSE"
-        content.append(_detail_row("text-x-generic-symbolic", m.LICENSE,
+        content.append(_detail_row("onpc-document-symbolic", m.LICENSE,
                                    "GNU General Public License v3.0",
                                    license_path.as_uri(), links_enabled=links_enabled))
         notices_path = _data_dir() / "NOTICE"
-        content.append(_detail_row("dialog-information-symbolic", m.LEGAL_NOTICES,
+        content.append(_detail_row("onpc-info-symbolic", m.LEGAL_NOTICES,
                                    m.MALCONTENT_INTEGRATION_AND_BUNDLED_FONT_NOTICES,
                                    notices_path.as_uri(), links_enabled=links_enabled))
         integration_notice = localized(Gtk.Label, 

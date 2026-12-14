@@ -34,6 +34,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 from common.oh_no_parent_control_ui.about import AboutDialog, app_name, open_help
+from common.oh_no_parent_control_ui.rendering import add_product_icons
 from common.oh_no_parent_control_ui.dialog_layout import (
     preferred_content_scale, surface_scale,
 )
@@ -2894,6 +2895,7 @@ class Application(Adw.Application):
                 window.get_display(), self._css_provider,
                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
             )
+            add_product_icons(window.get_display())
         if self._preview:
             self._watch_preview_files()
         window.present()

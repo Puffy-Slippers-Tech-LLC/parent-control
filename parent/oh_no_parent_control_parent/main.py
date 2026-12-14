@@ -46,7 +46,7 @@ from common.oh_no_parent_control_ui.errors import (
     record_frontend_failure, show_startup_error, show_update_required,
 )
 from common.oh_no_parent_control_ui.user_icon import parse_listed_user
-from common.oh_no_parent_control_ui.rendering import configure_renderer
+from common.oh_no_parent_control_ui.rendering import add_product_icons, configure_renderer
 
 from .client import (BUS_NAME, BrokerClient, configure_logging, management_access_denied,
                      broker_reboot_required, broker_unavailable)
@@ -55,7 +55,11 @@ from .whats_new_dialog import WhatsNewDialog
 
 LOG = get_logger("parent")
 APPLICATION_ICON_NAME = "com.puffyslippers.OhNoParentControl"
-SOFT_BLOCKED_ICON = "dialog-warning-symbolic"
+# The product's own icons look the same in every desktop's icon theme.
+INFO_ICON = "onpc-info-symbolic"
+SOFT_BLOCKED_ICON = "onpc-soft-blocked-symbolic"
+SCREEN_LIMITS_ICON = "onpc-screen-time-symbolic"
+APP_LIMITS_ICON = "onpc-apps-symbolic"
 ACCESSIBILITY_INTERFACE = "com.puffyslippers.OhNoParentControl.Accessibility1"
 ACCESSIBILITY_XML = f"""<node>
   <interface name="{ACCESSIBILITY_INTERFACE}">
@@ -647,7 +651,7 @@ class ParentWindow(Adw.ApplicationWindow):
         header_actions = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
         feedback_content = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         feedback_content.append(Gtk.Image(
-            icon_name="chat-message-new-symbolic", pixel_size=20,
+            icon_name="onpc-feedback-symbolic", pixel_size=20,
         ))
         feedback_content.append(localized(Gtk.Label, label=m.FEEDBACK))
         feedback_button = localized(Gtk.Button, 
@@ -696,7 +700,7 @@ class ParentWindow(Adw.ApplicationWindow):
         account_heading = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         account_heading.append(account_label)
         account_info = Gtk.ToggleButton(
-            icon_name="dialog-information-symbolic",
+            icon_name=INFO_ICON,
             valign=Gtk.Align.CENTER,
             css_classes=["flat", "circular", "account-info-button"],
         )
@@ -852,8 +856,8 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         first_page_button = None
         for page_name, label, icon_name in (
-            ("screen-limits", m.SCREEN_LIMITS, "alarm-symbolic"),
-            ("app-limits", m.APP_LIMITS, "view-grid-symbolic"),
+            ("screen-limits", m.SCREEN_LIMITS, SCREEN_LIMITS_ICON),
+            ("app-limits", m.APP_LIMITS, APP_LIMITS_ICON),
         ):
             button = localized(Gtk.ToggleButton, 
                 child=Gtk.Box(spacing=8, halign=Gtk.Align.CENTER),
@@ -900,7 +904,7 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         set_automation_id(screen_limits_page, "parent-screen-limits-page")
         pages.add_titled_with_icon(
-            screen_limits_page, "screen-limits", m.SCREEN_LIMITS, "alarm-symbolic",
+            screen_limits_page, "screen-limits", m.SCREEN_LIMITS, SCREEN_LIMITS_ICON,
         )
 
         screen_limits = Gtk.Box(
@@ -916,7 +920,7 @@ class ParentWindow(Adw.ApplicationWindow):
             subtitle=m.TURN_ON_OFF_SCREEN_TIME_LIMIT,
             css_classes=["screen-limit-toggle-row"],
         )
-        control_row.add_prefix(self._setting_icon(Gio.ThemedIcon.new("alarm-symbolic")))
+        control_row.add_prefix(self._setting_icon(SCREEN_LIMITS_ICON))
         self._enabled = Gtk.Switch(
             valign=Gtk.Align.CENTER,
             sensitive=False,
@@ -942,7 +946,7 @@ class ParentWindow(Adw.ApplicationWindow):
             title=m.DAILY_TIME_ALLOWANCE_2,
             css_classes=["daily-limit-row"],
         )
-        daily_limit_row.add_prefix(self._setting_icon(Gio.ThemedIcon.new("x-office-calendar-symbolic")))
+        daily_limit_row.add_prefix(self._setting_icon("onpc-calendar-symbolic"))
         set_automation_id(daily_limit_row, "parent-daily-limit-row")
         # Expose each choice as a named button in a Gtk.Popover. Gtk.DropDown
         # presents a combo-box role here but no AT-SPI selection or action
@@ -1033,20 +1037,7 @@ class ParentWindow(Adw.ApplicationWindow):
             self._time_status.set_expanded(value)
         bind_ui(self._time_status, get_value=self._time_status.get_expanded,
                 set_value=set_time_expanded)
-        # Desktop icon themes don't all include an hourglass.
-        hourglass_svg = (
-            b'<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" '
-            b'viewBox="0 0 22 22" fill="#705bf1">'
-            b'<path fill-rule="evenodd" d="M7 1.5H15Q18 1.5 16.5 4.4L12.7 11'
-            b' 16.5 17.6Q18 20.5 15 20.5H7Q4 20.5 5.5 17.6L9.3 11'
-            b' 5.5 4.4Q4 1.5 7 1.5Z M7 3Q6.4 3 6.8 3.7L11 11L6.8 18.3'
-            b'Q6.4 19 7 19H15Q15.6 19 15.2 18.3L11 11L15.2 3.7'
-            b'Q15.6 3 15 3Z"/>'
-            b'<path d="M9 5.5H13L11 9Z M8.5 17.5H13.5L11 14Z" fill-opacity=".55"/>'
-            b'</svg>'
-        )
-        hourglass_icon = Gio.BytesIcon.new(GLib.Bytes.new(hourglass_svg))
-        self._time_status.add_prefix(self._setting_icon(hourglass_icon))
+        self._time_status.add_prefix(self._setting_icon("onpc-hourglass-symbolic"))
         self._time_status_value = localized(Gtk.Label, 
             label=m.LOADING, valign=Gtk.Align.CENTER,
             css_classes=["remaining-time-value"],
@@ -1089,7 +1080,7 @@ class ParentWindow(Adw.ApplicationWindow):
         app_limits_page.set_child(app_limits_scroll)
         set_automation_id(app_limits_page, "parent-app-limits-page")
         pages.add_titled_with_icon(
-            app_limits_page, "app-limits", m.APP_LIMITS, "view-grid-symbolic",
+            app_limits_page, "app-limits", m.APP_LIMITS, APP_LIMITS_ICON,
         )
 
         app_limits = Gtk.Box(
@@ -1199,13 +1190,13 @@ class ParentWindow(Adw.ApplicationWindow):
         self._update_apps_loading_ui()
 
     @staticmethod
-    def _setting_icon(icon):
+    def _setting_icon(icon_name):
         container = Gtk.CenterBox(
             valign=Gtk.Align.CENTER,
             css_classes=["setting-icon"],
         )
         container.set_center_widget(Gtk.Image(
-            gicon=icon,
+            icon_name=icon_name,
             pixel_size=22,
             valign=Gtk.Align.CENTER,
         ))
@@ -1218,7 +1209,7 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         heading = Gtk.Box(spacing=10, css_classes=["calculation-heading"])
         heading.append(Gtk.Image(
-            icon_name="accessories-calculator-symbolic", pixel_size=18,
+            icon_name="onpc-calculator-symbolic", pixel_size=18,
             css_classes=["calculation-icon"],
         ))
         heading.append(localized(Gtk.Label,
@@ -1441,7 +1432,7 @@ class ParentWindow(Adw.ApplicationWindow):
         ))
         notice.append(labels)
         info = localized(Gtk.Button,
-            icon_name="dialog-information-symbolic", tooltip_text=m.SUPPORTED_PLATFORMS,
+            icon_name=INFO_ICON, tooltip_text=m.SUPPORTED_PLATFORMS,
             valign=Gtk.Align.CENTER, css_classes=["flat", "info-popover-toggle"],
         )
         describe_control(info, m.SUPPORTED_PLATFORMS, m.OPEN_HELP_ABOUT_SUPPORTED_PLATFORMS,
@@ -1484,7 +1475,7 @@ class ParentWindow(Adw.ApplicationWindow):
                              name=None, description=None, tooltips=None):
         show_tooltip, hide_tooltip = tooltips or (title, title)
         button = localized(Gtk.ToggleButton,
-            active=False, icon_name="dialog-information-symbolic",
+            active=False, icon_name=INFO_ICON,
             tooltip_text=show_tooltip, valign=Gtk.Align.CENTER,
             css_classes=["info-popover-toggle"],
         )
@@ -1585,7 +1576,7 @@ class ParentWindow(Adw.ApplicationWindow):
         button = self._info_popover_button(
             "parent-access-status", title=m.APP_LIMIT_STATUS,
             subtitle=m.UNDERSTANDING_TEMPORARY_APP_ACCESS,
-            icon_name="view-grid-symbolic", content=content,
+            icon_name=APP_LIMITS_ICON, content=content,
         )
         button.add_css_class("flat")
         return button
@@ -3687,6 +3678,7 @@ class Application(Adw.Application):
                 window.get_display(), self._css_provider,
                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
             )
+            add_product_icons(window.get_display())
 
     def _show_management_denied(self):
         """Explain an explicit broker refusal without creating management UI."""

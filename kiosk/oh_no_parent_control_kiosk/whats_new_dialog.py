@@ -74,7 +74,7 @@ class WhatsNewDialog(Gtk.Window):
             describe_control(more, m.SEE_MORE, m.SEE_MORE, automation_id='whats-new-see-more')
             footer.append(more)
         actions = Gtk.Box(spacing=16)
-        info = Gtk.Image(icon_name='dialog-information-symbolic', pixel_size=24,
+        info = Gtk.Image(icon_name='onpc-info-symbolic', pixel_size=24,
                          css_classes=['kiosk-whats-new-info'])
         actions.append(info)
         hint = localized(Gtk.Label, label=m.WHATS_NEW_MENU_HINT, wrap=True, xalign=0,

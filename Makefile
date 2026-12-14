@@ -128,6 +128,7 @@ COMMON_SOURCES += grant_client.py
 COMMON_SOURCES += soft_block_status.py
 COMMON_SOURCES += build_info.py dialog_layout.py rendering.py
 COMMON_SOURCES += platform_support.py
+COMMON_ICONS := $(wildcard common/oh_no_parent_control_ui/icons/*.svg)
 KIOSK_SOURCES := __init__.py agent_locale.py chrome.py duration_controls.py floating_islands.py preference_dialog.py preset_dialog.py lava.py lava_artwork.py lightning.py main.py model.py request_content.py selection_store.py session_logout.py snowflakes.py thunder.py
 KIOSK_SOURCES += notifications.py display_config.py
 KIOSK_SOURCES += whats_new.py whats_new_dialog.py
@@ -188,7 +189,7 @@ PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	$(addprefix tools/,bump_version.py render_polkit_policy.py package_notice oh-no-parent-control-login-check execution_policy_ready.py execution_policy_probe execution_probe_gate.c execution_probe_witness.c execution_probe_protocol.h session_limit_check.py session_gate.c session_gate_sync.py pam_oh_no_parent_control.c provision.py) \
 	$(addprefix broker/,oh-no-parent-control-broker oh-no-parent-control-migrate-state oh-no-parent-control-uninstall oh-no-parent-control-query-usage) \
 	$(addprefix broker/oh_no_parent_control/,$(BROKER_SOURCES)) \
-	common/__init__.py $(addprefix common/oh_no_parent_control_ui/,$(COMMON_SOURCES) feedback.css rich_editor/application_ui.js rich_editor/quill.js rich_editor/quill.snow.css rich_editor/quill.js.LICENSE.txt rich_editor/LICENSE) \
+	common/__init__.py $(addprefix common/oh_no_parent_control_ui/,$(COMMON_SOURCES) feedback.css rich_editor/application_ui.js rich_editor/quill.js rich_editor/quill.snow.css rich_editor/quill.js.LICENSE.txt rich_editor/LICENSE) $(COMMON_ICONS) \
 	kiosk/oh-no-parent-control $(addprefix kiosk/oh_no_parent_control_kiosk/,$(KIOSK_SOURCES) style.css kiosk-background-still.png kiosk-background-scenery-clear.png fonts/Monocraft.ttf fonts/OFL.txt) \
 	$(KIOSK_CJK_FONT_ASSETS) \
 	parent/oh-no-parent-control-parent $(addprefix parent/oh_no_parent_control_parent/,$(PARENT_SOURCES) style.css experimental.svg) \
@@ -652,6 +653,8 @@ endif
 	install -m 0644 common/__init__.py "$(DESTDIR)$(PRODUCT_LIBDIR)/common/"
 	install -m 0644 $(addprefix common/oh_no_parent_control_ui/,$(COMMON_SOURCES)) "$(DESTDIR)$(PRODUCT_LIBDIR)/common/oh_no_parent_control_ui/"
 	install -m 0644 common/oh_no_parent_control_ui/feedback.css "$(DESTDIR)$(PRODUCT_LIBDIR)/common/oh_no_parent_control_ui/"
+	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/common/oh_no_parent_control_ui/icons"
+	install -m 0644 $(COMMON_ICONS) "$(DESTDIR)$(PRODUCT_LIBDIR)/common/oh_no_parent_control_ui/icons/"
 	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/common/oh_no_parent_control_ui/rich_editor"
 	install -m 0644 common/oh_no_parent_control_ui/rich_editor/application_ui.js common/oh_no_parent_control_ui/rich_editor/quill.js common/oh_no_parent_control_ui/rich_editor/quill.snow.css common/oh_no_parent_control_ui/rich_editor/quill.js.LICENSE.txt common/oh_no_parent_control_ui/rich_editor/LICENSE "$(DESTDIR)$(PRODUCT_LIBDIR)/common/oh_no_parent_control_ui/rich_editor/"
 	install -m 0644 $(addprefix kiosk/oh_no_parent_control_kiosk/,$(KIOSK_SOURCES)) kiosk/oh_no_parent_control_kiosk/style.css kiosk/oh_no_parent_control_kiosk/kiosk-background-still.png kiosk/oh_no_parent_control_kiosk/kiosk-background-scenery-clear.png child/request-options.json "$(DESTDIR)$(PRODUCT_LIBDIR)/kiosk/oh_no_parent_control_kiosk/"

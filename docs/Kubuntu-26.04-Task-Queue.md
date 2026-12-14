@@ -18,10 +18,12 @@
 | [x] | 020 | Keep the Kubuntu sign-in screen working after installation | 009 | Packaged sign-in screen starts after reboot on a clean Kubuntu VM | Clean install and reboot passed. SDDM opened a fresh local sign-in screen. |
 | [x] | 021 | Keep child protections working as the Kubuntu desktop starts | 009, 020 | Packaged Plasma locker readiness and child protection during fresh sign-in | Installed child sign-in passed with zero product faults. Clean baseline restored. |
 | [x] | 010 | Prepare a clean Kubuntu system for installed checks | 009, 020, 021 | Fixture retirement, clean DEB installation and a qualified shared SDDM sign-in route | Clean install and reboot passed. Both accounts signed in to Plasma on Wayland. Clean baseline restored. |
-| [ ] | 019 | [Align the remaining test plans with agreed behavior](Kubuntu-26.04-Tasks/019.md) | 010 | Reconcile briefs 011–015 with current requirements, all product changes since the plan began and available upgrade paths | 2–3 h |
+| [ ] | 023 | [Keep app blocks working after a child signs in](Kubuntu-26.04-Tasks/023.md) | 010 | Shared broker retry without the child's front end, checked on every supported platform | 4–6 h |
+| [ ] | 019 | [Align the remaining test plans with agreed behavior](Kubuntu-26.04-Tasks/019.md) | 010, 023 | Reconcile briefs 011–015 and 022 with current requirements, all product changes since the plan began and available upgrade paths | 2–3 h |
 | [ ] | 011 | [Verify enforcement through interruptions](Kubuntu-26.04-Tasks/011.md) | 010, 019 | Installed checks of privileged usage, lock recovery and system-bus policy | 2–4 h |
 | [ ] | 012 | [Verify where children can sign in and unlock](Kubuntu-26.04-Tasks/012.md) | 010, 019 | SDDM and GDM admission, authenticated return and effective app blocks | 2–4 h |
 | [ ] | 013 | [Verify time expiry and return to the same work](Kubuntu-26.04-Tasks/013.md) | 010, 019, 012 | Unattended expiry, graphical station approval, retained input and balance across session changes | 2–4 h |
 | [ ] | 014 | [Verify the countdown, reminders and request window](Kubuntu-26.04-Tasks/014.md) | 010, 019 | Live toggles, native reminders and one focused shared overlay | 1–3 h |
 | [ ] | 015 | [Verify upgrades and removal preserve system settings](Kubuntu-26.04-Tasks/015.md) | 010, 019 | Installed DEB lifecycle and ownership on Kubuntu | 2–4 h |
-| [ ] | 016 | [Record Kubuntu as supported](Kubuntu-26.04-Tasks/016.md) | 011, 012, 013, 014, 015 | Support metadata, design status and final traceability | 30–60 min |
+| [ ] | 022 | [Check that limits work without the countdown widget](Kubuntu-26.04-Tasks/022.md) | 010, 019, 012, 013, 014 | Screen limits, app limits, requests and saved time with the widget uninstalled or crashed | 2–4 h |
+| [ ] | 016 | [Record Kubuntu as supported](Kubuntu-26.04-Tasks/016.md) | 011, 012, 013, 014, 015, 022 | Support metadata, design status and final traceability | 30–60 min |

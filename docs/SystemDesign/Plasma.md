@@ -540,6 +540,10 @@ greeter (`ONPC-CORE-TIME-013`). [Screen-time requirements](../Specification.md#s
   the countdown and reminders, one focused overlay on repeated clicks, and
   refreshed time after an approval or close. Re-enable and verify one panel
   instance and the original layout.
+- Repeat the core limits with the widget removed by the child, uninstalled and
+  crashed while in use. Screen limits, app blocks, soft-app end, requests,
+  **Pause timer** and saved time must work in full, since the widget enforces
+  nothing (`ONPC-CORE-TIME-003`).
 - Verify install, upgrade and removal preserve the active display manager and
   administrator settings. On GDM with both desktops installed, a limited
   child must still be able to enter GNOME and be refused entry to Plasma.

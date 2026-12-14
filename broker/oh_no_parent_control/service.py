@@ -977,7 +977,7 @@ class Service:
                     raise AccessDenied("root required")
                 deferred_reply = True
                 threading.Thread(
-                    target=self._session_worker,
+                    target=self._transaction_worker,
                     args=(invocation, method, caller_uid, *parameters.unpack()),
                     daemon=True,
                 ).start()
@@ -994,8 +994,10 @@ class Service:
                     value = json.loads(encoded)
                 except (ValueError, RecursionError) as error:
                     raise InvalidRequest("preferences are not valid JSON") from error
-                saved = self.broker.set_preferences(caller_uid, target_uid, value)
-                invocation.return_value(GLib.Variant("(s)", (json.dumps(saved),)))
+                deferred_reply = True
+                threading.Thread(target=self._transaction_worker,
+                                 args=(invocation, method, caller_uid, target_uid, value),
+                                 daemon=True).start()
             elif method in {"UpdateRequestPreferences", "UpdateRequestPreferencesWithUnit"}:
                 values = parameters.unpack()
                 target_uid, selected, custom, allow_soft, approver_uid = values[:5]
@@ -1010,18 +1012,11 @@ class Service:
                     caller_uid, target_uid, surface, muted,
                 )
                 invocation.return_value(GLib.Variant("(s)", (json.dumps(saved),)))
-            elif method == "SetParentControl":
-                target_uid, enabled, daily_limit_minutes = parameters.unpack()
-                saved = self.broker.set_parent_control(
-                    caller_uid, target_uid, enabled, daily_limit_minutes,
-                )
-                if self._plasma_panel is not None:
-                    self._plasma_panel.wake()
-                invocation.return_value(GLib.Variant("(s)", (json.dumps(saved),)))
-            elif method == "RevokeOneTimeGrant":
-                target_uid, = parameters.unpack()
-                self.broker.revoke_one_time_grant(caller_uid, target_uid)
-                invocation.return_value(None)
+            elif method in ("SetParentControl", "RevokeOneTimeGrant"):
+                deferred_reply = True
+                threading.Thread(target=self._transaction_worker,
+                                 args=(invocation, method, caller_uid, *parameters.unpack()),
+                                 daemon=True).start()
             elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime",
                             "GetGrantStatus", "GetOwnSoftAppLockSeconds"):
                 # The child's frequent soft-app query cannot occupy the slots for parent
@@ -1261,9 +1256,20 @@ class Service:
             return self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
 
     @operation_scope
-    def _session_worker(self, invocation, method, caller_uid, *args):
+    def _transaction_worker(self, invocation, method, caller_uid, *args):
+        """Run a method that can wait for another transaction, off the main loop."""
         try:
-            if method == "PrepareOwnSession":
+            result = None
+            if method == "SetPreferences":
+                result = json.dumps(self.broker.set_preferences(caller_uid, *args))
+            elif method == "SetParentControl":
+                result = json.dumps(self.broker.set_parent_control(caller_uid, *args))
+                plasma_panel = self._plasma_panel
+                if plasma_panel is not None:
+                    plasma_panel.wake()
+            elif method == "RevokeOneTimeGrant":
+                self.broker.revoke_one_time_grant(caller_uid, *args)
+            elif method == "PrepareOwnSession":
                 result = self.broker.prepare_own_session(caller_uid)
             elif method in ("EnterDesktopForService", "EnterLockedDesktop"):
                 target_uid, service, session_id, started, *route_args, deadline = args
@@ -1290,9 +1296,10 @@ class Service:
                 result = self.broker.recover_child_extension(
                     caller_uid, *args, on_recovered=monitor.recovered if monitor is not None else None)
             LOG.info("service.008", method=method)
-            GLib.idle_add(
-                self._return_value_variant, invocation, GLib.Variant("(b)", (result,)),
-            )
+            signature = {"SetPreferences": "(s)", "SetParentControl": "(s)",
+                         "RevokeOneTimeGrant": None}.get(method, "(b)")
+            value = None if signature is None else GLib.Variant(signature, (result,))
+            GLib.idle_add(self._return_value_variant, invocation, value)
         except BrokerError as error:
             emit_backend_failure(error)
             LOG.warning("service.009", method=method, error_type=error_code(error))
@@ -1300,7 +1307,7 @@ class Service:
                 record_exception(error)
             GLib.idle_add(self._return_error, invocation, error.dbus_name, str(error))
         except Exception as error:
-            emit_failure("broker", "unexpected")
+            emit_failure_once("broker", "unexpected", error)
             LOG.error("service.010", method=method, error_type=error_code(error))
             record_exception(error)
             GLib.idle_add(

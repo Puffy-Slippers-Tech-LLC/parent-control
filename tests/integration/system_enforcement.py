@@ -1076,6 +1076,7 @@ def broker_save_failure_recovery(record):
     """
     from product_logs import read_events
     from system_assertions import account_states
+    from system_graphical_expiry import wait_for
     from system_product_failures import allow_product_fault
     from system_removal_faults import Fault, identity, mounted_fault
 
@@ -1087,8 +1088,17 @@ def broker_save_failure_recovery(record):
         guest.require(condition, 'broker-save:' + reason)
 
     with PersistentCaller(parent) as caller:
+        def admitted_reply(method, signature, args):
+            def attempt():
+                reply = caller.call(method, signature, args)
+                # Startup reconciliation can still hold the transaction lock
+                # after activation. Busy confirms that no save was attempted.
+                return None if reply.get('error') == guest.BUS + '.Error.Busy' else reply
+
+            return wait_for(attempt, 'broker-save:transaction-still-busy:' + method)
+
         def request(method, signature='()', args=()):
-            return accepted(caller.call(method, signature, args), category='broker-save:call-failed')
+            return accepted(admitted_reply(method, signature, args), category='broker-save:call-failed')
 
         original = request('GetPreferences', '(u)', (child,))[0]
         preferences = json.loads(original)
@@ -1122,7 +1132,7 @@ def broker_save_failure_recovery(record):
             try:
                 guest.activate_broker(restart=False)
                 with allow_product_fault('broker', 'backend'):
-                    reply = caller.call('SetParentControl', '(ubu)', (child, True, 45))
+                    reply = admitted_reply('SetParentControl', '(ubu)', (child, True, 45))
                 require(reply.get('error') == guest.BUS + '.Error.RollbackFailure'
                         and 'result' not in reply, 'save-failure-not-exposed')
                 fresh = [row for row in read_events('broker')

@@ -26,8 +26,14 @@ PlasmoidItem {
     readonly property string shownReminder: view.reminder && reminder.item?.visible ? view.reminder.id : ""
     Plasmoid.status: available ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.HiddenStatus
     preferredRepresentation: fullRepresentation
-    toolTipMainText: view.request || ""
-    toolTipSubText: view.tooltip || ""
+    // Reach the panel's edges so that the pointer can move onto the tooltip without
+    // leaving the widget. The button then keeps the panel's usual margin itself.
+    Plasmoid.constraintHints: Plasmoid.CanFillArea
+    readonly property real panelThickness: vertical ? width : height
+    readonly property real buttonThickness: panelThickness - 2 * Math.max(1, Math.min(Kirigami.Units.largeSpacing,
+        Math.floor((panelThickness - Kirigami.Units.iconSizes.smallMedium) / 2)))
+    // The GNOME tooltip's text, one hint a line. Icons stand in for its bullets.
+    readonly property var hints: (view.tooltip || "").split("\n").map(line => line.replace(/^•\s*/, ""))
 
     TaskManager.TasksModel {
         id: tasks
@@ -93,9 +99,8 @@ PlasmoidItem {
         const start = mapToItem(null, 0, 0)
         const before = vertical ? start.y : start.x
         const after = vertical ? Window.height - before - height : Window.width - before - width
-        const room = vertical ? width : height
-        dividerBefore = inPanel && before > room
-        dividerAfter = inPanel && after > room
+        dividerBefore = inPanel && before > buttonThickness
+        dividerAfter = inPanel && after > buttonThickness
     }
     Timer {
         interval: 1000
@@ -171,109 +176,142 @@ PlasmoidItem {
         }
     }
 
+    // Plasma shows PlasmoidItem's tooltip properties only for a compact icon. A
+    // widget drawn in full on the panel needs its own tooltip area.
     // Colors, fonts, corners and spacing come from the current Plasma theme.
     // Only the logo and the final-minute glow have fixed colors.
-    fullRepresentation: Templates.Button {
-        id: button
-        readonly property real thickness: root.vertical ? width : height
-        readonly property bool active: hovered || visualFocus
-        readonly property real seconds: root.view.seconds ?? 0
-        readonly property real dividerSpace: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
-        Layout.minimumWidth: !root.available || root.vertical ? 0 : implicitWidth
-        Layout.minimumHeight: !root.available || !root.vertical ? 0 : implicitHeight
+    fullRepresentation: PlasmaCore.ToolTipArea {
+        Layout.minimumWidth: !root.available || root.vertical ? 0 : button.implicitWidth
+        Layout.minimumHeight: !root.available || !root.vertical ? 0 : button.implicitHeight
         Layout.preferredWidth: Layout.minimumWidth
         Layout.preferredHeight: Layout.minimumHeight
-        implicitWidth: implicitContentWidth + leftPadding + rightPadding
-        implicitHeight: implicitContentHeight + topPadding + bottomPadding
-        leftInset: !root.vertical && root.dividerBefore ? dividerSpace : 0
-        rightInset: !root.vertical && root.dividerAfter ? dividerSpace : 0
-        topInset: root.vertical && root.dividerBefore ? dividerSpace : 0
-        bottomInset: root.vertical && root.dividerAfter ? dividerSpace : 0
-        leftPadding: leftInset + (root.vertical ? 0 : Kirigami.Units.largeSpacing)
-        rightPadding: rightInset + (root.vertical ? 0 : Kirigami.Units.largeSpacing)
-        topPadding: topInset + (root.vertical ? Kirigami.Units.largeSpacing : 0)
-        bottomPadding: bottomInset + (root.vertical ? Kirigami.Units.largeSpacing : 0)
-        hoverEnabled: true
-        visible: root.available
-        enabled: root.available
-        LayoutMirroring.enabled: root.view.rtl === true
-        LayoutMirroring.childrenInherit: true
-        Accessible.name: root.view.request || ""
-        Accessible.description: root.view.description || ""
-        onClicked: root.activate("request")
-        // Flash each time the number changes, for as long as GNOME does.
-        onSecondsChanged: if (root.view.animation && seconds < 60) flash.restart()
-        Timer { id: flash; interval: 350 }
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton
-            onClicked: root.activate("menu")
-        }
-        Repeater {
-            model: [root.dividerBefore, root.dividerAfter]
-            Kirigami.Separator {
-                required property int index
-                required property bool modelData
-                readonly property real inset: Kirigami.Units.smallSpacing / 2
-                visible: modelData
-                x: root.vertical ? inset : index * (button.width - width)
-                y: root.vertical ? index * (button.height - height) : inset
-                width: root.vertical ? button.width - 2 * inset : 1
-                height: root.vertical ? 1 : button.height - 2 * inset
-            }
-        }
-        background: Rectangle {
-            radius: Kirigami.Units.cornerRadius
-            color: Qt.alpha(Kirigami.Theme.highlightColor, button.down ? 0.4 : button.active ? 0.28 : 0.16)
-            border.color: Qt.alpha(Kirigami.Theme.highlightColor, button.down || button.active ? 1 : 0.6)
-            // GNOME's final-minute glow, from stylesheet.css. Keep it inside the border.
-            Item {
-                anchors { fill: parent; margins: parent.border.width }
-                clip: true
-                visible: flash.running
-                RectangularShadow {
-                    anchors { fill: parent; margins: Kirigami.Units.smallSpacing }
-                    radius: 4
-                    blur: 8 * 1.2 // Qt's documented match for an 8px CSS blur.
-                    spread: 2
-                    color: Qt.rgba(1, 123 / 255, 99 / 255, 0.95)
+        active: root.available
+        interactive: true
+        mainItem: ColumnLayout {
+            LayoutMirroring.enabled: root.view.rtl === true
+            LayoutMirroring.childrenInherit: true
+            spacing: 0
+            Repeater {
+                model: ["clock-symbolic", Qt.resolvedUrl("request-time-symbolic.svg"), "input-mouse-click-right-symbolic"]
+                PlasmaComponents3.ItemDelegate {
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    hoverEnabled: false
+                    spacing: Kirigami.Units.largeSpacing
+                    icon.name: modelData
+                    icon.width: Kirigami.Units.iconSizes.smallMedium
+                    icon.height: Kirigami.Units.iconSizes.smallMedium
+                    font.bold: index === 0
+                    text: root.hints[index] || ""
+                    Kirigami.Separator {
+                        visible: index > 0
+                        anchors { left: parent.left; right: parent.right; top: parent.top }
+                    }
                 }
             }
         }
-        contentItem: GridLayout {
-            columns: root.vertical ? 1 : 2
-            columnSpacing: Kirigami.Units.largeSpacing
-            rowSpacing: Kirigami.Units.smallSpacing
-            Kirigami.Icon {
-                id: icon
-                Layout.alignment: Qt.AlignCenter
-                source: Plasmoid.icon
-                roundToIconSize: false
-                implicitWidth: Math.max(Kirigami.Units.iconSizes.small,
-                    Math.min(Kirigami.Units.iconSizes.medium, button.thickness - 2 * Kirigami.Units.smallSpacing))
-                implicitHeight: implicitWidth
-                // Fill the artwork's transparent center so that it stays clear on light panels.
-                Rectangle {
-                    anchors { fill: parent; margins: parent.width * 0.1 }
-                    z: -1
-                    radius: width * 0.15
-                    color: "#281d7e"
-                }
-                RotationAnimator on rotation {
-                    running: root.available && root.view.animation && root.view.seconds <= 10
-                    from: 0
-                    to: 360
-                    duration: 1000
-                    loops: Animation.Infinite
-                    // A lock or new grant stops the spin at any angle. Stand the logo upright again.
-                    onStopped: icon.rotation = 0
+
+        Templates.Button {
+            id: button
+            anchors.centerIn: parent
+            width: root.vertical ? root.buttonThickness : parent.width
+            height: root.vertical ? parent.height : root.buttonThickness
+            readonly property bool active: hovered || visualFocus
+            readonly property real seconds: root.view.seconds ?? 0
+            readonly property real dividerSpace: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
+            implicitWidth: implicitContentWidth + leftPadding + rightPadding
+            implicitHeight: implicitContentHeight + topPadding + bottomPadding
+            leftInset: !root.vertical && root.dividerBefore ? dividerSpace : 0
+            rightInset: !root.vertical && root.dividerAfter ? dividerSpace : 0
+            topInset: root.vertical && root.dividerBefore ? dividerSpace : 0
+            bottomInset: root.vertical && root.dividerAfter ? dividerSpace : 0
+            leftPadding: leftInset + (root.vertical ? 0 : Kirigami.Units.largeSpacing)
+            rightPadding: rightInset + (root.vertical ? 0 : Kirigami.Units.largeSpacing)
+            topPadding: topInset + (root.vertical ? Kirigami.Units.largeSpacing : 0)
+            bottomPadding: bottomInset + (root.vertical ? Kirigami.Units.largeSpacing : 0)
+            hoverEnabled: true
+            visible: root.available
+            enabled: root.available
+            LayoutMirroring.enabled: root.view.rtl === true
+            LayoutMirroring.childrenInherit: true
+            Accessible.name: root.view.request || ""
+            Accessible.description: root.view.description || ""
+            onClicked: root.activate("request")
+            // Flash each time the number changes, for as long as GNOME does.
+            onSecondsChanged: if (root.view.animation && seconds < 60) flash.restart()
+            Timer { id: flash; interval: 350 }
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onClicked: root.activate("menu")
+            }
+            Repeater {
+                model: [root.dividerBefore, root.dividerAfter]
+                Kirigami.Separator {
+                    required property int index
+                    required property bool modelData
+                    readonly property real inset: Kirigami.Units.smallSpacing / 2
+                    visible: modelData
+                    x: root.vertical ? inset : index * (button.width - width)
+                    y: root.vertical ? index * (button.height - height) : inset
+                    width: root.vertical ? button.width - 2 * inset : 1
+                    height: root.vertical ? 1 : button.height - 2 * inset
                 }
             }
-            PlasmaComponents3.Label {
-                Layout.alignment: Qt.AlignCenter
-                text: root.view.label || ""
-                textFormat: Text.PlainText
-                font: root.vertical ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
+            background: Rectangle {
+                radius: Kirigami.Units.cornerRadius
+                color: Qt.alpha(Kirigami.Theme.highlightColor, button.down ? 0.4 : button.active ? 0.28 : 0.16)
+                border.color: Qt.alpha(Kirigami.Theme.highlightColor, button.down || button.active ? 1 : 0.6)
+                // GNOME's final-minute glow, from stylesheet.css. Keep it inside the border.
+                Item {
+                    anchors { fill: parent; margins: parent.border.width }
+                    clip: true
+                    visible: flash.running
+                    RectangularShadow {
+                        anchors { fill: parent; margins: Kirigami.Units.smallSpacing }
+                        radius: 4
+                        blur: 8 * 1.2 // Qt's documented match for an 8px CSS blur.
+                        spread: 2
+                        color: Qt.rgba(1, 123 / 255, 99 / 255, 0.95)
+                    }
+                }
+            }
+            contentItem: GridLayout {
+                columns: root.vertical ? 1 : 2
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: Kirigami.Units.smallSpacing
+                Kirigami.Icon {
+                    id: icon
+                    Layout.alignment: Qt.AlignCenter
+                    source: Plasmoid.icon
+                    roundToIconSize: false
+                    implicitWidth: Math.max(Kirigami.Units.iconSizes.small,
+                        Math.min(Kirigami.Units.iconSizes.medium, root.buttonThickness - 2 * Kirigami.Units.smallSpacing))
+                    implicitHeight: implicitWidth
+                    // Fill the artwork's transparent center so that it stays clear on light panels.
+                    Rectangle {
+                        anchors { fill: parent; margins: parent.width * 0.1 }
+                        z: -1
+                        radius: width * 0.15
+                        color: "#281d7e"
+                    }
+                    RotationAnimator on rotation {
+                        running: root.available && root.view.animation && root.view.seconds <= 10
+                        from: 0
+                        to: 360
+                        duration: 1000
+                        loops: Animation.Infinite
+                        // A lock or new grant stops the spin at any angle. Stand the logo upright again.
+                        onStopped: icon.rotation = 0
+                    }
+                }
+                PlasmaComponents3.Label {
+                    Layout.alignment: Qt.AlignCenter
+                    text: root.view.label || ""
+                    textFormat: Text.PlainText
+                    font: root.vertical ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
+                }
             }
         }
     }

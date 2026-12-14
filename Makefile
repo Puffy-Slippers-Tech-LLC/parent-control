@@ -87,7 +87,7 @@ endif
 CHILD_DIR := child
 PLASMA_DIR := $(DATADIR)/plasma/plasmoids/com.puffyslippers.ohnoParentControl
 PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
-PLASMA_UI := main.qml Reminder.qml launcher.js
+PLASMA_UI := main.qml Reminder.qml launcher.js request-time-symbolic.svg
 PLASMA_PREFERENCES := com.puffyslippers.OhNoParentControl.ChildPreferences.desktop
 PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
 SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control

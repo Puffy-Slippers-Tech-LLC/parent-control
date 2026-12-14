@@ -56,6 +56,24 @@ LOG_EVENT = json.dumps({'v': 1, 'event': 'diagnostic.rejected',
                        'operation': 0, 'fields': {}})
 
 
+class AuthorizationCaller(PersistentCaller):
+    def call(self, method, signature='()', args=()):
+        call = super().call
+        if method not in ('SetPreferences', 'SetParentControl', 'RevokeOneTimeGrant'):
+            return call(method, signature, args)
+
+        from system_graphical_expiry import wait_for
+
+        def admitted_reply():
+            # These methods return Busy before checking permissions or writing.
+            # Wait on the operation itself so reconciliation cannot take the
+            # lock between a readiness probe and the actual authorization check.
+            reply = call(method, signature, args)
+            return None if reply.get('error') == guest.BUS + '.Error.Busy' else reply
+
+        return wait_for(admitted_reply, 'authorization:transaction-still-busy:' + method)
+
+
 @pytest.fixture(scope='module')
 def accounts():
     guest.guard()
@@ -82,10 +100,9 @@ def accounts():
     values = {role: pwd.getpwnam(name).pw_uid for role, name in names.items()}
     values['kiosk'] = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
     # Empty policies exercise authorization without selecting application processes.
-    for reply in batch(values['parent1'], [
-            {'kind': 'call', 'method': 'SetParentControl', 'signature': '(ubu)',
-             'args': (values[role], False, 60)} for role in ('child1', 'child2', 'unrelated')]):
-        accepted(reply)
+    with AuthorizationCaller(values['parent1']) as manager:
+        for role in ('child1', 'child2', 'unrelated'):
+            accepted(manager.call('SetParentControl', '(ubu)', (values[role], False, 60)))
     print('onpc-system: stage=authorization-accounts outcome=ready')
     return values
 
@@ -102,7 +119,7 @@ def callers(accounts):
 
         def get(role):
             if role not in connections:
-                connections[role] = stack.enter_context(PersistentCaller(
+                connections[role] = stack.enter_context(AuthorizationCaller(
                     0 if role == 'root' else accounts[role], allow_root=role == 'root'))
             return connections[role]
 
@@ -462,7 +479,7 @@ def _root_method_permissions_and_approver_exclusion(accounts, callers):
             before = account_state(target) if method == 'SetParentControl' or not allowed else None
             reply = root.call(method, signature, args)
             if allowed:
-                result = accepted(reply)
+                result = accepted(reply, category='authorization:root-method:' + method)
                 if method in ('ListManagedUsers', 'ListApprovers'):
                     uids = {row[0] for row in result[0]}
                     expected = ('child1', 'child2') if method == 'ListManagedUsers' else (
@@ -1186,7 +1203,7 @@ def _real_selected_parent_authentication(accounts, callers, passwords, surface,
     accepted(manager.call('SetParentControl', '(ubu)', (target, True, 0)))
     try:
         before = snapshot_accounts(accounts)
-        with PersistentCaller(accounts[surface]) as caller, TextAgent(
+        with AuthorizationCaller(accounts[surface]) as caller, TextAgent(
                 caller, record_diagnostic=authentication_diagnostics) as agent:
             operation = request_operation(surface, target, selected)
             caller.send(operation)

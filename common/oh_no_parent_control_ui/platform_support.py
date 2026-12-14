@@ -2,8 +2,9 @@
 
 The package carries data/platform-support.json, generated from the development
 registry. A family is ``<os-release ID><VERSION_ID>-<machine>``, for example
-``ubuntu26.10-x86_64``. A family missing from that map, or an unreadable map or
-os-release, counts as not officially supported.
+``ubuntu26.10-x86_64``. Stock Kubuntu ships Ubuntu's os-release, so Ubuntu with
+the Plasma sign-in pairing is the Kubuntu family. A family missing from that map,
+or an unreadable map or os-release, counts as not officially supported.
 """
 
 from __future__ import annotations
@@ -24,14 +25,16 @@ class Platform:
     official_support: bool
 
 
-def detect(release: dict[str, str], machine: str, support: dict) -> Platform:
+def detect(release: dict[str, str], machine: str, support: dict, *, plasma: bool) -> Platform:
+    if plasma and release.get("ID") == "ubuntu":
+        release = {**release, "ID": "kubuntu", "NAME": "Kubuntu"}
     family = f"{release.get('ID', '')}{release.get('VERSION_ID', '')}-{machine}"
     name = f"{release.get('NAME', 'Linux')} {release.get('VERSION_ID', '')}".strip()
     return Platform(family, name, support.get(family) is True)
 
 
 @cache
-def current() -> Platform:
+def current(*, plasma: bool) -> Platform:
     try:
         release = platform.freedesktop_os_release()
     except OSError:
@@ -43,4 +46,4 @@ def current() -> Platform:
             raise ValueError("official_support must be an object")
     except (OSError, ValueError, KeyError, TypeError):
         support = {}
-    return detect(release, platform.machine(), support)
+    return detect(release, platform.machine(), support, plasma=plasma)

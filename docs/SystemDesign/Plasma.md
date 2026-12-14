@@ -449,7 +449,10 @@ access checks the running distribution as described in the
 ### Kubuntu 26.04 LTS
 
 Kubuntu already maps to the Ubuntu 26.04 DEB build. One DEB serves both
-desktops. Stock SDDM and Plasma satisfy `gdm3 | sddm` and
+desktops. Kubuntu has its own `official_support` flag. Stock Kubuntu reports
+`ID=ubuntu`, so the [Parent App's experimental notice](../../common/oh_no_parent_control_ui/platform_support.py)
+treats Ubuntu with SDDM as its default login manager as Kubuntu.
+Stock SDDM and Plasma satisfy `gdm3 | sddm` and
 `gnome-shell | plasma-session-wayland`. Reminders need Plasma's layer-shell QML
 module, so the DEB asks for `qml6-module-org-kde-layershell | gnome-shell`.
 Stock Kubuntu includes it. Malcontent and fapolicyd remain required

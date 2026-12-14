@@ -8,7 +8,7 @@ from gi.repository import Gio, GLib
 
 from broker.oh_no_parent_control import desktops
 from common.oh_no_parent_control_ui.languages import selected_language, session_language, supported_language
-from common.oh_no_parent_control_ui import messages as m
+from common.oh_no_parent_control_ui import messages as m, platform_support
 
 from common.oh_no_parent_control_ui.grant_client import GrantStatus
 from parent.oh_no_parent_control_parent.main import (
@@ -39,6 +39,14 @@ def test_sign_in_notice_names_the_admitted_desktop_and_requires_the_greeter(tmp_
     selected.symlink_to("gdm.service")
     monkeypatch.setattr(desktops, "_running_os_id", lambda: "ubuntu")
     assert "only to GNOME." in _sign_in_notice()
+
+
+def test_kubuntu_support_is_separate_from_ubuntu():
+    release = {"ID": "ubuntu", "NAME": "Ubuntu", "VERSION_ID": "26.04"}
+    support = {"ubuntu26.04-x86_64": True, "kubuntu26.04-x86_64": False}
+    for plasma, name, supported in ((False, "Ubuntu 26.04", True), (True, "Kubuntu 26.04", False)):
+        found = platform_support.detect(release, "x86_64", support, plasma=plasma)
+        assert (found.name, found.official_support) == (name, supported)
 
 
 class FakeDropDown:

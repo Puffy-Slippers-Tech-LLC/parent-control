@@ -90,6 +90,7 @@ PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
 PLASMA_UI := main.qml Reminder.qml launcher.js request-time-symbolic.svg
 PLASMA_PREFERENCES := com.puffyslippers.OhNoParentControl.ChildPreferences.desktop
 PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
+PLASMA_ENV := data/plasma-env/00-oh-no-parent-control.sh data/plasma-env/zz-oh-no-parent-control.sh
 SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
@@ -101,6 +102,7 @@ ACTIVATION_MANIFEST_PATHS += \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
 	$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker \
+	$(DATADIR)/oh-no-parent-control/plasma-env \
 	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf \
 	$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
@@ -235,7 +237,7 @@ PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metad
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
 PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/plasma_locker_check.py \
-	packaging/ubuntu_plasma.py data/pam-configs/oh-no-parent-control-sddm-greeter \
+	packaging/ubuntu_plasma.py $(PLASMA_ENV) data/pam-configs/oh-no-parent-control-sddm-greeter \
 	data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-plasma-locker \
 	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir \
 	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
@@ -692,6 +694,8 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -m 0644 data/pam-configs/oh-no-parent-control-session-limits data/pam-configs/oh-no-parent-control-kiosk-only \
 		data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-sddm-greeter "$(DESTDIR)$(DATADIR)/pam-configs/"
 	install -m 0644 packaging/ubuntu_plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
+	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env"
+	install -m 0644 $(PLASMA_ENV) "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env/"
 	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
 	install -m 0644 data/sddm.conf.d/90-oh-no-parent-control.conf "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	# Load Background.qml in the original directory so relative wallpapers still resolve.

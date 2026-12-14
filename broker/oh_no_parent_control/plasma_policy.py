@@ -10,7 +10,7 @@ import secrets
 import stat
 import subprocess
 import threading
-from time import monotonic
+from time import monotonic, time_ns
 
 from gi.repository import Gio, GLib
 
@@ -22,10 +22,12 @@ from .plasma_lock import PlasmaSessionMismatch, verified_compositor
 POLICY_PATH = Path("/run/oh-no-parent-control-plasma/limits.conf")
 POLICY_OWNER = 0
 POLICY_LIMIT = 1024 * 1024
-LOCKER_LINK = Path("/etc/xdg/kscreenlockerrc")
-LOCKER_NAME = "kscreenlockerrc"
+# KWin loads system.kdeglobals before kdeglobals and kscreenlockerrc.
+# KConfig tracks localized values separately. [] matches every locale.
+LOCKER_NAME = "system.kdeglobals"
 LOCKER_CONFIG = (b"# Managed by Oh No! Parent Control\n[Daemon]\n"
-                 b"Lock[$i]=true\nRequirePassword[$i]=true\nLockGrace[$i]=0\n")
+                 b"Lock[$i]=true\nRequirePassword[$i]=true\nLockGrace[$i]=0\n"
+                 b"Lock[][$i]=true\nRequirePassword[][$i]=true\nLockGrace[][$i]=0\n")
 RELOAD_TIMEOUT_MS = 3000
 LOGIN_NAME = "org.freedesktop.login1"
 BUS_NAME = "org.freedesktop.DBus"
@@ -148,10 +150,7 @@ class PlasmaPolicy:
         )
         return result.stdout.strip()
 
-    def _sync_locker_config(self, directory: int, uids: set[int]) -> None:
-        if uids and (LOCKER_LINK.readlink() != POLICY_PATH.parent / LOCKER_NAME
-                     or LOCKER_LINK.lstat().st_uid != POLICY_OWNER):
-            raise RuntimeError("Plasma locker policy link is unavailable")
+    def _sync_locker_config(self, directory: int, uids: set[int], content: bytes | None) -> None:
         descriptor = self._locker_file(directory)
         created = descriptor is None
         if descriptor is None:
@@ -182,7 +181,14 @@ class PlasmaPolicy:
                 self._locker_acl(descriptor, "/usr/bin/setfacl", "--set", ",".join(entries))
                 if self._locker_acl(descriptor, *read_acl) != expected:
                     raise RuntimeError("Plasma locker policy access could not be verified")
-            if created or changed:
+            # KConfig caches even unreadable globals by path and millisecond
+            # mtime. ACL changes only affect ctime. Invalidate the cache before
+            # reload, including a retry interrupted just after setfacl.
+            if changed or content != self._loaded:
+                if not created:
+                    info = os.fstat(descriptor)
+                    mtime = max(time_ns(), info.st_mtime_ns + 1_000_000)
+                    os.utime(descriptor, ns=(info.st_atime_ns, mtime))
                 os.fsync(descriptor)
             if created:
                 # Publish the prepared inode with its only name. Following
@@ -254,7 +260,7 @@ class PlasmaPolicy:
                 raise RuntimeError("invalid Plasma locker bus owner")
             pid, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetConnectionUnixProcessID",
                         GLib.Variant("(s)", (owner,)), "(u)")
-            with verified_compositor(pid, uid, LOCKER_LINK.parent if enabled else None):
+            with verified_compositor(pid, uid, POLICY_PATH.parent if enabled else None):
                 self._sessions.verify_plasma_compositor(session, pid, timeout_seconds=remaining())
                 call(owner, "/ScreenSaver", LOCKER_NAME_ON_BUS, "configure", None, "()")
             if enabled and session.locked:
@@ -271,7 +277,7 @@ class PlasmaPolicy:
     def owned_uids(self) -> set[int]:
         with self._directory() as directory:
             content, uids = self._read(directory)
-            self._sync_locker_config(directory, uids)
+            self._sync_locker_config(directory, uids, content)
             self._ensure_loaded(content)
             return uids
 
@@ -301,7 +307,7 @@ class PlasmaPolicy:
             else:
                 uids.discard(uid)
             content = _render(uids) if previous is not None or enabled else None
-            self._sync_locker_config(directory, uids)
+            self._sync_locker_config(directory, uids, content)
             if content != previous:
                 self._publish(directory, previous, content)
             self._ensure_loaded(content)

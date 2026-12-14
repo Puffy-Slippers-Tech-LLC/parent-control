@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from distro_pam import LOGIN_CHECK, TIME_CHECK, logical_lines, run, sddm_installed
-from lifecycle_migration import STATE_DIRECTORY, directory, erase, read, write
+from lifecycle_migration import STATE_DIRECTORY, erase, read, write
 
 
 PAM = Path('/etc/pam.d')
@@ -30,8 +30,8 @@ SYSTEMD = Path('/run/systemd/system')
 SERVICE_POLICY = Path('/usr/sbin/policy-rc.d')
 RUNTIME = Path('/run/oh-no-parent-control-plasma')
 FENCE = RUNTIME / 'sddm-session-ready'
-LOCKER_CONFIG = Path('/etc/xdg/kscreenlockerrc')
-LOCKER_CONFIG_TARGET = RUNTIME / LOCKER_CONFIG.name
+PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
+ENV_SCRIPTS = ('00-oh-no-parent-control.sh', 'zz-oh-no-parent-control.sh')
 TMPFILES = '/usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf'
 CHECK_MODULE = 'pam_oh_no_parent_control.so'
 SDDM_SESSION_TEST = 'session [success=1 default=ignore] pam_succeed_if.so quiet service != sddm'
@@ -134,7 +134,7 @@ def verify_pam():
         raise ValueError(f'SDDM PAM integration could not be verified: {error}') from error
 
 
-def lockers():
+def locker_integrations():
     services = [service for service in LOCKER_SERVICES if read(VENDOR_PAM / service, optional=True)]
     if (services or os.path.lexists(PLASMA_SESSION)) and tuple(services) != LOCKER_SERVICES:
         raise ValueError('native Plasma locker PAM services are incomplete')
@@ -143,34 +143,8 @@ def lockers():
     template = read(SHARE / 'pam/oh-no-parent-control-plasma-locker')[1]
     for service in services:
         yield PAM / service, template.replace(b'@NATIVE_SERVICE@', os.fsencode(VENDOR_PAM / service))
-
-
-def locker_config(*, install=False, check=False):
-    receipt = STATE_DIRECTORY / ('installed-plasma-' + LOCKER_CONFIG.name)
-    saved = read(receipt, private=True, optional=True)
-    expected = os.fsencode(LOCKER_CONFIG_TARGET) + b'\n'
-    if saved and saved[1] != expected:
-        raise ValueError('invalid Plasma locker configuration ownership')
-    if install and not check and not os.path.lexists(LOCKER_CONFIG.parent):
-        LOCKER_CONFIG.parent.mkdir(mode=0o755)
-    with directory(LOCKER_CONFIG.parent) as parent:
-        existing = os.path.lexists(LOCKER_CONFIG)
-        matches = LOCKER_CONFIG.is_symlink() and os.readlink(LOCKER_CONFIG) == str(LOCKER_CONFIG_TARGET)
-        if existing and (saved or install) and not matches:
-            raise ValueError('preserving conflicting Plasma locker configuration')
-        if check:
-            if install and not matches:
-                raise ValueError('Plasma locker configuration is unavailable')
-            return
-        if install and not existing:
-            write(receipt, expected)
-            os.symlink(LOCKER_CONFIG_TARGET, LOCKER_CONFIG.name, dir_fd=parent)
-            os.fsync(parent)
-        if not install and saved:
-            if matches:
-                os.unlink(LOCKER_CONFIG.name, dir_fd=parent)
-                os.fsync(parent)
-            erase(receipt)
+    for name in ENV_SCRIPTS:
+        yield PLASMA_ENV / name, read(SHARE / 'plasma-env' / name)[1]
 
 
 def verify_stock_session():
@@ -222,11 +196,10 @@ def verify():
     owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755, check=True)
     owned(CONFIG, sddm_config(installed=True), check=True)
     verify_stock_session()
-    active_lockers = list(lockers())
+    active_lockers = list(locker_integrations())
     for path, contents in active_lockers:
         owned(path, contents, check=True)
     if active_lockers:
-        locker_config(install=True, check=True)
         for name in ('oh-no-parent-control-plasma-locker-auth', 'oh-no-parent-control-plasma-locker-check'):
             if not read(LIBEXEC / name)[0].st_mode & 0o111:
                 raise ValueError('Plasma locker executable is unavailable')
@@ -242,14 +215,14 @@ def activate():
     if not CONFIG.parent.exists():
         CONFIG.parent.mkdir(mode=0o755)
     config = sddm_config(installed=False)
-    active_lockers = list(lockers())
+    active_lockers = list(locker_integrations())
     for path, mode in ((CONFIG, 0o644), (LAUNCHER, 0o755), *((path, 0o644) for path, _ in active_lockers)):
         owned(path, mode=mode, check=True)
     run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
-    for path, contents in active_lockers:
-        owned(path, contents)
     if active_lockers:
-        locker_config(install=True)
+        PLASMA_ENV.mkdir(mode=0o755, parents=True, exist_ok=True)
+        for path, contents in active_lockers:
+            owned(path, contents)
         run(['/usr/bin/systemctl', 'enable', LOCKER_SOCKET])
         if SYSTEMD.is_dir():
             run(['/usr/bin/deb-systemd-invoke', 'start', LOCKER_SOCKET])
@@ -272,8 +245,6 @@ def activate():
 
 def verify_removal():
     """Preflight every recorded file before the native package can erase it."""
-    if os.path.lexists(STATE_DIRECTORY / ('installed-plasma-' + LOCKER_CONFIG.name)):
-        locker_config(check=True)
     for path, mode in integrations():
         receipt = STATE_DIRECTORY / ('installed-plasma-' + path.name)
         if os.path.lexists(receipt):
@@ -281,14 +252,12 @@ def verify_removal():
 
 
 def integrations():
-    return ((CONFIG, 0o644), (LAUNCHER, 0o755), *((PAM / service, 0o644) for service in LOCKER_SERVICES))
+    return ((CONFIG, 0o644), (LAUNCHER, 0o755), *((PAM / service, 0o644) for service in LOCKER_SERVICES),
+            *((PLASMA_ENV / name, 0o644) for name in ENV_SCRIPTS))
 
 
 def remove():
     verify_removal()
-    config_receipt = STATE_DIRECTORY / ('installed-plasma-' + LOCKER_CONFIG.name)
-    if os.path.lexists(config_receipt):
-        locker_config()
     if any(os.path.lexists(STATE_DIRECTORY / ('installed-plasma-' + service)) for service in LOCKER_SERVICES):
         if SYSTEMD.is_dir():
             run(['/usr/bin/systemctl', 'stop', LOCKER_SOCKET, LOCKER_WORKERS])

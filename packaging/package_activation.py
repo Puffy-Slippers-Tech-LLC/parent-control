@@ -155,6 +155,7 @@ def activation_for(path: str) -> str:
         "usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Wellbeing.service",
         "usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/",
         "usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service",
+        "usr/share/oh-no-parent-control/plasma-env/",
         "usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/",
         "usr/share/gnome-session/",
         "usr/share/wayland-sessions/",

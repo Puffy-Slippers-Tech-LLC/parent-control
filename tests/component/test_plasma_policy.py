@@ -3,6 +3,7 @@
 from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 import os
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from dbusmock.testcase import BusType
@@ -28,10 +29,49 @@ def policy_path(tmp_path, monkeypatch):
     path = directory / "limits.conf"
     monkeypatch.setattr(plasma_policy, "POLICY_PATH", path)
     monkeypatch.setattr(plasma_policy, "POLICY_OWNER", os.getuid())
-    locker_link = tmp_path / "kscreenlockerrc"
-    locker_link.symlink_to(directory / plasma_policy.LOCKER_NAME)
-    monkeypatch.setattr(plasma_policy, "LOCKER_LINK", locker_link)
     return path
+
+
+def test_verified_compositor_requires_a_unique_final_policy_directory(tmp_path, monkeypatch):
+    # Pin our own PID and model its procfs entries around a packaged executable.
+    pid = os.getpid()
+    process = tmp_path / str(pid)
+    process.mkdir()
+    monkeypatch.setattr(plasma_lock, "_PROC", tmp_path)
+    monkeypatch.setattr(plasma_lock, "_KWIN", Path("/usr/bin/true"))
+    (process / "exe").symlink_to(plasma_lock._KWIN)
+    (process / "status").write_bytes(b"Uid:\t1001\t1001\t1001\t1001\n")
+    directory = plasma_policy.POLICY_PATH.parent
+    policy = str(directory)
+    home = tmp_path / "config"
+    home.symlink_to(directory)
+
+    def verify(*variables, uid=1001, required=directory):
+        (process / "environ").write_bytes(b"".join(os.fsencode(item) + b"\0" for item in variables))
+        with plasma_lock.verified_compositor(pid, uid, required):
+            pass
+
+    stock = f"XDG_CONFIG_DIRS=/etc/xdg:{policy}"
+    kubuntu = f"XDG_CONFIG_DIRS=/home/child/.config/kdedefaults:/etc/xdg:/usr/share/kubuntu-default-settings/kf5-settings:{policy}"
+    verify(stock)
+    verify(kubuntu, "XDG_CONFIG_HOME=/home/child/.config")
+    verify(f"XDG_CONFIG_DIRS=/tmp/child:{policy}")
+    verify(stock, "XDG_CONFIG_DIRS=/etc/xdg")  # getenv reads the first value.
+    verify(required=None)  # Disabling limits can reload a pre-install desktop.
+    with pytest.raises(RuntimeError, match="native compositor"):
+        verify(stock, uid=1002)
+
+    for variables in (
+        (), ("XDG_CONFIG_DIRS=/etc/xdg", stock), ("XDG_CONFIG_DIRS=/etc/xdg:/proc/self/cwd",),
+        (stock + ":/proc/self/cwd",), (stock + ":/tmp/child",),
+        (stock, f"XDG_CONFIG_HOME={policy}"), (stock, f"XDG_CONFIG_HOME={home}"),
+    ):
+        with pytest.raises(RuntimeError, match="locker policy location"):
+            verify(*variables)
+    for alias in (policy, policy + "/", f"//run//{directory.name}", f"/run/sub/../{directory.name}",
+                  "\ufeff" + policy):
+        with pytest.raises(RuntimeError, match="locker policy location"):
+            verify(f"XDG_CONFIG_DIRS={alias}:/etc/xdg:/tmp/child:{policy}")
 
 
 def test_only_the_managed_user_loses_unlock_and_idle_writes(policy_path):
@@ -70,8 +110,14 @@ def test_only_the_managed_user_loses_unlock_and_idle_writes(policy_path):
             with pytest.raises(RuntimeError):
                 policy.set_enabled(uid, True)
         assert policy.owned_uids() == {uid, other}
-        locker = policy_path.parent / plasma_policy.LOCKER_NAME
-        assert locker.read_bytes() == plasma_policy.LOCKER_CONFIG
+        # KWin loads global defaults before kscreenlockerrc. Lock both
+        # forms of each key without freezing unrelated Daemon settings.
+        locker = policy_path.parent / "system.kdeglobals"
+        assert locker.read_text().splitlines()[1:] == [
+            "[Daemon]",
+            "Lock[$i]=true", "RequirePassword[$i]=true", "LockGrace[$i]=0",
+            "Lock[][$i]=true", "RequirePassword[][$i]=true", "LockGrace[][$i]=0",
+        ]
         with locker.open("rb") as stream:
             acl = policy._locker_acl(stream.fileno(), "/usr/bin/getfacl", "--omit-header", "--numeric").splitlines()
         assert acl == ["user::rw-", *(f"user:{allowed}:r--" for allowed in sorted((uid, other))),
@@ -130,11 +176,11 @@ def test_policy_reconciliation_preserves_unowned_rules(tmp_path, policy_path):
         policy.set_enabled(1001, True)
     assert path.is_symlink() and path.samefile(other)
     path.unlink()
-    plasma_policy.LOCKER_LINK.unlink()
-    plasma_policy.LOCKER_LINK.write_bytes(b"[Daemon]\nAutolock=false\n")
-    with pytest.raises(OSError):
+    locker = policy_path.parent / plasma_policy.LOCKER_NAME
+    locker.write_bytes(b"[Daemon]\nAutolock=false\n")
+    with pytest.raises(RuntimeError, match="unrecognized Plasma locker policy file"):
         policy.set_enabled(1001, True)
-    assert plasma_policy.LOCKER_LINK.read_bytes() == b"[Daemon]\nAutolock=false\n"
+    assert locker.read_bytes() == b"[Daemon]\nAutolock=false\n"
     assert not path.exists()
 
 
@@ -190,14 +236,34 @@ def test_live_plasma_locker_reloads_verified_policy_when_access_changes(policy_p
     policy = plasma_policy.PlasmaPolicy(Mock(), sessions=sessions, transport=transport)
     with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()) as verify:
         policy.set_enabled(1001, True)
+        locker = policy_path.parent / "system.kdeglobals"
+        initial = locker.stat().st_mtime_ns
         policy.set_enabled(1001, True)  # An unchanged pass does not restart the idle timer.
+        assert locker.stat().st_mtime_ns == initial
         policy.set_enabled(1001, False)
+        assert locker.stat().st_mtime_ns >= initial + 1_000_000
     assert observed == [True, False]
     assert [call.args for call in verify.call_args_list] == [
-        (1234, 1001, plasma_policy.LOCKER_LINK.parent), (1234, 1001, None),
+        (1234, 1001, policy_path.parent), (1234, 1001, None),
     ]
     assert sessions.verify_plasma_compositor.call_count == 2
     sessions.lock.assert_called_once_with(session.session_id, timeout_seconds=3)
+
+
+def test_enabling_a_second_child_invalidates_cached_globals_even_on_retry(policy_path):
+    policy = plasma_policy.PlasmaPolicy(Mock())
+    policy.set_enabled(1001, True)
+    locker = policy_path.parent / "system.kdeglobals"
+    initial = locker.stat().st_mtime_ns
+    with patch.object(plasma_policy.os, "utime", side_effect=InterruptedError):
+        with pytest.raises(InterruptedError):
+            policy.set_enabled(1002, True)
+    # setfacl already succeeded. KConfig still needs a distinct millisecond
+    # timestamp, even for two changes in the same clock tick.
+    with patch.object(plasma_policy, "time_ns", return_value=initial):
+        policy.set_enabled(1002, True)
+    assert locker.stat().st_mtime_ns >= initial + 1_000_000
+    assert policy.owned_uids() == {1001, 1002}
 
 
 def test_locker_startup_can_wait_only_after_protected_sign_in(policy_path, sddm_hooks):
@@ -242,7 +308,7 @@ def test_locker_startup_can_wait_only_after_protected_sign_in(policy_path, sddm_
         bus.call_sync.side_effect = [owner, pid, GLib.Variant("()", ())]
         with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()) as verify:
             policy.set_enabled(1001, True)
-        verify.assert_called_once_with(1234, 1001, plasma_policy.LOCKER_LINK.parent)
+        verify.assert_called_once_with(1234, 1001, policy_path.parent)
         sessions.verify_plasma_compositor.assert_called_once_with(session, 1234, timeout_seconds=3)
         assert bus.call_sync.call_args.args[:4] == (":1.3", "/ScreenSaver", "org.kde.screensaver", "configure")
 

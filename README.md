@@ -118,12 +118,16 @@ and account authentication.
 
 | Preview | Command |
 | --- | --- |
-| Parent window | `make preview-parent` |
-| Kiosk screen | `make preview-kiosk` |
-| Shared child request overlay | `make preview-child-overlay` |
-| Child extension in nested GNOME Shell | `make preview-child` |
+| Parent App | `tools/preview-parent` |
+| Child panel and request overlay | `tools/preview-child` |
+| Request station | `tools/preview-kiosk` |
+| Request overlay at a chosen resolution | `tools/preview-kiosk --child-overlay` |
 
-Close the preview or press Ctrl+C to stop. Use **Change Screens** in kiosk/overlay previews to set resolution and scale.
+Add `--plasma` to the first three to see what Kubuntu users see. It opens the
+surface in a container with Kubuntu's own desktop, defaults and packages. See
+[Plasma previews](docs/SystemDesign/Plasma.md#development-previews).
+
+Close the preview or press Ctrl+C to stop. Use **Change Screens** in `tools/preview-kiosk` to set resolution and scale.
 
 The watcher has a draggable 30%/70% split. The left terminal uses VS Code Dark+
 colors, wraps at its current width and scrolls vertically. It follows `fix-tests`

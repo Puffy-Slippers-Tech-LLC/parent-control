@@ -22,7 +22,9 @@
 - **Child App:** Fixed bursts of repeated checks with the broker when pausing or using approved time.
 - **Child App:** Retries saving recent screen time when the parental controls timer is briefly busy, so active use is not lost from the child's countdown.
 - **Child App:** Retries slow clock checks so the countdown can load after sign-in on busy computers.
+- **Child App:** Fixed a desktop crash during "Reboot now" on Ubuntu 26.10 that could interrupt the child's next sign-in with a crash report.
 - **Parent App:** Fixed routine "busy, try again" answers being recorded as errors in the diagnostic logs.
+- **Parent App:** Saving app access or screen time, or revoking approved time, now waits for brief background work to finish instead of showing an error report.
 - **Parent App:** Background refreshes interrupted by a broker restart show a brief notification and keep the window usable.
 - **Parent App:** The Parent App and Kiosk Station notifications use less memory on computers without graphics acceleration.
 - **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.

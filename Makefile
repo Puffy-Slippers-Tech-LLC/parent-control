@@ -247,7 +247,7 @@ PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
 	packaging/lifecycle_migration.py packaging/distro_pam.py packaging/fedora_selinux.py
 PACKAGE_SOURCE_FILES += tools/snap_policy.c tools/snap_policy.bpf.c tools/snap_policy.h
 
-.PHONY: publish updateversion bump-version build install uninstalldeb check-release-version check check-unit check-component check-test-fixtures build-test-fixtures build-test-artifacts verify-test-artifacts check-child-node check-child-gjs check-child-shell check-marker check-coverage check-static check-shell check-gjs _install-product-files _generate-package-activation-manifest pack-extension install-extension preview-kiosk preview-parent preview-child preview-child-overlay
+.PHONY: publish updateversion bump-version build install uninstalldeb check-release-version check check-unit check-component check-test-fixtures build-test-fixtures build-test-artifacts verify-test-artifacts check-child-node check-child-gjs check-child-shell check-marker check-coverage check-static check-shell check-gjs _install-product-files _generate-package-activation-manifest pack-extension install-extension
 
 DEB_HOST_ARCH ?= amd64
 
@@ -508,26 +508,6 @@ check-source:
 check: check-source
 	@$(MAKE) --no-print-directory check-unit
 	@tools/run-tests component tests/component -m component
-
-.PHONY: preview-version
-preview-version:
-	@$(PYTHON) -B tools/bump_version.py --latest
-
-preview-kiosk: preview-version translations
-	# The preview watches kiosk assets and source files; no manual relaunch is needed.
-	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=kiosk $(PYTHON) -m oh_no_parent_control_kiosk.preview
-
-preview-child-overlay: preview-version translations
-	# The child overlay is the kiosk GUI in overlay mode, with the current child locked.
-	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=kiosk $(PYTHON) -m oh_no_parent_control_kiosk.preview --child-overlay
-
-preview-parent: preview-version translations
-	# The preview watches parent source and CSS files; no backend or installation is needed.
-	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=parent $(PYTHON) -m oh_no_parent_control_parent.preview
-
-preview-child: preview-version message-assets translations
-	# A nested Shell loads the checkout by temporary symlink; host settings stay untouched.
-	$(CHILD_DIR)/preview
 
 .PHONY: translations check-translations update-pot
 .PHONY: message-assets

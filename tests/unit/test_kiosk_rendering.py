@@ -435,7 +435,6 @@ class KioskRenderingTests(unittest.TestCase):
     def test_child_overlay_reuses_the_fullscreen_kiosk_gui(self):
         source = KIOSK_MAIN.read_text(encoding="utf-8")
         content = KIOSK_CONTENT.read_text(encoding="utf-8")
-        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         css = (ROOT / "kiosk/oh_no_parent_control_kiosk/style.css").read_text(
             encoding="utf-8",
         )
@@ -469,8 +468,6 @@ class KioskRenderingTests(unittest.TestCase):
         self.assertIn("muted_for_surface", content)
         self.assertIn('self.add_css_class("oh-no-parent-control-window")', source)
         self.assertIn("window.oh-no-parent-control-window", css)
-        self.assertIn("preview-child-overlay:", makefile)
-        self.assertIn("oh_no_parent_control_kiosk.preview --child-overlay", makefile)
         self.assertIn(
             "if self._child_overlay:\n            help_item = self._hud_menu_item(m.HELP_2, HELP, identity=\"help\")",
             source,

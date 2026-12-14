@@ -20,7 +20,8 @@ onpc_preview_exit() {
 onpc_preview_exit_on_signal() {
     local signal=$1 status
     trap - EXIT HUP INT TERM
-    printf 'Received %s; stopping the nested child preview.\n' "$signal" >&2
+    # Writing fails once the terminal has closed; cleanup must still run.
+    printf 'Received %s; stopping the nested child preview.\n' "$signal" >&2 || true
     onpc_preview_cleanup || true
     case $signal in
         HUP) status=129 ;;

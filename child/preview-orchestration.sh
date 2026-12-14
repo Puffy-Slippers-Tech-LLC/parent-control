@@ -917,7 +917,9 @@ onpc_preview_stop_private_services() {
 }
 
 onpc_preview_cleanup() {
-    local status=0
+    # A signal can interrupt the reload loop's `IFS= read`, whose empty IFS
+    # then applies here and stops process identities from being parsed.
+    local status=0 IFS=$' \t\n'
     onpc_preview_stop_shell || status=1
     onpc_preview_stop_private_services || status=1
     # The wrapper creates this private root with mktemp. Refuse broad or

@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- KWin fills labwc's window and receives every shortcut. -->
+<labwc_config>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no">
+      <action name="ToggleFullscreen"/>
+      <action name="ToggleKeybinds"/>
+    </windowRule>
+  </windowRules>
+</labwc_config>

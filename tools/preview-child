@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -B
+"""Preview the child panel and request overlay. Edits reload while it is open."""
+import sys
+
+from preview import main
+
+if __name__ == '__main__':
+    sys.exit(main('child', __doc__))

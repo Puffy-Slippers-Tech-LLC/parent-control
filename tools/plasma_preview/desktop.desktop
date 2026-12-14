@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Parent Control preview
+Exec=/src/tools/plasma_preview/desktop.sh

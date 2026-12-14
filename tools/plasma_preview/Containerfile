@@ -1,0 +1,36 @@
+# Kubuntu's own desktop and defaults, so a preview matches what users see.
+# ./setup.sh builds this image. The checkout is mounted at /src only at run time.
+# The list adds to kubuntu-desktop what the release image has and what affects
+# appearance: themes, fonts, graphics drivers and panel parts. Compare it with the
+# release manifest linked from docs/SystemDesign/Plasma.md for a new release.
+FROM docker.io/library/ubuntu:26.04
+ENV DEBIAN_FRONTEND=noninteractive
+COPY depends /tmp/depends
+# The container image drops translations and documentation that a desktop has.
+RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends kubuntu-desktop \
+        breeze-gtk-theme gnome-themes-extra-data kde-config-gtk-style qt6-gtk-platformtheme \
+        kwin-addons kubuntu-wallpapers mesa-vulkan-drivers libgl1-mesa-dri \
+        plasma-nm plasma-widgets-addons plasma-discover-notifier dolphin kate konsole kde-spectacle \
+        fonts-droid-fallback fonts-hack fonts-liberation fonts-noto-cjk fonts-noto-color-emoji \
+        fonts-noto-core fonts-noto-hinted fonts-noto-ui-core fonts-noto-unhinted fonts-ubuntu \
+        qt6-image-formats-plugins qml6-module-qt5compat-graphicaleffects \
+        at-spi2-core dbus-x11 ibus-gtk4 language-pack-en libpam-systemd systemd-sysv xdg-utils \
+        inotify-tools labwc wlr-randr mutter mutter-dev-bin pipewire-bin wireplumber gstreamer1.0-gtk4 \
+    && xargs -d '\n' -a /tmp/depends apt-get satisfy -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /tmp/depends
+# The test identities that the previews and VMs share. See common/oh_no_parent_control_ui/test_identities.py.
+RUN userdel --remove ubuntu \
+    && useradd --create-home --uid 1000 --groups sudo --shell /bin/bash --comment Jamie onpc-parent-jamie \
+    && useradd --create-home --uid 1010 --groups sudo --shell /bin/bash --comment Casey onpc-parent-casey \
+    && useradd --create-home --uid 1002 --shell /bin/bash --comment Jordan onpc-child-jordan \
+    && printf '%s:preview\n' onpc-parent-jamie onpc-parent-casey onpc-child-jordan | chpasswd
+RUN printf '%s\n' 'auth required pam_permit.so' 'account required pam_permit.so' \
+        'session required pam_unix.so' 'session required pam_systemd.so' > /etc/pam.d/onpc-preview \
+    && printf '%s\n' '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"' \
+        ' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">' \
+        '<busconfig><policy user="root"><allow own="com.puffyslippers.OhNoParentControl1"/></policy>' \
+        '<policy context="default"><allow send_destination="com.puffyslippers.OhNoParentControl1"/></policy></busconfig>' \
+        > /usr/share/dbus-1/system.d/com.puffyslippers.OhNoParentControl1.conf
+COPY onpc-preview@.service onpc-preview-broker.service /etc/systemd/system/

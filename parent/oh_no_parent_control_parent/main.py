@@ -129,10 +129,14 @@ CUSTOM_DAILY_LIMIT_SAVE_DELAY_MS = 350
 CATALOG_ROW_BATCH_SIZE = 8
 
 
-def _sign_in_notice():
+def _plasma_sign_in():
     manager = desktops.default_login_manager()
-    plasma = manager.signs_in("sddm") and manager.admits_limited_desktop()
-    return m.SCREEN_TIME_LIMIT_SIGN_IN_NOTICE % {"desktop": "KDE Plasma" if plasma else "GNOME"}
+    return manager.signs_in("sddm") and manager.admits_limited_desktop()
+
+
+def _sign_in_notice():
+    return m.SCREEN_TIME_LIMIT_SIGN_IN_NOTICE % {
+        "desktop": "KDE Plasma" if _plasma_sign_in() else "GNOME"}
 
 
 def _minutes_label(minutes):
@@ -379,7 +383,7 @@ class ParentWindow(Adw.ApplicationWindow):
         if self._preview:
             from .preview_data import PREVIEW_PLATFORM as platform
         else:
-            platform = platform_support.current()
+            platform = platform_support.current(plasma=_plasma_sign_in())
         self._platform = platform
         set_automation_id(self, "parent-window")
         # The application ID ends in ``.Parent``, but the shared installed

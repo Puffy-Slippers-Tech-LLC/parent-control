@@ -21,7 +21,7 @@ from system_extension_monitor import Shell
 from system_graphical_expiry import TIMER_UNIT, password_session, wait_for
 from system_product_failures import allow_product_fault
 from system_removal import grant_record
-from system_session_expiry import (LIMITS, grant, identities, installed_manager,
+from system_session_expiry import (LIMITS, identities, installed_manager,
                                   pam_password_status)
 from system_usage_checkpoint import (TIMER, Trace, bus_identity, covered, is_call,
                                      is_reply, merge, shell_senders, values)
@@ -160,8 +160,10 @@ def service_owners(reader):
     return tuple(bus_identity(system, 'GetNameOwner', name) for name in (guest.BUS, LOGIN, TIMER))
 
 
-def extension_writes(rows, broker, child):
-    return [row for row in rows if is_call(row, broker, PROPERTIES, 'Set', destination=ACCOUNTS)
+def extension_writes(rows, sender, child, *, accounts=ACCOUNTS):
+    return [row for row in rows if row['sender'] == sender and row['kind'] == 1
+            and row['destination'] in (ACCOUNTS, accounts)
+            and row['interface'] == PROPERTIES and row['member'] == 'Set'
             and row['path'] == f'/org/freedesktop/Accounts/User{child}'
             and values(row, '(ssv)')[:2] == (LIMITS, 'ActiveExtension')]
 
@@ -499,17 +501,15 @@ def check_native_conflict(kiosk, child, paused, start_native, record, label):
     guest.require(paused.running_beyond_daily_seconds == 0 and paused.saved_seconds > 0
                   and paused.running_mode == 'none' and paused.running_end_epoch_seconds == 0,
                   'pause-capture:native-conflict-start-not-paused')
-    native = start_native()
-    guest.require(sum(native) > time.time() and native[1] > 0
-                  and account_property(child, LIMITS, 'ActiveExtension') == native,
-                  'pause-capture:native-conflict-not-live')
-
-    # This status read independently observes the new tuple and queues recovery.
-    # A settled response to this read would publish the conflicting state.
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    broker = bus_identity(system, 'GetNameOwner', guest.BUS)
+    accounts = bus_identity(system, 'GetNameOwner', ACCOUNTS)
+    path = f'/org/freedesktop/Accounts/User{child}'
+    rules = (f"type='method_call',interface='{PROPERTIES}',member='Set',path='{path}',"
+             f"arg0='{LIMITS}',arg1='ActiveExtension'",
+             f"type='method_return',sender='{accounts}'",
+             f"type='method_return',sender='{broker}',destination='{kiosk.name}'")
     requested = 60
-    reply = kiosk.call('GetGrantStatus', '(uu)', (child, requested))
-    guest.require(reply == {'error': RECOVERY_PENDING},
-                  'pause-capture:broker-published-settled-status-during-conflict')
 
     def settled():
         reply = kiosk.call('GetGrantStatus', '(uu)', (child, requested))
@@ -517,7 +517,30 @@ def check_native_conflict(kiosk, child, paused, start_native, record, label):
             return None
         return decode_grant_status(reply, category='pause-capture:native-conflict-recovery-status')
 
-    after = wait_for(settled, 'pause-capture:native-conflict-did-not-settle', timeout=40)
+    with Trace(extra_rules=rules) as trace:
+        started = int(time.time())
+        writer = start_native()
+        # A read can queue recovery, encounter a busy broker, or see recovery
+        # already complete. Check the order of the writes and the first balance.
+        after = wait_for(settled, 'pause-capture:native-conflict-did-not-settle', timeout=40)
+        balance = trace.until(lambda row: row['kind'] == 2 and row['sender'] == broker
+                              and row['destination'] == kiosk.name)
+        guest.require(balance is not None, 'pause-capture:native-conflict-status-reply-unobserved')
+        rows = trace.rows[:trace.rows.index(balance)]
+
+    def acknowledged_writes(sender):
+        return [write for write in extension_writes(rows, sender, child, accounts=accounts)
+                if any(row['kind'] == 2 and is_reply(row, write, accounts) for row in rows)]
+
+    publications = acknowledged_writes(writer)
+    guest.require(len(publications) == 1, 'pause-capture:native-conflict-publication-unobserved')
+    publication = publications[0]
+    native = values(publication, '(ssv)')[2]
+    guest.require(started <= native[0] <= int(publication['wall']) < sum(native) and native[1] > 0,
+                  'pause-capture:native-conflict-not-live')
+    guest.require(any(rows.index(write) > rows.index(publication) and values(write, '(ssv)')[2] == (0, 0)
+                      for write in acknowledged_writes(broker)),
+                  'pause-capture:broker-published-settled-status-during-conflict')
     guest.require(time.time() < sum(native)
                   and account_property(child, LIMITS, 'ActiveExtension') == [0, 0]
                   and grant_record(child)[1] == stored and after.revision == paused.revision
@@ -527,7 +550,18 @@ def check_native_conflict(kiosk, child, paused, start_native, record, label):
                   and after.total_seconds == after.daily_remaining_seconds + paused.saved_seconds
                   and after.estimate_seconds == after.total_seconds + requested,
                   'pause-capture:native-conflict-changed-saved-grant-or-added-fixed-credit')
-    record(f'onpc.pause-capture.{label}', 'recovery-pending; native-tuple-cleared; exact-saved-grant')
+    record(f'onpc.pause-capture.{label}', 'native-tuple-cleared-before-status; exact-saved-grant')
+
+
+def publish_fixture_native_grant(child):
+    # The conflict check observes the acknowledged Set, which stays observable
+    # even if the broker clears the extension before another property read.
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    system.call_sync(ACCOUNTS, f'/org/freedesktop/Accounts/User{child}', PROPERTIES, 'Set',
+                     GLib.Variant('(ssv)', (LIMITS, 'ActiveExtension',
+                                           GLib.Variant('(tu)', (int(time.time()), APPROVED_SECONDS)))),
+                     GLib.VariantType.new('()'), Gio.DBusCallFlags.NONE, 10000, None)
+    return system.get_unique_name()
 
 
 @contextmanager
@@ -580,7 +614,6 @@ def request_native_ignore(shell, child, session, parent):
             # Keep input requests out of pytest's replayed failure transcript.
             print(f'\nONPC-SAVED-TIME-IGNORE reveal {boot} {session}:{pid}',
                   file=sys.__stdout__, flush=True)
-        started = int(time.time())
         submitted = ui('child-lock-native-ignore')
         if submitted == {'submitted': False, 'focused': True}:
             print(f'\nONPC-SAVED-TIME-IGNORE activate {boot} {session}:{pid}',
@@ -615,10 +648,7 @@ def request_native_ignore(shell, child, session, parent):
                       'pause-capture:native-ignore-approval-unavailable')
         guest.require(bus_identity(system, 'GetNameOwner', TIMER) == owner,
                       'pause-capture:native-ignore-timer-owner-changed')
-        native = account_property(child, LIMITS, 'ActiveExtension')
-        guest.require(started <= native[0] <= int(response['wall']) and sum(native) > time.time(),
-                      'pause-capture:native-ignore-no-live-deadline')
-        return native
+        return owner
 
 
 def listed_child_sessions(uid):
@@ -698,13 +728,7 @@ def verify(record, *, raw):
                     with raw_switch(session, reader) as away:
                         paused = pause_switched_away(kiosk, accounts, path, reader, away, record)
 
-                        def setup_native_conflict():
-                            deadline = grant(child, 1800)
-                            native = account_property(child, LIMITS, 'ActiveExtension')
-                            guest.require(sum(native) == deadline, 'pause-capture:native-fixture-replaced')
-                            return native
-
-                        check_native_conflict(kiosk, child, paused, setup_native_conflict, record,
+                        check_native_conflict(kiosk, child, paused, lambda: publish_fixture_native_grant(child), record,
                                               'native-fixture-conflict')
                         accepted(kiosk.call('UseSavedTime', '(ut)', (child, paused.revision)),
                                  category='pause-capture:cannot-restart-saved-grant')

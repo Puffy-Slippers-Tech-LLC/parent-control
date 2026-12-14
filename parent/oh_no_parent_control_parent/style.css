@@ -963,11 +963,12 @@ button.about-link > label {
   font-weight: 600;
 }
 
-.apps-panel > box > box {
-  border: 1px solid alpha(@window_fg_color, 0.11);
-  border-radius: 14px;
-  background: alpha(white, 0.78);
-  box-shadow: 0 3px 9px alpha(black, 0.06);
+/* The card already frames the grid. Drop the theme's boxed-list frame and keep
+   only its row separators. */
+.apps-panel list {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .apps-panel-header {
@@ -987,11 +988,13 @@ button.about-link > label {
 
 .app-policy-columns {
   min-height: 43px;
+  border-radius: 8px 8px 0 0;
   color: @window_fg_color;
-  background: alpha(white, 0.36);
+  background: alpha(@window_fg_color, 0.045);
 }
 
-.app-policy-column-header {
+.app-policy-column-header,
+.app-policy-columns .title {
   font-size: 15px;
   font-weight: 800;
 }
@@ -1033,11 +1036,6 @@ button.about-link > label {
 .app-policy-filter-item-label {
   font-size: 14px;
   font-weight: 600;
-}
-
-.app-policy-columns title {
-  font-size: 15px;
-  font-weight: 800;
 }
 
 .app-policy-icon-header {
@@ -1102,7 +1100,6 @@ button.about-link > label {
 
 .app-policy-row {
   min-height: 72px;
-  background: alpha(white, 0.32);
 }
 
 .app-policy-row title {

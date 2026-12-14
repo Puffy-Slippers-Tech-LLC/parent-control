@@ -577,6 +577,42 @@ The RPM keeps its Malcontent minimum and the Fedora 45 fapolicyd floor. A
 later target runs the same installed journeys with its own login manager and
 security policy. Existing Fedora Workstation results cover GNOME only. [Fedora login-manager change](https://docs.fedoraproject.org/en-US/release-notes/f44/#_kde_plasma_login_manager) · [Plasma Login Manager packages](https://packages.fedoraproject.org/pkgs/plasma-login-manager/plasma-login-manager/) · [Fresh PAM flow](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L212-L277) · [Retained activation](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp#L95-L124) · [Per-account session history](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/GreeterState.qml#L174-L220) · [Fedora package source](https://src.fedoraproject.org/rpms/plasma-login-manager/blob/f45/f/plasma-login-manager.spec) · [RPM dependencies](../../rpm/oh-no-parent-control.spec.in) · [Fedora lifecycle](../Fedora-Packaging.md#fedora-lifecycle)
 
+## Development previews
+
+`tools/preview-child --plasma`, `tools/preview-parent --plasma` and
+`tools/preview-kiosk --plasma` show what Kubuntu users see. Each opens a window
+on the development desktop from a [container](../../tools/plasma_preview/Containerfile)
+with Kubuntu 26.04's own packages and defaults, and leaves the host's desktop,
+packages and settings alone. The package list follows Kubuntu's
+[release manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest). `./setup.sh` builds the image and
+`./setup.sh --preview-only` builds just the image. Both reuse an image that matches the recipe
+and the [package dependencies](../../debian/control). A preview never builds it.
+
+| Real | Sample |
+| --- | --- |
+| KWin, the Plasma shell and panel, KDE's password dialog, fonts, icons and theme | Screen time, reminders and language from a [stand-in broker](../../tools/plasma_preview/broker.py) |
+| A logind session on a local seat, Polkit and password checks | The request form's and Parent App's preview data |
+| The widget, its controller and the [script that places it](../../broker/oh_no_parent_control/plasma_panel.js) | Grants, which change nothing |
+
+The child preview signs in as Jordan and the Parent App preview as Jamie. Every
+account's password is `preview`. The request station runs GNOME Kiosk on Kubuntu
+too, so its preview keeps the usual viewer and uses Kubuntu's packages and the
+station's MATE password dialog. [Setup links the installed paths](../../tools/plasma_preview/prepare.sh)
+to the checkout, mounted read-only. Edits to the child files restart the Plasma
+shell. The GTK apps reload themselves. The container has no network and is
+removed when its window closes or on Ctrl+C.
+
+Plasma starts through SDDM's own login script and the same two environment
+scripts as the DEB. The preview disables automatic locking and cannot
+qualify unlock or greeter return. It fills the window of [labwc](../../tools/plasma_preview/labwc/rc.xml),
+a small compositor, and follows its size. KWin's own nested window cannot
+be moved or resized on GNOME.
+
+The preview needs X11 or Xwayland on the host. It does not show the SDDM
+sign-in screen, several monitors or a display's own scale, and it draws with
+Mesa even where the host uses a vendor driver. Check those on an
+[installed system](#installed-qualification).
+
 ## Installed qualification
 
 Qualify the packaged product on a clean Kubuntu 26.04 installation first.

@@ -1,0 +1,11 @@
+[Unit]
+Description=Sample screen time for the panel widget
+Requires=dbus.service
+After=dbus.service
+
+[Service]
+Type=dbus
+BusName=com.puffyslippers.OhNoParentControl1
+# Link the product's installed layout to the mounted checkout before anything uses it.
+ExecStartPre=/src/tools/plasma_preview/prepare.sh
+ExecStart=/usr/bin/python3 -B /src/tools/plasma_preview/broker.py

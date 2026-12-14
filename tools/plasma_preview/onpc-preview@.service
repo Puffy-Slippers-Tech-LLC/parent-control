@@ -1,0 +1,18 @@
+# The container's only session: a real logind login for the account %i.
+[Unit]
+Description=Parent Control preview for %i
+Requires=multi-user.target onpc-preview-broker.service
+After=multi-user.target onpc-preview-broker.service
+SuccessAction=exit
+FailureAction=exit
+
+[Service]
+User=%i
+PAMName=onpc-preview
+WorkingDirectory=~
+PassEnvironment=ONPC_PREVIEW_SURFACE TZ
+Environment=LANG=en_US.UTF-8 XAUTHORITY=/run/onpc-preview/xauthority
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=KDE XDG_CURRENT_DESKTOP=KDE
+# A local seat makes this an ordinary desktop login for polkit, as SDDM does.
+Environment=XDG_SEAT=seat0
+ExecStart=/src/tools/plasma_preview/session.sh

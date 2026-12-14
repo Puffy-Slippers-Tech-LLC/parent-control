@@ -573,6 +573,7 @@ alone leaves package prerequisites unchanged.
 | Refresh host test helpers and policies | `./setup.sh --test-tools-only` |
 | Refresh a registered host's helpers from this checkout | `./setup.sh --test-tools-only --vmhost HOST` |
 | Prepare an additional worktree's UI test environment | `./setup.sh --ui-tests-only` |
+| Prepare the [Plasma preview](SystemDesign/Plasma.md#development-previews) image | `./setup.sh --preview-only` |
 | Establish or repair setup authorization | `./setup.sh --bootstrap-tools` |
 | Recover an explicitly deleted baseline from a prepared, powered-off VM | `./setup.sh --replace-missing-baseline --vm NAME` |
 

@@ -526,8 +526,9 @@ and after capture and updates one progress line per supported resolution and
 scale combination.
 
 Child previews require GNOME Shell 50 and isolated payload/presentation state.
-`make preview-child`, `make preview-kiosk` and `make preview-child-overlay`
-use the shared VM baseline parent and child identities in their request forms.
+Add `--plasma` to a preview command for the [Kubuntu desktop](Plasma.md#development-previews).
+`tools/preview-child` and `tools/preview-kiosk` use the shared VM baseline
+parent and child identities in their request forms.
 The overlay is fixed to Jordan, who starts with Parent Control enabled. Riley
 has Parent Control disabled in the kiosk preview. The host desktop's PolicyKit
 agent authenticates the selected fixture parent when it is a host administrator.
@@ -537,8 +538,8 @@ and the request window's approval, denial, cancellation and confirmation handlin
 Previews simulate grants without writing account policy or screen time.
 Request previews open with the daily allowance running, and **Pause timer**
 switches the card to its paused state.
-The dialog appears on the host desktop; its provider styling follows that
-desktop, rather than the kiosk's dedicated MATE agent. Automated component
+Without `--plasma`, the dialog appears on the host desktop; its provider styling
+follows that desktop, rather than the kiosk's dedicated MATE agent. Automated component
 previews retain their explicit private dependencies.
 Development setup installs a separate, uncached preview action with no executable
 binding. Its owner annotation permits only the checkout owner to supply custom

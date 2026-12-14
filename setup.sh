@@ -30,7 +30,7 @@ readonly mode="${1-}"
 readonly vm_name="${3-}"
 case "$mode" in
     ''|--watch|--package|--server) ;;
-    --connect-server|--vm-host-only|--test-tools-only|--ui-tests-only|--bootstrap-tools|--replace-missing-baseline|--install-extension) ;;
+    --connect-server|--vm-host-only|--test-tools-only|--ui-tests-only|--preview-only|--bootstrap-tools|--replace-missing-baseline|--install-extension) ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
@@ -55,6 +55,11 @@ fi
 prepare_package_builders() {
     /usr/bin/python3 -B "$script_dir/tools/deb_builder.py"
     /usr/bin/python3 -B "$script_dir/tools/rpm_builder.py"
+}
+
+prepare_plasma_preview() {
+    echo 'setup: [stage:plasma-preview]'
+    /usr/bin/python3 -B "$script_dir/tools/plasma_preview.py"
 }
 
 run_root() {
@@ -140,6 +145,13 @@ case "$mode" in
     --ui-tests-only)
         /bin/bash "$script_dir/tools/setup_checkout.sh" --ui-tests-only
         ;;
+    --preview-only)
+        if (( EUID == 0 )); then
+            echo 'setup: run --preview-only without sudo so the preview image belongs to your user' >&2
+            exit 2
+        fi
+        prepare_plasma_preview
+        ;;
     --package)
         if (( EUID == 0 )); then
             echo 'setup: run --package without sudo so builder images belong to your user' >&2
@@ -184,6 +196,7 @@ case "$mode" in
         echo 'setup: [stage:dependencies]'
         run_root dependencies /bin/bash "$script_dir/tools/setup_dependencies.sh"
         prepare_package_builders
+        prepare_plasma_preview
         echo 'setup: [stage:checkout]'
         /bin/bash "$script_dir/tools/setup_checkout.sh"
         install_test_tools

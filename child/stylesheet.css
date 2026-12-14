@@ -37,8 +37,11 @@
 .screen-time-reminder-action:hover, .screen-time-reminder-action:focus { background-color: #d4e6ff; }
 .screen-time-reminder-action:active { background-color: #c3d8fa; }
 
+/* GNOME themes draw a black tooltip whose faint border disappears on a dark
+   desktop. Only brighten the border; the theme owns the rest. */
 .screen-time-tooltip {
   text-align: left;
+  border-color: rgba(255, 255, 255, 0.5);
 }
 
 /* Light themes draw a white menu with a near-white border, which disappears on

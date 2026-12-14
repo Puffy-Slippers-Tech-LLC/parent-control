@@ -445,6 +445,7 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._contextMenu = new PopupMenu.PopupMenu(
             this._requestButton, 0.5, St.Side.TOP);
         setAutomationId(this._contextMenu.actor, 'child-countdown-menu');
+        this._contextMenu.box.add_style_class_name('screen-time-context-menu');
         this._contextMenu.actor.hide();
         Main.uiGroup.add_child(this._contextMenu.actor);
         this._contextMenuManager.addMenu(this._contextMenu);

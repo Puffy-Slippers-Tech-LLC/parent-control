@@ -63,7 +63,7 @@ export class ReminderPreview {
         }
         this._dispatch(invocation, sender => {
             if (!this.canShow()) throw new Error('Unavailable');
-            const identity = this.current?.sender === sender && this.current.id === replaces
+            const identity = this.current?.sender === sender && this.current.identity === replaces
                 ? replaces : ++this.serial;
             // The editor can have a newer language than the panel's cache.
             // Keep this preview's context private so unsaved choices cannot
@@ -77,7 +77,7 @@ export class ReminderPreview {
             const banner = this.showBanner(body, seconds, translations, () => {
                 if (this.current === banner) this.dismiss(false);
             });
-            this.current = Object.assign(banner, {sender, id: identity});
+            this.current = Object.assign(banner, {sender, identity});
             this.watch = Gio.bus_watch_name_on_connection(this.connection, sender,
                 Gio.BusNameWatcherFlags.NONE, null, () => {
                     if (this.current === banner) this.dismiss();
@@ -92,7 +92,7 @@ export class ReminderPreview {
 
     CloseAsync([identity], invocation) {
         this._dispatch(invocation, sender => {
-            if (this.current?.sender === sender && this.current.id === identity) this.dismiss();
+            if (this.current?.sender === sender && this.current.identity === identity) this.dismiss();
             return null;
         });
     }

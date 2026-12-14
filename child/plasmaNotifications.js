@@ -6,15 +6,12 @@ import {readNotificationPreferences} from './notificationSettings.js';
 import {ReminderPreview} from './reminderPreview.js';
 import {logInfo} from './logger.js';
 
-const BUS = 'org.freedesktop.Notifications';
-const PATH = '/org/freedesktop/Notifications';
-const ICON = 'com.puffyslippers.OhNoParentControl';
-const DESKTOP_ENTRY = `${ICON}.ChildRequest`;
-const DUPLICATE_ERROR = `${BUS}.Error.ExcessNotificationGeneration`;
+// The widget confirms a popup on its next refresh. Silence means it could not draw it.
+const PRESENTATION_SECONDS = 5;
 
-/** Deliver the shared reminder decisions through Plasma's native notification server. */
+/** Own the child's reminders. The panel widget draws them as a Plasma popup. */
 export class PlasmaNotifications {
-    constructor(title, translations, onError, changed, openPreferences, connection = Gio.DBus.session) {
+    constructor(title, translations, onError, changed, openPreferences) {
         this.title = title;
         this.translations = translations;
         this.onError = onError;
@@ -25,26 +22,17 @@ export class PlasmaNotifications {
         this.lastDelivery = null;
         this.deliveryGeneration = GLib.uuid_string_random();
         this._cancellable = new Gio.Cancellable();
-        this._connection = connection;
-        this._owner = null;
         this._banner = null;
         this._fullscreen = false;
         this._closed = false;
         this._pending = false;
-        this._signals = this._connection.signal_subscribe(BUS, BUS, null, PATH, null,
-            Gio.DBusSignalFlags.NONE, (_connection, sender, _path, _interface, name, args) =>
-                this._handleSignal(sender, name, args));
-        this._watch = Gio.bus_watch_name_on_connection(this._connection, BUS, Gio.BusNameWatcherFlags.NONE,
-            (_connection, _name, owner) => this._setOwner(owner), () => this._setOwner(null));
     }
 
     get current() { return this._banner?.reminder ? this._banner : null; }
 
     createPreview(canShow) {
-        return new ReminderPreview(this.translations, canShow, (body, seconds, translations, onClosed) => {
-            if (!this._owner || this._closed) throw new Error('Notification service unavailable');
-            return this._showBanner(body, seconds, 'critical', translations, null, canShow, onClosed);
-        }, this._connection);
+        return new ReminderPreview(this.translations, canShow, (body, seconds, translations, onClosed) =>
+            this._showBanner(body, seconds, 'critical', translations, null, canShow, onClosed));
     }
 
     refresh() {
@@ -90,15 +78,46 @@ export class PlasmaNotifications {
             } else if (this.current) {
                 this._updateBanner(this.current, remaining);
             }
+            if (this._banner) this._awaitPresentation(this._banner);
         } catch (error) {
             if (this._banner) this._dismiss(this._banner);
             this.onError?.(error, 'reminder-render');
         }
     }
 
-    nextDelay(remaining, fallback) {
-        return this.schedule.nextDelay(this.preferences?.reminders ?? [], remaining, fallback,
-            this.current?.reminder);
+    /** Everything the widget draws now, or null. */
+    get view() {
+        const banner = this._banner;
+        if (!banner || this._suppressed(banner)) return null;
+        const {id, translations, total} = banner;
+        const left = Math.min(total, this._countdown(banner) ?? total);
+        return {id, body: banner.notification.body, total, left,
+            time: translations.text('COMPACT_SECONDS', {count: left}),
+            visible: banner.visible, critical: banner.urgency === 'critical',
+            rtl: translations.direction === 'rtl',
+            preferences: translations.text('PREFERENCES'), dismiss: translations.text('DISMISS')};
+    }
+
+    /** Record which reminder the widget has on screen. */
+    confirm(id) {
+        const banner = this._banner;
+        if (!banner) return;
+        banner.visible = id === banner.id && !this._suppressed(banner);
+        if (!banner.visible || banner.presented) return;
+        banner.presented = true;
+        this._stopTimer(banner);
+        if (banner.autoClose) {
+            banner.expiresAt = GLib.get_monotonic_time() + REMINDER_POPUP_SECONDS * 1_000_000;
+            this._startTimer(banner, REMINDER_POPUP_SECONDS, () => this._dismiss(banner));
+        }
+        if (this.current === banner) this.lastDelivery = {...this.lastDelivery,
+            ...this.observeCurrent(), monotonic_us: GLib.get_monotonic_time()};
+        banner.delivered?.();
+        banner.delivered = banner.failed = null;
+    }
+
+    dismiss(id) {
+        if (this._banner?.id === id) this._dismiss(this._banner);
     }
 
     observeCurrent(visible = this.current?.visible ?? false) {
@@ -107,16 +126,21 @@ export class PlasmaNotifications {
 
     _showBanner(body, seconds, urgency, translations, reminder, canShow = null, onClosed = null) {
         if (this._banner) this._dismiss(this._banner);
+        const autoClose = seconds >= 60;
         const banner = {
-            id: GLib.uuid_string_random(), reminder, seconds, urgency, translations, canShow, onClosed, body,
+            id: GLib.uuid_string_random(), reminder, seconds, urgency, translations, canShow, onClosed,
             notification: {title: this.title, body},
             softApp: Boolean(reminder && this.schedule.softApp),
-            visible: false, native: null, pending: false, activationToken: null,
-            autoClose: seconds >= 60, timer: 0, retry: 0, expiresAt: null,
+            visible: false, presented: false, autoClose, timer: 0, expiresAt: null,
+            total: autoClose ? REMINDER_POPUP_SECONDS : Math.ceil(seconds),
             remainingUntil: GLib.get_monotonic_time() + seconds * 1_000_000,
             isFullscreen: () => this._fullscreen,
             dismiss: () => this._dismiss(banner),
-            preferences: () => this._preferences(banner),
+            preferences: () => {
+                if (this._banner !== banner || !banner.visible) return;
+                this._dismiss(banner);
+                this.openPreferences?.();
+            },
             countdown: () => this._countdown(banner),
         };
         if (!reminder) banner.ready = new Promise((resolve, reject) => {
@@ -126,173 +150,59 @@ export class PlasmaNotifications {
         this._banner = banner;
         if (reminder) this.lastDelivery = {...this.observeCurrent(),
             sequence: (this.lastDelivery?.sequence ?? 0) + 1, monotonic_us: GLib.get_monotonic_time()};
-        try {
-            this._syncNative(banner);
-        } catch (error) {
-            this._renderFailed(banner, error);
-        }
+        this._awaitPresentation(banner);
+        this.changed?.();
         return banner;
     }
 
     _updateBanner(banner, seconds) {
         banner.seconds = seconds;
         banner.remainingUntil = GLib.get_monotonic_time() + seconds * 1_000_000;
-        banner.body = reminderText(banner.reminder, this.translations, banner.softApp, seconds);
-        this._syncNative(banner);
+        banner.notification.body = reminderText(banner.reminder, this.translations, banner.softApp, seconds);
     }
 
     _countdown(banner) {
         const deadline = banner.autoClose ? banner.expiresAt : banner.remainingUntil;
+        // Round, since the widget's one-second ticks land slightly early or late.
         return deadline === null || banner.seconds === 0 ? null :
-            Math.max(0, Math.ceil((deadline - GLib.get_monotonic_time()) / 1_000_000));
+            Math.max(0, Math.round((deadline - GLib.get_monotonic_time()) / 1_000_000));
     }
 
     _suppressed(banner) {
         return (banner.urgency === 'high' && this._fullscreen) || (banner.canShow && !banner.canShow());
     }
 
-    _syncNative(banner, allowRetry = true) {
-        if (this._banner !== banner) return;
-        if (this._suppressed(banner)) {
-            this._withdraw(banner);
-            return;
-        }
-        const owner = this._owner;
-        if (!owner || banner.pending || banner.retry) return;
-        const {body, urgency, translations} = banner;
-        const actions = ['preferences', translations.text('PREFERENCES'), 'dismiss', translations.text('DISMISS')];
-        const content = JSON.stringify([body, urgency, actions]);
-        const previous = banner.native;
-        if (previous?.content === content) return;
-        const hints = {
-            'desktop-entry': new GLib.Variant('s', DESKTOP_ENTRY),
-            'x-kde-xdgTokenAppId': new GLib.Variant('s', DESKTOP_ENTRY),
-            transient: new GLib.Variant('b', true),
-            urgency: new GLib.Variant('y', urgency === 'critical' ? 2 : 1),
-        };
-        if (!banner.reminder) hints['x-kde-user-action-feedback'] = new GLib.Variant('b', true);
-        // Plasma applies markup to bodies and ignores timeout for Critical
-        // notifications. Keep literal text and own the single expiry timer.
-        const args = new GLib.Variant('(susssasa{sv}i)', [this.title, previous?.id ?? 0, ICON,
-            this.title, GLib.markup_escape_text(body, -1), actions, hints, 0]);
-        banner.pending = true;
-        this._connection.call(owner, PATH, BUS, 'Notify', args, new GLib.VariantType('(u)'),
-            Gio.DBusCallFlags.NONE, 3000, null, (connection, result) => {
-                banner.pending = false;
-                const current = this._banner === banner;
-                try {
-                    const [id] = connection.call_finish(result).deep_unpack();
-                    if (!id) throw new Error('Notification ID unavailable');
-                    if (!current || owner !== this._owner || banner.native !== previous || this._suppressed(banner)) {
-                        this._closeNative({owner, id});
-                    } else {
-                        this._delivered(banner, {owner, id, content}, body);
-                    }
-                    if (current) this._syncNative(banner);
-                } catch (error) {
-                    if (this._banner !== banner) return;
-                    if (owner !== this._owner && this._owner !== null) this._syncNative(banner);
-                    else if (allowRetry && error instanceof GLib.Error &&
-                        Gio.DBusError.get_remote_error(error) === DUPLICATE_ERROR) {
-                        // Plasma rate-limits identical requests within one second,
-                        // including a quick reappearance after fullscreen changes.
-                        banner.retry = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
-                            banner.retry = 0;
-                            try { this._syncNative(banner, false); }
-                            catch (retryError) { this._renderFailed(banner, retryError); }
-                            return GLib.SOURCE_REMOVE;
-                        });
-                    } else this._renderFailed(banner, error);
-                }
-            });
+    // A reminder waiting for fullscreen to end is not late.
+    _awaitPresentation(banner) {
+        if (banner.presented) return;
+        if (this._suppressed(banner)) this._stopTimer(banner);
+        else if (!banner.timer) this._startTimer(banner, PRESENTATION_SECONDS, () => {
+            const error = new Error('Reminder popup unavailable');
+            this._dismiss(banner, error);
+            this.onError?.(error, 'reminder-render');
+        });
     }
 
-    _delivered(banner, native, body) {
-        banner.native = native;
-        banner.notification.body = body;
-        banner.visible = true;
-        if (banner.autoClose && banner.expiresAt === null) {
-            banner.expiresAt = GLib.get_monotonic_time() + REMINDER_POPUP_SECONDS * 1_000_000;
-            banner.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REMINDER_POPUP_SECONDS * 1000, () => {
-                banner.timer = 0;
-                this._dismiss(banner);
-                this.changed?.();
-                return GLib.SOURCE_REMOVE;
-            });
-        }
-        if (this.current === banner && !this.lastDelivery.visible) this.lastDelivery = {...this.lastDelivery,
-            ...this.observeCurrent(), monotonic_us: GLib.get_monotonic_time()};
-        banner.delivered?.();
-        banner.delivered = banner.failed = null;
-        this.changed?.();
+    _startTimer(banner, seconds, callback) {
+        banner.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, seconds * 1000, () => {
+            banner.timer = 0;
+            callback();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
-    _setOwner(owner) {
-        if (this._closed || this._owner === owner) return;
-        this._owner = owner;
-        const banner = this._banner;
-        if (!banner) return;
-        try {
-            this._withdraw(banner);
-            this._syncNative(banner);
-        } catch (error) {
-            this._renderFailed(banner, error);
-        }
-    }
-
-    _handleSignal(sender, name, args) {
-        const banner = this._banner;
-        if (!banner?.native || sender !== banner.native.owner) return;
-        const [id, detail] = args.deep_unpack();
-        if (id !== banner.native.id) return;
-        if (name === 'NotificationClosed') {
-            banner.native = null;
-            this._dismiss(banner);
-            this.changed?.();
-        } else if (name === 'ActivationToken') {
-            banner.activationToken = detail;
-        } else if (name === 'ActionInvoked' && banner.visible && !this._suppressed(banner)) {
-            if (detail === 'preferences') this._preferences(banner);
-            else if (detail === 'dismiss') this._dismiss(banner);
-        }
-    }
-
-    _preferences(banner) {
-        if (this._banner !== banner || !banner.visible || this._suppressed(banner)) return;
-        const token = banner.activationToken;
-        this._dismiss(banner);
-        this.openPreferences?.(token);
-    }
-
-    _closeNative({owner, id}) {
-        this._connection.call(owner, PATH, BUS, 'CloseNotification', new GLib.Variant('(u)', [id]),
-            null, Gio.DBusCallFlags.NONE, 3000, null, (connection, result) => {
-                // The desktop may have already closed the banner or exited.
-                try { connection.call_finish(result); } catch (_error) { /* already gone */ }
-            });
-    }
-
-    _withdraw(banner) {
-        const native = banner.native;
-        banner.native = null;
-        banner.visible = false;
-        banner.activationToken = null;
-        if (native) this._closeNative(native);
+    _stopTimer(banner) {
+        if (banner.timer) GLib.source_remove(banner.timer);
+        banner.timer = 0;
     }
 
     _dismiss(banner, error = null) {
         if (this._banner !== banner) return;
         this._banner = null;
-        this._withdraw(banner);
-        if (banner.timer) GLib.source_remove(banner.timer);
-        if (banner.retry) GLib.source_remove(banner.retry);
+        banner.visible = false;
+        this._stopTimer(banner);
         banner.failed?.(error ?? new Error('Preview was closed'));
         banner.onClosed?.();
-    }
-
-    _renderFailed(banner, error) {
-        this._dismiss(banner, error);
-        this.onError?.(error, 'reminder-render');
         this.changed?.();
     }
 
@@ -300,8 +210,6 @@ export class PlasmaNotifications {
         if (this._closed) return;
         this._closed = true;
         this._cancellable.cancel();
-        Gio.bus_unwatch_name(this._watch);
-        this._connection.signal_unsubscribe(this._signals);
         if (this._banner) this._dismiss(this._banner);
         this.lastDelivery = null;
     }

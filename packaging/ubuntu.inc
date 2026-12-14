@@ -57,6 +57,9 @@ prepare_package_notice() {
         esac
 
 # @desktop_configure@
+    # Plasma caches compiled widget code by file time alone. Packaged times
+    # follow the changelog date, so a rebuild could keep the old widget.
+    touch -cm /usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/*
     /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu activate-desktop
 
 # @desktop_check_remove@

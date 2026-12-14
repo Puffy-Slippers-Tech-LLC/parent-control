@@ -87,11 +87,13 @@ endif
 CHILD_DIR := child
 PLASMA_DIR := $(DATADIR)/plasma/plasmoids/com.puffyslippers.ohnoParentControl
 PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
-PLASMA_UI := main.qml launcher.js
+PLASMA_UI := main.qml Reminder.qml launcher.js
+PLASMA_PREFERENCES := com.puffyslippers.OhNoParentControl.ChildPreferences.desktop
 PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
 SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
+ACTIVATION_MANIFEST_PATHS += $(DATADIR)/applications/$(PLASMA_PREFERENCES)
 ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir
 ACTIVATION_MANIFEST_PATHS += \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth \
@@ -227,7 +229,8 @@ PACKAGE_SOURCE_FILES += packaging/package_activation.py packaging/check_package.
 	rpm/oh-no-parent-control.spec.in rpm/Containerfile
 PACKAGE_SOURCE_FILES += tools/export_messages.py
 PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metadata.json \
-	$(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) data/dbus-1/services/$(PLASMA_SERVICE)
+	$(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) data/dbus-1/services/$(PLASMA_SERVICE) \
+	data/applications/$(PLASMA_PREFERENCES)
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
 PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/plasma_locker_check.py \
@@ -746,6 +749,7 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -d "$(DESTDIR)$(PLASMA_DIR)/contents/ui"
 	install -m 0644 child/plasma/metadata.json "$(DESTDIR)$(PLASMA_DIR)/"
 	install -m 0644 $(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) "$(DESTDIR)$(PLASMA_DIR)/contents/ui/"
+	install -D -m 0644 data/applications/$(PLASMA_PREFERENCES) "$(DESTDIR)$(DATADIR)/applications/$(PLASMA_PREFERENCES)"
 endif
 	install -m 0644 data/systemd/user/gnome-session@oh-no-parent-control.target.d/session.conf "$(DESTDIR)$(SYSTEMD_USER_DIR)/gnome-session@oh-no-parent-control.target.d/"
 	install -d "$(DESTDIR)$(DATADIR)/gnome-session/sessions" "$(DESTDIR)$(DATADIR)/wayland-sessions" "$(DESTDIR)$(DATADIR)/applications" "$(DESTDIR)$(DATADIR)/icons/hicolor/512x512/apps"

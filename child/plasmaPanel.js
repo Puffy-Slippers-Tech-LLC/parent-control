@@ -22,8 +22,9 @@ const PROPERTIES = 'org.freedesktop.DBus.Properties';
 const ANIMATION = 'one-minute-countdown-animation';
 const XML = `<node><interface name="${SERVICE}">
     <method name="View"><arg type="s" direction="in"/><arg type="b" direction="in"/>
-        <arg type="b" direction="in"/><arg type="s" direction="out"/></method>
+        <arg type="b" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
     <method name="SetAnimation"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
+    <method name="DismissReminder"><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
     <method name="Detach"><arg type="s" direction="in"/></method>
     <signal name="Changed"/>
     <signal name="Action"><arg type="s"/><arg type="s"/></signal>
@@ -97,7 +98,7 @@ export class PlasmaPanel {
         this.exported = Gio.DBusExportedObject.wrapJSObject(XML, this);
         this.exported.export(Gio.DBus.session, PATH);
         this._notifications = new PlasmaNotifications(title, translations, recordChildFailure,
-            () => this.changed(), token => this.openPreferences(token));
+            () => this.changed(), () => this.action('preferences'));
         try {
             this.preview = this._notifications.createPreview(() => this.attached && this.active);
         } catch (error) { recordChildFailure(error, 'reminder-preview'); }
@@ -252,22 +253,13 @@ export class PlasmaPanel {
         this.exported.emit_signal('Action', new GLib.Variant('(ss)', [this.id, action]));
     }
 
-    openPreferences(token) {
-        if (!this.attached || !this.active) return;
-        try {
-            const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
-            if (token) launcher.setenv('XDG_ACTIVATION_TOKEN', token, true);
-            launcher.spawnv(['/usr/bin/oh-no-parent-control-child', '--preferences']);
-        } catch (error) { recordChildFailure(error, 'request-start'); }
-    }
-
     setAnimation(value) {
         if (!this.settings.set_boolean(ANIMATION, value)) return false;
         this.changed();
         return true;
     }
 
-    ViewAsync([id, vertical, fullscreen], invocation) {
+    ViewAsync([id, vertical, fullscreen, shown], invocation) {
         if (invocation.get_sender() !== this.owner || !/^\d{1,10}$/.test(id) ||
             (this.attached && this.id !== id)) {
             invocation.return_dbus_error(SERVICE + '.Unavailable', 'Widget unavailable');
@@ -292,6 +284,8 @@ export class PlasmaPanel {
             animation: this.settings.get_boolean(ANIMATION),
             writable: !this.overlay && this.settings.is_writable(ANIMATION)};
         this._notifications.update(seconds, visible, softApp, fullscreen);
+        this._notifications.confirm(shown);
+        this.view.reminder = this._notifications.view;
         invocation.return_value(new GLib.Variant('(s)', [JSON.stringify(this.view)]));
     }
 
@@ -300,6 +294,11 @@ export class PlasmaPanel {
             !this.active || this.overlay || !this.view.visible || !this.setAnimation(value))
             invocation.return_dbus_error(SERVICE + '.Unavailable', 'Widget unavailable');
         else invocation.return_value(null);
+    }
+
+    DismissReminderAsync([id, reminder], invocation) {
+        invocation.return_value(null);
+        if (invocation.get_sender() === this.owner && this.id === id) this._notifications.dismiss(reminder);
     }
 
     DetachAsync([id], invocation) {

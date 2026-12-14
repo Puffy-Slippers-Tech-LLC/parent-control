@@ -59,7 +59,10 @@ def activation_for(path: str) -> str:
                           'usr/share/oh-no-parent-control/pam/')):
         return 'none'
     # GNOME monitors desktop entries; new overlay launches use this identity.
-    if path == "usr/share/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop":
+    if path in {
+        "usr/share/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop",
+        "usr/share/applications/com.puffyslippers.OhNoParentControl.ChildPreferences.desktop",
+    }:
         return "none"
     # These lifecycle commands and notices take effect on invocation;
     # changing them needs no running-service or session activation.

@@ -67,6 +67,9 @@ The [Application UI API](../TestAutomation/Application-UI-API.md#child-panel)
 exposes current notification content and urgency; it does not claim native
 banner visibility or installed acceptance.
 
+Plasma uses the same scheduler, text and lifetimes with its own
+[popup](Plasma.md#request-station-and-child-panel).
+
 ### Time until lock
 
 The panel and the reminders count one number, the time until the desktop

@@ -44,6 +44,18 @@ sub sign_in {
     return $journey->seen("$role-desktop");
 }
 
+sub fixture_desktop {
+    onpc_progress::operation('Signing in to the declared fixture desktop');
+    my ($exchange, $invocations, $challenges) = @_;
+    die 'sddm:fixture-entry-plan' unless @_ == 3 && ref($exchange) eq 'CODE';
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-desktop', review => 0);
+    $journey->declare_invocations($invocations);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+    $journey->consume_observation('child-desktop', sign_in($journey, 'child'));
+    $journey->finish();
+}
+
 sub run {
     onpc_progress::operation('Qualifying administrator and limited child SDDM sign-in');
     my ($exchange, $invocations, $challenges) = @_;

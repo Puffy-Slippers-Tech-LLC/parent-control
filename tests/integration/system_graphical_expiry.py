@@ -266,6 +266,7 @@ def acknowledge_desktop(path):
     """Publish the acknowledgement after the attached worker has closed."""
     marker = guest.guard()
     guest.require(not os.path.lexists(path), 'fixture-desktop:receipt-collision')
+    path.parent.mkdir(mode=0o700, exist_ok=True)
     pending = path.with_suffix('.pending')
     with pending.open('x') as stream:
         os.fchmod(stream.fileno(), 0o600)

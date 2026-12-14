@@ -2674,13 +2674,15 @@
     "expected": "With limits on, the key is verified, PAM account management refuses entry with the product's record, and no session opens, even with daily time left. Without limits the child opens a real SSH session and can run a command."
   },
   "323": {
-    "summary": "Check Firefox Snap enforcement through the installed SDDM or GDM entry service.",
+    "summary": "Check Firefox Snap enforcement through a real child sign-in on SDDM or GDM.",
     "steps": [
       "Run Firefox and GeckoDriver as the child. Save Firefox as Hard and GeckoDriver as Soft, then verify both denials.",
-      "Authenticate a one-time request from the station account with soft apps included. Check fresh launches after desktop admission and compare another child.",
-      "Isolate the broker, remove the child's kernel rules and verify that desktop entry alone restores selective denial.",
-      "Restart the normal broker, revoke the grant and clear the rules."
+      "Authenticate a one-time request from the station account with soft apps included. Isolate the broker, remove the child's kernel rules and verify that desktop entry alone restores selective denial.",
+      "Give the child daily time, approve soft apps again and sign the child in with a password on the login screen.",
+      "Try Firefox from its commands, app menu entry and a web link. Compare GeckoDriver and another child, then revoke the grant.",
+      "Allow Firefox, open it in the child's desktop and save Hard while another child's Firefox is running.",
+      "Clear the rules and sign the child out."
     ],
-    "expected": "Firefox stays blocked through its public command, snap run and the browser executable. The same grant permits GeckoDriver only until revocation. Another child can run Firefox and clearing the rules restores both commands."
+    "expected": "Firefox stays blocked through its public command, snap run, the browser executable, its app menu entry and web links. The same grant permits GeckoDriver only until revocation. Saving Hard closes only that child's open Firefox. Clearing the rules restores both commands."
   }
 }

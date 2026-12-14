@@ -18396,6 +18396,11 @@ def session_environment(account, *, runtime_root=Path('/run/user'), timeout=20):
         pending = 'runtime'
         try:
             info = runtime.lstat()
+            if info.st_uid == 0 != account.pw_uid and time.monotonic() < deadline:
+                # systemd creates this directory as root, then mounts the
+                # account's own over it. Only a lasting mismatch is refused.
+                time.sleep(.2)
+                continue
             checked(info, kind='directory', label='runtime')
             path = runtime / 'bus'
             pending = 'session-bus'
@@ -18691,6 +18696,8 @@ def greeter_return_binding(deadline):
     runtime = Path('/run/user') / str(uid)
     try:
         directory = runtime.lstat()
+        if directory.st_uid == 0 != uid:
+            return None  # systemd has not mounted the account's directory yet.
         require(stat.S_ISDIR(directory.st_mode) and directory.st_uid == uid,
                 'ui:runtime-owner')
         bus = (runtime / 'bus').lstat()

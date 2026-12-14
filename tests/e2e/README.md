@@ -406,7 +406,8 @@ On Ubuntu and Kubuntu, `e2e` and `e2e-general` include
 [system case 323](../integration/README.md#firefox-at-desktop-entry) with
 `category: installed-system` in the listing. Use `--id 323` to select it alone.
 The VM queue runs its existing installed check once and records its result under
-`system`. The case supplies no graphical acceptance credit. Focused scenario
+`system`. Its real sign-in and app closure are engineering evidence, not customer
+acceptance credit. Focused scenario
 selections, GNOME Classic and `e2e-heavy` keep their own scope.
 
 Execution without `--artifacts`

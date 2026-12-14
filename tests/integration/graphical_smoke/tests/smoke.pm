@@ -1767,6 +1767,12 @@ sub run {
         onpc_fresh_thirty_allowance::run(\&exchange, 'existing');
         return;
     }
+    if ($ready->{fixture_sddm_desktop}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::fixture_desktop(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{fixture_child_desktop} || $ready->{fixture_standard_desktop}) {
         die 'desk:ambiguous-fixture-entry' if $ready->{fixture_child_desktop}
             && $ready->{fixture_standard_desktop};

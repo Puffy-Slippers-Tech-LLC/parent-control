@@ -668,7 +668,7 @@ CASES = (
     CaseIdentity(321, 'session', 'test_saved_time_lock_before_capture',
                  'Check that pausing captures all usage on every target'),
     CaseIdentity(323, 'enforcement', 'test_firefox_hard_block_at_desktop_entry',
-                 'Keep the Firefox Snap blocked at sign-in during a soft-app grant'),
+                 'Keep the Firefox Snap blocked after sign-in and close it when newly blocked'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

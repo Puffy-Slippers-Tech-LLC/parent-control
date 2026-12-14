@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from installed_journey import InstalledJourney, JourneyPlan, validate_boundary
 from journey_blocks import (desktop_entry, fresh_desktop, lock_challenge, lock_recipient,
                             lock_wrong_attempt, parent_management, native_activity_entry,
-                            prefixed_stages, rejected_gdm_return)
+                            prefixed_stages, rejected_gdm_return, sddm_sign_in)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
 
 ENTRY = fresh_desktop('parent')
@@ -193,10 +193,21 @@ class DesktopSessionJourney(InstalledJourney):
         super().__init__(context, progress, plan, actions=actions, transport=transport)
 
 
-def fixture_desktop_plan(role):
+def fixture_desktop_plan(role, greeter='gdm'):
     """One guarded sign-in with a fresh, independently observed desktop."""
     from private_artifacts import require
 
+    if greeter == 'sddm':
+        require(role == 'child', 'fixture-desktop:role')
+        entry = sddm_sign_in('child')
+        return JourneyPlan(
+            prefix='fixture-desktop', worker_mode='fixture_sddm_desktop', greeter_provider='sddm',
+            screen_tags={**entry, 'child-desktop': 'system:child-plasma-desktop'},
+            phases={'ready': 'setup', 'setup-detached': 'setup',
+                    **{stage: 'step-1' for stage in (*entry, 'child-desktop')}},
+            invocations=tuple(entry),
+            challenges={'child-login': ('child', 'child-recipient', 'child-recipient-rechecked')},
+        )
     require(role in ('child', 'standard'), 'fixture-desktop:role')
     account = 'child' if role == 'child' else 'other-child'
     screens = prefixed_stages('login', desktop_entry(account, source='gdm', entry='fresh'))

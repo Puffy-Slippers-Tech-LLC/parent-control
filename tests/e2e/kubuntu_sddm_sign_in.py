@@ -3,30 +3,20 @@
 from contextlib import ExitStack
 
 from installed_journey import JourneyPlan
-from journey_blocks import parent_management
+from journey_blocks import parent_management, sddm_sign_in
 from journey_checks import AllowanceJourney
 from parent_setup_qualification import ParentJourneyQualification
 from ui_observations import SettingsObservation
 
 
-def fresh_sign_in(role):
-    return {
-        f'{role}-greeter': 'ui:sddm-greeter-ready',
-        f'{role}-username': 'ui:sddm-manual-username',
-        f'{role}-username-set': f'ui:sddm-{role}-username-set',
-        f'{role}-recipient': f'ui:sddm-{role}-recipient',
-        f'{role}-recipient-rechecked': f'ui:sddm-{role}-recipient-rechecked',
-    }
-
-
 SCREENS = {
-    **fresh_sign_in('parent'),
+    **sddm_sign_in('parent'),
     'parent-desktop': 'system:parent-plasma-desktop',
     **{**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'},
     'allowance-configured': 'ui:time-explanation-setup-thirty-read',
     'saved-settings': 'ui:parent-selected',
     'parent-logout': 'system:parent-plasma-logout',
-    **fresh_sign_in('child'),
+    **sddm_sign_in('child'),
     'child-desktop': 'system:child-plasma-desktop',
 }
 PLAN = JourneyPlan(
@@ -36,7 +26,7 @@ PLAN = JourneyPlan(
     screen_tags=SCREENS,
     phases={'ready': 'setup', 'setup-detached': 'setup', 'parent-greeter': 'start',
             **{stage: 'step-1' for stage in SCREENS if stage != 'parent-greeter'}},
-    invocations=(*fresh_sign_in('parent'), *fresh_sign_in('child')),
+    invocations=(*sddm_sign_in('parent'), *sddm_sign_in('child')),
     stage_actions={'parent-desktop': 'keep-ssh-session'},
     challenges={f'{role}-login': (role, f'{role}-recipient', f'{role}-recipient-rechecked')
                 for role in ('parent', 'child')},

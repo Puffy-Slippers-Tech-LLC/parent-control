@@ -1,7 +1,7 @@
 """Application enforcement witnesses used only inside the guarded installed guest."""
 
 import errno
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import grp
 import hashlib
 import json
@@ -178,6 +178,36 @@ except OSError as error:
 """
 
 
+@contextmanager
+def signed_out_services(account):
+    """Keep a signed-out account's services running for the whole block.
+
+    logind otherwise stops them ten seconds after the last command's login ends,
+    closing any app still open there.
+    """
+    from system_graphical_expiry import wait_for
+    from system_wellbeing_qualification import manager
+    unit = f'user@{account.pw_uid}.service'
+
+    def settled(state):
+        wait_for(lambda: manager(unit)['ActiveState'] == state, 'firefox:services-not-' + state, timeout=120)
+
+    guest.require(manager(unit)['ActiveState'] == 'inactive', 'firefox:services-already-active')
+    guest.run(['loginctl', 'enable-linger', account.pw_name])
+    try:
+        settled('active')
+        yield
+    finally:
+        guest.run(['loginctl', 'disable-linger', account.pw_name])
+        settled('inactive')
+
+
+def user_service(account, *options):
+    """Run a command as the account, with its open desktop's environment if it has one."""
+    return ['systemd-run', '--user', '--machine=' + account.pw_name + '@.host',
+            '--quiet', '--collect', '--setenv=LC_ALL=C', *options]
+
+
 def firefox_launch(account, route, *, allowed):
     """Run a fresh command in the account's user manager without opening a window."""
     commands = {
@@ -187,10 +217,8 @@ def firefox_launch(account, route, *, allowed):
                     '/snap/firefox/current/usr/lib/firefox/firefox'],
         'driver': [GECKODRIVER],
     }
-    output = guest.commands.run([
-        'systemd-run', '--user', '--machine=' + account.pw_name + '@.host',
-        '--quiet', '--collect', '--wait', '--pipe', '--setenv=LC_ALL=C',
-        *commands[route], '--version'], timeout=90, check=False)
+    output = guest.commands.run([*user_service(account, '--wait', '--pipe'),
+                                 *commands[route], '--version'], timeout=90, check=False)
     status = guest.commands.last_returncode
     version = b'geckodriver ' if route == 'driver' else b'Mozilla Firefox '
     if allowed:
@@ -201,6 +229,65 @@ def firefox_launch(account, route, *, allowed):
         # A missing command, failed transport or broken app is never a denial.
         guest.require(status in (1, 126) and b'operation not permitted' in output.lower()
                       and version not in output, f'firefox:{route}:expected-denial:{status}')
+
+
+def open_firefox(account, route, *, allowed):
+    """Open the browser from its app menu entry or a web link, as a desktop does."""
+    target = {'menu': ('launch', '/var/lib/snapd/desktop/applications/firefox_firefox.desktop'),
+              'link': ('open', 'https://localhost/')}[route]
+    # gio returns before the browser does. The reader holds the service open
+    # until the launched command exits, so a refusal reports its own error.
+    command = ['/usr/bin/sh', '-c', '"$@" 2>&1 | cat', 'open-firefox', '/usr/bin/gio', *target]
+    if allowed:
+        guest.run([*user_service(account), *command], timeout=90)
+        return wait_for_firefox(account)
+    output = guest.commands.run([
+        *user_service(account, '--wait', '--pipe', '--property=RuntimeMaxSec=60'), *command],
+        timeout=90, check=False)
+    guest.require(b'operation not permitted' in output.lower(), f'firefox:{route}:expected-denial')
+    guest.require(not firefox_processes(account), f'firefox:{route}:browser-running')
+
+
+def firefox_processes(account):
+    """Map this account's kernel-labelled Firefox processes to their kind."""
+    found = {}
+    for entry in Path('/proc').glob('[0-9]*'):
+        try:
+            if (entry / 'attr/apparmor/current').read_text().strip() != 'snap.firefox.firefox (enforce)':
+                continue
+            uid = re.search(r'^Uid:\s+(\d+)', (entry / 'status').read_text(), re.M)[1]
+            if uid != str(account.pw_uid):
+                continue
+            started = (entry / 'stat').read_text().rpartition(')')[2].split()[19]
+            browser = os.readlink(entry / 'exe').endswith('/usr/lib/firefox/firefox')
+            content = b'-contentproc' in (entry / 'cmdline').read_bytes().split(b'\0')
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        found[entry.name, started] = 'content' if content else 'main' if browser else 'helper'
+    return found
+
+
+def wait_for_firefox(account):
+    """Return the main process once it runs page processes, after its display opened."""
+    from system_graphical_expiry import wait_for
+
+    def opened():
+        current = firefox_processes(account)
+        return 'content' in current.values() and {
+            identity for identity, kind in current.items() if kind == 'main'}
+
+    return wait_for(opened, 'firefox:not-opened', timeout=120)
+
+
+def sign_out(account, *, plasma):
+    """Sign out through the desktop's own command and wait for its services to end."""
+    from system_graphical_expiry import password_session, wait_for
+    from system_wellbeing_qualification import manager
+    action = (['child-plasma-logout'] if plasma else
+              ['maintenance-logout', str(account.pw_uid), password_session(account.pw_uid)[0]])
+    guest.run(['/usr/bin/python3', '-I', str(guest.PAYLOAD / 'session-control'), *action], timeout=240)
+    wait_for(lambda: manager(f'user@{account.pw_uid}.service')['ActiveState'] == 'inactive',
+             'firefox:child-services-remain', timeout=120)
 
 
 def recover_firefox_at_entry(child, service):

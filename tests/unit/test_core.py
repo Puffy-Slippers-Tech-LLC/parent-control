@@ -3146,8 +3146,50 @@ def test_approval_waits_for_another_transaction_after_the_prompt(monkeypatch, re
     assert submit_request(broker, "kiosk")[1] == "approved"
 
 
+@pytest.mark.parametrize("write", ("app-policy", "parent-control", "revoke"))
+def test_parent_writes_wait_for_a_background_transaction(write):
+    from oh_no_parent_control import core
+    broker = make_broker()
+    policy = broker.get_preferences(1003, 1001)
+    actions = {
+        "app-policy": lambda caller: broker.set_preferences(caller, 1001, policy),
+        "parent-control": lambda caller: broker.set_parent_control(caller, 1001, True, 60),
+        "revoke": lambda caller: broker.revoke_one_time_grant(caller, 1001),
+    }
+    lock = broker._request_lock
+    waiting, errors = threading.Event(), []
+
+    def acquire(**kwargs):
+        # A background policy refresh must delay the parent's write, not refuse it.
+        assert kwargs["timeout"] == core.TRANSACTION_WAIT_SECONDS
+        waiting.set()
+        return lock.acquire(**kwargs)
+
+    def run():
+        try:
+            actions[write](1003)
+        except Exception as error:
+            errors.append(error)
+
+    assert broker._acquire_request_lock()
+    thread = threading.Thread(target=run)
+    with mock.patch.object(broker, "_request_lock", mock.Mock(acquire=acquire, release=lock.release)):
+        # The child is refused at once and never waits for the lock.
+        with pytest.raises(AccessDenied):
+            actions[write](1001)
+        assert not waiting.is_set()
+        thread.start()
+        assert waiting.wait(5)
+        broker._release_request_lock()
+        thread.join(5)
+    assert not thread.is_alive()
+    assert errors == []
+
+
 def test_parent_disable_cannot_interleave_with_admitted_approval(
         monkeypatch, active_grant_transition):
+    # A parent save waits for the approval; without that wait it must refuse.
+    monkeypatch.setattr("oh_no_parent_control.core.TRANSACTION_WAIT_SECONDS", 0)
     broker, accounts, preferences, extensions, states, now = active_grant_transition
     entered, release = threading.Event(), threading.Event()
     original = accounts.set_filter

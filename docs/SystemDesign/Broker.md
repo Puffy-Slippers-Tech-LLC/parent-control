@@ -544,10 +544,11 @@ is false. This UI guard is narrower than the kiosk D-Bus method's authorization.
 
 The broker admits one request that can prompt at a time. It checks and recovers
 current state under the transaction lock, releases the lock while the prompt is
-open, and takes it again after approval. Approvals, pauses and saved-time use
-wait up to 30 seconds for another transaction, so background checks do not
-refuse them. A parent's change to the child's limits, app rules or controls can
-therefore complete while a prompt is open, and the approval is then refused. So
+open, and takes it again after approval. Approvals, pauses, saved-time use and
+a parent's policy saves and revocations wait up to 30 seconds for another
+transaction, so background checks do not refuse them. A parent's change to the
+child's limits, app rules or controls can therefore complete while a prompt is
+open, and the approval is then refused. So
 is an approval whose grant record or live grant changed, except when a status
 read settled a timer that expired during the prompt.
 
@@ -567,11 +568,13 @@ The [effect-admission boundary](#request-lifetime-and-effect-admission) keeps
 lifecycle monitoring active through preflight and snapshots, then admits one
 original transaction immediately before its first possible write.
 
-`SetParentControl` takes the same nonblocking lock through its native snapshots,
-commit and rollback, preventing an approval from capturing the temporary time
-bridge or writing a grant after disable. Both request-preference methods and
-`SetRequestMuted` do not take that lock. The parent serializes its own saves,
-and approval checks for stale preferences; other settings writes retain their
+`SetParentControl` holds the same lock through its native snapshots, commit and
+rollback, preventing an approval from capturing the temporary time bridge or
+writing a grant after disable. A parent's saves and revocations refuse a
+non-administrator before waiting for it. Both request-preference methods and
+`SetRequestMuted` do not take that lock, so a policy save can write back the
+request choices from its own snapshot. The parent serializes its own saves, and
+approval checks for stale preferences; other settings writes retain their
 existing boundaries.
 
 The broker resolves a child's pending transfer or native conflict under this

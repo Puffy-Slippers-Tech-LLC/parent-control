@@ -548,6 +548,13 @@ def _protects_logind(session: SessionState) -> bool:
     return pairing is not None and pairing.protects_logind
 
 
+def _same_policy(left: dict, right: dict) -> bool:
+    """Compare what policy transactions own; personal and request choices have their own writers."""
+    def owned(value):
+        return {key: item for key, item in value.items() if key not in ("personal", "request")}
+    return owned(left) == owned(right)
+
+
 class Broker:
     def __init__(self, config_loader: Callable[[], Configuration], authorizer: Authorizer,
                  accounts: Accounts, preferences: Preferences | None = None,
@@ -4450,13 +4457,15 @@ class Broker:
         except Exception as error:
             raise BackendFailure("application catalog is unavailable") from error
 
+    def _require_admin(self, caller_uid: int) -> None:
+        """Refuse a non-administrator before it can wait for the transaction lock."""
+        if not self._is_admin(caller_uid):
+            raise AccessDenied("administrator access is required")
+
     def set_preferences(self, caller_uid: int, target_uid: int, value: object) -> dict:
-        if not self._acquire_request_lock("app-policy-save"):
-            raise Busy("another request is already in progress")
-        try:
+        self._require_admin(caller_uid)
+        with self._transaction("app-policy-save"):
             return self._set_preferences_locked(caller_uid, target_uid, value)
-        finally:
-            self._release_request_lock()
 
     def _set_preferences_locked(
             self, caller_uid: int, target_uid: int, value: object) -> dict:
@@ -4590,7 +4599,7 @@ class Broker:
                 if snap_attempted:
                     self._check_grant_account(config, target)
                     self._sync_snap_policy(target.uid, current if old_snap_policy else {"apps": {}})
-                if capped is not None and self._preferences.load(target.uid) == current:
+                if capped is not None and _same_policy(self._preferences.load(target.uid), current):
                     self._settle_daily_credit_edit(capped, committed=False)
             except Exception as rollback_error:
                 failure = RollbackFailure("app-filter rollback could not be verified")
@@ -4644,14 +4653,11 @@ class Broker:
 
     def set_parent_control(self, caller_uid: int, target_uid: int, enabled: bool,
                            daily_limit_minutes: int) -> dict:
-        if not self._acquire_request_lock("parent-control-save"):
-            raise Busy("another request is already in progress")
-        try:
+        self._require_admin(caller_uid)
+        with self._transaction("parent-control-save"):
             return self._set_parent_control_locked(
                 caller_uid, target_uid, enabled, daily_limit_minutes,
             )
-        finally:
-            self._release_request_lock()
 
     def _set_parent_control_locked(self, caller_uid: int, target_uid: int, enabled: bool,
                                    daily_limit_minutes: int) -> dict:
@@ -4915,7 +4921,7 @@ class Broker:
                     if preferences_save_started and pending is None:
                         entering("rollback-preferences")
                         self._preferences.save(target.uid, current)
-                        if self._preferences.load(target.uid) != current:
+                        if not _same_policy(self._preferences.load(target.uid), current):
                             raise RuntimeError("preference rollback read-back mismatch")
                         LOG.info("core.parent-control-stage", stage="rollback-preferences", outcome="accepted")
                 except Exception as caught:
@@ -5244,7 +5250,8 @@ class Broker:
 
     def revoke_one_time_grant(self, caller_uid: int, target_uid: int) -> None:
         """Remove a live grant and stop the selected child's blocked apps."""
-        if not self._acquire_request_lock("revoke"):
+        self._require_admin(caller_uid)
+        if not self._acquire_request_lock("revoke", timeout=TRANSACTION_WAIT_SECONDS):
             raise Busy("another request is already in progress")
         try:
             LOG.info("core.020")

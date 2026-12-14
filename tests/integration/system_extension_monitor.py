@@ -1297,8 +1297,15 @@ def verify_failure_reporting(publish, request_desktop):
         lost_at = time.monotonic()
         guest.require(lost_at - recovered_at < 60, 'extension:failure-bus-loss-outside-crash-window')
         wait(lambda: password_session(child) is None, 'crashed-session-retained')
-        guest.require(guest.run(['systemctl', 'show', user_unit, '--property=ActiveState',
-                                '--value']) == 'inactive', 'extension:failure-user-manager-not-stopped')
+        stopped = guest.parse_properties(guest.run([
+            'systemctl', 'show', user_unit, '--property=ActiveState,Result,InvocationID']),
+            ('ActiveState', 'Result', 'InvocationID'), category='extension:failure-user-manager-state')
+        # Name the observed state and whether another manager replaced the
+        # stopped one, so a failure distinguishes a failed stop from a restart.
+        guest.require(stopped['ActiveState'] == 'inactive',
+                      'extension:failure-user-manager-not-stopped:{}:{}:{}'.format(
+                          stopped['ActiveState'], stopped['Result'],
+                          'same' if stopped['InvocationID'] in ('', owner) else 'replaced'))
         # The stopped manager may leave its old socket pathname. A separate
         # bus avoids the stale socket. Bound output capture to the launcher
         # lifetime because activated services may keep its pipes open.

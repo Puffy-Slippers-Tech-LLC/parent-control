@@ -5738,16 +5738,19 @@ class AccessibleUI:
             self.match_entry(child, getattr(self, 'text_match_app', MATCH_APP), editor=True)
         return node
 
-    def focus_text(self, identity, *, child=CHILD):
+    def focus_text(self, identity, *, child=CHILD, wait_for_enabled=False):
         """Qualify the logical text recipient; API editing needs no focus."""
-        return self.wait(lambda: self.text_recipient(identity, child=child),
+        return self.wait(lambda: self.text_recipient(identity, child=child,
+                                                     wait_for_enabled=wait_for_enabled),
                          'text-entry')
 
-    def read_synthetic_text(self, binding, *, child=CHILD):
+    def read_synthetic_text(self, binding, *, child=CHILD, wait_for_enabled=False):
         """Bounded exact public comparison; mismatching/private text never leaves."""
         require(binding in TEXT_VALUES, 'ui:text-binding')
         identity, expected = TEXT_VALUES[binding]
-        node = self.text_recipient(identity, child=child)
+        node = self.text_recipient(identity, child=child, wait_for_enabled=wait_for_enabled)
+        if node is None:
+            return None  # Kiosk entry disabled by a status read; caller waits.
         text = node.get_text_iface()
         require(text is not None, 'ui:text-editor')
         count = self.api.Text.get_character_count(text)
@@ -5777,17 +5780,19 @@ class AccessibleUI:
         if binding in ('chinese-kiosk-fraction', 'jordan-kiosk-fraction'):
             child = EXISTING_CHILD
         identity, value = TEXT_VALUES[binding]
+        # A kiosk status read triggered by an edit or choice temporarily
+        # disables the custom-duration entry; wait for its re-enabled proof.
         if action in ('anchor', 'focus'):
-            self.focus_text(identity, child=child)
+            self.focus_text(identity, child=child, wait_for_enabled=True)
         elif action == 'selected':
             self.set_text(identity, value, child=child,
-                          activate=binding in ('daily-2', 'daily-3'))
+                          activate=binding in ('daily-2', 'daily-3'), wait_for_enabled=True)
         else:
             if identity == 'parent-custom-daily-limit':
                 self.parent_save_snapshot(child, True)
             def ready():
                 try:
-                    return self.read_synthetic_text(binding, child=child)
+                    return self.read_synthetic_text(binding, child=child, wait_for_enabled=True)
                 except UiError as error:
                     if str(error) == 'ui:text-value':
                         return None

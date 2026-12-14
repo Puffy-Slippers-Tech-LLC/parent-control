@@ -2637,7 +2637,7 @@ class RequestWindow(Adw.ApplicationWindow):
             if self._child_overlay:
                 set_text(self._result_action, 'label', m.CLOSE)
             self._show_result(m.RESTART_REQUIRED, m.RESTART_FOR_PROPER_OPERATION)
-            show_update_required(self)
+            show_update_required(self, fullscreen=self._fullscreen if self._child_overlay else None)
             return
         title, detail = public_error(error, child_overlay=self._child_overlay)
         report = self._errors.capture(error, title, detail, failure_category=failure_category)

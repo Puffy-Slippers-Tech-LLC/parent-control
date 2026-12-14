@@ -269,6 +269,41 @@ def test_update_dialog_default_close_red_reboot_coalescing_and_failure(monkeypat
     assert parent._update_required_dialog is None
 
 
+def test_update_dialog_leaves_fullscreen_before_reboot_and_restores_on_failure(monkeypatch):
+    from gi.repository import Gtk
+    from common.oh_no_parent_control_ui import errors, accessibility, translation_widgets
+    parent = Mock(_update_required_dialog=None)
+    parent.is_fullscreen.return_value = True
+    dialog = Mock()
+    widgets = iter((dialog, Mock(), Mock()))
+    monkeypatch.setattr(translation_widgets, 'localized', Mock(side_effect=lambda *a, **k: next(widgets)))
+    monkeypatch.setattr(translation_widgets, 'set_text', Mock())
+    monkeypatch.setattr(Gtk, 'HeaderBar', Mock())
+    monkeypatch.setattr(accessibility, 'set_automation_id', Mock())
+    monkeypatch.setattr(accessibility, 'add_identified_window_controls', Mock())
+    monkeypatch.setattr(accessibility, 'add_dialog_button', Mock(side_effect=(Mock(), Mock())))
+    request = Mock()
+    monkeypatch.setattr(errors, 'request_reboot', request)
+    restore = Mock()
+    errors.show_update_required(parent, fullscreen=restore)
+    response = next(call.args[1] for call in dialog.connect.call_args_list if call.args[0] == 'response')
+    response(dialog, Gtk.ResponseType.ACCEPT)
+    parent.unfullscreen.assert_called_once_with()
+    assert parent.connect.call_args.args[0] == 'notify::fullscreened'
+    left = parent.connect.call_args.args[1]
+    # The reboot waits for the compositor's confirmed state, not the request.
+    left(parent, None)
+    request.assert_not_called()
+    parent.is_fullscreen.return_value = False
+    left(parent, None)
+    parent.disconnect.assert_called_once_with(parent.connect.return_value)
+    request.assert_called_once()
+    restore.assert_not_called()
+    request.call_args.args[0](PermissionError('private detail'))
+    restore.assert_called_once_with()
+    parent.fullscreen.assert_not_called()
+
+
 @pytest.mark.parametrize('overlay', (False, True))
 def test_reboot_result_does_not_become_generic_error_on_late_failure(monkeypatch, overlay):
     from gi.repository import Gio
@@ -278,7 +313,8 @@ def test_reboot_result_does_not_become_generic_error_on_late_failure(monkeypatch
     modal = Mock()
     monkeypatch.setattr(kiosk, 'show_update_required', modal)
     window = SimpleNamespace(_child_overlay=overlay, _stack=Mock(), _result_action=Mock(),
-                             _show_result=Mock(), _errors=Mock(), _estimate_closed=False)
+                             _show_result=Mock(), _errors=Mock(), _estimate_closed=False,
+                             _fullscreen=Mock())
     window._show_error = lambda error: RequestWindow._show_error(window, error)
     error = Gio.DBusError.new_for_dbus_error(
         'com.puffyslippers.OhNoParentControl1.Error.RebootRequired', 'private detail')
@@ -286,6 +322,8 @@ def test_reboot_result_does_not_become_generic_error_on_late_failure(monkeypatch
     RequestWindow._language_failed(window, RuntimeError('late unavailable'))
     assert window._reboot_required is True
     assert modal.call_count == 2
+    # Only the full-screen Child App overlay leaves full screen before rebooting.
+    assert modal.call_args.kwargs == {'fullscreen': window._fullscreen if overlay else None}
     window._show_result.assert_called_with(m.RESTART_REQUIRED, m.RESTART_FOR_PROPER_OPERATION)
     window._stack.set_sensitive.assert_called_with(True)
     window._errors.capture.assert_not_called()

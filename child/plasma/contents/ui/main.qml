@@ -155,6 +155,9 @@ PlasmoidItem {
 
     Controls.Menu {
         id: options
+        // Qt draws a menu inside its own window by default. The panel's window
+        // gets no clicks made elsewhere, so they could not close the menu.
+        popupType: Controls.Popup.Window
         Controls.MenuItem {
             text: root.view.animationText || ""
             checkable: true

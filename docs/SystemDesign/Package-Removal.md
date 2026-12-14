@@ -276,11 +276,13 @@ units and runs the sync again.
 
 The [Ubuntu desktop integration](../../packaging/ubuntu_plasma.py) checks
 the recorded contents and modes of the generated SDDM configuration, session
-command and native locker PAM wrappers before removal. Its private records
-cover both sides of an interrupted replacement. Changed owned files block
-cleanup. The locker settings link has a separate target record. Removal
+command, native locker PAM wrappers and [Plasma environment scripts](Plasma.md#kubuntu-2604-lts)
+before removal. Its private records cover both sides of an interrupted
+replacement. Reinstallation restores missing scripts from the packaged
+templates. Changed owned files block cleanup. Removal
 stops the package's locker socket and workers, retires its live bus rules and
-locker settings, and removes owned integrations. The common PAM stacks go
+runtime locker settings, and removes owned integrations. The distribution's
+`env.sh` and any `/etc/xdg/kscreenlockerrc` remain untouched. The common PAM stacks go
 through `pam-auth-update`. Retry and abort-remove use the same ownership
 checks. The display manager selection and administrator settings remain in
 place. On a Plasma-only installation without GNOME Shell or its settings

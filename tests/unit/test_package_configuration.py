@@ -2700,18 +2700,11 @@ def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_s
     desktop.owned(target)
     assert not target.exists() and not receipt.exists()
 
-    locker = tmp_path / 'etc/xdg/kscreenlockerrc'
-    locker.parent.mkdir(mode=0o755)
-    monkeypatch.setattr(desktop, 'LOCKER_CONFIG', locker)
-    locker.write_text('[Daemon]\nTimeout=2\n')
-    with pytest.raises(ValueError, match='preserving conflicting Plasma locker configuration'):
-        desktop.locker_config(install=True)
-    assert locker.read_text() == '[Daemon]\nTimeout=2\n'
-
 
 def test_station_theme_and_locker_configuration_are_published_separately(tmp_path, plasma_integration):
     desktop = plasma_integration
-    for name in ('CONFIG', 'THEMES', 'SHARE', 'LAUNCHER', 'LIFECYCLE', 'FENCE', 'SYSTEMD'):
+    for name in ('CONFIG', 'THEMES', 'SHARE', 'LAUNCHER', 'LIFECYCLE', 'FENCE', 'SYSTEMD', 'RUNTIME',
+                 'PAM', 'VENDOR_PAM', 'PLASMA_SESSION', 'PLASMA_ENV'):
         setattr(desktop, name, tmp_path / getattr(desktop, name).relative_to('/'))
     desktop.LIFECYCLE.mkdir(parents=True)
     desktop.FENCE.parent.mkdir()
@@ -2724,21 +2717,46 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     for file in ('Main.qml', 'Login.qml', 'qmldir', 'metadata.desktop', 'theme.conf',
                  'base/Login.qml', 'base/Background.qml', 'base/KeyboardButton.qml', 'base/SessionButton.qml'):
         (theme / file).touch()
-    locker = tmp_path / 'etc/pam.d/kde'
-    desktop.lockers = lambda: [(locker, b'locker PAM')]
+    for service in desktop.LOCKER_SERVICES:
+        (desktop.VENDOR_PAM / service).touch(mode=0o644)
+    (desktop.SHARE / 'pam').mkdir()
+    desktop.write(desktop.SHARE / 'pam/oh-no-parent-control-plasma-locker', b'locker PAM', 0o644)
+    (desktop.SHARE / 'plasma-env').mkdir()
+    for name in desktop.ENV_SCRIPTS:
+        desktop.write(desktop.SHARE / 'plasma-env' / name, (ROOT / 'data/plasma-env' / name).read_bytes(), 0o644)
+    local = tmp_path / 'etc/xdg/kscreenlockerrc'
+    local.parent.mkdir()
+    local.write_text('[Daemon]\nTimeout=2\n')
     desktop.sddm_installed = lambda: True
     desktop.run = lambda args: subprocess.CompletedProcess(args, 0, stdout='breeze\n')
     desktop.verify_pam = desktop.verify_stock_session = desktop.verify_socket = lambda: None
-    desktop.locker_config = lambda **kwargs: None
     desktop.LIBEXEC = desktop.LAUNCHER.parent
     for name in ('auth', 'check'):
         (desktop.LIBEXEC / ('oh-no-parent-control-plasma-locker-' + name)).touch(mode=0o755)
     desktop.activate()
     assert desktop.CONFIG.read_bytes() == template + b'\n[Theme]\nCurrent=.oh-no-parent-control/breeze\n'
-    assert locker.read_bytes() == b'locker PAM'
+    assert (desktop.PAM / 'kde').read_bytes() == b'locker PAM'
+    before, after = (desktop.PLASMA_ENV / name for name in desktop.ENV_SCRIPTS)
+    assert before.is_file() and after.is_file()
+    assert local.read_text() == '[Daemon]\nTimeout=2\n'
     (theme / 'base/Login.qml').unlink()
+    after.unlink()
+    with pytest.raises(ValueError, match='Plasma integration not installed'):
+        desktop.verify()
     desktop.activate()
     assert desktop.CONFIG.read_bytes() == template
+    assert after.read_bytes() == (ROOT / 'data/plasma-env' / after.name).read_bytes()
+
+    before.write_text('# local edit\n')
+    for action in (desktop.activate, desktop.remove):
+        with pytest.raises(ValueError, match='preserving unowned or modified Plasma integration'):
+            action()
+        assert before.read_text() == '# local edit\n' and after.is_file()
+    before.write_bytes((ROOT / 'data/plasma-env' / before.name).read_bytes())
+    desktop.remove()
+    assert not before.exists() and not after.exists()
+    assert not list(desktop.STATE_DIRECTORY.glob('installed-plasma-*'))
+    assert local.read_text() == '[Daemon]\nTimeout=2\n'
 
 
 @pytest.mark.parametrize('legacy', [False, True])

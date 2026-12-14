@@ -164,12 +164,16 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     root = production_payload
     assert not (root / 'usr/libexec/oh-no-parent-control-sddm-session').exists()
     assert not (root / 'etc/sddm.conf.d/90-oh-no-parent-control.conf').exists()
+    assert not (root / 'etc/xdg/plasma-workspace/env').exists()
+    assert not os.path.lexists(root / 'etc/xdg/kscreenlockerrc')
     manifest = json.loads((root / 'usr/share/oh-no-parent-control/package-activation.json').read_text())
     entries = {entry['path']: entry for entry in manifest['files']}
     for path, impact in {
         'usr/lib/oh-no-parent-control/lifecycle/sddm-session': 'session-renewal',
         'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py': 'none',
         'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf': 'reboot',
+        'usr/share/oh-no-parent-control/plasma-env/00-oh-no-parent-control.sh': 'session-renewal',
+        'usr/share/oh-no-parent-control/plasma-env/zz-oh-no-parent-control.sh': 'session-renewal',
         'usr/share/sddm/themes/.oh-no-parent-control/Login.qml': 'reboot',
         'usr/share/sddm/themes/.oh-no-parent-control/qmldir': 'reboot',
         'usr/share/pam-configs/oh-no-parent-control-sddm': 'reboot',
@@ -206,6 +210,30 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
             assert (theme / file).resolve() == themes / name / file
     for command in ('auth', 'check'):
         assert os.access(root / f'usr/libexec/oh-no-parent-control-plasma-locker-{command}', os.X_OK)
+
+
+def test_plasma_startup_preserves_distribution_and_custom_paths_before_locker_policy(production_payload, tmp_path):
+    scripts = list((production_payload / 'usr/share/oh-no-parent-control/plasma-env').glob('*.sh'))
+    defaults = '/etc/xdg:/usr/share/kubuntu-default-settings/kf5-settings'
+    kubuntu = tmp_path / 'env.sh'
+    kubuntu.write_text(f'if [ -z "$XDG_CONFIG_DIRS" ]; then export XDG_CONFIG_DIRS="{defaults}"; fi\n')
+
+    def startup(initial, *extra):
+        # Plasma sources all scripts in one shell in filename order.
+        return subprocess.check_output(
+            ['/bin/sh', '-ec', 'for script do . "$script"; done; printenv XDG_CONFIG_DIRS', 'plasma',
+             *sorted([*scripts, *extra], key=lambda path: path.name)],
+            env={'DESKTOP_SESSION': 'plasma', 'XDG_CONFIG_DIRS': initial},
+            pass_fds=scratch_descriptors(), text=True,
+        ).strip()
+
+    profile = '/etc/xdg/xdg-plasma:/etc/xdg'
+    policy = ':/run/oh-no-parent-control-plasma'
+    assert startup(profile, kubuntu) == defaults + policy
+    assert startup(profile) == '/etc/xdg' + policy
+    assert startup('', kubuntu) == defaults + policy
+    custom = '/opt/site:' + profile
+    assert startup(custom, kubuntu) == custom + policy
 
 
 def test_wellbeing_recovery_payload_activates_across_lingering_user_managers(production_payload):

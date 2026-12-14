@@ -265,12 +265,41 @@ kernel support for `SO_PEERPIDFD`. Refresh the
 before activating the hooks. Only the worker's inner PAM handle skips the
 duplicate product time checks. Enforce password protection and zero grace
 for managed children so the native locker requires authentication on every
-return. The broker publishes immutable KScreenLocker settings through the
-system XDG configuration layer, with a read ACL for managed UIDs only.
-It requests a reload for a verified live KWin session. Broker startup
-selects the policy adapter from the installed hooks and restores required
-protections before registration, independently of the widget.
+return. The broker publishes `system.kdeglobals` in the same runtime
+directory, with a read ACL for managed UIDs only. It leaves the system's
+`/etc/xdg/kscreenlockerrc` alone.
+
+[KConfig](https://github.com/KDE/kconfig/blob/v6.23.0/src/core/kconfig.cpp#L699-L875)
+reads `system.kdeglobals` before `kdeglobals` and then `kscreenlockerrc`.
+It searches each layer from the last directory to the first. The first
+immutable value wins. A user's immutable global settings could therefore
+defeat rules placed only in `kscreenlockerrc`. The broker locks just three
+keys in the global `[Daemon]` group, `Lock`, `RequirePassword` and `LockGrace`.
+They apply to any KDE application reading those same keys. Each key also
+has an [empty locale suffix](https://github.com/KDE/kconfig/blob/v6.23.0/src/core/kconfigini.cpp#L228-L313)
+(`[]`) to protect the separate localized value in every language.
+KConfig caches global files by path, locale and each file's modification
+time in milliseconds. An ACL update alone leaves that time unchanged. The
+broker advances it by at least a millisecond when access changes so a live
+reload picks up the new rules, including for a second child.
+
+Before requesting a live reload to enforce limits, the
+[broker](../../broker/oh_no_parent_control/plasma_lock.py)
+checks the verified KWin process's own `XDG_CONFIG_DIRS`. The runtime path
+must be the final entry and have no earlier lexical equivalent.
+[Qt](https://github.com/qt/qtbase/blob/v6.10.2/src/corelib/io/qstandardpaths_unix.cpp#L370-L413)
+cleans paths and keeps the first occurrence. The broker collapses repeated
+slashes, `.` and `..` without following paths such as `/proc/self/cwd` in
+its own process. It also rejects `XDG_CONFIG_HOME` pointing at the policy
+directory. A later user script can change the path, but an invalid order
+or missing policy directory fails verification.
+
+Broker startup selects the policy adapter from the installed hooks and
+restores required protections before registration, independently of the widget.
 Check that the broker has loaded the rules before opening admission.
+An invalid path prevents a verified reload and blocks admission on return.
+Periodic reconciliation reports the failure and retries while the desktop
+is running. It does not sign the child out.
 
 ## Usage, expiry and recovery
 
@@ -466,6 +495,24 @@ and common files. The DEB uses `pam-auth-update` for common PAM stacks.
 GNOME Shell extension recovery belongs to the GNOME desktop
 integration. [Build target mapping](../../tools/build_targets.py) · [DEB dependencies](../../debian/control) · [Distro PAM integration](../../packaging/distro_pam.py) · [Kubuntu image manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest)
 
+GNOME Kiosk needs the session targets from `gnome-session-common`. Its
+profile script also sets `XDG_CONFIG_DIRS` at Plasma sign-in, which prevents
+Kubuntu's `env.sh` from adding its desktop defaults. The Ubuntu integration
+installs two [owned scripts](Package-Removal.md#payload-and-reversible-enforcement-cleanup)
+in `/etc/xdg/plasma-workspace/env` with the locker hooks.
+[Plasma sources them in name order in one shell](https://github.com/KDE/plasma-workspace/blob/v6.6.4/startkde/startplasma.cpp#L295-L333).
+The [first script](../../data/plasma-env/00-oh-no-parent-control.sh) clears
+only the exact profile value `/etc/xdg/xdg-$DESKTOP_SESSION:/etc/xdg`.
+Kubuntu can then supply its own `org.kubuntu.desktop` look and feel.
+The [last script](../../data/plasma-env/zz-oh-no-parent-control.sh) appends
+the locker directory to the resulting path, using `/etc/xdg` as the default.
+Custom search paths and personal theme choices stay in place.
+These scripts require [session renewal](Lifecycle.md#package-activation-and-session-renewal).
+An existing desktop missing the final directory cannot pass the live locker
+check until the user signs out and signs back in. If such a managed desktop
+is open when package configuration starts the broker, startup can fail.
+Sign the child out before retrying package configuration.
+
 Plasma can index applications while the package manager is still unpacking
 the [administrator-only Parent launcher](Broker.md#accounts-and-roles).
 After granting the administrator group read access, [package configuration](../../packaging/lifecycle/postinst.in)
@@ -547,6 +594,11 @@ greeter (`ONPC-CORE-TIME-013`). [Screen-time requirements](../Specification.md#s
   blocks take effect and matching apps close before input returns. With
   automatic sign-in set for a limited child, verify on SDDM and on GDM that
   the greeter appears and the child signs in there.
+- Check that the native locker still requires authentication immediately
+  with conflicting immutable and localized settings in the user's
+  `system.kdeglobals`, `kdeglobals` and `kscreenlockerrc`. Check KWin itself.
+  [kreadconfig6 with an explicit file](https://github.com/KDE/kconfig/blob/v6.23.0/src/kreadconfig/kreadconfig.cpp#L68-L78)
+  skips global settings.
 - Let usable time expire with the widget absent. Confirm the lock, the correct
   balance and uninterrupted use by another account. Approve from the station
   through the graphical Polkit prompt and return to the same unsaved draft with
@@ -565,7 +617,9 @@ greeter (`ONPC-CORE-TIME-013`). [Screen-time requirements](../Specification.md#s
   **Pause timer** and saved time must work in full, since the widget enforces
   nothing (`ONPC-CORE-TIME-003`).
 - Verify install, upgrade and removal preserve the active display manager and
-  administrator settings. On GDM with both desktops installed, a limited
+  administrator settings. Check Kubuntu's default theme for existing and new
+  accounts after sign-in and preserve explicit user theme selections.
+  On GDM with both desktops installed, a limited
   child must still be able to enter GNOME and be refused entry to Plasma.
   Through SDDM with the gate overrides present, a limited child must enter
   Plasma and be refused GNOME and every other desktop.

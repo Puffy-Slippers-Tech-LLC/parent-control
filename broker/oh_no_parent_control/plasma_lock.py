@@ -1,5 +1,6 @@
 """Observe KWin's native lock at the kernel boundary on Plasma Wayland."""
 
+import codecs
 import ctypes
 import fcntl
 import os
@@ -67,6 +68,11 @@ def _pin(stack, pid):
     return descriptor
 
 
+def _config_path(path):
+    # QDir::cleanPath collapses even the leading // that POSIX normpath preserves.
+    return os.path.normpath(path).replace(b"//", b"/", 1)
+
+
 @contextmanager
 def verified_compositor(pid, uid, config_directory=None):
     """Bind a locker configuration reload to the packaged compositor."""
@@ -88,32 +94,21 @@ def verified_compositor(pid, uid, config_directory=None):
             for item in environment.split(b"\0"):
                 name, equals, value = item.partition(b"=")
                 if equals and name in {b"XDG_CONFIG_DIRS", b"XDG_CONFIG_HOME"}:
-                    env.setdefault(name, value)  # getenv uses the first entry.
+                    # getenv uses the first entry. Qt decodes it as UTF-8.
+                    env.setdefault(name, value.removeprefix(codecs.BOM_UTF8))
             system_config = os.fsencode(config_directory)
-            search = (env.get(b"XDG_CONFIG_DIRS") or b"/etc/xdg").split(b":")
+            search = env.get(b"XDG_CONFIG_DIRS", b"").split(b":")
             config_home = env.get(b"XDG_CONFIG_HOME")
-            if (system_config not in search or
-                    (config_home and Path(os.fsdecode(config_home)).resolve() == config_directory)):
+            # KConfig reads the last directory first. Qt keeps the first
+            # occurrence of each cleaned path, so an earlier alias defeats
+            # the final entry. Compare XDG_CONFIG_DIRS lexically because
+            # /proc/self can mean different things to the broker and KWin.
+            # Separately keep the writable config home off the policy directory.
+            if (search[-1] != system_config
+                    or any(_config_path(item) == system_config for item in search[:-1])
+                    or (config_home and (_config_path(config_home) == system_config
+                                         or Path(os.fsdecode(config_home)).resolve() == config_directory))):
                 raise RuntimeError("Plasma compositor does not read the locker policy location")
-            # KConfig reads the system locations from last to first, and an
-            # earlier immutable value cannot be overridden. Only allow an
-            # earlier layer if it has no competing file and is root-owned.
-            for item in search[search.index(system_config) + 1:]:
-                directory = Path(os.fsdecode(item))
-                if not directory.is_absolute():
-                    continue  # XDG ignores relative configuration paths.
-                if directory.resolve() == config_directory:
-                    continue
-                if (directory / "kscreenlockerrc").exists():
-                    raise RuntimeError("Plasma compositor has a competing locker configuration location")
-                for path in (directory, directory.resolve()):
-                    for ancestor in (path, *path.parents):
-                        try:
-                            metadata = ancestor.stat()
-                        except FileNotFoundError:
-                            continue  # The nearest existing parent still has to be trusted.
-                        if metadata.st_uid != 0 or metadata.st_mode & 0o022:
-                            raise RuntimeError("Plasma compositor has an untrusted system config location")
         yield
         if poller.poll(0):
             raise ProcessLookupError("Plasma compositor exited during locker configuration")

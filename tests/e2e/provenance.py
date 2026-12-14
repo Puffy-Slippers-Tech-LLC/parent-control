@@ -106,10 +106,11 @@ def source_paths(root):
             info = path.lstat()
         except FileNotFoundError:
             continue
-        # The checked-in Claude skill alias is outside the VM source transfer.
+        # The checked-in Claude skill aliases are outside the VM source transfer.
         # Keep every other link subject to the regular source-file checks.
-        if (relative == '.claude/skills/commit' and stat.S_ISLNK(info.st_mode)
-                and os.readlink(path) == '../../.agents/skills/commit'):
+        if (relative in ('.claude/skills/commit', '.claude/skills/mygoal')
+                and stat.S_ISLNK(info.st_mode)
+                and os.readlink(path) == '../../.agents/skills/' + path.name):
             continue
         present.append(relative)
     require(present, 'provenance:source-path')

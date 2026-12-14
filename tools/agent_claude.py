@@ -203,7 +203,7 @@ def session_instructions(request, roles, *, interactive=False):
     text = (f'Repository objective for this session: {SESSION_GOAL}\n'
             'The launcher pins this objective in this session and in every helper; there is no '
             'native goal tool. Instructions to activate, keep or complete the repository '
-            'simplicity goal (including $goal, get_goal or create_goal) refer to this objective: '
+            'simplicity goal (including $mygoal, get_goal or create_goal) refer to this objective: '
             'keep working until the bounded assignment is verified. Where instructions name '
             'native apply_patch, use the Edit and Write tools; for a $skill mention, read that '
             "skill's SKILL.md. Commands that are not granted fail without a prompt; report a "

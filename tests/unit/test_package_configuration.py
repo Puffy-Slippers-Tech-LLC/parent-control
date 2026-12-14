@@ -2612,7 +2612,7 @@ def test_backend_acknowledgement_failure_blocks_activation(package_machine):
     assert run().returncode == 0
 
 
-def test_configuration_invalidates_the_launcher_cache_after_granting_admin_access(package_machine):
+def test_configuration_invalidates_plasma_caches_after_granting_admin_access(package_machine):
     import os
     root, _state, run = package_machine
     applications = root / 'usr/share/applications'
@@ -2620,6 +2620,11 @@ def test_configuration_invalidates_the_launcher_cache_after_granting_admin_acces
     launcher = applications / 'com.puffyslippers.OhNoParentControl.Parent.desktop'
     launcher.write_bytes((ROOT / 'data/applications' / launcher.name).read_bytes())
     os.utime(applications, (1, 1))
+    # A rebuilt package can carry new widget code with an unchanged file time.
+    widget = root / 'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml'
+    widget.parent.mkdir(parents=True)
+    widget.touch()
+    os.utime(widget, (1, 1))
     # Record when the real directory timestamp changes relative to the permission stubs.
     touch = root / 'bin/touch'
     touch.unlink()
@@ -2635,6 +2640,7 @@ exec /usr/bin/touch "$@"
     assert commands.index(f'chown root:sudo {launcher}') < refresh
     assert commands.index(f'chmod 0640 {launcher}') < refresh
     assert applications.stat().st_mtime > 1
+    assert widget.stat().st_mtime > 1
 
 
 def test_ubuntu_sddm_configuration_locks_the_owned_station_before_publishing_the_hook(package_machine):

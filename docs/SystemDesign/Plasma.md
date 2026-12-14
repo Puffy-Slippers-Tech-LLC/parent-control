@@ -380,9 +380,25 @@ The [QML applet](../../child/plasma/contents/ui/main.qml) asks its
 The controller accepts the shell's requests only while attached to that owner
 and exits on removal or loss of the shell. It uses the same installed
 [formatter](../../child/indicatorLogic.mjs), [reminder scheduler](../../child/notificationLogic.mjs),
-language catalogues and settings as GNOME. [Native reminders](../../child/plasmaNotifications.js)
-use the desktop notification service. The panel is visible only on the active,
+language catalogues and settings as GNOME. The panel is visible only on the active,
 unlocked desktop with positive usable time.
+
+The controller decides [when a reminder shows](../../child/plasmaNotifications.js)
+and the widget draws it in its own [popup](../../child/plasma/contents/ui/Reminder.qml),
+because Plasma's notification service cannot show a countdown bar. The popup
+matches the GNOME reminder's [sizes and colors](../../child/stylesheet.css) and
+uses the same [frame](../../data/reminder-frame.svg) and action icons, so it stays
+light in a dark theme. Its font and tooltips come from Plasma. It is a plain Qt
+Quick window, because Plasma's own window types draw the theme's background. The
+window sits at the top center of the widget's display through [layer-shell](https://invent.kde.org/plasma/layer-shell-qt).
+The widget starts on the primary display's panel, so this matches GNOME's Primary
+Display unless the child moves that panel. The overlay layer puts a Critical
+reminder above fullscreen apps. Other reminders use the top layer and wait while
+a fullscreen window covers that display, even without focus. The popup never
+takes the keyboard. It does not follow Plasma's Do Not Disturb setting, since
+the lock still comes. The widget confirms each popup it has on screen. Without
+a confirmation within five seconds the controller drops the reminder and
+records the failure; the countdown and the lock continue.
 
 The controller reads `GetTimeStatus(child_uid, 0)` and `GetOwnSoftAppLockSeconds`
 and counts down on the monotonic clock. Grant and session changes, overlay
@@ -390,7 +406,8 @@ actions and overlay exit refresh the estimate. Sign-in and unlock also repeat
 `PrepareOwnSession` independently of display updates. A failed call keeps the
 last time shown and repeats after two seconds. `Error.Busy` is expected while
 another transaction runs, so it is not logged as a failure. The [launcher](../../child/plasma/contents/ui/launcher.js)
-asks Plasma's task model to run the [desktop entry](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop)
+asks Plasma's task model to run the desktop entry for the [request](../../data/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop)
+or its [preferences](../../data/applications/com.puffyslippers.OhNoParentControl.ChildPreferences.desktop)
 on each click. KIO obtains the [Wayland activation token](https://github.com/KDE/kio/blob/v6.23.0/src/gui/kprocessrunner.cpp#L311-L329).
 The GTK application presents its existing window with the new caller's token.
 [Time until lock](Screen-Time.md#time-until-lock)
@@ -421,7 +438,9 @@ access checks the running distribution as described in the
 
 Kubuntu already maps to the Ubuntu 26.04 DEB build. One DEB serves both
 desktops. Stock SDDM and Plasma satisfy `gdm3 | sddm` and
-`gnome-shell | plasma-session-wayland`. Malcontent and fapolicyd remain required
+`gnome-shell | plasma-session-wayland`. Reminders need Plasma's layer-shell QML
+module, so the DEB asks for `qml6-module-org-kde-layershell | gnome-shell`.
+Stock Kubuntu includes it. Malcontent and fapolicyd remain required
 for enforcement. The station uses GNOME Kiosk and the GNOME Session binaries
 and common files. The DEB uses `pam-auth-update` for common PAM stacks.
 GNOME Shell extension recovery belongs to the GNOME desktop

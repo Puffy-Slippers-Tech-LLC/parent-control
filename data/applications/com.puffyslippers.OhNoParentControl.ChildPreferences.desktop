@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Oh No! Parent Control
+Comment=Change screen time reminders
+Exec=/usr/bin/oh-no-parent-control-child --preferences
+Icon=com.puffyslippers.OhNoParentControl
+Type=Application
+Categories=GTK;System;
+NoDisplay=true
+DBusActivatable=false

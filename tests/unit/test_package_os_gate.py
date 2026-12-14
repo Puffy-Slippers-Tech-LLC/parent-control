@@ -20,7 +20,9 @@ def test_gnome_dependencies_do_not_restrict_versions():
             'malcontent', 'libpam-malcontent', 'fapolicyd'} <= set(dependencies)
     assert [item for item in dependencies if item.split()[0] in {
         'gdm3', 'sddm', 'gnome-session', 'gnome-shell', 'plasma-session-wayland',
-    }] == ['gdm3 | sddm', 'gnome-shell | plasma-session-wayland']
+        'qml6-module-org-kde-layershell',
+    }] == ['gdm3 | sddm', 'gnome-shell | plasma-session-wayland',
+           'qml6-module-org-kde-layershell | gnome-shell']
 
 
 @pytest.mark.parametrize('distribution', ['ubuntu', 'fedora'])

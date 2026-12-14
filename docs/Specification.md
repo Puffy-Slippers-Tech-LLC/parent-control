@@ -292,7 +292,9 @@ Technical interfaces, storage formats and verification limits are in the
   subsequent real countdown reminder replaces it without waiting for dismissal.
   All reminder banners use a light lavender face, dark sans-serif heading,
   slim cyan/violet frame with rounded, stepped-accent corners, the product logo,
-  a thin cyan countdown bar and icon-only Preferences/Dismiss actions. Content,
+  a thin cyan countdown bar and icon-only Preferences/Dismiss actions. In a
+  child desktop the banner appears at the top center of the Primary Display. On
+  Plasma that is the display whose panel holds the countdown. Content,
   translated tooltips and accessible action names remain unchanged by styling.
   One complete section goes dark each second. At delivery, remaining time
   of at least one minute gives the banner a five-second auto-close countdown;

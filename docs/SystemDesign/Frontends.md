@@ -309,7 +309,7 @@ with one active banner, packaged artwork and escaped literal text. It does not
 log reminder content or start in ordinary desktops. GNOME Kiosk's notification
 client tag keeps its monitor-wide transparent top strip above fullscreen apps.
 
-Both renderers share a wrapped, scalable card with product logo, discrete
+The GNOME and kiosk renderers share a wrapped, scalable card with product logo, discrete
 one-second progress segments and Preferences/Dismiss icon actions with translated
 accessible names/tooltips. They inherit desktop fonts and language fallbacks.
 At delivery, 60 seconds or more uses a five-second/five-segment display; shorter
@@ -317,7 +317,8 @@ positive durations use one segment per remaining second and persist after zero
 until dismissed, replaced or locked. Legacy previews without duration have no
 bar. Live child balances update the bar even with custom text.
 
-The child renderer uses owned Shell top chrome and notification models without
+Plasma draws the same card in its [own popup](Plasma.md#request-station-and-child-panel).
+The GNOME child renderer uses owned Shell top chrome and notification models without
 registering with the message tray, whose timeout cannot express this persistence.
 Like Shell's banners, it uses the Primary Display: High urgency waits while that
 display is fullscreen; Critical appears above it. It repositions on display

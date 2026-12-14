@@ -19,9 +19,9 @@ from tests.support.paths import ROOT
 PANEL = 'com.puffyslippers.OhNoParentControl.Plasma'
 PATH = '/com/puffyslippers/OhNoParentControl/Plasma'
 OVERLAY = 'com.puffyslippers.OhNoParentControl.ChildRequest'
+PREVIEW = 'com.puffyslippers.OhNoParentControl.ReminderPreview'
 LOGIN = 'org.freedesktop.login1'
 PROPERTIES = 'org.freedesktop.DBus.Properties'
-NOTIFICATIONS = 'org.freedesktop.Notifications'
 DBUS = 'org.freedesktop.DBus'
 
 
@@ -76,7 +76,7 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
     state = {'Active': GLib.Variant('b', True), 'LockedHint': GLib.Variant('b', False),
              'Remote': GLib.Variant('b', False), 'Type': GLib.Variant('s', 'wayland'),
              'User': GLib.Variant('(uo)', (uid, '/user'))}
-    actions, notifications, closed = [], [], []
+    actions = []
     grant_end = 0
     broker = harness.broker
     broker.get_own_soft_app_lock_end = lambda caller: grant_end
@@ -92,14 +92,6 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
             return
         assert args.unpack() == (LOGIN + '.Session',)
         invocation.return_value(GLib.Variant('(a{sv})', (state,)))
-
-    def notify(_bus, _sender, _path, _iface, method, args, invocation):
-        if method == 'Notify':
-            notifications.append(args.unpack())
-            invocation.return_value(GLib.Variant('(u)', (7,)))
-        else:
-            closed.append(args.unpack()[0])
-            invocation.return_value(None)
 
     def lock(value, path=session_path):
         changed = {'LockedHint': GLib.Variant('b', value)}
@@ -117,15 +109,15 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
         return [event['fields'] for path in (tmp_path / 'logs/child').glob('????-??-??.events')
                 for event in map(json.loads, path.read_text().splitlines()) if event['event'] == 'child.failure']
 
-    def view(fullscreen=False):
-        reply = shell.call_sync(PANEL, PATH, PANEL, 'View', GLib.Variant('(sbb)', ('42', False, fullscreen)),
+    def view(fullscreen=False, shown=''):
+        reply = shell.call_sync(PANEL, PATH, PANEL, 'View', GLib.Variant('(sbbs)', ('42', False, fullscreen, shown)),
                                 None, Gio.DBusCallFlags.NONE, 3000, None)
         return json.loads(reply.unpack()[0])
 
     with ExitStack() as owned:
         shell = open_bus(harness.session_bus.address)
         owned.callback(close_connection, shell)
-        for bus, name in ((shell, 'org.kde.plasmashell'), (shell, NOTIFICATIONS),
+        for bus, name in ((shell, 'org.kde.plasmashell'),
                           (system, LOGIN), (system, 'org.freedesktop.Accounts')):
             assert bus_call(bus, 'RequestName', GLib.Variant('(su)', (name, 0))) == 1
         register(owned, system, '/org/freedesktop/login1', f'''<node><interface name="{LOGIN}.Manager">
@@ -134,11 +126,6 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
         register(owned, system, session_path, f'''<node><interface name="{PROPERTIES}">
             <method name="GetAll"><arg type="s"/><arg type="a{{sv}}" direction="out"/></method>
             </interface></node>''', session_info)
-        register(owned, shell, '/org/freedesktop/Notifications', f'''
-            <node><interface name="{NOTIFICATIONS}"><method name="Notify">
-            <arg type="s"/><arg type="u"/><arg type="s"/><arg type="s"/><arg type="s"/>
-            <arg type="as"/><arg type="a{{sv}}"/><arg type="i"/><arg type="u" direction="out"/>
-            </method><method name="CloseNotification"><arg type="u"/></method></interface></node>''', notify)
         subscription = shell.signal_subscribe(PANEL, PANEL, 'Action', PATH, None, Gio.DBusSignalFlags.NONE,
                                                lambda *args: actions.append(args[-1].unpack()))
         owned.callback(shell.signal_unsubscribe, subscription)
@@ -168,22 +155,44 @@ def test_child_panel_follows_time_reminders_and_session_lifetime(private_service
         shell.emit_signal(None, '/com/puffyslippers/OhNoParentControl/ChildRequest',
                           OVERLAY + '1', 'CountdownChanged', None)
         spin_until(lambda: view(True)['seconds'] == 14)
-        assert not notifications
+        assert view(True)['reminder'] is None
         assert not ui.getElementById('child-request-button').enabled
         assert view()['label'] == '14'
-        spin_until(lambda: bool(notifications))
-        assert notifications[0][4] == 'Save &lt;now&gt;'
-        assert notifications[0][6]['urgency'] == 1
-        spin_until(lambda: ui.getSurfaceById('child-time-notification').getText(
-            'child-time-notification-message') == 'Save <now>')
+        # The widget draws the reminder; it counts as visible once the widget confirms it.
+        reminder = view()['reminder']
+        assert reminder['body'] == 'Save <now>' and not reminder['critical'] and not reminder['visible']
+        assert 0 < reminder['left'] <= reminder['total'] <= 14
+        surfaces = {surface['id']: surface for surface in ui.listSurfaces()}
+        assert not surfaces['child-time-notification']['visible']
+        assert view(shown=reminder['id'])['reminder']['visible']
+        assert ui.getSurfaceById('child-time-notification').getText(
+            'child-time-notification-message') == 'Save <now>'
+        assert view(True, reminder['id'])['reminder'] is None
+        assert view(shown=reminder['id'])['reminder']['id'] == reminder['id']
         grant_end = 0
         assert bus_call(shell, 'ReleaseName', GLib.Variant('(s)', (OVERLAY,))) == 1
-        spin_until(lambda: view()['seconds'] > 140 and closed == [7])
+        spin_until(lambda: view()['seconds'] > 140)
+        assert view()['reminder'] is None
         lock(True)
         spin_until(lambda: not view()['visible'])
         assert not ui.getElementById('child-request-button').enabled
         lock(False)
         spin_until(lambda: view()['visible'] and broker.calls.count(('prepare_own_session', (uid,))) == 2)
+
+        # An editor's preview uses the same popup. Its call returns once the widget shows it.
+        answers = []
+        shell.call(PREVIEW, '/com/puffyslippers/OhNoParentControl/ReminderPreview', PREVIEW, 'PreviewLocalized',
+                   GLib.Variant('(suus)', ('Draft <text>', 0, 20, 'en')), None, Gio.DBusCallFlags.NONE, 3000, None,
+                   lambda bus, result: answers.append(bus.call_finish(result).unpack()))
+        spin_until(lambda: view()['reminder'])
+        preview = view()['reminder']
+        assert preview['body'] == 'Draft <text>' and preview['critical'] and not answers
+        identity = str(preview['id'])  # The widget holds it as text.
+        assert view(shown=identity)['reminder']['visible']
+        spin_until(lambda: answers == [(1,)])
+        shell.call_sync(PANEL, PATH, PANEL, 'DismissReminder', GLib.Variant('(ss)', ('42', identity)),
+                        None, Gio.DBusCallFlags.NONE, 3000, None)
+        assert view()['reminder'] is None
 
         # A busy broker is asked again without recording a failure; other errors are recorded.
         replies = [Busy('in progress'), BackendFailure('unavailable'), TimeStatus(0, 90, 0, 90)]

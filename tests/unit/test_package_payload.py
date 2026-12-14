@@ -184,6 +184,8 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
         'usr/lib/systemd/system/oh-no-parent-control-broker.service.d/plasma.conf': 'process-restart',
         'usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/extension.js': 'session-renewal',
         'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml': 'session-renewal',
+        'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/Reminder.qml': 'session-renewal',
+        'usr/share/applications/com.puffyslippers.OhNoParentControl.ChildPreferences.desktop': 'none',
     }.items():
         assert entries[path]['activation'] == impact
         assert entries[path]['sha256'] == hashlib.sha256((root / path).read_bytes()).hexdigest()

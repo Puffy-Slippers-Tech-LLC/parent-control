@@ -18,6 +18,7 @@ PlasmoidItem {
     property var view: ({})
     property bool pending: false
     readonly property bool available: view.visible === true
+    readonly property string shownReminder: view.reminder && reminder.item?.visible ? view.reminder.id : ""
     Plasmoid.status: available ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.HiddenStatus
     preferredRepresentation: fullRepresentation
     toolTipMainText: view.request || ""
@@ -25,35 +26,56 @@ PlasmoidItem {
 
     TaskManager.TasksModel {
         id: tasks
-        launcherList: [Launcher.desktop]
+        launcherList: [Launcher.request, Launcher.preferences]
         separateLaunchers: true
         launchInPlace: false
         hideActivatedLaunchers: false
         groupMode: TaskManager.TasksModel.GroupDisabled
+        // Reminders ignore fullscreen windows on other displays and desktops.
+        filterByScreen: true
+        screenGeometry: Plasmoid.containment.screenGeometry
+        filterByVirtualDesktop: true
+        virtualDesktop: desktops.currentDesktop
     }
+    TaskManager.VirtualDesktopInfo { id: desktops }
 
     function activate(action) {
         if (!available) return
         if (action === "request")
-            Launcher.openRequest(tasks, TaskManager.AbstractTasksModel.IsLauncher)
+            Launcher.open(tasks, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon, Launcher.request)
+        else if (action === "preferences")
+            Launcher.open(tasks, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon, Launcher.preferences)
         else if (action === "menu")
             options.popup()
     }
     Plasmoid.onActivated: root.activate("request")
+
+    // KWin keeps a fullscreen window on top until another window on its display is used.
+    function fullscreen() {
+        const has = (index, role) => Boolean(tasks.data(index, role))
+        if (tasks.activeTask.valid) return has(tasks.activeTask, TaskManager.AbstractTasksModel.IsFullScreen)
+        for (let row = 0; row < tasks.count; row++) {
+            const index = tasks.makeModelIndex(row)
+            if (has(index, TaskManager.AbstractTasksModel.IsFullScreen) &&
+                !has(index, TaskManager.AbstractTasksModel.IsMinimized)) return true
+        }
+        return false
+    }
 
     // Read the unprivileged controller's current view, never a system clock.
     // A failed call drops stale input and the next tick reattaches after restart.
     function refresh() {
         if (pending) return
         pending = true
-        const fullscreen = tasks.activeTask.valid &&
-            tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.IsFullScreen)
+        const shown = shownReminder
         DBus.SessionBus.asyncCall({
-            service: root.service, path: root.path, iface: root.service, member: "View", signature: "(sbb)",
-            arguments: [String(Plasmoid.id), vertical, Boolean(fullscreen)]
+            service: root.service, path: root.path, iface: root.service, member: "View", signature: "(sbbs)",
+            arguments: [String(Plasmoid.id), vertical, fullscreen(), shown]
         }, reply => {
             pending = false
             view = JSON.parse(reply.value)
+            // Confirm a popup that just appeared without waiting for the next tick.
+            if (shownReminder !== shown) refresh()
         }, () => {
             pending = false
             view = {}
@@ -71,10 +93,41 @@ PlasmoidItem {
         service: root.service
         path: root.path
         iface: root.service
+        // Signal arguments arrive as D-Bus value objects, not JS strings.
         function dbusAction(id, action) {
-            if (id === String(Plasmoid.id)) root.activate(action)
+            if (String(id) === String(Plasmoid.id)) root.activate(String(action))
         }
         function dbusChanged() { root.refresh() }
+    }
+    // Load the popup separately so that the countdown survives if it cannot load.
+    Loader {
+        id: reminder
+        active: Boolean(root.view.reminder)
+        source: "Reminder.qml"
+        onLoaded: {
+            item.reminder = Qt.binding(() => root.view.reminder || {})
+            // Show it on the panel's display, normally the primary one. Qt picks
+            // a new window's display by position, even over its screen property.
+            item.x = root.Screen.virtualX
+            item.y = root.Screen.virtualY
+            item.visible = true
+        }
+    }
+    Connections {
+        target: reminder.item
+        function onDismissed() { root.dismissReminder() }
+        // KWin closes the popup if its display goes away. The next tick draws it again.
+        function onClosing() { root.view = {} }
+        function onPreferencesRequested() {
+            root.activate("preferences")
+            root.dismissReminder()
+        }
+    }
+    function dismissReminder() {
+        DBus.SessionBus.asyncCall({
+            service: root.service, path: root.path, iface: root.service, member: "DismissReminder",
+            signature: "(ss)", arguments: [String(Plasmoid.id), root.view.reminder.id]
+        })
     }
     Component.onDestruction: DBus.SessionBus.asyncCall({
         service: root.service, path: root.path, iface: root.service, member: "Detach", signature: "(s)",

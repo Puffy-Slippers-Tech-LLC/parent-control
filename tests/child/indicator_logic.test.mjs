@@ -105,22 +105,24 @@ test('Plasma reconciles only its own widgets, without moving an existing instanc
     assert.deepEqual(confirmations, Array(8).fill('onpc-panel-ready'));
 });
 
-test('each Plasma click invokes the child desktop entry even with an open window', () => {
+test('each Plasma click invokes its child desktop entry even with an open window', () => {
     const context = {};
     vm.runInNewContext(readFileSync(new URL('../../child/plasma/contents/ui/launcher.js',
         import.meta.url), 'utf8'), context);
-    const entry = 'com.puffyslippers.OhNoParentControl.ChildRequest.desktop';
-    assert.equal(context.desktop, 'applications:' + entry);
-    const file = readFileSync(new URL('../../data/applications/' + entry, import.meta.url), 'utf8');
-    assert.match(file, /^Exec=\/usr\/bin\/oh-no-parent-control-child$/m);
-    assert.match(file, /^DBusActivatable=false$/m);
+    for (const [desktop, command] of [[context.request, ''], [context.preferences, ' --preferences']]) {
+        const entry = desktop.replace(/^applications:/, '');
+        const file = readFileSync(new URL('../../data/applications/' + entry, import.meta.url), 'utf8');
+        assert.equal(file.match(/^Exec=(.*)$/m)[1], '/usr/bin/oh-no-parent-control-child' + command);
+        assert.match(file, /^DBusActivatable=false$/m);
+    }
     const launches = [];
+    const rows = [context.preferences, context.request];
     const tasks = {count: 2, makeModelIndex: row => row,
-        data: (row, role) => role === 'launcher' && row === 1,
-        requestNewInstance: index => launches.push(index)};
-    context.openRequest(tasks, 'launcher');
-    context.openRequest(tasks, 'launcher');
-    assert.deepEqual(launches, [1, 1]);
+        data: (row, role) => role === 'url' ? rows[row] : undefined,
+        requestNewInstance: index => launches.push(rows[index])};
+    for (const desktop of [context.request, context.request, context.preferences])
+        context.open(tasks, 'url', desktop);
+    assert.deepEqual(launches, [context.request, context.request, context.preferences]);
 });
 
 test('layout refreshes cannot postpone the countdown tick', () => {

@@ -21,11 +21,11 @@ RUNTIME_ROOTS = (
     "accountsservice", "acl", "adduser", "apparmor", "debconf", "dbus-daemon", "dbus-user-session",
     "fapolicyd", "gdm3", "gir1.2-adw-1", "gir1.2-gstreamer-1.0", "gir1.2-gtk-4.0",
     "gir1.2-malcontent-0", "gir1.2-webkit-6.0", "gjs", "gnome-kiosk", "gnome-session-bin",
-    "gnome-session-common", "gnome-shell", "plasma-session-wayland", "sddm",
+    "gnome-session-common", "gnome-shell", "plasma-session-wayland", "qml6-module-org-kde-layershell", "sddm",
     "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gtk-update-icon-cache",
     "libapparmor1", "libglib2.0-bin", "liblmdb0", "libpam-malcontent", "libpam-runtime", "malcontent",
     "mate-polkit-bin", "polkitd", "python3", "python3-apt", "python3-gi",
-    "python3-gi-cairo", "python3-requests", "sudo", "systemd-sysusers", "systemd-tmpfiles",
+    "python3-gi-cairo", "python3-requests", "python3-yaml", "sudo", "systemd-sysusers", "systemd-tmpfiles",
     "update-notifier", "update-notifier-common", "xserver-xorg",
 )
 PACKAGE_NAMES = frozenset(RUNTIME_ROOTS) | frozenset((

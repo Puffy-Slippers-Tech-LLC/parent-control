@@ -86,8 +86,17 @@ def pam_modules(tmp_path_factory, entry_check):
     return modules
 
 
+def display_name(username):
+    return pwd.getpwnam(username).pw_gecos.split(",")[0] or username
+
+
+# SDDM needs a real account. Prefer one whose full name differs from its username.
+SDDM_USERNAME = next((account.pw_name for account in pwd.getpwall() if account.pw_uid != 0
+                      and display_name(account.pw_name) != account.pw_name), "nobody")
+
+
 def pam_username(service):
-    return "nobody" if service == "sddm" else "private-account-canary"
+    return SDDM_USERNAME if service == "sddm" else "private-account-canary"
 
 
 @contextmanager
@@ -265,8 +274,8 @@ def test_sddm_retained_check_runs_after_native_validation_before_early_success(
                    messages=messages) == (expected, None)
     assert entry_check.calls == [f"{check} sddm {pam_username('sddm')}" for check in checks]
     if expected == PAM_ACCT_EXPIRED:
-        assert [(style, "[Child user]" in message) for style, message in messages] == [(PAM_TEXT_INFO, True)]
-        assert pam_username("sddm") not in messages[0][1]
+        [(style, explanation)] = messages
+        assert style == PAM_TEXT_INFO and f"‘{display_name(pam_username('sddm'))}’" in explanation
     else:
         assert messages == []
 
@@ -562,7 +571,8 @@ def test_locker_authenticates_the_native_factor_before_policy(
     assert finished_auth.exists() is finished
     if mode == "zero":
         style, explanation = messages.pop()
-        assert style == PAM_TEXT_INFO and "[Child user]" in explanation
+        username = pwd.getpwuid(os.getuid()).pw_name
+        assert style == PAM_TEXT_INFO and f"‘{display_name(username)}’" in explanation
     assert [message for _, message in messages] == prompts
 
 

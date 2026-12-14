@@ -411,6 +411,21 @@ open_sddm_station(pam_handle_t *pamh, const struct sddm_station *station,
     return PAM_SUCCESS;
 }
 
+/* Show Malcontent's translated reason in the PAM information conversation.
+ * Like Malcontent, name the child by the account's full name (the first GECOS
+ * field), or by the username without one. SDDM also logs this message, so never
+ * collect its journal for diagnostics. */
+static void
+explain_no_time(pam_handle_t *pamh, const char *username)
+{
+    const struct passwd *account = pam_modutil_getpwnam(pamh, username);
+    const char *gecos = account != NULL && account->pw_gecos != NULL ? account->pw_gecos : "";
+    char *full_name = strndup(gecos, strcspn(gecos, ","));
+    pam_info(pamh, dgettext("malcontent", "User ‘%s’ has no time remaining"),
+             full_name != NULL && *full_name != '\0' ? full_name : username);
+    free(full_name);
+}
+
 static int
 run_session_limit_check(pam_handle_t *pamh, const char *username, const char *service,
                         const char *operation, const uid_t *expected_uid)
@@ -476,10 +491,9 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
     if (waited < 0 || !WIFEXITED(status)) return PAM_SYSTEM_ERR;
     if (WEXITSTATUS(status) == 0) return PAM_SUCCESS;
     if (WEXITSTATUS(status) == 1) {
-        /* SDDM's generic failure string omits the reason. Use the existing
-         * Malcontent translation in the PAM information conversation. */
+        /* SDDM's generic failure string omits the reason. */
         if (operation != NULL && strcmp(service, SDDM_SERVICE) == 0)
-            pam_info(pamh, dgettext("malcontent", "User ‘%s’ has no time remaining"), "[Child user]");
+            explain_no_time(pamh, username);
         return PAM_ACCT_EXPIRED;
     }
     /* The service signs in through no paired login manager. */
@@ -649,7 +663,7 @@ locker_authenticate(pam_handle_t *pamh, const char *user, const char *service)
             break;
         }
         if (length == 0 && packet.kind == LOCKER_EXHAUSTED) {
-            pam_info(pamh, dgettext("malcontent", "User ‘%s’ has no time remaining"), "[Child user]");
+            explain_no_time(pamh, expected_user);
             result = PAM_ACCT_EXPIRED;
             break;
         }

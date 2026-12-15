@@ -70,6 +70,10 @@ BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
 BINDINGS['standard-plasma-desktop'] = ('standard', 'plasma-desktop')
 BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
 BINDINGS['child-plasma-logout'] = ('child', 'plasma-logout')
+# With the child's locked desktop retained, a parent's sign-out or the station's
+# exit returns the seat to that lock screen rather than to SDDM.
+BINDINGS['parent-plasma-logout-locked'] = ('parent', 'plasma-logout-locked')
+BINDINGS['child-plasma-locked-returned'] = ('child', 'plasma-locked-returned')
 BINDINGS['child-plasma-return-greeter'] = ('child', 'plasma-return-greeter')
 BINDINGS['standard-plasma-return-greeter'] = ('standard', 'plasma-return-greeter')
 BINDINGS['child-plasma-retained-desktop'] = ('child', 'plasma-retained-desktop')
@@ -78,9 +82,18 @@ BINDINGS['child-plasma-lock'] = ('child', 'plasma-lock')
 LABELS['plasma-lock'] = 'Locking the Plasma desktop'
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
 LABELS['plasma-retained-desktop'] = 'Reading the same retained Plasma session after the login screen'
-# The last return to the greeter names its retained session for the next read.
+# The last return to the greeter, or entry to the locked session, names the
+# retained session for the next read.
 RETAINED_PLASMA = '/run/onpc-e2e-retained-plasma-{uid}'
+# Remove every panel of the child's Plasma desktop through Plasma's scripting
+# interface, or read that none came back. Removing just a widget invites repair.
+BINDINGS['child-plasma-panels-remove'] = ('child', 'plasma-panels-remove')
+BINDINGS['child-plasma-panels-absent'] = ('child', 'plasma-panels-absent')
+LABELS['plasma-panels-remove'] = 'Removing the child’s Plasma panels'
+LABELS['plasma-panels-absent'] = 'Reading that the child’s Plasma panels stay removed'
 LABELS['plasma-logout'] = 'Signing out of the Plasma desktop'
+LABELS['plasma-logout-locked'] = 'Signing out of Plasma to the child’s locked desktop'
+LABELS['plasma-locked-returned'] = 'Reading the child’s locked Plasma desktop back in front'
 LABELS['plasma-return-greeter'] = 'Returning from the locked Plasma desktop to the login screen'
 PLASMA_DESKTOP = {'Service': 'sddm', 'Type': 'wayland', 'Desktop': 'KDE'}
 for _action in ('overview-open', 'overview-close'):
@@ -94,8 +107,10 @@ for _role in ACCOUNTS:
 LOGOUT_COMMAND = ['/usr/bin/gnome-session-quit', '--logout', '--no-prompt']
 TRANSITION_WAIT_SECONDS = 180
 TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepare-greeter',
-                               'plasma-desktop', 'plasma-logout', 'plasma-return-greeter',
+                               'plasma-desktop', 'plasma-logout', 'plasma-logout-locked',
+                               'plasma-locked-returned', 'plasma-return-greeter',
                                'plasma-retained-desktop', 'plasma-lock',
+                               'plasma-panels-remove', 'plasma-panels-absent',
                                'enter-locked', 'enter-locked-from-parent',
                                'overview-open', 'overview-close', 'desktop-identity'))
 # GNOME can wait over a minute for a session client to finish. Leave room for
@@ -310,7 +325,30 @@ def plasma_metadata(current, uid):
     return identity, metadata
 
 
-def plasma_entry(account, *, logout=False, retained=None):
+def child_locked_front(current, active, deadline):
+    """Whether the active user session is the child's retained Plasma desktop, still locked."""
+    child = pwd.getpwnam(ACCOUNTS['child']).pw_uid
+    if active is None or active[1]['Class'] != 'user' or active[1]['User'] != str(child):
+        return False
+    identity, _metadata = plasma_metadata(current, child)
+    require(active[0] == identity, 'plasma-destination-changed')
+    return session_locked(identity, child, deadline=deadline)
+
+
+def plasma_locked_returned():
+    """Wait until another session's exit returns the seat to the child's locked Plasma desktop."""
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        current = sessions(deadline=deadline, desktop_metadata=True)
+        if child_locked_front(current, active_graphical(current), deadline):
+            return {'destination': 'locked'}
+        time.sleep(min(.2, max(0, deadline - time.monotonic())))
+    raise SessionError('session:plasma-locked-return-timeout')
+
+
+def plasma_entry(account, *, logout=None, retained=None):
+    """Read the active Plasma desktop, or sign out to `logout`: 'greeter' or the child's 'locked' desktop."""
+    require(logout in (None, 'greeter', 'locked'), 'plasma-destination')
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
     uid = account.pw_uid
     observed = retained
@@ -321,11 +359,18 @@ def plasma_entry(account, *, logout=False, retained=None):
         call(['/usr/bin/busctl', '--user', 'call', 'org.kde.Shutdown', '/Shutdown',
               'org.kde.Shutdown', 'logout'], deadline=deadline, env=environment(account),
              user=uid, group=account.pw_gid, extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
+    reason = ''
     while time.monotonic() < deadline:
         current = sessions(deadline=deadline, desktop_metadata=True)
         if logout:
-            if source not in current and sddm_greeter(current):
+            active = active_graphical(current)
+            if source not in current and logout == 'greeter' and sddm_greeter(current):
                 return {'destination': 'greeter'}
+            if source not in current and logout == 'locked' and child_locked_front(current, active, deadline):
+                return {'destination': 'locked'}
+            # Closed reasons only: the departing session's state or the active class.
+            reason = (':source-' + current[source]['State'] if source in current else
+                      ':active-' + (active[1]['Class'] if active is not None else 'none'))
         else:
             active = active_graphical(current)
             if active is not None and active[1]['Class'] != 'greeter':
@@ -336,7 +381,7 @@ def plasma_entry(account, *, logout=False, retained=None):
                 if current[identity]['LockedHint'] == 'no':
                     return metadata
         time.sleep(min(.2, max(0, deadline - time.monotonic())))
-    raise SessionError('session:plasma-destination-timeout')
+    raise SessionError('session:plasma-destination-timeout' + reason)
 
 
 def plasma_lock(uid):
@@ -395,12 +440,50 @@ def plasma_return_greeter(uid):
     raise SessionError('session:plasma-greeter-timeout')
 
 
-def source_session(current, uid, *, locked=False, deadline=None):
-    identity = source_identity(current, uid)
+def plasma_panels(uid, *, remove=False):
+    """Remove every panel of the unlocked Plasma desktop, or read that none returned."""
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
+    account = pwd.getpwuid(uid)
+    identity = {'env': environment(account), 'user': uid, 'group': account.pw_gid,
+                'extra_groups': os.getgrouplist(account.pw_name, account.pw_gid)}
+
+    def script(text):
+        # gdbus prints the returned string as a GVariant tuple.
+        return plasma_bus_call('org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.evaluateScript',
+                               text, deadline=deadline, **identity)
+
+    def count():
+        panels = re.fullmatch(r"\('(\d+)(?:\\n)?',\)", script('print(panelIds.length)'))
+        require(panels is not None, 'plasma-script')
+        return int(panels[1])
+
+    if remove:
+        # A first sign-in answers scripts before its default layout has a panel.
+        while not count():
+            require(time.monotonic() < deadline, 'plasma-panels-missing')
+            time.sleep(.5)
+        script('panels().forEach(function (p) { p.remove() })')
+        while count():
+            require(time.monotonic() < deadline, 'plasma-panels-present')
+            time.sleep(.5)
+    require(count() == 0, 'plasma-panels-present')
+    require(source_identity(sessions(deadline=deadline), uid) == source, 'plasma-source-changed')
+    return {'panels': 0}
+
+
+def session_locked(identity, uid, *, deadline=None):
+    """Read the native lock of the session's own desktop."""
     # Plasma's lock state is on the freedesktop screensaver interface.
     desktop = call(['/usr/bin/loginctl', 'show-session', identity, '--property=Desktop', '--value'],
                    **({} if deadline is None else {'deadline': deadline})).strip()
-    require(screen_saver_active(uid, deadline=deadline, plasma=desktop == 'KDE') == locked,
+    return screen_saver_active(uid, deadline=deadline, plasma=desktop == 'KDE')
+
+
+def source_session(current, uid, *, locked=False, deadline=None):
+    identity = source_identity(current, uid)
+    require(session_locked(identity, uid, deadline=deadline) == locked,
             'source-unlocked' if locked else 'source-locked')
     return identity
 
@@ -465,23 +548,27 @@ def screen_saver_active(uid, *, deadline=None, plasma=False):
                 if caller == 0 else {})
     service, path = (('org.freedesktop.ScreenSaver', '/ScreenSaver') if plasma
                      else ('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver'))
-    read_deadline = time.monotonic() + 15 if plasma and deadline is None else deadline
+    method = service + '.GetActive'
+    result = (plasma_bus_call(service, path, method, deadline=deadline or time.monotonic() + 15,
+                              timeout=10, env=env, **identity) if plasma else
+              session_bus_call(service, path, method, deadline=deadline, timeout=10, env=env,
+                               **identity).strip())
+    require(result in ('(true,)', '(false,)'), 'lock-state')
+    return result == '(true,)'
+
+
+def plasma_bus_call(service, path, method, *args, deadline, **options):
+    """Plasma registers its session services after its desktop appears; wait only for that."""
     while True:
         try:
-            result = session_bus_call(service, path, service + '.GetActive',
-                deadline=read_deadline, timeout=10, env=env, **identity).strip()
-            break
+            return session_bus_call(service, path, method, *args, deadline=deadline, **options).strip()
         except subprocess.CalledProcessError as error:
-            if not plasma:
-                raise
             name = re.search(r'GDBus\.Error:org\.freedesktop\.DBus\.Error\.([A-Za-z]+):',
                              error.stderr or '')
             category = name[1] if name else 'command-failed'
-            if category not in ('ServiceUnknown', 'NameHasNoOwner') or time.monotonic() >= read_deadline:
-                raise SessionError('session:plasma-lock-reader:' + category) from None
-            time.sleep(min(.25, max(0, read_deadline - time.monotonic())))
-    require(result in ('(true,)', '(false,)'), 'lock-state')
-    return result == '(true,)'
+            if category not in ('ServiceUnknown', 'NameHasNoOwner') or time.monotonic() >= deadline:
+                raise SessionError('session:plasma-bus:' + category) from None
+            time.sleep(min(.25, max(0, deadline - time.monotonic())))
 
 
 def session_bus_call(service, path, method, *args, deadline=None, **options):
@@ -650,7 +737,7 @@ def locked_target(current, uid, *, deadline=None):
     require(len(owned) == 1, 'entry-target')
     identity, target = owned[0]
     require(target.get('State') != 'opening', 'entry-opening')
-    require(target['Active'] == 'no' and screen_saver_active(uid, deadline=deadline), 'entry-locked')
+    require(target['Active'] == 'no' and session_locked(identity, uid, deadline=deadline), 'entry-locked')
     return identity, target
 
 
@@ -669,7 +756,7 @@ def enter_locked(account, *, from_parent=False):
         if key != source and local_graphical(item) and item['Class'] in ('user', 'user-early'):
             peer_uid = int(item['User'])
             if pwd.getpwuid(peer_uid).pw_name in ACCOUNTS.values():
-                peer_locks[key] = (peer_uid, screen_saver_active(peer_uid))
+                peer_locks[key] = (peer_uid, session_locked(key, peer_uid))
     confirmed = sessions()
     if from_parent:
         require(source_session(confirmed, parent_uid) == origin
@@ -690,7 +777,7 @@ def enter_locked(account, *, from_parent=False):
         owned = [key for key, item in current.items() if local_graphical(item)
                  and item['User'] == str(account.pw_uid) and item['Class'] in ('user', 'user-early')]
         require(owned == [source], 'entry-target')
-        require(original.get('State') != 'opening' and screen_saver_active(account.pw_uid, deadline=deadline),
+        require(original.get('State') != 'opening' and session_locked(source, account.pw_uid, deadline=deadline),
                 'entry-locked')
         for key, item in before.items():
             if key != source and local_graphical(item) and item['Class'] in ('user', 'user-early'):
@@ -699,7 +786,7 @@ def enter_locked(account, *, from_parent=False):
                         'entry-other-session-changed')
                 if key in peer_locks:
                     peer_uid, was_locked = peer_locks[key]
-                    require(screen_saver_active(peer_uid, deadline=deadline) == was_locked,
+                    require(session_locked(key, peer_uid, deadline=deadline) == was_locked,
                             'entry-other-session-changed')
                 else:
                     require(current[key]['LockedHint'] == item['LockedHint'],
@@ -709,6 +796,10 @@ def enter_locked(account, *, from_parent=False):
         remaining = deadline - time.monotonic()
         require(remaining > 0, 'destination-timeout')
         if active == [source]:
+            if call(['/usr/bin/loginctl', 'show-session', source, '--property=Desktop', '--value'],
+                    deadline=deadline).strip() == 'KDE':
+                # A later unlock at Plasma's lock screen returns this same session.
+                Path(RETAINED_PLASMA.format(uid=account.pw_uid)).write_text(source)
             return {'source_retained': True, 'destination': 'locked'}
         time.sleep(min(.2, remaining))
 
@@ -957,15 +1048,22 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
     if action == 'desktop-identity':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 'session_sha256': unlocked_desktop_identity(account.pw_uid), 'unlocked': True}
-    if action in ('plasma-desktop', 'plasma-logout'):
+    if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked'):
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
-                **plasma_entry(account, logout=action == 'plasma-logout')}
+                **plasma_entry(account, logout={'plasma-logout': 'greeter', 'plasma-logout-locked': 'locked'}
+                               .get(action))}
     if action == 'plasma-return-greeter':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_return_greeter(account.pw_uid)}
+    if action == 'plasma-locked-returned':
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                **plasma_locked_returned()}
     if action == 'plasma-lock':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_lock(account.pw_uid)}
+    if action in ('plasma-panels-remove', 'plasma-panels-absent'):
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                **plasma_panels(account.pw_uid, remove=action == 'plasma-panels-remove')}
     if action == 'plasma-retained-desktop':
         # The same session returns unlocked; plasma_entry refuses any other one.
         marker = Path(RETAINED_PLASMA.format(uid=account.pw_uid))
@@ -1144,11 +1242,15 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
                              input=Path(__file__).read_bytes(), timeout=timeout)
     require(type(raw) is bytes and 0 < len(raw) <= 1024, 'response-bound')
     result = json.loads(raw)
-    if action in ('plasma-desktop', 'plasma-logout', 'plasma-retained-desktop', 'plasma-lock'):
+    if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked', 'plasma-locked-returned',
+                  'plasma-retained-desktop', 'plasma-lock', 'plasma-panels-remove', 'plasma-panels-absent'):
         require(result == {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                            **({'locked': True} if action == 'plasma-lock' else
+                              {'panels': 0} if action.startswith('plasma-panels-') else
                               PLASMA_DESKTOP if action == 'plasma-desktop' else
                               {**PLASMA_DESKTOP, 'retained': True} if action == 'plasma-retained-desktop'
+                              else {'destination': 'locked'}
+                              if action in ('plasma-logout-locked', 'plasma-locked-returned')
                               else {'destination': 'greeter'})},
                 'plasma-response')
         return result

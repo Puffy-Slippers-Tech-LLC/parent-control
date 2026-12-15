@@ -40,8 +40,8 @@ sub enter_sign_in_challenge {
     die "secret:input-refused\n" if $failed;
     my $ok = eval {
         die 'secret:challenge' unless defined($surface) && !ref($surface)
-            && ($surface eq 'gdm' || $surface eq 'sddm')
-            && (@_ == 3 || @_ == 4 && defined($wrong) && $wrong eq 'wrong')
+            && ($surface eq 'gdm' || $surface eq 'sddm' || $surface eq 'plasma-locker')
+            && (@_ == 3 || @_ == 4 && $surface ne 'plasma-locker' && defined($wrong) && $wrong eq 'wrong')
             && ref($journey) eq 'onpc_journey'
             && !$journey->{review} && defined($id) && !$challenges_used{$id}
             && ref($journey->{challenges}) eq 'HASH'
@@ -54,6 +54,7 @@ sub enter_sign_in_challenge {
         my ($role, $first, $second) = @{$journey->{challenges}{$id}};
         die 'secret:challenge' if $surface eq 'sddm'
             && $role ne 'parent' && $role ne 'child' && $role ne 'other-child';
+        die 'secret:challenge' if $surface eq 'plasma-locker' && $role ne 'child';
         $authentication_started = 1;
         die 'secret:console' unless testapi::current_console() eq 'sut';
         die 'secret:video-policy' unless testapi::get_var('NOVIDEO', 0) eq '1';
@@ -365,7 +366,7 @@ sub enter_kiosk_mate_password {
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
-                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-station-approval)\z/
+                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-station-approval|kubuntu-plasma-locker)\z/
                     && ($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/

@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **027 — [Let tests unlock the Kubuntu lock screen and use apps the way a child would](Kubuntu-26.04-Tasks/027.md)**.
+Next task: **028 — [Let tests save and read a diagnostics file on Kubuntu](Kubuntu-26.04-Tasks/028.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

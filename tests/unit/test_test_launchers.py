@@ -463,7 +463,7 @@ def _system_observation_command(tmp_path, monkeypatch, case_id, transport):
 
     monkeypatch.setattr(system_runner, 'os', ops)
     config = system_runner.baseline.guest_contract.vm_config
-    target = SimpleNamespace(require_package_format=lambda: 'deb')
+    target = SimpleNamespace(family=None, require_package_format=lambda: 'deb')
     monkeypatch.setattr(config, 'extract', lambda argv, **kwargs: (argv, target))
     monkeypatch.setattr(config, 'selected', lambda: target)
     monkeypatch.setattr(system_runner, 'resolve_selection', lambda *args, **kwargs: selection)

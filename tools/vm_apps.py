@@ -8,12 +8,13 @@ missing apps. Removing an app here never uninstalls it. Minecraft's final step
 is its first start for each child: it downloads the launcher, then opens.
 Lunar Client's final step is each child's recorded guest choice.
 FIX05 (tests/e2e/lunar_profile_guest.py) verifies the installed launchers.
-General VMs get the Plasma (Wayland) and Xfce (X11) desktops from the
-distribution, without recommends or weak dependencies; each is present when its
-session file exists, and its installation fails unless GDM stays the display
-manager. Sway is only downloaded, with every dependency the guest lacks, into
-SWAY; its manifest, written last, marks it present while every listed file
-matches. The desktop sign-in cases install Sway from these files without network.
+General VMs get the Plasma (Wayland), GNOME (Wayland) and Xfce (X11) desktops
+from the distribution, without recommends or weak dependencies; each is present
+when its session file exists, and its installation fails if it changes the
+display manager. Sway, and SDDM on Ubuntu GNOME, are only downloaded, with every
+dependency the guest lacks, into their folder under APPS_ROOT; the manifest,
+written last, marks a download present while every listed file matches. The
+sign-in cases install them from these files without network.
 """
 
 import configparser
@@ -31,26 +32,36 @@ import time
 import urllib.parse
 import urllib.request
 
-# VM tag -> apps, in installation order. Sway's download comes last, so it
-# resolves against the finished guest.
-APPS = {'heavy': ('minecraft', 'lunar-client'), 'general': ('plasma', 'xfce', 'sway-download')}
+# VM tag -> apps, in installation order. The downloads come last, so they
+# resolve against the finished guest.
+APPS = {'heavy': ('minecraft', 'lunar-client'),
+        'general': ('plasma', 'gnome', 'xfce', 'sway-download', 'sddm-download')}
 # Desktop -> its session file, which marks it installed, and its packages. Xfce adds
-# the Xorg server that GDM starts X11 sessions with.
+# the Xorg server that display managers start X11 sessions with. Ubuntu GNOME
+# and Fedora already have GNOME; Kubuntu gets Ubuntu's GNOME session.
 DESKTOPS = {
-    'plasma': ('/usr/share/wayland-sessions/plasma.desktop',
+    'plasma': ({'ubuntu': '/usr/share/wayland-sessions/plasma.desktop',
+                'fedora': '/usr/share/wayland-sessions/plasma.desktop'},
                {'ubuntu': ('plasma-workspace', 'kwin-wayland'), 'fedora': ('plasma-workspace', 'kwin')}),
-    'xfce': ('/usr/share/xsessions/xfce.desktop',
+    'gnome': ({'ubuntu': '/usr/share/wayland-sessions/ubuntu.desktop',
+               'fedora': '/usr/share/wayland-sessions/gnome.desktop'},
+              {'ubuntu': ('ubuntu-session', 'gnome-shell'), 'fedora': ('gnome-session-wayland-session',)}),
+    'xfce': ({'ubuntu': '/usr/share/xsessions/xfce.desktop', 'fedora': '/usr/share/xsessions/xfce.desktop'},
              {'ubuntu': ('xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop4', 'xserver-xorg'),
               'fedora': ('xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop', 'xorg-x11-server-Xorg')}),
 }
 # Ubuntu 26.04 ships Plasma's Wayland session file in this package; later releases
 # ship it in plasma-workspace.
 PLASMA_SESSION_PACKAGE = 'plasma-session-wayland'
-# What /etc/X11/default-display-manager names (Ubuntu) or display-manager.service links to (Fedora).
-GDM = {'ubuntu': '/usr/sbin/gdm3', 'fedora': 'gdm.service'}
-SWAY = Path('/var/lib/onpc-apps/sway')
-# Fedora's sway needs one of several sway-config providers; name the upstream one.
-SWAY_PACKAGES = {'ubuntu': ('sway',), 'fedora': ('sway', 'sway-config-upstream')}
+APPS_ROOT = Path('/var/lib/onpc-apps')
+# Download -> its folder and packages by OS. Fedora's sway needs one of several
+# sway-config providers; name the upstream one. Only Ubuntu GNOME, whose display
+# manager is GDM, gets an SDDM download; SDDM guests already have it.
+DOWNLOADS = {
+    'sway-download': (APPS_ROOT / 'sway', {'ubuntu': ('sway',), 'fedora': ('sway', 'sway-config-upstream')}),
+    'sddm-download': (APPS_ROOT / 'sddm', {'ubuntu': ('sddm', 'sddm-theme-breeze')}),
+}
+SDDM = Path('/usr/bin/sddm')
 FLATPAKS = {'minecraft': 'com.mojang.Minecraft', 'lunar-client': 'com.lunarclient.LunarClient'}
 FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
 # FIX05 requires exactly this AppImageLauncher build (release v3.0.0-beta-3).
@@ -130,20 +141,23 @@ def sha256(path):
         return hashlib.file_digest(file, 'sha256').hexdigest()
 
 
-def sway_downloaded():
+def downloaded(folder):
     """True when the manifest lists package files that all still match it."""
     try:
-        files = json.loads((SWAY / 'manifest.json').read_text())['files']
-        return bool(files) and all(sha256(SWAY / entry['name']) == entry['sha256'] for entry in files)
+        files = json.loads((folder / 'manifest.json').read_text())['files']
+        return bool(files) and all(sha256(folder / entry['name']) == entry['sha256'] for entry in files)
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
 
 def present(app, os_id, children):
     if app in DESKTOPS:
-        return Path(DESKTOPS[app][0]).exists()
-    if app == 'sway-download':
-        return sway_downloaded()
+        return Path(DESKTOPS[app][0][os_id]).exists()
+    if app in DOWNLOADS:
+        folder, packages = DOWNLOADS[app]
+        # Not applicable: no packages for this OS, or SDDM is already installed.
+        return (downloaded(folder) or os_id not in packages
+                or (app == 'sddm-download' and SDDM.exists()))
     if app == 'lunar-client':
         return (all(lunar_settings(child, os_id).get(LUNAR_GUEST) is True for child in children)
                 and (all(map(lunar_appimage_present, children)) if os_id == 'ubuntu'
@@ -155,8 +169,8 @@ def install(app, os_id, children, autostart):
     if app in DESKTOPS:
         install_desktop(app, os_id)
         return
-    if app == 'sway-download':
-        download_sway(os_id)
+    if app in DOWNLOADS:
+        download_packages(app, os_id)
         return
     if app == 'lunar-client':
         if os_id == 'ubuntu':
@@ -194,8 +208,10 @@ def install_flatpak(app):
 
 
 def install_desktop(app, os_id):
-    """The desktop's packages; fail unless its session file exists and GDM stays the display manager."""
-    session, packages = DESKTOPS[app]
+    """The desktop's packages; fail unless its session file exists and the display manager is unchanged."""
+    sessions, packages = DESKTOPS[app]
+    session = sessions[os_id]
+    before = display_manager(os_id)
     if os_id == 'fedora':
         run('dnf', '-y', 'install', '--setopt=install_weak_deps=False', *packages[os_id])
     else:
@@ -205,9 +221,9 @@ def install_desktop(app, os_id):
     if not Path(session).exists():
         raise RuntimeError(f'installapps: {app} has no session file {session}')
     manager = display_manager(os_id)
-    if manager != GDM[os_id]:
-        raise RuntimeError(f'installapps: installing {app} changed the display manager to {manager!r}; '
-                           f'expected GDM ({GDM[os_id]})')
+    if manager != before:
+        raise RuntimeError(f'installapps: installing {app} changed the display manager '
+                           f'from {before!r} to {manager!r}')
 
 
 def display_manager(os_id):
@@ -219,29 +235,30 @@ def display_manager(os_id):
         return None
 
 
-def download_sway(os_id):
-    """Sway and every dependency the guest lacks, downloaded into SWAY without installing.
+def download_packages(app, os_id):
+    """The packages and every dependency the guest lacks, downloaded into the app's folder without installing.
 
     A reinstall starts from an empty folder. The manifest is written last, atomically.
     """
-    shutil.rmtree(SWAY, ignore_errors=True)
-    SWAY.mkdir(parents=True)
+    folder, packages = DOWNLOADS[app]
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
     if os_id == 'fedora':
-        run('dnf', 'download', '--resolve', '--setopt=install_weak_deps=False', '--destdir=' + str(SWAY),
-            *SWAY_PACKAGES[os_id])
+        run('dnf', 'download', '--resolve', '--setopt=install_weak_deps=False', '--destdir=' + str(folder),
+            *packages[os_id])
     else:
-        (SWAY / 'partial').mkdir()  # APT needs it in an archive folder of its own.
-        apt_install('--download-only', '--no-install-recommends', '-o', f'Dir::Cache::archives={SWAY}/',
-                    *SWAY_PACKAGES[os_id])
-        shutil.rmtree(SWAY / 'partial')
-        (SWAY / 'lock').unlink(missing_ok=True)
+        (folder / 'partial').mkdir()  # APT needs it in an archive folder of its own.
+        apt_install('--download-only', '--no-install-recommends', '-o', f'Dir::Cache::archives={folder}/',
+                    *packages[os_id])
+        shutil.rmtree(folder / 'partial')
+        (folder / 'lock').unlink(missing_ok=True)
     kind = 'rpm' if os_id == 'fedora' else 'deb'
-    files = [{'name': path.name, 'sha256': sha256(path)} for path in sorted(SWAY.glob('*.' + kind))]
+    files = [{'name': path.name, 'sha256': sha256(path)} for path in sorted(folder.glob('*.' + kind))]
     if not files:
-        raise RuntimeError('installapps: no Sway packages were downloaded; is Sway already installed?')
-    partial = SWAY / '.manifest.json.partial'
+        raise RuntimeError(f'installapps: no {app} packages were downloaded; are they already installed?')
+    partial = folder / '.manifest.json.partial'
     partial.write_text(json.dumps({'format': kind, 'files': files}, indent=2))
-    os.replace(partial, SWAY / 'manifest.json')
+    os.replace(partial, folder / 'manifest.json')
 
 
 def open_minecraft(child):

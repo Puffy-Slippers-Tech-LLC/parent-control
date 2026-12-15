@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Qualify fresh SDDM password entry and the installed Plasma destination."""
+"""Qualify SDDM sign-in: desktop choice, refusals, retained return and automatic sign-in."""
 
 import sys
 
@@ -11,4 +11,4 @@ from vm_config import selected
 
 if __name__ == '__main__':
     require(selected().family == 'kubuntu26.04-x86_64', 'sddm-sign-in:kubuntu-required')
-    sys.exit(smoke(assets=named_input(), provision_credentials=True, sddm_sign_in=True))
+    sys.exit(smoke(assets=named_input(), provision_credentials=True, sddm_sign_in='kubuntu'))

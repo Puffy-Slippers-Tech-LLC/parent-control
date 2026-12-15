@@ -1053,8 +1053,21 @@ SDDM_GREETER_ACCOUNTS = {
     for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
     for step in ('username-set', 'recipient', 'recipient-rechecked')
 }
+# Stock SDDM theme names (provider exception): the session control's label
+# prefix, each session file's Name= and the failed-authentication notice.
+SDDM_SESSION_LABEL = 'Desktop Session: '
+SDDM_SESSIONS = {'plasma': 'Plasma (Wayland)', 'gnome': 'Ubuntu', 'xfce': 'Xfce Session', 'sway': 'Sway'}
+SDDM_SESSION_OPERATIONS = {'sddm-session-' + desktop: desktop for desktop in SDDM_SESSIONS}
+SDDM_REFUSAL_MESSAGES = ('Login Failed',)
+# The account list after a cancelled or refused entry, without a desktop.
+SDDM_ENTRY_RESULTS = {
+    f'sddm-{role}-{result}': (account, result)
+    for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
+    for result in ('cancel', 'refused', 'wrong')
+}
 SDDM_GREETER_OPERATIONS = frozenset({
-    'sddm-greeter-ready', 'sddm-manual-username', *SDDM_GREETER_ACCOUNTS,
+    'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', *SDDM_GREETER_ACCOUNTS,
+    *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS,
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
@@ -15096,6 +15109,117 @@ class AccessibleUI:
             return node is not None and all(self.has_state(node, getattr(self.api.StateType, state))
                                            for state in ('ENABLED', 'SENSITIVE', *states))
 
+        def act(node, name, code):
+            # One named provider action; never repeated when its effect is uncertain.
+            action = node.get_action_iface()
+            require(action is not None, code)
+            index = [i for i in range(action.get_n_actions()) if action.get_action_name(i) == name]
+            require(len(index) == 1, code)
+            self.input_uncertain = True
+            require(action.do_action(index[0]), code)
+            self.input_uncertain = False
+            self.invalidate_observation()
+
+        def chooser(nodes):
+            # The theme's footer control names the selected session.
+            return unique([node for node in nodes if node.get_name().startswith(SDDM_SESSION_LABEL)],
+                          'check box')
+
+        def account_list(nodes, account):
+            # The account list, without the manual form, offers the account and manual entry.
+            label = account.pw_gecos.split(',')[0] or account.pw_name
+            return (usable(unique(nodes, 'button', 'Other…')) and usable(unique(nodes, 'button', label))
+                    and unique(nodes, 'text') is None)
+
+        if operation == 'sddm-session-focus':
+            def current_chooser(focused):
+                result = surface()
+                box = None if result is None else chooser(result[2])
+                if not usable(box) or self.has_state(box, self.api.StateType.CHECKED):
+                    return None
+                return box if self.has_state(box, self.api.StateType.FOCUSED) == focused else None
+
+            act(self.wait(lambda: current_chooser(False), operation), 'SetFocus', 'ui:sddm-session-focus')
+            self.wait(lambda: current_chooser(True), operation)
+            return None
+
+        if operation in SDDM_SESSION_OPERATIONS:
+            name = SDDM_SESSIONS[SDDM_SESSION_OPERATIONS[operation]]
+
+            def menu_item():
+                result = surface()
+                if result is None:
+                    return None
+                menus = [node for node in result[2] if node.get_role_name() == 'popup menu']
+                require(len(menus) <= 1, 'ui:sddm-ambiguous-menu')
+                if not menus:
+                    return None
+                items = [node for node in self.nodes(menus[0], strict=True, protect_text=True)
+                         if node.get_role_name() == 'menu item']
+                require(len([node for node in items if node.get_name() == name]) <= 1, 'ui:sddm-ambiguous-session')
+                matches = [node for node in items if node.get_name() == name and usable(node)]
+                return matches[0] if matches else None
+
+            act(self.wait(menu_item, operation), 'Press', 'ui:sddm-session-choice')
+
+            def selected():
+                result = surface()
+                if result is None or any(node.get_role_name() == 'popup menu' for node in result[2]):
+                    return None
+                box = chooser(result[2])
+                return box is not None and box.get_name() == SDDM_SESSION_LABEL + name
+
+            self.wait(selected, operation)
+            return name
+
+        if operation in SDDM_ENTRY_RESULTS:
+            role, result_kind = SDDM_ENTRY_RESULTS[operation]
+
+            def list_users():
+                result = surface()
+                button = None if result is None else unique(result[2], 'button', 'List Users')
+                return button if usable(button) else None
+
+            account = pwd.getpwnam(session_control.ACCOUNTS[role])
+
+            def failed_form(nodes):
+                # A wrong password keeps SDDM's manual form: the typed name, the
+                # focused masked field and, for a few seconds, the message.
+                username, password = unique(nodes, 'text'), unique(nodes, 'password text')
+                if not usable(username, 'EDITABLE') or not usable(password, 'EDITABLE', 'FOCUSED'):
+                    return False
+                identity = username.get_text_iface()
+                require(identity is not None, 'ui:sddm-text-interface')
+                count = self.api.Text.get_character_count(identity)
+                return (self.api.Text.get_text(identity, 0, count) == account.pw_name
+                        and any(node.get_role_name() == 'label' and node.get_name() in SDDM_REFUSAL_MESSAGES
+                                for node in nodes))
+
+            def refused(form=False):
+                result = surface()
+                if result is None or not (failed_form(result[2]) if form else account_list(result[2], account)):
+                    return None
+                # No foreground desktop for the account; a retained one stays locked.
+                current = session_control.sessions(deadline=time.monotonic() + 10, desktop_metadata=True)
+                owned = [props for props in current.values() if session_control.local_graphical(props)
+                         and props['User'] == str(account.pw_uid) and props['Class'] in ('user', 'user-early')]
+                require(len(owned) <= 1 and all(props['Active'] == 'no' and props['LockedHint'] == 'yes'
+                                                for props in owned), 'ui:sddm-desktop-opened')
+                require(session_control.sddm_greeter(current) == self.sddm_binding, 'ui:sddm-session-changed')
+                messages = [node.get_name() for node in result[2] if node.get_role_name() == 'label'
+                            and node.get_name() in SDDM_REFUSAL_MESSAGES]
+                return {'message': messages[0] if len(messages) == 1 else '', 'retained': bool(owned)}
+
+            if result_kind == 'refused':
+                # SDDM restarts its greeter after a refused desktop.
+                return self.wait(refused, operation)
+            state = self.wait(lambda: refused(form=True), operation) if result_kind == 'wrong' else None
+            # Cancel, or leave the failed form, through List Users.
+            act(self.wait(list_users, operation), 'Press', 'ui:sddm-cancel')
+            listed = self.wait(refused, operation)
+            require(state is None or listed['retained'] == state['retained'], 'ui:sddm-session-changed')
+            return state or listed
+
         if operation == 'sddm-greeter-ready':
             _, process, _ = self.wait(surface, operation)
             locale = [item[5:].decode('ascii') for item in (process / 'environ').read_bytes().split(b'\x00')
@@ -15116,15 +15240,7 @@ class AccessibleUI:
                 button = unique(result[2], 'button', 'Other…')
                 return button if usable(button) else None
 
-            button = self.wait(manual_button, 'sddm-other-entry')
-            action = button.get_action_iface()
-            require(action is not None, 'ui:sddm-other-action')
-            press = [index for index in range(action.get_n_actions())
-                     if action.get_action_name(index) == 'Press']
-            require(len(press) == 1, 'ui:sddm-other-action')
-            self.input_uncertain = True
-            require(action.do_action(press[0]), 'ui:sddm-other-action')
-            self.invalidate_observation()
+            act(self.wait(manual_button, 'sddm-other-entry'), 'Press', 'ui:sddm-other-action')
 
         recipient = not manual and not operation.endswith('-username-set')
         expected = '' if manual else session_control.ACCOUNTS[SDDM_GREETER_ACCOUNTS[operation]]
@@ -17154,6 +17270,10 @@ class AccessibleUI:
             value = self.sddm_greeter_operation(operation)
             if operation == 'sddm-greeter-ready':
                 result['sddm_provider'] = value
+            elif operation in SDDM_SESSION_OPERATIONS:
+                result['sddm_session'] = value
+            elif operation in SDDM_ENTRY_RESULTS:
+                result['sddm_entry'] = value
             elif value is not None:
                 result['sddm_recipient'] = value
         elif operation in GREETER_OPERATIONS:
@@ -18442,7 +18562,8 @@ def observation_environment(account, operation):
 
 
 def sddm_greeter_binding():
-    deadline = time.monotonic() + 180
+    # After a boot, file-access policy hashing can delay SDDM by minutes.
+    deadline = time.monotonic() + 300
     while time.monotonic() < deadline:
         current = session_control.sessions(deadline=deadline, desktop_metadata=True)
         binding = session_control.sddm_greeter(current)

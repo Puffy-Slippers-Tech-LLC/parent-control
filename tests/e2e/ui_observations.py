@@ -2121,6 +2121,17 @@ class UiObservations:
                     and provider['locale'] == 'en_US.UTF-8' and provider['keyboard'] == [['xkb', 'us']],
                     'ui:sddm-provider-response')
             expected['sddm_provider'] = provider
+        if operation in accessible_ui.SDDM_SESSION_OPERATIONS:
+            require(result.get('sddm_session') ==
+                    accessible_ui.SDDM_SESSIONS[accessible_ui.SDDM_SESSION_OPERATIONS[operation]],
+                    'ui:sddm-session-response')
+            expected['sddm_session'] = result['sddm_session']
+        if operation in accessible_ui.SDDM_ENTRY_RESULTS:
+            entry = result.get('sddm_entry')
+            require(type(entry) is dict and entry.keys() == {'message', 'retained'}
+                    and entry['message'] in ('', *accessible_ui.SDDM_REFUSAL_MESSAGES)
+                    and type(entry['retained']) is bool, 'ui:sddm-entry-response')
+            expected['sddm_entry'] = entry
         if operation in accessible_ui.SDDM_GREETER_OPERATIONS and '-recipient' in operation:
             stamp = result.get('sddm_recipient')
             require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp),

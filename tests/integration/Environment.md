@@ -574,9 +574,20 @@ greeter keyboard. The fresh installation includes APT recommendations and
 checks that GNOME Kiosk's Script and Search Appliance sessions are present.
 After reboot the administrator must enter Plasma without changing the
 [greeter's session selection](../../docs/SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
+The check also chooses GNOME, Xfce, Plasma and Sway in SDDM's session menu, so
+the baseline needs the general desktop apps (`tools/installapps`); Sway is
+installed from its downloaded packages after the child's limit is on.
 The runner keeps one SSH session open from before the administrator signs out
-through the child's sign-in. Ending newly opened SSH sessions on the greeter
-would invalidate the packaged sign-in check's session evidence.
+until just before the reboot for automatic sign-in. Ending newly opened SSH
+sessions on the greeter would invalidate the packaged sign-in check's session
+evidence.
+
+`check_ubuntu_sddm_sign_in` runs on an Ubuntu general VM whose baseline holds
+the downloaded SDDM packages. It selects SDDM, reboots, enters Plasma (Wayland)
+from SDDM, restores GDM with exact readback and reboots again. It then sets
+the child's GDM automatic sign-in, reboots and checks only the refusal: GDM
+shows no greeter afterwards, even without the product. GDM remains the
+display manager for every other Ubuntu check.
 
 For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
 the default display manager if prompted, and reboot when the package requests
@@ -636,7 +647,7 @@ still require shared environment preparation before use.
 | Supporting screen-time and retained activity | Legacy captures: `native_assets.ACTIVITY_EXECUTABLE` and its two private GUI modules retain exact file-trust identities. Clean Ubuntu/Fedora keep these movable inputs on the host. |
 | Product package and installed app snapshot | Existing product-installation lifecycle; the baseline stays product-free |
 | Minecraft and Lunar Client on `heavy` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; FIX05 verifies without repair |
-| Plasma, Xfce and the offline Sway download on `general` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; cases install Sway only from its local files, without network |
+| Plasma, GNOME, Xfce and the offline Sway and SDDM downloads on `general` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; cases install Sway and SDDM only from their local files, without network |
 | Three strict system-wide Snap fixture apps and their signed `core26` base | [Finite Snap declaration](../../docs/TestAutomation/E2E-Building-Blocks.md#snap-fixture-preparation), reconciled only by `tools/prepare-vm`; FIX06 reads installed identities without repair. Copied build sources and transfer bytes are retired before capture. |
 | Three system-wide Flatpak fixture apps and their repository-owned runtime | [Finite Flatpak declaration](../fixtures/flatpak_assets.py), built by the maintained artifact builder and reconciled only by `baseline_flatpaks` through `tools/prepare-vm`. Commit identities, metadata, confinement and launchers are read back without repair by FIX06. Sources and transferred bundles are retired before capture; no third-party remote or runtime search is used. |
 | Private SSH identity, worker transport and evidence | Per-attempt ownership and cleanup |
@@ -757,8 +768,8 @@ when at least one baseline succeeded. Preparation adds no durable scheduling sta
 
 [`tools/vm_apps.py`](../../tools/vm_apps.py) lists third-party apps per VM tag;
 `heavy` VMs get Minecraft and Lunar Client for the e2e-heavy cases, whose FIX05
-verifies them without repair. `general` VMs get the Plasma and Xfce desktops and
-an offline Sway download for the desktop sign-in cases; `heavy` VMs carry only
+verifies them without repair. `general` VMs get the Plasma, GNOME and Xfce
+desktops and offline Sway and SDDM downloads for the sign-in cases; `heavy` VMs carry only
 their own tag and get none of these. `tools/prepare-vm --mode auto|manual --installapps`
 adds an apps stage after the baseline: it restores `onpc_baseline` and boots once
 while a guest service installs only the missing apps, then powers off. When apps
@@ -800,28 +811,33 @@ The `general` desktops are distribution packages, installed without recommends
 or weak dependencies. Plasma is a Wayland session from `plasma-workspace` and
 its compositor (Ubuntu `kwin-wayland`, Fedora `kwin`); on Ubuntu 26.04, whose
 `plasma-workspace` lacks the session file, `plasma-session-wayland` is added.
+GNOME is already present on Ubuntu GNOME and Fedora; Kubuntu gets Ubuntu's
+GNOME session from `ubuntu-session` and `gnome-shell`.
 Xfce is an X11 session from `xfce4-session`, `xfwm4`, `xfce4-panel` and
-`xfdesktop4` (Fedora `xfdesktop`), with the Xorg server GDM starts X11 sessions
-with (Ubuntu `xserver-xorg`, Fedora `xorg-x11-server-Xorg`). Each desktop counts
-as installed when its session file exists:
-`/usr/share/wayland-sessions/plasma.desktop` or `/usr/share/xsessions/xfce.desktop`.
-GDM stays the display manager. After each desktop,
-`/etc/X11/default-display-manager` must still read `/usr/sbin/gdm3` on Ubuntu,
-and `display-manager.service` must still link to `gdm.service` on Fedora.
-Otherwise the installation fails.
+`xfdesktop4` (Fedora `xfdesktop`), with the Xorg server display managers start
+X11 sessions with (Ubuntu `xserver-xorg`, Fedora `xorg-x11-server-Xorg`). Each
+desktop counts as installed when its session file exists:
+`/usr/share/wayland-sessions/plasma.desktop`, `ubuntu.desktop` (Fedora
+`gnome.desktop`) or `/usr/share/xsessions/xfce.desktop`. Installing a desktop
+must leave the display manager unchanged:
+`/etc/X11/default-display-manager` on Ubuntu and Kubuntu, and the
+`display-manager.service` link on Fedora. Otherwise the installation fails.
 
-Sway is downloaded, not installed, after the desktops, so its dependencies match
-the finished guest. `/var/lib/onpc-apps/sway/` holds Sway and every dependency
-the guest lacks, without recommends or weak dependencies: Ubuntu downloads with
+Sway, and SDDM on Ubuntu GNOME, are downloaded, not installed, after the
+desktops, so their dependencies match the finished guest.
+`/var/lib/onpc-apps/sway/` holds Sway and every dependency the guest lacks,
+without recommends or weak dependencies: Ubuntu downloads with
 `apt-get install --download-only`, Fedora with `dnf download --resolve`, adding
-`sway-config-upstream` as Sway's configuration. The folder's `manifest.json` is
+`sway-config-upstream` as Sway's configuration. `/var/lib/onpc-apps/sddm/`
+likewise holds `sddm` and `sddm-theme-breeze`; it is skipped on Fedora and on
+guests that already have SDDM. Each folder's `manifest.json` is
 written last, atomically:
 `{"format": "deb"|"rpm", "files": [{"name": ..., "sha256": ...}]}` lists every
-package file. The download counts as installed while every listed file exists
-with its digest; a reinstall clears the folder first. The folder is part of the
-baseline. Cases install Sway only from these local files, without recommends or
-weak dependencies and without network or a repository metadata refresh. Missing
-or unresolvable files fail the case with baseline-refresh guidance.
+package file. A download counts as installed while every listed file exists
+with its digest; a reinstall clears the folder first. The folders are part of the
+baseline. Cases install these packages only from the local files, without
+recommends or weak dependencies and without network or a repository metadata
+refresh. Missing or unresolvable files fail the case with baseline-refresh guidance.
 
 Refresh the installed dispatcher with `./setup.sh --test-tools-only` before
 first use.

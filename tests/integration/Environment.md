@@ -14,8 +14,18 @@ from the checkout root. Full provisioning requires an enabled VM profile and
 host. It uses `install_iso` when the resolved profile defines it, otherwise
 `iso`. Ubuntu uses its Desktop ISO with Autoinstall. The `ku26` family uses
 `--vmconfig vm_config_general_ku26` and deploys the Kubuntu Desktop ISO's
-filesystem on the BIOS VM's blank virtio disk. Fedora uses the release-matched
-Everything netinstall ISO with Kickstart to install Workstation.
+filesystem on the BIOS VM's blank virtio disk. Kubuntu keeps the base Plasma
+desktop and Firefox and removes LibreOffice and the bundled document, media,
+utility, communication, and game apps. Fedora uses the release-matched
+Everything netinstall ISO with Kickstart. The resolved family selects Workstation
+or KDE Plasma Desktop. For Fedora KDE 44 and 45 (`fk44` and `fk45`), use
+`vm_config_general_fk44`, `vm_config_general_fk45`, `vm_config_heavy_fk44`, or
+`vm_config_heavy_fk45`. Fedora KDE uses the KDE edition identity and boots
+graphically with Plasma Login Manager. It installs the base Plasma desktop,
+including Dolphin, Konsole, and Discover, plus Firefox. Kickstart deselects the
+KDE Applications, KDE Multimedia, KDE Personal Information Management, and
+LibreOffice add-ons. It marks Plasma Setup complete because it creates the
+administrator during installation.
 Place one matching ISO in the selected host's existing `ISO` directory. The
 Fedora installer fetches packages from the selected release's repositories.
 Install media can be reused across VMs. The launcher neither downloads media nor
@@ -34,18 +44,19 @@ preparation for native packages, installed Snaps, system Flatpaks and Flatpaks
 installed by the provisioning account. It follows the
 [Snap health setting](#reusable-preparation-ownership). Ubuntu and Kubuntu then boot again and remove
 unused kernels after the upgraded kernel can take effect. The final update
-boot verifies the installed release and shuts down. For Ubuntu and Fedora it
-creates the provisioning account's GNOME
-Initial Setup first-login marker and, on Ubuntu, its release upgrade marker,
-and sets and checks GNOME's welcome-dialog preference before desktop login.
-Kubuntu verifies SDDM and the Plasma Wayland session, and suppresses Plasma's
-Welcome Center for the provisioning account.
+boot verifies the installed release and shuts down. For Ubuntu GNOME and Fedora
+Workstation it creates the provisioning account's GNOME Initial Setup first-login
+marker and, on Ubuntu, its release upgrade marker, and sets and checks GNOME's
+welcome-dialog preference before desktop login. Kubuntu and Fedora KDE verify the
+Plasma Wayland session and its display manager (SDDM or Plasma Login Manager),
+and suppress Plasma's Welcome Center for the provisioning account.
 The launcher then runs
-[manual preparation](#reusable-preparation-ownership) with
-[tagged apps](#tagged-third-party-apps)
-to capture the baseline and current app snapshot for Ubuntu and Fedora.
-Kubuntu uses manual `--baseline-only` preparation for its product-free baseline.
-Use auto preparation when the installed checks need the current app snapshot.
+[manual preparation](#reusable-preparation-ownership). Ubuntu GNOME and Fedora
+Workstation use `--installapps` to install [tagged apps](#tagged-third-party-apps)
+and capture the baseline and current app snapshot. Kubuntu and Fedora KDE use
+`--baseline-only` for a product-free baseline. Kubuntu can use auto preparation
+for installed checks that need the current app snapshot. Fedora KDE provisioning
+is for OS investigation.
 Both paths refresh the test tool UUID pins and leave the guest off.
 
 Full provisioning also needs `xorriso`, `openssl` and the existing
@@ -639,9 +650,9 @@ still require shared environment preparation before use.
 | --- | --- |
 | Fixed accounts, guest dependencies, welcome/idle settings | Baseline account/tool reconciliation |
 | NumLock on in Plasma and at SDDM | `prepare_vm.enable_numlock` writes the system-wide Plasma default `/etc/xdg/kcminputrc` on every VM and `/etc/sddm.conf.d/30-onpc-numlock.conf` on SDDM guests. An account's own Plasma setting still wins. GNOME remembers NumLock itself. |
-| Fedora graphical boot | Baseline preparation changes `multi-user.target` to `graphical.target` and verifies the result so boot pulls in GDM and its policy readiness gate. Other defaults require operator resolution. |
+| Fedora graphical boot | Baseline preparation changes `multi-user.target` to `graphical.target` and verifies the result so boot pulls in the configured display manager and its policy readiness gate. Other defaults require operator resolution. |
 | Fedora GNOME Classic | Baseline package reconciliation supplies `gnome-classic-session`. The [automatic E2E coverage](../e2e/README.md#gnome-classic-coverage) owns per-attempt child routing. |
-| Fedora terminal shortcut | `prepare_vm.configure_terminal_shortcut` gives each fixed test account a permanent Ctrl+Alt+T custom binding to `/usr/bin/ptyxis --new-window`, with readback; other custom bindings are preserved. The shared guest dependency inventory supplies Ptyxis. Ubuntu retains its existing shortcut. Qualification only exercises the prepared binding and never configures it. |
+| Fedora Workstation terminal shortcut | `prepare_vm.configure_terminal_shortcut` gives each fixed test account a permanent Ctrl+Alt+T custom binding to `/usr/bin/ptyxis --new-window`, with readback; other custom bindings are preserved. The shared guest dependency inventory supplies Ptyxis. Ubuntu retains its existing shortcut. Qualification only exercises the prepared binding and never configures it. |
 | Stable fixture folder names across desktop-language changes | `baseline_environment.desktop_settings_files`: per-fixture `Hidden=true` XDG autostart override and empty regular systemd user-unit mask for the optional GTK folder renamer; the baseline reconciler owns placement and read-only verification |
 | Stable Ubuntu package inputs during execution | `baseline_environment.automatic_update_files`: empty regular system-unit masks for `apt-daily.service`, `apt-daily.timer`, `apt-daily-upgrade.service` and `apt-daily-upgrade.timer`; the baseline reconciler owns placement and read-only verification. Fedora has no APT masks. |
 | Native monitoring ready before GDM session startup | `baseline_environment.native_policy_files`: shared Ubuntu/Fedora display-manager ordering and a bounded public fapolicyd status handshake; reconciled and verified with the persistent environment files. The [installed-package reboot observation](README.md#installed-package-reboot-observation) temporarily withdraws this drop-in in its disposable guest. |
@@ -781,7 +792,7 @@ adds an apps stage after the baseline: it restores `onpc_baseline` and boots onc
 while a guest service installs only the missing apps, then powers off. When apps
 were added, manual-mode preparation accepts that guest as the new baseline.
 The single app snapshot follows. `tools/newvm` passes `--installapps` for
-Ubuntu and Fedora.
+Ubuntu GNOME and Fedora Workstation. Kubuntu and Fedora KDE use `--baseline-only`.
 
 `tools/installapps [--vm SELECTION] [--overwrite-baseline] [--y]` runs the apps
 stage alone; the selector defaults to `all`, and VMs whose tags have no apps are
@@ -817,7 +828,7 @@ The `general` desktops are distribution packages, installed without recommends
 or weak dependencies. Plasma is a Wayland session from `plasma-workspace` and
 its compositor (Ubuntu `kwin-wayland`, Fedora `kwin`); on Ubuntu 26.04, whose
 `plasma-workspace` lacks the session file, `plasma-session-wayland` is added.
-GNOME is already present on Ubuntu GNOME and Fedora; Kubuntu gets Ubuntu's
+GNOME is already present on Ubuntu GNOME and Fedora Workstation; Kubuntu gets Ubuntu's
 GNOME session from `ubuntu-session` and `gnome-shell`.
 Xfce is an X11 session from `xfce4-session`, `xfwm4`, `xfce4-panel` and
 `xfdesktop4` (Fedora `xfdesktop`), with the Xorg server display managers start

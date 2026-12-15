@@ -11,6 +11,7 @@ import time
 
 # The administrator the newvm installer creates; manually created VMs may lack it.
 PROVISIONING_USER = 'edgar'
+PLASMA_DISPLAY_MANAGERS = frozenset({'sddm.service', 'plasmalogin.service'})
 
 
 def run_package_command(command):

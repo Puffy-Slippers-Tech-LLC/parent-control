@@ -83,13 +83,17 @@ in_target locale-gen en_US.UTF-8
 in_target update-locale LANG=en_US.UTF-8
 in_target systemctl set-default graphical.target
 
-echo 'Removing installer packages and configuring disk boot'
+echo 'Removing installer packages and optional desktop apps, then configuring disk boot'
 policy=$target/usr/sbin/policy-rc.d
 test ! -e "$policy" && test ! -L "$policy" || exit 1
 printf '#!/bin/sh\nexit 101\n' > "$policy"
 chmod 0755 "$policy"
 in_target apt-get -y purge casper calamares calamares-data calamares-settings-kubuntu \
-    calamares-settings-ubuntu-common calamares-settings-ubuntu-common-data kubuntu-installer-prompt
+    calamares-settings-ubuntu-common calamares-settings-ubuntu-common-data kubuntu-installer-prompt \
+    '?and(?installed,?name(^libreoffice))' okular okular-extra-backends \
+    elisa gwenview haruna \
+    ark kate kcalc kcharselect kde-spectacle kdeconnect neochat partitionmanager skanpage usb-creator-kde \
+    kmahjongg kmines kpat ksudoku
 rm "$policy"
 # The copied initramfs still contains Casper even after its package is removed.
 in_target update-initramfs -u -k all

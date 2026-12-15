@@ -105,6 +105,9 @@ def from_family(family, package_format=None):
             # Kubuntu uses the Ubuntu archive and the same DEB build.
             if re.fullmatch(r'kubuntu[1-9][0-9]*\.[0-9]{2}', name):
                 name = name[1:]
+            # Fedora KDE uses the same RPM build as Workstation.
+            if separator == '-' and TARGET_PATTERNS['fedora'][0].fullmatch(name):
+                architecture = architecture.removeprefix('kde-')
             return get(name, architecture, package_format)
     raise ValueError('family must be BUILD_TARGET-ARCHITECTURE or BUILD_TARGET_ARCHITECTURE')
 

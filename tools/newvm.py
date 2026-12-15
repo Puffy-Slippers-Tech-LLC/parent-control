@@ -333,8 +333,8 @@ def install_and_prepare(root, vm, identifier):
             raise ValueError('VM UUID changed before unattended installation')
         with operation('Installing and updating the guest OS'):
             newvm_install.install(vm, identifier)
-        preparation = (['--baseline-only'] if newvm_install.install_target(vm)[0] == 'kubuntu'
-                       else ['--installapps'])
+        _, _, desktop = newvm_install.install_target(vm)
+        preparation = ['--baseline-only'] if desktop == 'plasma' else ['--installapps']
         print(f'newvm: preparing the baseline for {vm.name}', flush=True)
         with test_source.reader(root), subprocess.Popen(
                 ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd', newvm_install.SETUP,

@@ -1531,9 +1531,10 @@ def test_combined_preparation_holds_vm_lock_until_final_restore(backup_rig, monk
             with pytest.raises(BlockingIOError):
                 fcntl.flock(outsider, fcntl.LOCK_EX | fcntl.LOCK_NB)
         events.append(stage)
-    def baseline(options):
+    def baseline(options, *, fixtures_only):
         check_lock('baseline')
         assert options == ['--mode', 'auto', '--y', '--vm', rig.vm.name]
+        assert fixtures_only is False
         return 7 if failed_stage == 'baseline' else 0
     @contextmanager
     def artifacts(package_format, caller):

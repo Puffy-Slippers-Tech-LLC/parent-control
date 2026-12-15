@@ -2684,5 +2684,15 @@
       "Clear the rules and sign the child out."
     ],
     "expected": "Firefox stays blocked through its public command, snap run, the browser executable, its app menu entry and web links. The same grant permits GeckoDriver only until revocation. Saving Hard closes only that child's open Firefox. Clearing the rules restores both commands."
+  },
+  "324": {
+    "summary": "Retry closing a blocked app without help from the child panel.",
+    "steps": [
+      "Prevent the panel from requesting a retry. Keep a blocked app running through a temporary failure, alongside an allowed app and another child's copy.",
+      "Sign the child in with a password and verify the failure and the still-running app.",
+      "Remove the fault and check automatic closure, a refused relaunch, both control apps and the unlocked desktop.",
+      "Repeat the failure and recovery when unlocking the same desktop through the login screen, then remove the temporary changes."
+    ],
+    "expected": "The broker recovers on its next pass after each failure. Only the child's blocked app closes. The original desktop stays usable."
   }
 }

@@ -282,6 +282,7 @@ class LogindSessions:
     def _read_session(self, path, deadline):
         if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path):
             raise ValueError("invalid logind session path")
+        observed_at_epoch = time.time()
         properties = self._call(
             deadline, LOGIN_NAME, path, PROPERTIES_INTERFACE, "GetAll",
             GLib.Variant("(s)", (LOGIN_SESSION_INTERFACE,)), "(a{sv})",
@@ -314,6 +315,7 @@ class LogindSessions:
             desktop=get("Desktop", "s", ""),
             idle=get("IdleHint", "b", None),
             idle_since_monotonic=get("IdleSinceHintMonotonic", "t", 0),
+            observed_at_epoch=observed_at_epoch,
         )
         seat, _seat_path = get("Seat", "(so)", ("", "/"))
         return session, seat

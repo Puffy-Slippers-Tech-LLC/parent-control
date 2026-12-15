@@ -1627,6 +1627,25 @@ The selector is explicit and isolated; ordinary current-package or upgrade
 selections do not add it. Its passing result qualifies inputs, without granting
 candidate-upgrade or customer GUI acceptance.
 
+### App blocks after sign-in and unlock
+
+System **324** in the enforcement area runs on GNOME and Plasma. It denies
+the child's `PrepareOwnSession` calls on the system bus and temporarily
+refuses the broker's termination signal for one pinned test process.
+The app starts under a real approval. With the process ready, the shared
+timer fixture sets a short native grant and waits for expiry. Reapplying
+the unchanged rule blocks new launches while the original app stays open.
+The child then signs in through the real greeter. The test
+requires a reported closure failure and the original process still running.
+It removes the fault and allows one broker pass plus five seconds for
+observation. The process must close, relaunch must fail and the desktop
+must stay open. An allowed process and another child's copy must survive.
+
+The same history locks that desktop and repeats the check on return through
+the greeter. It checks the session identity, time and blocks, removes the
+temporary bus rule and broker override, restores policy and signs out.
+The fault is confined to this installed engineering check.
+
 ### Firefox at desktop entry
 
 System **323** runs in the enforcement area on Ubuntu and Kubuntu.

@@ -193,10 +193,11 @@ class DesktopSessionJourney(InstalledJourney):
         super().__init__(context, progress, plan, actions=actions, transport=transport)
 
 
-def fixture_desktop_plan(role, greeter='gdm'):
-    """One guarded sign-in with a fresh, independently observed desktop."""
+def fixture_desktop_plan(role, greeter='gdm', *, retained=False):
+    """One guarded sign-in with an independently observed desktop."""
     from private_artifacts import require
 
+    require(not retained or role == 'child', 'fixture-desktop:retained-role')
     if greeter == 'sddm':
         require(role == 'child', 'fixture-desktop:role')
         entry = sddm_sign_in('child')
@@ -210,13 +211,15 @@ def fixture_desktop_plan(role, greeter='gdm'):
         )
     require(role in ('child', 'standard'), 'fixture-desktop:role')
     account = 'child' if role == 'child' else 'other-child'
-    screens = prefixed_stages('login', desktop_entry(account, source='gdm', entry='fresh'))
+    prefix = 'return' if retained else 'login'
+    screens = prefixed_stages(prefix, desktop_entry(account, source='gdm',
+                                                   entry='retained' if retained else 'fresh'))
     return JourneyPlan(
         prefix='fixture-desktop', worker_mode=f'fixture_{role}_desktop', screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup', **{stage: 'step-1' for stage in screens}},
         invocations=tuple(stage for stage, tag in screens.items() if tag.startswith('ui:')),
-        challenges={'login': (account, f'login-{role}-recipient-qualified',
-                              f'login-{role}-recipient-rechecked')},
+        challenges={prefix: (account, f'{prefix}-{role}-recipient-qualified',
+                             f'{prefix}-{role}-recipient-rechecked')},
     )
 
 

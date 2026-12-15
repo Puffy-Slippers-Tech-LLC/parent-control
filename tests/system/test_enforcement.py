@@ -22,6 +22,18 @@ def test_partial_app_termination_retry(record_testsuite_property):
     partial_termination_retry(record_testsuite_property)
 
 
+def test_broker_retries_app_blocks_after_entry(record_testsuite_property, capfd):
+    """Sign in, then unlock the same desktop, with panel retries refused."""
+    from system_entry_retry import entry_retry
+    from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
+
+    def enter(step):
+        with validation_stage('entry-retry', step, record=record_testsuite_property), capfd.disabled():
+            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-FIXTURE-DESKTOP-ENTRY', timeout=1020)
+
+    entry_retry(record_testsuite_property, enter)
+
+
 def test_firefox_hard_block_at_desktop_entry(record_testsuite_property, capfd):
     """Exercise the stock Ubuntu/Kubuntu browser offline, through a real child sign-in."""
     import json

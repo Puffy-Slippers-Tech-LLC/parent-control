@@ -103,7 +103,7 @@ def saved_time_session(tmp_path):
 
     def sessions_for_user(uid, **_kwargs):
         session = sessions.resolve.return_value
-        return (session,) if session is not None and session.uid == uid else ()
+        return (session,) if session is not None and uid in (None, session.uid) else ()
 
     sessions.for_user.side_effect = sessions_for_user
     usage = mock.Mock(spec=TimerUsage)
@@ -3913,9 +3913,235 @@ def test_app_failure_is_reported_and_retried_when_the_child_enters_with_time(pau
     assert state.running_apps.calls == effects
     assert state.accounts.filter == (False, ("org.example.Game",) if failure == "apply" else STRICT)
 
-    assert state.broker.prepare_own_session(1001)
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()  # The desktop is open, with no call from the child panel.
+    state.sleep(30)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
     assert state.accounts.filter == (False, STRICT)
     assert state.running_apps.calls == effects * 2
+    assert ("confirm_blocked", 1001, STRICT, ()) in state.accounts.events
+    state.sleep(30)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    assert state.running_apps.calls == effects * 2
+    state.sessions.lock.assert_not_called()
+    assert not state.writes
+
+
+def test_app_retry_survives_restart_and_reports_a_continuing_failure_once(pause_transaction):
+    state = pause_transaction
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    state.running_apps.error = OSError(PRIVATE_DIAGNOSTIC_INPUT)
+    with mock.patch(FAILURE_SINK) as reported:
+        assert state.broker.enter_desktop(0, 1001)
+        for _ in range(2):
+            state.sleep(30)
+            state.broker.apply_soft_app_ends()
+            state.broker.retry_session_entries()
+    reported.assert_called_once()
+    effects = [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    assert state.running_apps.calls == effects * 3
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    state.running_apps.error = None
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    state.sleep(30)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    assert state.running_apps.calls == effects * 4
+    assert state.accounts.extension == state.source and not state.writes
+    state.sessions.lock.assert_not_called()
+
+
+def test_app_retry_at_startup_after_the_grant_expires_before_the_first_desktop_sample(pause_transaction):
+    state = pause_transaction
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    with mock.patch.object(state.running_apps, "error", OSError(PRIVATE_DIAGNOSTIC_INPUT)):
+        assert state.broker.enter_desktop(0, 1001)
+    state.sleep(601)
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()
+    state.running_apps.calls.clear()
+    state.restart()
+    state.broker.recover_grants_at_startup()
+    for _ in range(2):
+        state.broker.apply_soft_app_ends()
+        state.broker.retry_session_entries()
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    assert state.accounts.extension == state.source and not state.writes
+    state.sessions.lock.assert_not_called()
+
+
+@pytest.mark.parametrize("change", ("approval", "soft time", "pause", "revoke", "rules", "sign out", "account"))
+def test_app_retry_respects_changes_since_entry(pause_transaction, change):
+    state = pause_transaction
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    with mock.patch.object(state.running_apps, "error", OSError(PRIVATE_DIAGNOSTIC_INPUT)):
+        assert state.broker.enter_desktop(0, 1001)
+    state.running_apps.calls.clear()
+    if change in ("approval", "soft time"):
+        state.accounts.extension = (state.epoch, 900)
+        end = state.epoch + 300 if change == "soft time" else 0
+        seed_record(state.store, fixed=FixedGrant(state.accounts.extension, end))
+    elif change == "pause":
+        state.accounts.extension = (state.epoch - 60, 60)
+        seed_record(state.store, fixed=FixedGrant(state.accounts.extension, ended_by_pause=True),
+                    saved=SavedBalance(600))
+    elif change == "revoke":
+        state.accounts.extension = (0, 0)
+        seed_record(state.store, fixed=None)
+    elif change == "rules":
+        state.preferences.values[1001]["apps"] = {}
+        state.accounts.filter = (False, ())
+    elif change == "sign out":
+        state.sessions.resolve.return_value = replace(state.child, active=False, state="closing")
+    else:
+        state.accounts.users[1001] = replace(state.accounts.users[1001], username="replacement")
+    grant, policy = state.accounts.extension, state.accounts.filter
+    state.sleep(30)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    assert state.running_apps.calls == []
+    assert (state.accounts.extension, state.accounts.filter) == (grant, policy)
+    state.sessions.lock.assert_not_called()
+    assert not state.writes
+
+
+def retry_across_soft_deadline(state, seconds):
+    live_grant = state.broker._read_live_grant
+    reads = 0
+
+    def cross_deadline(uid):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            state.sleep(seconds)
+        return live_grant(uid)
+
+    with mock.patch.object(state.broker, "_read_live_grant", side_effect=cross_deadline):
+        state.broker.retry_session_entries()
+    assert state.elapsed() >= seconds
+
+
+@pytest.mark.parametrize("delay", (
+    "busy", "slow read", "before child", "after child", "unlock during scan", "other locked desktop",
+))
+def test_app_retry_uses_the_childs_unlock_observation_at_the_soft_deadline(pause_transaction, delay):
+    state = pause_transaction
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch + 30))
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()
+    if delay not in ("busy", "slow read"):
+        scan = state.sessions.for_user.side_effect
+        retained = ()
+        if delay == "other locked desktop":
+            other = local_session("retained", 1001, service="gdm-password", desktop="gnome",
+                                  active=False, locked=True, state="online")
+            retained = (other,)
+            seed_record(state.store, entry_app_retry=state.source, entry_app_retry_policy="hard",
+                        entry_app_retry_session=(other.session_id, other.started_monotonic))
+
+        def slow_scan(uid, **bounds):
+            if uid is not None:
+                return scan(uid, **bounds) + (retained if uid == 1001 else ())
+            # Reading a different desktop crosses the deadline.
+            if delay == "before child":
+                state.sleep(30)
+            child, = scan(uid, **bounds)
+            observed = replace(child, observed_at_epoch=state.clock().timestamp())
+            if delay in ("unlock during scan", "other locked desktop"):
+                # The child was locked at the first read. GDM releases the
+                # desktop after expiry, before the targeted lock check.
+                observed = replace(observed, locked=True)
+                state.sleep(31)
+            elif delay == "after child":
+                state.sleep(30)
+            return (observed, *retained)
+
+        with mock.patch.object(state.sessions, "for_user", side_effect=slow_scan):
+            state.broker.apply_soft_app_ends()
+            state.broker.retry_session_entries()
+    else:
+        state.broker.apply_soft_app_ends()
+    if delay == "busy":
+        with mock.patch.object(state.broker, "_acquire_request_lock", return_value=False):
+            state.broker.retry_session_entries()
+        state.sleep(30)
+    elif delay == "slow read":
+        retry_across_soft_deadline(state, 30)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    if delay in ("before child", "unlock during scan", "other locked desktop"):
+        state.sessions.lock.assert_not_called()
+        assert not state.sessions.resolve.return_value.locked
+        assert state.record().entry_app_retry is None
+        assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    else:
+        state.sessions.lock.assert_called_once()
+        assert state.sessions.resolve.return_value.locked and not state.running_apps.calls
+    assert state.accounts.filter == (False, STRICT) and not state.writes
+
+
+@pytest.mark.parametrize("scenario", ("sampled lock", "quick unlock", "storage unavailable"))
+def test_unlock_after_a_failed_gdm_entry_check_closes_apps_without_relocking(pause_transaction, scenario):
+    state = pause_transaction
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()
+    seed_record(state.store, fixed=FixedGrant(state.source, state.epoch))
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    assert state.sessions.resolve.return_value.locked
+    if scenario == "quick unlock":
+        # Complete one successful unlock. The next lock and unlock happen
+        # between passes, so both desktop samples show an unlocked session.
+        assert state.broker.enter_desktop(0, 1001)
+        state.sessions.resolve.return_value = state.child
+        state.broker.apply_soft_app_ends()
+        state.broker.retry_session_entries()
+        state.running_apps.calls.clear()
+        state.sessions.resolve.return_value = replace(state.child, locked=True)
+        state.broker.note_session_unavailable(state.child.path)
+    # GDM can release the desktop despite an error in the account step.
+    with (mock.patch.object(state.broker, "_read_daily_use", side_effect=BackendFailure("unavailable")),
+          pytest.raises(BackendFailure)):
+        state.broker.enter_desktop(0, 1001)
+    assert state.running_apps.calls == []
+    state.sessions.resolve.return_value = state.child
+    if scenario == "storage unavailable":
+        get_user = state.accounts.get_user
+
+        def fail_preflight(uid):
+            if state.running_apps.calls and state.running_apps.calls[-1][0] == "terminate":
+                raise OSError("account service unavailable")
+            return get_user(uid)
+
+        with (mock.patch.object(state.running_apps, "error", OSError(PRIVATE_DIAGNOSTIC_INPUT)),
+              mock.patch(FAILURE_SINK) as reported):
+            for fault in (mock.patch.object(state.accounts, "get_user", side_effect=fail_preflight),
+                          mock.patch.object(state.store, "write", side_effect=GrantStoreError("write unavailable"))):
+                with fault as write:
+                    state.broker.apply_soft_app_ends()
+                    state.broker.retry_session_entries()
+                assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
+                state.running_apps.calls.clear()
+                state.sleep(30)
+        write.assert_called_once()
+        reported.assert_called_once()
+    for _ in range(2):
+        state.sleep(30)
+        state.broker.apply_soft_app_ends()
+        state.broker.retry_session_entries()
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    state.sessions.lock.assert_called_once()
+    assert not state.sessions.resolve.return_value.locked and not state.writes
 
 
 @pytest.mark.parametrize(("time", "confirmation"), (
@@ -6882,8 +7108,11 @@ def test_an_app_failure_before_grant_publication_allows_entry_on_daily_time(rede
         assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
     assert state.extensions.recoveries == []
 
-    # The caller-scoped retry applies the current policy without spending saved time.
-    assert state.broker.prepare_own_session(1001)
+    # The periodic retry applies the current policy without spending saved time.
+    state.sessions.resolve.return_value = replace(state.child, service="gdm-password")
+    state.running_apps.calls.clear()
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
     assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
     assert state.accounts.filter == (False, STRICT)
     assert state.record().saved == saved and state.accounts.extension == (0, 0)
@@ -7004,7 +7233,9 @@ def test_saved_entry_closes_apps_when_the_unissued_grant_expires_during_enforcem
         if after_restart == "timer replaced":
             state.accounts.extension = (state.epoch, 600)
         state.running_apps.calls.clear()
-        assert state.broker.prepare_own_session(1001) is (after_restart == "unchanged")
+        state.sessions.resolve.return_value = replace(state.child, service="gdm-password")
+        state.broker.apply_soft_app_ends()
+        state.broker.retry_session_entries()
         effects = [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
         assert state.running_apps.calls == (effects if after_restart == "unchanged" else [])
         assert state.record().entry_app_retry is None
@@ -7046,10 +7277,14 @@ def test_saved_entry_does_not_depend_on_restoring_the_filter_for_an_unissued_sof
     assert state.running_apps.calls == effects * (2 if paused_with_game_open else 1)
 
 
-@pytest.mark.parametrize("replaced", (False, True))
-def test_an_app_read_failure_after_grant_publication_preserves_the_grant_and_scopes_retry(redemption, replaced):
+@pytest.mark.parametrize("change", ("unchanged", "replacement", "new session",
+                                    "soft time ends", "soft time ends during repair"))
+def test_an_app_read_failure_after_grant_publication_preserves_the_grant_and_scopes_retry(redemption, change):
     state = redemption
-    seed_record(state.store, saved=SavedBalance(300))
+    child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.sessions.resolve.return_value = child
+    soft_seconds = 30 if change.startswith("soft time ends") else 0
+    seed_record(state.store, saved=SavedBalance(300, soft_seconds))
     read_filter = state.accounts.get_filter
 
     def read(uid):
@@ -7063,18 +7298,50 @@ def test_an_app_read_failure_after_grant_publication_preserves_the_grant_and_sco
     result = state.record()
     assert (result.saved, result.intent) == (None, None)
     assert result.fixed.grant == state.accounts.extension == (state.epoch, 420)
+    if soft_seconds:
+        state.sessions.get.side_effect = lambda *_args, **_kwargs: state.sessions.resolve.return_value
+
+        def lock(*_args, **_kwargs):
+            state.sessions.resolve.return_value = replace(child, locked=True)
+
+        state.sessions.lock.side_effect = lock
+        state.running_apps.calls.clear()
+        state.broker.apply_soft_app_ends()
+        if change == "soft time ends during repair":
+            retry_across_soft_deadline(state, soft_seconds)
+        else:
+            with mock.patch.object(state.accounts, "get_filter", side_effect=read):
+                state.broker.retry_session_entries()
+            state.sleep(soft_seconds)
+        state.broker.apply_soft_app_ends()
+        state.broker.retry_session_entries()
+        state.sessions.lock.assert_called_once()
+        assert state.sessions.resolve.return_value.locked
+        assert state.running_apps.calls == []
+        assert state.accounts.filter == (False, STRICT)
+        assert state.accounts.extension == result.fixed.grant
+        return
     assert state.running_apps.calls[-1] == ("terminate", 1001, STRICT, ())
     state.restart()
 
+    replaced = change == "replacement"
     if replaced:
         state.accounts.extension = (state.epoch, 600)
         state.accounts.filter = (False, ("org.example.Game",))
         seed_record(state.store, fixed=FixedGrant(state.accounts.extension, state.epoch + 300))
     state.running_apps.calls.clear()
-    assert state.broker.prepare_own_session(1001) is not replaced
-    expected = [] if replaced else [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
+    if change == "new session":
+        state.sessions.resolve.return_value = replace(child, started_monotonic=child.started_monotonic + 1)
+        assert state.broker.enter_desktop(0, 1001)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    expected = [] if change != "unchanged" else [("preflight", 1001, STRICT, ()), ("terminate", 1001, STRICT, ())]
     assert state.running_apps.calls == expected
     assert state.accounts.filter == (False, ("org.example.Game",) if replaced else STRICT)
+    assert state.accounts.extension == (state.epoch, 600 if replaced else 420)
+    state.sessions.lock.assert_not_called()
 
 
 @pytest.mark.parametrize("interrupt", ("external filter while probing", "after closing apps"))

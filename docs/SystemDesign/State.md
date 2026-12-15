@@ -354,6 +354,13 @@ passed one stays while its grant runs, so session entry closes the apps
 A retired tuple may remain as evidence for session-entry app policy. The
 optional `deadline` tuple identifies a deadline already observed by the broker
 and records its soft-app end time for product approvals.
+An optional `entry_app_retry` identifies the live timer for an unfinished
+[app check at entry](Applications.md#session-entry-reconciliation). Fresh
+sign-in can mark the retry as waiting for a desktop. The broker binds it to
+the session ID and monotonic start time when the desktop is known.
+The default is full enforcement. A narrower check records whether only
+hard blocks or Snap policy need repair. A retry survives a broker restart
+and conveys no time or authority to resume a grant.
 The live timer itself comes from AccountsService. An optional `intent` records
 the source and destination of an unsettled transfer. A start also records the
 soft-app end time and a pause the saved soft-app seconds, so a retry or restart

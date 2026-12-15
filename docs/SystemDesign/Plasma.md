@@ -203,11 +203,12 @@ message channel. This is the greeter limitation in
 
 On retained entry after soft-app time ends, restore the
 effective app blocks and close matching child-owned apps before input returns
-on the normal path. Report an app-only failure and retry in the child's
-session. Failed or cancelled authentication leaves grants and apps
+on the normal path. The broker reports an app-only failure and retries on
+its regular pass while the desktop is open, even if the widget is absent.
+Failed or cancelled authentication leaves grants and apps
 alone. A production check must account for the gap between rule compilation
-and active enforcement. The child component repeats reconciliation after
-sign-in and unlock with the existing caller-scoped `PrepareOwnSession`. [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Enforcement acknowledgement limit](Applications.md#notification-recovery-and-acknowledgement-limit)
+and active enforcement. The widget can request earlier reconciliation after
+sign-in and unlock with the caller-scoped `PrepareOwnSession`. [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Enforcement acknowledgement limit](Applications.md#notification-recovery-and-acknowledgement-limit)
 
 ### Direct Plasma unlock
 

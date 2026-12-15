@@ -69,8 +69,10 @@ BINDINGS['parent-plasma-desktop'] = ('parent', 'plasma-desktop')
 BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
 BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
 BINDINGS['child-plasma-logout'] = ('child', 'plasma-logout')
+BINDINGS['child-plasma-return-greeter'] = ('child', 'plasma-return-greeter')
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
 LABELS['plasma-logout'] = 'Signing out of the Plasma desktop'
+LABELS['plasma-return-greeter'] = 'Returning from the locked Plasma desktop to the login screen'
 PLASMA_DESKTOP = {'Service': 'sddm', 'Type': 'wayland', 'Desktop': 'KDE'}
 for _action in ('overview-open', 'overview-close'):
     BINDINGS['standard-' + _action] = ('standard', _action)
@@ -83,7 +85,7 @@ for _role in ACCOUNTS:
 LOGOUT_COMMAND = ['/usr/bin/gnome-session-quit', '--logout', '--no-prompt']
 TRANSITION_WAIT_SECONDS = 180
 TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepare-greeter',
-                               'plasma-desktop', 'plasma-logout',
+                               'plasma-desktop', 'plasma-logout', 'plasma-return-greeter',
                                'enter-locked', 'enter-locked-from-parent',
                                'overview-open', 'overview-close', 'desktop-identity'))
 # GNOME can wait over a minute for a session client to finish. Leave room for
@@ -317,6 +319,28 @@ def plasma_entry(account, *, logout=False):
                 return plasma_metadata(current, uid)[1]
         time.sleep(.2)
     raise SessionError('session:plasma-destination-timeout')
+
+
+def plasma_return_greeter(uid):
+    """Ask SDDM to show its greeter once, leaving the child's work locked."""
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    display = 'org.freedesktop.DisplayManager'
+    seats = json.loads(call(['/usr/bin/busctl', '--system', '--json=short', 'get-property',
+                             display, '/org/freedesktop/DisplayManager', display, 'Seats'], deadline=deadline))
+    require(seats.get('type') == 'ao' and len(seats['data']) == 1, 'sddm-seat')
+    before = sessions(deadline=deadline, desktop_metadata=True)
+    source = source_identity(before, uid)
+    locked = {**PLASMA_DESKTOP, 'LockedHint': 'yes', 'User': str(uid), 'Seat': 'seat0', 'Remote': 'no'}
+    require(locked.items() <= before[source].items(), 'plasma-locked-source')
+    call(['/usr/bin/busctl', '--system', 'call', display, seats['data'][0],
+          display + '.Seat', 'SwitchToGreeter'], deadline=deadline)
+    while time.monotonic() < deadline:
+        current = sessions(deadline=deadline, desktop_metadata=True)
+        require(locked.items() <= current.get(source, {}).items(), 'plasma-source-changed')
+        if sddm_greeter(current) and current[source]['State'] == 'online':
+            return {'source_retained': True, 'destination': 'greeter'}
+        time.sleep(.2)
+    raise SessionError('session:plasma-greeter-timeout')
 
 
 def source_session(current, uid, *, locked=False, deadline=None):
@@ -867,6 +891,9 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
     if action in ('plasma-desktop', 'plasma-logout'):
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_entry(account, logout=action == 'plasma-logout')}
+    if action == 'plasma-return-greeter':
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                **plasma_return_greeter(account.pw_uid)}
     if action == 'command-refused':
         current = sessions()
         active = [props for props in current.values()

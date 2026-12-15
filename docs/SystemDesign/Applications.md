@@ -283,14 +283,22 @@ releasing input, and hold input through the admission result. See the current
 can close before a login manager makes its final desktop choice. Failed or
 cancelled authentication closes nothing. A saved grant without soft-app time
 closes the apps as it starts, after the same refusal wait.
-`PrepareOwnSession`, which derives the child from bus credentials after the
-child extension starts or the desktop unlocks, repeats reconciliation and
-reports any continuing failure. If a saved timer failed to start and the
-native timer alone cannot identify the pending retry, the grant record
-remembers which timer to retry against. This survives a broker restart.
-A replacement grant cancels the old retry. Both entry calls
-serialize with approval/revocation. Under that lock reconciliation re-reads
-authoritative `ActiveExtension` and decides by
+If restoring or confirming a block or closing an app fails, the broker
+reports the failure once and records the affected timer in the child's
+[grant record](State.md#saved-time-grant-records). Its existing 30-second
+pass retries while the desktop is open, including after a broker restart.
+It also checks a newly unlocked desktop when GDM continues despite a failed
+[entry check](Screen-Time.md#gdm-entry-binding). The child panel can ask for
+the same check early through `PrepareOwnSession`, which identifies the child
+from bus credentials. Neither desktop requires a working panel for recovery.
+
+Under the same transaction lock as approval and revocation, a retry reads
+the account, current app rules, grant record and live `ActiveExtension`
+again. It checks the desktop before acting. Sign-out, a replacement timer,
+pause or revocation supersedes the pending work. The current rules and
+remaining soft-app time determine which apps it may affect. Success ends
+the retry. This check never starts saved time, changes time, locks the
+desktop or signs anyone out. Reconciliation decides by
 [soft-app time](Soft-App-Time.md#broker-design):
 
 | Grant state | Effect |
@@ -321,9 +329,10 @@ Session selection excludes desktops that logind already reports as closing.
 Confirmation requires the same session identity and a reported lock.
 Open soft-blocked apps stay open behind the lock. If the lock cannot be confirmed, it
 terminates the matching apps at once; with none open, nothing else changes. A
-failed end is reported and tried again on the next pass. Session-entry
-reconciliation after the end applies it too, so a late pass does not lock the
-desktop again. Natural grant expiry
+failed end is reported and tried again on the next pass. Session entry
+after the end takes over enforcement, so even a failed app check leaves
+only app work to retry. A late pass must not lock the desktop again.
+Natural grant expiry
 rewrites no policy: soft-app time never outlasts its grant, and GNOME enforces
 total time.
 

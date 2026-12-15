@@ -293,8 +293,9 @@ it waits for evidence that the restored blocks refuse the child, then closes
 matching apps. If enforcement stays unconfirmed, it attempts closure against
 the child's current policy and reports the failure. An otherwise authorized
 child can enter with verified usable time. [Entry requirement](../Specification.md#application-access)
-G18 observed the change in force within the same second. The child extension
-repeats reconciliation through `PrepareOwnSession` after unlock.
+G18 observed the change in force within the same second. The broker retries
+failed app enforcement on its regular pass. The child panel can request
+the same check sooner through `PrepareOwnSession` after unlock.
 [Enforcement check](Applications.md#notification-recovery-and-acknowledgement-limit) · [Current GDM admission limits](Screen-Time.md#gdm-entry-binding)
 
 **Time until lock.** One own-session query serves the panel and the reminders.

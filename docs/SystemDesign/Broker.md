@@ -455,7 +455,11 @@ left and a one-time grant saved, it starts the whole grant and its saved
 soft-app time with the same activation as **Use saved time**. With time left it
 then runs [session-entry reconciliation](Applications.md#session-entry-reconciliation).
 If applying or confirming the blocks or closing a matching app fails, it
-reports the failure. Before handoff it checks usable time again. A positive
+reports the failure and records pending app work for the broker's next
+pass. The pass uses the same transaction lock and revalidates the child's
+desktop, account, grant and rules. It retries only app enforcement, even
+when the child panel is missing. Before handoff the entry check verifies
+usable time again. A positive
 balance allows entry, a zero balance returns false and an unverifiable balance
 raises an error. An account that is not an eligible child, or has its
 saved control off, is allowed. Entry and **Use saved time** re-read the same record under the

@@ -421,17 +421,10 @@ class LibvirtSource:
 
     @observed('Waiting for VM shutdown')
     def shutdown(self, revalidate, requested, timeout=180, *, request=None):
-        expired = False
         changed = threading.Event()
-
-        def deadline(_timer, _opaque):
-            nonlocal expired
-            expired = True
-            changed.set()
-
         callback = self.connection.domainEventRegisterAny(
             self.domain, self.api.VIR_DOMAIN_EVENT_ID_LIFECYCLE, lambda *_args: changed.set(), None)
-        timer = self.api.virEventAddTimeout(timeout * 1000, deadline, None)
+        deadline = time.monotonic() + timeout
         try:
             revalidate()
             if self.snapshot()[1]:
@@ -439,14 +432,19 @@ class LibvirtSource:
             if not requested:
                 require(callable(request), 'shutdown:ssh-transport-required')
                 request()
+            # Lifecycle events can wake us early. Verify the actual domain
+            # state even when no event arrives for the rebooted guest.
+            notified = True
             while not self.snapshot()[1]:
-                require(not expired, "shutdown:timeout")
-                require(changed.wait(timeout), "shutdown:timeout")
+                remaining = deadline - time.monotonic()
+                require(remaining > 0, "shutdown:timeout")
+                notified = changed.wait(min(1, remaining))
                 changed.clear()
-                require(not expired, "shutdown:timeout")
+                require(time.monotonic() < deadline, "shutdown:timeout")
+            if not notified:
+                log('shutdown:confirmed-without-notification')
             revalidate()
         finally:
-            self.api.virEventRemoveTimeout(timer)
             self.connection.domainEventDeregisterAny(callback)
 
     def close(self):

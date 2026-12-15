@@ -26,7 +26,7 @@ from gi.repository import Gio, GLib
 
 from . import config
 from .adapters import (
-    ACCOUNTS_NAME, APP_FILTER_INTERFACE, LOGIN_NAME, PROPERTIES_INTERFACE,
+    ACCOUNTS_NAME, APP_FILTER_INTERFACE, LOGIN_NAME, LOGIN_SESSION_INTERFACE, PROPERTIES_INTERFACE,
     AccountsService, CallerCredentials, LogindSessions, TimerUsage,
 )
 from .authorization import PolkitAuthorizer
@@ -527,8 +527,7 @@ class Service:
             dependencies.policy_rescan_interval_seconds
         )
         if self._policy_rescan_interval_seconds is not None:
-            # Desktop locks, switches, sign-ins, sign-outs and sleep wake the
-            # pass that counts desktop use.
+            # Desktop transitions wake app reconciliation and use recording.
             self._login_signal_id = self.connection.signal_subscribe(
                 LOGIN_NAME, None, None, None, None, Gio.DBusSignalFlags.NONE, self._login_changed,
             )
@@ -578,7 +577,7 @@ class Service:
 
     @operation_scope
     def _apply_deadlines(self):
-        """Apply due work and return the next monotonic wake-up time."""
+        """Apply due time work, retry app policy and return the next monotonic wake-up time."""
         try:
             soft_app = self.broker.apply_soft_app_ends()
             soft_deadline = None if soft_app is None else time.monotonic() + soft_app
@@ -593,17 +592,26 @@ class Service:
             LOG.warning("service.usable-time-failed", error_type=error_code(error))
             record_exception(error)
             usable_deadline = None
+        try:
+            self.broker.retry_session_entries()
+        except Exception as error:
+            emit_failure_once("broker", "operation", error)
+            record_exception(error)
         return min((deadline for deadline in (soft_deadline, usable_deadline) if deadline is not None),
                    default=None)
 
     def _login_changed(self, _connection, _sender, _path, _interface, member, parameters, *_args):
-        if not broker_manages_use():
-            return
-        # Logind announces the active and locked state of a session; idle hints change too often.
         if member == "PropertiesChanged":
-            _interface_name, changed, invalidated = parameters.unpack()
-            if not {"Active", "LockedHint"} & {*changed, *invalidated}:
+            interface_name, changed, invalidated = parameters.unpack()
+            if interface_name != LOGIN_SESSION_INTERFACE or not {"Active", "LockedHint"} & {*changed, *invalidated}:
                 return
+            if changed.get("LockedHint") is True or changed.get("Active") is False:
+                self.broker.note_session_unavailable(_path)
+        elif member in ("PrepareForSleep", "PrepareForShutdown"):
+            if not broker_manages_use():
+                return
+        elif member not in ("SessionNew", "SessionRemoved"):
+            return
         self._policy_pass_wake.set()
         if self._plasma_panel is not None:
             self._plasma_panel.wake()

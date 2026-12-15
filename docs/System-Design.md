@@ -236,9 +236,9 @@ Fixed requests follow the [transfer rules](SystemDesign/Screen-Time.md#saved-tim
 Rest-of-day instead replaces the grant with the interval to local midnight.
 Grant issuance is timestamped before commit/termination finishes; it is not
 paused until the child next uses the desktop. On startup and unlock, the child
-requests broker reconciliation asynchronously. A nonzero expired grant restores
-strict app policy; a current grant or zero-duration record is a no-op. This
-is not a compositor barrier preventing all desktop use before reconciliation.
+can request [app reconciliation](SystemDesign/Applications.md#session-entry-reconciliation)
+asynchronously. The broker retries failed entry enforcement independently
+while the desktop is open. Usable time still governs admission.
 
 Normal broker startup reconciles live AccountsService filters, restores Plasma
 protections, reasserts enabled GNOME extensions, and attempts existing graphical-session runtime-cap cleanup before

@@ -57,7 +57,7 @@ def build_worker(package_format, result_fd):
     # the host-wide reservation. Reacquiring its lock here would deadlock the
     # parent waiting for this package while retaining the VM controller lease.
     store = test_retention.Store(test_activity.retention_path(ROOT))
-    with store.session(), Control().installed() as control:
+    with store.execution_session(), Control().installed() as control:
         environment = test_launcher.environment(ROOT)
         if package_format == 'fixtures':
             path = test_retention.allocate(tempfile.mkdtemp, prefix='onpc-baseline-fixtures-')

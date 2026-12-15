@@ -936,12 +936,11 @@ sessions, requiring
 logind's user class, Wayland/X11 type, and GDM service. Expiry therefore locks the
 child instead of signing that child out or
 ending another user's foreground session. Expiry does not itself terminate
-applications. On each new child session and each transition from locked to
-unlocked, the child component invokes the broker-owned `PrepareOwnSession`, the
-second pass of the reconciliation in
-[Application policy](Applications.md#session-entry-reconciliation);
-the unprivileged component neither decides whether a grant is current nor
-signals processes itself.
+applications. The broker retries failed entry enforcement in its 30-second
+pass. On startup and unlock the child component can also request an early
+check through `PrepareOwnSession`. The broker decides whether the grant is
+current and signals the matching processes.
+[Application policy](Applications.md#session-entry-reconciliation)
 Session preparation is asynchronous: it is not a compositor admission barrier.
 The broker's exact `Error.Busy` refusal is retried after 100, 250, 500, 1000
 and 2000 milliseconds before reporting failure. One pending retry prevents
@@ -1140,7 +1139,9 @@ validation succeeded or identify the destination of this unlock.
 
 The shared entry check reports app enforcement failures and admits an
 otherwise authorized child to an allowed desktop when usable time is verified
-at handoff. The same decision applies to fresh sign-in and unlock.
+at handoff. The same decision applies to fresh sign-in and unlock. If GDM
+unlocks despite a failed account check, the broker checks the open desktop
+for overdue app enforcement independently of the GNOME extension.
 [Admission contract](Plasma.md#admission-and-retained-sessions) · [App limits](../Specification.md#application-access)
 
 ## Related design

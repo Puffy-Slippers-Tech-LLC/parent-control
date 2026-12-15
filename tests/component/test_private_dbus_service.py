@@ -96,7 +96,10 @@ def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
     }
     session_adapter = mock.Mock(spec=("resolve", "for_user", "locker_session"))
     session_adapter.resolve.side_effect = lambda sender, **_bounds: sessions.get(identities[sender])
-    session_adapter.for_user.side_effect = lambda uid, **_bounds: (sessions[uid],) if uid in sessions else ()
+    def sessions_for_user(uid, **_bounds):
+        return tuple(session for session in sessions.values() if uid in (None, session.uid))
+
+    session_adapter.for_user.side_effect = sessions_for_user
     authorizer = Authorizer(resolve_session=session_adapter.resolve)
 
     def configure(dependencies):
@@ -991,7 +994,7 @@ def test_failed_saved_start_before_publication_keeps_full_credit_after_recovery(
 
 
 @pytest.mark.parametrize("active_grant", [False, True], ids=["daily-time", "active-grant"])
-def test_fresh_entry_survives_app_failure_and_child_retries_over_dbus(saved_time_bus, active_grant):
+def test_fresh_entry_over_dbus_retries_app_failure_without_the_child_panel(saved_time_bus, active_grant):
     state = saved_time_bus
     root = state.client_for(0)
     child_session = state.sessions.pop(CHILD_UID)
@@ -1017,11 +1020,50 @@ def test_fresh_entry_survives_app_failure_and_child_retries_over_dbus(saved_time
     assert call(root, "EnterDesktop", other_entry, "(b)").unpack() == (True,)
     assert [attempt for attempt in running_apps.calls if attempt[0] == "terminate"] == [closure]
 
-    state.sessions[CHILD_UID] = child_session
+    state.sessions[CHILD_UID] = replace(child_session, service="gdm-password", desktop="gnome")
     running_apps.error = None
     running_apps.terminated = 1
-    assert call(state.client, "PrepareOwnSession", None, "(b)").unpack() == (True,)
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
     assert [attempt for attempt in running_apps.calls if attempt[0] == "terminate"] == [closure, closure]
+
+
+@pytest.mark.parametrize("locker", [False, True], ids=["greeter-return", "direct-unlock"])
+def test_plasma_entry_retries_app_closure_only_after_unlock(saved_time_bus, sddm_hooks, locker):
+    state = saved_time_bus
+    sddm_hooks.touch()
+    session = replace(state.sessions[CHILD_UID], service="sddm", desktop="KDE")
+    locked = replace(session, locked=True, active=locker, state="active" if locker else "online")
+    state.sessions[CHILD_UID] = locked
+    state.broker._sessions.locker_session.return_value = locked
+    grant = state.accounts.extension = (state.epoch - 120, 720)
+    state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(
+        grant, soft_app_end=state.epoch - 60, credit_seconds=720)))
+    apps = state.broker._running_apps
+    apps.error = OSError("game closure temporarily failed")
+    identity = (CHILD_UID, session.service, session.session_id, session.started_monotonic)
+    deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
+    if locker:
+        method = "EnterLockedDesktop"
+        entry = GLib.Variant("(usstut)", (*identity, 12345, deadline))
+    else:
+        method = "EnterDesktopForService"
+        entry = GLib.Variant("(usstt)", (*identity, deadline))
+    assert call(state.client_for(0), method, entry, "(b)").unpack() == (True,)
+    apps.error = None
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    closure = ("terminate", CHILD_UID, ("/usr/bin/game", "org.example.Game"), ())
+    assert [attempt for attempt in apps.calls if attempt[0] == "terminate"] == [closure]
+    state.sessions[CHILD_UID] = session
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    state.broker.apply_soft_app_ends()
+    state.broker.retry_session_entries()
+    assert [attempt for attempt in apps.calls if attempt[0] == "terminate"] == [closure, closure]
+    assert state.accounts.extension == grant
 
 
 def test_sddm_recovers_and_enters_with_saved_time_without_a_panel(saved_time_bus, sddm_hooks, monkeypatch):

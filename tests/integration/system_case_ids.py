@@ -669,6 +669,8 @@ CASES = (
                  'Check that pausing captures all usage on every target'),
     CaseIdentity(323, 'enforcement', 'test_firefox_hard_block_at_desktop_entry',
                  'Keep the Firefox Snap blocked after sign-in and close it when newly blocked'),
+    CaseIdentity(324, 'enforcement', 'test_broker_retries_app_blocks_after_entry',
+                 'Keep app blocks working after a child signs in or unlocks'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

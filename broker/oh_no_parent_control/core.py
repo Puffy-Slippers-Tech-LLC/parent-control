@@ -33,8 +33,9 @@ from .desktops import (
 )
 from .display_config import read_monitors_config
 from .grant_store import (
-    MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, FixedGrant, GrantAccountError, GrantRecord,
-    GrantStore, GrantStoreError, GrantTuple, PauseIntent, RedeemIntent, RedeemTimeState, SavedBalance, TimeSettingOwnership,
+    MAX_SAVED_SECONDS, UINT64_MAX, BridgeRepair, DailyCreditEdit, EntryAppPolicy, FixedGrant, GrantAccountError,
+    GrantRecord, GrantStore, GrantStoreError, GrantTuple, PauseIntent, RedeemIntent, RedeemTimeState, SavedBalance,
+    TimeSettingOwnership,
     beyond_daily_seconds, fixed_credit_fits, merged_saved_seconds, remaining_seconds, running_mode,
 )
 from .whats_new import WhatsNewCatalog, WhatsNewError
@@ -275,6 +276,14 @@ class SessionState:
     desktop: str = ""
     idle: bool | None = None
     idle_since_monotonic: int = 0
+    observed_at_epoch: float | None = field(default=None, compare=False)
+
+
+@dataclass
+class _ObservedEntry:
+    session: SessionState
+    observed_at: int
+    reported_failure: tuple[GrantRecord, GrantTuple] | None = None
 
 
 @dataclass(frozen=True)
@@ -593,6 +602,11 @@ class Broker:
         self._on_soft_app_end = on_soft_app_end
         # Each child's last seen soft-app end: its grant, end time and whether it is done.
         self._soft_app_ends: dict[int, tuple[GrantTuple, int, bool]] = {}
+        self._entry_desktop_lock = threading.Lock()
+        self._open_entry_desktops: dict[str, SessionState] | None = None
+        self._unavailable_entry_desktops: dict[str, SessionState] = {}
+        self._observed_entries: dict[int, _ObservedEntry] = {}
+        self._pending_session_entries: dict[int, tuple[list[SessionState], _ObservedEntry | None]] = {}
         # Unrecorded stretches on desktops the broker counts: session path to
         # child, start and, once the session is gone, end.
         self._counted_stretches: dict[str, tuple[int, int, int | None]] = {}
@@ -606,6 +620,8 @@ class Broker:
         # A replaced timer cannot revive its old app retry while clearing the
         # marker is unavailable. These exact records are scoped to this lock.
         self._entry_retry_invalidations: dict[int, GrantRecord] = {}
+        # A successful foreground check may precede logind's open transition.
+        self._entry_checks: dict[int, tuple[GrantTuple, tuple[str, int] | None]] = {}
         self._approval_lock = threading.Lock()
         self._grant_fence_lock = threading.Lock()
         self._grant_fences: dict[int, tuple[int, int]] = {}
@@ -1196,7 +1212,10 @@ class Broker:
             self._release_request_lock()
 
     def _reconcile_session_entry_locked(self, target: UserAccount, *, consume_retry=True,
-                                        check_handoff: Callable[[], None] | None = None) -> bool:
+                                        check_handoff: Callable[[], None] | None = None,
+                                        pass_record: GrantRecord | None = None,
+                                        expected_grant: GrantTuple | None = None,
+                                        pass_entry: _ObservedEntry | None = None) -> bool:
         """Restore app policy when a child enters after soft-app time ended.
 
         That is a passed soft-app end time on the running grant, or a paused or
@@ -1205,23 +1224,67 @@ class Broker:
         soft-app time, or a current grant that never had any, always wins and
         its applications remain untouched. Return whether apps were closed.
         """
-        record = self._recover_grant_record_locked(target)
+        # Background app repair must leave any time transfer to its owner.
+        record = pass_record if pass_record is not None else self._recover_grant_record_locked(target)
         live = self._read_live_grant(target.uid)
         if record is not None:
             record = self._discard_replaced_entry_retry(record, live)
+        if expected_grant is not None and expected_grant != live:
+            raise Stale("the live grant changed before session application reconciliation")
         now = int(self._now().timestamp())
-        state = self._soft_app_entry_state(record, live, now)
+        entered_at = pass_entry.observed_at if pass_entry is not None else now
+        state = self._soft_app_entry_state(record, live, entered_at)
         retry = record is not None and record.entry_app_retry == live
-        if state in ("none", "current") and not retry:
-            if self._has_snap_policy:
-                self._check_entry_snap_policy(target, self._load_request_preferences(target.uid), check_handoff)
-            LOG.info("core.002" if state == "none" else "core.003")
-            return False
-
+        if pass_record is not None:
+            known = self._soft_app_ends.get(target.uid)
+            tracked = self._tracked_soft_app_end(record) or (None if known is None else known[:2])
+            end_due = tracked is not None and tracked[0] == live and tracked[1] <= now
+            earlier_retry = retry and record.entry_app_retry_policy != "strict"
+            replaces_retry = pass_entry is not None and self._entry_replaces_app_retry(record, pass_entry)
+            if earlier_retry and (end_due or (pass_entry is not None and state == "ended")):
+                record = self._set_entry_app_retry(record, None)
+                retry = False
+                if pass_entry is None:
+                    return False
+                if replaces_retry:
+                    pass_entry.reported_failure = record, live
+            if end_due:
+                end_applied = known is not None and known[:2] == tracked and known[2]
+                if ((pass_entry is not None and entered_at < tracked[1]) or
+                        (earlier_retry and not end_applied and not replaces_retry)):
+                    return False  # The ordinary deadline still owns the lock.
+        if retry and pass_record is None and record.entry_app_retry_session is not None:
+            try:
+                sessions = self._sessions.for_user(target.uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            except Exception as error:
+                record_exception(error)
+                retry = False  # Leave the retry for a pass with a verified desktop.
+            else:
+                retry = any(_live_desktop_pairing(session) is not None and
+                            (session.session_id, session.started_monotonic) == record.entry_app_retry_session
+                            for session in sessions)
+                if not retry:
+                    record = self._set_entry_app_retry(record, None)
         preferences = self._load_request_preferences(target.uid)
-        if retry and not preferences["parent_control_enabled"]:
-            self._check_entry_snap_policy(target, preferences, check_handoff)
-            self._set_entry_app_retry(record, None)
+        app_limits_only = (
+            (retry or pass_record is not None) and
+            not self._screen_time_limits_enabled(target.uid, preferences["parent_control_enabled"])
+        )
+        if app_limits_only and retry and record.entry_app_retry_policy != "snap":
+            record = self._set_entry_app_retry(record, None)
+            retry = False
+        snap_only = (app_limits_only or (state != "ended" and not retry) or
+                     (retry and record.entry_app_retry_policy == "snap" and
+                      (state != "ended" or pass_record is not None)))
+        if snap_only:
+            try:
+                self._check_entry_snap_policy(target, preferences, check_handoff)
+            except _EntryAppFailure as error:
+                self._report_entry_app_failure(error, record, live, policy="snap", continuing=retry, entry=pass_entry)
+                raise
+            if retry and consume_retry:
+                self._set_entry_app_retry(record, None)
+            LOG.info("core.002" if state == "none" else "core.003")
             return False
         allow_soft = state == "current" and record is not None and now < self._soft_app_end(
             record, live, running_mode(record, live, remaining_seconds(live, now)),
@@ -1250,6 +1313,8 @@ class Broker:
         try:
             with self._accounts.bind_grant_mutations(target.uid, target.username):
                 check_account()
+                if pass_record is not None:
+                    check_handoff()
                 LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
                 failure = self._restore_entry_filter(target.uid, desired_filter)
                 expected_filter = None if failure is not None else desired_filter
@@ -1279,15 +1344,14 @@ class Broker:
                     LOG.info("core.005", count=terminated)
                 verification_failure = check_entry(expected_filter)
                 failure = failure or verification_failure
-                # The independent Snap retry must not lock a desktop that
-                # was just admitted after successful closure.
-                known = self._soft_app_ends.get(target.uid)
-                if known is not None and known[1] <= now and failure is snap_failure:
-                    self._soft_app_ends[target.uid] = (*known[:2], True)
+                if not allow_soft:
+                    self._mark_entry_soft_app_end(target.uid, record, live, now)
                 if failure is not None:
                     raise failure
             if retry and consume_retry:
                 self._set_entry_app_retry(record, None)
+            if pass_record is None and not allow_soft:
+                self._entry_checks[target.uid] = live, self._entry_retry_session(target.uid)
             LOG.info("core.006")
             return not allow_soft
         except Exception as error:
@@ -1295,30 +1359,59 @@ class Broker:
                 "session application policy could not be prepared")
             if isinstance(error, _EntryAppFailure):
                 error.strict_policy_checked = not allow_soft
-            emit_backend_failure(public_error, original=error)
-            record_exception(error)
-            LOG.warning(
-                "core.008",
-                error_type=error_code(error.__cause__ if isinstance(error, _EntryAppFailure) else error),
-                strict_filter=termination_started,
-            )
+                if not allow_soft:
+                    self._mark_entry_soft_app_end(target.uid, record, live, now)
+                self._report_entry_app_failure(error, record, live, policy="hard" if allow_soft else "strict",
+                                               continuing=retry, entry=pass_entry)
+            elif pass_record is None:
+                emit_backend_failure(public_error, original=error)
+                record_exception(error)
+            if pass_record is None or (isinstance(error, _EntryAppFailure) and not error.expected):
+                LOG.warning(
+                    "core.008",
+                    error_type=error_code(error.__cause__ if isinstance(error, _EntryAppFailure) else error),
+                    strict_filter=termination_started,
+                )
             if public_error is error:
                 raise
             raise public_error from error
 
+    def _mark_entry_soft_app_end(self, uid: int, record: GrantRecord | None, live: GrantTuple, now: int) -> None:
+        tracked = self._soft_app_ends.get(uid)
+        if record is not None:
+            tracked = self._tracked_soft_app_end(record) or tracked
+        if tracked is not None and tracked[0] == live and tracked[1] <= now:
+            self._soft_app_ends[uid] = (*tracked[:2], True)
+
+    def _report_entry_app_failure(self, error, record, live, *, policy: EntryAppPolicy = "strict",
+                                  continuing=False, entry: _ObservedEntry | None = None) -> None:
+        reported = entry is not None and entry.reported_failure == (record, live)
+        if continuing or reported:
+            error.expected = True
+        else:
+            emit_backend_failure(error, original=error.__cause__)
+            record_exception(error)
+        session = entry.session if entry is not None else None
+        if record is not None and (not continuing or record.entry_app_retry_policy != policy or
+                                   (session is not None and record.entry_app_retry_session !=
+                                    (session.session_id, session.started_monotonic))):
+            if entry is not None:
+                entry.reported_failure = record, live
+            try:
+                self._set_entry_app_retry(record, live, session=session, policy=policy)
+            except (RecoveryPending, BackendFailure) as storage_error:
+                if entry is not None:
+                    raise  # Keep the observed entry due until the retry can be recorded.
+                record_exception(storage_error)
+
     def _check_entry_snap_policy(self, target, preferences, check_handoff) -> None:
         if not self._has_snap_policy:
             return
-        try:
-            with self._accounts.bind_grant_mutations(target.uid, target.username):
-                with _entry_app_operation("session application blocks could not be confirmed"):
-                    self._reconcile_account_snap_policy(
-                        target, preferences, required=True, check_attempt=check_handoff,
-                    )
-        except _EntryAppFailure as error:
-            emit_backend_failure(error, original=error.__cause__)
-            record_exception(error)
-            raise
+        with self._accounts.bind_grant_mutations(target.uid, target.username):
+            with _entry_app_operation("session application blocks could not be confirmed"):
+                self._reconcile_account_snap_policy(
+                    target, preferences, required=True, check_attempt=check_handoff,
+                )
 
     def _check_entry_timer(self, uid: int, expected: GrantTuple, *,
                            check_attempt: Callable[[], None] | None = None,
@@ -1380,13 +1473,15 @@ class Broker:
         """
         if self._grant_store is None:
             return None
-        upcoming = None
+        records = {}
         for uid in self._grant_store.record_uids():
             try:
-                record = self._grant_store.load_record(uid)
+                records[uid] = self._grant_store.load_record(uid)
             except GrantStoreError as error:
                 record_exception(error)
-                continue
+        locked_desktops = self._observe_session_entries(records)
+        upcoming = None
+        for uid, record in records.items():
             seen = None if record is None else self._tracked_soft_app_end(record)
             known = self._soft_app_ends.get(uid)
             now = self._now().timestamp()
@@ -1426,9 +1521,162 @@ class Broker:
             wait = known[1] - now
             if wait > 0:
                 upcoming = wait if upcoming is None else min(upcoming, wait)
-            else:
-                self._apply_soft_app_end(uid, *known[:2])
+                continue
+            sample = self._pending_session_entries.get(uid)
+            if sample is not None and (entry := sample[1]) is not None:
+                if (entry.observed_at >= known[1] and
+                        (record is None or record.entry_app_retry != known[0] or
+                         record.entry_app_retry_policy == "strict" or
+                         self._entry_replaces_app_retry(record, entry))):
+                    continue  # Entry itself applies this end without locking the desktop again.
+                # Entry before the deadline cannot take the place of a due lock.
+                self._observed_entries.pop(uid, None)
+                self._pending_session_entries[uid] = (sample[0], None)
+            self._apply_soft_app_end(uid, *known[:2], locked_desktops=locked_desktops)
         return upcoming
+
+    def note_session_unavailable(self, path: str) -> None:
+        """Retain a trusted lock or switch-away edge until logind is sampled again."""
+        with self._entry_desktop_lock:
+            if self._open_entry_desktops is not None and (previous := self._open_entry_desktops.get(path)) is not None:
+                self._unavailable_entry_desktops[path] = previous
+
+    def _observe_session_entries(self, records: dict[int, GrantRecord | None]) -> dict[str, SessionState]:
+        """Queue observed entries and return the locked desktops sampled in this pass."""
+        self._pending_session_entries = {}
+        if self._sessions is None:
+            return {}
+        try:
+            observed_at = int(self._now().timestamp())
+            sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+        except Exception as error:
+            record_exception(error)
+            return {}
+        desktops = {}
+        for session in sessions:
+            if _live_desktop_pairing(session) is not None:
+                desktops.setdefault(session.uid, []).append(session)
+        opened = {session.path: session for group in desktops.values() for session in group
+                  if session.active and not session.locked}
+        with self._entry_desktop_lock:
+            previous = self._open_entry_desktops
+            unavailable = self._unavailable_entry_desktops
+            self._open_entry_desktops = opened
+            self._unavailable_entry_desktops = {}
+        entered = {} if previous is None else {
+            session.uid: session for path, session in opened.items()
+            if path not in previous or not _same_session(session, previous[path]) or
+            (path in unavailable and _same_session(session, unavailable[path]))
+        }
+        self._observed_entries = {
+            uid: entry for uid, entry in self._observed_entries.items()
+            if entry.session.path in opened and _same_session(entry.session, opened[entry.session.path])
+        }
+        if entered:
+            self._observed_entries.update({
+                uid: _ObservedEntry(
+                    session, observed_at if session.observed_at_epoch is None else int(session.observed_at_epoch),
+                )
+                for uid, session in entered.items()
+            })
+        pending = set(self._observed_entries) | self._entry_checks.copy().keys() | {
+            uid for uid, record in records.items() if record is not None and record.entry_app_retry is not None
+        }
+        self._pending_session_entries = {
+            uid: (desktops.get(uid, []), self._observed_entries.get(uid)) for uid in sorted(pending)
+        }
+        if previous is None:
+            return {}  # The startup sample establishes the baseline for entry detection.
+        return {session.path: session for group in desktops.values() for session in group if session.locked}
+
+    def retry_session_entries(self) -> None:
+        """After time deadlines are handled, repair app policy on observed open desktops."""
+        pending = self._pending_session_entries
+        self._pending_session_entries = {}
+        for uid, (desktops, entered) in pending.items():
+            if self._retry_session_entry(uid, desktops, entered):
+                self._observed_entries.pop(uid, None)
+
+    def _retry_session_entry(self, uid: int, desktops: Iterable[SessionState],
+                             entered: _ObservedEntry | None) -> bool:
+        if not self._acquire_request_lock("session-prepare"):
+            return False
+        try:
+            target = self._target(self._load_config(), uid, on_invalid=lambda: self._invalidate_grant(uid),
+                                  unavailable_is_backend_failure=True)
+            try:
+                record = self._load_saved_time_record(target)
+            except Stale:
+                self._invalidate_grant(uid)
+                self._entry_checks.pop(uid, None)
+                return True
+            if record.intent is not None or record.bridge_repair is not None or record.daily_credit_edit is not None:
+                return False
+            entry_session = entered.session if entered is not None else None
+            selected = entry_session
+            if record.entry_app_retry is not None and not (
+                    entered is not None and self._entry_replaces_app_retry(record, entered)):
+                if record.entry_app_retry_session is not None:
+                    selected = next((session for session in desktops
+                                     if (session.session_id, session.started_monotonic)
+                                     == record.entry_app_retry_session), None)
+                    if selected is None:
+                        self._set_entry_app_retry(record, None)
+                        selected = entry_session  # A different desktop has its own entry.
+                        record = self._load_saved_time_record(target)
+                else:
+                    selected = selected or next((session for session in desktops if session.active), None)
+                    selected = selected or next(iter(desktops), None)
+                    if selected is not None:
+                        record = self._set_entry_app_retry(record, record.entry_app_retry, session=selected,
+                                                           policy=record.entry_app_retry_policy)
+            elif selected is None and (checked := self._entry_checks.get(uid)) is not None:
+                desktop = next((session for session in desktops
+                                if checked[1] in (None, (session.session_id, session.started_monotonic))), None)
+                if ((desktop is None and checked[1] is not None) or
+                        (desktop is not None and desktop.active and not desktop.locked)):
+                    self._entry_checks.pop(uid, None)
+            if selected is None or not selected.active or selected.locked:
+                return True
+
+            def check_open():
+                current = self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                if not any(_same_session(selected, session) and session.active and not session.locked and
+                           _live_desktop_pairing(session) is not None for session in current):
+                    raise Stale("desktop closed during session application reconciliation")
+
+            live = self._read_live_grant(uid)
+            if record.entry_app_retry is not None:
+                record = self._discard_replaced_entry_retry(record, live)
+                if record.entry_app_retry is None and entered is None:
+                    return True
+            checked = self._entry_checks.pop(uid, None)
+            if record.entry_app_retry is None and checked in (
+                    (live, None), (live, (selected.session_id, selected.started_monotonic))):
+                return True
+            self._reconcile_session_entry_locked(
+                target, pass_record=record, expected_grant=live, check_handoff=check_open,
+                pass_entry=entered if entry_session is not None and _same_session(entry_session, selected) else None,
+            )
+        except (AccessDenied, InvalidRequest, _EntryAppFailure) as error:
+            if (isinstance(error, InvalidRequest) and error.__cause__ is not None and
+                    not isinstance(error.__cause__, AccountMissing)):
+                record_exception(error)
+                return False
+            self._entry_checks.pop(uid, None)
+            return True
+        except (BrokerError, GrantStoreError) as error:
+            record_exception(error)
+            return False
+        finally:
+            self._release_request_lock()
+        return True
+
+    def _entry_replaces_app_retry(self, record: GrantRecord, entry: _ObservedEntry) -> bool:
+        """Strict entry takes precedence over a retry bound to a different desktop."""
+        identity = entry.session.session_id, entry.session.started_monotonic
+        return (record.entry_app_retry is not None and record.entry_app_retry_session not in (None, identity) and
+                self._soft_app_entry_state(record, record.entry_app_retry, entry.observed_at) == "ended")
 
     @staticmethod
     def _tracked_soft_app_end(record: GrantRecord) -> tuple[GrantTuple, int] | None:
@@ -1439,7 +1687,8 @@ class Broker:
             return record.deadline, record.deadline_soft_app_end
         return None
 
-    def _apply_soft_app_end(self, uid: int, grant: GrantTuple, end: int) -> None:
+    def _apply_soft_app_end(self, uid: int, grant: GrantTuple, end: int, *,
+                            locked_desktops: dict[str, SessionState]) -> None:
         """End soft-app time unless a new approval, a pause or a revocation replaced its grant.
 
         Desktop entry after the end may also have applied it while the pass waited.
@@ -1455,24 +1704,26 @@ class Broker:
                 outcome = "superseded"  # No longer an eligible child.
             else:
                 preferences = self._load_request_preferences(uid)
-                current = self._tracked_soft_app_end(self._recover_grant_record_locked(target))
+                record = self._recover_grant_record_locked(target)
+                current = self._tracked_soft_app_end(record)
                 if current is not None and current != (grant, end):
                     outcome = "superseded"
                     return  # Not applied: the next pass takes the record's own end.
                 # Expiry retires the end with its grant. Before that, a dropped end was replaced.
                 replaced = current is None and sum(grant) > self._now().timestamp()
                 if (replaced or self._read_live_grant(uid) != grant or
+                        (record.entry_app_retry == grant and record.entry_app_retry_policy == "strict") or
                         self._soft_app_ends.get(uid) == (grant, end, True)):
                     outcome = "superseded"
                 else:
                     enabled = preferences["parent_control_enabled"]
-                    if not enabled and self._plasma_policy is not None and self._plasma_limits_enabled(uid, False):
+                    if not enabled and self._plasma_policy is not None and self._screen_time_limits_enabled(uid, False):
                         # Fresh Plasma entry installs the rule before logind
                         # registers the new desktop.
                         enabled = self._has_logind_protected_desktop(uid) or uid in self._logind_policy_owners()
                     if enabled:
                         with self._accounts.bind_grant_mutations(uid, target.username):
-                            outcome = self._end_soft_app_time_locked(target, preferences)
+                            outcome = self._end_soft_app_time_locked(target, preferences, end, locked_desktops)
                     else:
                         outcome = "superseded"
             self._soft_app_ends[uid] = (grant, end, True)
@@ -1484,7 +1735,8 @@ class Broker:
             self._release_request_lock()
             LOG.info("core.soft-app-end", outcome=outcome)
 
-    def _end_soft_app_time_locked(self, target: UserAccount, preferences: dict) -> str:
+    def _end_soft_app_time_locked(self, target: UserAccount, preferences: dict, end: int,
+                                  locked_desktops: dict[str, SessionState]) -> str:
         """Restore the saved blocks, then lock the child's unlocked desktops.
 
         Open soft-blocked apps stay open behind a confirmed lock. Without one they close at once.
@@ -1494,10 +1746,38 @@ class Broker:
         if snap_failure is not None:
             self._check_grant_account(self._load_config(), target)
         self._set_verified_filter(target.uid, desired_filter)
+        late_entries = {}
+        read_started = int(self._now().timestamp()) if locked_desktops else 0
+
+        def should_lock(session):
+            before = locked_desktops.get(session.path)
+            if (before is None or not _same_session(before, session) or
+                    not session.active or _live_desktop_pairing(session) is None):
+                return True
+            observed_at = read_started if session.observed_at_epoch is None else int(session.observed_at_epoch)
+            if observed_at < end:
+                return True
+            late_entries[session.path] = _ObservedEntry(session, observed_at)
+            return False
+
         try:
             self._lock_child_desktops(SavedTimeContext(0, "", "soft-app-end", target, preferences, None),
-                                      operation="soft-app-end")
-            outcome = "locked"
+                                      operation="soft-app-end", select_session=should_lock)
+            with self._entry_desktop_lock:
+                if self._open_entry_desktops is not None:
+                    self._open_entry_desktops = {path: session for path, session in self._open_entry_desktops.items()
+                                                 if session.uid != target.uid}
+                    self._open_entry_desktops.update({path: entry.session for path, entry in late_entries.items()})
+            self._entry_checks.pop(target.uid, None)
+            if late_entries:
+                # Recheck the newly unlocked desktop in the app-only part of the pass.
+                entry = next(iter(late_entries.values()))
+                desktops, _ = self._pending_session_entries.get(target.uid, ([], None))
+                desktops = [session for session in desktops if session.path not in late_entries]
+                desktops.extend(item.session for item in late_entries.values())
+                self._observed_entries[target.uid] = entry
+                self._pending_session_entries[target.uid] = (desktops, entry)
+            outcome = "superseded" if late_entries else "locked"
         except BrokerError as error:
             record_exception(error)
             if self._running_apps is None:
@@ -1557,15 +1837,15 @@ class Broker:
         except Exception as error:
             raise BackendFailure("desktop system-bus policy could not be applied") from error
 
-    def _plasma_limits_enabled(self, uid: int, configured: bool) -> bool:
+    def _screen_time_limits_enabled(self, uid: int, configured: bool) -> bool:
         if configured:
             return True
         # Approval at the station can enable native limits without changing
-        # the saved switch. An unreadable type cannot justify releasing policy.
+        # the saved switch.
         try:
             return self._accounts.get_limit_type(uid) != 0
         except Exception as error:
-            raise BackendFailure("native limits could not be verified for logind policy") from error
+            raise BackendFailure("native limits could not be verified") from error
 
     def _prepare_entry_logind_policy(self, uid: int, *, protects_logind: bool, limited: bool) -> None:
         if self._plasma_policy is None:
@@ -1601,7 +1881,7 @@ class Broker:
                     except (AccessDenied, InvalidRequest):
                         enabled = False
                     else:
-                        enabled = uid not in other and self._plasma_limits_enabled(
+                        enabled = uid not in other and self._screen_time_limits_enabled(
                             uid, self._load_request_preferences(uid)["parent_control_enabled"])
                     if enabled or uid in owned:
                         self._set_logind_policy(uid, enabled)
@@ -1745,7 +2025,7 @@ class Broker:
             try:
                 self._target(config, uid, unavailable_is_backend_failure=True)
                 limits[uid] = self._load_request_preferences(uid)["parent_control_enabled"]
-                if limits[uid] or (self._plasma_policy is not None and self._plasma_limits_enabled(uid, False)):
+                if limits[uid] or (self._plasma_policy is not None and self._screen_time_limits_enabled(uid, False)):
                     expiry_limits.add(uid)
             except (AccessDenied, InvalidRequest):
                 pass  # Not a managed child.
@@ -1929,7 +2209,7 @@ class Broker:
             else:
                 preferences = self._load_request_preferences(uid)
                 configured = preferences["parent_control_enabled"]
-                enabled = configured or (self._plasma_policy is not None and self._plasma_limits_enabled(uid, False))
+                enabled = configured or (self._plasma_policy is not None and self._screen_time_limits_enabled(uid, False))
                 usable = balance(uid, configured) if enabled else None
                 if usable != 0:
                     outcome = "superseded"
@@ -2806,7 +3086,7 @@ class Broker:
 
         The check holds input until this returns. Start a saved grant, then run
         session-entry reconciliation. App enforcement errors are reported and
-        retried in the child's session. Admission still requires verified
+        retried by the broker. Admission still requires verified
         usable time at handoff. An unstarted saved grant counts for nothing.
 
         The original PAM call omits the service and uses GNOME activation.
@@ -2857,11 +3137,20 @@ class Broker:
                     self._prepare_entry_logind_policy(target.uid, protects_logind=False, limited=False)
                     if not self._has_snap_policy:
                         return True
-                if service is None or not self._plasma_limits_enabled(target.uid, False):
+                if service is None or not self._screen_time_limits_enabled(target.uid, False):
                     try:
                         self._check_entry_snap_policy(target, preferences, check_handoff)
-                    except _EntryAppFailure:
-                        pass  # The child's session will retry application enforcement.
+                    except _EntryAppFailure as error:
+                        live = (0, 0)
+                        record = None
+                        if self._grant_store is not None:
+                            try:
+                                live = self._read_live_grant(target.uid)
+                                record = self._load_saved_time_record(target)
+                            except (BackendFailure, Stale) as sample_error:
+                                record_exception(sample_error)
+                        self._report_entry_app_failure(error, record, live, policy="snap",
+                                                       continuing=record is not None and record.entry_app_retry == live)
                     self._check_grant_account(self._load_config(), target)
                     check_handoff()
                     return True
@@ -2911,7 +3200,8 @@ class Broker:
             if close_against is not None:
                 self._set_entry_app_retry(*close_against)
             if not apps_checked:
-                apps_checked = self._check_entry_apps(target, check_handoff)
+                apps_checked = self._check_entry_apps(target, check_handoff,
+                                                      consume_retry=close_against is None and saved_app_failure is None)
             if close_against is None and saved_app_failure is not None and saved_app_failure.retry is not None:
                 self._set_entry_app_retry(*saved_app_failure.retry)
             allowed, apps_due = self._verify_desktop_handoff(target, check_app_expiry=not apps_checked,
@@ -2957,10 +3247,10 @@ class Broker:
                 or not paired_session(service, session.desktop, session.kind)):
             raise AccessDenied("locked session changed before desktop entry")
 
-    def _check_entry_apps(self, target: UserAccount, check_handoff: Callable[[], None]) -> bool:
+    def _check_entry_apps(self, target: UserAccount, check_handoff: Callable[[], None], *, consume_retry=True) -> bool:
         """Return whether entry attempted the full app blocks and closure."""
         try:
-            return self._reconcile_session_entry_locked(target, consume_retry=False, check_handoff=check_handoff)
+            return self._reconcile_session_entry_locked(target, consume_retry=consume_retry, check_handoff=check_handoff)
         except _EntryAppFailure as error:
             return error.strict_policy_checked  # Reconciliation reported the failure.
 
@@ -3122,6 +3412,8 @@ class Broker:
             if failure is not None:
                 emit_backend_failure(failure, original=failure.__cause__)
                 record_exception(failure)
+            elif soft_end_applied or not intent.soft_app_end:
+                self._entry_checks[attempt.record.uid] = intent.destination, self._entry_retry_session(attempt.record.uid)
             return
 
     def _verify_entry_redemption(self, attempt, preferences, desired_filter, correlation_id, *, force_close):
@@ -3234,7 +3526,8 @@ class Broker:
 
     def _write_grant_record(self, previous: GrantRecord, replacement: GrantRecord, *,
                             before_replace: Callable[[], None] | None = None,
-                            acknowledge_replacement: bool = False) -> GrantRecord:
+                            acknowledge_replacement: bool = False,
+                            preserve_entry_app_retry: bool = False) -> GrantRecord:
         """Carry forward a generation only if it survived concurrent identity observation."""
         if self._grant_is_fenced(previous):
             self._reject_invalid_grant(previous)
@@ -3242,11 +3535,13 @@ class Broker:
             options = {"before_replace": before_replace} if before_replace is not None else {}
             if acknowledge_replacement:
                 options["acknowledge_replacement"] = True
+            if preserve_entry_app_retry:
+                options["preserve_entry_app_retry"] = True
             written = self._grant_store.write(replacement, **options)
         except GrantStoreError as error:
-            retry = replacement.entry_app_retry
-            successor = replace(replacement, revision=previous.revision + 1,
-                                entry_app_retry=None if retry == previous.entry_app_retry else retry)
+            successor = replace(replacement, revision=previous.revision + 1)
+            if not preserve_entry_app_retry and successor.entry_app_retry == previous.entry_app_retry:
+                successor = successor.without_entry_app_retry()
             if self._note_grant_publication(previous, successor.revision, uncertain=True):
                 # An unsuccessful directory sync can leave our successor
                 # visible. Block both possible revisions until we can read it.
@@ -3263,6 +3558,7 @@ class Broker:
             self._reject_invalid_grant(written)
         self._entry_receipts.pop(written.uid, None)
         self._entry_retry_invalidations.pop(written.uid, None)
+        self._entry_checks.pop(written.uid, None)
         end = self._tracked_soft_app_end(written)
         entry_deadline_changed = (written.entry_time_restore is not None and written.deadline is not None and
                                   (previous.entry_time_restore is None or written.deadline != previous.deadline))
@@ -3275,16 +3571,41 @@ class Broker:
                 record_exception(error)
         return written
 
-    def _set_entry_app_retry(self, record: GrantRecord, live: GrantTuple | None) -> GrantRecord:
-        if live == record.entry_app_retry:
+    def _set_entry_app_retry(self, record: GrantRecord, live: GrantTuple | None, *,
+                             session: SessionState | None = None, policy: EntryAppPolicy | None = None) -> GrantRecord:
+        same_retry = live is not None and live == record.entry_app_retry
+        if live is None:
+            replacement = record.without_entry_app_retry()
+        else:
+            previous = record.entry_app_retry_session if same_retry and session is None else None
+            identity = previous or self._entry_retry_session(record.uid, session)
+            retry_policy = policy or (record.entry_app_retry_policy if same_retry else "strict")
+            replacement = replace(record, entry_app_retry=live, entry_app_retry_session=identity,
+                                  entry_app_retry_policy=retry_policy, entry_app_retry_awaiting_desktop=identity is None)
+        if replacement == record:
             return record
         self._check_current_grant_record(record)
         if live is not None and self._read_live_grant(record.uid) != live:
             return record  # The retry cannot attach to a replacement timer.
         try:
-            return self._write_grant_record(record, replace(record, entry_app_retry=live))
+            return self._write_grant_record(record, replacement, preserve_entry_app_retry=same_retry)
         except GrantStoreError as error:
             raise RecoveryPending("session app retry could not be stored") from error
+
+    def _entry_retry_session(self, uid: int, session: SessionState | None = None) -> tuple[str, int] | None:
+        if session is None and self._sessions is not None:
+            try:
+                desktops = [desktop for desktop in self._sessions.for_user(
+                    uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS) if _live_desktop_pairing(desktop) is not None]
+            except Exception as error:
+                record_exception(error)
+            else:
+                # Before a fresh desktop opens there may be no session to bind.
+                active = next((desktop for desktop in desktops if desktop.active), None)
+                session = active or (desktops[0] if len(desktops) == 1 else None)
+        if session is None or not session.started_monotonic:
+            return None
+        return session.session_id, session.started_monotonic
 
     def _discard_replaced_entry_retry(self, record: GrantRecord, live: GrantTuple) -> GrantRecord:
         invalidated = self._entry_retry_invalidations.get(record.uid) == record
@@ -3487,13 +3808,16 @@ class Broker:
     @staticmethod
     def _without_expired_timer(record: GrantRecord) -> GrantRecord:
         fixed = record.fixed if record.fixed is not None and record.fixed.ended_by_pause else None
+        if record.entry_app_retry_session is None and not record.entry_app_retry_awaiting_desktop:
+            record = record.without_entry_app_retry()
         return replace(record, fixed=fixed, deadline=None, deadline_soft_app_end=0, legacy_saved=False,
-                       entry_app_retry=None, entry_time_restore=None)
+                       entry_time_restore=None)
 
     def _retire_grant_tracking(self, record: GrantRecord) -> GrantRecord:
         state = record.entry_time_restore
         if state is None or not self._load_request_preferences(record.uid)["parent_control_enabled"]:
-            return self._write_grant_record(record, self._without_expired_timer(record))
+            settled = self._without_expired_timer(record)
+            return self._write_grant_record(record, settled, preserve_entry_app_retry=settled.entry_app_retry is not None)
         uid = record.uid
 
         def require_inactive_timer():
@@ -3504,10 +3828,15 @@ class Broker:
         record = self._restore_owned_time_settings(record, state, timer="inactive",
                                                    update=self._write_deferred_entry_time_state,
                                                    before_cap=require_inactive_timer)
-        return self._write_grant_record(record, self._without_expired_timer(record), before_replace=require_inactive_timer)
+        settled = self._without_expired_timer(record)
+        return self._write_grant_record(record, settled,
+                                        before_replace=require_inactive_timer,
+                                        preserve_entry_app_retry=settled.entry_app_retry is not None)
 
     def _write_deferred_entry_time_state(self, record: GrantRecord, state: RedeemTimeState) -> GrantRecord:
-        return self._write_grant_record(record, replace(record, entry_time_restore=state))
+        return self._write_grant_record(record, replace(record, entry_time_restore=state),
+                                        preserve_entry_app_retry=(record.entry_app_retry_session is not None or
+                                                                  record.entry_app_retry_awaiting_desktop))
 
     def recover_grant(self, target_uid: int, *, at_startup: bool = False) -> GrantRecord | None:
         """Attempt one freshly read record and return the result if recovery could run."""
@@ -4825,7 +5154,7 @@ class Broker:
                         pending = self._set_daily_credit_publication(pending, True)
                     preferences_save_started = True
                     saved = self._preferences.save(target.uid, requested)
-                    if not enabled and policy_owned and not self._plasma_limits_enabled(target.uid, False):
+                    if not enabled and policy_owned and not self._screen_time_limits_enabled(target.uid, False):
                         policy_attempted = True
                         self._set_logind_policy(target.uid, False)
                 LOG.info("core.017", enabled=enabled)
@@ -4951,7 +5280,7 @@ class Broker:
                         rollback_error = caught
                 if policy_attempted and not policy_owned and rollback_error is None:
                     try:
-                        if not self._plasma_limits_enabled(target.uid, previous):
+                        if not self._screen_time_limits_enabled(target.uid, previous):
                             self._set_logind_policy(target.uid, False)
                     except BackendFailure as caught:
                         record_exception(caught)
@@ -5977,7 +6306,15 @@ class Broker:
                 "before_replace": before_replace,
                 "acknowledge_replacement": committed,
             }
-            return self._write_grant_record(record, replace(result, entry_app_retry=entry_app_retry), **options)
+            session = self._entry_retry_session(record.uid) if entry_app_retry is not None else None
+            retry_policy = ("hard" if entry_app_retry is not None and committed and
+                            self._now().timestamp() < intent.soft_app_end else "strict")
+            return self._write_grant_record(record, replace(result, entry_app_retry=entry_app_retry,
+                                                           entry_app_retry_session=session,
+                                                           entry_app_retry_policy=retry_policy,
+                                                           entry_app_retry_awaiting_desktop=(entry_app_retry is not None
+                                                                                             and session is None)),
+                                            **options)
         except GrantStoreError as error:
             raise RecoveryPending("redemption result durability is uncertain") from error
 
@@ -7073,7 +7410,7 @@ class Broker:
                 try:
                     # A reply may have been lost after policy activation.
                     # Restore its prior state only after confirming no limits.
-                    if not self._plasma_limits_enabled(target_uid, False):
+                    if not self._screen_time_limits_enabled(target_uid, False):
                         self._set_logind_policy(target_uid, False)
                 except BackendFailure as rollback_error:
                     failure = RollbackFailure("desktop system-bus policy rollback could not be verified")

@@ -465,7 +465,12 @@ sub fixture_desktop {
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
     my $account = $role eq 'child' ? 'child' : 'other-child';
-    enter_desktop($journey, 'gdm', $account, 'fresh', 'success', 'login');
+    if (exists $challenges->{return}) {
+        die 'desk:retained-role' unless $role eq 'child';
+        enter_desktop($journey, 'gdm', $account, 'retained', 'success', 'return');
+    } else {
+        enter_desktop($journey, 'gdm', $account, 'fresh', 'success', 'login');
+    }
     $journey->finish();
 }
 

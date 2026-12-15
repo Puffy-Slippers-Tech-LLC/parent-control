@@ -10,6 +10,7 @@ Errors are typed and never name the account, so callers can log them safely.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 import stat
 import threading
@@ -35,6 +36,7 @@ MAX_SAVED_SECONDS = MAX_CREDIT_SECONDS
 
 GrantTuple = tuple[int, int]
 """An ``ActiveExtension`` value: issuance epoch seconds and duration seconds."""
+EntryAppPolicy = Literal["strict", "hard", "snap"]
 
 
 class GrantStoreError(RuntimeError):
@@ -157,11 +159,19 @@ class GrantRecord:
     deadline_soft_app_end: int = 0
     daily_credit_edit: DailyCreditEdit | None = None
     entry_app_retry: GrantTuple | None = None
+    entry_app_retry_session: tuple[str, int] | None = None
+    entry_app_retry_policy: EntryAppPolicy = "strict"
+    entry_app_retry_awaiting_desktop: bool = False
     entry_time_restore: RedeemTimeState | None = None
 
     @property
     def has_state(self) -> bool:
-        return any((self.fixed, self.saved, self.intent, self.bridge_repair, self.deadline, self.entry_time_restore))
+        return any((self.fixed, self.saved, self.intent, self.bridge_repair, self.deadline,
+                    self.entry_app_retry, self.entry_time_restore))
+
+    def without_entry_app_retry(self) -> GrantRecord:
+        return replace(self, entry_app_retry=None, entry_app_retry_session=None, entry_app_retry_policy="strict",
+                       entry_app_retry_awaiting_desktop=False)
 
     def document(self) -> dict:
         document = {
@@ -204,6 +214,15 @@ class GrantRecord:
                 document["daily_credit_edit"]["entry_previous_type"] = edit.entry_previous_type
         if self.entry_app_retry is not None:
             document["entry_app_retry"] = _tuple_document(self.entry_app_retry)
+            if self.entry_app_retry_session is not None:
+                session_id, started_monotonic = self.entry_app_retry_session
+                document["entry_app_retry"]["session"] = {
+                    "id": session_id, "started_monotonic": started_monotonic,
+                }
+            if self.entry_app_retry_policy != "strict":
+                document["entry_app_retry"]["policy"] = self.entry_app_retry_policy
+            if self.entry_app_retry_awaiting_desktop:
+                document["entry_app_retry"]["awaiting_desktop"] = True
         if self.entry_time_restore is not None:
             document["entry_time_restore"] = _time_state_document(self.entry_time_restore)
         return document
@@ -576,11 +595,30 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
             entry_previous_type=entry_previous_type,
         )
     entry_app_retry = None
+    entry_app_retry_session = None
+    entry_app_retry_policy = "strict"
+    entry_app_retry_awaiting_desktop = False
     if "entry_app_retry" in raw:
-        entry_app_retry = _parse_tuple(raw["entry_app_retry"], "session app retry", running=False)
+        entry = raw["entry_app_retry"]
+        optional = {"session", "policy", "awaiting_desktop"}.intersection(entry) if isinstance(entry, dict) else set()
+        entry = _object(entry, {"issued_at", "duration"} | optional, "session app retry")
+        entry_app_retry = _parse_tuple({key: entry[key] for key in ("issued_at", "duration")},
+                                       "session app retry", running=False)
+        if "session" in entry:
+            session = _object(entry["session"], {"id", "started_monotonic"}, "session app retry desktop")
+            if not isinstance(session["id"], str) or re.fullmatch(r"[A-Za-z0-9_-]{1,256}", session["id"]) is None:
+                raise GrantStoreError("grant record has an invalid session app retry desktop")
+            entry_app_retry_session = session["id"], _integer(
+                session["started_monotonic"], 1, UINT64_MAX, "session app retry desktop start")
+        entry_app_retry_policy = entry.get("policy", "strict")
+        entry_app_retry_awaiting_desktop = entry.get("awaiting_desktop", False)
         if (intent is not None or bridge_repair is not None or
                 (daily_credit_edit is not None and daily_credit_edit.entry_previous_type is None) or
-                (saved is None and entry_app_retry not in (None if fixed is None else fixed.grant, deadline)) or
+                entry_app_retry_policy not in ("strict", "hard", "snap") or
+                type(entry_app_retry_awaiting_desktop) is not bool or
+                (entry_app_retry_awaiting_desktop and entry_app_retry_session is not None) or
+                (not entry_app_retry[1] and saved is None and entry_app_retry_policy != "snap" and
+                 (fixed is None or entry_app_retry != fixed.grant)) or
                 sum(entry_app_retry) > UINT64_MAX):
             raise GrantStoreError("grant record has an invalid session app retry")
     entry_time_restore = None
@@ -603,6 +641,9 @@ def _parse_grant_record(raw: object, *, version: int) -> GrantRecord:
         deadline_soft_app_end=deadline_soft_app_end,
         daily_credit_edit=daily_credit_edit,
         entry_app_retry=entry_app_retry,
+        entry_app_retry_session=entry_app_retry_session,
+        entry_app_retry_policy=entry_app_retry_policy,
+        entry_app_retry_awaiting_desktop=entry_app_retry_awaiting_desktop,
         entry_time_restore=entry_time_restore,
     )
 
@@ -694,14 +735,16 @@ class GrantStore:
         return record
 
     def write(self, record: GrantRecord, *, before_replace: Callable[[], None] | None = None,
-              acknowledge_replacement: bool = False) -> GrantRecord:
+              acknowledge_replacement: bool = False, preserve_entry_app_retry: bool = False) -> GrantRecord:
         """Replace the record read at ``record.revision`` with ``record``.
 
         A ``GrantStoreError`` after the replacement step can still leave the
         new record published; callers reread instead of assuming no change.
         Run the optional check after flushing the new file. Admission decides
         at replacement and can acknowledge it even if the directory cannot
-        be synced. Other writes still report directory sync errors.
+        be synced. Other writes still report directory sync errors. Updating
+        the retry's desktop binding or retiring elapsed grant bookkeeping can
+        preserve the retry for the same native timer.
         """
         with self._lock:
             current = self._read(record.uid)
@@ -710,7 +753,8 @@ class GrantStore:
             if current is not None and current.username != record.username:
                 raise GrantAccountError("grant record belongs to a different account")
             return self._replace(record, current, before_replace=before_replace,
-                                 acknowledge_replacement=acknowledge_replacement)
+                                 acknowledge_replacement=acknowledge_replacement,
+                                 preserve_entry_app_retry=preserve_entry_app_retry)
 
     def confirm_durable(self, record: GrantRecord) -> None:
         """Confirm the replacement directory entry survived a failed sync."""
@@ -777,13 +821,14 @@ class GrantStore:
 
     def _replace(self, record: GrantRecord, current: GrantRecord | None, *,
                  before_replace: Callable[[], None] | None = None,
-                 acknowledge_replacement: bool = False) -> GrantRecord:
+                 acknowledge_replacement: bool = False, preserve_entry_app_retry: bool = False) -> GrantRecord:
         revision = 1 if current is None else current.revision + 1
         if revision > UINT64_MAX:
             raise GrantStoreError("grant record revision is exhausted")
         # A retry authorizes effects for one settled record revision only.
-        if record.entry_app_retry is not None and current is not None and current.entry_app_retry == record.entry_app_retry:
-            record = replace(record, entry_app_retry=None)
+        if (not preserve_entry_app_retry and record.entry_app_retry is not None and current is not None
+                and current.entry_app_retry == record.entry_app_retry):
+            record = record.without_entry_app_retry()
         # Validate the complete result before anything reaches the disk.
         written = parse_grant_record(replace(record, revision=revision).document())
         path = self._path(record.uid)

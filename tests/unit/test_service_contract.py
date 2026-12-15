@@ -970,8 +970,8 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
 
     # After a wake, deadlines come before the policy sync, so sleep waits only for the use record.
     first_wake = [
-        "broker.apply_soft_app_ends", "broker.apply_usable_time",
-        "broker.apply_soft_app_ends", "broker.apply_usable_time"]
+        "broker.apply_soft_app_ends", "broker.apply_usable_time", "broker.retry_session_entries",
+        "broker.apply_soft_app_ends", "broker.apply_usable_time", "broker.retry_session_entries"]
     if plasma_policy:
         first_wake.append("broker.reconcile_plasma_policy")
     first_wake.extend(("accounts.sync_execution_policy", "broker.observe_grants"))
@@ -980,6 +980,7 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     assert waits == [12.5, expected_wait, 30, 30]
     assert service._policy_pass_wake.clear.call_count == 4
     assert service.broker.apply_soft_app_ends.call_count == service.broker.apply_usable_time.call_count == 4
+    assert service.broker.retry_session_entries.call_count == 4
     assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3
 
 
@@ -999,6 +1000,7 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
     from gi.repository import GLib
 
     service = Service.__new__(Service)
+    service.broker = mock.Mock()
     service._policy_pass_wake = threading.Event()
     panel = service._plasma_panel = mock.Mock()
 
@@ -1010,9 +1012,13 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
     def properties(changed, invalidated=()):
         return GLib.Variant("(sa{sv}as)", ("org.freedesktop.login1.Session", changed, list(invalidated)))
 
-    # GNOME records its own use, so only Plasma's hooks need the wake-up.
+    # GNOME records its own use, but the broker still tracks its unlocks.
     assert not wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
     panel.wake.assert_not_called()
+    assert wakes("PropertiesChanged", properties({"LockedHint": GLib.Variant("b", True)}))
+    assert wakes("PropertiesChanged", properties({"LockedHint": GLib.Variant("b", False)}))
+    service.broker.note_session_unavailable.assert_called_once_with("/org/freedesktop/login1/session/c7")
+    panel.reset_mock()
     sddm_hooks.touch()
     assert wakes("PropertiesChanged", properties({"LockedHint": GLib.Variant("b", True)}))
     assert wakes("PropertiesChanged", properties({}, ["Active"]))

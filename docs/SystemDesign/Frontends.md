@@ -27,8 +27,9 @@ Implementation: [Parent](../../parent/oh_no_parent_control_parent/main.py),
   Screen-time changes use `SetParentControl`. Revocation confirms that blocked
   apps will close, lists running soft-blocked apps using catalogue names/icons,
   and stays bound to the reviewed child.
-- **Session entry:** Extension startup and unlock call `PrepareOwnSession`, the
-  second pass after the PAM helper's `EnterDesktop`. The broker restores strict
+- **Session entry:** Extension startup and unlock call `PrepareOwnSession`
+  for an early check after the PAM helper's `EnterDesktop`. The broker
+  [retries independently](Applications.md#session-entry-reconciliation) and restores strict
   app policy after the soft-app end time and for an expired or pause-ended
   grant; current grants with soft-app time left or none ever, and zero-duration
   records, are no-ops. The extension neither decides nor requests the

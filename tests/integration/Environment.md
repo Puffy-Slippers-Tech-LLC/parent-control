@@ -606,6 +606,14 @@ request station from its SDDM tile, requests 75 seconds and approves it in the
 MATE prompt. After the station returns to SDDM, the parent signs in again and
 reads the grant in the Parent App.
 
+`check_kubuntu_plasma_locker` uses the same Kubuntu baseline and its stock KDE
+apps (Kate, KCalc, KCharSelect, Gwenview). The parent hard-blocks KCharSelect
+and soft-blocks Gwenview; the child opens KCalc and an unsaved Kate draft and
+locks. The parent then sets zero daily time, hard-blocks KCalc and signs out to
+the child's lock screen, which refuses. After a 20-minute station grant the
+child unlocks the same desktop. Baseline preparation disables Plasma's idle
+display power-off, so the lock screen's box can be woken after a long wait.
+
 For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
 the default display manager if prompted, and reboot when the package requests
 it. In SDDM choose **Plasma (Wayland)** and sign in with the password of a
@@ -649,7 +657,7 @@ still require shared environment preparation before use.
 | Input | Owner and lifetime |
 | --- | --- |
 | Fixed accounts, guest dependencies, welcome/idle settings | Baseline account/tool reconciliation |
-| NumLock on in Plasma and at SDDM | `prepare_vm.enable_numlock` writes the system-wide Plasma default `/etc/xdg/kcminputrc` on every VM and `/etc/sddm.conf.d/30-onpc-numlock.conf` on SDDM guests. An account's own Plasma setting still wins. GNOME remembers NumLock itself. |
+| NumLock on and no idle blanking in Plasma, NumLock at SDDM | `prepare_vm.plasma_defaults` writes the system-wide Plasma defaults `/etc/xdg/kcminputrc`, `/etc/xdg/powerdevilrc` (no idle dimming or display power-off) and `/etc/xdg/kscreenlockerrc` (no idle locking) on every VM, and `/etc/sddm.conf.d/30-onpc-numlock.conf` on SDDM guests. An account's own Plasma setting still wins. GNOME remembers NumLock itself; its idle delay is zero. Explicit locking remains; KWin swallows the key that wakes a display it turned off. |
 | Fedora graphical boot | Baseline preparation changes `multi-user.target` to `graphical.target` and verifies the result so boot pulls in the configured display manager and its policy readiness gate. Other defaults require operator resolution. |
 | Fedora GNOME Classic | Baseline package reconciliation supplies `gnome-classic-session`. The [automatic E2E coverage](../e2e/README.md#gnome-classic-coverage) owns per-attempt child routing. |
 | Fedora Workstation terminal shortcut | `prepare_vm.configure_terminal_shortcut` gives each fixed test account a permanent Ctrl+Alt+T custom binding to `/usr/bin/ptyxis --new-window`, with readback; other custom bindings are preserved. The shared guest dependency inventory supplies Ptyxis. Ubuntu retains its existing shortcut. Qualification only exercises the prepared binding and never configures it. |

@@ -966,6 +966,11 @@ OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily 
 OPERATION_LABELS['plasma-parent-command-launch'] = 'Opening the Parent App on Plasma'
 OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its intended input'
                          for operation in accessible_ui.SDDM_GREETER_OPERATIONS})
+OPERATION_LABELS.update({operation: 'Checking the child’s Plasma lock screen and its password box'
+                         for operation in accessible_ui.PLASMA_LOCKER_OPERATIONS})
+OPERATION_LABELS['plasma-locker-child-held'] = 'Keeping the same Plasma password box open for over five minutes'
+OPERATION_LABELS.update({operation: 'Launching or reading the child’s KDE app'
+                         for operation in accessible_ui.PLASMA_APP_OPERATIONS})
 
 
 def saved_time_state(value, surface):
@@ -1371,6 +1376,10 @@ class UiObservations:
         if operation == accessible_ui.COUNTDOWN_FINAL_LOCK_OPERATION:
             # Final transition, two decreases and natural lock occur in one guest call.
             timeout = 225
+        if operation in accessible_ui.PLASMA_OPERATIONS:
+            # Two 45-second reads around one input; the hold adds its five minutes.
+            timeout = 180 + (accessible_ui.PLASMA_LOCKER_HOLD_SECONDS
+                             if operation == 'plasma-locker-child-held' else 0)
         event_trace = operation in ('parent-checked-events', 'parent-save-events', 'parent-custom-events')
         if (self.system_prompt is None and not form_diagnostics and not event_trace
                 and self.accessibility_trace is None):
@@ -1870,26 +1879,28 @@ class UiObservations:
         require(not self.challenge_failed, 'ui:challenge-previous-failure')
         try:
             require(type(challenge) is dict and set(challenge) == {
-                'id', 'role', 'surface', 'check'} and challenge['surface'] in ('gdm', 'sddm')
+                'id', 'role', 'surface', 'check'} and challenge['surface'] in ('gdm', 'sddm', 'plasma-locker')
                 and challenge['role'] in ('parent', 'second-parent', 'other-child', 'child')
                 and challenge['check'] in ('qualified', 'rechecked')
                 and type(challenge['id']) is str and bool(challenge['id']), 'ui:challenge')
             identity = (challenge['id'], challenge['role'], challenge['surface'])
             first = challenge['check'] == 'qualified'
-            sddm = challenge['surface'] == 'sddm'
-            recipient = accessible_ui.greeter_recipient_operation(challenge['surface'], challenge['role'])
+            surface = challenge['surface']
+            recipient = accessible_ui.greeter_recipient_operation(surface, challenge['role'])
             require(operation == recipient + ('' if first else '-rechecked'), 'ui:challenge')
             pending = self.pending_challenge
             if first:
                 require(challenge['id'] not in self.challenges, 'ui:challenge-replay')
-                if sddm:
-                    require(self.last_operation == f"sddm-{challenge['role']}-username-set",
-                            'ui:challenge-order')
+                if surface != 'gdm':
+                    require(self.last_operation in (
+                        (f"sddm-{challenge['role']}-username-set",) if surface == 'sddm' else
+                        ('plasma-locker-child-woken', 'plasma-locker-child-held')), 'ui:challenge-order')
                 self.challenges.add(challenge['id'])
             else:
                 require(pending is not None and pending[0] == identity, 'ui:challenge-order')
             result = self.observe(operation)
-            stamp = result.get('sddm_recipient') if sddm else None
+            stamp = (result.get('sddm_recipient') if surface == 'sddm' else
+                     result['plasma']['challenge'] if surface == 'plasma-locker' else None)
             if not first:
                 require(pending[1] == stamp, 'ui:challenge-recipient-changed')
             self.pending_challenge = (identity, stamp) if first else None
@@ -1938,6 +1949,13 @@ class UiObservations:
                     and getattr(self, 'chinese_returned', False), 'ui:mate-fresh-session-order')
         require(child is None or (child in accessible_ui.NAMED_CUSTOM_CHILDREN and
                 operation in accessible_ui.NAMED_CHILD_OPERATIONS), 'ui:custom-child-binding')
+        if operation in ('plasma-locker-child-woken', 'plasma-locker-child-held',
+                         'plasma-locker-child-time-denied', 'plasma-locker-child-unlock'):
+            # Ready, wake, optionally hold, check the recipient twice, then submit once.
+            require(not self.challenge_failed and self.last_operation == (
+                'plasma-locker-child-ready' if operation.endswith('-woken') else
+                'plasma-locker-child-woken' if operation.endswith('-held')
+                else 'plasma-locker-child-recipient-rechecked'), 'ui:plasma-locker-order')
         if operation in accessible_ui.GDM_DENIAL_OPERATIONS:
             # A wrong password has no time denial to record first.
             previous = {
@@ -2137,6 +2155,49 @@ class UiObservations:
             require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp),
                     'ui:sddm-recipient-response')
             expected['sddm_recipient'] = stamp
+        if operation in accessible_ui.PLASMA_LOCKER_OPERATIONS:
+            value = result.get('plasma')
+            step = operation.removeprefix('plasma-locker-child-')
+            outcome = {'time-denied': {'locked': True}, 'unlock': {'unlocked': True}}.get(step, {})
+            if step == 'ready':
+                # Readiness precedes the wake key and names no box yet.
+                require(value == {'ready': True}, 'ui:plasma-locker-response')
+            else:
+                require(type(value) is dict and set(value) == {'challenge', 'boottime_ns', *outcome}
+                        | ({'message'} if step == 'time-denied' else set())
+                        and type(value['challenge']) is str and re.fullmatch('[a-f0-9]{64}', value['challenge'])
+                        and type(value['boottime_ns']) is int and value['boottime_ns'] > 0
+                        and all(value[key] is outcome[key] for key in outcome)
+                        and (step != 'time-denied' or type(value['message']) is str and re.fullmatch(
+                            accessible_ui.PLASMA_LOCKER_TIME_DENIAL.format('[^‘’]{1,64}'), value['message'])),
+                        'ui:plasma-locker-response')
+                # The same box, from its first observed appearance on the guest clock.
+                first = getattr(self, 'plasma_locker', None)
+                if step == 'woken':
+                    self.plasma_locker = (value['challenge'], value['boottime_ns'])
+                else:
+                    require(first is not None and first[0] == value['challenge'], 'ui:plasma-locker-replaced')
+                if step == 'held':
+                    require(value['boottime_ns'] - first[1] >
+                            accessible_ui.PLASMA_LOCKER_HOLD_SECONDS * 1_000_000_000, 'ui:plasma-locker-hold')
+                if outcome:
+                    self.plasma_locker = None
+            expected['plasma'] = value
+        if operation in accessible_ui.PLASMA_APP_OPERATIONS:
+            value = result.get('plasma')
+            app, step = accessible_ui.PLASMA_APP_OPERATIONS[operation]
+            pids = self.__dict__.setdefault('plasma_apps', {})
+            if step in ('refused', 'closed'):
+                require(value == {step: True}, 'ui:plasma-app-response')
+                pids.pop(app, None)
+            else:
+                require(type(value) is dict and set(value) == {'pid'} and type(value['pid']) is int
+                        and value['pid'] > 1, 'ui:plasma-app-response')
+                # A draft is read in the same Kate process that was opened.
+                if step == 'opened':
+                    pids[app] = value['pid']
+                require(pids.get(app) == value['pid'], 'ui:plasma-app-replaced')
+            expected['plasma'] = value
         if parent is not None:
             expected['management_parent'] = parent
         if operation in ('minecraft-opened', 'minecraft-close-ready', 'minecraft-stop'):

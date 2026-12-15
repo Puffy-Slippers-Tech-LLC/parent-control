@@ -4,6 +4,8 @@ These declare the existing worker protocols, not customer expectations or
 phase transitions. Each call returns a fresh mapping owned by its caller.
 """
 
+import re
+
 from private_artifacts import require
 
 
@@ -544,7 +546,6 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
     `onpc_sddm::sign_in` performs the same entry.
     """
     from accessible_ui import SDDM_SESSIONS
-    import re
     name = role if name is None else name
     require(role in ('parent', 'child', 'other-child') and type(name) is str
             and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
@@ -580,8 +581,34 @@ def sddm_station_entry():
             'station-branch': 'ui:station-default-entry'}
 
 
+def plasma_locker_unlock(name, result):
+    """Answer the child's retained Plasma lock screen once it is in front.
+
+    A parent's sign-out or the station's exit returns the seat there, not to
+    SDDM. Once the lock screen holds its hidden box, one key wakes it. Before an `unlocked` answer the same
+    password box stays open for over five minutes and a second key shows it
+    again. Two fresh recipient proofs precede one password and one Unlock.
+    `time-denied` reads the exhaustion explanation on a desktop that stays
+    locked; `unlocked` ends at the same session, unlocked.
+    `onpc_sddm::locker_unlock` performs the same entry; its challenge is
+    `{name}-login`, declared through `sddm_challenges` with the child role.
+    """
+    require(result in ('time-denied', 'unlocked') and re.fullmatch(r'[a-z][a-z0-9-]*', name),
+            'journey:plasma-locker-entry')
+    return {
+        f'{name}-ready': 'ui:plasma-locker-child-ready',
+        f'{name}-woken': 'ui:plasma-locker-child-woken',
+        **({f'{name}-held': 'ui:plasma-locker-child-held'} if result == 'unlocked' else {}),
+        f'{name}-recipient': 'ui:plasma-locker-child-recipient',
+        f'{name}-recipient-rechecked': 'ui:plasma-locker-child-recipient-rechecked',
+        **({f'{name}-denied': 'ui:plasma-locker-child-time-denied'} if result == 'time-denied' else
+           {f'{name}-unlock': 'ui:plasma-locker-child-unlock',
+            f'{name}-desktop': 'system:child-plasma-retained-desktop'}),
+    }
+
+
 def sddm_challenges(entries):
-    """Challenge bindings for `sddm_sign_in` entries given as (role, name) pairs."""
+    """Challenge bindings for `sddm_sign_in` and `plasma_locker_unlock` entries as (role, name) pairs."""
     return {f'{name}-login': (role, f'{name}-recipient', f'{name}-recipient-rechecked')
             for role, name in entries}
 

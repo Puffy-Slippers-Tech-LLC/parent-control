@@ -184,6 +184,13 @@ sub run {
             $ready->{kiosk_request});
         return;
     }
+    if ($ready->{kubuntu_plasma_locker}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_plasma_locker(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
     if ($ready->{parent_presentation}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

@@ -395,6 +395,7 @@ class JourneyPlan:
             surface = self.challenge_surface(first)
             recipient = accessible_ui.greeter_recipient_operation(surface, role)
             focus = ((f'sddm-{role}-username-set',) if surface == 'sddm' else
+                     ('plasma-locker-child-woken', 'plasma-locker-child-held') if surface == 'plasma-locker' else
                      ('gdm-focused', 'gdm-product-free-focused') if role == 'parent' else
                      ('gdm-second-parent-focused',) if role == 'second-parent' else
                      ('gdm-child-focused', 'gdm-product-free-child-focused') if role == 'child' else
@@ -421,8 +422,10 @@ class JourneyPlan:
                 if self.screen_tags[after] == GDM_DENIAL_TAG}
 
     def challenge_surface(self, first):
-        """A history may switch display managers; each recipient names its own."""
-        return 'sddm' if self.screen_tags[first].startswith('ui:sddm-') else 'gdm'
+        """A history may switch display managers or unlock Plasma; each recipient names its own."""
+        tag = self.screen_tags[first]
+        return ('sddm' if tag.startswith('ui:sddm-') else
+                'plasma-locker' if tag.startswith('ui:plasma-locker-') else 'gdm')
 
     def challenge_at(self, stage):
         for identity, (role, first, second) in self.challenges.items():

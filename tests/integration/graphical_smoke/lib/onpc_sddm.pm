@@ -87,6 +87,78 @@ sub enter_station {
     return $journey->consume_observation('station-branch', $branch);
 }
 
+# Matches journey_blocks.plasma_locker_unlock, starting at the child's retained
+# lock screen. Once the lock screen holds its hidden box, one Up Arrow wakes it (Shift does not). Before an unlock the controller keeps the same box
+# open for over five minutes, and a second Up Arrow shows it again. After two
+# fresh recipient proofs the password is typed once; the controller presses
+# Unlock once.
+sub locker_unlock {
+    onpc_progress::operation('Answering the child’s Plasma lock screen');
+    my ($journey, $name, $result) = @_;
+    die 'sddm:locker-binding' unless @_ == 3 && ref($journey) eq 'onpc_journey' && !$journey->{review}
+        && $name =~ /\A[a-z][a-z0-9-]*\z/ && $result =~ /\A(?:time-denied|unlocked)\z/;
+    my $binding = $journey->{challenges}{"$name-login"};
+    die 'sddm:locker-binding' unless ref($binding) eq 'ARRAY'
+        && join('/', @$binding) eq "child/$name-recipient/$name-recipient-rechecked";
+    _consume_input_receipt($journey, "$name-ready");
+    testapi::send_key('up');
+    _consume_input_receipt($journey, "$name-woken");
+    if ($result eq 'unlocked') {
+        _consume_input_receipt($journey, "$name-held");
+        testapi::send_key('up');
+    }
+    onpc_password::enter_sign_in_challenge($journey, "$name-login", 'plasma-locker');
+    if ($result eq 'time-denied') {
+        return $journey->consume_observation("$name-denied", $journey->invoke("$name-denied"));
+    }
+    _consume_input_receipt($journey, "$name-unlock");
+    return $journey->consume_observation("$name-desktop", $journey->seen("$name-desktop"));
+}
+
+# Opens a new Kate document in the focused window and types the draft once.
+# The controller reads the empty editor first and the draft afterwards.
+sub _kate_input {
+    my ($journey, $ready, $text, $typed) = @_;
+    _consume_input_receipt($journey, $ready);
+    testapi::type_string($text);
+    _consume_input_receipt($journey, $typed);
+}
+
+# Riley's Plasma lock screen at zero time, then after a real station grant.
+sub run_plasma_locker {
+    onpc_progress::operation('Qualifying the Plasma lock screen, KDE apps, unsaved work and panels');
+    my ($exchange, $invocations, $challenges, $request) = @_;
+    die 'sddm:plan' unless @_ == 4 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
+    my $journey = _journey('kubuntu-plasma-locker', $exchange, $invocations, $challenges, 5);
+    $journey->{kiosk_request} = $request;
+    my @choices = ('fixture-child', 'fixture-parent', 1200, 0);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    $journey->seen('apps-page');
+    $journey->seen($_) for qw(kcharselect-hard kcharselect-hard-row gwenview-soft gwenview-soft-row parent-logout);
+    sign_in($journey, 'child', 'child', undef, 'desktop');
+    $journey->seen('panels-removed');
+    _consume_input_receipt($journey, $_) for qw(kcalc-opened kate-opened);
+    testapi::send_key('ctrl-n');
+    _kate_input($journey, 'kate-draft-ready', 'ONPC Plasma draft', 'kate-draft');
+    _consume_input_receipt($journey, $_) for qw(kcharselect-refused gwenview-refused);
+    $journey->seen($_) for qw(child-lock child-return);
+    sign_in($journey, 'parent', 'limit', undef, 'desktop');
+    _limits($journey->scope('limit'));
+    $journey->seen($_) for qw(limit-apps-page kcalc-hard kcalc-hard-row limit-logout);
+    locker_unlock($journey, 'zero', 'time-denied');
+    $journey->seen('zero-return');
+    enter_station($journey);
+    onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
+    onpc_request_flow::approve($journey, @choices, 'automatic');
+    locker_unlock($journey, 'grant', 'unlocked');
+    $journey->seen('grant-panels');
+    _consume_input_receipt($journey, 'kcalc-closed');
+    _kate_input($journey, 'kate-retained', ' kept', 'kate-edited');
+    _consume_input_receipt($journey, 'kcharselect-still-refused');
+    $journey->finish();
+}
+
 sub fixture_desktop {
     onpc_progress::operation('Signing in to the declared fixture desktop');
     my ($exchange, $invocations, $challenges) = @_;

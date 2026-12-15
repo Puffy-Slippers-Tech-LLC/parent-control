@@ -727,14 +727,21 @@ def configure_terminal_shortcut(username: str, *, runner: Runner, os_id: str) ->
         raise PreparationError('verify:terminal-shortcut', 'terminal shortcut is not enabled')
 
 
-def enable_numlock(*, sddm: bool) -> None:
-    """Start Plasma desktops and the SDDM greeter with NumLock on.
+def plasma_defaults(*, sddm: bool) -> None:
+    """Start Plasma desktops and the SDDM greeter with NumLock on and no idle blanking.
 
     KWin starts with NumLock off, unlike GNOME, which remembers it per account.
     The system-wide default covers every account and SDDM's Wayland greeter. The
     product selects SDDM's X11 greeter, which reads SDDM's own setting instead.
+    Like GNOME's zero idle delay, Plasma neither dims, turns off nor locks an
+    idle screen; explicit locking remains. KWin swallows the key that wakes a
+    display it turned off, which a locked desktop otherwise does within a minute.
     """
-    files = {'/etc/xdg/kcminputrc': '[Keyboard]\nNumLock=0\n'}  # 0 means on.
+    files = {'/etc/xdg/kcminputrc': '[Keyboard]\nNumLock=0\n',  # 0 means on.
+             '/etc/xdg/powerdevilrc': ''.join(
+                 f'[{profile}][Display]\nDimDisplayWhenIdle=false\nTurnOffDisplayWhenIdle=false\n\n'
+                 for profile in ('AC', 'Battery', 'LowBattery')),
+             '/etc/xdg/kscreenlockerrc': '[Daemon]\nAutolock=false\n'}
     if sddm:
         files['/etc/sddm.conf.d/30-onpc-numlock.conf'] = '[General]\nNumlock=on\n'
     for name, contents in files.items():
@@ -1215,7 +1222,7 @@ def main(password=None) -> int:
             'systemctl', 'show', '--property=Id', '--value', 'display-manager.service',
         ]).stdout.strip()
         plasma = display_manager in PLASMA_DISPLAY_MANAGERS
-        enable_numlock(sddm=display_manager == 'sddm.service')
+        plasma_defaults(sddm=display_manager == 'sddm.service')
         if plasma:
             share_plasma_clipboard(runner=runner, os_id=guest.os_id)
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,

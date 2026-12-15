@@ -5,18 +5,22 @@ were turned on), wrong password, cancel, a retained return and automatic sign-in
 Ubuntu: SDDM selected temporarily for one Plasma Wayland entry, then GDM
 restored and its automatic sign-in refused for the limited child.
 Kubuntu station: a real approval from the station opened at SDDM.
+Kubuntu lock screen: zero-time refusal and a late unlock after a real grant,
+with the child's KDE apps, unsaved Kate work and removed panels.
 """
 
 from contextlib import ExitStack
 
+from accessible_ui import PLASMA_POLICY_APPS
 from desktop_choice_case import install_sway
 from installed_journey import JourneyPlan
-from journey_blocks import (parent_management, prefixed_stages, sddm_challenges, sddm_sign_in,
-                            sddm_station_entry)
+from journey_blocks import (parent_management, plasma_locker_unlock, prefixed_stages, sddm_challenges,
+                            sddm_sign_in, sddm_station_entry)
 from journey_checks import AllowanceJourney
 from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
 from parent_setup_qualification import ParentJourneyQualification
+from private_artifacts import require
 from request_flow import prepared_request
 from ui_observations import SettingsObservation
 
@@ -33,21 +37,23 @@ def limits(entry, minutes=30):
     }
 
 
-def plan(prefix, worker_mode, screens, *, entries, minutes=30, settings_checks=None, **options):
-    """SDDM stages are invoked; every other stage is observed in order."""
+def plan(prefix, worker_mode, screens, *, entries, minutes=30, settings_checks=None, balance_checks=None,
+         **options):
+    """SDDM and Plasma lock screen and app stages are invoked; every other stage is observed in order."""
     return JourneyPlan(
         prefix=prefix, worker_mode=worker_mode, greeter_provider='sddm', screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1'),
                 next(iter(screens)): 'start'},
         # The shared kiosk approval observes the station's return.
         invocations=tuple(stage for stage, tag in screens.items()
-                          if tag.startswith('ui:sddm-') and tag != 'ui:sddm-station-returned'),
+                          if tag.startswith(('ui:sddm-', 'ui:plasma-locker-', 'ui:plasma-app-'))
+                          and tag != 'ui:sddm-station-returned'),
         challenges=sddm_challenges(entries),
         ordinary_daytime=True,
         settings_checks={'parent-selected': SettingsObservation('fixture-child', False, ('0 minutes',)),
                          'saved-settings': SettingsObservation('fixture-child', True, (f'{minutes} minutes',)),
                          **(settings_checks or {})},
-        balance_checks={'allowance-configured': minutes * 60},
+        balance_checks={'allowance-configured': minutes * 60, **(balance_checks or {})},
         **options)
 
 
@@ -115,11 +121,82 @@ STATION_PLAN = plan('kubuntu-station-approval', 'kubuntu_station_approval', {
    stage_actions={'parent-desktop': 'keep-ssh-session'})
 
 
+# Riley gets 30 daily minutes, KCharSelect Hard and Gwenview Soft. On Riley's
+# desktop the panels go, KCalc and an unsaved Kate draft open, and both blocked
+# apps are refused. With Riley locked, Jamie takes the daily time away and
+# blocks KCalc. Jamie's sign-out returns to Riley's lock screen, which at zero
+# explains and stays locked. After a real 20-minute grant from the station,
+# whose exit also returns to that lock screen, the same password box stays open for over
+# five minutes before one unlock; the draft takes more input, KCalc is closed,
+# KCharSelect is still refused and the panels stay away.
+LOCKER_CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_seconds=1200, allow_soft=False)
+LOCKER_ACCESS = {'kcharselect-hard-row': ('kcharselect', 'permanent'),
+                 'gwenview-soft-row': ('gwenview', 'conditional'), 'kcalc-hard-row': ('kcalc', 'permanent')}
+LOCKER_PLAN = plan('kubuntu-plasma-locker', 'kubuntu_plasma_locker', {
+    **limits(sddm_sign_in('parent')),
+    'apps-page': 'ui:parent-apps-page',
+    'kcharselect-hard': 'ui:access-kcharselect-permanent',
+    'kcharselect-hard-row': 'ui:access-kcharselect-row',
+    'gwenview-soft': 'ui:access-gwenview-conditional',
+    'gwenview-soft-row': 'ui:access-gwenview-row',
+    'parent-logout': 'system:parent-plasma-logout',
+    **sddm_sign_in('child'),
+    'child-desktop': 'system:child-plasma-desktop',
+    'panels-removed': 'system:child-plasma-panels-remove',
+    'kcalc-opened': 'ui:plasma-app-kcalc-opened',
+    'kate-opened': 'ui:plasma-app-kate-opened',
+    'kate-draft-ready': 'ui:plasma-app-kate-draft-ready',
+    'kate-draft': 'ui:plasma-app-kate-draft-typed',
+    'kcharselect-refused': 'ui:plasma-app-kcharselect-refused',
+    'gwenview-refused': 'ui:plasma-app-gwenview-refused',
+    'child-lock': 'system:child-plasma-lock',
+    'child-return': 'system:child-plasma-return-greeter',
+    **sddm_sign_in('parent', 'limit'),
+    'limit-desktop': 'system:parent-plasma-desktop',
+    **prefixed_stages('limit', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
+    'limit-allowance-configured': 'ui:time-explanation-zero-read',
+    'limit-saved-settings': 'ui:parent-selected',
+    'limit-apps-page': 'ui:parent-apps-page',
+    'kcalc-hard': 'ui:access-kcalc-permanent',
+    'kcalc-hard-row': 'ui:access-kcalc-row',
+    'limit-logout': 'system:parent-plasma-logout-locked',
+    **plasma_locker_unlock('zero', 'time-denied'),
+    'zero-return': 'system:child-plasma-return-greeter',
+    **sddm_station_entry(),
+    **prepared_request(prefix='new', entry='open', initial='observed', **LOCKER_CHOICES),
+    **approved_request(exit='automatic', explicit=True, **LOCKER_CHOICES),
+    'new-returned': 'system:child-plasma-locked-returned',
+    **plasma_locker_unlock('grant', 'unlocked'),
+    'grant-panels': 'system:child-plasma-panels-absent',
+    'kcalc-closed': 'ui:plasma-app-kcalc-closed',
+    'kate-retained': 'ui:plasma-app-kate-draft-retained',
+    'kate-edited': 'ui:plasma-app-kate-draft-edited',
+    'kcharselect-still-refused': 'ui:plasma-app-kcharselect-refused',
+}, entries=(('parent', 'parent'), ('child', 'child'), ('parent', 'limit'), ('child', 'zero'), ('child', 'grant')),
+   settings_checks={'limit-parent-selected': 'saved-settings',
+                    'limit-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',))},
+   balance_checks={'limit-allowance-configured': 0},
+   kiosk_request=('child', 'parent', 1200, False),
+   stage_actions={'parent-desktop': 'keep-ssh-session'})
+
+
 class StationApprovalJourney(KioskApprovalJourney):
     """Parent reads a positive grant, bounded by the time since the estimate, and no daily time."""
 
     def __init__(self, context, progress, plan, *, actions=None):
         super().__init__(context, progress, plan, actions=actions, daily_seconds=0)
+
+
+class PlasmaLockerJourney(StationApprovalJourney):
+    """Each saved KDE app rule reads back as its declared access."""
+
+    def check_settings(self, stage, observed):
+        super().check_settings(stage, observed)
+        if stage in LOCKER_ACCESS:
+            app, choice = LOCKER_ACCESS[stage]
+            require(observed['ui'].get('access') == {'app': PLASMA_POLICY_APPS[app], 'choice': choice},
+                    'plasma-locker:access')
+            observed['comparison'] = {'exact_access_choice': True}
 
 
 class SddmSignInQualification(ParentJourneyQualification):
@@ -166,3 +243,8 @@ class UbuntuSddmQualification(SddmSignInQualification):
 class StationApprovalQualification(SddmSignInQualification):
     plan = STATION_PLAN
     journey_type = StationApprovalJourney
+
+
+class PlasmaLockerQualification(SddmSignInQualification):
+    plan = LOCKER_PLAN
+    journey_type = PlasmaLockerJourney

@@ -743,6 +743,54 @@ def enable_numlock(*, sddm: bool) -> None:
         path.chmod(0o644)  # Preparation's umask would hide it from the accounts.
 
 
+CLIPBOARD_BRIDGE = {
+    '/usr/local/libexec/onpc-clipboard-bridge': (0o755, '''#!/usr/bin/python3
+"""Copy text from Plasma's clipboard to the X11 one, where spice-vdagent reads it.
+
+KWin shows Wayland copies to X11 apps only while an X11 window has focus.
+Klipper's D-Bus API is the same in every Plasma 6 release; wl-paste --watch
+needs wl-clipboard 2.3 for KWin's ext-data-control protocol.
+"""
+import json
+import subprocess
+import time
+
+KLIPPER = ['busctl', '--user', '--json=short', 'call', 'org.kde.klipper', '/klipper',
+           'org.kde.klipper.klipper', 'getClipboardContents']
+X11 = ['xclip', '-selection', 'clipboard']
+last = None
+while True:
+    time.sleep(1)
+    reply = subprocess.run(KLIPPER, capture_output=True, text=True)
+    text = json.loads(reply.stdout)['data'][0] if reply.returncode == 0 else last
+    # Skip text the X11 clipboard already holds: the agent's own copies never loop.
+    if text and text != last and text != subprocess.run([*X11, '-out'], capture_output=True, text=True).stdout:
+        subprocess.run([*X11, '-in'], input=text, text=True)
+    last = text
+'''),
+    '/etc/xdg/autostart/onpc-clipboard-bridge.desktop': (0o644, """[Desktop Entry]
+Type=Application
+Name=SPICE clipboard bridge
+Exec=/usr/local/libexec/onpc-clipboard-bridge
+OnlyShowIn=KDE;
+NoDisplay=true
+"""),
+}
+
+
+def share_plasma_clipboard(*, runner: Runner) -> None:
+    """Let the SPICE console copy text out of Plasma guests, as it can from GNOME."""
+    if runner.run(['dpkg', '-s', 'xclip'], check=False).returncode != 0:
+        runner.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], timeout=600)
+        runner.run(['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', '-o', 'DPkg::Lock::Timeout=120',
+                    'install', '--no-install-recommends', '-y', 'xclip'], timeout=1800)
+    for name, (mode, contents) in CLIPBOARD_BRIDGE.items():
+        path = Path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents)
+        path.chmod(mode)
+
+
 def reconcile_accounts(
     existing: dict[str, ExistingAccount | None],
     password: str,
@@ -1170,6 +1218,8 @@ def main(password=None) -> int:
         ]).stdout.strip()
         sddm = display_manager == 'sddm.service'
         enable_numlock(sddm=sddm)
+        if sddm:
+            share_plasma_clipboard(runner=runner)
         # SDDM does not require GNOME Shell schemas or GNOME first-login setup.
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
                                       version=guest.version, gnome_desktop=not sddm)

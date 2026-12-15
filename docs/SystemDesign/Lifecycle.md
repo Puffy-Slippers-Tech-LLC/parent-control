@@ -106,6 +106,8 @@ Normal operation starts [extension enablement monitoring](Screen-Time.md#extensi
 for eligible child sessions. Session/account lifecycle notifications refresh the
 observed buses; child-local connection failures do not block management for other
 children. Broker shutdown releases its subscriptions and monitoring resources.
+During system stop, the broker and Plasma expiry units stop before
+AccountsService, logind and polkit, which authorizes child parental-control reads.
 Where SDDM hooks are active, the [Plasma panel worker](Plasma.md#request-station-and-child-panel)
 starts after registration. Its success has no bearing on broker readiness.
 Diagnostics-only startup creates neither worker.

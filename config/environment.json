@@ -137,7 +137,17 @@
       "min_product_version": "3.0",
       "fixture_path": "common/ubuntu/common",
       "vms": [
-        { "id": 61, "host": "local" }
+        { "id": 61, "host": "local" },
+        { "id": 601 },
+        { "id": 602 },
+        { "id": 603 },
+        { "id": 604 },
+        { "id": 605 },
+        { "id": 606 },
+        { "id": 607 },
+        { "id": 608 },
+        { "id": 609 },
+        { "id": 651, "parent_config": "vm_config_heavy_ku2610" }
       ]
     },
     {

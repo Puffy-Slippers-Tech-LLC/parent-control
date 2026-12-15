@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import pwd
 import select
+import subprocess
 import sys
 from threading import Event
 import time
@@ -514,6 +515,28 @@ def pinned_compositor(logind, original):
         yield exited
 
 
+@contextmanager
+def held_closing(original):
+    """Keep a child process in the session scope so logind retains it as closing after sign-out."""
+    account = pwd.getpwuid(original.uid)
+    group = guest.run(['systemctl', 'show', f'session-{original.session_id}.scope',
+                       '--property=ControlGroup', '--value'])
+    guest.require(group.startswith(f'/user.slice/user-{original.uid}.slice/session-'),
+                  'plasma-expiry:closing-holder-scope')
+    holder = subprocess.Popen(['/usr/bin/sleep', 'infinity'], user=account.pw_uid,
+                              group=account.pw_gid, extra_groups=[], start_new_session=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL)
+    try:
+        Path('/sys/fs/cgroup', group.lstrip('/'), 'cgroup.procs').write_text(str(holder.pid))
+        guest.require(Path(f'/proc/{holder.pid}/cgroup').read_text() == f'0::{group}\n',
+                      'plasma-expiry:closing-holder-outside-session')
+        yield
+    finally:
+        holder.kill()
+        holder.wait(timeout=10)
+
+
 def observe_closing(logind, original, compositor, ready, cancel):
     expires = time.monotonic() + 60
     previous = time.time()
@@ -526,9 +549,16 @@ def observe_closing(logind, original, compositor, ready, cancel):
                       and current.started_monotonic == original.started_monotonic,
                       'plasma-expiry:closing-session-replaced')
         if current.state == 'closing':
-            guest.require(ready.is_set() and not current.active and 0 <= completed - previous <= 2,
-                          'plasma-expiry:closing-input-cutoff-unverified')
+            guest.require(ready.is_set(), 'plasma-expiry:closing-before-observer-ready')
+            guest.require(0 <= completed - previous <= 2, 'plasma-expiry:closing-sample-gap')
+            # The exited compositor is the input cutoff; logind keeps a closing
+            # session on the seat until SDDM's greeter takes it over.
             guest.require(compositor.poll(0), 'plasma-expiry:closing-compositor-still-running')
+
+            def seat_released():
+                released = logind.find(original.path, timeout_seconds=2)
+                return released is None or not released.active
+            wait_for(seat_released, 'plasma-expiry:closing-seat-not-released', timeout=LOCK_SECONDS)
             return int(previous), int(completed)
         if current.state == 'active' and current.active and not current.locked:
             ready.set()
@@ -543,7 +573,7 @@ def logout_during_reader_outage(record, logind, usage, original, parent):
     baseline = Counter(usage.query_usage(original.uid, timeout_seconds=5))
     events = BrokerEvents(accepted(call(parent, 'GetStartupTimings'))[0])
     ready, cancel = Event(), Event()
-    with (pinned_compositor(logind, original) as compositor,
+    with (pinned_compositor(logind, original) as compositor, held_closing(original),
           allow_product_fault('broker', 'backend'), interrupted_usage_reader()):
         with ThreadPoolExecutor(max_workers=1) as executor:
             closing = executor.submit(observe_closing, logind, original, compositor, ready, cancel)

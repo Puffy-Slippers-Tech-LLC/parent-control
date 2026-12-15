@@ -449,6 +449,21 @@ def _gio_error_category(error):
     return "other"
 
 
+def check_failure(error):
+    """Closed text for a PAM helper's journal: why and where its check failed.
+
+    The line is the last one reached in the helper that caught the error.
+    Exception text, arguments and locals are never read.
+    """
+    trace = error.__traceback__
+    source, line = trace.tb_frame.f_code.co_filename, 0
+    while trace is not None:
+        if trace.tb_frame.f_code.co_filename == source:
+            line = trace.tb_lineno
+        trace = trace.tb_next
+    return f"error={error_code(error)} category={gio_error_category(error)} line={line}"
+
+
 def _fault_location(error):
     source, line = "other", 0
     current = error.__traceback__

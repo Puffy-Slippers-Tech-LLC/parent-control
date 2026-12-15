@@ -9,6 +9,7 @@ from unittest import mock
 from types import SimpleNamespace
 
 from gi.repository import Gio, GLib
+import pytest
 
 from oh_no_parent_control import desktops, plasma_lock
 from oh_no_parent_control.adapters import (
@@ -328,17 +329,23 @@ def test_plasma_seat_requires_the_same_open_file_without_driver_fdinfo(tmp_path,
             assert not plasma_lock.owns_seat_device(2, 1, "seat0", time.monotonic())
 
 
-def test_plasma_lock_witness_rejects_a_greeter_whose_native_channel_closes(tmp_path):
+@pytest.mark.parametrize("peer", ["greeter", "worker"])
+def test_plasma_lock_witness_rejects_a_greeter_whose_native_channel_closes(tmp_path, peer):
+    # Plasma 6.8 and later authenticate in a worker child of the greeter.
     compositor_pid = os.getpid()
-    locker_pid = compositor_pid + 1
-    process = tmp_path / str(locker_pid)
-    process.mkdir()
-    (process / "stat").write_text(f"{locker_pid} (greeter) S {compositor_pid}\n")
+    greeter_pid, worker_pid = compositor_pid + 1, compositor_pid + 2
+    programs = {str(compositor_pid): "kwin_wayland", str(greeter_pid): "kscreenlocker_greet",
+                str(worker_pid): "kscreenlocker_worker"}
+    for pid, parent in ((greeter_pid, compositor_pid), (worker_pid, greeter_pid)):
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "stat").write_text(f"{pid} (lock screen) S {parent}\n")
     locker, compositor = socket.socketpair()
+    (tmp_path / str(greeter_pid) / "environ").write_bytes(
+        b"WAYLAND_SOCKET=" + str(locker.fileno()).encode() + b"\0WAYLAND_SOCKET=1\0")
     with locker, compositor, mock.patch.multiple(
-            plasma_lock, _PROC=tmp_path, _executable_matches=mock.Mock(return_value=True),
-            _belongs_to=mock.Mock(return_value=True), _locker_channel=mock.Mock(return_value=locker.fileno())):
-        # Pin our test process as both fixture identities. Track both handles
+            plasma_lock, _PROC=tmp_path, _belongs_to=mock.Mock(return_value=True),
+            _executable_matches=lambda process, path: programs.get(process.name) == path.name):
+        # Pin our test process as every fixture identity. Track the handles
         # through the same ownership boundary as production.
         def pin(stack, _pid):
             descriptor = os.pidfd_open(compositor_pid)
@@ -349,11 +356,17 @@ def test_plasma_lock_witness_rejects_a_greeter_whose_native_channel_closes(tmp_p
             compositor.close()
             return pid == compositor_pid
 
+        locker_pid = greeter_pid if peer == "greeter" else worker_pid
         with mock.patch.object(plasma_lock, "_pin", side_effect=pin):
             deadline = time.monotonic() + 1
             assert plasma_lock.native_lock_active(
                 os.getuid(), deadline, lambda pid: pid == compositor_pid, locker_pid=locker_pid,
             )
+            programs[str(worker_pid)] = "kscreenlocker_greet"
+            assert not plasma_lock.native_lock_active(
+                os.getuid(), deadline, lambda pid: pid == compositor_pid, locker_pid=worker_pid,
+            ), "a greeter that another greeter started is not the lock screen"
+            programs[str(worker_pid)] = "kscreenlocker_worker"
             assert not plasma_lock.native_lock_active(
                 os.getuid(), deadline, unlock_during_check, locker_pid=locker_pid,
             )

@@ -23,6 +23,11 @@ def _dependency_state_output(invocation="a" * 32, **overrides):
     return "\n\n".join(blocks) + "\n"
 
 
+def _journal_output(rows):
+    """journalctl lists the newest matches first when --grep meets --lines."""
+    return '\n'.join(reversed(rows))
+
+
 def _backend_journal(message, invocation="a" * 32, **overrides):
     import json
     fields = {"MESSAGE": message, "_SYSTEMD_INVOCATION_ID": invocation,
@@ -52,7 +57,7 @@ def test_failed_backend_cause_survives_customer_archive_without_machine_access(
         subprocess.CompletedProcess([], 1, secret,
                                     "Open: /run/fapolicyd/fapolicyd.fifo -> No such file or directory\n"),
         subprocess.CompletedProcess([], 0, _dependency_state_output(), secret),
-        subprocess.CompletedProcess([], 0, "\n".join([
+        subprocess.CompletedProcess([], 0, _journal_output([
             _backend_journal("Updating trust database"),
             _backend_journal("Cannot delete database (1)"),
             _backend_journal("Cannot update trust database!"),
@@ -351,7 +356,7 @@ def test_native_view_primary_and_independent_cleanup_survive_feedback_archive(
             __REALTIME_TIMESTAMP='1792266285591440'),
     ]
     monkeypatch.setattr(dependency, '_run_bounded', lambda *_args: subprocess.CompletedProcess(
-        [], 0, '\n'.join(rows), 'private@example.test /home/private-child'))
+        [], 0, _journal_output(rows), 'private@example.test /home/private-child'))
     dependency.collect_kiosk_admission_diagnostics()
     values = [decode(record.onpc_payload) for record in caplog.records]
     expected = dict(source='native-view', role=role, stage=stage, outcome='denied',
@@ -473,7 +478,7 @@ def test_repeated_admission_denials_retain_causal_context_and_recovery_in_archiv
     def run(command, timeout):
         commands.append(command)
         assert 0 < timeout <= 3
-        return subprocess.CompletedProcess([], 0, '\n'.join(rows), 'private@example.test')
+        return subprocess.CompletedProcess([], 0, _journal_output(rows), 'private@example.test')
 
     monkeypatch.setattr(dependency, '_run_bounded', run)
     dependency.collect_kiosk_admission_diagnostics()
@@ -593,7 +598,7 @@ def test_saturated_admission_phases_preserve_original_denial_and_recovery_in_arc
     def run(command, timeout):
         commands.append(command)
         assert 0 < timeout <= 3
-        return subprocess.CompletedProcess([], 0, '\n'.join(rows), 'private@example.test')
+        return subprocess.CompletedProcess([], 0, _journal_output(rows), 'private@example.test')
 
     monkeypatch.setattr(dependency, '_run_bounded', run)
     dependency.collect_kiosk_admission_diagnostics()
@@ -647,7 +652,7 @@ def test_kiosk_admission_failure_survives_reboot_recovery_and_feedback_archive(
     def run(command, timeout):
         commands.append(command)
         assert 0 < timeout <= 3
-        return subprocess.CompletedProcess([], 0, '\n'.join(rows), '')
+        return subprocess.CompletedProcess([], 0, _journal_output(rows), '')
 
     monkeypatch.setattr(dependency, '_run_bounded', run)
     monkeypatch.setattr(dependency.config, 'load', lambda _path: (_ for _ in ()).throw(
@@ -761,7 +766,7 @@ def test_kiosk_admission_accepts_gate_classifications_and_rejects_native_spoofin
         _admission_journal(ADMISSION_DIRECTORY.replace('kind=file', 'kind=private-kind')),
     ]
     monkeypatch.setattr(dependency, '_run_bounded', lambda *_args: subprocess.CompletedProcess(
-        [], 0, '\n'.join(rows), ''))
+        [], 0, _journal_output(rows), ''))
     dependency.collect_kiosk_admission_diagnostics()
     values = [decode(record.onpc_payload) for record in caplog.records]
     assert len(values) == 3
@@ -797,8 +802,8 @@ def test_kiosk_admission_collection_is_independent_bounded_and_failure_preservin
         success = _admission_journal('onpc.pam kiosk routing stage=account outcome=allowed '
                                      'session=dedicated type=wayland recovery=none reason=none', 'routing')
         output = {'oversize': 'x' * (dependency.MAX_OUTPUT + 1), 'malformed': 'private@example.test',
-                  'full-tail': '\n'.join([_admission_journal(ADMISSION_FAILURE)] + [success] * 199),
-                  'marker-limit': '\n'.join([_admission_journal(ADMISSION_FAILURE)] + [success] * 21),
+                  'full-tail': _journal_output([_admission_journal(ADMISSION_FAILURE)] + [success] * 199),
+                  'marker-limit': _journal_output([_admission_journal(ADMISSION_FAILURE)] + [success] * 21),
                   }.get(fault, '')
         return subprocess.CompletedProcess([], 0, output, '')
 
@@ -899,7 +904,7 @@ def test_kiosk_pre_paint_crash_chain_survives_feedback_without_machine_access(
     def run(command, timeout):
         commands.append(command)
         assert 0 < timeout <= 3
-        return subprocess.CompletedProcess([], 0, '\n'.join(next(outputs)), '')
+        return subprocess.CompletedProcess([], 0, _journal_output(next(outputs)), '')
 
     monkeypatch.setattr(dependency, '_run_bounded', run)
     dependency.collect_kiosk_diagnostics('/private/config')
@@ -1183,3 +1188,92 @@ def test_download_saves_exact_archive_privately(tmp_path):
     assert messages == ["Downloaded · Ready to examine"]
     assert path.read_bytes() == b"archive contents"
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+WRONG_PASSWORD = ('pam_unix(sddm:auth): authentication failure; logname= uid=0 euid=0 tty= ruser= '
+                  'rhost=  user=private-child')
+
+
+def _sign_in_line(message, **overrides):
+    import json
+    return json.dumps({'MESSAGE': message, '__REALTIME_TIMESTAMP': '1792266283591440', '_UID': '0',
+                       '_EXE': '/usr/bin/python3.14', '_TRANSPORT': 'syslog', **overrides})
+
+
+def _collect_sign_in(monkeypatch, caplog, rows):
+    import logging
+    from types import SimpleNamespace
+    from oh_no_parent_control import dependency_diagnostics as dependency
+    from common.oh_no_parent_control_ui.diagnostic_events import decode
+    caplog.set_level(logging.INFO)
+    accounts = {'private-child': 1001, 'private-parent': 1003}
+    monkeypatch.setattr(dependency.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_uid=accounts[name]))
+    monkeypatch.setattr(dependency, '_query', lambda *_args, **_kwargs: '\n'.join(rows))
+    dependency.collect_sign_in_diagnostics({1001: 'child', 1003: 'parent'})
+    *events, observation = [decode(record.onpc_payload) for record in caplog.records]
+    assert observation['event'] == 'sign-in.observation' and 'private' not in caplog.text
+    return [row['fields'] for row in events], observation['fields']
+
+
+LOCK_SCREEN = {'_UID': '1001', '_EXE': '/usr/libexec/kscreenlocker_greet'}
+
+
+@pytest.mark.parametrize('message,source,expected', [
+    (WRONG_PASSWORD, {}, dict(service='sddm', step='password', outcome='wrong-credential')),
+    (WRONG_PASSWORD.replace('sddm', 'gdm-password').replace('-child', '-parent'), {},
+     dict(service='gdm', role='parent', step='password', outcome='wrong-credential')),
+    (WRONG_PASSWORD.replace('-child', '-stranger'), {},
+     dict(service='sddm', role='other', step='password', outcome='wrong-credential')),
+    ('onpc.session-limit entry outcome=denied-no-time service=sddm target=[Child user]', {},
+     dict(service='sddm', step='entry', outcome='denied-no-time')),
+    ('onpc.session-limit check service=gdm-password error=Error category=no-reply line=412', {},
+     dict(service='gdm', step='check', outcome='denied-check-error', error_type='Error', category='no-reply', line=412)),
+    ('onpc.plasma-locker check service=kde-fingerprint error=ValueError category=other line=40', {},
+     dict(service='kde-fingerprint', step='check', outcome='denied-check-error', error_type='ValueError', category='other', line=40)),
+    ('onpc.plasma-locker service=kde-fingerprint outcome=accepted status=0', {},
+     dict(service='kde-fingerprint', outcome='accepted', status=0)),
+    ('onpc.plasma-locker service=kde outcome=refused status=13', {},
+     dict(service='kde', outcome='refused', status=13)),
+    ('pam_oh_no_parent_control(kde:auth): onpc.plasma-locker outcome=interrupted', LOCK_SCREEN,
+     dict(service='kde', outcome='interrupted')),
+    # Plasma 6.8 and later run PAM in the greeter's worker.
+    ('pam_oh_no_parent_control(kde-face:auth): onpc.plasma-locker outcome=interrupted',
+     {**LOCK_SCREEN, '_EXE': '/usr/libexec/kscreenlocker_worker'},
+     dict(service='kde-face', outcome='interrupted')),
+    ('pam_oh_no_parent_control(sddm:account): onpc.pam limited sign-in outcome=denied route=helper-failed', {},
+     dict(service='sddm', step='check', outcome='interrupted')),
+    ('pam_oh_no_parent_control(private:account): onpc.pam limited sign-in outcome=denied route=non-gdm '
+     'service=private', {}, dict(step='route', outcome='denied-unsupported-route')),
+])
+def test_sign_in_results_reach_the_report_without_identities(monkeypatch, caplog, message, source, expected):
+    events, observation = _collect_sign_in(monkeypatch, caplog, [_sign_in_line(message, **source)])
+    assert events == [dict(service='other', role='child', step='unlock', status=-1, error_type='none',
+                           category='none', line=0, occurred_at='2026-10-17T19:44:43.591+00:00') | expected]
+    assert observation == dict(outcome='complete', count=1, rejected_count=0)
+
+
+def test_sign_in_history_is_chronological_and_discards_unreviewed_lines(monkeypatch, caplog):
+    interrupted = 'pam_oh_no_parent_control(kde:auth): onpc.plasma-locker outcome=interrupted'
+    accepted = 'onpc.session-limit account outcome=accepted service=sddm target=[Child user]'
+    events, observation = _collect_sign_in(monkeypatch, caplog, [
+        _sign_in_line(accepted, __REALTIME_TIMESTAMP='1792266290000000'), _sign_in_line(WRONG_PASSWORD),
+        _sign_in_line(accepted, _UID='1001'), _sign_in_line(accepted, _TRANSPORT='stdout'),
+        _sign_in_line(accepted + ' private'), _sign_in_line(interrupted),
+        _sign_in_line(accepted, **LOCK_SCREEN), _sign_in_line(interrupted, _UID='1001'),
+        _sign_in_line(interrupted, _UID='1001', _EXE='/home/private-child/kscreenlocker_greet'),
+        _sign_in_line('onpc.session-limit check service=sddm error=private category=other line=1'),
+        _sign_in_line(WRONG_PASSWORD, __REALTIME_TIMESTAMP='private'), 'private', '[]',
+    ])
+    # The newest line comes first. An unreviewed error name keeps its row as other.
+    assert [(row['outcome'], row['error_type']) for row in events] == [
+        ('denied-check-error', 'other'), ('wrong-credential', 'none'), ('accepted', 'none')]
+    assert observation == dict(outcome='partial', count=3, rejected_count=10)
+
+
+def test_helper_check_failure_names_the_failing_line_without_its_message():
+    from common.oh_no_parent_control_ui.diagnostic_events import check_failure
+    first = test_helper_check_failure_names_the_failing_line_without_its_message.__code__.co_firstlineno
+    try:
+        raise ValueError('private-child')
+    except ValueError as error:
+        assert check_failure(error) == f'error=ValueError category=other line={first + 4}'

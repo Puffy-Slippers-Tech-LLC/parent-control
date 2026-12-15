@@ -18,7 +18,8 @@ gi.require_version("Gio", "2.0")
 gi.require_version("Malcontent", "0")
 from gi.repository import Gio, GLib, Malcontent
 
-sys.path.append("/usr/lib/oh-no-parent-control/broker")
+sys.path.extend(("/usr/lib/oh-no-parent-control", "/usr/lib/oh-no-parent-control/broker"))
+from common.oh_no_parent_control_ui.diagnostic_events import check_failure  # noqa: E402
 from oh_no_parent_control.desktops import (  # noqa: E402
     AUTOMATIC_SIGN_IN_SERVICES, SDDM, SESSION_TYPE, login_manager, paired_session,
 )
@@ -309,15 +310,15 @@ def _sddm_outcome(uid: int, username: str, service: str, connection, step: str,
         return AuthenticationOutcome.REFUSED
     if command is None:
         if step != ACCOUNT:
-            return AuthenticationOutcome.ERROR
+            raise ValueError("SDDM return outside the account step")
         retained = verified_return(connection, uid, username, service)
         if retained is None or (retained.uid, retained.service) != (uid, service):
-            return AuthenticationOutcome.ERROR
+            raise ValueError("unverified SDDM return")
         session_id, timestamp = retained.session_id, retained.started_monotonic
     else:
         if step == ACCOUNT:
             if not verify_fresh_start(connection, uid, username, service):
-                return AuthenticationOutcome.ERROR
+                raise ValueError("unverified SDDM sign-in")
             outcome = _time_outcome(uid, connection)
             return AuthenticationOutcome.FRESH_ALLOWED if outcome == AuthenticationOutcome.ALLOWED else outcome
         # SDDM sets the entry's id and type from the system session in the
@@ -326,7 +327,7 @@ def _sddm_outcome(uid: int, username: str, service: str, connection, step: str,
         if (desktop not in SDDM.desktops or kind != SESSION_TYPE
                 or not _sddm_wayland_command(desktop, command)
                 or _has_sddm_session(uid, username, service, connection)):
-            return AuthenticationOutcome.ERROR
+            raise ValueError("unverified SDDM desktop")
         session_id, timestamp = "", 0
 
     # The broker revalidates the bound session and usable time at handoff
@@ -352,24 +353,18 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
     automatic_sign_in = service in AUTOMATIC_SIGN_IN_SERVICES
     if not automatic_sign_in and login_manager(service) is None:
         return AuthenticationOutcome.UNPAIRED
-    if not username:
-        return AuthenticationOutcome.ERROR
     try:
         identity = pwd.getpwnam(username)
-    except KeyError:
-        return AuthenticationOutcome.ERROR
-    if identity.pw_name != username or not 0 <= identity.pw_uid <= UINT32_MAX:
-        return AuthenticationOutcome.ERROR
-    if SDDM.signs_in(service) and step in (ACCOUNT, ENTER) and pam_uid != str(identity.pw_uid):
-        # Account verifies native PAM's UID. Entry must still resolve the
-        # name to that same UID, even if its new account has no limits.
-        return AuthenticationOutcome.ERROR
-    # Root must remain a recovery path. The PAM profile separately skips the
-    # kiosk account and administrators without consulting this helper.
-    if identity.pw_uid == 0:
-        return AuthenticationOutcome.ALLOWED
-
-    try:
+        if identity.pw_name != username or not 0 <= identity.pw_uid <= UINT32_MAX:
+            raise ValueError("unverified account")
+        if SDDM.signs_in(service) and step in (ACCOUNT, ENTER) and pam_uid != str(identity.pw_uid):
+            # Account verifies native PAM's UID. Entry must still resolve the
+            # name to that same UID, even if its new account has no limits.
+            raise ValueError("account changed")
+        # Root must remain a recovery path. The PAM profile separately skips
+        # the kiosk account and administrators without consulting this helper.
+        if identity.pw_uid == 0:
+            return AuthenticationOutcome.ALLOWED
         if connection is None:
             connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         outcome, enabled, _ = _malcontent_outcome(identity.pw_uid, connection, now)
@@ -390,10 +385,11 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
             if not _broker(connection, "EnterDesktop", identity.pw_uid):
                 return AuthenticationOutcome.DENIED
             if retained is not None and retained_session(identity.pw_uid, service, connection) != retained:
-                return AuthenticationOutcome.ERROR  # A different session now.
+                raise ValueError("retained session changed")
         # The wait can outlast a grant or use up the daily allowance.
         return _time_outcome(identity.pw_uid, connection)
-    except (GLib.Error, OSError, OverflowError, RuntimeError, TypeError, ValueError, KeyError, IndexError):
+    except Exception as error:  # Any failure refuses. Name its cause, never "no time".
+        syslog.syslog(syslog.LOG_WARNING, f"onpc.session-limit check service={service} {check_failure(error)}")
         return AuthenticationOutcome.ERROR
 
 
@@ -422,11 +418,12 @@ def _malcontent_outcome(uid, connection, now=None):
     allowed, remaining, enabled, extension_active = limits.check_time_remaining(now, 0)
     if not (type(allowed) is bool and type(remaining) is int and type(enabled) is bool and
             type(extension_active) is bool and remaining >= 0):
-        return AuthenticationOutcome.ERROR, False, 0
+        raise ValueError("invalid Malcontent limits")
     if allowed:
         return AuthenticationOutcome.ALLOWED, enabled, remaining if extension_active else 0
-    denied = enabled and remaining == 0
-    return AuthenticationOutcome.DENIED if denied else AuthenticationOutcome.ERROR, enabled, 0
+    if not enabled or remaining:
+        raise ValueError("contradictory Malcontent limits")
+    return AuthenticationOutcome.DENIED, enabled, 0
 
 
 def _time_outcome(uid, connection):
@@ -442,11 +439,11 @@ def _time_outcome(uid, connection):
         TIME_STATUS_TIMEOUT_MS, None,
     ).unpack()
     if additional != 0 or total != max(daily, grant):
-        return AuthenticationOutcome.ERROR
+        raise ValueError("invalid time status")
     return AuthenticationOutcome.ALLOWED if total > 0 else AuthenticationOutcome.DENIED
 
 
-def _log_outcome(outcome: AuthenticationOutcome, *, step: str) -> None:
+def _log_outcome(outcome: AuthenticationOutcome, *, step: str, service: str) -> None:
     labels = {
         AuthenticationOutcome.ALLOWED: "accepted",
         AuthenticationOutcome.FRESH_ALLOWED: "accepted",
@@ -457,7 +454,7 @@ def _log_outcome(outcome: AuthenticationOutcome, *, step: str) -> None:
     syslog.syslog(
         syslog.LOG_INFO if outcome in (AuthenticationOutcome.ALLOWED, AuthenticationOutcome.FRESH_ALLOWED)
         else syslog.LOG_WARNING,
-        f"onpc.session-limit {STEP_LABELS[step]} outcome={labels[outcome]} target=[Child user]",
+        f"onpc.session-limit {STEP_LABELS[step]} outcome={labels[outcome]} service={service} target=[Child user]",
     )
 
 
@@ -488,7 +485,7 @@ def main(arguments=None) -> int:
             selection["pam_uid"] = os.environ.get("ONPC_PAM_UID")
         outcome = desktop_outcome(os.environ.get("PAM_USER", ""), service, step=step, **selection)
         if outcome != AuthenticationOutcome.UNPAIRED:
-            _log_outcome(outcome, step=step)
+            _log_outcome(outcome, step=step, service=service)
         return int(outcome)
     if arguments == ["--session-gate"]:
         # The session gate runs as the signing-in account.

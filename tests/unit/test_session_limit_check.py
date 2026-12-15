@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -25,6 +26,13 @@ with mock.patch.object(gi, "require_version", side_effect=lambda name, version:
                        None if name == "Malcontent" else require_version(name, version)), \
         mock.patch.dict(gi.repository.__dict__, Malcontent=malcontent):
     from tools import session_limit_check
+
+
+@pytest.fixture(autouse=True)
+def journal(monkeypatch):
+    log = mock.Mock()
+    monkeypatch.setattr(session_limit_check.syslog, "syslog", log)
+    return log
 
 
 class Reply:
@@ -322,7 +330,6 @@ def gdm(monkeypatch):
     connection = mock.Mock(call_sync=call)
     state.connection = connection
     monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", lambda *_args: connection)
-    monkeypatch.setattr(session_limit_check.syslog, "syslog", mock.Mock())
 
     def outcome(*, step=AUTHENTICATE, service="gdm-password"):
         monkeypatch.setenv("PAM_USER", "child")
@@ -735,20 +742,32 @@ def test_sddm_checks_the_actual_command_from_a_protected_wayland_entry(monkeypat
     ("--enter", ENTER, "entry")])
 @pytest.mark.parametrize("outcome,status", [
     ("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2), ("UNPAIRED", 3), ("REFUSED", 5)])
-def test_helper_modes_return_and_log_the_policy_result(monkeypatch, argument, step, label, outcome, status):
+def test_helper_modes_return_and_log_the_policy_result(
+        monkeypatch, journal, argument, step, label, outcome, status):
     monkeypatch.setenv("PAM_USER", "child")
     monkeypatch.setenv("PAM_SERVICE", "gdm-fingerprint")
     check = mock.Mock(return_value=session_limit_check.AuthenticationOutcome[outcome])
-    log = mock.Mock()
     monkeypatch.setattr(session_limit_check, "desktop_outcome", check)
-    monkeypatch.setattr(session_limit_check.syslog, "syslog", log)
     assert session_limit_check.main([argument]) == status
     check.assert_called_once_with("child", "gdm-fingerprint", step=step)
     if outcome == "UNPAIRED":
-        log.assert_not_called()  # The PAM module records a refused route.
+        journal.assert_not_called()  # The PAM module records a refused route.
         return
-    (_level, message), _ = log.call_args
+    (_level, message), _ = journal.call_args
     assert message.startswith(f"onpc.session-limit {label} outcome=") and "child" not in message
+    assert message.endswith(" service=gdm-fingerprint target=[Child user]")
+
+
+def test_failed_check_logs_its_cause_beside_the_outcome(monkeypatch, journal):
+    monkeypatch.setenv("PAM_USER", "child")
+    monkeypatch.setenv("PAM_SERVICE", "gdm-password")
+    monkeypatch.setattr(session_limit_check.pwd, "getpwnam", mock.Mock(side_effect=KeyError("private-child")))
+    assert session_limit_check.main(["--authenticate"]) == session_limit_check.AuthenticationOutcome.ERROR
+    cause, outcome = (call.args[1] for call in journal.call_args_list)
+    assert re.fullmatch(r"onpc\.session-limit check service=gdm-password error=KeyError category=other "
+                        r"line=[1-9][0-9]*", cause)
+    assert outcome == ("onpc.session-limit authentication outcome=denied-check-error service=gdm-password "
+                       "target=[Child user]")
 
 
 @pytest.mark.parametrize("limit,service,hooks,os_id,status", [

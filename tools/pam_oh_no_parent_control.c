@@ -413,8 +413,8 @@ open_sddm_station(pam_handle_t *pamh, const struct sddm_station *station,
 
 /* Show Malcontent's translated reason in the PAM information conversation.
  * Like Malcontent, name the child by the account's full name (the first GECOS
- * field), or by the username without one. SDDM also logs this message, so never
- * collect its journal for diagnostics. */
+ * field), or by the username without one. SDDM also logs this message, so
+ * diagnostics never copy its journal. They project exact reviewed lines only. */
 static void
 explain_no_time(pam_handle_t *pamh, const char *username)
 {
@@ -488,17 +488,17 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
     free(type_environment);
     if (child < 0) return PAM_SYSTEM_ERR;
     do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
-    if (waited < 0 || !WIFEXITED(status)) return PAM_SYSTEM_ERR;
-    if (WEXITSTATUS(status) == 0) return PAM_SUCCESS;
-    if (WEXITSTATUS(status) == 1) {
+    const int code = waited >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 127;
+    if (code == 0) return PAM_SUCCESS;
+    if (code == 1) {
         /* SDDM's generic failure string omits the reason. */
         if (operation != NULL && strcmp(service, SDDM_SERVICE) == 0)
             explain_no_time(pamh, username);
         return PAM_ACCT_EXPIRED;
     }
     /* The service signs in through no paired login manager. */
-    if (WEXITSTATUS(status) == 3) return PAM_IGNORE;
-    if (WEXITSTATUS(status) == 4 && expected_uid != NULL && strcmp(operation, "--account") == 0) {
+    if (code == 3) return PAM_IGNORE;
+    if (code == 4 && expected_uid != NULL && strcmp(operation, "--account") == 0) {
         struct sddm_fresh_account *account = malloc(sizeof(*account) + strlen(username) + 1);
         if (account == NULL)
             return PAM_BUF_ERR;
@@ -510,7 +510,10 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
         return result;
     }
     /* This route is unsupported for a limited child. */
-    if (WEXITSTATUS(status) == 5) return PAM_PERM_DENIED;
+    if (code == 5) return PAM_PERM_DENIED;
+    /* The helper logs its own failed checks (2). */
+    if (code != 2 && operation != NULL)
+        pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=helper-failed");
     return PAM_SYSTEM_ERR;
 }
 
@@ -574,7 +577,7 @@ locker_finish(pam_handle_t *pamh, const char *user, const char *service)
 }
 
 static int
-locker_converse(pam_handle_t *pamh, int fd, int64_t deadline, const struct locker_packet *packet)
+locker_converse(pam_handle_t *pamh, int fd, const struct locker_packet *packet)
 {
     const struct pam_conv *conversation = NULL;
     if (pam_get_item(pamh, PAM_CONV, (const void **) &conversation) != PAM_SUCCESS ||
@@ -586,14 +589,14 @@ locker_converse(pam_handle_t *pamh, int fd, int64_t deadline, const struct locke
     int result = conversation->conv(1, messages, &response, conversation->appdata_ptr);
     const int prompt = packet->kind == PAM_PROMPT_ECHO_OFF || packet->kind == PAM_PROMPT_ECHO_ON;
     char *text = response != NULL ? response->resp : NULL;
-    /* A native prompt can stay open after the privileged attempt ends. Do
-     * not relay a later response or reuse it for a fresh attempt. */
-    int64_t now = locker_boottime_ms();
-    if (result == PAM_SUCCESS && now >= 0 && now < deadline &&
-        (prompt ? text != NULL && response->resp_retcode == 0 : text == NULL)) {
+    if (result == PAM_SUCCESS && (prompt ? text != NULL && response->resp_retcode == 0 : text == NULL)) {
         size_t size = text != NULL ? strnlen(text, LOCKER_TEXT_MAX + 1) : 0;
-        if (!locker_send(fd, LOCKER_RESPONSE, text, size))
+        /* Refuse an oversized answer. A native prompt can also outlive a worker
+         * that was stopped: never reuse its answer for a fresh attempt. */
+        if (size > LOCKER_TEXT_MAX)
             result = PAM_CONV_ERR;
+        else if (!locker_send(fd, LOCKER_RESPONSE, text, size))
+            result = PAM_SYSTEM_ERR;
     } else {
         result = PAM_CONV_ERR;
     }
@@ -647,36 +650,40 @@ locker_authenticate(pam_handle_t *pamh, const char *user, const char *service)
     }
     struct ucred peer;
     socklen_t size = sizeof(peer);
+    int answered = 0;
     result = PAM_SYSTEM_ERR;
-    int64_t start = locker_boottime_ms();
-    if (start < 0 || connect(fd, (const struct sockaddr *) &address, sizeof(address)) != 0 ||
+    if (connect(fd, (const struct sockaddr *) &address, sizeof(address)) != 0 ||
         getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || size != sizeof(peer) ||
         peer.uid != LOCKER_AUTHORITY_UID || !locker_send(fd, (unsigned char) factor, NULL, 0))
         goto done;
 
     for (;;) {
         struct locker_packet packet;
-        int length = locker_receive(fd, -1, start + LOCKER_ATTEMPT_MS, &packet);
+        int length = locker_receive(fd, -1, -1, &packet);
         if (length == 1 && packet.kind == LOCKER_RESULT && packet.data[0] < _PAM_RETURN_VALUES &&
             packet.data[0] != PAM_IGNORE) {
             result = packet.data[0];
+            answered = 1;
             break;
         }
         if (length == 0 && packet.kind == LOCKER_EXHAUSTED) {
             explain_no_time(pamh, expected_user);
             result = PAM_ACCT_EXPIRED;
+            answered = 1;
             break;
         }
         if (length < 0 || packet.kind < PAM_PROMPT_ECHO_OFF || packet.kind > PAM_TEXT_INFO ||
             memchr(packet.data, '\0', length) != NULL)
             break;
-        if (locker_converse(pamh, fd, start + LOCKER_ATTEMPT_MS, &packet) != PAM_SUCCESS) {
-            result = PAM_CONV_ERR;
+        result = locker_converse(pamh, fd, &packet);
+        if (result != PAM_SUCCESS)
             break;
-        }
+        result = PAM_SYSTEM_ERR;
     }
 
 done:
+    if (result == PAM_SYSTEM_ERR && !answered)  /* The worker never started or ended early. */
+        pam_syslog(pamh, LOG_WARNING, "onpc.plasma-locker outcome=interrupted");
     close(fd);
     const char *authenticated = NULL;
     if (result == PAM_SUCCESS &&

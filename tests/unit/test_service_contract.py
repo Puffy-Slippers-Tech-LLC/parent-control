@@ -802,6 +802,7 @@ def test_reboot_mode_collects_real_report_and_rechecks_role(tmp_path):
         invocation = mock.Mock()
         with (mock.patch('oh_no_parent_control.service.threading.Thread') as thread,
               mock.patch('oh_no_parent_control.service.collect_kiosk_admission_diagnostics') as admission_probe,
+              mock.patch('oh_no_parent_control.service.collect_sign_in_diagnostics') as sign_in_probe,
               mock.patch('oh_no_parent_control.service.collect_kiosk_diagnostics') as kiosk_probe,
               mock.patch('oh_no_parent_control.service.collect_dependency_diagnostics') as dependencies_probe,
               mock.patch('oh_no_parent_control.service.GLib.idle_add') as idle):
@@ -810,6 +811,7 @@ def test_reboot_mode_collects_real_report_and_rechecks_role(tmp_path):
             thread.assert_called_once()
             service._export_logs_worker(invocation, 1000)
             admission_probe.assert_called_once_with()
+            sign_in_probe.assert_called_once_with(service.broker.sign_in_roles.return_value)
             kiosk_probe.assert_called_once_with(CONFIG_PATH)
             dependencies_probe.assert_called_once_with()
         callback, reply, uid, data = idle.call_args.args
@@ -1146,17 +1148,20 @@ class ServiceContractTests(unittest.TestCase):
         with (mock.patch("oh_no_parent_control.service.GLib.idle_add") as reply,
               mock.patch("oh_no_parent_control.service.collect_kiosk_admission_diagnostics",
                          side_effect=lambda: order.append("admission")),
+              mock.patch("oh_no_parent_control.service.collect_sign_in_diagnostics",
+                         side_effect=lambda _roles: order.append("sign-in")),
               mock.patch("oh_no_parent_control.service.collect_kiosk_diagnostics",
                          side_effect=lambda _path: order.append("kiosk")),
               mock.patch("oh_no_parent_control.service.collect_dependency_diagnostics",
                          side_effect=lambda: order.append("dependencies"))):
             service._export_logs_worker(None, 0)
-        self.assertEqual(order, ["admission", "kiosk", "dependencies", "observe", "snapshot"])
+        self.assertEqual(order, ["admission", "sign-in", "kiosk", "dependencies", "observe", "snapshot"])
         self.assertEqual(reply.call_args.args[3], b"report")
         service.broker.collect_extension_diagnostics.side_effect = RuntimeError("private@example.test")
         with (mock.patch("oh_no_parent_control.service.GLib.idle_add") as reply,
               mock.patch("oh_no_parent_control.service.collect_kiosk_admission_diagnostics",
                          side_effect=RuntimeError("private@example.test")),
+              mock.patch("oh_no_parent_control.service.collect_sign_in_diagnostics"),
               mock.patch("oh_no_parent_control.service.collect_kiosk_diagnostics",
                          side_effect=RuntimeError("private@example.test")),
               mock.patch("oh_no_parent_control.service.collect_dependency_diagnostics",

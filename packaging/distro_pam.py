@@ -40,6 +40,8 @@ FILES = {
 }
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}
 PROFILES = ('oh-no-parent-control-session-limits', 'oh-no-parent-control-kiosk-only')
+# Every PAM service KScreenLocker uses. Plasma 6.8 added face and U2F.
+LOCKER_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard', 'kde-face', 'kde-u2f')
 SDDM_PROFILES = ('oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter')
 
 
@@ -287,7 +289,7 @@ def verify(distribution, *, installed):
     active = '\n'.join(line for stack in files.values() for line in stack)
     if not installed:
         if distribution == 'ubuntu':
-            for name in ('sddm', 'sddm-autologin', 'sddm-greeter', 'kde', 'kde-fingerprint', 'kde-smartcard'):
+            for name in ('sddm', 'sddm-autologin', 'sddm-greeter', *LOCKER_SERVICES):
                 path = PAM / name
                 if os.path.lexists(path):
                     active += '\n' + '\n'.join(logical_lines(path.read_text()))

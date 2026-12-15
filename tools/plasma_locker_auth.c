@@ -7,18 +7,23 @@
 #include <stdlib.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
+#include <syslog.h>
 
 #include "plasma_locker_pam.h"
 
 #ifndef LOCKER_POLICY_CHECK_PATH
 #define LOCKER_POLICY_CHECK_PATH "/usr/libexec/oh-no-parent-control-plasma-locker-check"
 #endif
+/* The check's own calls end within about two minutes. Unlike the child's
+ * answer, a check that takes longer refuses the attempt; the next one retries. */
+#ifndef LOCKER_CHECK_TIMEOUT_MS
+#define LOCKER_CHECK_TIMEOUT_MS 150000
+#endif
 
 struct attempt {
     int socket;
     struct ucred peer;
     int pidfd;
-    int64_t deadline;
 };
 
 static int
@@ -27,8 +32,7 @@ attempt_live(const struct attempt *attempt)
     struct pollfd observed[] = {
         {attempt->socket, POLLIN | POLLRDHUP, 0}, {attempt->pidfd, POLLIN, 0},
     };
-    int64_t now = locker_boottime_ms();
-    return now >= 0 && now < attempt->deadline && poll(observed, 2, 0) == 0;
+    return poll(observed, 2, 0) == 0;
 }
 
 static int
@@ -49,7 +53,7 @@ conversation(int count, const struct pam_message **messages, struct pam_response
                          strnlen(message->msg, LOCKER_TEXT_MAX + 1)))
             goto cancelled;
         struct locker_packet response;
-        int length = locker_receive(attempt->socket, attempt->pidfd, attempt->deadline, &response);
+        int length = locker_receive(attempt->socket, attempt->pidfd, -1, &response);
         int prompt = message->msg_style == PAM_PROMPT_ECHO_OFF || message->msg_style == PAM_PROMPT_ECHO_ON;
         int received = length >= 0 && response.kind == LOCKER_RESPONSE &&
             (prompt ? memchr(response.data, '\0', length) == NULL : length == 0);
@@ -74,14 +78,14 @@ cancelled:
 }
 
 static void
-run_policy_check(const struct attempt *attempt, int fd, pid_t parent)
+run_policy_check(const struct attempt *attempt, int fd, pid_t parent, const char *service)
 {
     /* Spawn before loading PAM. Python sees only a separate control socket,
      * the kernel-supplied IDs and the trusted installed helper path. */
     char uid[32], pid[32];
     snprintf(uid, sizeof(uid), "%lu", (unsigned long) attempt->peer.uid);
     snprintf(pid, sizeof(pid), "%ld", (long) attempt->peer.pid);
-    char *const arguments[] = {(char *) LOCKER_POLICY_CHECK_PATH, uid, pid, NULL};
+    char *const arguments[] = {(char *) LOCKER_POLICY_CHECK_PATH, uid, pid, (char *) service, NULL};
     char *const environment[] = {(char *) "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL};
     if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0L, 0L, 0L) == 0 && getppid() == parent &&
         dup2(fd, STDIN_FILENO) >= 0 && dup2(fd, STDOUT_FILENO) >= 0)
@@ -93,7 +97,7 @@ static int
 read_policy(const struct attempt *attempt, int fd)
 {
     unsigned char decision;
-    if (!locker_wait(fd, attempt->socket, attempt->pidfd, attempt->deadline) ||
+    if (!locker_wait(fd, attempt->socket, attempt->pidfd, LOCKER_CHECK_TIMEOUT_MS) ||
         recv(fd, &decision, 1, MSG_TRUNC | MSG_DONTWAIT) != 1)
         return 0;
     return decision;
@@ -157,8 +161,7 @@ static void
 serve(struct attempt *attempt)
 {
     struct locker_packet request;
-    int64_t request_deadline = locker_boottime_ms() + 3000;
-    if (locker_receive(attempt->socket, attempt->pidfd, request_deadline, &request) != 0 ||
+    if (locker_receive(attempt->socket, attempt->pidfd, 3000, &request) != 0 ||
         request.kind >= LOCKER_SERVICE_COUNT)
         return;
 
@@ -177,7 +180,7 @@ serve(struct attempt *attempt)
     pid_t parent = getpid();
     pid_t child = fork();
     if (child == 0)
-        run_policy_check(attempt, control[1], parent);
+        run_policy_check(attempt, control[1], parent, locker_services[request.kind]);
     close(control[1]);
 
     unsigned char result = PAM_SYSTEM_ERR;
@@ -193,6 +196,13 @@ serve(struct attempt *attempt)
     close(control[0]);
     free(user);
     if (attempt_live(attempt)) {
+        /* Exported diagnostics accept exactly this text, with no identities.
+         * A factor without hardware, such as a fingerprint reader, makes no
+         * attempt. The password service (kde, the first) always records one. */
+        if (result != PAM_AUTHINFO_UNAVAIL || request.kind == 0)
+            syslog(result == PAM_SUCCESS ? LOG_INFO : LOG_WARNING, "onpc.plasma-locker service=%s outcome=%s status=%d",
+                   locker_services[request.kind], exhausted ? "denied-no-time" : result == PAM_SUCCESS ? "accepted" :
+                   result == PAM_AUTH_ERR ? "wrong-credential" : "refused", result);
         if (exhausted)
             (void) locker_send(attempt->socket, LOCKER_EXHAUSTED, NULL, 0);
         else
@@ -203,15 +213,13 @@ serve(struct attempt *attempt)
 int
 main(void)
 {
-    int64_t now = locker_boottime_ms();
-    if (getuid() != LOCKER_AUTHORITY_UID || geteuid() != LOCKER_AUTHORITY_UID || now < 0 ||
+    if (getuid() != LOCKER_AUTHORITY_UID || geteuid() != LOCKER_AUTHORITY_UID ||
         prctl(PR_SET_DUMPABLE, 0, 0L, 0L, 0L) != 0)
         return 1;
 
     /* systemd provides the accepted connection on stdin. Keep it private to
      * the conversation; external PAM modules cannot accidentally read it. */
-    struct attempt attempt = {.socket = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, 3),
-        .pidfd = -1, .deadline = now + LOCKER_ATTEMPT_MS};
+    struct attempt attempt = {.socket = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, 3), .pidfd = -1};
     int null = open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (attempt.socket < 0 || null < 0 || dup2(null, STDIN_FILENO) < 0)
         return 1;

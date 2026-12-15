@@ -93,7 +93,8 @@ TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepar
 LOGOUT_WAIT_SECONDS = 240
 GDM_DENIAL_OPERATION = 'gdm-child-time-denied'
 GDM_TIME_CHECK = 'oh-no-parent-control-session-limit-check'
-GDM_TIME_DENIAL = 'onpc.session-limit authentication outcome=denied-no-time target=[Child user]'
+GDM_TIME_DENIAL = ('onpc.session-limit authentication outcome=denied-no-time service=gdm-password '
+                   'target=[Child user]')
 
 
 class SessionError(RuntimeError):

@@ -9,4 +9,3 @@ StandardInput=socket
 StandardOutput=null
 NoNewPrivileges=yes
 LimitCORE=0
-RuntimeMaxSec=5min

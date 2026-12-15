@@ -5,10 +5,8 @@
 #include <errno.h>
 #include <poll.h>
 #include <pwd.h>
-#include <stdint.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
 
 #ifndef LOCKER_SOCKET_PATH
@@ -21,11 +19,9 @@
 #define LOCKER_INNER_START "authenticate"
 #define LOCKER_INNER_NATIVE "native"
 #define LOCKER_INNER_REACHED "account"
-#ifndef LOCKER_ATTEMPT_MS
-#define LOCKER_ATTEMPT_MS 300000
-#endif
 
-static const char *const locker_services[] = {"kde", "kde-fingerprint", "kde-smartcard"};
+/* Every PAM service KScreenLocker uses. Plasma 6.8 added face and U2F. */
+static const char *const locker_services[] = {"kde", "kde-fingerprint", "kde-smartcard", "kde-face", "kde-u2f"};
 #define LOCKER_SERVICE_COUNT (sizeof(locker_services) / sizeof(locker_services[0]))
 
 /* The service is selected by one enum byte. PAM message types 1–4 keep their
@@ -70,29 +66,20 @@ static inline int locker_account_matches(uid_t uid, const char *name)
     return locker_identity(uid, name, NULL);
 }
 
-static inline int64_t locker_boottime_ms(void)
-{
-    struct timespec now;
-    if (clock_gettime(CLOCK_BOOTTIME, &now) != 0)
-        return -1;
-    return (int64_t) now.tv_sec * 1000 + now.tv_nsec / 1000000;
-}
-
-/* Optional watched descriptors must stay quiet. A disconnected client (or
+/* The native prompt stays open until the child answers it, which can be hours
+ * later or after a suspend. Waits for that answer therefore have no time
+ * limit (-1): they last until either process ends or closes the connection.
+ *
+ * Optional watched descriptors must stay quiet. A disconnected client (or
  * unsolicited client data while waiting for policy) cancels the attempt. */
-static inline int locker_wait(int fd, int peer, int pidfd, int64_t deadline)
+static inline int locker_wait(int fd, int peer, int pidfd, int timeout_ms)
 {
     struct pollfd watched[] = {{fd, POLLIN, 0}, {peer, POLLIN | POLLRDHUP, 0}, {pidfd, POLLIN, 0}};
     int result;
-    do {
-        int64_t now = locker_boottime_ms();
-        if (now < 0 || now >= deadline)
-            return 0;
-        result = poll(watched, 3, (int) (deadline - now));
-    } while (result < 0 && errno == EINTR);
-    int64_t now = locker_boottime_ms();
-    return result > 0 && (watched[0].revents & POLLIN) &&
-        watched[1].revents == 0 && watched[2].revents == 0 && now >= 0 && now < deadline;
+    do
+        result = poll(watched, 3, timeout_ms);
+    while (result < 0 && errno == EINTR);
+    return result > 0 && (watched[0].revents & POLLIN) && watched[1].revents == 0 && watched[2].revents == 0;
 }
 
 static inline int locker_send(int fd, unsigned char kind, const void *data, size_t len)
@@ -104,9 +91,9 @@ static inline int locker_send(int fd, unsigned char kind, const void *data, size
 }
 
 /* Return the payload size, excluding the fixed type byte. */
-static inline int locker_receive(int fd, int pidfd, int64_t deadline, struct locker_packet *packet)
+static inline int locker_receive(int fd, int pidfd, int timeout_ms, struct locker_packet *packet)
 {
-    if (!locker_wait(fd, -1, pidfd, deadline))
+    if (!locker_wait(fd, -1, pidfd, timeout_ms))
         return -1;
     ssize_t size = recv(fd, packet, 1 + LOCKER_TEXT_MAX, MSG_TRUNC | MSG_DONTWAIT);
     if (size < 1 || size > 1 + LOCKER_TEXT_MAX)

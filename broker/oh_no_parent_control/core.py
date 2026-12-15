@@ -4445,6 +4445,16 @@ class Broker:
             rows.append({"user": f"[{role} {ordinals[role]}]", "language": language})
         return {"status": status, "users": rows}
 
+    def sign_in_roles(self) -> dict[int, str]:
+        """Roles for projecting sign-in history; the account IDs are never exported."""
+        try:
+            _status, users = self._accounts.diagnostic_user_roles(
+                excluded_uid=self._load_config().kiosk_uid, deadline=time.monotonic() + 5,
+                limit=MAX_LANGUAGE_USERS)
+        except Exception:
+            return {}
+        return {uid: "parent" if role == "administrator" else "child" for uid, role in users}
+
     def _authorize_own_language(self, caller_uid: int) -> None:
         config = self._load_config()
         if type(caller_uid) is not int or not 0 <= caller_uid <= UINT32_MAX:

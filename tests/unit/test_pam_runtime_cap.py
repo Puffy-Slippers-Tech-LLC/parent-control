@@ -7,7 +7,7 @@ import os
 import pwd
 import socket
 import subprocess
-import time
+import threading
 
 import pytest
 
@@ -477,7 +477,7 @@ def test_packaged_account_stack_scopes_cap_and_entry_to_malcontent_accounts(
 
 
 @pytest.fixture
-def locker_route(request, tmp_path, short_runtime, entry_check, pam_modules):
+def locker_route(tmp_path, short_runtime, entry_check, pam_modules):
     uid = os.getuid()
     if uid == 0:
         pytest.skip("the private locker fixture needs an unprivileged test account")
@@ -489,13 +489,16 @@ def locker_route(request, tmp_path, short_runtime, entry_check, pam_modules):
 import os
 from pathlib import Path
 import sys
+import time
 
-assert sys.argv[1:] == [{str(uid)!r}, {str(os.getpid())!r}]
+assert sys.argv[1:3] == [{str(uid)!r}, {str(os.getpid())!r}]
 result = Path({str(mode)!r}).read_text()
+if result == 'hang':
+    time.sleep(30)
 if result != 'stale':
     os.write(1, b'R')
     if os.read(0, 1) == b'P':
-        Path({str(finished_auth)!r}).write_text('authenticated')
+        Path({str(finished_auth)!r}).write_text(sys.argv[3])
         if result != 'unavailable':
             os.write(1, b'D' if result == 'zero' else b'A')
 ''')
@@ -503,12 +506,12 @@ if result != 'stale':
     mode.write_text("allow")
     entry_check.allow(status=1)
     build_flags = ["-Wall", "-Wextra", "-Werror", f"-DLOCKER_AUTHORITY_UID={uid}"]
-    client_timeout = getattr(request, "param", 10_000)
     for command in (
-        ["-shared", "-fPIC", f'-DLOCKER_SOCKET_PATH="{socket_path}"', f"-DLOCKER_ATTEMPT_MS={client_timeout}",
+        ["-shared", "-fPIC", f'-DLOCKER_SOCKET_PATH="{socket_path}"',
          f'-DSESSION_LIMIT_CHECK_PATH="{entry_check.path}"', '-DLOCKER_ADMIN_GROUP="onpc-fixture-missing"',
          "-o", str(product), str(ROOT / "tools/pam_oh_no_parent_control.c")],
-        [f'-DLOCKER_POLICY_CHECK_PATH="{policy}"', f'-DLOCKER_PAM_CONF_DIR="{tmp_path}"', "-DLOCKER_ATTEMPT_MS=10000",
+        [f'-DLOCKER_POLICY_CHECK_PATH="{policy}"', f'-DLOCKER_PAM_CONF_DIR="{tmp_path}"',
+         "-DLOCKER_CHECK_TIMEOUT_MS=5000",
          "-Wl,--export-dynamic", "-o", str(daemon), str(ROOT / "tools/plasma_locker_auth.c"),
          str(ROOT / "tests/support/pam_audit_fixture.c")],
     ):
@@ -517,7 +520,7 @@ if result != 'stale':
     hook = (ROOT / "data/pam-configs/oh-no-parent-control-plasma-locker").read_text().replace(
         "pam_oh_no_parent_control.so", str(product))
     for service, factor in (("kde", "password"), ("kde-fingerprint", "fingerprint"),
-                            ("kde-smartcard", "smartcard")):
+                            ("kde-smartcard", "smartcard"), ("kde-face", "fingerprint"), ("kde-u2f", "smartcard")):
         native = f"onpc-native-{service}"
         (tmp_path / service).write_text(hook.replace("@NATIVE_SERVICE@", native))
         (tmp_path / native).write_text(
@@ -532,11 +535,15 @@ if result != 'stale':
         listener.listen()
         listener.settimeout(5)
 
-        def serve():
+        def serve(stop=None):
             accepted, _ = listener.accept()
-            with accepted:
-                subprocess.run([str(daemon)], stdin=accepted, stdout=subprocess.DEVNULL,
-                               check=True, timeout=15, pass_fds=scratch_descriptors())
+            with accepted, subprocess.Popen([str(daemon)], stdin=accepted, stdout=subprocess.DEVNULL,
+                                            pass_fds=scratch_descriptors()) as worker:
+                if stop is not None:
+                    assert stop.wait(10)
+                    worker.kill()
+                else:
+                    assert worker.wait(15) == 0
 
         yield serve, mode, finished_auth
 
@@ -545,10 +552,14 @@ if result != 'stale':
     ("kde", "allow", b"private-fixture-token", 0, True, ["locker-password"]),
     ("kde-fingerprint", "allow", None, 0, True, ["Private fingerprint notice"]),
     ("kde-smartcard", "allow", b"private-fixture-token", 0, True, ["locker-smartcard"]),
+    ("kde-face", "allow", None, 0, True, ["Private fingerprint notice"]),
+    ("kde-u2f", "allow", b"private-fixture-token", 0, True, ["locker-smartcard"]),
     ("kde", "allow", b"wrong", PAM_AUTH_ERR, False, ["locker-password"]),
     ("kde", "allow", None, 19, False, ["locker-password"]),
     ("kde", "account-expired", b"private-fixture-token", PAM_ACCT_EXPIRED, False, ["locker-password"]),
     ("kde", "stale", b"private-fixture-token", 4, False, []),
+    # A check that never answers refuses after its bound instead of holding the lock screen.
+    ("kde", "hang", b"private-fixture-token", 4, False, []),
     ("kde", "unavailable", b"private-fixture-token", PAM_PERM_DENIED, True, ["locker-password"]),
     ("kde", "zero", b"private-fixture-token", PAM_ACCT_EXPIRED, True, ["locker-password"]),
 ])
@@ -569,6 +580,8 @@ def test_locker_authenticates_the_native_factor_before_policy(
             assert pam.pam_authenticate(handle, 0) == expected
         worker.result()
     assert finished_auth.exists() is finished
+    if finished:
+        assert finished_auth.read_text() == service
     if mode == "zero":
         style, explanation = messages.pop()
         username = pwd.getpwuid(os.getuid()).pw_name
@@ -605,17 +618,27 @@ def test_limits_enabled_during_the_native_password_prompt_refuse_unlock(locker_r
     assert not finished_auth.exists()
 
 
-@pytest.mark.parametrize("locker_route", [2000], indirect=True)
-def test_locker_password_reply_after_attempt_deadline_is_cancelled(locker_route, tmp_path):
+def test_locker_prompt_has_no_time_limit():
+    # KScreenLocker keeps its password box open until the child answers, even
+    # hours later. A shorter attempt would refuse that correct password.
+    unit = (ROOT / "data/systemd/oh-no-parent-control-plasma-locker@.service").read_text()
+    assert "RuntimeMaxSec" not in unit and "TimeoutStartSec" not in unit
+
+
+def test_locker_password_reply_after_its_worker_stopped_is_refused(locker_route, tmp_path):
     serve, _, finished_auth = locker_route
-    messages = []
+    messages, stop = [], threading.Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        worker = pool.submit(serve)
+        worker = pool.submit(serve, stop)
+
+        def stop_worker():
+            stop.set()
+            worker.result(10)
+
         with pam_transaction(tmp_path, "kde", username=pwd.getpwuid(os.getuid()).pw_name,
                              password=b"private-fixture-token", messages=messages,
-                             on_prompt=lambda: time.sleep(2.1)) as (pam, handle):
-            assert pam.pam_authenticate(handle, 0) == 19  # PAM_CONV_ERR
-        worker.result()
+                             on_prompt=stop_worker) as (pam, handle):
+            assert pam.pam_authenticate(handle, 0) == 4  # PAM_SYSTEM_ERR
     assert [message for _, message in messages] == ["locker-password"]
     assert not finished_auth.exists()
 

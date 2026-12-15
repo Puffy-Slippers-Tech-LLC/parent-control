@@ -213,8 +213,9 @@ sign-in and unlock with the caller-scoped `PrepareOwnSession`. [Session-entry re
 ### Direct Plasma unlock
 
 KScreenLocker accepts the result of PAM authentication before refreshing
-credentials. Wrap the original authentication rules for each enabled native
-service (`kde`, `kde-fingerprint` and `kde-smartcard`) with the
+credentials and never runs the account step. Wrap the original authentication
+rules of every service it uses (`kde`, `kde-fingerprint`, `kde-smartcard`,
+and from Plasma 6.8 `kde-face` and `kde-u2f`) with the
 [locker hooks](../../data/pam-configs/oh-no-parent-control-plasma-locker).
 The [Ubuntu installer](../../packaging/ubuntu_plasma.py) selects the native
 rules for each service separately. It references vendor files in
@@ -229,6 +230,9 @@ current native rules before dropping the old copy. Local edits block replacement
 The [removal transaction](Package-Removal.md#generated-integration-ownership)
 restores each saved service before retiring its copy.
 
+A service the system ships no rules for wraps PAM's `other` rules, which PAM
+would use for it anyway. An unwrapped service would reach only the common
+authentication hook, which leaves the time check to the account step.
 Keep early successes inside the native PAM substack. Administrators, the
 station and confirmed unrestricted accounts keep their native authentication.
 Check the exemption again before returning success. A change during a prompt
@@ -236,7 +240,10 @@ can require a new attempt. For a limited child the
 [PAM module](../../tools/pam_oh_no_parent_control.c) holds the conversation
 open while a [root PAM worker](../../tools/plasma_locker_auth.c) runs the
 same native authentication and account checks. The worker takes the user
-and process from the kernel's credentials for the accepted connection.
+and process from the kernel's credentials for the accepted connection. That
+process is the greeter, or from Plasma 6.8 its
+[PAM worker](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/pamauthenticator.cpp#L318-L335),
+a direct child that the kernel kills when the greeter exits.
 Only the two PAM endpoints exchange prompts and replies.
 
 The [session check](../../tools/plasma_locker_check.py) binds that process
@@ -245,6 +252,27 @@ success and calls the broker's root-only
 [`EnterLockedDesktop`](Broker.md#authorization-and-grant-transactions).
 The worker holds the attempt until the broker replies. Only a confirmed
 zero balance sends the existing time-limit explanation through PAM.
+
+The child's answer has no time limit. KScreenLocker starts an attempt when
+the lock screen first shows its password box and keeps that box open until
+the child answers, which can be hours later or after a suspend. A limit would
+refuse that correct password without checking it. The attempt ends when either
+process exits or closes the connection. Only the worker's wait for its own
+session check is bounded, above the check's own call timeouts: a check that
+hangs refuses the attempt instead of holding the lock screen. A reply that
+arrives after its worker stopped is refused and never relayed to a new
+attempt; KScreenLocker then starts a new one. Each result and each interrupted
+attempt is logged for
+[diagnostics](Logging-and-Feedback.md#sign-in-and-unlock-results).
+
+No target release ships Plasma 6.8 yet. Before supporting it, confirm on a 6.8
+guest that neither of two upstream changes lets a child unlock without these
+hooks. Its greeter and PAM worker become traceable when the account enables
+their debug logging
+([greeter](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/main.cpp#L61)),
+which matters where Yama's ptrace scope is 0, as on Fedora. The greeter also
+takes the PAM result from any later connection to its private D-Bus server
+([connection](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/pamauthenticator.cpp#L337-L345)).
 
 The [session adapter](../../broker/oh_no_parent_control/adapters.py) checks
 the [native locker](../../broker/oh_no_parent_control/plasma_lock.py)
@@ -255,6 +283,11 @@ shares with logind on the same seat. It uses `pidfd_getfd` and
 description. This works on drivers that omit `drm-client-id` and rejects
 an independent open of the same card. A user service outside the login scope
 needs an unambiguous login on that seat and the matching logind display.
+The private connection is the Wayland socket that
+[KWin](https://invent.kde.org/plasma/kwin/-/blob/v6.8.4/src/wayland_server.cpp#L615-L641)
+opens before it starts the greeter in the locked state and closes at unlock.
+Every Plasma 6 release passes it in the greeter's `WAYLAND_SOCKET`. Plasma 6.8
+removed the separate `--ksldfd` channel.
 Without this evidence the broker cannot confirm a lock or pause use of an
 active desktop. The locker can keep reporting the hint to wake the broker.
 

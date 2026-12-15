@@ -252,6 +252,9 @@ class RecordingBroker:
             "diagnostic_user_languages", {"status": "complete", "users": []}, *args,
         )
 
+    def sign_in_roles(self):
+        return self._invoke("sign_in_roles", {})
+
     def observe_grants(self):
         return self._invoke("observe_grants", None)
 

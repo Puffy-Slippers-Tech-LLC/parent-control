@@ -24,6 +24,7 @@ SOURCES = {
     "kiosk": ("gtk", "systemd"),
 }
 BROKER_UNIT = "oh-no-parent-control-broker.service"
+PLASMA_EXPIRY_UNIT = "oh-no-parent-control-plasma-expiry.service"
 KIOSK_APP_UNIT = "oh-no-parent-control-app.service"
 BROKER_STARTUP_FAILURE = "onpc.runtime bootstrap failed"
 FENCE = "ONPC_FAILURE_FENCE"
@@ -416,7 +417,7 @@ def _departed_span(start, fence, *groups):
     return inside, reason or ("" if stopped else _Reason.DEPARTURE)
 
 
-def _python_script(record, script):
+def _python_entry(record, *entry):
     exe, command = record.get("_EXE"), record.get("_CMDLINE")
     if not isinstance(exe, str) or not re.fullmatch(r"/usr/bin/python3(?:\.[0-9]{1,2})?", exe):
         return False
@@ -428,13 +429,13 @@ def _python_script(record, script):
         return False
     if args[:1] == ["-I"]:
         args = args[1:]
-    return args[:1] == [script]
+    return args[:len(entry)] == list(entry)
 
 
 def _from_broker(record):
     return (
         record.get("_UID") == "0" and record.get("_SYSTEMD_UNIT") == BROKER_UNIT
-        and _python_script(record, "/usr/libexec/oh-no-parent-control-broker")
+        and _python_entry(record, "/usr/libexec/oh-no-parent-control-broker")
     )
 
 
@@ -449,16 +450,19 @@ def _source(record, parent_uid, child_uid, kiosk_uid):
     user_unit = record.get("_SYSTEMD_USER_UNIT")
     if _from_broker(record):
         return "broker", "broker"
-    if _role_uid(record, parent_uid) and _python_script(record, "/usr/bin/oh-no-parent-control-parent"):
+    if (record.get("_UID") == "0" and record.get("_SYSTEMD_UNIT") == PLASMA_EXPIRY_UNIT
+            and _python_entry(record, "-B", "-m", "oh_no_parent_control.plasma_expiry")):
+        return "broker", "broker"
+    if _role_uid(record, parent_uid) and _python_entry(record, "/usr/bin/oh-no-parent-control-parent"):
         return "parent", "gtk"
     if (_role_uid(record, kiosk_uid) and user_unit == KIOSK_APP_UNIT
-            and _python_script(record, "/usr/bin/oh-no-parent-control")):
+            and _python_entry(record, "/usr/bin/oh-no-parent-control")):
         return "kiosk", "gtk"
     if _role_uid(record, child_uid):
         if (record.get("_EXE") == "/usr/bin/gnome-shell" and isinstance(user_unit, str)
                 and re.fullmatch(r"org\.gnome\.Shell(?:@[A-Za-z0-9_.-]+)?\.service", user_unit)):
             return "child", "gnome-shell"
-        if _python_script(record, "/usr/bin/oh-no-parent-control-child"):
+        if _python_entry(record, "/usr/bin/oh-no-parent-control-child"):
             return "child", "gtk"
     return None
 

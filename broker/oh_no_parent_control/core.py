@@ -432,6 +432,10 @@ class TimerUsage(Protocol):
     def record_usage(self, uid: int, start: int, end: int) -> None: ...
 
 
+class SessionOwnerChanged(RuntimeError):
+    """The pinned session manager was replaced. Its session IDs are no longer valid."""
+
+
 class Sessions(Protocol):
     def resolve(self, sender: str, *,
                 timeout_seconds: float = SESSION_LOCK_TIMEOUT_SECONDS) -> SessionState | None: ...
@@ -1989,7 +1993,8 @@ class Broker:
                 or self._read_live_grant(uid) != expected_grant):
             raise Stale("application policy or grant changed during reconciliation")
 
-    def apply_usable_time(self, *, balance: Callable[[int], int | None] | None = None) -> float | None:
+    def apply_usable_time(self, *, balance: Callable[[int], int | None] | None = None,
+                          watched: dict[str, SessionState] | None = None) -> float | None:
         """Record use and apply expiry independently for each desktop pairing.
 
         The periodic pass calls this beside the soft-app ends. Logind also wakes
@@ -1997,18 +2002,37 @@ class Broker:
         or the computer prepares to sleep or shut down. Each pass reads
         sessions, use and grants afresh, so a restarted broker carries on where
         the last stopped. Return seconds until the soonest counting child could
-        run out.
+        run out. A handoff with pinned logind may carry only the initially
+        watched desktops. Remove them from that watch as they settle.
         """
         if self._sessions is None or not broker_manages_use():
             self._delay_sleep(False)
+            if watched is not None:
+                watched.clear()
             return None
         def read_balance(uid: int, configured: bool) -> int | None:
             if balance is not None:
                 return balance(uid)
             return self._usable_seconds(uid, grant_only=not configured)
 
+        def selected(session: SessionState) -> bool:
+            return watched is None or (
+                (original := watched.get(session.path)) is not None and _same_session(session, original))
+
         try:
-            sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            if watched is None:
+                sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            else:
+                try:
+                    self._sessions.verify_owner(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                except SessionOwnerChanged:
+                    watched.clear()
+                    self._delay_sleep(False)
+                    return None
+                sessions = tuple(current for path in watched
+                                 if (current := self._sessions.find(
+                                     path, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)) is not None
+                                 and selected(current))
             stopping = self._sessions.preparing_for_sleep_or_shutdown(
                 timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
@@ -2021,22 +2045,50 @@ class Broker:
         config = self._load_config()
         limits = {}  # Each child's screen-time switch; other accounts are left alone.
         expiry_limits = set()
+        unavailable_limits = set()
+        check_native_limits = watched is not None or self._plasma_policy is not None
         for uid in {session.uid for session in (*counted, *expiring)}:
             try:
                 self._target(config, uid, unavailable_is_backend_failure=True)
                 limits[uid] = self._load_request_preferences(uid)["parent_control_enabled"]
-                if limits[uid] or (self._plasma_policy is not None and self._screen_time_limits_enabled(uid, False)):
+                if limits[uid] or (check_native_limits and self._screen_time_limits_enabled(uid, False)):
                     expiry_limits.add(uid)
             except (AccessDenied, InvalidRequest):
-                pass  # Not a managed child.
+                if watched is not None:
+                    # The live account no longer qualifies. Drop its in-memory
+                    # watch without recording against the changed account.
+                    for session in sessions:
+                        if session.uid == uid:
+                            self._counted_stretches.pop(session.path, None)
             except BrokerError as error:
                 # The child's desktops stay as they are until the next pass.
+                unavailable_limits.add(uid)
                 self._report_counted_use("limits", error)
+        if watched is not None:
+            tracked_uids = {uid for uid, _, _ in self._counted_stretches.values()}
+            limits = {uid: configured for uid, configured in limits.items()
+                      if uid in expiry_limits or (uid in tracked_uids and uid not in unavailable_limits)}
         # A desktop is in use while it is active and unlocked, even with nobody at it.
         in_use = {session.path for session in counted
                   if limits.get(session.uid) and session.active and not session.locked and not stopping}
         if self._timer_usage is not None:
             self._count_desktop_use(counted, limits, in_use)
+
+        def close_on_lock(session: SessionState, configured: bool) -> None:
+            pairing = _live_desktop_pairing(session)
+            if self._timer_usage is not None and pairing is not None and pairing.broker_records_use:
+                now = self._now().timestamp()
+                if not self._update_desktop_use(session, configured, False, int(now), now - self._monotonic()):
+                    return
+            del watched[session.path]
+
+        if watched is not None:
+            pending = {session.path for session in expiring
+                       if (session.uid in unavailable_limits or
+                           (session.uid in expiry_limits and (not session.locked or session.idle is False)))}
+            # A completed stretch whose write failed stays with the pass for retry.
+            for path in watched.keys() - pending - self._counted_stretches.keys():
+                del watched[path]
 
         # A deadline runs only while the child's desktop is in use. Switching
         # back to a desktop wakes the pass, which locks it if the time ran out.
@@ -2045,7 +2097,9 @@ class Broker:
                     if session.uid in expiry_limits and session.active and not session.locked and not stopping}:
             usable = read_balance(uid, limits[uid])
             if usable == 0:
-                usable = self._end_usable_time(uid, read_balance)
+                usable = self._end_usable_time(
+                    uid, read_balance, selected=selected, check_native_limits=check_native_limits,
+                    on_locked=close_on_lock if watched is not None else None)
                 if usable is None:
                     continue  # Completed locks and failed confirmations use the regular pass.
             # An unavailable read can keep a wake-up pending at the last
@@ -2090,26 +2144,32 @@ class Broker:
         for session in sessions:
             if session.uid not in limits:
                 continue
-            tracked = self._counted_stretches.get(session.path)
-            if session.idle is not False and tracked is not None:
-                # Another program set the hint: record the stretch it hid first.
-                if not self._record_stretch(session.uid, tracked[1], now):
-                    continue
-                del self._counted_stretches[session.path]
-            start = max(0, int((session.idle_since_monotonic or session.started_monotonic) / 1_000_000 + offset))
-            if session.path in in_use:
-                if session.idle is not False:
-                    if not self._set_idle_hint(session, False):
-                        continue
-                    start = now
-                    LOG.info("core.counted-use", stage="open", outcome="done", seconds=0)
-                self._counted_stretches[session.path] = (session.uid, start, None)
-            elif session.idle is False:
-                record = limits[session.uid] or session.path in self._counted_stretches
-                if (not record or self._record_stretch(session.uid, start, now)) and self._set_idle_hint(session, True):
-                    self._counted_stretches.pop(session.path, None)
+            self._update_desktop_use(session, limits[session.uid], session.path in in_use, now, offset)
         if not in_use:
             self._delay_sleep(False)
+
+    def _update_desktop_use(self, session: SessionState, configured: bool, in_use: bool,
+                            now: int, offset: float) -> bool:
+        tracked = self._counted_stretches.get(session.path)
+        if session.idle is not False and tracked is not None:
+            # Another program set the hint: record the stretch it hid first.
+            if not self._record_stretch(session.uid, tracked[1], now):
+                return False
+            del self._counted_stretches[session.path]
+        start = max(0, int((session.idle_since_monotonic or session.started_monotonic) / 1_000_000 + offset))
+        if in_use:
+            if session.idle is not False:
+                if not self._set_idle_hint(session, False):
+                    return False
+                start = now
+                LOG.info("core.counted-use", stage="open", outcome="done", seconds=0)
+            self._counted_stretches[session.path] = (session.uid, start, None)
+        elif session.idle is False:
+            record = configured or tracked is not None
+            if (record and not self._record_stretch(session.uid, start, now)) or not self._set_idle_hint(session, True):
+                return False
+            self._counted_stretches.pop(session.path, None)
+        return True
 
     def _record_stretch(self, uid: int, start: int, end: int) -> bool:
         try:
@@ -2189,7 +2249,9 @@ class Broker:
         )
         return max(daily, running)
 
-    def _end_usable_time(self, uid: int, balance: Callable[[int, bool], int | None]) -> int | None:
+    def _end_usable_time(self, uid: int, balance: Callable[[int, bool], int | None], *,
+                         selected: Callable[[SessionState], bool], check_native_limits: bool,
+                         on_locked: Callable[[SessionState, bool], None] | None) -> int | None:
         """Lock the child's unlocked desktops once a recheck confirms zero usable time.
 
         The recheck runs under the transaction lock, so an approval, a renewed
@@ -2209,7 +2271,7 @@ class Broker:
             else:
                 preferences = self._load_request_preferences(uid)
                 configured = preferences["parent_control_enabled"]
-                enabled = configured or (self._plasma_policy is not None and self._screen_time_limits_enabled(uid, False))
+                enabled = configured or (check_native_limits and self._screen_time_limits_enabled(uid, False))
                 usable = balance(uid, configured) if enabled else None
                 if usable != 0:
                     outcome = "superseded"
@@ -2217,7 +2279,8 @@ class Broker:
                 self._lock_child_desktops(
                     SavedTimeContext(0, "", "usable-time-end", target, preferences, None),
                     operation="usable-time-end",
-                    select_session=lambda session: session.active and _broker_expires(session))
+                    select_session=lambda session: session.active and _broker_expires(session) and selected(session),
+                    on_locked=None if on_locked is None else lambda session: on_locked(session, configured))
                 outcome = "locked"
         except Exception as error:
             emit_backend_failure(error if isinstance(error, BrokerError) else
@@ -4229,6 +4292,7 @@ class Broker:
     def _lock_child_desktops(self, context: SavedTimeContext, *,
                              operation: str = "pause",
                              select_session: Callable[[SessionState], bool] = lambda _session: True,
+                             on_locked: Callable[[SessionState], None] | None = None,
                              ) -> tuple[datetime, float] | None:
         """Lock the child's local desktops and return when the caller's own lock was requested."""
         others = tuple(session for session in self._unlocked_child_desktops(context) if select_session(session))
@@ -4243,13 +4307,29 @@ class Broker:
             requested_at = self._now(), self._monotonic()
             outcome = "request-failed"
             try:
+                if on_locked is not None:
+                    # Scoped expiry uses a pinned logind. Validate the exact
+                    # retained desktop again before sending its lock request.
+                    self._sessions.verify_owner(timeout_seconds=self._lock_time_remaining(deadline))
+                    current = self._read_lock_session(session, deadline)
+                    if not select_session(current):
+                        outcome = "superseded"
+                        continue
+                    if current.locked:
+                        outcome = "locked"
+                        on_locked(current)
+                        continue
                 try:
                     self._sessions.lock(session.session_id, timeout_seconds=self._lock_time_remaining(deadline))
                 except Exception as error:
                     raise BackendFailure("could not lock desktop session") from error
                 outcome = "lock-unconfirmed"
-                while not self._read_lock_session(session, deadline).locked:
+                while not (current := self._read_lock_session(session, deadline)).locked:
                     self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
+                if on_locked is not None:
+                    if not _broker_expires(current):
+                        raise BackendFailure("desktop pairing changed during locking")
+                    on_locked(current)
                 outcome = "locked"
             finally:
                 log_saved_time("grant.lock", operation=operation, surface=context.request_kind, outcome=outcome)

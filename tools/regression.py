@@ -1164,6 +1164,7 @@ class Run:
                 qualification_failure='--qualification-failure' in normalized,
                 **({'native_inputs': True} if native_inputs else {}),
                 fresh_install=upgrade_inputs or '--previous-artifacts' in normalized,
+                target_family=configured.family,
                 target_package_format=configured.require_package_format())
             return {execution.phase + '::' + execution.case_id
                     for execution in selection.executions}

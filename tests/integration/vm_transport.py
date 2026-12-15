@@ -108,7 +108,7 @@ def readiness_events():
         libvirt.virEventRemoveTimeout(timer)
 
 
-def ssh(config, *, attempts=1, transition=False, control_path=None):
+def ssh(config, *, attempts=1, transition=False, control_path=None, keepalive=True):
     directory = config['directory']
     # Lifecycle requests let SSH report a lost connection before their caller
     # observes the transition independently. Other commands use the controller.
@@ -118,7 +118,7 @@ def ssh(config, *, attempts=1, transition=False, control_path=None):
             '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
             '-o', 'UserKnownHostsFile=' + directory + '/known-hosts',
             '-o', 'GlobalKnownHostsFile=/dev/null', '-o', f'ConnectionAttempts={attempts}',
-            *connect, *control, '-o', f'ServerAliveInterval={10 if transition else 0}',
+            *connect, *control, '-o', f'ServerAliveInterval={10 if transition and keepalive else 0}',
             '-o', 'ServerAliveCountMax=3', 'root@' + config['hostname']]
 
 
@@ -210,7 +210,7 @@ class Transport:
             lease.set_probe_transport(self)
 
     @contextmanager
-    def persistent_session(self):
+    def persistent_session(self, *, across_suspend=False):
         """Keep PAM's root SSH session open across a guarded greeter history."""
         from tools.test_storage import runtime_directory
 
@@ -218,7 +218,9 @@ class Transport:
                 'transport:control-owner')
         with runtime_directory() as directory:
             path = directory / 'ssh-session'
-            argv = ssh(self.config, transition=True)
+            # The controller owns the wake and deadline. SSH cannot answer
+            # keepalives while the guest intentionally sleeps.
+            argv = ssh(self.config, transition=True, keepalive=not across_suspend)
             self.guard(self.config)
             self.commands.run([*argv[:-1], '-M', '-N', '-f', '-S', str(path),
                                '-o', 'ControlPersist=60', argv[-1]],

@@ -102,6 +102,7 @@ if [ "$1" = install ] || [ "$1" = upgrade ]; then
             *) echo 'oh-no-parent-control: broker did not stop; unpack must be retried' >&2; exit 1 ;;
         esac
     fi
+@desktop_stop_expiry@
     # Bootstrap the release-history origin even when the old payload predates
     # What's New. Keep the input across interrupted unpack/configure retries.
     previous_product="$state/previous-product.json"

@@ -173,6 +173,12 @@ TIMER_REPLACEMENT_CASE = 'test_timer_replacement_before_expiry'
 LOCK_COMPLETION_CASE = 'test_secure_lock_completion'
 LOCK_RETRY_CASE = 'test_transient_lock_recovery'
 LOCK_OUTAGE_CASE = 'test_persistent_lock_outage'
+PLASMA_POLICY_CASE = 'test_plasma_session_bus_policy'
+PLASMA_EXPIRY_CASE = 'test_plasma_expiry_recovery'
+PLASMA_BROKER_STOP_CASE = 'test_plasma_broker_stop'
+PLASMA_EXPIRY_CASES = (PLASMA_EXPIRY_CASE, PLASMA_BROKER_STOP_CASE)
+PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES)
+PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
                         POLICY_ORDER_CASE, SESSION_REPLACEMENT_CASE, BROKER_CRASH_CASE, BROKER_STOP_CASE,
                         BROKER_STALL_CASE, TIMER_REPLACEMENT_CASE, LOCK_COMPLETION_CASE, LOCK_RETRY_CASE,
@@ -541,7 +547,7 @@ def case_phases(area, case_id):
 
 def resolve_selection(area=None, test=None, *, inventories=None, qualification_failure=False,
                       fresh_install=False, target_package_format=None, recording_ids=None,
-                      native_inputs=False):
+                      native_inputs=False, target_family=None):
     """Resolve an exact case or registered family and its phase prerequisites."""
     require(native_inputs is not True, 'selection:native-update-pending')
     require(test != NATIVE_UPDATE_CASE, 'selection:native-update-pending')
@@ -565,6 +571,11 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     else:
         inventories = {name: tuple(cases) for name, cases in inventories.items()}
     require(set(inventories) == set(AREA_SOURCES), 'selection:incomplete-registry')
+    if (area, test) == ('session', PLASMA_BROKER_STOP_CASE) or any(
+            identity.case_id == PLASMA_BROKER_STOP_CASE for identity in identities):
+        # The focused history has its own result identity and stays out of
+        # ordinary system collection, which already includes case 326.
+        inventories['session'] += (PLASMA_BROKER_STOP_CASE,)
     for name, cases in inventories.items():
         require(cases and len(cases) == len(set(cases)), f'selection:invalid-registry:{name}')
     require(all(identity.case_id in inventories.get(identity.area, ()) for identity in identities),
@@ -585,6 +596,11 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     require(test not in incompatible_histories, 'selection:history-package-format-mismatch')
     require(not any(identity.case_id in incompatible_histories for identity in identities),
             'selection:history-package-format-mismatch')
+    if target_family is not None and target_family != PLASMA_SESSION_FAMILY:
+        require(test not in PLASMA_SESSION_CASES and not any(
+            identity.case_id in PLASMA_SESSION_CASES for identity in identities),
+            'selection:plasma-session-requires-kubuntu')
+        incompatible_histories.update(PLASMA_SESSION_CASES)
     for name, cases in inventories.items():
         inventories[name] = tuple(case for case in cases if case not in incompatible_histories)
 
@@ -675,6 +691,8 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     available = {name: inventories[name] for name in chosen_areas}
     if any(item.case_id in GRAPHICAL_EXPIRY_CASES for item in executions):
         prerequisites.append('one-shot-gdm-grant-fixture-and-second-reboot')
+    if any(item.case_id in PLASMA_SESSION_CASES for item in executions):
+        prerequisites.extend(('fixture-passwords', 'guarded-sddm-plasma-desktop-entry'))
     if any(item.area == 'authorization' and item.case_id != KIOSK_AGENT_CASE for item in executions):
         prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
     if any(item.case_id == KIOSK_AGENT_CASE for item in executions):
@@ -1607,13 +1625,18 @@ def scenario_fixture_files(selection, *, target=None):
     """
     trusted = any(item.case_id in (TRUSTED_FIXTURES_CASE, PREVIOUS_POLICY_CASE)
                   for item in selection.executions)
-    mechanical = trusted or any(item.phase in PAM_PHASES or item.area in ('enforcement', 'removal')
-                                for item in selection.executions)
+    plasma_policy = any(item.case_id == PLASMA_POLICY_CASE for item in selection.executions)
+    mechanical = trusted or plasma_policy or any(
+        item.phase in PAM_PHASES or item.area in ('enforcement', 'removal')
+        for item in selection.executions)
     files = ['fixtures/mechanical/onpc-test-application'] if mechanical else []
     if trusted:
         from tests.fixtures.native_assets import activity_sources
         files.extend(('fixtures/mechanical/identity-trusted-hard',
                       'fixtures/mechanical/identity-trusted-soft', *activity_sources()))
+    elif plasma_policy:
+        files.extend(('fixtures/mechanical/identity-trusted-hard',
+                      'fixtures/mechanical/identity-trusted-soft'))
     elif any(item.case_id in ('test_partial_app_termination_retry', ENTRY_RETRY_CASE)
              for item in selection.executions):
         files.append('fixtures/mechanical/identity-trusted-hard')
@@ -1908,7 +1931,7 @@ def stage_selected_inputs(selection, destination):
     if selection.qualification_failure:
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
     if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
-                            FIREFOX_ENTRY_CASE, ENTRY_RETRY_CASE)
+                            FIREFOX_ENTRY_CASE, ENTRY_RETRY_CASE, *PLASMA_SESSION_CASES)
            for item in selection.executions):
         # This stdlib-only command has its own guarded CLI. It does not import
         # its host observation adapter when run for one pinned desktop action.
@@ -1957,7 +1980,8 @@ def stage_selected_inputs(selection, destination):
         identity['generated_files'] = {gate.name: {
             'sha256': baseline.digest(gate), 'sources': {source: hashlib.sha256(code).hexdigest()},
         }}
-    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE)
+    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
+                            *PLASMA_EXPIRY_CASES)
            for item in selection.executions):
         sys.path.insert(0, str(ROOT / 'tests/e2e'))
         from ui_observations import UI_PROGRAM_SOURCES, guest_ui_program
@@ -1989,7 +2013,8 @@ def stage_selected_inputs(selection, destination):
                         baseline.digest(ROOT / 'tests/e2e/startup_observations.py')}}
     if (any(phase in selection.phases for phase in ATTACHED_ENTRY_PHASES) or
             any(item.case_id in (*GRAPHICAL_EXPIRY_CASES, SAVED_TIME_LOCK_CASE,
-                                 KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE, FIREFOX_ENTRY_CASE)
+                                 KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE, FIREFOX_ENTRY_CASE,
+                                 *PLASMA_SESSION_CASES)
                 for item in selection.executions)):
         # The graphical input manifest also validates its worker's deferred
         # imports, before the attached desktop observer is constructed.
@@ -2301,14 +2326,16 @@ def phase_executions(selection, phase):
 
 def pytest_command(run, phase, selection, *, observe_faults=False):
     require(phase in PHASE_ORDER, 'pytest:phase')
-    selectors = [f'{PAYLOAD}/{AREA_SOURCES[item.area].name}::{item.case_id}'
-                 for item in phase_executions(selection, phase)]
+    executions = phase_executions(selection, phase)
+    selectors = [f'{PAYLOAD}/{AREA_SOURCES[item.area].name}::{item.case_id}' for item in executions]
+    broker_stop_only = any(item.case_id == PLASMA_BROKER_STOP_CASE for item in executions)
     qualification = (['-p', 'system_qualification', '--onpc-qualification-failure']
                      if selection.qualification_failure and phase == 'authorization' else [])
     reveal_events = ['--capture=tee-sys'] if phase == SAVED_TIME_ORDINARY_PHASE else []
     return ['env', f'ONPC_EXPECTED_RUN={run}', 'PYTEST_DISABLE_PLUGIN_AUTOLOAD=1',
             f'ONPC_SYSTEM_PHASE={PHASE_SEMANTICS.get(phase, phase)}',
             f'ONPC_SYSTEM_EXECUTION_PHASE={phase}',
+            f'ONPC_PLASMA_BROKER_STOP_ONLY={int(broker_stop_only)}',
             f'ONPC_PRODUCT_FAILURE_OBSERVATION={int(observe_faults)}',
             'ONPC_REGRESSION_EVENTS=1', f'ONPC_REGRESSION_PRIVATE={PAYLOAD}/results',
             f'PYTHONPATH={PAYLOAD}:/usr/lib/oh-no-parent-control/broker:/usr/lib/oh-no-parent-control',
@@ -2682,10 +2709,12 @@ def extension_monitor_preparation(vm, run, lease, directory, ledger,
         'extension-parent-stage-child-entry', then=on_parent_request)
 
 
-def fixture_desktop_request(vm, run, enter_desktop, *operations, then=None):
+def fixture_desktop_request(vm, run, enter_desktop, *operations, then=None, named=False):
     """Allow a selected pytest history to request its next guarded entry."""
     pending = b''
     remaining = iter(operations)
+    allowed = {('ONPC-PLASMA-SESSION ' + action).encode(): action for action in operations} if named else {}
+    prefix = b'ONPC-PLASMA-SESSION ' if named else b'ONPC-FIXTURE-DESKTOP-ENTRY'
 
     def on_output(data):
         nonlocal pending
@@ -2694,9 +2723,9 @@ def fixture_desktop_request(vm, run, enter_desktop, *operations, then=None):
         pending += data
         while b'\n' in pending:
             line, pending = pending.split(b'\n', 1)
-            if line != b'ONPC-FIXTURE-DESKTOP-ENTRY':
+            if not (line.startswith(prefix) if named else line == prefix):
                 continue
-            entry = next(remaining, None)
+            entry = allowed.pop(line, None) if named else next(remaining, None)
             require(entry is not None, 'fixture-desktop:unexpected-entry-request')
             previous_progress = vm.commands.progress
             vm.commands.progress = None
@@ -2831,11 +2860,15 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
     clean = isinstance(guest, dict) and guest.get('fixture_boundary') == 'clean'
     graphical_expiry = any(item.case_id in GRAPHICAL_EXPIRY_CASES
                            for item in selection.executions)
+    plasma_cases = [item.case_id for item in selection.executions
+                    if item.case_id in PLASMA_SESSION_CASES]
     # These histories have different entitlement/order witnesses. The public
     # attempt planner restores for each case; never credit one history to the other.
     require(sum(item.case_id in GRAPHICAL_EXPIRY_CASES
                 for item in selection.executions) <= 1,
             'selection:separate-graphical-expiry-histories')
+    require(not plasma_cases or len(phase_executions(selection, 'session')) == 1,
+            'selection:separate-plasma-session-histories')
     fixture_context = None
     history = snapshot_history or HistoryObservation(vm, ledger)
     history.vm = vm
@@ -2873,9 +2906,12 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         if any(item.case_id == KIOSK_AGENT_CASE for item in selection.executions):
             # Shared station/Parent operations verify their native fixture closure.
             subsets += ('native',)
-        if graphical_expiry or 'extension-login' in selection.phases:
+        if (graphical_expiry or any(case in PLASMA_EXPIRY_CASES for case in plasma_cases)
+                or 'extension-login' in selection.phases):
             from e2e_fixture_preparation import ACTIVITY_SUBSETS
             subsets += ACTIVITY_SUBSETS
+        if PLASMA_POLICY_CASE in plasma_cases:
+            subsets += ('trusted-soft', 'trusted-soft-launcher')
         if any(item.case_id in (PREVIOUS_POLICY_CASE, TRUSTED_FIXTURES_CASE)
                for item in selection.executions):
             # This history sets and observes distinct hard/soft policies.
@@ -3002,6 +3038,80 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                   operation=operation, greeter='sddm' if manager == b'sddm.service' else 'gdm',
                                   retained=retained)
+
+    def run_plasma_session(case):
+        sys.path.insert(0, str(ROOT / 'tests/e2e'))
+        from calendar_fixture import prepare_ordinary_clock
+
+        policy = case == PLASMA_POLICY_CASE
+        entries = ({
+            'plasma-policy-child-initial': ('child', None),
+            'plasma-policy-peer-initial': ('standard', None),
+            'plasma-policy-child-protected': ('child', None),
+            'plasma-policy-child-grant': ('child', 'child'),
+            'plasma-policy-child-after-soft-end': ('child', 'child'),
+        } if policy else {
+            'plasma-expiry-child-initial': ('child', None),
+            'plasma-expiry-peer-initial': ('standard', 'child'),
+            'plasma-expiry-child-retained': ('child', 'standard'),
+            'plasma-expiry-child-recovered': ('child', 'child'),
+            'plasma-expiry-peer-final': ('standard', 'child' if case == PLASMA_BROKER_STOP_CASE else None),
+            'plasma-expiry-reader-return': ('child', 'child'),
+            'plasma-expiry-suspend-return': ('child', 'child'),
+            'plasma-expiry-untrusted-report-return': ('child', 'child'),
+        })
+        keys = ({
+            'plasma-policy-baseline-key': 'child',
+            'plasma-policy-live-key': 'child',
+            'plasma-policy-peer-key': 'other',
+            'plasma-policy-fresh-key': 'child',
+        } if policy else {
+            'plasma-expiry-lock-outage': 'child',
+            'plasma-expiry-lock-restarted': 'child',
+            'plasma-expiry-reader-lock': 'child',
+            'plasma-expiry-untrusted-report-lock': 'child',
+        })
+        suspend = ('plasma-expiry-suspend',) if case == PLASMA_EXPIRY_CASE else ()
+
+        def enter(operation):
+            if operation in suspend:
+                boot = vm.call(['/usr/bin/cat', '/proc/sys/kernel/random/boot_id'], timeout=15)
+                vm.suspend_wake(hashlib.sha256(boot).hexdigest(), duration=45,
+                                deadline=time.monotonic() + 240, guard=lease.guard)
+                return
+            if operation in keys:
+                from graphical_lease import send_vnc_key
+                lease.guard()
+                script, args = ('system_plasma_session_policy.py', ['--locker-ready', keys[operation]]) if policy else (
+                    'system_plasma_expiry.py', ['locked-input-ready'])
+                response = vm.call(['env', f'ONPC_EXPECTED_RUN={run}', 'PYTHONDONTWRITEBYTECODE=1',
+                                    '/usr/bin/python3', '-B', PAYLOAD + '/' + script, *args], timeout=25)
+                if policy:
+                    require(response.strip() == b'locker-ready', 'plasma-session:locker-proof')
+                else:
+                    proof = json.loads(response)
+                    require(set(proof) == {'ready', 'boot_sha256', 'session_sha256'} and proof['ready'] is True
+                            and all(isinstance(proof[key], str) and re.fullmatch('[a-f0-9]{64}', proof[key])
+                                    for key in ('boot_sha256', 'session_sha256')),
+                            'plasma-expiry:locked-input-proof')
+                send_vnc_key(lease, 'shift')
+                return
+            role, source = entries[operation]
+            if source is not None:
+                from session_control import observe
+                observe(vm, source + '-plasma-return-greeter')
+            enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                  role=role, operation=operation, greeter='sddm')
+
+        manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
+                           'display-manager.service'], timeout=30).strip()
+        require(manager == b'sddm.service', 'plasma-session:expected-sddm')
+        prepare_ordinary_clock(vm)
+        # Keep one SSH session through SDDM entry and the expiry history's suspend.
+        with vm.persistent_session(across_suspend=bool(suspend)):
+            vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
+            request = fixture_desktop_request(vm, run, enter, *entries, *keys, *suspend, named=True)
+            run_phase('session', on_output=request)
 
     run = lease.state['run']
     qualification_pending = False
@@ -3324,6 +3434,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             with ledger.measure('test', operation='pytest-' + phase):
                 if already_installed:
                     require_fixture_ready()
+                if phase == 'session' and plasma_cases:
+                    run_plasma_session(plasma_cases[0])
+                    continue
                 guest_request = (extension_monitor_preparation(
                     vm, run, lease, directory, ledger, fixture_context, fixture_selection)
                     if phase == 'extension' and any(
@@ -3553,6 +3666,7 @@ def main(argv=None):
                                           recording_ids=args.id,
                                           qualification_failure=args.qualification_failure,
                                           fresh_install=args.previous_artifacts is not None,
+                                          target_family=configured.family if configured is not None else None,
                                           target_package_format=(configured.require_package_format()
                                                                  if configured is not None else None))
             print_selection(selection)
@@ -3565,6 +3679,7 @@ def main(argv=None):
                                       recording_ids=args.id,
                                       qualification_failure=args.qualification_failure,
                                       fresh_install=args.previous_artifacts is not None,
+                                      target_family=configured.family,
                                       target_package_format=configured.require_package_format())
         require(not any(item.case_id in PREVIOUS_HISTORY_CASES for item in selection.executions)
                 or args.previous_artifacts is not None,

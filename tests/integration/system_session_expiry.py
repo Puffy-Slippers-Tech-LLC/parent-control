@@ -7,7 +7,7 @@ outer VM lease restores the guest; no process or session is discovered for killi
 
 import ctypes
 import configparser
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
 import pwd
@@ -93,12 +93,18 @@ def grant(uid, seconds):
     # Fixture setup uses the same public property that the product writes. It
     # is not recorded as an approved request or a customer interaction.
     issued = int(time.time())
+    set_fixture_grant(uid, (issued, seconds))
+    return issued + seconds
+
+
+def set_fixture_grant(uid, value):
+    guest.guard()
+    issued, seconds = value
     guest.run(['busctl', '--system', 'set-property', 'org.freedesktop.Accounts',
                f'/org/freedesktop/Accounts/User{uid}', LIMITS, 'ActiveExtension',
                '(tu)', str(issued), str(seconds)])
     guest.require(account_property(uid, LIMITS, 'ActiveExtension') == [issued, seconds],
                   'expiry:fixture-grant-readback')
-    return issued + seconds
 
 
 def wait_for_grant_expiry(expires_at):
@@ -107,6 +113,35 @@ def wait_for_grant_expiry(expires_at):
         budget = end - time.monotonic()
         guest.require(budget > 0, 'expiry:pam-grant-did-not-expire')
         time.sleep(min(remaining, budget, 1))
+
+
+@contextmanager
+def interrupted_usage_reader():
+    """Stop the installed usage service under an attempt-owned activation mask."""
+    # Use the dependency's actual D-Bus activation unit; never guess an alias
+    # or mask an arbitrary unit supplied by fixture state.
+    activation = configparser.ConfigParser()
+    activation.read('/usr/share/dbus-1/system-services/org.freedesktop.MalcontentTimer1.service')
+    unit = activation.get('D-BUS Service', 'SystemdService')
+    guest.require(unit == 'malcontent-timerd.service', 'usage-read:activation-unit')
+    mask = Path('/run/systemd/system') / unit
+    identity = guest.runtime_service_mask(unit, category='usage-read')
+    try:
+        # The daemon can finish at its 30-second inactivity boundary. Allow
+        # systemd's native 90-second stop budget plus transport headroom rather
+        # than racing that normal exit with a 30-second command deadline.
+        guest.run(['systemctl', 'stop', unit])
+        stopped = guest.parse_properties(guest.run([
+            'systemctl', 'show', unit, '-p', 'ActiveState', '-p', 'MainPID']),
+            ('ActiveState', 'MainPID'), category='usage-read:service-state')
+        guest.require(stopped['ActiveState'] in ('inactive', 'failed') and stopped['MainPID'] == '0',
+                      'usage-read:service-not-stopped')
+        yield
+        guest.runtime_service_mask(unit, category='usage-read', identity=identity)
+    finally:
+        guest.remove_runtime_service_mask(unit, identity, category='usage-read')
+        guest.run(['systemctl', 'start', unit], timeout=30)
+    guest.require(not mask.exists() and not mask.is_symlink(), 'usage-read:mask-retained')
 
 
 def verify_usage_reader_recovery(record):
@@ -128,24 +163,7 @@ def verify_usage_reader_recovery(record):
                   'usage-read:initial-estimate')
     record('onpc.usage-read.initial', 'real-child-scoped-query-succeeded')
 
-    # Use the dependency's actual D-Bus activation unit; never guess an alias
-    # or mask an arbitrary unit supplied by fixture state.
-    activation = configparser.ConfigParser()
-    activation.read('/usr/share/dbus-1/system-services/org.freedesktop.MalcontentTimer1.service')
-    unit = activation.get('D-BUS Service', 'SystemdService')
-    guest.require(unit == 'malcontent-timerd.service', 'usage-read:activation-unit')
-    mask = Path('/run/systemd/system') / unit
-    identity = guest.runtime_service_mask(unit, category='usage-read')
-    try:
-        # The daemon can finish at its 30-second inactivity boundary. Allow
-        # systemd's native 90-second stop budget plus transport headroom rather
-        # than racing that normal exit with a 30-second command deadline.
-        guest.run(['systemctl', 'stop', unit])
-        stopped = guest.parse_properties(guest.run([
-            'systemctl', 'show', unit, '-p', 'ActiveState', '-p', 'MainPID']),
-            ('ActiveState', 'MainPID'), category='usage-read:service-state')
-        guest.require(stopped['ActiveState'] in ('inactive', 'failed') and stopped['MainPID'] == '0',
-                      'usage-read:service-not-stopped')
+    with interrupted_usage_reader():
         with allow_product_fault('broker', 'backend'):
             reply = call(parent, *operation)
         guest.require(reply == {'error': guest.BUS + '.Error.BackendFailure'},
@@ -153,17 +171,12 @@ def verify_usage_reader_recovery(record):
         guest.require(account_states(before) == before,
                       'usage-read:outage-account-writes')
         record('onpc.usage-read.refused', 'backend-unavailable; no-balance; accounts-unchanged')
-    finally:
-        guest.remove_runtime_service_mask(unit, identity, category='usage-read')
-        guest.run(['systemctl', 'start', unit], timeout=30)
 
     recovered = accepted(call(parent, *operation), category='usage-read:retry-query')
     guest.require(len(recovered) == 4 and recovered[2] == 120
                   and recovered[3] == max(recovered[:2]) + 120,
                   'usage-read:recovered-estimate')
-    guest.require(not mask.exists() and not mask.is_symlink()
-                  and account_states(before) == before,
-                  'usage-read:recovery-account-writes-or-mask')
+    guest.require(account_states(before) == before, 'usage-read:recovery-account-writes')
     record('onpc.usage-read.recovered', 'identical-query-succeeded; accounts-unchanged; mask-removed')
 
 

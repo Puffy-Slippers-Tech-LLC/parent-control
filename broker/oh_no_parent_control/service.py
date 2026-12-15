@@ -12,6 +12,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import (
 from common.oh_no_parent_control_ui.reboot import product_reboot_required
 import os
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -26,12 +27,15 @@ from gi.repository import Gio, GLib
 
 from . import config
 from .adapters import (
-    ACCOUNTS_NAME, APP_FILTER_INTERFACE, LOGIN_NAME, LOGIN_SESSION_INTERFACE, PROPERTIES_INTERFACE,
+    ACCOUNTS_NAME, APP_FILTER_INTERFACE, BROKER_NAME as BUS_NAME, LOGIN_NAME, LOGIN_SESSION_INTERFACE,
+    PROPERTIES_INTERFACE,
+    SYSTEMD_MANAGER_INTERFACE, SYSTEMD_NAME, SYSTEMD_PATH,
     AccountsService, CallerCredentials, LogindSessions, TimerUsage,
 )
 from .authorization import PolkitAuthorizer
 from .app_termination import RunningAppTerminator
 from .catalog import list_apps
+from .config import CONFIG_PATH
 from .core import (
     AccessDenied, BackendFailure, Broker, BrokerError, Busy, InvalidRequest, RollbackFailure,
     emit_backend_failure, local_now,
@@ -53,10 +57,9 @@ from .sddm_return import SddmReturnEvidence
 from .snap_policy import SnapPolicy
 
 LOG = get_logger("service")
-BUS_NAME = "com.puffyslippers.OhNoParentControl1"
 OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
-CONFIG_PATH = os.environ.get("OH_NO_PARENT_CONTROL_CONFIG", "/etc/oh-no-parent-control/config.json")
+PLASMA_EXPIRY_UNIT = "oh-no-parent-control-plasma-expiry.service"
 MAX_SAVED_TIME_WORKERS = 4
 MAX_QUEUED_GRANT_RECOVERIES = 32
 
@@ -383,6 +386,7 @@ class ServiceDependencies:
     realtime: Any = time.time
     plasma_policy: Any = None
     plasma_panel_factory: Any = None
+    take_over_plasma_expiry: Any = None
 
 
 def production_dependencies(connection) -> ServiceDependencies:
@@ -414,6 +418,7 @@ def production_dependencies(connection) -> ServiceDependencies:
         sessions=sessions,
         plasma_policy=PlasmaPolicy(connection, sessions=sessions, transport=extensions) if supports_plasma else None,
         plasma_panel_factory=PlasmaPanel if supports_plasma else None,
+        take_over_plasma_expiry=_stop_plasma_expiry if supports_plasma else None,
     )
 
 
@@ -422,6 +427,7 @@ class Service:
     _has_plasma_policy = False
     _has_snap_policy = False
     _plasma_panel = None
+    _taking_over_plasma_expiry = False
 
     def __init__(self, connection, log_writer, *, dependencies=None, diagnostics_only=False):
         # Real monotonic time, independent of injected policy/usage clocks.
@@ -462,7 +468,11 @@ class Service:
             # No policy reconciliation, extension activation, cap cleanup,
             # subscriptions or background workers are safe before this reboot.
             return
-        self._start_policy(dependencies)
+        try:
+            self._start_policy(dependencies)
+        except Exception:
+            self.close()
+            raise
 
     def _compose_broker(self, dependencies):
         self.credentials = dependencies.credentials
@@ -512,8 +522,16 @@ class Service:
             if cap_uids:
                 LOG.info("service.003", child_count=len(cap_uids))
         self._startup_times["caps_attempted_ns"] = time.monotonic_ns()
+        # Keep the continuation running through required policy setup. Grant
+        # recovery is the first step that can change the balance it enforces.
+        if dependencies.take_over_plasma_expiry is not None:
+            dependencies.take_over_plasma_expiry()
+            self._taking_over_plasma_expiry = True
         if dependencies.grant_store is not None:
             self.broker.recover_grants_at_startup()
+        if self._taking_over_plasma_expiry:
+            # Check for expiry now, before the second Snap reconciliation.
+            self._apply_usable_time()
         self._refresh_snap_policy()
         self._app_filter_signal_id = self.connection.signal_subscribe(
             ACCOUNTS_NAME, PROPERTIES_INTERFACE, "PropertiesChanged",
@@ -532,12 +550,6 @@ class Service:
             self._login_signal_id = self.connection.signal_subscribe(
                 LOGIN_NAME, None, None, None, None, Gio.DBusSignalFlags.NONE, self._login_changed,
             )
-            self._policy_rescan_thread = threading.Thread(
-                target=self._periodic_policy_rescan,
-                name="broker-policy-rescan",
-                daemon=True,
-            )
-            self._policy_rescan_thread.start()
         self._grant_signal_id = self.connection.signal_subscribe(
             ACCOUNTS_NAME, PROPERTIES_INTERFACE, "PropertiesChanged",
             None, "com.endlessm.ParentalControls.SessionLimits",
@@ -586,13 +598,7 @@ class Service:
             LOG.warning("service.soft-app-end-failed", error_type=error_code(error))
             record_exception(error)
             soft_deadline = None
-        try:
-            usable = self.broker.apply_usable_time()
-            usable_deadline = None if usable is None else time.monotonic() + usable
-        except Exception as error:
-            LOG.warning("service.usable-time-failed", error_type=error_code(error))
-            record_exception(error)
-            usable_deadline = None
+        usable_deadline = self._apply_usable_time()
         try:
             self.broker.retry_session_entries()
         except Exception as error:
@@ -600,6 +606,15 @@ class Service:
             record_exception(error)
         return min((deadline for deadline in (soft_deadline, usable_deadline) if deadline is not None),
                    default=None)
+
+    def _apply_usable_time(self):
+        try:
+            usable = self.broker.apply_usable_time()
+            return None if usable is None else time.monotonic() + usable
+        except Exception as error:
+            LOG.warning("service.usable-time-failed", error_type=error_code(error))
+            record_exception(error)
+            return None
 
     def _login_changed(self, _connection, _sender, _path, _interface, member, parameters, *_args):
         if member == "PropertiesChanged":
@@ -739,6 +754,21 @@ class Service:
         if self.diagnostics_only:
             LOG.warning("service.diagnostics-only")
             return
+        if self._plasma_panel is not None:
+            try:
+                self._plasma_panel.start()
+            except RuntimeError as error:
+                get_logger("core").warning("core.plasma-panel", stage="startup", error_type=error_code(error))
+        # Start the recorder after registration. Failed setup can return
+        # enforcement to the continuation without racing a background pass.
+        if self._policy_rescan_interval_seconds is not None:
+            thread = threading.Thread(
+                target=self._periodic_policy_rescan,
+                name="broker-policy-rescan",
+                daemon=True,
+            )
+            thread.start()
+            self._policy_rescan_thread = thread
         start = self._startup_times["started_ns"]
         LOG.info("service.ready",
                  policy_ms=(self._startup_times["policy_ready_ns"] - start) // 1_000_000,
@@ -746,15 +776,13 @@ class Service:
                  register_ms=(self._startup_times["register_finished_ns"] -
                               self._startup_times["register_started_ns"]) // 1_000_000,
                  total_ms=(self._startup_times["register_finished_ns"] - start) // 1_000_000)
-        if self._plasma_panel is not None:
-            try:
-                self._plasma_panel.start()
-            except RuntimeError as error:
-                get_logger("core").warning("core.plasma-panel", stage="startup", error_type=error_code(error))
         self._grant_changed()
+        self._taking_over_plasma_expiry = False
 
     def close(self):
         """Release transport resources owned by this service instance."""
+        failed_takeover = self._taking_over_plasma_expiry
+        self._taking_over_plasma_expiry = False
         self._sddm_return.close()
         if self._plasma_panel is not None:
             self._plasma_panel.close()
@@ -771,7 +799,9 @@ class Service:
             self._extension_monitor.close()
             self._extension_monitor = None
         if self._policy_rescan_thread is not None:
-            self._policy_rescan_thread.join(timeout=1)
+            # The continuation waits for our name. Keep it until the recorder
+            # has stopped. Systemd bounds the service's shutdown.
+            self._policy_rescan_thread.join(timeout=None if self._has_plasma_policy else 1)
             self._policy_rescan_thread = None
         if self._grant_signal_id is not None:
             self.connection.signal_unsubscribe(self._grant_signal_id)
@@ -785,6 +815,10 @@ class Service:
         if self._registration_id is not None:
             self.connection.unregister_object(self._registration_id)
             self._registration_id = None
+        if failed_takeover:
+            # We may never have owned the bus name, so drain the service
+            # before the continuation can begin recording again.
+            _start_plasma_expiry(self.connection)
 
     @operation_scope
     def _method_call(self, _connection, sender, _path, _interface, method,
@@ -1376,6 +1410,36 @@ class Service:
         return GLib.SOURCE_REMOVE
 
 
+def _stop_plasma_expiry():
+    # Wait for the worker's final pass before taking over its usage recorder.
+    # This runs after the launcher's trust wait, which can take two minutes.
+    subprocess.run(
+        ["/usr/bin/systemctl", "--no-ask-password", "stop", PLASMA_EXPIRY_UNIT],
+        stdin=subprocess.DEVNULL, check=True, timeout=15,
+    )
+
+
+def _start_plasma_expiry(connection):
+    try:
+        if LogindSessions(connection).preparing_for_shutdown(timeout_seconds=1):
+            return
+    except (GLib.Error, TimeoutError, RuntimeError) as error:
+        # An unavailable shutdown hint cannot cancel protection.
+        record_exception(error)
+    # A runtime mask can remove unit drop-ins while this broker is running.
+    # Queue the handoff here, without waiting for our name to be released or
+    # replacing a conflicting job such as system shutdown.
+    try:
+        connection.call_sync(
+            SYSTEMD_NAME, SYSTEMD_PATH, SYSTEMD_MANAGER_INTERFACE, "StartUnit",
+            GLib.Variant("(ss)", (PLASMA_EXPIRY_UNIT, "fail")), GLib.VariantType.new("(o)"),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, None,
+        )
+    except GLib.Error as error:
+        emit_failure_once("broker", "dependency", error)
+        record_exception(error)
+
+
 def main(*, diagnostics_only=False):
     if os.geteuid() != 0:
         emit_failure("broker", "startup")
@@ -1396,8 +1460,8 @@ def main(*, diagnostics_only=False):
     def on_bus_acquired(_connection, _name):
         try:
             service = Service(_connection, log_writer, diagnostics_only=diagnostics_only)
-            service.register()
             service_holder.append(service)
+            service.register()
             if not diagnostics_only:
                 LOG.info("service.024")
         except Exception as error:
@@ -1412,12 +1476,18 @@ def main(*, diagnostics_only=False):
         LOG.critical("service.026")
         loop.quit()
 
+    def on_stop():
+        if not diagnostics_only and service_holder and service_holder[0]._has_plasma_policy:
+            _start_plasma_expiry(service_holder[0].connection)
+        loop.quit()
+        return GLib.SOURCE_REMOVE
+
     owner_id = Gio.bus_own_name(
         Gio.BusType.SYSTEM, BUS_NAME, Gio.BusNameOwnerFlags.NONE,
         on_bus_acquired, None, on_name_lost,
     )
     for signum in (signal.SIGTERM, signal.SIGINT):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, loop.quit)
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signum, on_stop)
     try:
         loop.run()
     finally:

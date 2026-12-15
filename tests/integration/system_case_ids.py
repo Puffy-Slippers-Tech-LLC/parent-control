@@ -671,6 +671,13 @@ CASES = (
                  'Keep the Firefox Snap blocked after sign-in and close it when newly blocked'),
     CaseIdentity(324, 'enforcement', 'test_broker_retries_app_blocks_after_entry',
                  'Keep app blocks working after a child signs in or unlocks'),
+    CaseIdentity(325, 'session', 'test_plasma_session_bus_policy',
+                 'Protect a child’s locked Plasma desktop when limits change'),
+    CaseIdentity(326, 'session', 'test_plasma_expiry_recovery',
+                 'Keep child limits working through interruptions on Plasma'),
+    # This explicit selector reuses case 326's broker-stop history.
+    CaseIdentity(327, 'session', 'test_plasma_broker_stop',
+                 'Lock the Plasma desktop on time while the broker is stopped'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

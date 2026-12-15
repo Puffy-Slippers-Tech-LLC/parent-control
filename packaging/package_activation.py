@@ -172,6 +172,7 @@ def activation_for(path: str) -> str:
         "usr/lib/oh-no-parent-control/common/oh_no_parent_control_ui/app_policy.py",
         "usr/lib/systemd/system/oh-no-parent-control-broker.service",
         "usr/lib/systemd/system/oh-no-parent-control-broker.service.d/plasma.conf",
+        "usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service",
         "usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf",
     } or path.startswith((
         "usr/lib/oh-no-parent-control/broker/",

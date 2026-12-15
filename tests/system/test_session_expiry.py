@@ -72,6 +72,35 @@ def test_persistent_lock_outage(record_testsuite_property):
     verify_lock_outage(record_testsuite_property)
 
 
+@pytest.fixture
+def plasma_desktop(record_testsuite_property, capfd):
+    from system_assertions import validation_stage
+    from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
+
+    def enter(step):
+        with validation_stage('plasma', step, record=record_testsuite_property), capfd.disabled():
+            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-PLASMA-SESSION ' + step, timeout=660)
+
+    return enter
+
+
+def test_plasma_session_bus_policy(record_testsuite_property, plasma_desktop):
+    from system_plasma_session_policy import verify
+    verify(record_testsuite_property, plasma_desktop)
+
+
+def test_plasma_expiry_recovery(record_testsuite_property, plasma_desktop):
+    from system_plasma_expiry import verify_plasma_expiry_recovery
+    verify_plasma_expiry_recovery(record_testsuite_property, plasma_desktop)
+
+
+if os.environ.get('ONPC_PLASMA_BROKER_STOP_ONLY') == '1':
+    # Explicit installed qualification only. Keep the full case and its ID.
+    def test_plasma_broker_stop(record_testsuite_property, plasma_desktop):
+        from system_plasma_expiry import verify_plasma_expiry_recovery
+        verify_plasma_expiry_recovery(record_testsuite_property, plasma_desktop, broker_stop_only=True)
+
+
 def test_saved_time_lock_before_capture(record_testsuite_property):
     import system_guest as guest
     from system_saved_time_lock import verify

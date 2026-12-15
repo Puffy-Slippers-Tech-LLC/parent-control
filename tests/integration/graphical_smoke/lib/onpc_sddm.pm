@@ -8,7 +8,8 @@ use onpc_password ();
 use onpc_progress ();
 use testapi ();
 
-my %usernames = (parent => 'onpc-parent-jamie', child => 'onpc-child-riley');
+my %usernames = (parent => 'onpc-parent-jamie', child => 'onpc-child-riley',
+    'other-child' => 'onpc-child-jordan');
 
 sub _consume_input_receipt {
     my ($journey, $stage) = @_;
@@ -47,12 +48,16 @@ sub sign_in {
 sub fixture_desktop {
     onpc_progress::operation('Signing in to the declared fixture desktop');
     my ($exchange, $invocations, $challenges) = @_;
-    die 'sddm:fixture-entry-plan' unless @_ == 3 && ref($exchange) eq 'CODE';
+    die 'sddm:fixture-entry-plan' unless @_ == 3 && ref($exchange) eq 'CODE'
+        && ref($challenges) eq 'HASH' && keys(%$challenges) == 1;
+    my ($id) = keys(%$challenges);
+    die 'sddm:fixture-entry-role' unless $id =~ /\A(child|other-child)-login\z/;
+    my $role = $1;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-desktop', review => 0);
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    $journey->consume_observation('child-desktop', sign_in($journey, 'child'));
+    $journey->consume_observation("$role-desktop", sign_in($journey, $role));
     $journey->finish();
 }
 

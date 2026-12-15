@@ -132,7 +132,7 @@ Read only the mandates triggered by the work:
 | --- | --- |
 | UI automation, including previews and test adapters | [UI automation mandate](docs/Mandates/UI-Automation-Mandate.MD): route selection, public IDs, provider exception, input/result guards |
 | VM operations, preparation or live tests | [VM mandate](docs/Mandates/VM-Mandate.MD): registered targets, unattended authorization, watch, leases and baseline lifetime |
-| Probe a manually restored VM | [Manual install probe](tests/README.md#inspecting-a-manually-started-vm) |
+| "Take over" or "probe" a VM, however it was started | Full control is authorized: use `tools/test-vm --vm NAME` `exec`, `screenshot`, `send-key` and `boot` on the [guest as it is](tests/README.md#controlling-a-manually-started-vm). Never ask to shut it down first |
 | Test/fixture/tool storage or cleanup changes | [Test storage mandate](docs/Mandates/Test-Storage-Mandate.md): shared allocation, retention, identity and screenshot exceptions |
 
 Read the VM mandate before VM work; it owns selector-specific authorization and

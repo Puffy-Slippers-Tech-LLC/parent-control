@@ -2592,29 +2592,35 @@ def connect(lease):
     return connect_saved_transport(lease, lease.commands.directory, record, hostname)
 
 
+def input_payload():
+    """Read the caller's opened input file.
+
+    The unprivileged launcher opened the source. Never open a host pathname
+    as root, or block reading an interactive/pipe descriptor.
+    """
+    info = os.fstat(0)
+    limit = 64 * 1024 * 1024
+    system.require(stat.S_ISREG(info.st_mode) and info.st_size <= limit and
+                   os.lseek(0, 0, os.SEEK_CUR) == 0, 'vm-probe:invalid-input')
+    payload = sys.stdin.buffer.read(limit + 1)
+    system.require(len(payload) == info.st_size, 'vm-probe:input-changed')
+    return payload
+
+
+def forward_output(data, stream):
+    destination = sys.stdout.buffer if stream == 'stdout' else sys.stderr.buffer
+    destination.write(data)
+    destination.flush()
+
+
 def execute(lease, command, timeout, *, input_stream=False):
     """Probe the present instance; never boot, restore, rekey or correct time."""
     # The caller has resumed the shared maintenance lease. Existing detached
     # display observation stays attached throughout and outlives this command.
     with operation('Running a root command in the owned guest'):
-        payload = None
-        if input_stream:
-            # The unprivileged launcher opened the source. Never open a host
-            # pathname as root, or block reading an interactive/pipe descriptor.
-            info = os.fstat(0)
-            limit = 64 * 1024 * 1024
-            system.require(stat.S_ISREG(info.st_mode) and info.st_size <= limit and
-                           os.lseek(0, 0, os.SEEK_CUR) == 0, 'vm-probe:invalid-input')
-            payload = sys.stdin.buffer.read(limit + 1)
-            system.require(len(payload) == info.st_size, 'vm-probe:input-changed')
+        payload = input_payload() if input_stream else None
         transport = connect(lease)
-
-        def output(data, stream):
-            destination = sys.stdout.buffer if stream == 'stdout' else sys.stderr.buffer
-            destination.write(data)
-            destination.flush()
-
-        transport.call(command, timeout=timeout, check=False, on_stream=output,
+        transport.call(command, timeout=timeout, check=False, on_stream=forward_output,
                        **({'input': payload} if input_stream else {}))
         # Guard probes can replace Commands.last_returncode; capture it first.
         status = transport.commands.last_returncode

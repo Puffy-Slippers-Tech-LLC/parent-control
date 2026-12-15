@@ -1125,10 +1125,10 @@ replacement by name alone.
 | --- | --- |
 | `tools/test-vm --vm NAME status` / `xml` | Inspect only the pinned guest using a read-only connection |
 | `tools/test-vm --vm NAME snapshots` | Read snapshot names and saved XML for only that pinned guest; never restore or change a snapshot |
-| `tools/test-vm --vm NAME inspect-install` | Read package versions, broker state and the matching system journal from a running manual guest using the [fixture password and baseline SSH host key](../tests/README.md#inspecting-a-manually-started-vm) |
+| `tools/test-vm --vm NAME boot` | Start, resume or wake the guest in its current state; never restore a snapshot. Refuses an unfinished maintenance attempt |
 | `tools/test-vm --vm NAME reproduce-suspend-active-grant` | Replay the shared real grant-only profile, original child activity, suspend/wake and legitimate guarded unlock, then read the child desktop through the same bound observer without advancing the journey. Close the worker and retain the owned child scene for inspection followed by `stop`; no customer acceptance credit. |
 | `tools/test-vm --vm NAME reproduce-suspend-expired-grant` | Replay the shared real grant-only profile, original child activity and sleep across the original deadline. Stop at the first post-wake lock-surface read, close the worker and retain the same locked child for guarded `exec` diagnosis followed by `stop`; no customer acceptance credit. |
-| `tools/test-vm --vm NAME exec [--timeout SECONDS] -- COMMAND [ARG ...]` | Execute as guest root in the current owned online app-snapshot maintenance instance; reuse saved private credentials, strict SSH host-key and guest identity checks, shared observation and the exclusive lease; preserve guest state and return its command status |
+| `tools/test-vm --vm NAME exec [--timeout SECONDS] [--input-file FILE] -- COMMAND [ARG ...]` | Execute as guest root in any running registered guest, preserving its state and returning the command status. A maintenance instance uses its saved private credentials and exclusive lease; any other guest uses the [fixture password and baseline SSH host key](../tests/README.md#controlling-a-manually-started-vm) |
 | `tools/disable-extension --vm NAME` | Explicit development-only extension isolation in that same owned running maintenance instance, through `test-vm exec`; deploy an unshipped launcher/override, restart the broker and disable eligible children's extensions. No VM boot, restore, snapshot capture or production package changes; [usage and lifetime](../tests/support/README.md#development-only-extension-isolation). |
 | `tools/test-vm --vm NAME reproduce-gdm-denial` | Diagnostic-only replay of the shared fresh-child zero-time journey through its bounded Cancel sequence; close the graphical worker and retain the owned online guest before final account-list observation, for `exec` probes followed by `stop`. No acceptance credit. |
 | `tools/test-vm --vm NAME reproduce-remove-selected` | Replay case 180's shared spare-child setup, saved choices and single guarded removal; observe Parent's automatic Riley fallback once without advancing that boundary, close the worker and retain Parent for guarded `exec` diagnosis followed by `stop`. Requires the maintained named package input; no acceptance credit. |
@@ -1160,8 +1160,8 @@ replacement by name alone.
 | `tools/test-vm --vm NAME start --fixture-maintenance` | Start dedicated product-free Ubuntu/Fedora maintenance for the fixed `trusted-hard` subset; see [idle fixture maintenance](../tests/integration/README.md#idle-fixture-maintenance-refresh) |
 | `tools/test-vm --vm NAME sync-fixtures` | Build/select current native input in that same host owner and explicitly verify or replace the idle maintenance generation; refuse uncertain ownership, sessions and changed subsets |
 | `tools/test-vm --vm NAME reboot` | Request reboot over the same recorded instance's guarded SSH transport and verify its new boot; preserve guest state |
-| `tools/test-vm --vm NAME send-key 28` | Send 1–16 numeric Linux keycodes (1–255) to that instance; no shell or host command |
-| `tools/test-vm --vm NAME screenshot` | Capture the owned running guest through the legacy `/tmp/onpc-vm-screen-*` allocation; migration to [shared storage](Mandates/Test-Storage-Mandate.md#required-shared-allocation-routes) remains required. This is separate from the caller-owned PNG export exception. |
+| `tools/test-vm --vm NAME send-key 28` | Send 1–16 numeric Linux keycodes (1–255) to any running registered guest; no shell or host command |
+| `tools/test-vm --vm NAME screenshot` | Capture any running registered guest through the legacy `/tmp/onpc-vm-screen-*` allocation, readable by the caller on the printed host; migration to [shared storage](Mandates/Test-Storage-Mandate.md#required-shared-allocation-routes) remains required. This is separate from the caller-owned PNG export exception. |
 | `tools/test-vm --vm NAME stop` | Stop only that recorded maintenance instance, verify/restore the outer baseline and original domain configuration, leave it off; interrupted record cleanup after completion requires exact off-state, configuration, snapshot and guest audits before retiring matching records |
 | `tools/test-vm --vm NAME reset` | Restore the accepted outer baseline while idle, leaving the VM off |
 | `tools/test-vm --vm NAME recover-online ID` | After explicit authorization of the inspected instance, restore its baseline and leave it off. A fully recorded maintenance instance requires its exact saved owner, run and instance, even if SSH credentials are unavailable; an interrupted online start retains matching private snapshot and isolation proofs. |
@@ -1259,11 +1259,11 @@ are metadata-redefined without restoring or deleting them, retaining their
 current selection. Baseline proof and image bytes remain intact. Previously
 cached app snapshots retain their original baseline digest and must pass the
 ordinary reuse checks before use.
-An already-running manually started VM is not adopted. Stop the maintenance
+`exec`, `screenshot` and `send-key` work in an already-running manually started
+VM without adopting it; lifecycle commands still refuse it. Stop the maintenance
 attempt before starting installed/E2E tests. A helper failure preserves its
 record and evidence for diagnosis; unsupported interrupted phases require a
 controller fix, not deletion of journals or a raw `virsh` workaround.
-For install diagnostics on the current manual boot, use `inspect-install`.
 
 Use the installed/graphical runner for ordinary tests. These maintenance
 commands do not produce complete customer-journey evidence. The existing

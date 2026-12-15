@@ -1173,7 +1173,7 @@ minimum qualified versions, accepts newer security/maintenance versions,
 generates missing SSH host keys, enables SSH, and checks root public-key
 authentication and password authentication for the prepared diagnostic account.
 The offline inspection records the public SSH host key in the finalized baseline
-for the [manual install probe](../README.md#inspecting-a-manually-started-vm).
+for [controlling a manually started VM](../README.md#controlling-a-manually-started-vm).
 Repeats with matching packages skip APT refresh and installation. Failed
 prerequisites prevent a new success record.
 

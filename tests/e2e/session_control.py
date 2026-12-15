@@ -67,9 +67,11 @@ BINDINGS['standard-desktop-identity'] = ('standard', 'desktop-identity')
 LABELS['desktop-identity'] = 'Verifying the preserved desktop identity'
 BINDINGS['parent-plasma-desktop'] = ('parent', 'plasma-desktop')
 BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
+BINDINGS['standard-plasma-desktop'] = ('standard', 'plasma-desktop')
 BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
 BINDINGS['child-plasma-logout'] = ('child', 'plasma-logout')
 BINDINGS['child-plasma-return-greeter'] = ('child', 'plasma-return-greeter')
+BINDINGS['standard-plasma-return-greeter'] = ('standard', 'plasma-return-greeter')
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
 LABELS['plasma-logout'] = 'Signing out of the Plasma desktop'
 LABELS['plasma-return-greeter'] = 'Returning from the locked Plasma desktop to the login screen'
@@ -296,16 +298,18 @@ def plasma_metadata(current, uid):
     identity = source_identity(current, uid)
     props = current[identity]
     metadata = {name: props[name] for name in PLASMA_DESKTOP}
-    require(metadata == PLASMA_DESKTOP and props['LockedHint'] == 'no', 'plasma-session')
+    require(metadata == PLASMA_DESKTOP, 'plasma-session')
     return identity, metadata
 
 
 def plasma_entry(account, *, logout=False):
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
     uid = account.pw_uid
+    observed = None
     if logout:
         before = sessions(deadline=deadline, desktop_metadata=True)
         source, _metadata = plasma_metadata(before, uid)
+        require(before[source]['LockedHint'] == 'no', 'plasma-session')
         call(['/usr/bin/busctl', '--user', 'call', 'org.kde.Shutdown', '/Shutdown',
               'org.kde.Shutdown', 'logout'], deadline=deadline, env=environment(account),
              user=uid, group=account.pw_gid, extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
@@ -317,8 +321,13 @@ def plasma_entry(account, *, logout=False):
         else:
             active = active_graphical(current)
             if active is not None and active[1]['Class'] != 'greeter':
-                return plasma_metadata(current, uid)[1]
-        time.sleep(.2)
+                identity, metadata = plasma_metadata(current, uid)
+                require(observed in (None, identity), 'plasma-destination-changed')
+                observed = identity
+                # SDDM can return the seat before KWin publishes the unlock.
+                if current[identity]['LockedHint'] == 'no':
+                    return metadata
+        time.sleep(min(.2, max(0, deadline - time.monotonic())))
     raise SessionError('session:plasma-destination-timeout')
 
 
@@ -331,8 +340,19 @@ def plasma_return_greeter(uid):
     require(seats.get('type') == 'ao' and len(seats['data']) == 1, 'sddm-seat')
     before = sessions(deadline=deadline, desktop_metadata=True)
     source = source_identity(before, uid)
-    locked = {**PLASMA_DESKTOP, 'LockedHint': 'yes', 'User': str(uid), 'Seat': 'seat0', 'Remote': 'no'}
-    require(locked.items() <= before[source].items(), 'plasma-locked-source')
+    fixture = {**PLASMA_DESKTOP, 'User': str(uid), 'Seat': 'seat0', 'Remote': 'no'}
+    # KWin may establish the lock before its asynchronous logind hint arrives.
+    # Wait for both surfaces while the original fixture still owns the seat.
+    hint_deadline = min(deadline, time.monotonic() + 15)
+    while True:
+        require(source_identity(before, uid) == source and fixture.items() <= before[source].items(),
+                'plasma-locked-source')
+        if before[source]['LockedHint'] == 'yes':
+            break
+        require(time.monotonic() < hint_deadline, 'plasma-lock-hint-timeout')
+        time.sleep(min(.2, max(0, hint_deadline - time.monotonic())))
+        before = sessions(deadline=hint_deadline, desktop_metadata=True)
+    locked = {**fixture, 'LockedHint': 'yes'}
     call(['/usr/bin/busctl', '--system', 'call', display, seats['data'][0],
           display + '.Seat', 'SwitchToGreeter'], deadline=deadline)
     while time.monotonic() < deadline:
@@ -394,7 +414,7 @@ def environment(account):
             'DBUS_SESSION_BUS_ADDRESS': 'unix:path=' + str(runtime / 'bus')}
 
 
-def screen_saver_active(uid, *, deadline=None):
+def screen_saver_active(uid, *, deadline=None, plasma=False):
     """Fresh native lock classification, never a protected-surface input proof.
 
     Initial GNOME locks can leave logind's LockedHint unset. Query only the
@@ -409,9 +429,23 @@ def screen_saver_active(uid, *, deadline=None):
     identity = ({'user': uid, 'group': account.pw_gid,
                  'extra_groups': os.getgrouplist(account.pw_name, account.pw_gid)}
                 if caller == 0 else {})
-    result = session_bus_call('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver',
-        'org.gnome.ScreenSaver.GetActive',
-        deadline=deadline, timeout=10, env=env, **identity).strip()
+    service, path = (('org.freedesktop.ScreenSaver', '/ScreenSaver') if plasma
+                     else ('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver'))
+    read_deadline = time.monotonic() + 15 if plasma and deadline is None else deadline
+    while True:
+        try:
+            result = session_bus_call(service, path, service + '.GetActive',
+                deadline=read_deadline, timeout=10, env=env, **identity).strip()
+            break
+        except subprocess.CalledProcessError as error:
+            if not plasma:
+                raise
+            name = re.search(r'GDBus\.Error:org\.freedesktop\.DBus\.Error\.([A-Za-z]+):',
+                             error.stderr or '')
+            category = name[1] if name else 'command-failed'
+            if category not in ('ServiceUnknown', 'NameHasNoOwner') or time.monotonic() >= read_deadline:
+                raise SessionError('session:plasma-lock-reader:' + category) from None
+            time.sleep(min(.25, max(0, read_deadline - time.monotonic())))
     require(result in ('(true,)', '(false,)'), 'lock-state')
     return result == '(true,)'
 

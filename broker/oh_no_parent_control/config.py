@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+CONFIG_PATH = os.environ.get("OH_NO_PARENT_CONTROL_CONFIG", "/etc/oh-no-parent-control/config.json")
 UINT32_MAX = (1 << 32) - 1
 FLATPAK_ID_RE = re.compile(
     r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)+$"

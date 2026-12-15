@@ -99,6 +99,7 @@ if [ "$1" = configure ]; then
             *) echo 'oh-no-parent-control: broker remained active; configuration must be retried' >&2; exit 1 ;;
         esac
     fi
+@desktop_stop_expiry@
     # A reconfiguration may have no preinst. Stop the broker first so no
     # pending approval survives the station's forced, kiosk-only logout.
     if getent passwd oh-no-parent-control >/dev/null; then

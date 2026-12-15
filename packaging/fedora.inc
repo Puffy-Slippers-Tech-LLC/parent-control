@@ -34,6 +34,8 @@ prepare_package_notice() { :; }
 
 # @desktop_remove@
 
+# @desktop_stop_expiry@
+
 # @trust_label@
     restorecon -R /etc/fapolicyd/trust.d
 

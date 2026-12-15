@@ -261,6 +261,10 @@ Planned bindings are not executable selectors; register the actual affected
 selection before execution. Qualification changes neither scenario IDs nor
 customer acceptance.
 
+The explicit Plasma broker-stop selector (`system --id 327`) runs the broker
+interruption and recovery from case 326 through the foreground peer check.
+Case 326 remains the full installed history in ordinary `system` selections.
+
 Expiry engineering qualification requires Ubuntu 26.04 and Fedora 44. A narrowed
 diagnostic run establishes only its selected target, not the complete acceptance
 scope. Follow the VM mandate’s

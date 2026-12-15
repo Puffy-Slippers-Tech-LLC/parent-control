@@ -695,6 +695,7 @@ def test_shared_product_reboot_detection_selects_broker_startup(tmp_path, marker
               mock.patch.object(runtime, 'DailyLogWriter') as writer,
               mock.patch.object(runtime, 'configure_broker_logging'),
               mock.patch.object(runtime, 'log_version'),
+              mock.patch.object(runtime, '_stop_plasma_expiry'),
               mock.patch.object(runtime.GLib, 'MainLoop'),
               mock.patch.object(runtime.GLib, 'unix_signal_add'),
               mock.patch.object(runtime.Gio, 'bus_own_name', side_effect=acquire),

@@ -24,7 +24,7 @@ from gi.repository import Gio, GLib
 
 from .core import (
     AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
-    NativeGrantRefused, NativeTimerUnexpired, SessionState, UserAccount,
+    NativeGrantRefused, NativeTimerUnexpired, SessionOwnerChanged, SessionState, UserAccount,
 )
 from .desktops import desktop_pairing, login_manager
 from .execution_policy import ExecutionPolicyError, native_confirmation_inputs
@@ -33,6 +33,7 @@ from .plasma_lock import PlasmaSessionMismatch, native_lock_active, owns_seat_de
 DBUS_NAME = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
 DBUS_INTERFACE = "org.freedesktop.DBus"
+BROKER_NAME = "com.puffyslippers.OhNoParentControl1"
 ACCOUNTS_NAME = "org.freedesktop.Accounts"
 ACCOUNTS_PATH = "/org/freedesktop/Accounts"
 ACCOUNTS_INTERFACE = "org.freedesktop.Accounts"
@@ -96,6 +97,12 @@ def _call(connection, name, path, interface, method, parameters, reply_type,
         name, path, interface, method, parameters,
         GLib.VariantType.new(reply_type), Gio.DBusCallFlags.NONE, timeout, None,
     )
+
+
+def name_has_owner(connection, name: str, *, timeout_ms=CALL_TIMEOUT_MS) -> bool:
+    """Check ownership without activating a service or treating a failed read as absence."""
+    return _call(connection, DBUS_NAME, DBUS_PATH, DBUS_INTERFACE,
+                 "NameHasOwner", GLib.Variant("(s)", (name,)), "(b)", timeout_ms).unpack()[0]
 
 
 def _bounded_deadline(timeout_seconds: float) -> float:
@@ -176,7 +183,7 @@ class LogindSessions:
 
     def verify_owner(self, *, timeout_seconds):
         if self._owner(timeout_seconds) != self._name:
-            raise RuntimeError("logind owner changed")
+            raise SessionOwnerChanged("logind owner changed")
 
     def resolve(self, sender: str, *, timeout_seconds: float = 5.0) -> SessionState | None:
         deadline = _bounded_deadline(timeout_seconds)
@@ -196,10 +203,13 @@ class LogindSessions:
         return self._get(path, _bounded_deadline(timeout_seconds))
 
     def find(self, path: str, *, timeout_seconds: float) -> SessionState | None:
+        return self._find(path, _bounded_deadline(timeout_seconds))
+
+    def _find(self, path, deadline):
         try:
-            return self.get(path, timeout_seconds=timeout_seconds)
+            return self._get(path, deadline)
         except GLib.Error as error:
-            if Gio.DBusError.get_remote_error(error) in {
+            if Gio.dbus_error_get_remote_error(error) in {
                 "org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.login1.NoSuchSession",
             }:
                 return None
@@ -320,8 +330,13 @@ class LogindSessions:
         seat, _seat_path = get("Seat", "(so)", ("", "/"))
         return session, seat
 
-    def for_user(self, uid: int | None, *, timeout_seconds: float) -> tuple[SessionState, ...]:
-        """Return the user's sessions, or every session for None."""
+    def for_user(self, uid: int | None, *, timeout_seconds: float,
+                 skip_vanished: bool = False) -> tuple[SessionState, ...]:
+        """Return the user's sessions, or every session for None.
+
+        Only a best-effort watch may skip logouts during enumeration. Admission
+        and policy transactions still require the entire listing to be stable.
+        """
         deadline = _bounded_deadline(timeout_seconds)
         entries, = self._call(deadline, LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE,
                               "ListSessions", None, "(a(susso))").unpack()
@@ -330,7 +345,9 @@ class LogindSessions:
         for session_id, listed_uid, _user, _seat, path in entries:
             if uid is not None and listed_uid != uid:
                 continue
-            session = self._get(path, deadline)
+            session = self._find(path, deadline) if skip_vanished else self._get(path, deadline)
+            if session is None:
+                continue
             if session.uid != listed_uid or session.session_id != session_id or session_id in seen_ids:
                 raise RuntimeError("logind session listing changed")
             sessions.append(session)
@@ -350,18 +367,20 @@ class LogindSessions:
         self._call(_bounded_deadline(timeout_seconds), LOGIN_NAME, path,
                    LOGIN_SESSION_INTERFACE, "SetIdleHint", GLib.Variant("(b)", (idle,)), "()")
 
+    def _preparing(self, name, deadline):
+        value, = self._call(deadline, LOGIN_NAME, LOGIN_PATH, PROPERTIES_INTERFACE, "Get",
+                            GLib.Variant("(ss)", (LOGIN_MANAGER_INTERFACE, name)), "(v)").unpack()
+        if type(value) is not bool:
+            raise RuntimeError("invalid logind sleep state")
+        return value
+
+    def preparing_for_shutdown(self, *, timeout_seconds: float) -> bool:
+        return self._preparing("PreparingForShutdown", _bounded_deadline(timeout_seconds))
+
     def preparing_for_sleep_or_shutdown(self, *, timeout_seconds: float) -> bool:
         """Return whether the computer is about to sleep or shut down, until it has resumed."""
         deadline = _bounded_deadline(timeout_seconds)
-
-        def preparing(name):
-            value, = self._call(deadline, LOGIN_NAME, LOGIN_PATH, PROPERTIES_INTERFACE, "Get",
-                                GLib.Variant("(ss)", (LOGIN_MANAGER_INTERFACE, name)), "(v)").unpack()
-            if type(value) is not bool:
-                raise RuntimeError("invalid logind sleep state")
-            return value
-
-        return preparing("PreparingForSleep") or preparing("PreparingForShutdown")
+        return self._preparing("PreparingForSleep", deadline) or self._preparing("PreparingForShutdown", deadline)
 
     def delay_sleep_and_shutdown(self, *, timeout_seconds: float):
         """Delay sleep and shutdown until the returned file is closed, or for logind's maximum delay."""
@@ -410,11 +429,7 @@ class CallerCredentials:
 
     def alive(self, sender: str) -> bool:
         try:
-            reply = _call(
-                self.connection, DBUS_NAME, DBUS_PATH, DBUS_INTERFACE,
-                "NameHasOwner", GLib.Variant("(s)", (sender,)), "(b)",
-            )
-            return reply.unpack()[0]
+            return name_has_owner(self.connection, sender)
         except GLib.Error as error:
             LOG.warning("adapters.001", error_type=error_code(error))
             return False

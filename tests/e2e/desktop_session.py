@@ -199,15 +199,17 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False):
 
     require(not retained or role == 'child', 'fixture-desktop:retained-role')
     if greeter == 'sddm':
-        require(role == 'child', 'fixture-desktop:role')
-        entry = sddm_sign_in('child')
+        require(role in ('child', 'standard'), 'fixture-desktop:role')
+        account = 'child' if role == 'child' else 'other-child'
+        entry = sddm_sign_in(account)
+        desktop = f'{account}-desktop'
         return JourneyPlan(
             prefix='fixture-desktop', worker_mode='fixture_sddm_desktop', greeter_provider='sddm',
-            screen_tags={**entry, 'child-desktop': 'system:child-plasma-desktop'},
+            screen_tags={**entry, desktop: f'system:{role}-plasma-desktop'},
             phases={'ready': 'setup', 'setup-detached': 'setup',
-                    **{stage: 'step-1' for stage in (*entry, 'child-desktop')}},
+                    **{stage: 'step-1' for stage in (*entry, desktop)}},
             invocations=tuple(entry),
-            challenges={'child-login': ('child', 'child-recipient', 'child-recipient-rechecked')},
+            challenges={f'{account}-login': (account, f'{account}-recipient', f'{account}-recipient-rechecked')},
         )
     require(role in ('child', 'standard'), 'fixture-desktop:role')
     account = 'child' if role == 'child' else 'other-child'

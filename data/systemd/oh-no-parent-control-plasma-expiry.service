@@ -1,0 +1,28 @@
+[Unit]
+Description=Continue Oh No! Parent Control screen-time enforcement on Plasma
+After=accounts-daemon.service systemd-logind.service
+ConditionPathExists=/usr/libexec/oh-no-parent-control-sddm-session
+ConditionPathExists=!/var/lib/oh-no-parent-control/migration-in-progress
+ConditionPathExists=!/var/lib/oh-no-parent-control/uninstall-broker-mask
+ConditionPathExists=!/run/oh-no-parent-control-child-trust-reboot
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/usr/lib/oh-no-parent-control/broker:/usr/lib/oh-no-parent-control
+ExecStart=/usr/bin/python3 -B -m oh_no_parent_control.plasma_expiry
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SETGID CAP_SETUID CAP_SYS_PTRACE
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# Let the worker finish an in-flight RecordUsage before stopping its helpers.
+KillMode=mixed
+TimeoutStopSec=10

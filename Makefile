@@ -107,6 +107,7 @@ ACTIVATION_MANIFEST_PATHS += \
 	$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf \
+	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-expiry.service \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-locker.socket \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-locker@.service
 endif
@@ -143,7 +144,7 @@ BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py ca
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
 BROKER_SOURCES += child_bus.py display_config.py execution_refusal_probe.py
 BROKER_SOURCES += snap_identity.py snap_policy.py
-BROKER_SOURCES += sddm_return.py plasma_policy.py plasma_lock.py plasma_panel.py plasma_panel.js
+BROKER_SOURCES += sddm_return.py plasma_policy.py plasma_lock.py plasma_expiry.py plasma_panel.py plasma_panel.js
 PRODUCT_USER_SERVICES := oh-no-parent-control-app.service oh-no-parent-control-polkit-agent.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-notifications.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-wellbeing.service
@@ -242,6 +243,7 @@ PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/pl
 	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir \
 	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	data/tmpfiles.d/oh-no-parent-control-plasma.conf data/systemd/oh-no-parent-control-broker.service.d/plasma.conf \
+	data/systemd/oh-no-parent-control-plasma-expiry.service \
 	data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
 	packaging/lifecycle_migration.py packaging/distro_pam.py packaging/fedora_selinux.py
@@ -699,6 +701,7 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	chmod 0755 "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth"
 	install -m 0755 tools/plasma_locker_check.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check"
 	install -m 0644 data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
+	install -m 0644 data/systemd/oh-no-parent-control-plasma-expiry.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
 	install -D -m 0644 data/systemd/oh-no-parent-control-broker.service.d/plasma.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf"
 	install -D -m 0644 data/tmpfiles.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf"
 	install -D -m 0644 data/dbus-1/system.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf"

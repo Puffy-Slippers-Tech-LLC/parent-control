@@ -40,7 +40,8 @@ def attempts(selection, *, fresh_install=False):
         selected = tuple(phase for phase in phases if phase in selection.phases)
         executions = tuple(item for item in selection.executions if item.phase in selected)
         session = tuple(item for item in executions if item.phase == 'session')
-        if len(session) > 1 and any(item.case_id in system.GRAPHICAL_EXPIRY_CASES for item in session):
+        if len(session) > 1 and any(item.case_id in (*system.GRAPHICAL_EXPIRY_CASES, *system.PLASMA_SESSION_CASES)
+                                    for item in session):
             # Each graphical history seeds different fault/order state. Keep
             # the selected area intact, but restore before each session case.
             boundary = selected.index('session')

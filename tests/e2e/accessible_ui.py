@@ -1048,18 +1048,23 @@ GREETER_NAVIGATION = frozenset({'gdm-list', 'gdm-other-list', 'gdm-standard-list
                                 'gdm-product-free-standard-list'})
 GREETER_OPERATIONS |= frozenset({'gdm-product-free-provider', 'gdm-installed-accounts'})
 GREETER_OPERATIONS |= CHILD_GREETER_OPERATIONS
+SDDM_GREETER_ACCOUNTS = {
+    f'sddm-{role}-{step}': account
+    for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
+    for step in ('username-set', 'recipient', 'recipient-rechecked')
+}
 SDDM_GREETER_OPERATIONS = frozenset({
-    'sddm-greeter-ready', 'sddm-manual-username',
-    *(f'sddm-{role}-{step}' for role in ('parent', 'child')
-      for step in ('username-set', 'recipient', 'recipient-rechecked')),
+    'sddm-greeter-ready', 'sddm-manual-username', *SDDM_GREETER_ACCOUNTS,
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
 
 
 def greeter_recipient_operation(surface, role):
-    if surface == 'sddm' and role in ('parent', 'child'):
-        return f'sddm-{role}-recipient'
+    if surface == 'sddm':
+        recipient = f'sddm-{role}-recipient'
+        require(recipient in SDDM_GREETER_ACCOUNTS, 'ui:challenge-provider')
+        return recipient
     require(surface == 'gdm', 'ui:challenge-provider')
     return 'gdm-' + {'parent': 'parent', 'second-parent': 'second-parent',
                      'other-child': 'standard', 'child': 'child'}[role] + '-recipient'
@@ -8720,6 +8725,8 @@ class AccessibleUI:
         owns compositor input. This is desktop preparation, before product input.
         """
         require(not self.input_uncertain, 'ui:uncertain-input')
+        if require_active_launch_session():
+            return  # The active Plasma desktop needs no GNOME Overview action.
         command = [
             '/usr/bin/gdbus', 'call', '--session', '--dest', 'org.gnome.Shell',
             '--object-path', '/org/gnome/Shell',
@@ -15120,7 +15127,7 @@ class AccessibleUI:
             self.invalidate_observation()
 
         recipient = not manual and not operation.endswith('-username-set')
-        expected = '' if manual else session_control.ACCOUNTS[operation.split('-')[1]]
+        expected = '' if manual else session_control.ACCOUNTS[SDDM_GREETER_ACCOUNTS[operation]]
 
         def verified_fields():
             result = surface()
@@ -18199,15 +18206,21 @@ def require_active_launch_session(*, unlocked=False):
         props = dict(line.split('=', 1) for line in call(
             'show-session', session, '--no-pager', '-p', 'User', '-p', 'Active',
             '-p', 'Remote', '-p', 'Class', '-p', 'Type', '-p', 'Seat',
-            *(['-p', 'LockedHint'] if unlocked else [])).splitlines())
+            '-p', 'Service', '-p', 'Desktop').splitlines())
         if props.get('User') == str(uid) and props.get('Active') == 'yes':
             if props.get('Class') in ('user', 'user-early') and props.get('Type') in ('wayland', 'x11'):
                 require(props.get('Remote') == 'no' and props.get('Seat') == 'seat0',
                         'ui:launch-session')
-                active.append(session)
+                active.append(props)
     require(len(active) == 1, 'ui:launch-session')
+    plasma = session_control.PLASMA_DESKTOP.items() <= active[0].items()
     if unlocked:
-        require(not session_control.screen_saver_active(uid), 'ui:launch-session')
+        try:
+            locked = session_control.screen_saver_active(uid, plasma=plasma)
+        except session_control.SessionError as error:
+            raise UiError(str(error)) from None
+        require(not locked, 'ui:launch-session')
+    return plasma
 
 
 def snap_startup_diagnostic():

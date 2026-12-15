@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `u2610` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6722 | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6746 | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 300 | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 378 | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 127 | 112 | 112 | 118 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| Installed system | — | 127 | 114 | 112 | 118 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 151 | 151 | 151 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7414** | **278** | **263** | **263** | **271** | **271** |  |
+| **Total** | **7438** | **278** | **265** | **263** | **271** | **271** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 

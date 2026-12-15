@@ -397,6 +397,15 @@ pauses during suspend. A running grant keeps its original end time even if
 the next read after resume fails. Expiry of a grant alone permits use while
 daily time remains. [Soft-app end](Applications.md#soft-app-end)
 
+During orderly shutdown, the running broker asks systemd to start the
+[expiry continuation](../../data/systemd/oh-no-parent-control-plasma-expiry.service).
+The continuation waits for the broker to release its system bus name, then
+uses the same usage and expiry pass for the active Plasma desktops it finds.
+It checks the original logind session identity and current limits, uses the
+running grant's existing end, and records usage at the confirmed native lock.
+The broker stops the continuation when it is ready to resume enforcement.
+Package configuration and removal stop it before changing policy or saved data.
+
 When a station approval enables native limits with the saved switch off,
 only the running grant supplies time. Check that timer directly at entry
 and expiry, even when daily usage cannot be read. Soft-app permission can

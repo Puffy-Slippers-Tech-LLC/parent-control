@@ -22,7 +22,7 @@ from common.oh_no_parent_control_ui.diagnostic_events import encode, event
 from common.oh_no_parent_control_ui.reboot import product_reboot_required
 from oh_no_parent_control.adapters import AccountsService
 from oh_no_parent_control.config import validate
-from oh_no_parent_control.core import AccessDenied, BackendFailure, RecoveryPending, SessionState, UserAccount
+from oh_no_parent_control.core import AccessDenied, BackendFailure, Broker, RecoveryPending, SessionState, UserAccount
 from oh_no_parent_control.execution_policy import FapolicydPolicy
 from oh_no_parent_control.grant_store import FixedGrant, GrantRecord, GrantStore, PauseIntent, SavedBalance
 from oh_no_parent_control.service import Service, ServiceDependencies
@@ -265,6 +265,19 @@ def test_restart_readiness_follows_live_desktop_pairings_without_a_plasma_panel(
     policy = mock.Mock()
     policy.owned_uids.return_value = {1001, 1002}
     policy.set_enabled.side_effect = RuntimeError("policy reload failed")
+    handback = []
+
+    def take_over():
+        assert extensions.recoveries == [1002]
+        handback.append("takeover")
+
+    recover_grants = Broker.recover_grants_at_startup
+
+    def recover_after_takeover(broker):
+        handback.append("recovery")
+        recover_grants(broker)
+
+    monkeypatch.setattr(Broker, "recover_grants_at_startup", recover_after_takeover)
     with ExitStack() as owned:
         server = open_bus(dbusmock_system.address)
         owned.callback(close_connection, server)
@@ -282,11 +295,15 @@ def test_restart_readiness_follows_live_desktop_pairings_without_a_plasma_panel(
             accounts=accounts, config_loader=lambda: config, authorizer=Authorizer(),
             preferences=preferences, extensions=extensions, timer_usage=TimerUsage(),
             application_catalog=None, running_apps=RunningApps(), plasma_policy=policy,
-            sessions=SimpleNamespace(for_user=sessions_for_user), policy_rescan_interval_seconds=None,
+            grant_store=GrantStore(tmp_path / "grants"), take_over_plasma_expiry=take_over,
+            sessions=SimpleNamespace(for_user=sessions_for_user,
+                                     preparing_for_sleep_or_shutdown=lambda **_timeout: False),
+            policy_rescan_interval_seconds=None,
         )
         log_writer = DailyLogWriter(tmp_path / "logs")
         with pytest.raises(BackendFailure, match="system-bus policy could not be applied"):
             Service(server, log_writer, dependencies=dependencies)
+        assert handback == []
         policy.set_enabled.assert_called_once_with(1001, True)
         with pytest.raises(GLib.Error) as unregistered:
             call(client, "ListKioskUsers", None, "(a(uss))")
@@ -297,6 +314,7 @@ def test_restart_readiness_follows_live_desktop_pairings_without_a_plasma_panel(
         service = Service(server, log_writer, dependencies=dependencies)
         owned.callback(service.close)
         service.register()
+        assert handback == ["takeover", "recovery"]
         assert policy.set_enabled.call_args_list == [mock.call(1001, True), mock.call(1002, False)]
         assert extensions.recoveries == [1002]
         users, = call(client, "ListKioskUsers", None, "(a(uss))").unpack()
@@ -409,6 +427,7 @@ def test_the_policy_pass_ends_soft_app_time_without_waiting_for_its_interval(
         owned.callback(service.close)
         if ends_in > 0:
             assert accounts.filter == soft_apps_allowed
+        service.register()
         # The pass's interval is 30 seconds.
         spin_until(lambda: accounts.filter == (False, ("/usr/bin/game", "org.example.Game")),
                    timeout=max(ends_in, 0) + 5)

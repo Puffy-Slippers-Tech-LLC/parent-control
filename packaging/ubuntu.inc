@@ -68,6 +68,11 @@ prepare_package_notice() {
 # @desktop_remove@
     /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu remove-desktop
 
+# @desktop_stop_expiry@
+    if [ -d /run/systemd/system ] && [ -f /usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service ]; then
+        systemctl stop oh-no-parent-control-plasma-expiry.service >/dev/null
+    fi
+
 # @trust_label@
     child_trust_backend=$(/usr/libexec/oh-no-parent-control-package-activation prepare-child-trust-backend)
     case "$child_trust_backend" in

@@ -2694,5 +2694,24 @@
       "Repeat the failure and recovery when unlocking the same desktop through the login screen, then remove the temporary changes."
     ],
     "expected": "The broker recovers on its next pass after each failure. Only the child's blocked app closes. The original desktop stays usable."
+  },
+  "325": {
+    "summary": "Verify effective Plasma lock protection on an installed Kubuntu desktop.",
+    "steps": [
+      "Compare the child's native lock and system bus permissions before and after enabling limits, reloading the rules and removing them.",
+      "Verify immediate authentication on the already locked desktop despite conflicting user settings. Enable limits for a second child and check that child's protection.",
+      "Approve time from the request station while the saved switch is off. Observe lock protection, the running grant and the earlier end of soft app permission."
+    ],
+    "expected": "Both old and new child connections honor the current rules. Native authentication becomes immediate when protected, and the other account and privileged recovery still work. A station approval enables protection before starting native limits."
+  },
+  "326": {
+    "summary": "Verify lock timing, retained work and usage accounting across interruptions on Plasma.",
+    "steps": [
+      "Prepare usable child work, a separate user's work, a verified timed interval and a native lock observer.",
+      "Exercise false locked reports, unavailable usage, transient lock confirmation and an interruption across the original deadline in separate restored attempts.",
+      "Challenge child input independently of lock timing. Verify the original work, unchanged deadline, exact accounting and unaffected peer input after recovery.",
+      "Observe the original session while it closes and check that input and charging end together, including after an interrupted usage write."
+    ],
+    "expected": "Only the native lock confirms protection. The child loses input within the original window and each completed interval is charged once. Real approval recovers the same work, and the other session remains usable."
   }
 }

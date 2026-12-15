@@ -5196,7 +5196,7 @@ def test_a_deadline_with_usable_time_left_does_not_lock(plasma, saved_time_event
 
 
 @pytest.mark.parametrize("failure", ("lock unconfirmed", "session replaced"))
-def test_an_unconfirmed_lock_is_reported_and_tried_again_on_the_next_pass(plasma, saved_time_events, failure):
+def test_an_unconfirmed_lock_is_reported_and_retried_within_the_original_window(plasma, saved_time_events, failure):
     state, logind = plasma, plasma.logind
     state.broker.apply_usable_time()
     state.sleep(120)
@@ -5209,11 +5209,15 @@ def test_an_unconfirmed_lock_is_reported_and_tried_again_on_the_next_pass(plasma
 
     logind.on_lock = (lambda _path: None) if failure == "lock unconfirmed" else replace_session
     with mock.patch(FAILURE_SINK) as reported:
-        assert state.broker.apply_usable_time() is None
+        retry = state.broker.apply_usable_time()
     reported.assert_called_once()
     assert not any(session.locked for session in logind.sessions.values())
+    assert retry is not None and 0 < retry < 15 - (state.clock().timestamp() - state.epoch - 120)
 
     logind.on_lock = None
+    if failure == "lock unconfirmed":
+        state.sleep(retry)
+    # Logind wakes the pass immediately if the original session is replaced.
     assert state.broker.apply_usable_time() is None
     locked, = logind.sessions.values()
     assert locked.locked and locked.path == (state.path if failure == "lock unconfirmed" else replacement.path)
@@ -5225,6 +5229,165 @@ def test_an_unconfirmed_lock_is_reported_and_tried_again_on_the_next_pass(plasma
         ("core.usable-time-end", {"outcome": "failed"}),
         ("grant.lock", {"operation": "usable-time-end", "surface": "other", "outcome": "locked"}),
         ("core.usable-time-end", {"outcome": "locked"}))
+
+
+@pytest.mark.parametrize("history", ("daily deadline", "cold grant", "cold daily and grant"))
+def test_unconfirmed_locks_do_not_extend_the_original_retry_window(plasma, history):
+    state, logind = plasma, plasma.logind
+    if history.startswith("cold"):
+        if history == "cold grant":
+            state.preferences.values[1001]["daily_time_limit_minutes"] = 0
+            state.usage.query_usage.side_effect = OSError("completed use is unavailable")
+        state.accounts.extension = (state.epoch, 120)
+        expires = state.monotonic() + 120
+        state.sleep(128)
+    else:
+        delay = state.broker.apply_usable_time()
+        expires = state.monotonic() + delay
+        state.sleep(delay)
+    requests = []
+    logind.on_lock = lambda _path: requests.append(state.monotonic())
+
+    # The native desktop never confirms any request. Wake only when the pass asks.
+    for _ in range(4):
+        delay = state.broker.apply_usable_time()
+        if delay is None:
+            break
+        state.sleep(delay)
+
+    assert delay is None
+    assert requests and all(expires <= request < expires + 15 for request in requests)
+    assert state.monotonic() <= expires + 15
+    assert not logind.sessions[state.path].locked
+
+
+@pytest.mark.parametrize("delay_in", ("earlier deadline work", "usage read"))
+def test_a_slow_retry_pass_does_not_request_a_late_lock(plasma, delay_in):
+    state, logind = plasma, plasma.logind
+    state.sleep(state.broker.apply_usable_time())
+    lock = mock.Mock()
+    logind.on_lock = lock
+    state.sleep(state.broker.apply_usable_time())
+    read = state.usage.query_usage.side_effect
+
+    def slow_read(*args, **options):
+        state.sleep(10)
+        return read(*args, **options)
+
+    if delay_in == "usage read":
+        state.usage.query_usage.side_effect = slow_read
+        assert state.broker.apply_usable_time() is None
+    else:
+        state.sleep(10)
+        assert state.broker.apply_usable_time(retrying_lock=True) is None
+    lock.assert_called_once_with(state.path)
+    assert not logind.sessions[state.path].locked
+
+    # Ordinary enforcement can still protect the retained desktop after the outage.
+    state.usage.query_usage.side_effect = read
+    logind.on_lock = None
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+def test_one_unavailable_limits_read_does_not_cancel_a_pending_lock_retry(plasma):
+    state, logind = plasma, plasma.logind
+    state.sleep(state.broker.apply_usable_time())
+    logind.on_lock = lambda _path: None
+    state.sleep(state.broker.apply_usable_time())
+    logind.on_lock = None
+
+    with mock.patch.object(state.broker, "_load_request_preferences", side_effect=BackendFailure("unavailable")):
+        delay = state.broker.apply_usable_time()
+    assert not logind.sessions[state.path].locked
+    state.sleep(delay)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+    assert state.clock().timestamp() < state.epoch + 120 + 15
+
+
+@pytest.mark.parametrize("change, grant_seconds, elapsed", (("revoke grant", 600, 300), ("end allowance", 60, 90)))
+def test_ending_usable_time_gets_a_timely_retry_when_the_change_still_holds_the_lock(
+        plasma, change, grant_seconds, elapsed):
+    state, logind = plasma, plasma.logind
+    state.accounts.extension = (state.epoch, grant_seconds)
+    assert state.broker.apply_usable_time() == max(grant_seconds, 120)
+    state.sleep(elapsed)
+
+    with state.broker._request_lock:
+        if change == "revoke grant":
+            state.accounts.extension = (0, 0)
+        else:
+            state.preferences.values[1001]["daily_time_limit_minutes"] = 0
+        retry = state.broker.apply_usable_time()
+        assert not logind.sessions[state.path].locked
+
+    assert retry is not None and 0 < retry < 15
+    state.sleep(retry)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+def test_a_fractional_daily_read_does_not_move_the_original_lock_deadline(plasma):
+    state, logind = plasma, plasma.logind
+    assert state.broker.apply_usable_time() == 120
+    state.sleep(30.6)
+    assert state.broker.apply_usable_time() == pytest.approx(89.4)
+    state.sleep(98.6)
+    logind.on_lock = mock.Mock()
+
+    # There is time for the first confirmation deadline, then less than a second remains.
+    assert state.broker.apply_usable_time() is None
+    logind.on_lock.assert_called_once_with(state.path)
+    assert not logind.sessions[state.path].locked
+
+
+def test_a_slow_read_crossing_expiry_still_leaves_time_for_a_lock_retry(plasma):
+    state, logind = plasma, plasma.logind
+    assert state.broker.apply_usable_time() == 120
+    state.sleep(104)
+    read = state.usage.query_usage.side_effect
+
+    def slow_first_read(*args, **options):
+        state.usage.query_usage.side_effect = read
+        state.sleep(17)
+        return read(*args, **options)
+
+    state.usage.query_usage.side_effect = slow_first_read
+    first_lock = logind.on_lock = mock.Mock()
+    retry = state.broker.apply_usable_time()
+    first_lock.assert_called_once_with(state.path)
+    assert not logind.sessions[state.path].locked
+
+    assert retry is not None
+    state.sleep(retry)
+    logind.on_lock = None
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+    assert state.clock().timestamp() < state.epoch + 120 + 15
+
+
+@pytest.mark.parametrize("daily_minutes", (0, 2))
+def test_renewing_time_during_a_lock_retry_keeps_the_desktop_open(plasma, daily_minutes):
+    state, logind = plasma, plasma.logind
+    state.preferences.values[1001]["daily_time_limit_minutes"] = daily_minutes
+    state.accounts.extension = (state.epoch, 120)
+    state.sleep(state.broker.apply_usable_time())
+    lock = mock.Mock()
+    logind.on_lock = lock
+    state.sleep(state.broker.apply_usable_time())
+    acquire = state.broker._acquire_request_lock
+    state.usage.query_usage.side_effect = OSError("completed use is unavailable")
+
+    def renew_before_recheck(kind, **options):
+        state.accounts.extension = (int(state.clock().timestamp()), 300)
+        return acquire(kind, **options)
+
+    with mock.patch.object(state.broker, "_acquire_request_lock", side_effect=renew_before_recheck):
+        assert state.broker.apply_usable_time() == 300
+
+    lock.assert_called_once_with(state.path)
+    assert not logind.sessions[state.path].locked
 
 
 def test_a_verified_deadline_holds_while_usage_reads_fail(plasma):

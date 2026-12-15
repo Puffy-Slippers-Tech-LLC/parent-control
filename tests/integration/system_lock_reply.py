@@ -1,7 +1,7 @@
-"""Finite ScreenSaver reply/availability faults in system-282's owned history.
+"""Finite native lock reply and availability faults in installed histories.
 
-The public lock setting gates GNOME's competing automatic action. Reply faults
-restore it before forwarding; an outage holds it until declared recovery.
+The public lock setting gates GNOME's competing automatic action in system 282.
+Reply faults restore it before forwarding; an outage holds it until recovery.
 The synchronous user_command owns the proxy until restoration.
 """
 
@@ -10,6 +10,31 @@ import os
 from pathlib import Path
 import sys
 import time
+
+
+def interrupt_plasma_lock_signal(session):
+    """Hold delivery of logind's lock signal to the selected fixture desktop."""
+    import re
+
+    import system_guest as guest
+    from system_entry_retry import owned_file, reload_bus
+    from system_session_expiry import identities
+
+    guest.guard()
+    guest.require(session.uid == identities()['child'] and session.service == 'sddm'
+                  and session.desktop == 'KDE' and session.kind == 'wayland'
+                  and session.active and not session.remote
+                  and re.fullmatch(r'/org/freedesktop/login1/session/[a-zA-Z0-9_]+', session.path),
+                  'plasma-lock-reply:unexpected-fixture-session')
+    content = (
+        '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN" '
+        '"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">\n'
+        f'<busconfig><policy user="{session.uid}"><deny receive_type="signal" '
+        'receive_sender="org.freedesktop.login1" receive_interface="org.freedesktop.login1.Session" '
+        f'receive_member="Lock" receive_path="{session.path}"/></policy></busconfig>\n'
+    )
+    return owned_file(Path('/etc/dbus-1/system.d/90-onpc-plasma-lock-reply.conf'),
+                      content, reload=reload_bus)
 
 
 def proxy(directory, status):

@@ -2,11 +2,13 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
+import os
 from pathlib import Path
 import pwd
+import select
 import sys
 from threading import Event
 import time
@@ -17,6 +19,7 @@ from system_caller import PersistentCaller, TextAgent
 from system_extension_monitor import BrokerEvents
 from system_graphical_expiry import fault_recorded_broker, wait_for
 from system_kiosk_confinement import user_command
+from system_lock_reply import interrupt_plasma_lock_signal
 from system_saved_time_lock import temporary_password
 from system_product_failures import allow_product_fault
 from system_session_expiry import LIMITS, grant, identities, interrupted_usage_reader, set_fixture_grant
@@ -314,6 +317,50 @@ def reader_outage(record, enter, logind, original, accounts):
     return expiry
 
 
+def confirmation_retry(record, enter, logind, original, accounts, activity):
+    child, parent = accounts['child'], accounts['parent']
+    deadline = time.monotonic() + ACTIVITY_INPUT_SECONDS
+    use_activity(logind, original, activity, deadline)
+    events = BrokerEvents(accepted(call(parent, 'GetStartupTimings'))[0])
+    # Keep usable time while exchanging the setup grant for the measured one.
+    accepted(call(parent, 'SetParentControl', '(ubu)', (child, True, 30)))
+    accepted(call(parent, 'RevokeOneTimeGrant', '(u)', (child,)))
+    grant(child, 1200)
+    accepted(call(parent, 'SetParentControl', '(ubu)', (child, True, 0)))
+    expiry, extension = verified_deadline(child, parent)
+    with timed_lock_observer(logind, original, expiry) as observer:
+        started = time.monotonic()
+        with allow_product_fault('broker', 'backend'), interrupt_plasma_lock_signal(original):
+            guest.require(expiry - time.monotonic() >= FAULT_LEAD_SECONDS,
+                          'plasma-expiry:confirmation-fault-lead')
+
+            def unconfirmed():
+                return any(row['event'] == 'grant.lock'
+                           and row['fields']['operation'] == 'usable-time-end'
+                           and row['fields']['outcome'] == 'lock-unconfirmed'
+                           for _, row in events.since(started))
+
+            wait_for(unconfirmed, 'plasma-expiry:initial-confirmation-failure-not-observed',
+                     timeout=expiry + LOCK_SECONDS - time.monotonic())
+            guest.require(not same_desktop(logind, original).locked,
+                          'plasma-expiry:confirmation-fault-did-not-hold')
+        restored = time.monotonic()
+        guest.require(restored < expiry + LOCK_SECONDS,
+                      'plasma-expiry:confirmation-fault-release-missed-window')
+        result = observer.result(timeout=max(0, expiry + LOCK_SECONDS - restored) + 10)
+        record_outcome(record, 'native-confirmation-retry', {
+            **result, 'original_confirmation_failed': True,
+            'restored_seconds_after_expiry': round(restored - expiry, 3),
+        })
+        guest.require(result['timely'] and account_property(child, LIMITS, 'ActiveExtension') == extension,
+                      'plasma-expiry:confirmation-retry-missed-original-deadline')
+    verify_locked_input(enter, 'plasma-expiry-confirmation-retry-lock', logind, original,
+                        time.monotonic() + LOCK_INPUT_SECONDS)
+    accepted(call(parent, 'SetParentControl', '(ubu)', (child, True, 30)))
+    enter('plasma-expiry-confirmation-retry-return')
+    use_activity(logind, original, activity, time.monotonic() + ACTIVITY_INPUT_SECONDS)
+
+
 def reported_lock(original):
     response = json.loads(guest.run(['/usr/bin/busctl', '--system', '--json=short', 'get-property',
                                      'org.freedesktop.login1', original.path,
@@ -373,41 +420,63 @@ def untrusted_report_expiry(record, enter, logind, original, accounts, activity)
     guest.require(before > 0 and accepted(call(parent, *query))[0] == before
                   and same_desktop(logind, original).locked, 'plasma-expiry:native-lock-did-not-hold-daily-use')
     record_outcome(record, 'native-lock-holds-use', {'daily_balance_held': True})
-    enter('plasma-expiry-untrusted-report-return')
-    use_activity(logind, original, activity, expiry + RECOVERY_SECONDS)
+    return expiry + RECOVERY_SECONDS
 
 
-def resume_under_reader_outage(record, enter, logind, original, accounts, activity):
+def read_running_balance(parent, query, expires, category):
+    read_start = int(time.time())
+    daily, running, _, _ = accepted(call(parent, *query))
+    read_end = int(time.time())
+    guest.require(0 < expires - read_end <= running <= expires - read_start, category)
+    return daily, running
+
+
+def resume_under_reader_outage(record, enter, logind, original, accounts, activity, recovery_deadline):
     child, parent = accounts['child'], accounts['parent']
     query = ('GetTimeStatus', '(uu)', (child, 0))
+    unavailable = {'error': guest.BUS + '.Error.BackendFailure'}
+    # Verify the same grant on both sides of the authenticated return. The
+    # longer resume grant gives entry its own headroom before the fault.
+    guest.require(same_desktop(logind, original).locked, 'plasma-expiry:reader-entry-source-unlocked')
     expires = grant(child, 1200)
     extension = account_property(child, LIMITS, 'ActiveExtension')
-    use_activity(logind, original, activity, time.monotonic() + ACTIVITY_INPUT_SECONDS)
+    _, entry_running = read_running_balance(parent, query, expires, 'plasma-expiry:reader-entry-deadline')
+    guest.require(entry_running > FAULT_LEAD_SECONDS and sum(extension) == expires,
+                  'plasma-expiry:reader-entry-grant-unverified')
+    enter('plasma-expiry-untrusted-report-return')
+    use_activity(logind, original, activity, recovery_deadline)
     awake = time.monotonic()
     boot_elapsed = time.clock_gettime(time.CLOCK_BOOTTIME)
     boot = boot_digest()
-    daily, running, _, _ = accepted(call(parent, *query))
-    guest.require(daily > 0 and running > FAULT_LEAD_SECONDS and sum(extension) == expires,
+    daily, running = read_running_balance(parent, query, expires, 'plasma-expiry:suspend-original-deadline')
+    guest.require(daily > 0 and running > FAULT_LEAD_SECONDS
+                  and account_property(child, LIMITS, 'ActiveExtension') == extension,
                   'plasma-expiry:suspend-original-balance-unverified')
     with allow_product_fault('broker', 'backend'), interrupted_usage_reader():
+        guest.require(call(parent, *query) == unavailable,
+                      'plasma-expiry:reader-available-after-retained-entry')
+        guest.require(not same_desktop(logind, original).locked
+                      and account_property(child, LIMITS, 'ActiveExtension') == extension,
+                      'plasma-expiry:reader-entry-changed-desktop-or-grant')
         guest.require(expires - time.time() > FAULT_LEAD_SECONDS,
                       'plasma-expiry:suspend-insufficient-headroom')
+        record_outcome(record, 'retained-entry-with-reader-outage', {
+            'status_unavailable': True, 'original_grant_unchanged': True})
         enter('plasma-expiry-suspend')
         asleep = (time.clock_gettime(time.CLOCK_BOOTTIME) - boot_elapsed
                   - (time.monotonic() - awake))
         guest.require(boot_digest() == boot and asleep >= 40, 'plasma-expiry:suspend-not-observed')
-        guest.require(call(parent, *query) == {'error': guest.BUS + '.Error.BackendFailure'},
+        # Take the first controlled status read after wake before recovery or entry.
+        guest.require(call(parent, *query) == unavailable,
                       'plasma-expiry:resume-reader-returned-balance')
         guest.require(account_property(child, LIMITS, 'ActiveExtension') == extension,
                       'plasma-expiry:resume-grant-changed-during-outage')
         same_desktop(logind, original)
         record_outcome(record, 'resume-with-reader-outage', {
             'first_status_unavailable': True, 'asleep_seconds': round(asleep, 3)})
-    read_start = int(time.time())
-    resumed_daily, resumed_running, _, _ = accepted(call(parent, *query))
-    read_end = int(time.time())
-    guest.require(0 < expires - read_end <= resumed_running <= expires - read_start
-                  and running - resumed_running >= asleep - 2,
+    resumed_daily, resumed_running = read_running_balance(
+        parent, query, expires, 'plasma-expiry:resume-original-deadline')
+    guest.require(running - resumed_running >= asleep - 2,
                   'plasma-expiry:suspend-did-not-consume-running-grant')
     guest.require(0 <= daily - resumed_daily <= time.monotonic() - awake + 2
                   and account_property(child, LIMITS, 'ActiveExtension') == extension,
@@ -420,7 +489,32 @@ def resume_under_reader_outage(record, enter, logind, original, accounts, activi
     use_activity(logind, original, activity, time.monotonic() + ACTIVITY_INPUT_SECONDS)
 
 
-def observe_closing(logind, original, ready, cancel):
+@contextmanager
+def pinned_compositor(logind, original):
+    """Pin the compositor that can deliver seat input to the original work."""
+    account = pwd.getpwuid(original.uid)
+    reply = json.loads(user_command(account, [
+        '/usr/bin/busctl', '--user', '--json=short', '--timeout=5s', 'call',
+        'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+        'GetConnectionUnixProcessID', 's', 'org.freedesktop.ScreenSaver'], timeout=10))
+    guest.require(reply['type'] == 'u' and len(reply['data']) == 1
+                  and type(reply['data'][0]) is int and reply['data'][0] > 1,
+                  'plasma-expiry:closing-compositor-reply')
+    pid = reply['data'][0]
+    from oh_no_parent_control.plasma_lock import verified_compositor
+
+    with ExitStack() as owned:
+        with verified_compositor(pid, original.uid):
+            pin = os.pidfd_open(pid)
+            owned.callback(os.close, pin)
+            logind.verify_plasma_compositor(original, pid, timeout_seconds=5)
+        exited = select.poll()
+        exited.register(pin, select.POLLIN)
+        guest.require(not exited.poll(0), 'plasma-expiry:closing-compositor-exited-before-logout')
+        yield exited
+
+
+def observe_closing(logind, original, compositor, ready, cancel):
     expires = time.monotonic() + 60
     previous = time.time()
     while not cancel.is_set() and time.monotonic() < expires:
@@ -434,6 +528,7 @@ def observe_closing(logind, original, ready, cancel):
         if current.state == 'closing':
             guest.require(ready.is_set() and not current.active and 0 <= completed - previous <= 2,
                           'plasma-expiry:closing-input-cutoff-unverified')
+            guest.require(compositor.poll(0), 'plasma-expiry:closing-compositor-still-running')
             return int(previous), int(completed)
         if current.state == 'active' and current.active and not current.locked:
             ready.set()
@@ -448,16 +543,20 @@ def logout_during_reader_outage(record, logind, usage, original, parent):
     baseline = Counter(usage.query_usage(original.uid, timeout_seconds=5))
     events = BrokerEvents(accepted(call(parent, 'GetStartupTimings'))[0])
     ready, cancel = Event(), Event()
-    with allow_product_fault('broker', 'backend'), interrupted_usage_reader():
+    with (pinned_compositor(logind, original) as compositor,
+          allow_product_fault('broker', 'backend'), interrupted_usage_reader()):
         with ThreadPoolExecutor(max_workers=1) as executor:
-            closing = executor.submit(observe_closing, logind, original, ready, cancel)
+            closing = executor.submit(observe_closing, logind, original, compositor, ready, cancel)
             try:
                 guest.require(ready.wait(5), 'plasma-expiry:closing-observer-not-ready')
                 initiated = time.monotonic()
                 user_command(pwd.getpwuid(original.uid), ['/usr/bin/busctl', '--user', 'call',
                              'org.kde.Shutdown', '/Shutdown', 'org.kde.Shutdown', 'logout'], timeout=30)
                 earlier, later = closing.result(timeout=60)
-                record_outcome(record, 'closing', {'input_seat_released': True, 'observed_while_closing': True})
+                record_outcome(record, 'closing', {
+                    'input_seat_released': True, 'original_compositor_exited': True,
+                    'observed_while_closing': True,
+                })
                 wait_for(lambda: any(row['event'] == 'core.counted-use' and
                                      row['fields']['stage'] == 'record' and row['fields']['outcome'] == 'failed'
                                      for _, row in events.since(initiated)),
@@ -474,7 +573,7 @@ def logout_during_reader_outage(record, logind, usage, original, parent):
     return baseline + recorded
 
 
-def verify_plasma_expiry_recovery(record, enter, *, broker_stop_only=False):
+def verify_plasma_expiry_recovery(record, enter, *, focus=None):
     """Exercise an installed native expiry deadline across owned interruptions."""
     accounts = identities()
     child, parent = accounts['child'], accounts['parent']
@@ -498,26 +597,30 @@ def verify_plasma_expiry_recovery(record, enter, *, broker_stop_only=False):
         peer_activity = start_activity(logind, peer, binding='native-')
         lock_for_switch(logind, peer)
         enter('plasma-expiry-child-retained')
-        use_activity(logind, original, activity, time.monotonic() + ACTIVITY_INPUT_SECONDS)
-        expiry, recorded = broker_outage(record, enter, logind, usage, original, accounts, activity)
-        restore_time(accounts)
-        guest.require(not added_usage(usage, original, recorded), 'plasma-expiry:usage-record-replayed')
-        enter('plasma-expiry-child-recovered')
-        use_activity(logind, original, activity, expiry + RECOVERY_SECONDS)
-        if broker_stop_only:
-            lock_for_switch(logind, original)
+        if focus == 'confirmation-retry':
+            confirmation_retry(record, enter, logind, original, accounts, activity)
         else:
+            use_activity(logind, original, activity, time.monotonic() + ACTIVITY_INPUT_SECONDS)
+            expiry, recorded = broker_outage(record, enter, logind, usage, original, accounts, activity)
+            restore_time(accounts)
+            guest.require(not added_usage(usage, original, recorded), 'plasma-expiry:usage-record-replayed')
+            enter('plasma-expiry-child-recovered')
+            use_activity(logind, original, activity, expiry + RECOVERY_SECONDS)
+        if focus is None:
             expiry = reader_outage(record, enter, logind, original, accounts)
             restore_time(accounts)
             enter('plasma-expiry-reader-return')
             use_activity(logind, original, activity, expiry + RECOVERY_SECONDS)
-            untrusted_report_expiry(record, enter, logind, original, accounts, activity)
-            resume_under_reader_outage(record, enter, logind, original, accounts, activity)
+            recovery_deadline = untrusted_report_expiry(record, enter, logind, original, accounts, activity)
+            resume_under_reader_outage(record, enter, logind, original, accounts, activity, recovery_deadline)
+            confirmation_retry(record, enter, logind, original, accounts, activity)
             recorded = logout_during_reader_outage(record, logind, usage, original, parent)
+        else:
+            lock_for_switch(logind, original)
         enter('plasma-expiry-peer-final')
         use_activity(logind, peer, peer_activity, time.monotonic() + ACTIVITY_INPUT_SECONDS,
                      binding='native-')
-        if not broker_stop_only:
+        if focus is None:
             guest.require(not added_usage(usage, original, recorded), 'plasma-expiry:closing-usage-replayed')
     finally:
         try:

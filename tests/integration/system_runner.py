@@ -176,7 +176,9 @@ LOCK_OUTAGE_CASE = 'test_persistent_lock_outage'
 PLASMA_POLICY_CASE = 'test_plasma_session_bus_policy'
 PLASMA_EXPIRY_CASE = 'test_plasma_expiry_recovery'
 PLASMA_BROKER_STOP_CASE = 'test_plasma_broker_stop'
-PLASMA_EXPIRY_CASES = (PLASMA_EXPIRY_CASE, PLASMA_BROKER_STOP_CASE)
+PLASMA_CONFIRMATION_RETRY_CASE = 'test_plasma_confirmation_retry'
+PLASMA_EXPIRY_FOCUSES = (PLASMA_BROKER_STOP_CASE, PLASMA_CONFIRMATION_RETRY_CASE)
+PLASMA_EXPIRY_CASES = (PLASMA_EXPIRY_CASE, *PLASMA_EXPIRY_FOCUSES)
 PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES)
 PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
@@ -571,11 +573,10 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     else:
         inventories = {name: tuple(cases) for name, cases in inventories.items()}
     require(set(inventories) == set(AREA_SOURCES), 'selection:incomplete-registry')
-    if (area, test) == ('session', PLASMA_BROKER_STOP_CASE) or any(
-            identity.case_id == PLASMA_BROKER_STOP_CASE for identity in identities):
-        # The focused history has its own result identity and stays out of
-        # ordinary system collection, which already includes case 326.
-        inventories['session'] += (PLASMA_BROKER_STOP_CASE,)
+    # Focused histories stay out of ordinary system collection, which includes case 326.
+    for focused in PLASMA_EXPIRY_FOCUSES:
+        if (area, test) == ('session', focused) or any(identity.case_id == focused for identity in identities):
+            inventories['session'] += (focused,)
     for name, cases in inventories.items():
         require(cases and len(cases) == len(set(cases)), f'selection:invalid-registry:{name}')
     require(all(identity.case_id in inventories.get(identity.area, ()) for identity in identities),
@@ -2328,14 +2329,14 @@ def pytest_command(run, phase, selection, *, observe_faults=False):
     require(phase in PHASE_ORDER, 'pytest:phase')
     executions = phase_executions(selection, phase)
     selectors = [f'{PAYLOAD}/{AREA_SOURCES[item.area].name}::{item.case_id}' for item in executions]
-    broker_stop_only = any(item.case_id == PLASMA_BROKER_STOP_CASE for item in executions)
+    plasma_focuses = ','.join(item.case_id for item in executions if item.case_id in PLASMA_EXPIRY_FOCUSES)
     qualification = (['-p', 'system_qualification', '--onpc-qualification-failure']
                      if selection.qualification_failure and phase == 'authorization' else [])
     reveal_events = ['--capture=tee-sys'] if phase == SAVED_TIME_ORDINARY_PHASE else []
     return ['env', f'ONPC_EXPECTED_RUN={run}', 'PYTEST_DISABLE_PLUGIN_AUTOLOAD=1',
             f'ONPC_SYSTEM_PHASE={PHASE_SEMANTICS.get(phase, phase)}',
             f'ONPC_SYSTEM_EXECUTION_PHASE={phase}',
-            f'ONPC_PLASMA_BROKER_STOP_ONLY={int(broker_stop_only)}',
+            f'ONPC_PLASMA_EXPIRY_FOCUSES={plasma_focuses}',
             f'ONPC_PRODUCT_FAILURE_OBSERVATION={int(observe_faults)}',
             'ONPC_REGRESSION_EVENTS=1', f'ONPC_REGRESSION_PRIVATE={PAYLOAD}/results',
             f'PYTHONPATH={PAYLOAD}:/usr/lib/oh-no-parent-control/broker:/usr/lib/oh-no-parent-control',
@@ -3055,10 +3056,11 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-peer-initial': ('standard', 'child'),
             'plasma-expiry-child-retained': ('child', 'standard'),
             'plasma-expiry-child-recovered': ('child', 'child'),
-            'plasma-expiry-peer-final': ('standard', 'child' if case == PLASMA_BROKER_STOP_CASE else None),
+            'plasma-expiry-peer-final': ('standard', 'child' if case in PLASMA_EXPIRY_FOCUSES else None),
             'plasma-expiry-reader-return': ('child', 'child'),
             'plasma-expiry-suspend-return': ('child', 'child'),
             'plasma-expiry-untrusted-report-return': ('child', 'child'),
+            'plasma-expiry-confirmation-retry-return': ('child', 'child'),
         })
         keys = ({
             'plasma-policy-baseline-key': 'child',
@@ -3070,6 +3072,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-lock-restarted': 'child',
             'plasma-expiry-reader-lock': 'child',
             'plasma-expiry-untrusted-report-lock': 'child',
+            'plasma-expiry-confirmation-retry-lock': 'child',
         })
         suspend = ('plasma-expiry-suspend',) if case == PLASMA_EXPIRY_CASE else ()
 

@@ -566,7 +566,7 @@ class Service:
             )
 
     def _periodic_policy_rescan(self):
-        """Run the 30-second pass. It wakes early for the next soft-app end time or usable-time deadline.
+        """Run the 30-second pass, waking early for deadlines and pending lock retries.
 
         Its first step applies soft-app end times that passed while the broker
         was stopped, and counts desktop use from the current sessions and grants.
@@ -576,9 +576,11 @@ class Service:
         """
         interval = self._policy_rescan_interval_seconds
         woken = False
+        retrying_lock = False
         while not self._policy_rescan_stop.is_set():
-            deadline = self._apply_deadlines()
-            if woken:
+            deadline = self._apply_deadlines(retrying_lock=retrying_lock)
+            retrying_lock = self.broker.expiry_lock_retry_delay() is not None
+            if woken and not retrying_lock:
                 if self._has_plasma_policy:
                     self._reconcile_plasma_policy()
                 self._sync_execution_policy_after_signal()
@@ -589,7 +591,7 @@ class Service:
             woken = True
 
     @operation_scope
-    def _apply_deadlines(self):
+    def _apply_deadlines(self, *, retrying_lock=False):
         """Apply due time work, retry app policy and return the next monotonic wake-up time."""
         try:
             soft_app = self.broker.apply_soft_app_ends()
@@ -598,23 +600,27 @@ class Service:
             LOG.warning("service.soft-app-end-failed", error_type=error_code(error))
             record_exception(error)
             soft_deadline = None
-        usable_deadline = self._apply_usable_time()
-        try:
-            self.broker.retry_session_entries()
-        except Exception as error:
-            emit_failure_once("broker", "operation", error)
-            record_exception(error)
+        usable_deadline = self._apply_usable_time(retrying_lock=retrying_lock)
+        # Policy maintenance may wait on other services. Give an outstanding
+        # native lock its short retry window before doing that work.
+        if self.broker.expiry_lock_retry_delay() is None:
+            try:
+                self.broker.retry_session_entries()
+            except Exception as error:
+                emit_failure_once("broker", "operation", error)
+                record_exception(error)
         return min((deadline for deadline in (soft_deadline, usable_deadline) if deadline is not None),
                    default=None)
 
-    def _apply_usable_time(self):
+    def _apply_usable_time(self, *, retrying_lock=False):
         try:
-            usable = self.broker.apply_usable_time()
+            usable = self.broker.apply_usable_time(retrying_lock=retrying_lock)
             return None if usable is None else time.monotonic() + usable
         except Exception as error:
             LOG.warning("service.usable-time-failed", error_type=error_code(error))
             record_exception(error)
-            return None
+            retry = self.broker.expiry_lock_retry_delay()
+            return None if retry is None else time.monotonic() + retry
 
     def _login_changed(self, _connection, _sender, _path, _interface, member, parameters, *_args):
         if member == "PropertiesChanged":

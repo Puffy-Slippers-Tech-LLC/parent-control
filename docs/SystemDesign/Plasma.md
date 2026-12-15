@@ -388,11 +388,14 @@ switch, session, sleep and shutdown signals also wake the pass, which applies
 deadlines before its policy sync. A deadline runs only
 while the desktop is in use; switching back rechecks it. Confirm the native
 lock before recording that input is blocked. Expiry locks and nothing more, as
-on GNOME: the session is not frozen and no second barrier is added. A lock that
-cannot be confirmed is retried on the next pass and reported. Keep the desktop
-protected at expiry across a helper or broker interruption and restore
-monitoring from current session and grant state. While usage reads fail, the
-last verified deadline still applies, including after an unlock. Daily use
+on GNOME: the session is not frozen and no second barrier is added. Report an
+unconfirmed lock and wake the same pass to retry within 15 seconds of the
+original deadline. Recheck the retained session, limits and usable time before
+each retry. Ordinary enforcement continues if the window ends without a lock.
+Keep the desktop protected at expiry across a helper or broker interruption and
+restore monitoring from current session and grant state. While usage reads fail,
+keep the last verified daily deadline, including after an unlock, and still check
+the current grant. Daily use
 pauses during suspend. A running grant keeps its original end time even if
 the next read after resume fails. Expiry of a grant alone permits use while
 daily time remains. [Soft-app end](Applications.md#soft-app-end)

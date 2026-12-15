@@ -678,6 +678,8 @@ CASES = (
     # This explicit selector reuses case 326's broker-stop history.
     CaseIdentity(327, 'session', 'test_plasma_broker_stop',
                  'Lock the Plasma desktop on time while the broker is stopped'),
+    CaseIdentity(328, 'session', 'test_plasma_confirmation_retry',
+                 'Retry a missed Plasma screen lock on time'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **019 — [Align the remaining test plans with agreed behavior](Kubuntu-26.04-Tasks/019.md)**.
+Next task: **011 — [Check that child limits survive interruptions](Kubuntu-26.04-Tasks/011.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

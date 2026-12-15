@@ -156,11 +156,12 @@ def provision(request):
     with ExitStack() as held:
         check_references()
         if existing is not None:
-            if removal is not None:
-                directory = os.open(disk.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-                held.callback(os.close, directory)
-                if not os.access('.', os.W_OK | os.X_OK, dir_fd=directory):
-                    raise ValueError(f'Disk directory is not writable: {disk.parent}')
+            # Erase the old disk by unlinking it rather than writing into it:
+            # libvirt can leave a stopped VM's disk owned by its QEMU user.
+            directory = os.open(disk.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            held.callback(os.close, directory)
+            if not os.access('.', os.W_OK | os.X_OK, dir_fd=directory):
+                raise ValueError(f'Disk directory is not writable: {disk.parent}')
             keeper = subprocess.Popen(
                 [*helper, 'pool-provision', name, overwrite_uuid],
                 cwd=checkout, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -180,17 +181,13 @@ def provision(request):
             if name in virsh('list', '--name').splitlines():
                 raise ValueError('Existing VM is active; overwrite refused')
             check_references()
-            if removal is None:
-                descriptor = os.open(disk, os.O_RDWR | os.O_NOFOLLOW)
-            else:
-                descriptor = os.open(disk.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
-                                     dir_fd=directory)
-            held.callback(os.close, descriptor)
-            info = os.fstat(descriptor)
+            old = os.open(disk.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            held.callback(os.close, old)
+            info = os.fstat(old)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError('Overwrite requires a regular disk file with one hard link')
             image = json.loads(run(['qemu-img', 'info', '--output=json', '-f', 'qcow2',
-                                    f'/proc/self/fd/{descriptor}'], pass_fds=(descriptor,)))
+                                    f'/proc/self/fd/{old}'], pass_fds=(old,)))
             specific = image.get('format-specific', {}).get('data', {})
             if (image.get('backing-filename') or image.get('encrypted') or
                     any(specific.get(key) for key in ('data-file', 'encrypt', 'corrupt'))):
@@ -214,19 +211,18 @@ def provision(request):
                 check_disk_path()
             run([*helper, '--vm-checkout=' + token, 'pool-retire', name, overwrite_uuid], cwd=checkout)
             undefine_for_replacement(virsh, overwrite_uuid, disk, target, snapshots)
+            if (name in virsh('list', '--all', '--name').splitlines() or
+                    overwrite_uuid in virsh('list', '--all', '--uuid').splitlines()):
+                raise ValueError(f'VM {name} still exists after undefine; disk preserved: {disk}')
+            check_references(ignore_current=False)
+            check_disk_path()
+            os.unlink(disk.name, dir_fd=directory)
+            os.fsync(directory)
             if removal is not None:
-                if (name in virsh('list', '--all', '--name').splitlines() or
-                        overwrite_uuid in virsh('list', '--all', '--uuid').splitlines()):
-                    raise ValueError(f'VM {name} still exists after undefine; disk preserved: {disk}')
-                check_references(ignore_current=False)
-                check_disk_path()
-                os.unlink(disk.name, dir_fd=directory)
-                os.fsync(directory)
                 return {'removed': name}
-        else:
-            # Never adopt an unconfirmed existing file or dangling symlink.
-            descriptor = os.open(disk, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644)
-            held.callback(os.close, descriptor)
+        # Never adopt an unconfirmed existing file or dangling symlink.
+        descriptor = os.open(disk, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644)
+        held.callback(os.close, descriptor)
         try:
             run(['qemu-img', 'create', '-f', 'qcow2', f'/proc/self/fd/{descriptor}',
                  request['size'] + 'G'], pass_fds=(descriptor,))

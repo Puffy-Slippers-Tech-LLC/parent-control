@@ -9,11 +9,12 @@ import subprocess
 import time
 
 from distro_pam import LOGIN_CHECK, TIME_CHECK, logical_lines, run, sddm_installed
-from lifecycle_migration import STATE_DIRECTORY, erase, read, write
+from lifecycle_migration import GROUP, STATE_DIRECTORY, erase, read, write
 
 
 PAM = Path('/etc/pam.d')
 VENDOR_PAM = Path('/usr/lib/pam.d')
+NATIVE_PAM = Path('/etc/oh-no-parent-control')
 SHARE = Path('/usr/share/oh-no-parent-control')
 LIFECYCLE = Path('/usr/lib/oh-no-parent-control/lifecycle')
 LIBEXEC = Path('/usr/libexec')
@@ -40,20 +41,29 @@ COMMON_STACKS = {'common-auth': 'auth', 'common-account': 'account', 'common-ses
                  'common-session-noninteractive': 'session', 'common-password': 'password'}
 
 
-def owned(path, contents=None, *, mode=0o644, check=False):
+def receipt_for(path):
+    return STATE_DIRECTORY / ('installed-plasma-' + path.name)
+
+
+def owned(path, contents=None, *, mode=0o644, check=False, original=None):
     """Journal both possible hashes before replacement and erase the receipt last."""
-    receipt = STATE_DIRECTORY / ('installed-plasma-' + path.name)
+    receipt = receipt_for(path)
     saved = read(receipt, private=True, optional=True)
     hashes = saved[1].splitlines() if saved else []
     if saved and (not 1 <= len(hashes) <= 2 or any(not re.fullmatch(rb'[0-9a-f]{64}', value) for value in hashes)):
         raise ValueError(f'invalid Plasma integration ownership: {path.name}')
     installed = read(path, optional=True)
     old_hash = hashlib.sha256(installed[1]).hexdigest().encode() if installed else None
-    if installed and (old_hash not in hashes or stat.S_IMODE(installed[0].st_mode) != mode):
+    if installed and ((old_hash not in hashes and installed[1] != original) or
+                      stat.S_IMODE(installed[0].st_mode) != mode or
+                      (path.parent in (PAM, NATIVE_PAM) and (installed[0].st_gid != GROUP or installed[2]))):
         raise ValueError(f'preserving unowned or modified Plasma integration: {path.name}')
     if contents is None:
         if not check and saved:
-            erase(path)
+            if original is None:
+                erase(path)
+            elif not installed or installed[1] != original:
+                write(path, original, mode)
             erase(receipt)
         return bool(saved)
     new_hash = hashlib.sha256(contents).hexdigest().encode()
@@ -134,17 +144,95 @@ def verify_pam():
         raise ValueError(f'SDDM PAM integration could not be verified: {error}') from error
 
 
-def locker_integrations():
-    services = [service for service in LOCKER_SERVICES if read(VENDOR_PAM / service, optional=True)]
-    if (services or os.path.lexists(PLASMA_SESSION)) and tuple(services) != LOCKER_SERVICES:
-        raise ValueError('native Plasma locker PAM services are incomplete')
-    if not services:
+def locker_conffiles():
+    """Only current dpkg conffiles from KScreenLocker, independent of its ABI."""
+    fields = '--showformat=${source:Package}\\n${Conffiles}\\n'
+    try:
+        rows = run(['/usr/bin/dpkg-query', '--show', fields, '*kscreenlocker*']).stdout.splitlines()
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 1:  # No matches, e.g. after removing Plasma.
+            return {}
+        raise
+    result = {}
+    locker = False
+    for row in rows:
+        if not row.startswith(' '):
+            locker = row == 'kscreenlocker'
+        elif locker:
+            entry = row.split()
+            if len(entry) == 2:  # Exclude obsolete conffiles.
+                result[Path(entry[0])] = entry[1]
+    return result
+
+
+def locker_original(path, backup, conffiles):
+    """Accept a pristine distro file or the verified copy behind our wrapper."""
+    recorded = owned(backup, check=True)
+    if path not in conffiles:
+        # A retired conffile must never shadow new vendor rules on removal.
+        return None
+
+    # dpkg records MD5 for conffiles. Our own receipts always use SHA-256.
+    def pristine(file):
+        return file and hashlib.md5(file[1], usedforsecurity=False).hexdigest() == conffiles[path]
+
+    current = read(path, optional=True)
+    if pristine(current):
+        return current[1]
+    if recorded:
+        saved = read(backup, optional=True)
+        if pristine(saved):
+            return saved[1]
+    # dpkg can keep our wrapper and leave the new native service alongside it.
+    if os.path.lexists(receipt_for(path)):
+        candidate = read(path.with_suffix('.dpkg-dist'), optional=True)
+        if (pristine(candidate) and stat.S_IMODE(candidate[0].st_mode) == 0o644 and
+                candidate[0].st_gid == GROUP and not candidate[2]):
+            return candidate[1]
+    raise ValueError(f'preserving modified or missing Plasma PAM conffile: {path.name}')
+
+
+def locker_integrations(*, refresh=False):
+    services = LOCKER_SERVICES
+    if refresh:
+        # A dpkg trigger never enrolls a desktop or touches the SDDM setup.
+        services = [name for name in services if os.path.lexists(receipt_for(PAM / name))]
+        if not services:
+            return
+    elif not any(os.path.lexists(path) for path in (PLASMA_SESSION, VENDOR_PAM / 'kde', PAM / 'kde')):
         return
     template = read(SHARE / 'pam/oh-no-parent-control-plasma-locker')[1]
+    conffiles = locker_conffiles()
     for service in services:
-        yield PAM / service, template.replace(b'@NATIVE_SERVICE@', os.fsencode(VENDOR_PAM / service))
+        path = PAM / service
+        backup = NATIVE_PAM / ('pam-' + service)
+        original = locker_original(path, backup, conffiles)
+        if original is not None:
+            # Publish the readable substack before atomically replacing the service.
+            yield backup, original, None
+        native = backup if original is not None else VENDOR_PAM / service
+        if original is None and not read(native, optional=True):
+            raise ValueError('native Plasma locker PAM services are incomplete')
+        yield path, template.replace(b'@NATIVE_SERVICE@', os.fsencode(native)), original
+        if original is None and os.path.lexists(receipt_for(backup)):
+            # Switch the wrapper first, then retire the superseded copy.
+            yield backup, None, None
+    if refresh:
+        return
     for name in ENV_SCRIPTS:
-        yield PLASMA_ENV / name, read(SHARE / 'plasma-env' / name)[1]
+        yield PLASMA_ENV / name, read(SHARE / 'plasma-env' / name)[1], None
+
+
+def prepare_lockers(*, refresh=False):
+    files = list(locker_integrations(refresh=refresh))
+    for path, _, original in files:
+        owned(path, check=True, original=original)
+    return files
+
+
+def refresh_lockers():
+    for path, contents, original in prepare_lockers(refresh=True):
+        owned(path, contents, original=original)
 
 
 def verify_stock_session():
@@ -197,8 +285,8 @@ def verify():
     owned(CONFIG, sddm_config(installed=True), check=True)
     verify_stock_session()
     active_lockers = list(locker_integrations())
-    for path, contents in active_lockers:
-        owned(path, contents, check=True)
+    for path, contents, original in active_lockers:
+        owned(path, contents, check=True, original=original)
     if active_lockers:
         for name in ('oh-no-parent-control-plasma-locker-auth', 'oh-no-parent-control-plasma-locker-check'):
             if not read(LIBEXEC / name)[0].st_mode & 0o111:
@@ -215,14 +303,14 @@ def activate():
     if not CONFIG.parent.exists():
         CONFIG.parent.mkdir(mode=0o755)
     config = sddm_config(installed=False)
-    active_lockers = list(locker_integrations())
-    for path, mode in ((CONFIG, 0o644), (LAUNCHER, 0o755), *((path, 0o644) for path, _ in active_lockers)):
-        owned(path, mode=mode, check=True)
+    active_lockers = prepare_lockers()
+    owned(CONFIG, check=True)
+    owned(LAUNCHER, mode=0o755, check=True)
     run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
     if active_lockers:
         PLASMA_ENV.mkdir(mode=0o755, parents=True, exist_ok=True)
-        for path, contents in active_lockers:
-            owned(path, contents)
+        for path, contents, original in active_lockers:
+            owned(path, contents, original=original)
         run(['/usr/bin/systemctl', 'enable', LOCKER_SOCKET])
         if SYSTEMD.is_dir():
             run(['/usr/bin/deb-systemd-invoke', 'start', LOCKER_SOCKET])
@@ -243,22 +331,44 @@ def activate():
     verify()
 
 
+def removal_files():
+    """Restore each native service before retiring its readable copy."""
+    for path in (CONFIG, LAUNCHER, *(PLASMA_ENV / name for name in ENV_SCRIPTS)):
+        if os.path.lexists(receipt_for(path)):
+            yield path, 0o755 if path == LAUNCHER else 0o644, None
+    conffiles = None
+    for service in LOCKER_SERVICES:
+        path = PAM / service
+        backup = NATIVE_PAM / ('pam-' + service)
+        wrapper = os.path.lexists(receipt_for(path))
+        copy = os.path.lexists(receipt_for(backup))
+        if not wrapper and not copy:
+            continue
+        if conffiles is None:
+            conffiles = locker_conffiles()
+        if wrapper:
+            yield path, 0o644, locker_original(path, backup, conffiles)
+        else:
+            # Removal may have already restored the conffile or erased a
+            # retired wrapper. Never drop the only copy behind a live hook.
+            current = read(path, optional=True)
+            if (not current and path in conffiles) or (current and os.fsencode(backup) in current[1]):
+                raise ValueError(f'missing Plasma integration ownership: {service}')
+        if copy:
+            yield backup, 0o644, None
+
+
 def verify_removal():
     """Preflight every recorded file before the native package can erase it."""
-    for path, mode in integrations():
-        receipt = STATE_DIRECTORY / ('installed-plasma-' + path.name)
-        if os.path.lexists(receipt):
-            owned(path, mode=mode, check=True)
-
-
-def integrations():
-    return ((CONFIG, 0o644), (LAUNCHER, 0o755), *((PAM / service, 0o644) for service in LOCKER_SERVICES),
-            *((PLASMA_ENV / name, 0o644) for name in ENV_SCRIPTS))
+    files = list(removal_files())
+    for path, mode, original in files:
+        owned(path, mode=mode, check=True, original=original)
+    return files
 
 
 def remove():
-    verify_removal()
-    if any(os.path.lexists(STATE_DIRECTORY / ('installed-plasma-' + service)) for service in LOCKER_SERVICES):
+    files = verify_removal()
+    if any(path.parent == PAM for path, _, _ in files):
         if SYSTEMD.is_dir():
             run(['/usr/bin/systemctl', 'stop', LOCKER_SOCKET, LOCKER_WORKERS])
         run(['/usr/bin/systemctl', 'disable', LOCKER_SOCKET])
@@ -272,8 +382,6 @@ def remove():
             PlasmaPolicy(Gio.bus_get_sync(Gio.BusType.SYSTEM, None)).remove()
         except (RuntimeError, GLib.Error) as error:
             raise ValueError('Plasma system-bus policy could not be removed') from error
-    for path, mode in integrations():
-        receipt = STATE_DIRECTORY / ('installed-plasma-' + path.name)
-        if os.path.lexists(receipt):
-            owned(path, mode=mode)
+    for path, mode, original in files:
+        owned(path, mode=mode, original=original)
     erase(FENCE)

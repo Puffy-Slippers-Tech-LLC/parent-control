@@ -1,5 +1,9 @@
 #!/bin/sh
 set -e
+if [ "$1" = triggered ]; then
+    exec /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu refresh-lockers
+fi
+
 # Expanded from packaging/lifecycle by the post-dh_installdeb hook.
 #ONPC-LIFECYCLE-BEFORE#
 #DEBHELPER#

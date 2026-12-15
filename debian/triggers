@@ -1,0 +1,11 @@
+# Reconcile owned wrappers when KScreenLocker updates its native PAM services.
+interest-noawait /etc/pam.d/kde
+interest-noawait /etc/pam.d/kde-fingerprint
+interest-noawait /etc/pam.d/kde-smartcard
+interest-noawait /etc/pam.d/kde-face
+interest-noawait /etc/pam.d/kde-u2f
+interest-noawait /usr/lib/pam.d/kde
+interest-noawait /usr/lib/pam.d/kde-fingerprint
+interest-noawait /usr/lib/pam.d/kde-smartcard
+interest-noawait /usr/lib/pam.d/kde-face
+interest-noawait /usr/lib/pam.d/kde-u2f

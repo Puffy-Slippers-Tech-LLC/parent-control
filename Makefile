@@ -187,7 +187,7 @@ POTFILE ?= po/$(GETTEXT_DOMAIN).pot
 PACKAGE_SOURCE_FILES = Makefile LICENSE COPYRIGHT NOTICE \
 	$(POFILES) $(WHATS_NEW_POFILES) tools/whats_new_catalogs.py \
 	$(addprefix packaging/man/,$(MANPAGES)) \
-	$(addprefix debian/,Containerfile changelog control copyright rules preinst postinst prerm postrm package_activation.py check_package.py oh-no-parent-control.lintian-overrides source/format source/options) \
+	$(addprefix debian/,Containerfile changelog control copyright rules preinst postinst prerm postrm triggers package_activation.py check_package.py oh-no-parent-control.lintian-overrides source/format source/options) \
 	$(addprefix tools/,bump_version.py render_polkit_policy.py package_notice oh-no-parent-control-login-check execution_policy_ready.py execution_policy_probe execution_probe_gate.c execution_probe_witness.c execution_probe_protocol.h session_limit_check.py session_gate.c session_gate_sync.py pam_oh_no_parent_control.c provision.py) \
 	$(addprefix broker/,oh-no-parent-control-broker oh-no-parent-control-migrate-state oh-no-parent-control-uninstall oh-no-parent-control-query-usage) \
 	$(addprefix broker/oh_no_parent_control/,$(BROKER_SOURCES)) \

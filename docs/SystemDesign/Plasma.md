@@ -216,6 +216,19 @@ KScreenLocker accepts the result of PAM authentication before refreshing
 credentials. Wrap the original authentication rules for each enabled native
 service (`kde`, `kde-fingerprint` and `kde-smartcard`) with the
 [locker hooks](../../data/pam-configs/oh-no-parent-control-plasma-locker).
+The [Ubuntu installer](../../packaging/ubuntu_plasma.py) selects the native
+rules for each service separately. It references vendor files in
+`/usr/lib/pam.d` directly. For a KScreenLocker conffile in `/etc/pam.d`, it
+checks the bytes against dpkg's installed checksum and saves the rules under
+`/etc/oh-no-parent-control/pam-<service>` before replacing the service with
+its wrapper. A [dpkg file trigger](../../debian/triggers) refreshes existing
+wrappers after a KScreenLocker update without changing SDDM. If dpkg keeps an
+owned wrapper during an upgrade, a matching `.dpkg-dist` can supply the new
+rules. When the distribution retires a conffile the wrapper switches to the
+current native rules before dropping the old copy. Local edits block replacement.
+The [removal transaction](Package-Removal.md#generated-integration-ownership)
+restores each saved service before retiring its copy.
+
 Keep early successes inside the native PAM substack. Administrators, the
 station and confirmed unrestricted accounts keep their native authentication.
 Check the exemption again before returning success. A change during a prompt

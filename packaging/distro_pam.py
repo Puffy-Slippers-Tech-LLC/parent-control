@@ -381,7 +381,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--distribution', choices=tuple(FILES), required=True)
     parser.add_argument('action', choices=('install', 'restore', 'remove', 'verify',
-                                          'activate-desktop', 'remove-desktop', 'verify-desktop-removal'))
+                                          'activate-desktop', 'remove-desktop', 'verify-desktop-removal',
+                                          'refresh-lockers'))
     arguments = parser.parse_args()
     if os.geteuid() != 0:
         parser.exit(1, 'distro-pam: must run as root\n')
@@ -389,12 +390,13 @@ if __name__ == '__main__':
     # Keep the shared PAM reader available to the Ubuntu integration module.
     sys.modules.setdefault('distro_pam', sys.modules[__name__])
     try:
-        if arguments.action.endswith('-desktop') or arguments.action == 'verify-desktop-removal':
+        if arguments.action.endswith('-desktop') or arguments.action in ('verify-desktop-removal', 'refresh-lockers'):
             if arguments.distribution != 'ubuntu':
                 raise ValueError('unsupported desktop transaction')
             if has_desktop_state():
                 import ubuntu_plasma
                 {'activate-desktop': ubuntu_plasma.activate, 'remove-desktop': ubuntu_plasma.remove,
+                 'refresh-lockers': ubuntu_plasma.refresh_lockers,
                  'verify-desktop-removal': ubuntu_plasma.verify_removal}[arguments.action]()
         elif arguments.action == 'verify':
             runtime_ready(arguments.distribution)

@@ -137,8 +137,10 @@ imports the shared repository instructions and the project skill directory makes
 [/mygoal](../.agents/skills/mygoal/SKILL.md) available on explicit invocation.
 Git carries the project files and relative skill links to each checkout.
 No `./setup.sh` step is required for skill discovery. Claude Code applies its own
-workspace trust and command permissions. Use Claude's native `/goal <condition>`
-when you need a persistent session goal.
+workspace trust and command permissions. `/mygoal` sets the simplicity goal for the session:
+its skill hook attaches the objective to every later message until `/clear`,
+`/resume` or the end of the session. Claude's `/goal` does not fit this standing
+objective, because it clears at the first turn that meets its condition.
 
 ### Launcher Claude sessions
 

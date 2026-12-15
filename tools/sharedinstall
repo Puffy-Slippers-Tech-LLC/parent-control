@@ -1,0 +1,76 @@
+#!/bin/bash
+# Install the latest built package on a test machine from the test checkout on the
+# development server's SMB share.
+#
+# Copy this file out of the share with the file manager, then run it in a terminal:
+#   bash ~/Downloads/sharedinstall
+# Installation itself is the checkout's own `make install`.
+set -euo pipefail
+
+server='myserver.local'
+share='Data'
+checkout_path='Code/PST/parent-control-test'
+smb_user="$USER"
+
+# Prerequisites: mount helper, make and the desktop keyring client (GNOME Keyring
+# or KWallet); Python 3 is present on every supported desktop.
+missing=()
+command -v mount.cifs >/dev/null 2>&1 || [ -x /usr/sbin/mount.cifs ] || [ -x /sbin/mount.cifs ] || missing+=(cifs-utils)
+command -v make >/dev/null 2>&1 || missing+=(make)
+if command -v apt-get >/dev/null 2>&1; then
+	command -v secret-tool >/dev/null 2>&1 || missing+=(libsecret-tools)
+	install_packages=(sudo apt-get install -y)
+elif command -v dnf >/dev/null 2>&1; then
+	command -v secret-tool >/dev/null 2>&1 || missing+=(libsecret)
+	install_packages=(sudo dnf install -y)
+else
+	echo 'No apt or dnf found' >&2
+	exit 1
+fi
+if [ "${#missing[@]}" -gt 0 ]; then
+	echo "Installing ${missing[*]}"
+	"${install_packages[@]}" "${missing[@]}"
+fi
+
+secret=(service smb server "$server" share "$share" user "$smb_user")
+mount_dir="$(mktemp -d)"
+mounted=''
+cleanup() {
+	cd /
+	if [ -n "$mounted" ]; then sudo umount -- "$mount_dir" || true; fi
+	rmdir -- "$mount_dir" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+mount_share() {
+	# The password reaches mount.cifs on stdin, never on a command line.
+	printf '%s' "$1" | sudo sh -c 'PASSWD_FD=0 exec mount.cifs "$1" "$2" -o "$3"' sh \
+		"//$server/$share" "$mount_dir" "ro,username=$smb_user,uid=$(id -u),gid=$(id -g)"
+}
+
+echo "Mounting //$server/$share as $smb_user (read-only)"
+password="$(secret-tool lookup "${secret[@]}" 2>/dev/null || true)"
+if [ -n "$password" ] && mount_share "$password"; then
+	mounted=1
+else
+	[ -z "$password" ] || echo 'The saved password was not accepted.'
+	read -r -s -p "SMB password for $smb_user@$server: " password
+	echo
+	mount_share "$password"
+	mounted=1
+	read -r -p 'Remember this password in the desktop keyring? [Y/n] ' answer
+	case "$answer" in
+		[Nn]*) ;;
+		*) printf '%s' "$password" | secret-tool store --label="SMB $smb_user@$server/$share" "${secret[@]}" \
+			|| echo 'Could not save the password; it will be asked again next time.' ;;
+	esac
+fi
+unset password
+
+checkout="$mount_dir/$checkout_path"
+[ -f "$checkout/Makefile" ] && [ -f "$checkout/tools/build_targets.py" ] || {
+	echo "No product checkout at smb://$server/$share/$checkout_path" >&2
+	exit 1
+}
+
+make -C "$checkout" --no-print-directory install

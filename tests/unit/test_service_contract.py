@@ -932,14 +932,15 @@ def test_snap_enumeration_outage_isolated_at_startup_and_retried_on_refresh():
     ]
 
 
-@pytest.mark.parametrize("plasma_policy, usable_recheck, sync_seconds, expected_wait", (
-    (False, 8, 3, 5),
-    (True, 8, 3, 5),
-    (True, 30, 5, 25),
-    (True, 300, 5, 30),
+@pytest.mark.parametrize("plasma_policy, usable_recheck, sync_seconds, expected_wait, retry_pending", (
+    (False, 8, 3, 5, False),
+    (True, 8, 3, 5, False),
+    (True, 30, 5, 25, False),
+    (True, 300, 5, 30, False),
+    (True, 1, 10, 1, True),
 ))
 def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
-        plasma_policy, usable_recheck, sync_seconds, expected_wait):
+        plasma_policy, usable_recheck, sync_seconds, expected_wait, retry_pending):
     service = Service.__new__(Service)
     service._has_plasma_policy = plasma_policy
     service._policy_rescan_interval_seconds = 30
@@ -964,6 +965,9 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     # Startup applies any overdue end before the first wait. A failed pass waits the usual 30 seconds.
     service.broker.apply_soft_app_ends.side_effect = [12.5, None, RuntimeError("private"), 45.0]
     service.broker.apply_usable_time.side_effect = [20.0, usable_recheck, None, RuntimeError("private")]
+    service.broker.expiry_lock_retry_delay.side_effect = (
+        lambda: 1 if retry_pending and service.broker.apply_usable_time.call_count == 2 else None
+    )
     order = mock.Mock()
     order.attach_mock(service.broker, "broker")
     order.attach_mock(service.accounts, "accounts")
@@ -974,17 +978,24 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     # After a wake, deadlines come before the policy sync, so sleep waits only for the use record.
     first_wake = [
         "broker.apply_soft_app_ends", "broker.apply_usable_time", "broker.retry_session_entries",
-        "broker.apply_soft_app_ends", "broker.apply_usable_time", "broker.retry_session_entries"]
+        "broker.apply_soft_app_ends", "broker.apply_usable_time"]
+    if retry_pending:
+        first_wake.extend(("broker.apply_soft_app_ends", "broker.apply_usable_time"))
+    first_wake.append("broker.retry_session_entries")
     if plasma_policy:
         first_wake.append("broker.reconcile_plasma_policy")
     first_wake.extend(("accounts.sync_execution_policy", "broker.observe_grants"))
-    assert [name for name, *_ in order.mock_calls[:len(first_wake)]] == first_wake
-    assert service.broker.reconcile_plasma_policy.call_count == (3 if plasma_policy else 0)
+    actions = [name for name, *_ in order.mock_calls if name != "broker.expiry_lock_retry_delay"]
+    assert actions[:len(first_wake)] == first_wake
+    assert service.broker.reconcile_plasma_policy.call_count == (3 - retry_pending if plasma_policy else 0)
     assert waits == [12.5, expected_wait, 30, 30]
     assert service._policy_pass_wake.clear.call_count == 4
     assert service.broker.apply_soft_app_ends.call_count == service.broker.apply_usable_time.call_count == 4
-    assert service.broker.retry_session_entries.call_count == 4
-    assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3
+    assert service.broker.apply_usable_time.call_args_list == [
+        mock.call(retrying_lock=value) for value in (False, False, retry_pending, False)
+    ]
+    assert service.broker.retry_session_entries.call_count == 4 - retry_pending
+    assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3 - retry_pending
 
 
 def test_session_limit_changes_wake_deadlines_even_while_diagnostics_are_busy(sddm_hooks):

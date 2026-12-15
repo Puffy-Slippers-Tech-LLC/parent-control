@@ -164,13 +164,38 @@ def entry(enter, step, uid, *, retained=None):
         current = desktop(uid, retained)
         return current[:2] if current and current[2:] == ('no', 'yes') else None
 
-    return wait_for(entered, 'plasma-policy:entry-did-not-open-desktop')
+    identity = wait_for(entered, 'plasma-policy:entry-did-not-open-desktop')
+    if retained is None:
+        wait_locker_ready(uid, identity)
+    return identity
 
 
 def kde_call(uid, destination, path, interface, method):
     return user_command(pwd.getpwuid(uid), [
         '/usr/bin/busctl', '--user', '--json=short', '--timeout=5s',
         'call', destination, path, interface, method], timeout=10).decode()
+
+
+def wait_locker_ready(uid, identity):
+    """KWin takes its sleep inhibitor after subscribing to this session's lock signals."""
+    logind, _usage = installed_adapters()
+    current = original_desktop(logind, uid, locked=False)
+    require((current.session_id, str(current.started_monotonic)) == identity, 'desktop-identity-changed')
+    from oh_no_parent_control.plasma_lock import verified_compositor
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
+    def ready():
+        reply = system.call_sync(LOGIN, LOGIN_PATH, MANAGER, 'ListInhibitors',
+                                 None, GLib.VariantType.new('(a(ssssuu))'),
+                                 Gio.DBusCallFlags.NO_AUTO_START, 3000, None)
+        for what, who, _why, mode, owner, pid in reply.unpack()[0]:
+            if (what, who, mode, owner) == ('sleep', 'Screen Locker', 'delay', uid):
+                with verified_compositor(pid, uid):
+                    logind.verify_plasma_compositor(current, pid, timeout_seconds=5)
+                return True
+        return False
+
+    wait_for(ready, 'plasma-policy:locker-not-listening-to-logind')
 
 
 def native_locker(uid, identity):
@@ -181,8 +206,18 @@ def native_locker(uid, identity):
     return current.locked
 
 
+def visible_native_lock(uid, identity):
+    if not native_locker(uid, identity):
+        return False
+    saver = 'org.freedesktop.ScreenSaver'
+    reply = json.loads(kde_call(uid, saver, '/ScreenSaver', saver, 'GetActive'))
+    require(reply.get('type') == 'b' and len(reply['data']) == 1 and type(reply['data'][0]) is bool,
+            'unexpected-native-lock-reply')
+    return reply['data'][0]
+
+
 def wait_locked(uid, identity):
-    wait_for(lambda: native_locker(uid, identity), 'plasma-policy:native-lock-not-observed')
+    wait_for(lambda: visible_native_lock(uid, identity), 'plasma-policy:native-lock-not-observed')
 
 
 def lock(root, uid, identity):
@@ -197,15 +232,23 @@ def recover(root, uid, identity, route):
 
 
 def sign_out(uid, identity):
-    current = desktop(uid)
-    if current is None:
+    logind, _usage = installed_adapters()
+    sessions = [current for current in logind.for_user(uid, timeout_seconds=5, skip_vanished=True)
+                if not current.remote and current.service == 'sddm' and current.desktop == 'KDE'
+                and current.kind == 'wayland']
+    if not sessions:
         return
-    require(current[:2] == identity, 'cleanup-desktop-changed')
-    if current[2:] == ('no', 'yes'):
-        kde_call(uid, 'org.kde.Shutdown', '/Shutdown', 'org.kde.Shutdown', 'logout')
-    else:
-        guest.run(['loginctl', 'terminate-session', identity[0]], timeout=30)
-    wait_for(lambda: desktop(uid) is None, 'plasma-policy:session-not-signed-out')
+    require(len(sessions) == 1, 'ambiguous-cleanup-desktop')
+    current, = sessions
+    require((current.session_id, str(current.started_monotonic)) == identity, 'cleanup-desktop-changed')
+    if current.state != 'closing':
+        if current.active and not current.locked:
+            kde_call(uid, 'org.kde.Shutdown', '/Shutdown', 'org.kde.Shutdown', 'logout')
+        else:
+            guest.run(['loginctl', 'terminate-session', identity[0]], timeout=30)
+    wait_for(lambda: logind.find(current.path, timeout_seconds=5) is None,
+             'plasma-policy:session-not-signed-out')
+    logind.verify_owner(timeout_seconds=5)
 
 
 @contextmanager
@@ -331,7 +374,8 @@ def live_policy(enter, root, original, peer, child, session, owner, parent, reco
     peer_native = original_calls(peer, session[0])
     require(native['name'] == native['owner'] and peer_native['name'] == peer_native['owner'],
             'baseline:logind-destinations-disagree')
-    lock(root, child, session)
+    with validation_stage('plasma-policy', 'baseline-native-lock', record=record):
+        lock(root, child, session)
     locker_input(enter, 'plasma-policy-baseline-key', child, session, remains_locked=False)
     lock(root, child, session)
     parent_control(parent, child, True)
@@ -581,5 +625,5 @@ if __name__ == '__main__':
         logind, _usage = installed_adapters()
         native = original_desktop(logind, uid, locked=True)
         require(current is not None and current[:2] == (native.session_id, str(native.started_monotonic))
-                and native_locker(uid, current[:2]), 'locker-input-target-not-ready')
+                and visible_native_lock(uid, current[:2]), 'locker-input-target-not-ready')
         print('locker-ready', flush=True)

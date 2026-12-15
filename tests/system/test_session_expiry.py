@@ -94,11 +94,19 @@ def test_plasma_expiry_recovery(record_testsuite_property, plasma_desktop):
     verify_plasma_expiry_recovery(record_testsuite_property, plasma_desktop)
 
 
-if os.environ.get('ONPC_PLASMA_BROKER_STOP_ONLY') == '1':
+_plasma_expiry_focuses = os.environ.get('ONPC_PLASMA_EXPIRY_FOCUSES', '').split(',')
+
+if 'test_plasma_broker_stop' in _plasma_expiry_focuses:
     # Explicit installed qualification only. Keep the full case and its ID.
     def test_plasma_broker_stop(record_testsuite_property, plasma_desktop):
         from system_plasma_expiry import verify_plasma_expiry_recovery
-        verify_plasma_expiry_recovery(record_testsuite_property, plasma_desktop, broker_stop_only=True)
+        verify_plasma_expiry_recovery(record_testsuite_property, plasma_desktop, focus='broker-stop')
+
+
+if 'test_plasma_confirmation_retry' in _plasma_expiry_focuses:
+    def test_plasma_confirmation_retry(record_testsuite_property, plasma_desktop):
+        from system_plasma_expiry import verify_plasma_expiry_recovery
+        verify_plasma_expiry_recovery(record_testsuite_property, plasma_desktop, focus='confirmation-retry')
 
 
 def test_saved_time_lock_before_capture(record_testsuite_property):

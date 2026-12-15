@@ -263,6 +263,8 @@ customer acceptance.
 
 The explicit Plasma broker-stop selector (`system --id 327`) runs the broker
 interruption and recovery from case 326 through the foreground peer check.
+The explicit Plasma confirmation-retry selector (`system --id 328`) runs the
+missed native lock and subsequent recovery from case 326 through the same peer check.
 Case 326 remains the full installed history in ordinary `system` selections.
 
 Expiry engineering qualification requires Ubuntu 26.04 and Fedora 44. A narrowed

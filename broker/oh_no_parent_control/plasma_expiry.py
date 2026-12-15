@@ -77,13 +77,13 @@ def _begin_watch(wait):
 
 
 @operation_scope
-def _apply_deadlines(broker, watched):
+def _apply_deadlines(broker, watched, *, retrying_lock):
     try:
-        return broker.apply_usable_time(watched=watched)
+        return broker.apply_usable_time(watched=watched, retrying_lock=retrying_lock)
     except BackendFailure as error:
         emit_backend_failure(error, original=error.__cause__)
         record_exception(error)
-        return None
+        return broker.expiry_lock_retry_delay()
 
 
 def main() -> int:
@@ -119,8 +119,10 @@ def main() -> int:
     if watch is None:
         return 0
     broker, watched = watch
+    retrying_lock = False
     while watched and not stopped:
-        delay = _apply_deadlines(broker, watched)
+        delay = _apply_deadlines(broker, watched, retrying_lock=retrying_lock)
+        retrying_lock = broker.expiry_lock_retry_delay() is not None
         if watched:
             wait(RECHECK_SECONDS if delay is None else min(RECHECK_SECONDS, delay))
     return 0

@@ -3,7 +3,7 @@
 # development server's SMB share.
 #
 # Copy this file out of the share with the file manager, then run it in a terminal:
-#   bash ~/Downloads/sharedinstall
+#   bash ~/Downloads/remoteinstall
 # Installation itself is the checkout's own `make install`.
 set -euo pipefail
 

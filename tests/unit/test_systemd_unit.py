@@ -143,10 +143,15 @@ class BrokerServiceUnitTests(unittest.TestCase):
         self.assertIn("ReadWritePaths=-/var/lib/fapolicyd/lock.mdb", source)
         self.assertNotIn("ReadWritePaths=/var/lib/fapolicyd\n", source)
 
-    def test_broker_stops_before_accounts_service(self):
-        unit = configparser.ConfigParser(strict=False, interpolation=None)
-        unit.read(BROKER_UNIT, encoding="utf-8")
-        self.assertIn("accounts-daemon.service", unit["Unit"]["After"].split())
+    def test_broker_stops_before_its_system_services(self):
+        # AccountsService asks polkit before returning child parental-control
+        # properties, so an orderly system stop must keep all three available.
+        for path in (BROKER_UNIT, ROOT / "data/systemd/oh-no-parent-control-plasma-expiry.service"):
+            unit = configparser.ConfigParser(strict=False, interpolation=None)
+            unit.read(path, encoding="utf-8")
+            with self.subTest(unit=path.name):
+                self.assertLessEqual({"accounts-daemon.service", "polkit.service", "systemd-logind.service"},
+                                     set(unit["Unit"]["After"].split()))
 
     def test_display_manager_waits_for_real_execution_enforcement(self):
         fapolicyd = FAPOLICYD_DROP_IN.read_text(encoding="utf-8")

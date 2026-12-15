@@ -1,6 +1,6 @@
 [Unit]
 Description=Continue Oh No! Parent Control screen-time enforcement on Plasma
-After=accounts-daemon.service systemd-logind.service
+After=accounts-daemon.service polkit.service systemd-logind.service
 ConditionPathExists=/usr/libexec/oh-no-parent-control-sddm-session
 ConditionPathExists=!/var/lib/oh-no-parent-control/migration-in-progress
 ConditionPathExists=!/var/lib/oh-no-parent-control/uninstall-broker-mask

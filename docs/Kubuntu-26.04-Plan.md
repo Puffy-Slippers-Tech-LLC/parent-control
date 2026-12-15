@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **012 — [Check where children can sign in and unlock](Kubuntu-26.04-Tasks/012.md)**.
+Next task: **026 — [Let tests use the sign-in screens the way a child would](Kubuntu-26.04-Tasks/026.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

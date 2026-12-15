@@ -1065,9 +1065,11 @@ SDDM_ENTRY_RESULTS = {
     for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
     for result in ('cancel', 'refused', 'wrong')
 }
+# Press the request station's tile once; later, read it in the account list again.
+SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned'})
 SDDM_GREETER_OPERATIONS = frozenset({
     'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', *SDDM_GREETER_ACCOUNTS,
-    *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS,
+    *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS, *SDDM_STATION_OPERATIONS,
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
@@ -15125,11 +15127,29 @@ class AccessibleUI:
             return unique([node for node in nodes if node.get_name().startswith(SDDM_SESSION_LABEL)],
                           'check box')
 
-        def account_list(nodes, account):
+        def account_button(nodes, account):
             # The account list, without the manual form, offers the account and manual entry.
             label = account.pw_gecos.split(',')[0] or account.pw_name
-            return (usable(unique(nodes, 'button', 'Other…')) and usable(unique(nodes, 'button', label))
-                    and unique(nodes, 'text') is None)
+            button = unique(nodes, 'button', label)
+            return (button if usable(unique(nodes, 'button', 'Other…')) and usable(button)
+                    and unique(nodes, 'text') is None else None)
+
+        def account_list(nodes, account):
+            return account_button(nodes, account) is not None
+
+        if operation in SDDM_STATION_OPERATIONS:
+            # The product's tile keeps Breeze's accessible button and press action.
+            station = pwd.getpwnam(KIOSK_USERNAME)
+
+            def station_tile():
+                result = surface()
+                return None if result is None else account_button(result[2], station)
+
+            tile = self.wait(station_tile, operation)
+            if operation == 'sddm-station-open':
+                # Opens the passwordless station once; its form is read separately.
+                act(tile, 'Press', 'ui:sddm-station-open')
+            return None
 
         if operation == 'sddm-session-focus':
             def current_chooser(focused):
@@ -18561,9 +18581,11 @@ def observation_environment(account, operation):
     return session_environment(account)
 
 
-def sddm_greeter_binding():
+def sddm_greeter_binding(*, station_exit=False):
     # After a boot, file-access policy hashing can delay SDDM by minutes.
     deadline = time.monotonic() + 300
+    # A station that has just approved a request closes itself after a pause.
+    station = str(pwd.getpwnam(KIOSK_USERNAME).pw_uid) if station_exit else None
     while time.monotonic() < deadline:
         current = session_control.sessions(deadline=deadline, desktop_metadata=True)
         binding = session_control.sddm_greeter(current)
@@ -18571,7 +18593,8 @@ def sddm_greeter_binding():
             require(subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'sddm.service'],
                     stdin=subprocess.DEVNULL, timeout=5).returncode == 0, 'ui:sddm-service-inactive')
             return binding
-        require(session_control.active_graphical(current) is None, 'ui:sddm-wrong-foreground')
+        active = session_control.active_graphical(current)
+        require(active is None or active[1]['User'] == station, 'ui:sddm-wrong-foreground')
         time.sleep(.2)
     raise UiError('ui:timeout:sddm-greeter')
 
@@ -18994,7 +19017,7 @@ def main():
     branch_owner = None
     sddm_binding = None
     if sddm:
-        sddm_binding = sddm_greeter_binding()
+        sddm_binding = sddm_greeter_binding(station_exit=sys.argv[1] == 'sddm-station-returned')
         account = pwd.getpwuid(sddm_binding[1])
     elif sys.argv[1] in STATION_BRANCH_OPERATIONS:
         account, branch_owner = greeter_account(

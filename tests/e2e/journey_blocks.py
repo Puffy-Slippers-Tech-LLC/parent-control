@@ -570,6 +570,16 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
     return stages
 
 
+def sddm_station_entry():
+    """Press the station's SDDM tile once and read the passwordless request form.
+
+    `onpc_sddm::enter_station` performs the same entry. After the station
+    exits, the caller reads `ui:sddm-station-returned`.
+    """
+    return {'station-greeter': 'ui:sddm-greeter-ready', 'station-open': 'ui:sddm-station-open',
+            'station-branch': 'ui:station-default-entry'}
+
+
 def sddm_challenges(entries):
     """Challenge bindings for `sddm_sign_in` entries given as (role, name) pairs."""
     return {f'{name}-login': (role, f'{name}-recipient', f'{name}-recipient-rechecked')

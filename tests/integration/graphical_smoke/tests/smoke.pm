@@ -177,6 +177,13 @@ sub run {
         onpc_sddm::run_ubuntu(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
+    if ($ready->{kubuntu_station_approval}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_station_approval(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
     if ($ready->{parent_presentation}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

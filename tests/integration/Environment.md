@@ -589,6 +589,12 @@ the child's GDM automatic sign-in, reboots and checks only the refusal: GDM
 shows no greeter afterwards, even without the product. GDM remains the
 display manager for every other Ubuntu check.
 
+`check_kubuntu_station_approval` uses the same Kubuntu baseline. The parent
+sets the child's daily time to zero and signs out. The check then opens the
+request station from its SDDM tile, requests 75 seconds and approves it in the
+MATE prompt. After the station returns to SDDM, the parent signs in again and
+reads the grant in the Parent App.
+
 For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
 the default display manager if prompted, and reboot when the package requests
 it. In SDDM choose **Plasma (Wayland)** and sign in with the password of a

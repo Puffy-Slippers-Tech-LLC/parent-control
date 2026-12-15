@@ -6,6 +6,7 @@ use onpc_journey ();
 use onpc_parent ();
 use onpc_password ();
 use onpc_progress ();
+use onpc_request_flow ();
 use testapi ();
 
 my %usernames = (parent => 'onpc-parent-jamie', child => 'onpc-child-riley',
@@ -70,6 +71,22 @@ sub sign_in {
     return $journey->consume_observation("$name-refused", $journey->invoke("$name-refused"));
 }
 
+# Matches journey_blocks.sddm_station_entry. The controller presses the
+# station's tile once, then reads the station's request form.
+sub enter_station {
+    onpc_progress::operation('Opening the request station from SDDM');
+    my ($journey) = @_;
+    die 'sddm:station-binding' unless @_ == 1 && ref($journey) eq 'onpc_journey' && !$journey->{review};
+    die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
+    _consume_input_receipt($journey, 'station-greeter');
+    testapi::send_key('shift');
+    _consume_input_receipt($journey, 'station-open');
+    my $branch = $journey->seen('station-branch');
+    die 'sddm:station-destination' unless ref($branch) eq 'HASH'
+        && ($branch->{station_destination} // '') eq 'default-request-form';
+    return $journey->consume_observation('station-branch', $branch);
+}
+
 sub fixture_desktop {
     onpc_progress::operation('Signing in to the declared fixture desktop');
     my ($exchange, $invocations, $challenges) = @_;
@@ -128,6 +145,30 @@ sub run {
     $journey->seen('autologin-enable');
     $journey->consume_observation('autologin-list', $journey->invoke('autologin-list'));
     $journey->seen($_) for qw(autologin-refused autologin-restore);
+    $journey->finish();
+}
+
+# Riley starts at zero daily time. The station approval returns to SDDM; the
+# controller then reads the grant in Parent's freshly opened window.
+sub run_station_approval {
+    onpc_progress::operation('Qualifying a real approval from the station opened at SDDM');
+    my ($exchange, $invocations, $challenges, $request) = @_;
+    die 'sddm:plan' unless @_ == 4 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,75,1';
+    my $journey = _journey('kubuntu-station-approval', $exchange, $invocations, $challenges, 2);
+    $journey->{kiosk_request} = $request;
+    my @choices = ('fixture-child', 'fixture-parent', 75, 1);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    $journey->seen('parent-logout');
+    enter_station($journey);
+    onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
+    onpc_request_flow::approve($journey, @choices, 'automatic');
+    sign_in($journey, 'parent', 'return', undef, 'desktop');
+    $journey->seen($_) for qw(return-parent-command return-parent-window);
+    my $selected = onpc_parent::select_child($journey, 'child', $journey->seen('return-child-picker-opened'),
+        'return-child-picker-opened', 'return-child-choice-highlighted', 'return-parent-selected');
+    $journey->consume_observation('return-parent-selected', $selected);
+    $journey->seen('approved-balance');
     $journey->finish();
 }
 

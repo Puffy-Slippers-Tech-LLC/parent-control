@@ -30,6 +30,9 @@ from ui_observations import (
 )
 
 GDM_DENIAL_TAG = 'system:' + session_control.GDM_DENIAL_OPERATION
+# Owned sign-in setup that takes effect at the next boot.
+REBOOT_SETUP_TAGS = ('system:autologin-child-enable', 'system:display-manager-sddm',
+                     'system:display-manager-restore')
 
 
 # Declaration validation and runtime capture must recognize the same endpoints.
@@ -373,8 +376,11 @@ class JourneyPlan:
                         ('ui:restart-' + self.modal_reboots[transition[0]] + '-read',)
                         if transition[0] in self.modal_reboots else
                         ('system:parent-command-context', 'system:parent-desktop-identity',
-                         'system:standard-desktop-identity')) and
-                    self.screen_tags[transition[1]] in ('ui:gdm-list', 'ui:gdm-product-free-list') and
+                         'system:standard-desktop-identity', *REBOOT_SETUP_TAGS)) and
+                    self.screen_tags[transition[1]] in ('ui:gdm-list', 'ui:gdm-product-free-list',
+                                                        'ui:sddm-greeter-ready', 'ui:sddm-child-refused',
+                                                        # GDM shows no greeter after this refusal.
+                                                        'system:autologin-child-refused') and
                     transition[0] not in self.stage_actions, self.prefix + ':reboot-plan')
             prior = stages.index(transition[1])
         for identity, binding in self.challenges.items():
@@ -386,8 +392,9 @@ class JourneyPlan:
                     and second in self.invocations and not {first, second} & used
                     and stages.index(second) == stages.index(first) + 1,
                     self.prefix + ':challenge-plan')
-            recipient = accessible_ui.greeter_recipient_operation(self.greeter_provider, role)
-            focus = ((f'sddm-{role}-username-set',) if self.greeter_provider == 'sddm' else
+            surface = self.challenge_surface(first)
+            recipient = accessible_ui.greeter_recipient_operation(surface, role)
+            focus = ((f'sddm-{role}-username-set',) if surface == 'sddm' else
                      ('gdm-focused', 'gdm-product-free-focused') if role == 'parent' else
                      ('gdm-second-parent-focused',) if role == 'second-parent' else
                      ('gdm-child-focused', 'gdm-product-free-child-focused') if role == 'child' else
@@ -413,10 +420,14 @@ class JourneyPlan:
         return {before: after for before, after in zip(self.stages[2:], self.stages[3:])
                 if self.screen_tags[after] == GDM_DENIAL_TAG}
 
+    def challenge_surface(self, first):
+        """A history may switch display managers; each recipient names its own."""
+        return 'sddm' if self.screen_tags[first].startswith('ui:sddm-') else 'gdm'
+
     def challenge_at(self, stage):
         for identity, (role, first, second) in self.challenges.items():
             if stage in (first, second):
-                return {'id': identity, 'role': role, 'surface': self.greeter_provider,
+                return {'id': identity, 'role': role, 'surface': self.challenge_surface(first),
                         'check': 'qualified' if stage == first else 'rechecked'}
         return None
 
@@ -1185,6 +1196,8 @@ class InstalledJourney:
                     if plan.stage_actions[stage] == 'prepare-keyring'
                     else 'Keeping the test connection open through sign-in'
                     if plan.stage_actions[stage] == 'keep-ssh-session'
+                    else 'Closing the kept test connection before the reboot'
+                    if plan.stage_actions[stage] == 'end-ssh-session'
                     else 'Checking command refusal outside the fixture desktop'
                     if plan.stage_actions[stage] == 'refuse-command'
                     else 'Qualifying bounded synthetic fixture files'

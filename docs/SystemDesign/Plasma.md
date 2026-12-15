@@ -78,9 +78,10 @@ follows from how the manager works. The SDDM column comes from the probed
 SDDM source and the autologin probe. Confirm logind's `Service`, `Type` and
 `Desktop` on the installed system after native password sign-in. [Kubuntu sign-in testing](../../tests/integration/Environment.md#kubuntu-sign-in-testing) · [SDDM PAM services](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L220-L226) · [SDDM session environment](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L446-L460) · [SDDM last session](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L498-L508)
 
-- **Automatic sign-in.** A limited child signs in at the greeter on every
-  login manager. PAM refuses both `sddm-autologin` and `gdm-autologin` for
-  that child. A GNOME session opened by automatic sign-in before upgrade
+- **Automatic sign-in.** PAM refuses both `sddm-autologin` and
+  `gdm-autologin` for a limited child. SDDM then shows its greeter. GDM 50
+  shows none and stays on the startup screen, as it does for any refused
+  automatic sign-in without the product. A GNOME session opened by automatic sign-in before upgrade
   retains its normal enforcement. [Return through SDDM](#admission-and-retained-sessions)
 - **Shared override directory.** SDDM's default session directories start
   with `/usr/local/share/wayland-sessions`, where the gate sync writes GDM's
@@ -687,8 +688,8 @@ greeter (`ONPC-CORE-TIME-013`). [Screen-time requirements](../Specification.md#s
   leave a saved grant unstarted. If the desktop choice is refused after the
   timer starts, verify the child returns to the greeter. After soft-app time ends, verify the
   blocks take effect and matching apps close before input returns. With
-  automatic sign-in set for a limited child, verify on SDDM and on GDM that
-  the greeter appears and the child signs in there.
+  automatic sign-in set for a limited child, verify the refusal on SDDM and
+  on GDM, and that SDDM's greeter appears and the child signs in there.
 - Check that the native locker still requires authentication immediately
   with conflicting immutable and localized settings in the user's
   `system.kdeglobals`, `kdeglobals` and `kscreenlockerrc`. Check KWin itself.

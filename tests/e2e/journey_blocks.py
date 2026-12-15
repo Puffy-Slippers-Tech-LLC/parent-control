@@ -533,15 +533,47 @@ def observed_text(entry, binding):
     }
 
 
-def sddm_sign_in(role):
-    """Stock SDDM manual-username entry with both recipient proofs."""
-    return {
-        f'{role}-greeter': 'ui:sddm-greeter-ready',
-        f'{role}-username': 'ui:sddm-manual-username',
-        f'{role}-username-set': f'ui:sddm-{role}-username-set',
-        f'{role}-recipient': f'ui:sddm-{role}-recipient',
-        f'{role}-recipient-rechecked': f'ui:sddm-{role}-recipient-rechecked',
-    }
+def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
+    """Stock SDDM manual-username entry with both recipient proofs.
+
+    `name` prefixes a repeated entry; `session` first chooses that desktop in
+    SDDM's session menu. `cancel` returns from the typed account name to the
+    account list; `wrong` submits a wrong password and `refused` the right one
+    to a desktop the product refuses. Both then read the usable account list.
+    The caller declares the `{name}-desktop` result of an admitted entry.
+    `onpc_sddm::sign_in` performs the same entry.
+    """
+    from accessible_ui import SDDM_SESSIONS
+    import re
+    name = role if name is None else name
+    require(role in ('parent', 'child', 'other-child') and type(name) is str
+            and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
+            and result in ('desktop', 'cancel', 'wrong', 'refused')
+            and (result != 'refused' or session is not None), 'journey:sddm-entry')
+    routes = 'standard' if role == 'other-child' else role
+    stages = ({f'{name}-prepare': f'system:desktop-{routes}-{session}-sddm-prepare'}
+              if result == 'refused' else {})
+    stages[f'{name}-greeter'] = 'ui:sddm-greeter-ready'
+    if session is not None:
+        stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
+                       f'{name}-session': f'ui:sddm-session-{session}'})
+    stages.update({f'{name}-username': 'ui:sddm-manual-username',
+                   f'{name}-username-set': f'ui:sddm-{role}-username-set'})
+    if result == 'cancel':
+        return {**stages, f'{name}-cancel': f'ui:sddm-{role}-cancel'}
+    stages.update({f'{name}-recipient': f'ui:sddm-{role}-recipient',
+                   f'{name}-recipient-rechecked': f'ui:sddm-{role}-recipient-rechecked'})
+    if result == 'refused':
+        stages[f'{name}-desktop-refused'] = f'system:desktop-{routes}-{session}-sddm-refused'
+    if result in ('wrong', 'refused'):
+        stages[f'{name}-refused'] = f'ui:sddm-{role}-{result}'
+    return stages
+
+
+def sddm_challenges(entries):
+    """Challenge bindings for `sddm_sign_in` entries given as (role, name) pairs."""
+    return {f'{name}-login': (role, f'{name}-recipient', f'{name}-recipient-rechecked')
+            for role, name in entries}
 
 
 def fresh_desktop(account, expected='success', *, product_free=False):

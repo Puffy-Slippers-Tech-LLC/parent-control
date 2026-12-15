@@ -41,7 +41,7 @@ sub enter_sign_in_challenge {
     my $ok = eval {
         die 'secret:challenge' unless defined($surface) && !ref($surface)
             && ($surface eq 'gdm' || $surface eq 'sddm')
-            && (@_ == 3 || @_ == 4 && $surface eq 'gdm' && defined($wrong) && $wrong eq 'wrong')
+            && (@_ == 3 || @_ == 4 && defined($wrong) && $wrong eq 'wrong')
             && ref($journey) eq 'onpc_journey'
             && !$journey->{review} && defined($id) && !$challenges_used{$id}
             && ref($journey->{challenges}) eq 'HASH'

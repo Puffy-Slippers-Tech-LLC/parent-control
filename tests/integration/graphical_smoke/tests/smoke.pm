@@ -171,6 +171,12 @@ sub run {
         onpc_sddm::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
+    if ($ready->{ubuntu_sddm_sign_in}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_ubuntu(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{parent_presentation}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

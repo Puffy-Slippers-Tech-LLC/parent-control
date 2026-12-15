@@ -1768,7 +1768,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             and (not (install or install_refusal) or (assets is not None and serial
             and provision_credentials)), 'smoke:installation-prerequisites')
     require(type(serial) is bool and (not serial or provision_credentials), 'smoke:serial-credentials')
-    require(type(sddm_sign_in) is bool and (not sddm_sign_in or
+    require(sddm_sign_in in (False, 'kubuntu', 'ubuntu') and (not sddm_sign_in or
             (assets is not None and provision_credentials and not serial and fixture_selection is None)),
             'smoke:sddm-sign-in-prerequisites')
     if parent_setup or fixture_selection is not None:
@@ -2265,7 +2265,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     staged = directory / 'assets'
                     result['source_preflight'] = stage_qualification_assets(
                         assets, staged, commands, dual_packages=dual_packages,
-                        package_only=parent_setup or sddm_sign_in or fixture_selection is not None
+                        package_only=parent_setup or bool(sddm_sign_in) or fixture_selection is not None
                                      or kiosk_entry == 'update-reentry' or kiosk_whats_new)
                 if (product_free_entry or parent_entry is not None or lock_surface is not None or parent_setup or parent_about or parent_access or desktop_session_logout
                         or desktop_session_switch or gdm_navigation or gdm_recipient or sddm_sign_in or kiosk_entry
@@ -2343,8 +2343,9 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     from parent_setup_qualification import GdmRecipientQualification
                     qualification_class = GdmRecipientQualification
                 if sddm_sign_in:
-                    from kubuntu_sddm_sign_in import SddmSignInQualification
-                    qualification_class = SddmSignInQualification
+                    from kubuntu_sddm_sign_in import SddmSignInQualification, UbuntuSddmQualification
+                    qualification_class = (UbuntuSddmQualification if sddm_sign_in == 'ubuntu'
+                                           else SddmSignInQualification)
                 if fresh_desktop == 'parent':
                     from parent_setup_qualification import FreshParentDesktopQualification
                     qualification_class = FreshParentDesktopQualification

@@ -5,8 +5,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from guest_updates import (PROVISIONING_USER, account_session, cleanup_ubuntu_kernels,
-                           suppress_first_login, suppress_plasma_welcome, update_guest)
+from guest_updates import (PLASMA_DISPLAY_MANAGERS, PROVISIONING_USER, account_session,
+                           cleanup_ubuntu_kernels, suppress_first_login, suppress_plasma_welcome,
+                           update_guest)
 
 SERVICE = 'onpc-newvm-first-boot.service'
 TIMEZONE = 'America/Los_Angeles'
@@ -36,19 +37,18 @@ def release():
     return values.get('ID'), values.get('VERSION_ID')
 
 
-def main(distribution, version, hostname, attempt, snap_health):
+def main(distribution, version, desktop, hostname, attempt, snap_health):
     run('systemctl', 'disable', SERVICE)
-    os_id = 'ubuntu' if distribution == 'kubuntu' else distribution
-    expected_release = os_id, version
+    expected_release = distribution, version
     if (release() != expected_release or os.uname().nodename != hostname or
             Path('/etc/localtime').resolve() != Path('/usr/share/zoneinfo') / TIMEZONE):
         raise ValueError('Unexpected installed distribution, release, hostname or timezone')
-    if distribution == 'kubuntu':
-        if (Path('/etc/systemd/system/display-manager.service').resolve().name != 'sddm.service'
+    if desktop == 'plasma':
+        if (Path('/etc/systemd/system/display-manager.service').resolve().name not in PLASMA_DISPLAY_MANAGERS
                 or not Path('/usr/share/wayland-sessions/plasma.desktop').is_file()):
-            raise ValueError('Kubuntu installation requires SDDM and Plasma Wayland')
+            raise ValueError('Plasma installation requires SDDM or Plasma Login Manager and a Plasma Wayland session')
 
-    if os_id == 'ubuntu' and KERNEL_CLEANUP.exists():
+    if distribution == 'ubuntu' and KERNEL_CLEANUP.exists():
         previous_boot = KERNEL_CLEANUP.read_text()
         if not previous_boot or previous_boot == BOOT_ID.read_text():
             raise ValueError('Kernel cleanup requires a fresh boot')
@@ -57,10 +57,10 @@ def main(distribution, version, hostname, attempt, snap_health):
     else:
         if distribution == 'fedora':
             run('fedora-third-party', 'enable')
-        update_guest(os_id, snap_is_healthy=snap_health == 'true', username=PROVISIONING_USER)
+        update_guest(distribution, snap_is_healthy=snap_health == 'true', username=PROVISIONING_USER)
         if release() != expected_release:
             raise ValueError('The installed OS release changed during updates')
-        if os_id == 'ubuntu':
+        if distribution == 'ubuntu':
             KERNEL_CLEANUP.write_text(BOOT_ID.read_text())
             run('systemctl', 'enable', SERVICE)
             report('ONPC-NEWVM-UPDATES-APPLIED', attempt)
@@ -68,12 +68,12 @@ def main(distribution, version, hostname, attempt, snap_health):
 
     # Finish before display-manager startup.
     suppress_plasma_welcome(PROVISIONING_USER)
-    if distribution != 'kubuntu':
+    if desktop == 'gnome':
         with account_session(PROVISIONING_USER):
-            suppress_first_login(PROVISIONING_USER, os_id, version)
+            suppress_first_login(PROVISIONING_USER, distribution, version)
 
-    if distribution == 'ubuntu':
-        Path('/var/log/installer/autoinstall-user-data').unlink(missing_ok=True)
+        if distribution == 'ubuntu':
+            Path('/var/log/installer/autoinstall-user-data').unlink(missing_ok=True)
     directory = Path(__file__).parent
     (directory / 'guest_updates.py').unlink()
     Path(__file__).unlink()

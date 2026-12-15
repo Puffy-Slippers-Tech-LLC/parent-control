@@ -51,19 +51,19 @@ def check_host():
 
 def install_target(vm):
     target = vm.require_build_target()
-    distribution = 'kubuntu' if vm.family.startswith('kubuntu') else target.distribution
-    return distribution, target.version
+    plasma = vm.family.startswith(('kubuntu', f'{target.name}-kde-'))
+    return target.distribution, target.version, 'plasma' if plasma else 'gnome'
 
 
-def boot_options(iso, distribution, version):
+def boot_options(iso, distribution, version, desktop):
     common = 'console=ttyS0,115200n8'
     info = command('xorriso', '-indev', str(iso), '-pvd_info')
     label = re.search(r'^Volume Id\s*:\s*(.+)$', info, re.MULTILINE)
-    if distribution in ('ubuntu', 'kubuntu'):
-        name = distribution.capitalize()
+    if distribution == 'ubuntu':
+        name = 'Kubuntu' if desktop == 'plasma' else 'Ubuntu'
         if label is None or not re.fullmatch(rf'{name} {re.escape(version)}(?:\.\d+)?(?: .+)?', label[1]):
             raise ValueError(f'Expected {name} {version} Desktop installation media: {iso}')
-        if distribution == 'ubuntu':
+        if desktop == 'gnome':
             arguments = 'autoinstall ds=nocloud noprompt'
         else:
             arguments = (
@@ -83,7 +83,7 @@ def boot_options(iso, distribution, version):
             f'inst.nosave=all_ks inst.cmdline ip=dhcp {common}')
 
 
-def first_boot(distribution, version, hostname, identifier):
+def first_boot(distribution, version, desktop, hostname, identifier):
     snap_health = 'true' if snap_is_healthy() else 'false'
     unit = f"""[Unit]
 Description=Update the newly provisioned VM
@@ -95,7 +95,7 @@ Before=display-manager.service apt-daily.service apt-daily-upgrade.service
 Type=oneshot
 TimeoutStartSec=75min
 StandardOutput=journal+console
-ExecStart=/usr/bin/python3 -B {GUEST}/newvm_guest.py {distribution} {version} {hostname} {identifier} {snap_health}
+ExecStart=/usr/bin/python3 -B {GUEST}/newvm_guest.py {distribution} {version} {desktop} {hostname} {identifier} {snap_health}
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 
 [Install]
@@ -116,10 +116,10 @@ WantedBy=multi-user.target
     return 'set -eu\n' + '\n'.join(script) + '\n'
 
 
-def installer_answers(distribution, version, hostname, mac, identifier, password_hash):
-    script = first_boot(distribution, version, hostname, identifier)
+def installer_answers(distribution, version, desktop, hostname, mac, identifier, password_hash):
+    script = first_boot(distribution, version, desktop, hostname, identifier)
     installed = f"printf '%s\\n' 'ONPC-NEWVM-INSTALLED {identifier}' > /dev/ttyS0"
-    if distribution == 'kubuntu':
+    if distribution == 'ubuntu' and desktop == 'plasma':
         settings = {
             'version': version, 'hostname': hostname, 'username': PROVISIONING_USER,
             'real_name': REAL_NAME, 'password_hash': password_hash, 'timezone': TIMEZONE,
@@ -152,6 +152,39 @@ def installer_answers(distribution, version, hostname, mac, identifier, password
             'user-data': '#cloud-config\n' + json.dumps({'autoinstall': config}) + '\n',
         }
 
+    if desktop == 'plasma':
+        variant = 'kde'
+        # Keep the base KDE desktop and Firefox. These add-ons default to selected in comps.
+        packages = """@^kde-desktop-environment
+@firefox
+-@kde-apps
+-@kde-media
+-@kde-pim
+-@libreoffice
+fedora-release-kde-desktop
+fedora-release-identity-kde-desktop
+plasma-welcome-fedora
+fuse
+kde-l10n
+mediawriter
+-gnome-disk-utility
+-mariadb-server-utils
+-system-config-language
+-system-config-printer
+-tracker
+-tracker-miners
+-digikam
+-k3b
+-kipi-plugins
+-krusader
+-ktorrent
+-initial-setup"""
+        script += ('touch /etc/plasma-setup-done\n'
+                   'systemctl enable plasmalogin.service\n'
+                   'systemctl set-default graphical.target\n')
+    else:
+        variant = 'workstation'
+        packages = '@^workstation-product-environment'
     repository = f'https://download.fedoraproject.org/pub/fedora/linux/releases/{version}/Everything/x86_64/os/'
     kickstart = f"""cmdline
 lang en_US.UTF-8
@@ -170,20 +203,20 @@ firstboot --disable
 poweroff
 
 %packages
-@^workstation-product-environment
+{packages}
 fedora-workstation-repositories
 fedora-third-party
 %end
 
 %post --erroronfail
-{script}grep -qx 'VARIANT_ID=workstation' /etc/os-release || grep -qx 'VARIANT_ID="workstation"' /etc/os-release
+{script}grep -Eqx 'VARIANT_ID=({variant}|"{variant}")' /etc/os-release
 {installed}
 %end
 """
     return 'ONPCKS', {'ks.cfg': kickstart}
 
 
-def make_seed(stage, vm, distribution, version, mac, identifier):
+def make_seed(stage, vm, distribution, version, desktop, mac, identifier):
     from test_storage import scratch_descriptors, scratch_directory
 
     # Read from the VM host's private configuration and pass only the hash
@@ -191,7 +224,7 @@ def make_seed(stage, vm, distribution, version, mac, identifier):
     value = command('openssl', 'passwd', '-6', '-stdin', input=read_password() + '\n').strip()
     if re.fullmatch(r'\$6\$[./a-zA-Z0-9]{1,16}\$[./a-zA-Z0-9]{86}', value) is None:
         raise ValueError('Could not generate the installer password hash')
-    label, files = installer_answers(distribution, version, vm.hostname, mac, identifier, value)
+    label, files = installer_answers(distribution, version, desktop, vm.hostname, mac, identifier, value)
     seed = stage / 'seed.iso'
     seed.touch(mode=0o600, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix='newvm-seed-', dir=scratch_directory()) as scratch:
@@ -273,7 +306,8 @@ def staging(disk, identifier):
 
 
 def install(vm, identifier):
-    distribution, version = install_target(vm)
+    distribution, version, desktop = install_target(vm)
+
     def require_off():
         if virsh('domstate', identifier).strip() != 'shut off':
             raise ValueError('Unattended installation requires the same powered-off VM')
@@ -291,7 +325,7 @@ def install(vm, identifier):
     if not extents or any(not extent['zero'] for extent in extents):
         raise ValueError('Unattended installation requires a blank disk')
     iso = Path(source.get('file'))
-    options = boot_options(iso, distribution, version)
+    options = boot_options(iso, distribution, version, desktop)
     interface_mac = original.find('./devices/interface/mac')
     mac = interface_mac.get('address', '') if interface_mac is not None else ''
     if re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', mac) is None:
@@ -300,7 +334,7 @@ def install(vm, identifier):
         for member, name in zip(options[:2], ('vmlinuz', 'initrd'), strict=True):
             command('xorriso', '-indev', str(iso), '-osirrox', 'on', '-extract',
                     member, str(stage / name))
-        seed = make_seed(stage, vm, distribution, version, mac, identifier)
+        seed = make_seed(stage, vm, distribution, version, desktop, mac, identifier)
         log = stage / 'serial.log'
         log.touch(mode=0o600, exist_ok=False)
         boot = copy.deepcopy(original)
@@ -328,7 +362,7 @@ def install(vm, identifier):
 
         installer = copy.deepcopy(boot)
         configure_install(installer, stage, seed, options)
-        print(f'newvm: installing {distribution} {version} on {vm.name}', flush=True)
+        print(f'newvm: installing {distribution} {version} with {desktop} on {vm.name}', flush=True)
         boot_and_wait(identifier, installer, log, 'ONPC-NEWVM-INSTALLED ' + identifier, 'OS installation')
         require_off()
         eject(original)
@@ -336,7 +370,7 @@ def install(vm, identifier):
         eject(boot)
         seed.unlink()
         print(f'newvm: booting {vm.name} from disk and applying updates', flush=True)
-        cleanup_kernels = distribution in ('ubuntu', 'kubuntu')
+        cleanup_kernels = distribution == 'ubuntu'
         if cleanup_kernels:
             boot_and_wait(identifier, boot, log, 'ONPC-NEWVM-UPDATES-APPLIED ' + identifier,
                           'First-boot updates')

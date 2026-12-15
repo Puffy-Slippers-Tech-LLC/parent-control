@@ -31,7 +31,7 @@ if str(CHECKOUT) not in sys.path:
 
 from common.oh_no_parent_control_ui.test_identities import TEST_IDENTITIES
 import guest_test_dependencies as guest_tools
-from guest_updates import (PROVISIONING_USER, account_command, account_session,
+from guest_updates import (PLASMA_DISPLAY_MANAGERS, PROVISIONING_USER, account_command, account_session,
                            suppress_first_login, suppress_plasma_welcome)
 import vm_config
 
@@ -744,29 +744,24 @@ def enable_numlock(*, sddm: bool) -> None:
 
 
 CLIPBOARD_BRIDGE = {
-    '/usr/local/libexec/onpc-clipboard-bridge': (0o755, '''#!/usr/bin/python3
-"""Copy text from Plasma's clipboard to the X11 one, where spice-vdagent reads it.
-
-KWin shows Wayland copies to X11 apps only while an X11 window has focus.
-Klipper's D-Bus API is the same in every Plasma 6 release; wl-paste --watch
-needs wl-clipboard 2.3 for KWin's ext-data-control protocol.
-"""
-import json
-import subprocess
-import time
-
-KLIPPER = ['busctl', '--user', '--json=short', 'call', 'org.kde.klipper', '/klipper',
-           'org.kde.klipper.klipper', 'getClipboardContents']
-X11 = ['xclip', '-selection', 'clipboard']
-last = None
-while True:
-    time.sleep(1)
-    reply = subprocess.run(KLIPPER, capture_output=True, text=True)
-    text = json.loads(reply.stdout)['data'][0] if reply.returncode == 0 else last
-    # Skip text the X11 clipboard already holds: the agent's own copies never loop.
-    if text and text != last and text != subprocess.run([*X11, '-out'], capture_output=True, text=True).stdout:
-        subprocess.run([*X11, '-in'], input=text, text=True)
-    last = text
+    '/usr/local/libexec/onpc-clipboard-bridge': (0o755, r'''#!/bin/sh
+# KWin shows Wayland copies to X11 apps only while an X11 window has focus.
+# Read Klipper directly and copy new text to X11 for spice-vdagent.
+last=
+while sleep 1; do
+    # Append a sentinel so command substitution preserves trailing newlines.
+    text=$(busctl --user --json=short call org.kde.klipper /klipper \
+        org.kde.klipper.klipper getClipboardContents 2>/dev/null |
+        jq -erj '.data[0] | strings | . + "."') || continue
+    [ "$text" != "$last" ] || continue
+    last=$text
+    [ "$text" != . ] || continue
+    # Skip text already held by X11 so the agent's own copies never loop.
+    current=$(xclip -selection clipboard -out 2>/dev/null; printf '.')
+    if [ "$text" != "$current" ]; then
+        printf '%s' "${text%.}" | xclip -selection clipboard -in
+    fi
+done
 '''),
     '/etc/xdg/autostart/onpc-clipboard-bridge.desktop': (0o644, """[Desktop Entry]
 Type=Application
@@ -778,12 +773,15 @@ NoDisplay=true
 }
 
 
-def share_plasma_clipboard(*, runner: Runner) -> None:
+def share_plasma_clipboard(*, runner: Runner, os_id: str) -> None:
     """Let the SPICE console copy text out of Plasma guests, as it can from GNOME."""
-    if runner.run(['dpkg', '-s', 'xclip'], check=False).returncode != 0:
+    if os_id == 'fedora':
+        if runner.run(['rpm', '-q', 'xclip', 'jq'], check=False).returncode != 0:
+            runner.run(['dnf5', '--refresh', '-y', 'install', 'xclip', 'jq'], timeout=1800)
+    elif runner.run(['dpkg', '-s', 'xclip', 'jq'], check=False).returncode != 0:
         runner.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], timeout=600)
         runner.run(['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', '-o', 'DPkg::Lock::Timeout=120',
-                    'install', '--no-install-recommends', '-y', 'xclip'], timeout=1800)
+                    'install', '--no-install-recommends', '-y', 'xclip', 'jq'], timeout=1800)
     for name, (mode, contents) in CLIPBOARD_BRIDGE.items():
         path = Path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1187,8 +1185,8 @@ def main(password=None) -> int:
         digest = preparation_digest()
         prepare_test_dependencies(runner=runner, os_id=guest.os_id)
         if guest.os_id == 'fedora':
-            # Unattended installs can leave Workstation configured for a text boot.
-            # The graphical target pulls in GDM and its policy readiness gate.
+            # Unattended installs can leave Fedora configured for a text boot.
+            # The graphical target pulls in the display manager and its policy readiness gate.
             target = runner.run(['systemctl', 'get-default']).stdout.strip()
             if target == 'multi-user.target':
                 runner.run(['systemctl', 'set-default', 'graphical.target'])
@@ -1216,13 +1214,12 @@ def main(password=None) -> int:
         display_manager = runner.run([
             'systemctl', 'show', '--property=Id', '--value', 'display-manager.service',
         ]).stdout.strip()
-        sddm = display_manager == 'sddm.service'
-        enable_numlock(sddm=sddm)
-        if sddm:
-            share_plasma_clipboard(runner=runner)
-        # SDDM does not require GNOME Shell schemas or GNOME first-login setup.
+        plasma = display_manager in PLASMA_DISPLAY_MANAGERS
+        enable_numlock(sddm=display_manager == 'sddm.service')
+        if plasma:
+            share_plasma_clipboard(runner=runner, os_id=guest.os_id)
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
-                                      version=guest.version, gnome_desktop=not sddm)
+                                      version=guest.version, gnome_desktop=not plasma)
         password = ""
         try:
             pwd.getpwnam(PROVISIONING_USER)

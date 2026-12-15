@@ -137,6 +137,7 @@
       "min_product_version": "3.0",
       "fixture_path": "common/ubuntu/common",
       "vms": [
+        { "id": 61, "host": "local" }
       ]
     },
     {

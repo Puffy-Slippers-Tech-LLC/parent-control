@@ -28,6 +28,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from tests.support.broker import make_broker
 
+def _journal_output(rows):
+    """journalctl lists the newest matches first when --grep meets --lines."""
+    return "\n".join(json.dumps(row) for row in reversed(rows))
+
+
 SECRET = "Child Name /home/private-user/private-file private@example.test secret-token"
 
 
@@ -198,7 +203,7 @@ def test_shell_crash_and_extension_candidates_survive_export_without_identifiers
         {**manager, "MESSAGE": "org.gnome.Shell-disable-extensions.service: Deactivated successfully."},
         {**shell, "_EXE": "/home/private-child/fake", "MESSAGE": "JS ERROR: Extension " + UUID + ": " + SECRET},
     ]
-    query = Mock(return_value="\n".join(json.dumps(row) for row in rows))
+    query = Mock(return_value=_journal_output(rows))
     monkeypatch.setattr(dependency, "_query", query)
     with caplog.at_level("INFO"):
         dependency.collect_gnome_shell_diagnostics([uid])
@@ -253,7 +258,7 @@ def test_shell_failure_trigger_and_disable_service_outcomes_are_closed_and_query
         {**base, "_EXE": SECRET, "MESSAGE": messages[0][0]},
         {**base, "MESSAGE": messages[0][0], "__REALTIME_TIMESTAMP": SECRET},
     ])
-    query = Mock(return_value="\n".join(json.dumps(row) for row in rows))
+    query = Mock(return_value=_journal_output(rows))
     monkeypatch.setattr(dependency, "_query", query)
     with caplog.at_level("INFO"):
         dependency.collect_gnome_shell_diagnostics([uid])
@@ -281,7 +286,7 @@ def test_shell_failure_trigger_and_disable_service_outcomes_are_closed_and_query
     caplog.clear()
     crash = {**base, "MESSAGE": f"{unit}: Main process exited, code=dumped, status=11/SEGV"}
     shutdown = {**base, "MESSAGE": f"{unit}: Deactivated successfully."}
-    query.return_value = "\n".join(json.dumps(row) for row in [crash] + [shutdown] * 20)
+    query.return_value = _journal_output([crash] + [shutdown] * 20)
     with caplog.at_level("INFO"):
         dependency.collect_gnome_shell_diagnostics([uid])
     decoded = [events.decode(record.onpc_payload) for record in caplog.records]

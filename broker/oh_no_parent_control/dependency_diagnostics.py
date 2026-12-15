@@ -9,6 +9,7 @@ automatic recovery or a manual restart.
 from datetime import datetime, timezone
 import json
 import os
+import pwd
 import re
 import selectors
 import subprocess
@@ -16,6 +17,7 @@ import time
 
 from common.oh_no_parent_control_ui.diagnostic_events import get_logger, operation
 from . import config
+from .plasma_lock import LOCK_SCREEN_PROGRAMS
 
 LOG = get_logger("execution-policy")
 MAX_OUTPUT = 256 * 1024
@@ -29,6 +31,7 @@ GNOME_SHELL_UNITS = frozenset({
     "org.gnome.Shell@user.service", "org.gnome.Shell@wayland.service", "org.gnome.Shell@x11.service",
 })
 KIOSK_LOG = get_logger("kiosk")
+SIGN_IN_LOG = get_logger("sign-in")
 KIOSK_APP_UNIT = "oh-no-parent-control-app.service"
 ADMISSION_STAGES = (
     'arguments', 'identity', 'attestation', 'payload', 'enforcement', 'executable-inventory',
@@ -92,6 +95,15 @@ def _query(command, deadline, *, empty_match=False):
     if (result.returncode != 0 and not no_matches) or len(result.stdout) > MAX_OUTPUT:
         raise ValueError()
     return result.stdout
+
+
+def _journal(arguments, deadline):
+    """Run a bounded journal search and return its JSON lines, oldest first.
+
+    --reverse makes --lines keep the newest matches.
+    """
+    return _query(["/usr/bin/journalctl", "--no-pager", "--quiet", "--reverse", "--output=json", *arguments],
+                  deadline, empty_match=True).splitlines()[::-1]
 
 
 def _category(value, choices):
@@ -181,8 +193,7 @@ def collect_gnome_shell_diagnostics(uids, *, operation_ids=None):
                 logger.warning("extension-manager.shell-history", outcome="budget-exhausted", count=0)
                 break
             try:
-                output = _query([
-                    "/usr/bin/journalctl", "--no-pager", "--quiet", "--output=json",
+                lines = _journal([
                     "--lines=200", "--since=-24hours",
                     "--grep=^(org\\.gnome\\.Shell.*: (Main process exited|Deactivated successfully|"
                     "Triggering OnFailure= dependencies|Failed with result|Skipped due to)|"
@@ -193,8 +204,7 @@ def collect_gnome_shell_diagnostics(uids, *, operation_ids=None):
                     "--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_UID,_TRANSPORT,_EXE,_COMM,_SYSTEMD_USER_UNIT",
                     "_UID=" + str(uid), "_COMM=systemd", "+",
                     "_UID=" + str(uid), "_EXE=/usr/bin/gnome-shell",
-                ], deadline, empty_match=True)
-                lines = output.splitlines()
+                ], deadline)
                 selected, partial, rejected = [], len(lines) >= 200, 0
                 for line in lines[-200:]:
                     try:
@@ -317,16 +327,14 @@ def collect_dependency_diagnostics():
     except Exception:
         LOG.warning("execution-policy.backend-observation", source="service", outcome="unavailable", count=0)
     try:
-        output = _query([
-            "/usr/bin/journalctl", "--unit=fapolicyd.service", "--no-pager", "--quiet",
-            "--output=json", "--lines=200", "--since=-24hours", "--boot=0",
+        lines = _journal([
+            "--unit=fapolicyd.service", "--lines=200", "--since=-24hours", "--boot=0",
             "--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_SYSTEMD_INVOCATION_ID,_EXE",
             "--grep=^(Updating trust database|Cannot update trust database!|"
             "Cannot delete database \\([1-4]\\)|db_max_size needs to be increased)$",
-        ], deadline, empty_match=True)
+        ], deadline)
         selected = []
         partial = invocation is None
-        lines = output.splitlines()
         for line in lines:
             try:
                 item = json.loads(line)
@@ -615,15 +623,13 @@ def collect_kiosk_admission_diagnostics():
     Neither a successful routing check nor passwordless auth attests admission.
     """
     try:
-        output = _query([
-            '/usr/bin/journalctl', '--no-pager', '--quiet', '--output=json', '--lines=200',
-            '--since=-24hours',
+        lines = _journal([
+            '--lines=200', '--since=-24hours',
             '--grep=(onpc\\.(pam kiosk|kiosk confinement)|^pam_unix\\(gdm-password:auth\\): '
             'user \\[oh-no-parent-control\\] has blank password; authenticated without it$)',
             '--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_TRANSPORT,_UID,_EXE,_COMM,'
             'SYSLOG_IDENTIFIER,_SYSTEMD_UNIT', '_UID=0',
-        ], time.monotonic() + 5, empty_match=True)
-        lines = output.splitlines()
+        ], time.monotonic() + 5)
         selected, rejected = [], 0
         for index, line in enumerate(lines[:200]):
             try:
@@ -655,6 +661,91 @@ def collect_kiosk_admission_diagnostics():
                           recognized_count=0, rejected_count=0, dropped_count=0)
 
 
+def _sign_in_event(item, roles):
+    """Project one exact reviewed sign-in or unlock line; a name only selects a role."""
+    message = item.get("MESSAGE")
+    if type(message) is not str or item.get("_TRANSPORT") != "syslog":
+        return None
+    fields = dict(role="child", step="unlock", outcome="interrupted", status=-1,
+                  error_type="none", category="none", line=0)
+
+    def service(name):
+        # The catalogue names each lock-screen service and reports any other as "other".
+        return "gdm" if name.startswith("gdm-") else "sddm" if name.startswith("sddm") else name
+
+    if match := re.fullmatch(
+            r"pam_oh_no_parent_control\(([^():]+):auth\): onpc\.plasma-locker outcome=interrupted", message):
+        # The native lock screen runs as the child. Accept only this line from it.
+        if item.get("_EXE") in map(str, LOCK_SCREEN_PROGRAMS):
+            return {**fields, "service": service(match[1])}
+        return None
+    if item.get("_UID") != "0":
+        return None
+    if match := re.fullmatch(
+            r"onpc\.session-limit (authentication|account|entry) outcome=(accepted|denied-no-time|"
+            r"denied-check-error|denied-unsupported-route) service=(\S+) target=\[Child user\]", message):
+        return {**fields, "service": service(match[3]), "step": match[1], "outcome": match[2]}
+    if match := re.fullmatch(
+            r"onpc\.plasma-locker service=(\S+) outcome=(accepted|wrong-credential|denied-no-time|refused) "
+            r"status=([0-9]{1,2})", message):
+        return {**fields, "service": service(match[1]), "outcome": match[2], "status": int(match[3])}
+    if match := re.fullmatch(
+            r"onpc\.(?:session-limit|plasma-locker) check service=(\S+) error=([A-Za-z]+) "
+            r"category=([a-z-]+) line=([0-9]{1,5})", message):
+        return {**fields, "service": service(match[1]), "step": "check",
+                "outcome": "denied-check-error", "error_type": match[2], "category": match[3],
+                "line": int(match[4])}
+    if match := re.fullmatch(
+            r"pam_oh_no_parent_control\(([^():]+):(?:auth|account|session)\): onpc\.pam limited sign-in "
+            r"outcome=denied route=(?:(helper-failed)|x11|unverified-type|non-gdm service=.+)", message):
+        return {**fields, "service": service(match[1]), "step": "check" if match[2] else "route",
+                "outcome": "interrupted" if match[2] else "denied-unsupported-route"}
+    if match := re.fullmatch(
+            r"pam_unix\((gdm-password|sddm):auth\): authentication failure; .* user=(.+)", message):
+        try:
+            role = roles.get(pwd.getpwnam(match[2]).pw_uid, "other")
+        except KeyError:
+            role = "other"
+        return {**fields, "service": service(match[1]), "role": role, "step": "password",
+                "outcome": "wrong-credential"}
+    return None
+
+
+def collect_sign_in_diagnostics(roles):
+    """Add recent sign-in and unlock results to the product logs at export.
+
+    A wrong password reaches only native PAM, and the sign-in helpers run
+    outside the broker. Their journal lines are the one shared record across
+    GDM, SDDM and the Plasma lock screen.
+    """
+    try:
+        lines = _journal([
+            "--lines=100", "--since=-72hours",
+            r"--grep=^(onpc\.(session-limit|plasma-locker) |pam_oh_no_parent_control\([^)]*\): onpc\."
+            r"(pam limited sign-in|plasma-locker) (?!.* route=entry )"
+            r"|pam_unix\((gdm-password|sddm):auth\): authentication failure; )",
+            "--output-fields=MESSAGE,_TRANSPORT,_UID,_EXE", "_UID=0", "+",
+            *(f"_EXE={path}" for path in LOCK_SCREEN_PROGRAMS),
+        ], time.monotonic() + 5)
+        count = 0
+        for line in lines:
+            try:
+                item = json.loads(line)
+                if type(item) is not dict:
+                    raise ValueError()
+                fields = _sign_in_event(item, roles)
+                occurred = datetime.fromtimestamp(int(item["__REALTIME_TIMESTAMP"]) / 1000000, timezone.utc)
+                record = SIGN_IN_LOG.info if fields["outcome"] == "accepted" else SIGN_IN_LOG.warning
+                record("sign-in.journal", occurred_at=occurred.isoformat(timespec="milliseconds"), **fields)
+                count += 1
+            except (KeyError, TypeError, ValueError, OverflowError, OSError):
+                continue
+        SIGN_IN_LOG.info("sign-in.observation", count=count, rejected_count=len(lines) - count,
+                         outcome="partial" if len(lines) >= 100 or count < len(lines) else "complete")
+    except Exception:
+        SIGN_IN_LOG.warning("sign-in.observation", outcome="unavailable", count=0, rejected_count=0)
+
+
 def collect_kiosk_diagnostics(config_path):
     """Project pre-paint crashes into feedback, even after the user manager exits.
 
@@ -680,14 +771,12 @@ def collect_kiosk_diagnostics(config_path):
     )
     for source, matches, pattern in sources:
         try:
-            output = _query([
-                "/usr/bin/journalctl", "--no-pager", "--quiet", "--output=json",
+            lines = _journal([
                 "--lines=200", "--since=-24hours", "--boot=0", "--grep=" + pattern,
                 "--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_TRANSPORT,_UID,_PID,_EXE,"
                 "_COMM,_SYSTEMD_USER_UNIT", *matches,
-            ], deadline, empty_match=True)
+            ], deadline)
             selected = []
-            lines = output.splitlines()
             partial = len(lines) >= 200
             for line in lines:
                 try:

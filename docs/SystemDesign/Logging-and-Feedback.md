@@ -212,6 +212,35 @@ ordinary refusal. A stale-material classification requires independently verifie
 current material and the original trusted manager/record/topology, never a generic
 refusal. None of these records attests installed recovery.
 
+### Sign-in and unlock results
+
+A customer's report alone must explain why a sign-in or unlock failed. A wrong
+password reaches only native PAM, and the time checks run in PAM helpers outside
+the broker, so they write fixed syslog lines. At export the
+[collector](../../broker/oh_no_parent_control/dependency_diagnostics.py)
+projects exact reviewed lines from the last 72 hours, matching the retention of
+product logs, into `sign-in.journal` events. GDM, SDDM and the Plasma lock
+screen share one record:
+
+- native refusal of the password at GDM or SDDM, with the account's role
+- each helper step (authentication, account, entry) and its outcome
+- each Plasma lock screen result with its factor and native PAM status; a factor
+  without hardware, such as a missing fingerprint reader, makes no attempt
+- why a check failed: the exception class, the closed D-Bus error category and
+  the helper's source line, beside the step it refused
+- a check that never answered: a helper that was killed or could not run, or a
+  lock-screen worker that stopped before its reply
+- a sign-in refused because it used an unsupported route
+
+Each row names the PAM service from its own line. Lines must arrive through
+syslog from root. The one exception is the lock screen's own `interrupted`
+line, accepted only from the installed lock-screen programs that the broker
+already trusts: the greeter, or from Plasma 6.8 its PAM worker.
+A username selects the role (child, parent or other) and is then discarded.
+SDDM also logs the child's full name in its no-time message, so raw journal
+text never leaves the projection. A malformed or unreviewed line counts as
+rejected and makes the observation partial.
+
 ### Kiosk startup crash diagnostics
 
 Before export, independent bounded projection reads this boot's last 24 hours:

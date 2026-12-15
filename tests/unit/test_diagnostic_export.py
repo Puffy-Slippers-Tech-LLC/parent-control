@@ -93,7 +93,10 @@ def test_broker_worker_exports_all_four_components_and_releases_lock(tmp_path, m
     admission_probe = Mock()
     monkeypatch.setattr(service, "collect_kiosk_admission_diagnostics", admission_probe)
     monkeypatch.setattr(service, "collect_dependency_diagnostics", Mock())
+    sign_in_probe = Mock()
+    monkeypatch.setattr(service, "collect_sign_in_diagnostics", sign_in_probe)
     service.Service._export_logs_worker(instance, invocation, 991)
+    sign_in_probe.assert_called_once_with({1001: "child", 1002: "child", 1003: "parent"})
     admission_probe.assert_called_once_with()
     kiosk_probe.assert_called_once_with(service.CONFIG_PATH)
     response = invocation.return_value.call_args.args[0]

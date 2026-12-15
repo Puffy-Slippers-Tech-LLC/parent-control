@@ -2719,6 +2719,8 @@ def plasma_desktop(tmp_path, plasma_integration):
     for file in ('Main.qml', 'Login.qml', 'qmldir', 'metadata.desktop', 'theme.conf',
                  'base/Login.qml', 'base/Background.qml', 'base/KeyboardButton.qml', 'base/SessionButton.qml'):
         (theme / file).touch()
+    desktop.PAM.mkdir(parents=True, exist_ok=True)
+    desktop.write(desktop.PAM / 'other', b'@include common-auth\n', 0o644)
     (desktop.SHARE / 'pam').mkdir()
     desktop.write(desktop.SHARE / 'pam/oh-no-parent-control-plasma-locker', b'auth substack @NATIVE_SERVICE@', 0o644)
     (desktop.SHARE / 'plasma-env').mkdir()
@@ -2747,7 +2749,8 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     desktop = plasma_desktop
     template = (desktop.SHARE / desktop.CONFIG.name).read_bytes()
     theme = desktop.THEMES / '.oh-no-parent-control/breeze'
-    for service in desktop.LOCKER_SERVICES:
+    # Kubuntu ships no face or U2F rules; PAM would use `other` for them.
+    for service in ('kde', 'kde-fingerprint', 'kde-smartcard'):
         (desktop.VENDOR_PAM / service).touch(mode=0o644)
     local = tmp_path / 'etc/xdg/kscreenlockerrc'
     local.parent.mkdir()
@@ -2755,7 +2758,8 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     desktop.activate()
     assert desktop.CONFIG.read_bytes() == template + b'\n[Theme]\nCurrent=.oh-no-parent-control/breeze\n'
     for service in desktop.LOCKER_SERVICES:
-        native = desktop.VENDOR_PAM / service
+        native = desktop.VENDOR_PAM / service if service in ('kde', 'kde-fingerprint', 'kde-smartcard') else (
+            desktop.PAM / 'other')
         assert (desktop.PAM / service).read_text() == f'auth substack {native}'
     before, after = (desktop.PLASMA_ENV / name for name in desktop.ENV_SCRIPTS)
     assert before.is_file() and after.is_file()
@@ -2848,8 +2852,6 @@ def test_locker_wraps_dpkg_conffiles_and_restores_native_factors_after_retry(pla
 
 def test_locker_follows_distro_moves_between_vendor_and_conffile_layouts(plasma_desktop, monkeypatch):
     desktop = plasma_desktop
-    for service in ('kde-fingerprint', 'kde-smartcard'):
-        (desktop.VENDOR_PAM / service).touch(mode=0o644)
     vendor = desktop.VENDOR_PAM / 'kde'
     desktop.write(vendor, b'@include common-auth\n', 0o644)
     desktop.refresh_lockers()

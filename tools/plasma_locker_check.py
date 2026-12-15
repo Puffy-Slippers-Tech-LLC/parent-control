@@ -9,6 +9,7 @@ import time
 from gi.repository import Gio, GLib
 
 sys.path.extend(("/usr/lib/oh-no-parent-control", "/usr/lib/oh-no-parent-control/broker"))
+from common.oh_no_parent_control_ui.diagnostic_events import check_failure  # noqa: E402
 from oh_no_parent_control.adapters import LogindSessions  # noqa: E402
 
 
@@ -51,15 +52,16 @@ def verify_attempt(uid, pid):
 
 
 def main():
-    if os.getuid() != 0 or os.geteuid() != 0 or len(sys.argv) != 3:
+    if os.getuid() != 0 or os.geteuid() != 0 or len(sys.argv) != 4:
         return 1
+    service = sys.argv[3]
     try:
-        uid, pid = (int(value) for value in sys.argv[1:])
+        uid, pid = (int(value) for value in sys.argv[1:3])
         if not 0 < uid <= 0xFFFFFFFF or not 1 < pid <= 0xFFFFFFFF:
             return 1
         return verify_attempt(uid, pid)
-    except (GLib.Error, OSError, OverflowError, RuntimeError, TypeError, ValueError):
-        syslog.syslog(syslog.LOG_WARNING, "onpc.plasma-locker outcome=denied-check-error")
+    except Exception as error:  # Any failure refuses. Name its cause.
+        syslog.syslog(syslog.LOG_WARNING, f"onpc.plasma-locker check service={service} {check_failure(error)}")
         return 1
 
 

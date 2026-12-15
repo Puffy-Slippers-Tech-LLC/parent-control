@@ -8,7 +8,7 @@ import stat
 import subprocess
 import time
 
-from distro_pam import LOGIN_CHECK, TIME_CHECK, logical_lines, run, sddm_installed
+from distro_pam import LOCKER_SERVICES, LOGIN_CHECK, TIME_CHECK, logical_lines, run, sddm_installed
 from lifecycle_migration import GROUP, STATE_DIRECTORY, erase, read, write
 
 
@@ -23,7 +23,6 @@ CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 THEMES = Path('/usr/share/sddm/themes')
 NATIVE_SESSION = Path('/etc/sddm/wayland-session')
 PLASMA_SESSION = Path('/usr/share/wayland-sessions/plasma.desktop')
-LOCKER_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard')
 LOCKER_SOCKET = 'oh-no-parent-control-plasma-locker.socket'
 LOCKER_ENDPOINT = Path('/run/oh-no-parent-control-plasma-locker.sock')
 LOCKER_WORKERS = 'oh-no-parent-control-plasma-locker@*.service'
@@ -192,7 +191,18 @@ def locker_original(path, backup, conffiles):
     raise ValueError(f'preserving modified or missing Plasma PAM conffile: {path.name}')
 
 
+def native_rules(service):
+    """The rules PAM reads for this service when /etc/pam.d has no copy."""
+    for path in (VENDOR_PAM / service, PAM / 'other', VENDOR_PAM / 'other'):
+        if read(path, optional=True):
+            return path
+    raise ValueError(f'native PAM rules are unavailable: {service}')
+
+
 def locker_integrations(*, refresh=False):
+    # Wrap every lock-screen service, shipped or not. An unwrapped service
+    # would reach only common-auth, which leaves the time check to an
+    # account step that KScreenLocker never runs.
     services = LOCKER_SERVICES
     if refresh:
         # A dpkg trigger never enrolls a desktop or touches the SDDM setup.
@@ -210,9 +220,7 @@ def locker_integrations(*, refresh=False):
         if original is not None:
             # Publish the readable substack before atomically replacing the service.
             yield backup, original, None
-        native = backup if original is not None else VENDOR_PAM / service
-        if original is None and not read(native, optional=True):
-            raise ValueError('native Plasma locker PAM services are incomplete')
+        native = backup if original is not None else native_rules(service)
         yield path, template.replace(b'@NATIVE_SERVICE@', os.fsencode(native)), original
         if original is None and os.path.lexists(receipt_for(backup)):
             # Switch the wrapper first, then retire the superseded copy.

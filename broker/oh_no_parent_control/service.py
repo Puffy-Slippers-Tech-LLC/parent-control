@@ -42,6 +42,7 @@ from .execution_policy import FapolicydPolicy, originally_permissive_policy
 from .desktops import broker_manages_use, needs_logind_protection
 from .dependency_diagnostics import (
     collect_dependency_diagnostics, collect_kiosk_admission_diagnostics, collect_kiosk_diagnostics,
+    collect_sign_in_diagnostics,
 )
 from .logs import DailyLogWriter, configure_broker_logging
 from .grant_store import GrantStore
@@ -1099,6 +1100,7 @@ class Service:
                 get_logger("kiosk").warning(
                     "kiosk.admission-observation", outcome="unavailable", count=0,
                     recognized_count=0, rejected_count=0, dropped_count=0)
+            collect_sign_in_diagnostics(self.broker.sign_in_roles())
             try:
                 collect_kiosk_diagnostics(CONFIG_PATH)
             except Exception:

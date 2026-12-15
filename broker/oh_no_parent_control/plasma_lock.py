@@ -17,10 +17,11 @@ from pathlib import Path
 
 _PROC = Path("/proc")
 _KWIN = Path("/usr/bin/kwin_wayland")
-_GREETERS = tuple(Path(directory) / "kscreenlocker_greet" for directory in (
-    "/usr/libexec", "/usr/lib/libexec",
-    f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/libexec",
-))
+_LIBEXEC = ("/usr/libexec", "/usr/lib/libexec", f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/libexec")
+_GREETERS = tuple(Path(directory) / "kscreenlocker_greet" for directory in _LIBEXEC)
+# Plasma 6.8 and later run PAM in this direct child of the greeter.
+_WORKERS = tuple(Path(directory) / "kscreenlocker_worker" for directory in _LIBEXEC)
+LOCK_SCREEN_PROGRAMS = (*_GREETERS, *_WORKERS)
 _DRM_CARD = re.compile(r"/dev/dri/card[0-9]+")
 
 
@@ -35,6 +36,31 @@ def _executable_matches(process, installed):
         return False
     return (info.st_uid == 0 and stat.S_ISREG(info.st_mode) and not info.st_mode & 0o022
             and os.path.samestat(info, (process / "exe").stat()))
+
+
+def _parent_pid(process):
+    with (process / "stat").open("rb") as process_stat:
+        return int(process_stat.read(4096).rsplit(b") ", 1)[1].split()[1])
+
+
+def _exited(pidfd):
+    poller = select.poll()
+    poller.register(pidfd, select.POLLIN)
+    return bool(poller.poll(0))
+
+
+def _environment(process, names):
+    """Read the start environment as getenv would: the first entry of each name wins."""
+    with (process / "environ").open("rb") as source:
+        environment = source.read(1_048_577)
+    if len(environment) > 1_048_576:
+        raise ValueError("oversized Plasma process environment")
+    values = {}
+    for item in environment.split(b"\0"):
+        name, equals, value = item.partition(b"=")
+        if equals and name in names:
+            values.setdefault(name, value)
+    return values
 
 
 def _belongs_to(process, uid):
@@ -79,23 +105,14 @@ def verified_compositor(pid, uid, config_directory=None):
     with ExitStack() as processes:
         pidfd = _pin(processes, pid)
         process = _PROC / str(pid)
-        poller = select.poll()
-        poller.register(pidfd, select.POLLIN)
-        if poller.poll(0):
+        if _exited(pidfd):
             raise ProcessLookupError("Plasma compositor exited before locker configuration")
         if not _executable_matches(process, _KWIN) or not _belongs_to(process, uid):
             raise RuntimeError("Plasma locker does not belong to the native compositor")
         if config_directory is not None:
-            with (process / "environ").open("rb") as source:
-                environment = source.read(1_048_577)
-            if len(environment) > 1_048_576:
-                raise RuntimeError("oversized Plasma compositor environment")
-            env = {}
-            for item in environment.split(b"\0"):
-                name, equals, value = item.partition(b"=")
-                if equals and name in {b"XDG_CONFIG_DIRS", b"XDG_CONFIG_HOME"}:
-                    # getenv uses the first entry. Qt decodes it as UTF-8.
-                    env.setdefault(name, value.removeprefix(codecs.BOM_UTF8))
+            # Qt decodes these values as UTF-8.
+            env = {name: value.removeprefix(codecs.BOM_UTF8) for name, value in
+                   _environment(process, {b"XDG_CONFIG_DIRS", b"XDG_CONFIG_HOME"}).items()}
             system_config = os.fsencode(config_directory)
             search = env.get(b"XDG_CONFIG_DIRS", b"").split(b":")
             config_home = env.get(b"XDG_CONFIG_HOME")
@@ -110,7 +127,7 @@ def verified_compositor(pid, uid, config_directory=None):
                                          or Path(os.fsdecode(config_home)).resolve() == config_directory))):
                 raise RuntimeError("Plasma compositor does not read the locker policy location")
         yield
-        if poller.poll(0):
+        if _exited(pidfd):
             raise ProcessLookupError("Plasma compositor exited during locker configuration")
         if not _executable_matches(process, _KWIN):
             raise RuntimeError("Plasma compositor changed during locker configuration")
@@ -134,16 +151,12 @@ def _duplicate_fd(stack, pidfd, target):
 
 
 def _locker_channel(stack, process, pidfd):
-    with (process / "cmdline").open("rb") as command:
-        args = command.read(4096).split(b"\0")
-    option = args.index(b"--ksldfd")
-    value = args[option + 1]
-    if args.count(b"--ksldfd") != 1 or len(value) > 10 or not value.isdigit():
+    # KWin opens this private Wayland connection for the lock screen when it
+    # locks and closes it at unlock. Every Plasma 6 release passes it this way.
+    value = _environment(process, {b"WAYLAND_SOCKET"}).get(b"WAYLAND_SOCKET", b"")
+    if len(value) > 10 or not value.isdigit() or int(value) > 2**31 - 1:
         raise ValueError("invalid Plasma locker descriptor")
-    target = int(value)
-    if target > 2**31 - 1:
-        raise ValueError("invalid Plasma locker descriptor")
-    return _duplicate_fd(stack, pidfd, target)
+    return _duplicate_fd(stack, pidfd, int(value))
 
 
 def _socket_option(descriptor, option, words=1):
@@ -159,7 +172,11 @@ def _socket_option(descriptor, option, words=1):
 
 
 def native_lock_active(uid, deadline, compositor_matches_session, *, locker_pid=None):
-    """Confirm a current direct greeter child and its private channel to the seat compositor."""
+    """Confirm a current direct greeter child and its private channel to the seat compositor.
+
+    A locker_pid names the PAM peer: the greeter itself, or on Plasma 6.8 and
+    later its PAM worker, which the kernel kills when the greeter exits.
+    """
     if not hasattr(os, "pidfd_open"):
         return False
     for pid in (locker_pid,) if locker_pid is not None else _locker_ids(uid, deadline):
@@ -169,6 +186,15 @@ def native_lock_active(uid, deadline, compositor_matches_session, *, locker_pid=
             with ExitStack() as processes:
                 greeter_pidfd = _pin(processes, pid)
                 greeter = _PROC / str(pid)
+                worker_pidfd = None
+                if locker_pid is not None and any(_executable_matches(greeter, path) for path in _WORKERS):
+                    if not _belongs_to(greeter, uid):
+                        continue
+                    worker, worker_pidfd, parent = greeter, greeter_pidfd, _parent_pid(greeter)
+                    greeter_pidfd, greeter = _pin(processes, parent), _PROC / str(parent)
+                    # A live worker still parented here proves the pinned PID is its greeter.
+                    if _exited(worker_pidfd) or _parent_pid(worker) != parent:
+                        continue
                 if (not any(_executable_matches(greeter, path) for path in _GREETERS)
                         or not _belongs_to(greeter, uid)):
                     continue
@@ -183,18 +209,18 @@ def native_lock_active(uid, deadline, compositor_matches_session, *, locker_pid=
                 compositor = _PROC / str(peer_pid)
                 if not _executable_matches(compositor, _KWIN) or not _belongs_to(compositor, uid):
                     continue
-                with (greeter / "stat").open("rb") as process_stat:
-                    parent_pid = int(process_stat.read(4096).rsplit(b") ", 1)[1].split()[1])
-                if parent_pid != peer_pid:
+                if _parent_pid(greeter) != peer_pid:
                     continue
-                # Upstream starts this socket pair only after KWin starts
-                # filtering input, and closes its peer in KSldApp::doUnlock.
-                # A greeter can briefly outlive unlock, so its PID alone is
-                # insufficient. This check never reads or writes the channel.
+                # KWin opens this connection before it starts the greeter in
+                # the locked state, and closes it when unlocking. A greeter can
+                # briefly outlive unlock, so its PID alone is insufficient.
+                # This check never reads or writes the channel.
                 poller = select.poll()
                 poller.register(channel, select.POLLRDHUP)
                 poller.register(greeter_pidfd, select.POLLIN)
                 poller.register(compositor_pidfd, select.POLLIN)
+                if worker_pidfd is not None:
+                    poller.register(worker_pidfd, select.POLLIN)
                 if not poller.poll(0) and compositor_matches_session(peer_pid) and not poller.poll(0):
                     return time.monotonic() < deadline
         except (AttributeError, OSError, ValueError, IndexError):

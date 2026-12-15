@@ -6,6 +6,8 @@
     "kubuntu26.10-x86_64": false,
     "ubuntu26.10-x86_64": false,
     "fedora44-x86_64": true,
-    "fedora45-x86_64": true
+    "fedora44-kde-x86_64": false,
+    "fedora45-x86_64": true,
+    "fedora45-kde-x86_64": false
   }
 }

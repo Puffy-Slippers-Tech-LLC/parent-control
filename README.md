@@ -201,6 +201,12 @@ local VM qualification and the COPR publishing channel.
 
 `make install` needs only `make`, Python 3 and the system package manager, so a
 test machine that shares a checkout with built packages needs no package setup.
+On a test machine, copy `tools/sharedinstall` out of the development server's
+SMB share and run `bash sharedinstall`: it installs missing `cifs-utils`, `make`
+and `secret-tool`, mounts the share read-only and runs `make install` in the
+`parent-control-test` checkout hardcoded in the script. It can remember the SMB
+password in the desktop keyring (GNOME Keyring or KWallet), so later runs ask
+only for `sudo`.
 Follow package reboot notices. Sign out of the kiosk session before removal; removal retains saved data and logs.
 
 ## Run local tests

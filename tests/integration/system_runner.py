@@ -3056,7 +3056,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-peer-initial': ('standard', 'child'),
             'plasma-expiry-child-retained': ('child', 'standard'),
             'plasma-expiry-child-recovered': ('child', 'child'),
-            'plasma-expiry-peer-final': ('standard', 'child' if case in PLASMA_EXPIRY_FOCUSES else None),
+            # After the child's sign-out, SDDM returns the seat to the peer's
+            # retained locked desktop rather than to a greeter.
+            'plasma-expiry-peer-final': ('standard', 'child' if case in PLASMA_EXPIRY_FOCUSES else 'standard'),
             'plasma-expiry-reader-return': ('child', 'child'),
             'plasma-expiry-suspend-return': ('child', 'child'),
             'plasma-expiry-untrusted-report-return': ('child', 'child'),

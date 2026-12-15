@@ -1985,9 +1985,9 @@ Ordinary plan/inspection refuses the pending transaction rather than rotating it
 ### Manual entry points
 
 Keep the checkout and VS Code workspace on the host. Unit/UI/host launchers
-continue to run locally. After the ordinary online `tools/prepare-appsnapshot
---vm NAME` workflow leaves an owned running guest, investigate its OS as root
-from the host terminal:
+continue to run locally. Investigate any running registered guest as root from
+the host terminal, whether the online `tools/prepare-appsnapshot --vm NAME`
+workflow, a person or a test started it:
 
 ```sh
 tools/test-vm --vm 'NAME' exec -- 'id' '-u'
@@ -1997,15 +1997,11 @@ tools/test-vm --vm 'NAME' exec --timeout 600 -- 'sh' '-c' 'id -u; uname -a'
 ```
 
 Replace `NAME` with the exact configured VM name. `exec` preserves current guest
-state, uses the existing root SSH credentials and returns guest stdout, stderr
-and exit status. It supports arbitrary guest programs, shells and interpreters;
+state and returns guest stdout, stderr and exit status. It supports arbitrary guest programs, shells and interpreters;
 it provides finite commands rather than an interactive shell. `--` separates
 guest arguments from host options, including guest `--vm`/`--help` arguments.
 Use **ONPC: Watch** for the shared live screen and filtered command transcript.
 The existing detached display observer remains attached when probes finish.
-An active test controller, unowned guest or unavailable current online snapshot
-credentials cause refusal. A baseline-only `tools/test-vm start` does not provide
-app-snapshot credentials; use the existing online app preparation workflow.
 Collect needed logs before an explicit restore. Provision the host route and
 missing SSH client only through `./setup.sh --test-tools-only`; full setup also
 includes it. No source mount or VS Code remote backend is involved.
@@ -2023,22 +2019,24 @@ VM ownership refusal and real display descriptor transfer/revocation. The
 ordinary adapter or worker changes do not automatically require these checks. The privileged
 system dispatcher executes only the requested operation.
 
-#### Inspecting a manually started VM
+#### Controlling a manually started VM
 
-Use `tools/test-vm --vm NAME inspect-install` on a running registered VM after
-manually restoring a prepared snapshot or installing a package. The command
-reports the installed product and systemd packages, the broker's unit state,
-and up to 80 matching system-journal entries from the last 24 hours. Each read
-includes its exit status.
+`exec`, `screenshot` and `send-key` need no preparation step in a registered VM
+that someone restored, booted or changed by hand. `boot` starts one in its
+current state. To run a script or send a file, pass `--input-file FILE`:
 
-`prepare-vm` verifies password login is enabled for the prepared test
-administrator and records the guest's public SSH host key with the finalized
-baseline. Refresh baselines created before this check once through the normal
-preparation workflow. After a manual restore, the probe discovers the DHCP
-address from libvirt, verifies the recorded host key and uses the existing
-`TEST_ACCOUNT_PASSWORD` from `~/.onpc-config/.envrc` on the VM host. The
-caller's terminal receives the diagnostic body. Watch shows the operation and
-status.
+```sh
+tools/test-vm --vm 'NAME' exec --input-file 'probe.sh' -- 'sh'
+tools/test-vm --vm 'NAME' screenshot
+```
+
+`exec` finds the guest's DHCP address through libvirt, verifies the SSH host key
+recorded with the finalized baseline and signs in as the prepared test
+administrator. It uses `TEST_ACCOUNT_PASSWORD` from `~/.onpc-config/.envrc` on
+the VM host for both SSH and `sudo`. Refresh a baseline without a recorded host
+key once through the normal preparation workflow. If SSH doesn't answer, use
+`screenshot` and `send-key`.
+
 `graphical-worker` has non-VM fixtures that verify byte transfer,
 normal exit, controller disconnect, and forced supervisor interruption. This
 qualifies namespace containment, not the actual os-autoinst/VM integration.

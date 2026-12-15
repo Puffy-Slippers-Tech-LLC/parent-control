@@ -274,20 +274,26 @@ records and superseded/damaged restore journals rather than adopting their owner
 or fabricating successful results. Matching interrupted transactions resume with
 their recorded identities; ordinary controllers retain their existing refusals.
 
-Root OS investigation uses `tools/test-vm --vm NAME exec -- COMMAND [ARG ...]`
-in an owned running online app-snapshot maintenance instance. Arbitrary command
-arguments and root privileges apply only in the guest. Reuse its private SSH
-identity, guarded transport, exclusive lease and observation; never restore the
-guest to inspect it or adopt another controller's running instance.
+A request to take over, control or probe a registered VM authorizes everything
+the task needs inside that guest. Act on the guest as it is, however it was
+started. Never ask for it to be shut down, restored or restarted first: that
+destroys the state under investigation.
 
-For a manually started guest, `tools/test-vm --vm NAME inspect-install` uses
-the VM host's [existing fixture password](../../tests/README.md#inspecting-a-manually-started-vm).
-It holds the shared VM checkout without a compute booking, refuses unfinished
-owners and publishes its intent through Watch. It uses the pinned domain's
-current DHCP lease and the public SSH host key recorded by `prepare-vm` in the
-finalized baseline. The fixed guest queries run as a prepared test administrator.
-The command opens no display connection, makes no lifecycle changes and creates
-no maintenance owner.
+| Need | `tools/test-vm --vm NAME` |
+| --- | --- |
+| Run anything as guest root | `exec -- COMMAND [ARG ...]` |
+| See the display | `screenshot` |
+| Type or wake the display | `send-key KEYCODE ...` |
+| Start, resume or wake it in its current state | `boot` |
+
+These work from any branch. In a maintenance instance they use its private SSH
+identity, guarded transport, exclusive lease and observation. In any other
+running guest, `exec` signs in as the prepared administrator with the
+[fixture password](../../tests/README.md#controlling-a-manually-started-vm) and
+the SSH host key recorded by `prepare-vm`. It takes no checkout and creates no
+owner or cleanup duty, so it also works while a test holds the VM. Only read
+during someone else's test run, because input or changes would alter its result.
+`start` and `reset` restore the baseline and erase the current state.
 
 During a test, `tools/test-vm --vm NAME probe memory` or `probe cpu` requests a
 fixed read-only sample from that VM's active owner. It acquires no checkout or controller lease,
@@ -311,7 +317,8 @@ Known lifecycle operations drain the probe before changing or releasing the VM.
 Guest-initiated transitions can make a sample unavailable; successful samples
 identify their observed boot and observation time. Missing owners/transports and probe failures refuse without
 starting, restoring or repairing the guest or changing the test verdict.
-Arbitrary `exec`, test cases, preparation and recovery retain exclusive access.
+Test cases, preparation, recovery and `exec` in a maintenance instance retain
+exclusive access.
 
 Probing every eligible registered VM has standing authorization. Offline entries
 must first be enabled together with their host. Direct `tools/test-vm` guest commands, including guest shells

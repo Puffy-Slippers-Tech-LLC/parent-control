@@ -1017,6 +1017,8 @@ def test_station_window_close_waits_for_authentication_then_uses_normal_logout()
 
 @pytest.mark.parametrize('service,active,result', [
     ('gdm-password', True, 'native'), ('sddm', False, 'native'),
+    ('sddm', True, 'alone'), ('plasmalogin', True, 'alone'),
+    ('sddm', True, 'closing'), ('sddm', True, 'inactive'),
     ('sddm', True, 'success'), ('plasmalogin', True, 'success'),
     ('sddm', True, 'timeout'), ('sddm', True, 'failure'),
 ])
@@ -1024,11 +1026,34 @@ def test_station_returns_to_account_list_before_logout(service, active, result, 
     app, session, proxy = Mock(), Mock(), Mock()
     app.get_dbus_connection.return_value = session
     app.get_application_id.return_value = 'com.example.Station'
-    proxy.get_cached_property.side_effect = {
+    proxy.get_object_path.return_value = '/session/station'
+    properties = {
         'Service': GLib.Variant('s', service), 'Active': GLib.Variant('b', active),
         'Seat': GLib.Variant('(so)', ('seat0', '/org/freedesktop/login1/seat/seat0')),
-    }.get
+    }
+    proxy.get_cached_property.side_effect = properties.get
     system = proxy.get_connection.return_value
+
+    def listed(*rows):
+        args = system.call.call_args.args
+        assert args[3] == 'ListSessions'
+        sessions = [('station', 990, 'oh-no-parent-control', 'seat0', '/session/station'),
+                    ('c2', 1001, 'child', 'seat1', '/session/c2'), *rows]
+        system.call_finish.return_value = GLib.Variant('(a(susso))', (sessions,))
+        args[-2](system, object(), args[-1])
+
+    def desktop(path, state='online', kind='wayland'):
+        args = system.call.call_args.args
+        assert args[1:4] == (path, 'org.freedesktop.DBus.Properties', 'GetAll')
+        system.call_finish.return_value = GLib.Variant('(a{sv})', ({
+            'Service': GLib.Variant('s', service), 'State': GLib.Variant('s', state),
+            'Class': GLib.Variant('s', 'user'), 'Remote': GLib.Variant('b', False),
+            'Type': GLib.Variant('s', kind),
+        },))
+        args[-2](system, object(), args[-1])
+
+    departing = ('c1', 120, service, 'seat0', '/session/c1')
+    parent = ('c3', 1000, 'parent', 'seat0', '/session/c3')
     logout = KioskLogout(app)
     with (patch.object(Gio, 'bus_get'), patch.object(Gio.DBusProxy, 'new_finish', return_value=proxy),
           patch.object(GLib, 'timeout_add', return_value=42) as timer, patch.object(GLib, 'source_remove')):
@@ -1043,20 +1068,27 @@ def test_station_returns_to_account_list_before_logout(service, active, result, 
         activity._proxy_ready(None, object())
         if result == 'native':
             system.call.assert_not_called()
+        elif result == 'alone':
+            # Native logout creates the one greeter needed for a fresh login.
+            listed(departing)
+            assert system.call.call_count == 1
+        elif result == 'closing':
+            listed(parent, ('c4', 1002, 'other', 'seat0', '/session/c4'))
+            desktop('/session/c4', kind='tty')
+            desktop('/session/c3', state='closing')
         else:
-            def listed(rows):
-                args = system.call.call_args.args
-                assert args[3] == 'ListSessions'
-                system.call_finish.return_value = GLib.Variant('(a(susso))', (rows,))
-                args[-2](system, object(), args[-1])
-
             # An immediate Cancel can still see the departing login screen.
-            listed([('c1', 120, service, 'seat0', '/session/c1')])
+            listed(departing, parent)
             assert system.call.call_count == 1 and session.call.call_count == 1
             _, retry, current = timer.call_args.args
             retry(current)
-            listed([('c2', 120, service, 'seat1', '/session/c2'),
-                    ('c3', 1000, 'parent', 'seat0', '/session/c3')])
+            listed(('c5', 120, service, 'seat1', '/session/c5'), parent)
+            if result == 'inactive':
+                properties['Active'] = GLib.Variant('b', False)
+            desktop('/session/c3')
+        switches = [call.args for call in system.call.call_args_list if call.args[3] == 'SwitchToGreeter']
+        if result in ('success', 'timeout', 'failure'):
+            assert len(switches) == 1
             args = system.call.call_args.args
             assert args[:5] == ('org.freedesktop.DisplayManager', '/org/freedesktop/DisplayManager/Seat0',
                                 'org.freedesktop.DisplayManager.Seat', 'SwitchToGreeter', None)
@@ -1066,6 +1098,8 @@ def test_station_returns_to_account_list_before_logout(service, active, result, 
             elif result == 'failure':
                 system.call_finish.side_effect = RuntimeError('PRIVATE')
             args[-1](system, object())
+        else:
+            assert not switches
         assert session.call.call_count == 2
         assert session.call.call_args.args[3] == 'Logout'
         if result in ('timeout', 'failure'):

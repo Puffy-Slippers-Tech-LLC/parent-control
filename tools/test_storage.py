@@ -14,6 +14,7 @@ import uuid
 import errno
 import sys
 from contextlib import contextmanager, ExitStack
+from importlib import import_module
 import tempfile
 import re
 import hashlib
@@ -799,14 +800,11 @@ def scratch_descriptors():
         import test_retention
     descriptors.update(test_retention.descriptors())
     # Source has thread-local ownership: never scan another worker's leases.
-    # Prefer the active service when storage is imported under both spellings.
-    test_source = sys.modules.get('test_source') or sys.modules.get('tools.test_source')
-    if test_source is None:
-        if __package__:
-            from . import test_source
-        else:
-            import test_source
-    descriptors.update(test_source.descriptors())
+    source_module = 'test_source'
+    if source_module not in sys.modules and (__package__ or 'tools.test_source' in sys.modules):
+        source_module = 'tools.test_source'
+    # Import by name so parallel builders wait for initialization to finish.
+    descriptors.update(import_module(source_module).descriptors())
     if __package__:
         from . import host_compute
     else:

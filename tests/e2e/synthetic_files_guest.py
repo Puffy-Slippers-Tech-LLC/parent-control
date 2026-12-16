@@ -18,7 +18,7 @@ import time
 import zipfile
 import zlib
 from contextlib import ExitStack
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from download_destination import EXPORT_FILENAME as SAVE_NAME, UNWRITABLE_DIRECTORY, download_directory
 from guest_files import identity, read_regular, require, write_exclusive
 if __name__ == '__main__':
@@ -383,7 +383,7 @@ def read_pinned(root_fd, root, receipt, expected, name, limit, *, diagnostic=Fal
     return content
 
 
-def inspect_zip(content, *, diagnostic=False):
+def inspect_zip(content, *, diagnostic=False, windows=()):
     """Observe actual member bytes using zipfile, without extraction."""
     archive_limit, count_limit, member_limit, expanded_limit = (
         (2 * 1024 * 1024, 17, 16 * 1024 * 1024, 16 * 1024 * 1024)
@@ -428,7 +428,7 @@ def inspect_zip(content, *, diagnostic=False):
                                           'sha256': hashlib.sha256(actual).hexdigest()}
             require(time.monotonic() < deadline)
             if diagnostic:
-                checks = compare_diagnostic_contents(archive, contents)
+                checks = compare_diagnostic_contents(archive, contents, windows)
                 require(time.monotonic() < deadline)
                 return {'artifact': 'diagnostic-export', 'members': result,
                         'matched': True, 'checks': checks}
@@ -438,11 +438,14 @@ def inspect_zip(content, *, diagnostic=False):
         raise ValueError('files:zip-refused') from error
 
 
-def compare_diagnostic_contents(archive, contents):
+def compare_diagnostic_contents(archive, contents, windows):
     """Independent public inventory/header/system assertions, then closed grammar.
 
     The installed format validator is supplemental: no collector or source log
     is opened. Only the customer-selected exported archive is inspected.
+    Exported broker `sign-in.journal` records inside the caller's epoch-ms
+    windows return as `[service, role, step, outcome, epoch_ms]`; their
+    closed fields carry no names or credentials.
     """
     if '/usr/lib/oh-no-parent-control/common' not in sys.path:
         sys.path.append('/usr/lib/oh-no-parent-control/common')
@@ -499,9 +502,19 @@ def compare_diagnostic_contents(archive, contents):
     require(set(info['counts']) == {'suppressed', 'rotations', 'incidents', 'invalid',
         'truncated', 'missing', 'write_failures'} and all(type(value) is int
         and 0 <= value <= 2**53 - 1 for value in info['counts'].values()))
-    read_report(archive)  # Validates system categories and every closed log field/prose.
+    # Validates system categories and every closed log field/prose.
+    logs, _info = read_report(archive)
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    sign_in = sorted({
+        (fields['service'], fields['role'], fields['step'], fields['outcome'], stamp)
+        for name, rows in logs.items() if name.startswith('broker/')
+        for row in rows if row['event'] == 'sign-in.journal'
+        for fields in (row['fields'],)
+        for stamp in ((datetime.fromisoformat(fields['occurred_at']) - epoch) // timedelta(milliseconds=1),)
+        if any(start <= stamp <= end for start, end in windows)})
+    require(len(sign_in) <= 24)
     return {'inventory': True, 'headers': True, 'system': True, 'contents': True,
-            'records': records}
+            'records': records, 'sign_in': [list(row) for row in sign_in]}
 
 
 def read_zip(home, request):
@@ -712,8 +725,12 @@ def save_snapshot(root, previous, *, saved=False):
 
 
 def read_saved_zip(home, request):
-    require(type(request) is dict and set(request) == {'receipt', 'artifact'}
+    require(type(request) is dict and set(request) == {'receipt', 'artifact', 'windows'}
             and request['artifact'] == 'diagnostic-export')
+    windows = request['windows']
+    require(type(windows) is list and len(windows) <= 16 and all(
+        type(window) is list and len(window) == 2 and all(type(value) is int for value in window)
+        and 0 < window[0] <= window[1] for window in windows))
     receipt = request['receipt']
     require(type(receipt) is dict and set(receipt) == {
         'directory', 'unwritable', 'baseline', 'created', 'files'}
@@ -727,7 +744,7 @@ def read_saved_zip(home, request):
         try:
             content = read_pinned(root_fd, root, receipt, receipt['files'][SAVE_NAME],
                                   SAVE_NAME, 2 * 1024 * 1024, diagnostic=True)
-            result = inspect_zip(content, diagnostic=True)
+            result = inspect_zip(content, diagnostic=True, windows=windows)
             require(save_snapshot(root, receipt, saved=True) == receipt)
             return result
         finally:

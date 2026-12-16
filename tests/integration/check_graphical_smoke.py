@@ -1766,7 +1766,8 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             and (not (install or install_refusal) or (assets is not None and serial
             and provision_credentials)), 'smoke:installation-prerequisites')
     require(type(serial) is bool and (not serial or provision_credentials), 'smoke:serial-credentials')
-    require(sddm_sign_in in (False, 'kubuntu', 'ubuntu', 'station-approval', 'plasma-locker') and (not sddm_sign_in or
+    require(sddm_sign_in in (False, 'kubuntu', 'ubuntu', 'station-approval', 'plasma-locker',
+                             'diagnostic-export') and (not sddm_sign_in or
             (assets is not None and provision_credentials and not serial and fixture_selection is None)),
             'smoke:sddm-sign-in-prerequisites')
     if parent_setup or fixture_selection is not None:
@@ -1861,7 +1862,8 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             result['scope'] = 'installed-gdm-recipient-qualification'
         if sddm_sign_in:
             result['scope'] = {'station-approval': 'installed-sddm-station-approval-qualification',
-                               'plasma-locker': 'installed-plasma-locker-qualification'}.get(
+                               'plasma-locker': 'installed-plasma-locker-qualification',
+                               'diagnostic-export': 'installed-sddm-diagnostic-export-qualification'}.get(
                                    sddm_sign_in, 'installed-sddm-sign-in-qualification')
         if gdm_product_free:
             result['scope'] = 'product-free-gdm-qualification'
@@ -2341,11 +2343,13 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     from parent_setup_qualification import GdmRecipientQualification
                     qualification_class = GdmRecipientQualification
                 if sddm_sign_in:
-                    from kubuntu_sddm_sign_in import (PlasmaLockerQualification, SddmSignInQualification,
-                                                      StationApprovalQualification, UbuntuSddmQualification)
+                    from kubuntu_sddm_sign_in import (DiagnosticExportQualification, PlasmaLockerQualification,
+                                                      SddmSignInQualification, StationApprovalQualification,
+                                                      UbuntuSddmQualification)
                     qualification_class = {'kubuntu': SddmSignInQualification, 'ubuntu': UbuntuSddmQualification,
                                            'station-approval': StationApprovalQualification,
-                                           'plasma-locker': PlasmaLockerQualification}[sddm_sign_in]
+                                           'plasma-locker': PlasmaLockerQualification,
+                                           'diagnostic-export': DiagnosticExportQualification}[sddm_sign_in]
                 if fresh_desktop == 'parent':
                     from parent_setup_qualification import FreshParentDesktopQualification
                     qualification_class = FreshParentDesktopQualification

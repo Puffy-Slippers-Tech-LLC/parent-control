@@ -191,6 +191,12 @@ sub run {
             $ready->{kiosk_request});
         return;
     }
+    if ($ready->{kubuntu_diagnostic_export}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_diagnostic_export(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{parent_presentation}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

@@ -575,10 +575,21 @@ can prevent the next desktop from taking the display.
 When the same manager has another local graphical user session online on
 that seat, logout would bring the retained desktop forward. Only then does
 the active station request `SwitchToGreeter` before GNOME logout.
-Console logins, closing sessions and other seats do not count. For a quick cancellation,
-wait until the previous greeter leaves that seat so the manager cannot
-reactivate a screen that is about to close. The handoff has a ten-second
-deadline. Failure is logged and logout still proceeds, so the
+Console logins, closing sessions and other seats do not count. For a quick
+cancellation, wait until the previous greeter leaves that seat so the
+manager cannot reactivate a screen that is about to close.
+
+On Kubuntu, SDDM starts the X11 greeter on another virtual terminal (VT).
+Ubuntu's `fix-vt-hang-on-logout.patch` in the
+[SDDM packaging](https://launchpad.net/ubuntu/+source/sddm/0.21.0+git20250502.4fe234b-2ubuntu3)
+resets the foreground VT when a session exits. If that VT already belongs
+to the greeter, Xorg can keep the graphics device when the next desktop
+starts. After SDDM starts the greeter, the station asks logind to activate
+its own session for logout. Xorg releases the device, SDDM resets the
+station's VT and the new greeter remains last in SDDM's display list.
+The retained desktop stays locked in the background.
+
+The handoff has a ten-second deadline. Failure is logged and logout still proceeds, so the
 station can close even if the manager is unavailable. The next sign-in
 requires the usual account selection and credentials. This shared exit path
 also covers the proposed Fedora KDE pairing once station entry is available.

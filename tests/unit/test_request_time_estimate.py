@@ -1021,6 +1021,7 @@ def test_station_window_close_waits_for_authentication_then_uses_normal_logout()
     ('sddm', True, 'closing'), ('sddm', True, 'inactive'),
     ('sddm', True, 'success'), ('plasmalogin', True, 'success'),
     ('sddm', True, 'timeout'), ('sddm', True, 'failure'),
+    ('sddm', True, 'activation-failure'), ('sddm', True, 'activation-timeout'),
 ])
 def test_station_returns_to_account_list_before_logout(service, active, result, caplog):
     app, session, proxy = Mock(), Mock(), Mock()
@@ -1087,7 +1088,7 @@ def test_station_returns_to_account_list_before_logout(service, active, result, 
                 properties['Active'] = GLib.Variant('b', False)
             desktop('/session/c3')
         switches = [call.args for call in system.call.call_args_list if call.args[3] == 'SwitchToGreeter']
-        if result in ('success', 'timeout', 'failure'):
+        if result in ('success', 'timeout', 'failure', 'activation-failure', 'activation-timeout'):
             assert len(switches) == 1
             args = system.call.call_args.args
             assert args[:5] == ('org.freedesktop.DisplayManager', '/org/freedesktop/DisplayManager/Seat0',
@@ -1097,12 +1098,31 @@ def test_station_returns_to_account_list_before_logout(service, active, result, 
                 logout._greeter_timeout()
             elif result == 'failure':
                 system.call_finish.side_effect = RuntimeError('PRIVATE')
-            args[-1](system, object())
+            properties['Active'] = GLib.Variant('b', False)
+            args[-2](system, object(), args[-1])
+            if service == 'sddm' and result not in ('timeout', 'failure'):
+                args = system.call.call_args.args
+                assert args[:5] == ('org.freedesktop.login1', '/session/station',
+                                    'org.freedesktop.login1.Session', 'Activate', None)
+                assert session.call.call_count == 1
+                if result == 'activation-failure':
+                    system.call_finish.side_effect = RuntimeError('PRIVATE')
+                args[-2](system, object(), args[-1])
+                if result != 'activation-failure':
+                    # Activate can reply before logind confirms the VT change.
+                    assert session.call.call_count == 1
+                    _, retry, current = timer.call_args.args
+                    if result == 'activation-timeout':
+                        logout._greeter_timeout()
+                    properties['Active'] = GLib.Variant('b', True)
+                    retry(current)
+            else:
+                assert system.call.call_args.args[3] == 'SwitchToGreeter'
         else:
             assert not switches
         assert session.call.call_count == 2
         assert session.call.call_args.args[3] == 'Logout'
-        if result in ('timeout', 'failure'):
+        if result in ('timeout', 'failure', 'activation-failure', 'activation-timeout'):
             events = [decode(record.onpc_payload) for record in caplog.records]
             assert any(event['event'] == 'kiosk.logout-fallback' and event['fields']['stage'] == 'greeter'
                        for event in events)

@@ -122,7 +122,8 @@ class KioskLogout:
                 connection.call(
                     DISPLAY, '/org/freedesktop/DisplayManager/Seat' + seat[4:],
                     DISPLAY + '.Seat', 'SwitchToGreeter', None, GLib.VariantType.new('()'),
-                    Gio.DBusCallFlags.NO_AUTO_START, 5000, None, self._greeter_reply)
+                    Gio.DBusCallFlags.NO_AUTO_START, 5000, None, self._greeter_reply,
+                    proxy if service == 'sddm' else None)
                 return
             if others:
                 self._check_desktop(connection, context, others)
@@ -131,13 +132,42 @@ class KioskLogout:
             self._record('greeter', 'failed', error)
         self._logout()
 
-    def _greeter_reply(self, connection, result):
+    def _greeter_reply(self, connection, result, station):
         if self._closed or self._started:
             return
         try:
             connection.call_finish(result)
+            if station is not None:
+                # Ubuntu's SDDM resets the foreground VT on logout. Have
+                # Xorg release it normally first, so SDDM resets the exiting
+                # station and can then return to the greeter it just added.
+                connection.call(
+                    LOGIN1, station.get_object_path(), LOGIN1 + '.Session', 'Activate',
+                    None, GLib.VariantType.new('()'), Gio.DBusCallFlags.NO_AUTO_START,
+                    3000, None, self._station_reply, station)
+                return
         except Exception as error:
             self._record('greeter', 'failed', error)
+        self._logout()
+
+    def _station_reply(self, connection, result, station):
+        if self._closed or self._started:
+            return
+        try:
+            connection.call_finish(result)
+            self._wait_active(station)
+            return
+        except Exception as error:
+            self._record('greeter', 'failed', error)
+        self._logout()
+
+    def _wait_active(self, station):
+        if self._closed or self._started:
+            return
+        active = station.get_cached_property('Active')
+        if active is not None and not active.unpack():
+            GLib.timeout_add(50, self._wait_active, station)
+            return
         self._logout()
 
     def _greeter_timeout(self):

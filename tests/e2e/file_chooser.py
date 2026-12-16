@@ -1,10 +1,10 @@
-"""FILE03 installed Open/Cancel qualification; no feedback submission."""
+"""FILE03 installed explicit-path attachment qualification."""
 from installed_journey import InstalledJourney, JourneyPlan
 from journey_blocks import fresh_desktop
 from synthetic_files import fixture_actions
 from attachment_composition import file_handoff, chooser_preservation
 
-STAGES = ('feedback-open', 'chooser-wrong-entry', *file_handoff(), *chooser_preservation())
+STAGES = ('feedback-open', *file_handoff(), *chooser_preservation())
 SCREENS = {**fresh_desktop('parent'), 'parent-command': 'ui:parent-command-launch',
            **{stage: 'ui:' + stage for stage in (
                'parent-window', 'child-picker-opened', 'child-choice-highlighted',

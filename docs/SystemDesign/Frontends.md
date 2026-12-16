@@ -161,7 +161,8 @@ follows application lifetime. Same-user credentials, bounded operations,
 owner-pinned clients and single-use mutations prevent stale input or silent
 retries. Input completion does not prove a backend save.
 
-External authentication and file choosers retain separate provider boundaries.
+External authentication retains its provider boundary. Feedback's explicit-path
+file operations reuse the same loader and writer as its interactive file dialogs.
 Arbitrary DOM selectors, supplied JavaScript, HTML injection and geometry are
 not substitutes for a missing product API operation.
 

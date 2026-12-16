@@ -1995,13 +1995,6 @@ class DiagnosticExportQualification(KioskEntryQualification):
         return journey(context, progress)
 
 
-class SaveChooserQualification(KioskEntryQualification):
-    @staticmethod
-    def journey(context, progress):
-        from save_chooser import journey
-        return journey(context, progress)
-
-
 class FileChooserQualification(KioskEntryQualification):
     @staticmethod
     def journey(context, progress):

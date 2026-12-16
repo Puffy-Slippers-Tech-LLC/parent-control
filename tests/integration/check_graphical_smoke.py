@@ -796,7 +796,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
          named_child_custom_saves=False, feedback_collection=False,
          window_switch=False, feedback_rejection=False, feedback_length=False,
          synthetic_files=False, document_open=False, archive_open=False, source_change=False,
-         file_chooser=False, save_chooser=False, diagnostic_export=False, attachment_items=False, attachment_preview=False,
+         file_chooser=False, diagnostic_export=False, attachment_items=False, attachment_preview=False,
          attachment_boundaries=False, feedback_reset=False, feedback_block_semantics=False,
          feedback_formats=False, feedback_link_semantics=False, real_interval=False,
          independent_network=False, public_connectivity_controls=False, native_grid_usable=False,
@@ -1231,9 +1231,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
         and not any(value for name, value in locals().items()
                     if name not in ('assets', 'provision_credentials', 'real_interval')
                     and isinstance(value, bool)))), 'smoke:real-interval-prerequisites')
-    require(type(diagnostic_export) is bool and not (diagnostic_export and save_chooser),
-            'smoke:diagnostic-export-prerequisites')
-    require(type(save_chooser) is bool and not ((save_chooser or diagnostic_export) and (
+    require(type(diagnostic_export) is bool and not (diagnostic_export and (
         file_chooser or attachment_items or attachment_preview or attachment_boundaries
         or feedback_read or feedback_states or feedback_collection or feedback_privacy
         or format_qualification or window_switch or feedback_rejection or feedback_length
@@ -1241,7 +1239,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
         or accessibility_input_trace or parent_save_trace or custom_save_trace
         or feedback_reset or feedback_block_semantics or feedback_formats or feedback_link_semantics
         or synthetic_files or document_open or archive_open or source_change)),
-        'smoke:save-chooser-prerequisites')
+        'smoke:diagnostic-export-prerequisites')
     require(type(named_child_custom_saves) is bool and
             (not named_child_custom_saves or custom_save_trace), 'smoke:trace-prerequisites')
     require(type(feedback_collection) is bool and type(custom_save_trace) is bool and type(parent_save_trace) is bool and type(accessibility_input_trace) is bool and
@@ -1314,7 +1312,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             'smoke:feedback-states-prerequisites')
     require(type(feedback_privacy) is bool and not (feedback_privacy and feedback_read),
             'smoke:feedback-privacy-prerequisites')
-    feedback_read = feedback_read or feedback_privacy or feedback_states or format_qualification or window_switch or feedback_rejection or feedback_length or file_chooser or save_chooser or diagnostic_export
+    feedback_read = feedback_read or feedback_privacy or feedback_states or format_qualification or window_switch or feedback_rejection or feedback_length or file_chooser or diagnostic_export
     require(type(fresh_thirty_allowance) is bool and type(set_allowance) is bool
             and not (fresh_thirty_allowance and set_allowance),
             'smoke:fresh-thirty-allowance-prerequisites')
@@ -2043,8 +2041,6 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             result['scope'] = 'installed-feedback-read-qualification'
         if file_chooser:
             result['scope'] = 'installed-file-chooser-qualification'
-        if save_chooser:
-            result['scope'] = 'installed-save-chooser-qualification'
         if diagnostic_export:
             result['scope'] = 'installed-diagnostic-export-qualification'
         if attachment_items:
@@ -2753,9 +2749,6 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                 if file_chooser:
                     from parent_setup_qualification import FileChooserQualification
                     qualification_class = FileChooserQualification
-                if save_chooser:
-                    from parent_setup_qualification import SaveChooserQualification
-                    qualification_class = SaveChooserQualification
                 if diagnostic_export:
                     from parent_setup_qualification import DiagnosticExportQualification
                     qualification_class = DiagnosticExportQualification

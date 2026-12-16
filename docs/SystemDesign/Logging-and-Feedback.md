@@ -500,6 +500,14 @@ choosers and attachment shortcuts, including indirect entry points; overlay
 retains them. Footer Close/Send stay reachable outside scrolling content.
 User-file rows expose basename/size/Remove and explicitly have no preview.
 
+Interactive Download asks the desktop for a destination with
+`diagnostic-logs.zip` as the suggested filename. When the user accepts, the
+frontend writes its prepared snapshot through the same asynchronous writer as
+the [explicit-path export API](../TestAutomation/Application-UI-API.md#shared-information-and-feedback).
+Writes use GIO replacement with private file creation under the frontend's
+account. Completion updates the diagnostics row. Interactive cancellation
+preserves the draft and prepared snapshot. Export paths stay local.
+
 Parent feedback and Parent error reports highlight the optional reply-email
 border. A valid Send with a blank reply address requires explicit Send
 Anonymously confirmation; Add Email Address is the default and returns to the

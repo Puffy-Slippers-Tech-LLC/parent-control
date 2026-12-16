@@ -42,7 +42,7 @@ def dialog(monkeypatch):
     instance._reply.get_text.return_value = ""
     for name in ("_visibility_changed", "_start_collection", "_broker_vanished", "_broker_appeared", "_collection_done", "_set_busy",
                  "_render_attachment", "_toggle_attachment", "_send", "_sending_hint", "_download_logs",
-                 "_set_status"):
+                 "_set_status", "_load_attachments"):
         method = getattr(feedback.FeedbackDialog, name)
         setattr(instance, name, method.__get__(instance))
     instance.jobs, instance.callbacks = jobs, callbacks

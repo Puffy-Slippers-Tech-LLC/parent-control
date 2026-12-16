@@ -29,9 +29,10 @@ INTROSPECTION_XML = f"""<node><interface name="{INTERFACE}">
 </interface></node>"""
 
 _ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
-_OPERATIONS = frozenset({"getElementById", "getValue", "setValue", "getText",
-                         "setText", "activate", "getChoices", "close"})
-_INPUTS = frozenset({"setValue", "setText", "activate", "close"})
+_INPUT_ARGUMENTS = {"setValue": "value", "setText": "text",
+                    "exportLogs": "path", "addAttachments": "paths"}
+_INPUTS = frozenset({*_INPUT_ARGUMENTS, "activate", "close"})
+_OPERATIONS = _INPUTS | {"getElementById", "getValue", "getText", "getChoices"}
 _MAX_BYTES = 256 * 1024
 _MAX_WIDGETS = 100000
 _MAX_PENDING = 32
@@ -63,7 +64,8 @@ class _Request:
 
 
 def bind_ui(widget, *, get_value=None, set_value=None, get_text=None,
-            set_text=None, activate=None, choices=None, aliases=(),
+            set_text=None, activate=None, choices=None, export_logs=None,
+            add_attachments=None, aliases=(),
             dispatcher=None, operations=()):
     """Register semantic widget operations; return the widget for composition.
 
@@ -89,7 +91,8 @@ def bind_ui(widget, *, get_value=None, set_value=None, get_text=None,
         raise ValueError("Invalid UI dispatcher operations")
     callbacks = {"getValue": get_value, "setValue": set_value,
                  "getText": get_text, "setText": set_text,
-                 "activate": activate}
+                 "activate": activate, "exportLogs": export_logs,
+                 "addAttachments": add_attachments}
     if any(callback is not None and not callable(callback)
            for callback in callbacks.values()):
         raise ValueError("UI operations must be callable")
@@ -536,8 +539,8 @@ class GtkUIAdapter:
                     or (offset and revision is None)):
                 raise UIError("InvalidArgument")
             return
-        expected = ({"value"} if operation == "setValue" else
-                    {"text"} if operation == "setText" else set())
+        argument = _INPUT_ARGUMENTS.get(operation)
+        expected = {argument} if argument is not None else set()
         if set(arguments) != expected:
             raise UIError("InvalidArgument")
         if operation == "setText":
@@ -642,8 +645,8 @@ class GtkUIAdapter:
         callbacks = _generic(widget)
         if operation not in callbacks:
             raise UIError("Unsupported")
-        result = (callbacks[operation](arguments["value"]) if operation == "setValue"
-                  else callbacks[operation](arguments["text"]) if operation == "setText"
+        argument = _INPUT_ARGUMENTS.get(operation)
+        result = (callbacks[operation](arguments[argument]) if argument is not None
                   else callbacks[operation]())
         complete(None if operation in _INPUTS else result)
 

@@ -14,7 +14,8 @@ SCREENS = {
         **text_fragment('body-first', prefix=entry + '-text-body-first'),
         **text_fragment('reply-first', prefix=entry + '-text-reply-first'),
         entry + '-capture': 'ui:switch-draft-before',
-        entry + '-refused': 'ui:export-save-chooser-wrong-entry',
+        entry + '-refused': 'ui:diagnostic-export-refused',
+        entry + '-denied': 'ui:diagnostic-export-denied',
         **diagnostic_export(entry),
         entry + '-feedback-draft-reread': 'ui:feedback-draft-reread',
         entry + '-feedback-draft-closed': 'ui:feedback-draft-closed',
@@ -25,7 +26,9 @@ PLAN = JourneyPlan(
     phases={'ready': 'setup', 'setup-detached': 'setup', 'installed-greeter': 'start',
             **{stage: 'step-1' for stage in SCREENS}},
     stage_actions={stage: action for entry in ('first', 'second') for stage, action in {
-        entry + '-refused': 'save-prepare', entry + '-result': 'save-read',
+        entry + '-capture': 'save-prepare', entry + '-refused': 'save-refused-preserved',
+        entry + '-denied': 'save-denied-preserved',
+        entry + '-result': 'save-read',
         entry + '-inspect': 'diagnostic-inspect', entry + '-feedback-draft-closed': 'save-cleanup',
     }.items()},
 )

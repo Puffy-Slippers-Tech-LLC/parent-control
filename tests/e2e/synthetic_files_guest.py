@@ -19,7 +19,7 @@ import zipfile
 import zlib
 from contextlib import ExitStack
 from datetime import date
-from download_destination import DIRECTORY as SAVE_DIRECTORY, download_directory
+from download_destination import EXPORT_FILENAME as SAVE_NAME, UNWRITABLE_DIRECTORY, download_directory
 from guest_files import identity, read_regular, require, write_exclusive
 if __name__ == '__main__':
     from native_assets import GUI_FILES
@@ -665,8 +665,6 @@ def probe_source_refusals(home):
     return {'refused': list(faults), 'owned_cleanup': True}
 
 
-SAVE_NAME = 'Selected diagnostics.zip'
-SAVE_CANCEL_NAME = 'Cancelled diagnostics.zip'
 SAVE_LIMIT = 16 * 1024 * 1024
 
 
@@ -675,11 +673,13 @@ def save_snapshot(root, previous, *, saved=False):
     info = directory(root)
     require(type(previous) is dict)
     require(identity(info)[:5] == previous['directory'][:5])
-    require(set(os.listdir(root)) == set(previous['baseline'])
-            | ({'Unwritable', SAVE_NAME} if saved else {'Unwritable'}))
+    expected = set(previous['baseline']) | {UNWRITABLE_DIRECTORY}
+    if saved:
+        expected.add(SAVE_NAME)
+    require(set(os.listdir(root)) == expected)
     require({name: identity((root / name).lstat()) for name in previous['baseline']}
             == previous['baseline'])
-    denied = root / 'Unwritable'
+    denied = root / UNWRITABLE_DIRECTORY
     require(identity(directory(denied)) == previous['unwritable']
             and stat.S_IMODE(denied.stat().st_mode) == 0o500
             and not os.access(denied, os.W_OK) and not os.listdir(denied))
@@ -746,7 +746,7 @@ def save_operate(home, operation, previous):
         if os.path.lexists(root):
             directory(root)
             require(not any(os.path.lexists(root / name) for name in
-                            ('Unwritable', SAVE_NAME, SAVE_CANCEL_NAME)))
+                            (UNWRITABLE_DIRECTORY, SAVE_NAME)))
         return previous
     if operation == 'stage':
         require(previous is None)
@@ -755,11 +755,11 @@ def save_operate(home, operation, previous):
             root.mkdir(mode=0o700)
         directory(root)
         require(not any(os.path.lexists(root / name) for name in
-                        ('Unwritable', SAVE_NAME, SAVE_CANCEL_NAME)))
+                        (UNWRITABLE_DIRECTORY, SAVE_NAME)))
         baseline = {path.name: identity(path.lstat()) for path in root.iterdir()}
-        (root / 'Unwritable').mkdir(mode=0o500)
+        (root / UNWRITABLE_DIRECTORY).mkdir(mode=0o500)
         receipt = {'directory': identity(root.lstat()),
-                   'unwritable': identity((root / 'Unwritable').lstat()),
+                   'unwritable': identity((root / UNWRITABLE_DIRECTORY).lstat()),
                    'baseline': baseline, 'created': created, 'files': {}}
         return save_snapshot(root, receipt)
     require(type(previous) is dict and set(previous) == {
@@ -773,10 +773,10 @@ def save_operate(home, operation, previous):
     require(current == previous)
     if operation == 'cleanup':
         # Validation of the complete set precedes every removal. Unknown,
-        # replaced, changed and cancelled-name files are never reclaimed.
+        # replaced and changed files are never reclaimed.
         if current['files']:
             (root / SAVE_NAME).unlink()
-        (root / 'Unwritable').rmdir()
+        (root / UNWRITABLE_DIRECTORY).rmdir()
         if previous['created']:
             root.rmdir()
         return save_operate(home, 'absent', {'absent': True})

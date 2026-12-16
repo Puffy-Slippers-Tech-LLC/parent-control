@@ -277,8 +277,8 @@ OPERATION_LABELS = {
        if operation.startswith('parent-app-rows')},
     'about-interval-read': 'Reading the already open About window and its public identity',
     'about-interval-refused': 'Refusing About read entry while only management is open',
-    **{operation: 'Saving diagnostic output through the owned chooser: ' + operation
-       for operation in accessible_ui.SAVE_OPERATIONS},
+    **{operation: 'Exporting diagnostics through the product API: ' + operation
+       for operation in accessible_ui.EXPORT_OPERATIONS},
     'named-custom-setup': 'Setting the named child allowance to enabled zero',
     'named-custom-wrong-child-refused': 'Refusing custom input and trace for the wrong child',
     **{operation: 'Preparing or independently reading the owned Parent action'
@@ -2991,12 +2991,6 @@ class UiObservations:
             base = operation.removeprefix('draft-')
             if base.startswith('chooser-'):
                 projection = {'checked': base}
-                if base == 'chooser-open':
-                    provider = result.get('chooser', {}).get('provider')
-                    require(type(provider) is dict and set(provider) == {'route', 'version', 'locale', 'keyboard'}
-                            and provider['route'] in ('gtk-native', 'nautilus-portal'), 'ui:chooser-provider')
-                    accessible_ui.validate_shell_metadata({key: value for key, value in provider.items() if key != 'route'})
-                    projection['provider'] = provider
                 expected['chooser'] = projection
             elif base != 'feedback-privacy-open':
                 expected['draft_state'] = compare_formatted_draft(result.get('draft_state'),
@@ -3190,12 +3184,6 @@ class UiObservations:
             expected['settings'] = settings
         if operation in accessible_ui.BOUNDARY_OPERATIONS:
             projection = accessible_ui.boundary_expected(operation)
-            if operation.endswith('-open'):
-                provider = result.get('boundary', {}).get('provider')
-                require(type(provider) is dict and set(provider) == {'route', 'version', 'locale', 'keyboard'}
-                        and provider['route'] in ('gtk-native', 'nautilus-portal'), 'ui:chooser-provider')
-                accessible_ui.validate_shell_metadata({key: value for key, value in provider.items() if key != 'route'})
-                projection['provider'] = provider
             require(type(result) is dict and set(result) == {*expected, 'boundary'}
                     and result['boundary'] == projection, 'ui:boundary-response')
             expected['boundary'] = result['boundary']
@@ -3211,28 +3199,13 @@ class UiObservations:
             require(type(result) is dict and set(result) == {*expected, 'attachment'}
                     and result['attachment'] == projection, 'ui:attachment-response')
             expected['attachment'] = result['attachment']
-        if operation in accessible_ui.SAVE_OPERATIONS:
+        if operation in accessible_ui.EXPORT_OPERATIONS:
             projection = {'checked': operation}
-            if operation.removeprefix('denied-').removeprefix('export-') in ('save-chooser-open', 'save-chooser-reopen'):
-                provider = result.get('chooser', {}).get('provider')
-                require(type(provider) is dict and set(provider) == {
-                    'route', 'version', 'locale', 'keyboard', 'mode', 'caller'}
-                    and provider['route'] == 'nautilus-portal' and provider['mode'] == 'save'
-                    and provider['caller'] == 'parent-feedback', 'ui:save-provider')
-                accessible_ui.validate_shell_metadata({key: provider[key]
-                    for key in ('version', 'locale', 'keyboard')})
-                projection['provider'] = provider
-            require(type(result) is dict and set(result) == {*expected, 'chooser'}
-                    and result['chooser'] == projection, 'ui:save-response')
-            expected['chooser'] = result['chooser']
+            require(type(result) is dict and set(result) == {*expected, 'export'}
+                    and result['export'] == projection, 'ui:export-response')
+            expected['export'] = result['export']
         if operation in accessible_ui.CHOOSER_OPERATIONS:
             projection = {'checked': operation}
-            if operation in ('chooser-open', 'chooser-reopen'):
-                provider = result.get('chooser', {}).get('provider')
-                require(type(provider) is dict and set(provider) == {'route', 'version', 'locale', 'keyboard'}
-                        and provider['route'] in ('gtk-native', 'nautilus-portal'), 'ui:chooser-provider')
-                accessible_ui.validate_shell_metadata({key: value for key, value in provider.items() if key != 'route'})
-                projection['provider'] = provider
             if operation in ('chooser-attachments', 'chooser-preserved'):
                 projection['attachments'] = ['diagnostic-logs.zip', *accessible_ui.CHOOSER_FILES]
             require(type(result) is dict and set(result) == {*expected, 'chooser'}

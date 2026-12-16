@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import re
 
-from .application_ui import INTERFACE, _decode, _encode, _ID
+from .application_ui import INTERFACE, _decode, _encode, _ID, _INPUTS
 
 
 # Stable logical endpoints, independent of distribution, compositor or toolkit.
@@ -159,7 +159,7 @@ class UIClient:
         encoded = _encode(arguments)
         return self._request("Call", GLib.Variant("(ssss)", (
             surface_id, element_id, operation, encoded)),
-            mutation=operation in {"setValue", "setText", "activate", "close"})
+            mutation=operation in _INPUTS)
 
     def getSurfaceById(self, surface_id):
         if not any(surface["id"] == surface_id for surface in self.listSurfaces()):
@@ -336,6 +336,12 @@ class UIElement:
 
     def activate(self):
         self._call("activate")
+
+    def exportLogs(self, path):
+        self._call("exportLogs", {"path": path})
+
+    def addAttachments(self, paths):
+        self._call("addAttachments", {"paths": paths})
 
     def close(self):
         self._call("close")

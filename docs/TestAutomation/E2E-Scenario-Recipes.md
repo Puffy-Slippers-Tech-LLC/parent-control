@@ -724,8 +724,8 @@ under the UI mandate for every product control. `setValue` selects canonical
 account UIDs, duration tokens, language codes and rule keys; `setText` edits
 literal fields, and `activate`/`close` invoke normal handlers. Dialogs and editor
 operations use the same facade in both UI and E2E suites. Independently read
-the required result after input. External authentication, file chooser and
-supporting-tool operations retain their provider adapters.
+the required result after input. External authentication and supporting-tool
+operations retain their provider adapters.
 
 Every ordinary Parent launch or reopening uses PARENT01's direct
 `oh-no-parent-control-parent` command, including launches inside FLOW01/P/P0
@@ -2044,7 +2044,7 @@ window-switch qualification does not replace complete customer composition.
 
 Bindings: flow = draft-reopen / validation / attachments / diagnostic-export.
 
-1. P0; draft: FEED01 → FEED09(empty rejection) → UI16(body,email) → FEED10(dialog) → FEED09(recovered valid state) → FEED04(bold) → UI16(emoji) → FEED06(single file) → FEED03; attachments: FEED01 → FEED06(two files) → FEED07; export: FEED01 → FEED09(finished diagnostics and Download available) → FEED08 with chooser cancel/failure/success branches.
+1. P0; draft: FEED01 → FEED09(empty rejection) → UI16(body,email) → FEED10(dialog) → FEED09(recovered valid state) → FEED04(bold) → UI16(emoji) → FEED06(single file) → FEED03; attachments: FEED01 → FEED06(two files) → FEED07; export: FEED01 → FEED09(finished diagnostics and Download available) → FEED08 with invalid-path, write-failure and successful-export results.
 2. Draft: DESK10(feedback) → FEED05 → FEED10(dialog,compare) → FEED10(app-exit,reset). Attachments: FEED13(remove one) → FEED07(remaining file). Never FEED11.
 
 Case 152 binds `parent_feedback_draft.PLAN`: first reject an empty send, author
@@ -2053,7 +2053,7 @@ Continue with that usable draft: type `body-first`, apply bold to
 `Synthetic`, then append the emoji through the shared `body-smoke` binding.
 The full formatting/removal/undo matrix stays in UI tests using the same worker
 composites. Supply the `single` fixture (`Synthetic note.txt`, 26 bytes)
-through the guarded chooser and independently read its metadata. The shared
+through the attachment API and independently read its metadata. The shared
 `FeedbackDraftJourney` compares the complete formatted draft and reply address
 after window switching, Privacy and dialog reopening, then observes empty text,
 reply address, formatting and customer-file list in the first feedback read after
@@ -2076,20 +2076,19 @@ diagnostic privacy, byte bounds and role authorization retain their separate
 customer/engineering obligations; this local case does not establish them.
 
 Case 155 reuses shared `attachment_composition.diagnostic_export` and its matching
-`onpc_feedback_read::diagnostic_export` for named Save, receipt-bound FILE08
+`onpc_feedback_read::diagnostic_export` for explicit-path export, receipt-bound FILE08
 inspection and independent same-dialog/draft return. `DiagnosticExportJourney`
 compares copied public endpoint/PID and `synthetic-first` body/reply/attachments
 and controls. `diagnostic_export_actions` retains the Save owner through bounded
 ZIP inspection and cleanup; qualification code is not a consumer API.
 `parent_diagnostic_export.PLAN` / `onpc_feedback_privacy::_diagnostic_export`
-compose the complete case: observe collection before feedback entry, edit the
-synthetic body/reply, Cancel a fresh chooser, then
-`save_handoff(destination='unwritable', draft='synthetic-first')` to the fixed
-`~/Downloads/Unwritable`. Require the app's exact save error before the successful
-export fragment. `diagnostic_export_actions(preservation=True)` independently
-checks empty output after both Cancel and failed Save; each has a single-use
-read checkpoint under the same fixture owner. Compare captured same-dialog
-drafts after Cancel, failure, successful export and Privacy. ZIP inspection
+compose the complete case. Open feedback and edit the synthetic body/reply.
+Submit an empty path and check the API refusal. Export to the fixed
+`~/Downloads/Unwritable` destination and require the app's exact save error.
+`diagnostic_export_actions` independently checks absence of output after
+the refusal and failed write. Then export to the fixed writable path and
+inspect the archive. Compare captured same-dialog drafts after refusal,
+failure, successful export and Privacy. ZIP inspection
 also rejects the declared synthetic account, email, body and file-content values.
 No valid Send or original-log inspection is permitted.
 
@@ -3072,26 +3071,20 @@ Cases 152–155 run without external submission. Public state or validation
 messages must establish the result; a private draft, DOM, transport payload or
 collector read is never substituted.
 
-Attachment inputs reuse the shared
-[chooser handoff and consumer guidance](E2E-Building-Blocks.md#attachment-chooser-handoff):
-prepared finite file batches, public APIs and independent app results. Extend
-its fixed two-file binding for the selected table row in the shared helpers,
-not a case-local chooser driver. Cancel requires no candidate selection or
-folder browsing. The Open qualification does not cover case 155's Save route.
-For Save, prepare exact destination permissions through shared commands and
-supply the path/name through supported chooser APIs and minimal shortcuts.
-The product still performs the save and reports its own failures. Inspect only
-the resulting customer-selected artifact through FILE08's bounded filesystem/
-archive APIs over guarded SSH, then independently reread the feedback draft.
-Files, archive viewers and editors add no acceptance requirement to this route.
+Attachment inputs use the shared
+[explicit-path handoff](E2E-Building-Blocks.md#attachment-chooser-handoff)
+with prepared finite file batches and independent app results. For diagnostic
+export, prepare exact destination permissions through shared commands and
+supply the fixed path to `exportLogs`. Inspect the saved archive through
+FILE08's bounded reader, then independently reread the feedback draft.
 
 | Owner | Complete finite data and checks |
 | --- | --- |
 | 152 formatting/draft | `body-smoke`: ordinary text, bold first word, emoji; public range attributes and exact text. Include one file and reply address for preservation and app-exit reset. UI owns heading, all inline formats, numbered/bulleted list, quote, code, link, clear/reapply and undo/redo through the same `onpc_format` composites and public semantic readers. |
 | 153 text/email | Empty-send rejection followed by authored body/reply retained through normal dialog reopening, permitting the parent to continue preparing the report. UI owns empty/whitespace/valid body, reply variants, 5000/5001 UTF-16 ASCII and emoji, hidden controls and excessive formatting, including invalid-send preservation. |
-| 154 attachments | Choose the actual shared two-file batch, review accepted names/sizes and remove the unwanted file, leaving the intended attachment. UI owns chooser Cancel preservation, five/six files, 5 MiB/5 MiB+1 per file, no-diagnostics 8 MiB/8 MiB+1 total, atomic invalid multi-selection and names 180/181/hidden characters. Empty filename remains engineering validation. |
-| UI original file change | Attach the shared 26-byte text file, change its original to 34 bytes, observe the retained attachment's original size, remove/re-add and read the new size. UI performs real frontend file loading through a fixture chooser. Byte immutability beyond public metadata remains transport coverage; FILE09 stays available for explicit engineering qualification. |
-| 155 diagnostic ZIP | Open Feedback once through FEED01 and observe finished collection and available Download in the owned Parent dialog, then save via FILE03. Cancel preserves draft and prepared archive. Prepare an actually unwritable destination through shared fixture commands, verify its permissions as the saving user, observe the app's save error, then choose a writable location. Bind FILE08 to the exact newly saved ZIP and inspect it through the shared read-only SSH archive helper: system-information entry, Parent/Child/Kiosk/Broker folders, empty folders where applicable, and actual bounded contents. Independently reobserve the same feedback dialog and preserved draft. Do not open original product logs or substitute a staged ZIP. |
+| 154 attachments | Submit the declared two-file batch, read accepted names and sizes and remove the unwanted file. The shared tests cover preservation after an empty selection, five/six files, 5 MiB/5 MiB+1 per file, no-diagnostics 8 MiB/8 MiB+1 total, atomic rejection and names 180/181/hidden characters. Empty filename remains engineering validation. |
+| UI original file change | Attach the shared 26-byte text file by path. Change the original to 34 bytes and confirm the original attachment size. Remove and re-add it and read the new size. Byte immutability beyond public metadata remains transport coverage. |
+| 155 diagnostic ZIP | Open Feedback through FEED01 and observe finished collection and the available Download control. Exercise invalid-path refusal and unwritable-destination failure, then recover through FEED08. Bind FILE08 to the exact newly saved ZIP and inspect its system information and component folders and contents. Independently reobserve the preserved draft in the same dialog. |
 | 155 privacy | FEED05 reads what is sent, optional logs/files/email and retention disclosure. Review exported synthetic data for forbidden personal values. Absence in one archive is not a proof of every producer's sanitization; all privacy, date-retention and byte bounds keep their engineering tests. |
 
 Formatting complexity and hidden-character sets require fixed reviewed input

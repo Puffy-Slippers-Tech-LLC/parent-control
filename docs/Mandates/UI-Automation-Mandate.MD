@@ -171,7 +171,7 @@ product UI test, its setup or its result assertions.
 - **Choose the route by the feature under test:** Application UI API operations
   exercise product dropdowns, toggles, textboxes, dialogs and the child panel.
   External provider operations exercise authentication and explicitly tested
-  operating-system launch routes or file choosers. All other
+  operating-system launch routes. All other
   desktop, Shell and GDM work is harness infrastructure. Use the simplest
   reliable supported shortcut, SSH command or public system API, in shared
   libraries; never duplicate it in a case. This applies to completed tasks and
@@ -233,19 +233,19 @@ product UI test, its setup or its result assertions.
   the product's public result. Testing product behavior across logout, reboot,
   account changes or offline use does not make GNOME's menus or Settings pages
   product features. Only an explicitly tested product integration, such as its
-  app-grid entry, file chooser or external link, needs that GUI route.
+  app-grid entry, needs that GUI route.
 
 ## Product integrations
 
-- **Attachment handoff:** Treat the operating system's file chooser as an
-  external tool. Prepare declared synthetic files through shared commands; use
-  supported public APIs and the minimum necessary shortcuts in one shared
-  adapter to supply them to the real chooser. Test the app's Add files entry,
-  returned attachments and unchanged attachments after Cancel. Folder browsing,
-  per-row selection choreography and selecting a candidate before cancellation
-  are not customer acceptance requirements. Keep correct-dialog ownership,
-  bounded input, exact-file guards and independent app readback. Do not inject
-  attachments into private app state or replace the live handoff with a stub.
+- **File selection and export.** Automated tests never open or interact with
+  OS or desktop file choosers. Prepare declared synthetic paths through shared
+  fixture commands and call the product's [file operations](../TestAutomation/Application-UI-API.md#shared-information-and-feedback)
+  on the owned feedback dialog. Use `exportLogs` with a fixed test destination
+  and independently inspect the newly written archive and app result. Use
+  `addAttachments` with the declared files and independently read accepted
+  metadata, validation or preservation after an empty selection. Both routes
+  use the ordinary product file handling and preserve control and fixture
+  ownership checks. Interactive Download and Add files still open system dialogs.
 - **External links:** Acceptance stops at the product's link being available
   for activation:
   resolve its public ID through the Application UI API and check logical

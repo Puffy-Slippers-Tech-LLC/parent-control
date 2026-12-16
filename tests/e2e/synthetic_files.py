@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from accessible_ui import work_saved_texts
+from download_destination import EXPORT_FILENAME
 from private_artifacts import EvidenceError, require
 from watch_activity import operation
 
@@ -50,11 +51,11 @@ class SyntheticFiles:
         require(not self.failed and key not in self.attempted, 'files:replay')
         require(name in ('stage', 'read', 'copy', 'rename', 'cleanup', 'change-source')
                 or (name == 'saved' and self.profile in WORK_PROFILES)
-                or (name in ('saved', 'read-cancel', 'read-denied') and self.profile == 'save'), 'files:operation')
+                or (name in ('saved', 'read-refused', 'read-denied') and self.profile == 'save'), 'files:operation')
         self.attempted.add(key)
         self.failed = True  # Includes interrupted or uncertain transport results.
         with operation('Synthetic fixtures: ' + name):
-            value = self._command('read' if name in ('read-cancel', 'read-denied') else name,
+            value = self._command('read' if name in ('read-refused', 'read-denied') else name,
                                   self.previous if text is None else {'previous': self.previous, 'text': text})
             require(value != {'refused': True}, 'files:guest-refusal')
             if name == 'cleanup':
@@ -225,16 +226,8 @@ def save_destination_actions():
         guard()
         require(hasattr(journey, 'save_files'), 'files:save-entry')
         result = journey.save_files.call('saved')
-        require(set(result['files']) == {'Selected diagnostics.zip'}, 'files:save-result')
+        require(set(result['files']) == {EXPORT_FILENAME}, 'files:save-result')
         return result
-
-    def preserved(journey, guard):
-        guard()
-        require(hasattr(journey, 'save_files'), 'files:save-entry')
-        previous = journey.save_files.previous
-        require(bool(previous['files']), 'files:save-entry')
-        require(journey.save_files.call('read') == previous, 'files:cancel-changed')
-        return {'saved_unchanged': True, 'cancelled_absent': True}
 
     def cleanup(journey, guard):
         guard()
@@ -243,8 +236,7 @@ def save_destination_actions():
         del journey.save_files
         return result
 
-    return {'save-prepare': prepare, 'save-read': saved,
-            'save-preserved': preserved, 'save-cleanup': cleanup}
+    return {'save-prepare': prepare, 'save-read': saved, 'save-cleanup': cleanup}
 
 
 def fixture_actions(profiles, *, stage='chooser-fixtures', cleanup='chooser-cleanup'):
@@ -351,7 +343,7 @@ def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
                 'directory', 'unwritable', 'baseline', 'created', 'files'},
             'saved_file_set': type(receipt) is dict
                 and type(receipt.get('files')) is dict
-                and set(receipt['files']) == {'Selected diagnostics.zip'},
+                and set(receipt['files']) == {EXPORT_FILENAME},
         }, sort_keys=True), file=sys.stderr, flush=True)
         require(isinstance(owner, SyntheticFiles) and owner.transport is transport
                 and owner.profile == 'save' and not owner.failed
@@ -361,7 +353,7 @@ def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
                 'zip:save-owner')
         require(type(receipt) is dict and set(receipt) == {
             'directory', 'unwritable', 'baseline', 'created', 'files'}
-            and set(receipt['files']) == {'Selected diagnostics.zip'}, 'zip:receipt')
+            and set(receipt['files']) == {EXPORT_FILENAME}, 'zip:receipt')
         with operation('Inspecting the newly saved diagnostic ZIP'):
             owner.attempted.add('inspect')
             owner.failed = True
@@ -413,7 +405,7 @@ def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
     return result
 
 
-def diagnostic_export_actions(*, preservation=False):
+def diagnostic_export_actions():
     """Bind FILE08 to the original Save owner, with read-only refusal checks."""
     def inspect(journey, guard):
         guard()
@@ -435,24 +427,20 @@ def diagnostic_export_actions(*, preservation=False):
         guard()
         return read_declared_zip(journey.transport, owner.previous, attempt=attempt,
                                  artifact='diagnostic-export', owner=owner)
-    actions = save_destination_actions()
-    del actions['save-preserved']
-    require(type(preservation) is bool, 'files:preservation-binding')
-    if preservation:
-        def checkpoint(name):
-            def preserved(journey, guard):
-                guard()
-                owner = getattr(journey, 'save_files', None)
-                require(isinstance(owner, SyntheticFiles) and owner.previous['files'] == {},
-                        'files:preservation-entry')
-                previous = owner.previous
-                require(owner.call(name) == previous, 'files:cancel-changed')
-                return {'output_absent': True, 'destination_unchanged': True}
-            return preserved
-        actions.update({'save-cancel-preserved': checkpoint('read-cancel'),
-                        'save-denied-preserved': checkpoint('read-denied')})
-    actions['diagnostic-inspect'] = inspect
-    return actions
+    def checkpoint(name):
+        def preserved(journey, guard):
+            guard()
+            owner = getattr(journey, 'save_files', None)
+            require(isinstance(owner, SyntheticFiles) and owner.previous['files'] == {},
+                    'files:preservation-entry')
+            previous = owner.previous
+            require(owner.call(name) == previous, 'files:export-destination-changed')
+            return {'output_absent': True, 'destination_unchanged': True}
+        return preserved
+
+    return {**save_destination_actions(), 'diagnostic-inspect': inspect,
+            'save-refused-preserved': checkpoint('read-refused'),
+            'save-denied-preserved': checkpoint('read-denied')}
 
 
 def qualify_zip(journey, guard):

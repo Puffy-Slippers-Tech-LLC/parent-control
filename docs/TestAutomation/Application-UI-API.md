@@ -90,6 +90,8 @@ a JSON object and returns a JSON value. Operation names and keys are case-sensit
 | `getText` | `{}` | Current text displayed by the control |
 | `setText` | `{"text": "text"}` | `null` after UI input |
 | `activate` | `{}` | `null` after the ordinary activation handler |
+| `exportLogs` | `{"path": "/absolute/local/file.zip"}` | `null` after starting the export. Read the logs row and file independently. |
+| `addAttachments` | `{"paths": ["/absolute/local/file.txt"]}` | `null` after handing the selection to the attachment loader. Read the resulting rows/status independently. |
 | `close` | `{}` | `null` after the surface's ordinary close request; normal close restrictions remain |
 | `getChoices` | `{}` | Finite canonical choices for a composite selector |
 | `inventory` | Empty element ID; optional `offset`, `limit`, `revision` | `{"elements": [...], "next_offset": null or integer, "revision": "..."}` |
@@ -138,8 +140,7 @@ do not require running the GNOME desktop. The normal test facade has no desktop
 detection or adapter imports, and a language with its own D-Bus library can use
 the wire protocol directly.
 
-External Polkit/sign-in prompts and OS file choosers keep their provider APIs:
-this service neither collects passwords nor injects attachments into application state.
+External Polkit/sign-in prompts keep their provider APIs and own credential input.
 
 ## Parent controls
 
@@ -336,6 +337,14 @@ Kiosk restrictions continue to remove unavailable external actions.
 | `feedback-success-dialog`, `feedback-success-text` | Submission confirmation |
 | `feedback-anonymous-dialog`, `feedback-anonymous-text` | Parent-only anonymous submission warning |
 | `feedback-send-anonymously`, `feedback-add-email` | Confirm this anonymous send or return to the optional email field (default) |
+
+`feedback-download-logs` exposes `exportLogs` on an available `feedback-dialog`.
+It saves the currently attached diagnostic snapshot using the same writer as
+interactive Download. `feedback-add-files` exposes `addAttachments`. It reads
+the selected files through the ordinary loader, including existing size, count
+and filename checks. An empty list leaves the draft unchanged. Both operations
+accept local absolute paths and use the signed-in user's filesystem permissions.
+They are unavailable in the dedicated request station.
 | `update-required-dialog`, `update-required-message`, `update-required-status`, `startup-error-window`, `startup-error-message`, `error-report-unavailable-dialog` | Shared startup/update/error surfaces and text; discover available response controls in inventory |
 
 The editor bridge accepts only the fixed IDs/operations above and JSON values.
@@ -434,7 +443,7 @@ Host UI and installed E2E tests share the
 [test facade](../../tests/support/application_ui.py) and the same product client,
 stable IDs and canonical operations. Their existing shared readers and worker
 composites retain scenario values and independent result checks. External
-authentication, system file choosers and supporting desktop tools retain their
-scoped provider adapters. The [shared support guide](../../tests/support/README.md)
+authentication and supporting desktop tools retain their scoped provider adapters.
+The [shared support guide](../../tests/support/README.md)
 owns implementation reuse; the API inventory and a package build alone do not
 establish installed or cross-desktop acceptance.

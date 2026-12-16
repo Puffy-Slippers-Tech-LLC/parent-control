@@ -218,7 +218,8 @@ def test_health_snapshot_reports_only_closed_states(tmp_path, monkeypatch, caplo
 
 def test_grant_signal_bursts_use_one_worker(monkeypatch):
     threads = []
-    instance = SimpleNamespace(_grant_observation_lock=threading.Lock(), _observe_grants=Mock())
+    instance = SimpleNamespace(_grant_observation_lock=threading.Lock(), _observe_grants=Mock(),
+                               _has_snap_policy=False, _policy_pass_wake=Mock())
     instance._grant_observation_worker = lambda: service.Service._grant_observation_worker(instance)
     monkeypatch.setattr(service.threading, "Thread", lambda **kwargs: threads.append(kwargs) or Mock())
     for _ in range(50):

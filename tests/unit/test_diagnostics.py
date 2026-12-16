@@ -1162,15 +1162,20 @@ def test_midnight_incident_does_not_move_retained_events_to_the_next_day(tmp_pat
         assert [r["operation"] for r in logs["broker/2026-01-21.log"]] == [2]
 
 
-def test_download_saves_exact_archive_privately(tmp_path):
+@pytest.mark.parametrize("route", ["api", "chosen", "dismissed"])
+def test_download_saves_exact_archive_privately(tmp_path, route):
     from types import SimpleNamespace
-    from gi.repository import Gio, GLib
+    from common.oh_no_parent_control_ui import messages as feedback_messages
     from common.oh_no_parent_control_ui.feedback import FeedbackDialog
+    from gi.repository import Gio, GLib, Gtk
 
     path = tmp_path / "download.zip"
     loop = GLib.MainLoop()
     messages = []
-    dialog = SimpleNamespace()
+    dialog = SimpleNamespace(_disposed=False, _busy=False, _collecting=False,
+                             _kiosk_session=False, _choosing_attachments=False,
+                             _include_logs=True, _logs=b"archive contents",
+                             _set_busy=lambda busy: None)
 
     def done(message):
         messages.append(message)
@@ -1178,8 +1183,23 @@ def test_download_saves_exact_archive_privately(tmp_path):
 
     dialog._download_done = done
     dialog._download_saved = lambda *args: FeedbackDialog._download_saved(dialog, *args)
-    chooser = SimpleNamespace(save_finish=lambda _: Gio.File.new_for_path(str(path)))
-    FeedbackDialog._download_selected(dialog, chooser, None, b"archive contents")
+    dialog._write_diagnostic_logs = FeedbackDialog._write_diagnostic_logs.__get__(dialog)
+    if route == "dismissed":
+        def dismiss(_result):
+            raise GLib.Error.new_literal(Gtk.dialog_error_quark(), "Dismissed",
+                                         Gtk.DialogError.DISMISSED)
+
+        chooser = SimpleNamespace(save_finish=dismiss)
+        FeedbackDialog._download_selected(dialog, chooser, None, dialog._logs)
+        assert messages == [feedback_messages.LATEST_3_LOG_DATES_ZIP_ARCHIVE]
+        assert dialog._logs == b"archive contents"
+        assert not path.exists()
+        return
+    if route == "chosen":
+        chooser = SimpleNamespace(save_finish=lambda _: Gio.File.new_for_path(str(path)))
+        FeedbackDialog._download_selected(dialog, chooser, None, dialog._logs)
+    else:
+        FeedbackDialog.export_logs(dialog, str(path))
     timeout = GLib.timeout_add_seconds(5, lambda: (loop.quit(), False)[1])
     try:
         loop.run()

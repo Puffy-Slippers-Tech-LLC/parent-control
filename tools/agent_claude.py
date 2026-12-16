@@ -700,13 +700,8 @@ class ClaudeProtocol(ClaudeStream):
         if packet.get('type') == 'control_response':
             yield from self.control(packet.get('response') or {})
         elif packet.get('type') == 'command_lifecycle':
-            if packet.get('command_uuid') not in self.unread:
-                return
-            if packet.get('state') == 'queued':
-                yield SessionEvent('notice', {'text': 'Claude queued your message.'})
-            elif packet.get('state') in ('started', 'completed'):
-                del self.unread[packet['command_uuid']]
-                yield SessionEvent('notice', {'text': 'Claude picked up your message.'})
+            if packet.get('state') in ('started', 'completed'):
+                self.unread.pop(packet.get('command_uuid'), None)
         elif packet.get('type') == 'system':
             yield from self.system(packet)
         else:

@@ -585,8 +585,9 @@ def sddm_station_entry():
 def plasma_locker_unlock(name, result):
     """Answer the child's retained Plasma lock screen once it is in front.
 
-    A parent's sign-out or the station's exit returns the seat there, not to
-    SDDM. Once the lock screen holds its hidden box, one key wakes it. Before an `unlocked` answer the same
+    A parent's sign-out can bring the lock screen forward. After station
+    exit, the parent signs in through SDDM and signs out first. Once the lock screen
+    holds its hidden box, one key wakes it. Before an `unlocked` answer the same
     password box stays open for over five minutes and a second key shows it
     again. Two fresh recipient proofs precede one password and one Unlock.
     `time-denied` reads the exhaustion explanation on a desktop that stays

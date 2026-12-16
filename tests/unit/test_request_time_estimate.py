@@ -17,7 +17,7 @@ from oh_no_parent_control_kiosk.request_content import RequestContent, approved_
 from common.oh_no_parent_control_ui.soft_block_status import soft_blocks_caption
 from tests.support.objects import bind_methods
 from oh_no_parent_control_kiosk.agent_locale import KioskAgentLocale, agent_environment, UNIT
-from oh_no_parent_control_kiosk.session_logout import KioskLogout
+from oh_no_parent_control_kiosk.session_logout import KioskLogout, SessionActivity
 
 
 @pytest.fixture(autouse=True)
@@ -1004,6 +1004,77 @@ def test_agent_warmup_is_only_for_idle_installed_station(blocked):
         window._agent_locale.warm.assert_not_called()
     else:
         window._agent_locale.warm.assert_called_once_with('de', 'de_DE.UTF-8')
+
+
+def test_station_window_close_waits_for_authentication_then_uses_normal_logout():
+    window = SimpleNamespace(_state=SimpleNamespace(in_flight=True), _logout=Mock())
+    assert RequestWindow._station_close_requested(window)
+    window._logout.assert_not_called()
+    window._state.in_flight = False
+    assert RequestWindow._station_close_requested(window)
+    window._logout.assert_called_once_with()
+
+
+@pytest.mark.parametrize('service,active,result', [
+    ('gdm-password', True, 'native'), ('sddm', False, 'native'),
+    ('sddm', True, 'success'), ('plasmalogin', True, 'success'),
+    ('sddm', True, 'timeout'), ('sddm', True, 'failure'),
+])
+def test_station_returns_to_account_list_before_logout(service, active, result, caplog):
+    app, session, proxy = Mock(), Mock(), Mock()
+    app.get_dbus_connection.return_value = session
+    app.get_application_id.return_value = 'com.example.Station'
+    proxy.get_cached_property.side_effect = {
+        'Service': GLib.Variant('s', service), 'Active': GLib.Variant('b', active),
+        'Seat': GLib.Variant('(so)', ('seat0', '/org/freedesktop/login1/seat/seat0')),
+    }.get
+    system = proxy.get_connection.return_value
+    logout = KioskLogout(app)
+    with (patch.object(Gio, 'bus_get'), patch.object(Gio.DBusProxy, 'new_finish', return_value=proxy),
+          patch.object(GLib, 'timeout_add', return_value=42) as timer, patch.object(GLib, 'source_remove')):
+        activity = SessionActivity()
+        logout.prepare()
+        # Exit while both registration and station discovery are in flight.
+        logout.begin(activity)
+        logout.begin(activity)
+        session.call_finish.return_value = GLib.Variant('(o)', ('/client/station',))
+        session.call.call_args.args[-1](session, object())
+        assert session.call.call_count == 1
+        activity._proxy_ready(None, object())
+        if result == 'native':
+            system.call.assert_not_called()
+        else:
+            def listed(rows):
+                args = system.call.call_args.args
+                assert args[3] == 'ListSessions'
+                system.call_finish.return_value = GLib.Variant('(a(susso))', (rows,))
+                args[-2](system, object(), args[-1])
+
+            # An immediate Cancel can still see the departing login screen.
+            listed([('c1', 120, service, 'seat0', '/session/c1')])
+            assert system.call.call_count == 1 and session.call.call_count == 1
+            _, retry, current = timer.call_args.args
+            retry(current)
+            listed([('c2', 120, service, 'seat1', '/session/c2'),
+                    ('c3', 1000, 'parent', 'seat0', '/session/c3')])
+            args = system.call.call_args.args
+            assert args[:5] == ('org.freedesktop.DisplayManager', '/org/freedesktop/DisplayManager/Seat0',
+                                'org.freedesktop.DisplayManager.Seat', 'SwitchToGreeter', None)
+            assert session.call.call_count == 1
+            if result == 'timeout':
+                logout._greeter_timeout()
+            elif result == 'failure':
+                system.call_finish.side_effect = RuntimeError('PRIVATE')
+            args[-1](system, object())
+        assert session.call.call_count == 2
+        assert session.call.call_args.args[3] == 'Logout'
+        if result in ('timeout', 'failure'):
+            events = [decode(record.onpc_payload) for record in caplog.records]
+            assert any(event['event'] == 'kiosk.logout-fallback' and event['fields']['stage'] == 'greeter'
+                       for event in events)
+            assert 'PRIVATE' not in caplog.text
+        logout.close()
+        activity.close()
 
 
 def test_kiosk_logout_acknowledges_session_protocol_before_exiting():

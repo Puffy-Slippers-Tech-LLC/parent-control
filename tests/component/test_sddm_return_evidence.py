@@ -14,6 +14,10 @@ from tests.support.dbus import (
 )
 
 
+STATION_UID = 1003
+STATION = "oh-no-parent-control"
+
+
 @pytest.fixture
 def display(dbusmock_system, sddm_hooks):
     sddm_hooks.touch()
@@ -56,11 +60,12 @@ def display(dbusmock_system, sddm_hooks):
           <method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/>
           <arg type='v' direction='out'/></method></interface></node>""", seats)
 
-        def add(session_id, seat, started, service="sddm", state="online"):
+        def add(session_id, seat, started, service="sddm", state="online", *,
+                uid=1002, name="child", desktop="KDE"):
             path = f"{sddm_return.LOGIN_PATH}/session/{session_id}"
-            sessions[session_id] = (session_id, 1002, "child", seat, path)
+            sessions[session_id] = (session_id, uid, name, seat, path)
             already_registered = session_id in details
-            details[session_id] = (started, service, state)
+            details[session_id] = (started, service, state, desktop)
             if already_registered:
                 return
 
@@ -68,13 +73,14 @@ def display(dbusmock_system, sddm_hooks):
                 if session_id not in sessions:
                     invocation.return_dbus_error("org.freedesktop.login1.NoSuchSession", "session ended")
                     return
-                started, service, state = details[session_id]
+                started, service, state, desktop = details[session_id]
+                uid = sessions[session_id][1]
                 invocation.return_value(GLib.Variant("(a{sv})", ({
                     "Id": GLib.Variant("s", session_id), "Service": GLib.Variant("s", service),
-                    "Class": GLib.Variant("s", "user"), "Desktop": GLib.Variant("s", "KDE"),
+                    "Class": GLib.Variant("s", "user"), "Desktop": GLib.Variant("s", desktop),
                     "State": GLib.Variant("s", state), "Type": GLib.Variant("s", "wayland"),
                     "TimestampMonotonic": GLib.Variant("t", started), "Remote": GLib.Variant("b", False),
-                    "User": GLib.Variant("(uo)", (1002, "/org/freedesktop/login1/user/_1002")),
+                    "User": GLib.Variant("(uo)", (uid, f"/org/freedesktop/login1/user/_{uid}")),
                 },)))
 
             register(path, """<node><interface name='org.freedesktop.DBus.Properties'>
@@ -99,6 +105,11 @@ def observe(harness):
 def lookup(harness, helper_started):
     args = GLib.Variant("(ussut)", (1002, "child", "sddm", os.getpid(), helper_started))
     return call(harness.client, "GetSddmReturn", args, "(usst)").unpack()
+
+
+def fresh_start(harness, helper_started, uid, name):
+    args = GLib.Variant("(ussut)", (uid, name, "sddm", os.getpid(), helper_started))
+    return call(harness.client, "VerifySddmFreshStart", args, "(b)").unpack()
 
 
 def boot_ns():
@@ -208,3 +219,49 @@ def test_older_desktop_on_another_seat_does_not_replace_the_selected_one(
         assert observe(harness) == (True,)
         assert lookup(harness, helper_started) == (0, "", "", 0)
         assert lookup(harness, boot_ns()) == (1002, "sddm", "older", 1000)
+
+
+@pytest.fixture
+def station_identity(monkeypatch):
+    monkeypatch.setattr(sddm_return.config, "load",
+                        lambda _path: sddm_return.config.Configuration(kiosk_uid=STATION_UID))
+
+
+def test_station_can_finish_signing_out_after_greeter_opens(
+        display, dbusmock_system, dbusmock_session, tmp_path, monkeypatch, station_identity):
+    add, remove = display
+    add("station", "seat0", 500, uid=STATION_UID, name=STATION, desktop=STATION)
+    add("desktop", "seat0", 1000)
+    with broker_service(dbusmock_system, dbusmock_session, tmp_path) as harness:
+        monkeypatch.setattr(harness.service.credentials, "uid", lambda _: 0)
+        assert observe(harness) == (True,)
+        remove("station", while_listing=True)
+        assert lookup(harness, boot_ns()) == (1002, "sddm", "desktop", 1000)
+        assert fresh_start(harness, boot_ns(), 1004, "another-child") == (True,)
+        assert fresh_start(harness, boot_ns(), STATION_UID, "alias") == (False,)
+        assert fresh_start(harness, boot_ns(), 1004, STATION) == (False,)
+
+        # Reusing the station's ID does not hide a competing desktop.
+        add("station", "seat1", 2000)
+        assert lookup(harness, boot_ns()) == (0, "", "", 0)
+        remove("station")
+        assert lookup(harness, boot_ns()) == (0, "", "", 0)
+
+
+@pytest.mark.parametrize("uid,name,desktop", [
+    (1004, STATION, STATION),
+    (STATION_UID, "alias", STATION),
+    (STATION_UID, STATION, "KDE"),
+])
+def test_other_sddm_sessions_still_invalidate_return_evidence_on_removal(
+        display, dbusmock_system, dbusmock_session, tmp_path, monkeypatch, station_identity,
+        uid, name, desktop):
+    add, remove = display
+    add("other", "seat1", 500, uid=uid, name=name, desktop=desktop)
+    add("desktop", "seat0", 1000)
+    with broker_service(dbusmock_system, dbusmock_session, tmp_path) as harness:
+        monkeypatch.setattr(harness.service.credentials, "uid", lambda _: 0)
+        assert observe(harness) == (True,)
+        assert lookup(harness, boot_ns()) == (1002, "sddm", "desktop", 1000)
+        remove("other")
+        assert lookup(harness, boot_ns()) == (0, "", "", 0)

@@ -9,6 +9,9 @@ LOG = get_logger('kiosk')
 NAME = 'org.gnome.SessionManager'
 PATH = '/org/gnome/SessionManager'
 CLIENT = NAME + '.ClientPrivate'
+DISPLAY = 'org.freedesktop.DisplayManager'
+LOGIN1 = 'org.freedesktop.login1'
+GREETER_TIMEOUT_MS = 10000
 
 
 class KioskLogout:
@@ -16,7 +19,7 @@ class KioskLogout:
         self._application = application
         self._connection = None
         self._subscription = self._deadline = 0
-        self._started = self._closed = False
+        self._requested = self._started = self._closed = False
         self._client = None
         self._registering = False
 
@@ -40,9 +43,77 @@ class KioskLogout:
             if self._started:
                 self._finish()
 
-    def begin(self):
+    def begin(self, activity=None):
+        if self._requested or self._closed:
+            return
+        self._requested = True
+        if activity is None:
+            self._logout()
+            return
+        # Escape can arrive before logind has resolved the station's display.
+        self._deadline = GLib.timeout_add(GREETER_TIMEOUT_MS, self._greeter_timeout)
+        activity.when_ready(self._show_greeter)
+
+    def _show_greeter(self, proxy):
+        if self._closed or self._started:
+            return
+        try:
+            if proxy is None:
+                self._record('greeter', 'unavailable')
+            elif proxy.get_cached_property('Active').unpack():
+                service = proxy.get_cached_property('Service').unpack()
+                seat, _path = proxy.get_cached_property('Seat').unpack()
+                if service in ('sddm', 'plasmalogin') and seat.startswith('seat'):
+                    proxy.get_connection().call(
+                        LOGIN1, '/org/freedesktop/login1', LOGIN1 + '.Manager', 'ListSessions',
+                        None, GLib.VariantType.new('(a(susso))'), Gio.DBusCallFlags.NO_AUTO_START,
+                        3000, None, self._sessions_ready, (proxy, service, seat))
+                    return
+        except Exception as error:
+            self._record('greeter', 'failed', error)
+        self._logout()
+
+    def _sessions_ready(self, connection, result, context):
+        if self._closed or self._started:
+            return
+        proxy, service, seat = context
+        try:
+            sessions, = connection.call_finish(result).unpack()
+            # Both managers can keep the outgoing greeter alive for five
+            # seconds. SwitchToGreeter would reuse it just before it exits.
+            if any(name == service and location == seat for _, _, name, location, _ in sessions):
+                GLib.timeout_add(200, self._show_greeter, proxy)
+                return
+            if proxy.get_cached_property('Active').unpack():
+                connection.call(
+                    DISPLAY, '/org/freedesktop/DisplayManager/Seat' + seat[4:],
+                    DISPLAY + '.Seat', 'SwitchToGreeter', None, GLib.VariantType.new('()'),
+                    Gio.DBusCallFlags.NO_AUTO_START, 5000, None, self._greeter_reply)
+                return
+        except Exception as error:
+            self._record('greeter', 'failed', error)
+        self._logout()
+
+    def _greeter_reply(self, connection, result):
+        if self._closed or self._started:
+            return
+        try:
+            connection.call_finish(result)
+        except Exception as error:
+            self._record('greeter', 'failed', error)
+        self._logout()
+
+    def _greeter_timeout(self):
+        self._deadline = 0
+        self._record('greeter', 'timeout')
+        self._logout()
+        return GLib.SOURCE_REMOVE
+
+    def _logout(self):
         if self._started or self._closed:
             return
+        if self._deadline:
+            GLib.source_remove(self._deadline)
         self._started = True
         # OnSuccess on the app unit remains the fallback. Bound the extra
         # handoff time if the manager is missing, unresponsive or shutting down.
@@ -116,7 +187,7 @@ class KioskLogout:
     def _record(self, stage, outcome, error=None):
         try:
             LOG.warning('kiosk.logout-fallback', stage=stage, outcome=outcome,
-                        requested=self._started)
+                        requested=self._requested)
             if error is not None:
                 record_exception(error)
         except Exception:
@@ -138,18 +209,22 @@ class KioskLogout:
             self._deadline = 0
 
 
-LOGIN1 = 'org.freedesktop.login1'
-
-
 class SessionActivity:
-    """Record logind's Active flag for the station's session; observation only."""
+    """Observe the station's logind session and supply it for sign-out."""
 
     def __init__(self):
         self._cancellable = Gio.Cancellable()
         self._proxy = None
         self._handler = 0
         self._state = None
+        self._ready = None
         Gio.bus_get(Gio.BusType.SYSTEM, self._cancellable, self._bus_ready)
+
+    def when_ready(self, callback):
+        if self._state is None:
+            self._ready = callback
+        else:
+            callback(self._proxy)
 
     def _bus_ready(self, _source, result):
         try:
@@ -193,6 +268,9 @@ class SessionActivity:
         if state != self._state:
             self._state = state
             self._log(state)
+            if self._ready is not None:
+                callback, self._ready = self._ready, None
+                callback(self._proxy)
 
     @staticmethod
     @operation_scope
@@ -204,6 +282,7 @@ class SessionActivity:
             pass
 
     def close(self):
+        self._ready = None
         self._cancellable.cancel()
         if self._handler:
             self._proxy.disconnect(self._handler)

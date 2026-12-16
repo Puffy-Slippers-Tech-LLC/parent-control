@@ -18382,6 +18382,11 @@ def sddm_greeter_binding(*, station_exit=False):
         current = session_control.sessions(deadline=deadline, desktop_metadata=True)
         binding = session_control.sddm_greeter(current)
         if binding is not None:
+            # SwitchToGreeter can surface the list before station logout finishes.
+            if station and any(p['User'] == station and session_control.local_graphical(p)
+                               for p in current.values()):
+                time.sleep(.2)
+                continue
             require(subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'sddm.service'],
                     stdin=subprocess.DEVNULL, timeout=5).returncode == 0, 'ui:sddm-service-inactive')
             return binding

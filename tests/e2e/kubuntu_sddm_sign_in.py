@@ -106,21 +106,31 @@ UBUNTU_PLAN = plan('ubuntu-sddm-sign-in', 'ubuntu_sddm_sign_in', {
    reboot_transition=('select-sddm', 'parent-greeter'),
    additional_reboot_transitions=(('restore-gdm', 'gdm-greeter'), ('autologin-enable', 'autologin-refused')))
 
-# Riley has no daily time. Riley asks for 75 seconds with soft apps from the
-# station; Jamie approves in MATE's prompt. Jamie signs in again and reads the grant.
+# Keep Jamie's desktop locked for both exits. SDDM must show the list
+# before Jamie resumes that desktop, even when there's only one to resume.
 STATION_CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_seconds=75, allow_soft=True)
 STATION_PLAN = plan('kubuntu-station-approval', 'kubuntu_station_approval', {
     **limits(sddm_sign_in('parent'), minutes=0),
-    'parent-logout': 'system:parent-plasma-logout',
+    'parent-lock': 'system:parent-plasma-lock',
+    'parent-switch': 'system:parent-plasma-return-greeter',
     **sddm_station_entry(),
     **prepared_request(prefix='new', entry='open', initial='observed', **STATION_CHOICES),
     **approved_request(exit='automatic', explicit=True, **STATION_CHOICES),
     'new-returned': 'ui:sddm-station-returned',
     **sddm_sign_in('parent', 'return'),
-    'return-desktop': 'system:parent-plasma-desktop',
-    **prefixed_stages('return', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
+    'return-desktop': 'system:parent-plasma-retained-desktop',
     'approved-balance': 'ui:time-explanation-refresh-read',
-}, entries=(('parent', 'parent'), ('parent', 'return')), minutes=0,
+    'return-parent-selected': 'ui:parent-selected',
+    'cancel-lock': 'system:parent-plasma-lock',
+    'cancel-switch': 'system:parent-plasma-return-greeter',
+    **prefixed_stages('cancel', sddm_station_entry()),
+    'cancel-child': 'ui:kiosk-request-child',
+    'cancel-request-tab': 'ui:kiosk-saved-tab-request',
+    'cancel-action': 'ui:kiosk-request-cancel',
+    'cancel-returned': 'ui:sddm-station-returned',
+    **sddm_sign_in('parent', 'resume'),
+    'resume-desktop': 'system:parent-plasma-retained-desktop',
+}, entries=(('parent', 'parent'), ('parent', 'return'), ('parent', 'resume')), minutes=0,
    settings_checks={'return-parent-selected': 'saved-settings'},
    kiosk_request=('child', 'parent', 75, True),
    stage_actions={'parent-desktop': 'keep-ssh-session'})
@@ -131,8 +141,9 @@ STATION_PLAN = plan('kubuntu-station-approval', 'kubuntu_station_approval', {
 # apps are refused. With Riley locked, Jamie takes the daily time away and
 # blocks KCalc. Jamie's sign-out returns to Riley's lock screen, which at zero
 # explains and stays locked. After a real 20-minute grant from the station,
-# whose exit also returns to that lock screen, the same password box stays open for over
-# five minutes before one unlock; the draft takes more input, KCalc is closed,
+# Jamie signs in through the list and signs out to Riley's original lock
+# screen, so Riley's first unlock after approval still exercises the locker. The password
+# box stays open for over five minutes before one unlock. The draft takes more input, KCalc is closed,
 # KCharSelect is still refused and the panels stay away.
 LOCKER_CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_seconds=1200, allow_soft=False)
 LOCKER_ACCESS = {'kcharselect-hard-row': ('kcharselect', 'permanent'),
@@ -170,14 +181,18 @@ LOCKER_PLAN = plan('kubuntu-plasma-locker', 'kubuntu_plasma_locker', {
     **sddm_station_entry(),
     **prepared_request(prefix='new', entry='open', initial='observed', **LOCKER_CHOICES),
     **approved_request(exit='automatic', explicit=True, **LOCKER_CHOICES),
-    'new-returned': 'system:child-plasma-locked-returned',
+    'new-returned': 'ui:sddm-station-returned',
+    **sddm_sign_in('parent', 'resume'),
+    'resume-desktop': 'system:parent-plasma-desktop',
+    'resume-logout': 'system:parent-plasma-logout-locked',
     **plasma_locker_unlock('grant', 'unlocked'),
     'grant-panels': 'system:child-plasma-panels-absent',
     'kcalc-closed': 'ui:plasma-app-kcalc-closed',
     'kate-retained': 'ui:plasma-app-kate-draft-retained',
     'kate-edited': 'ui:plasma-app-kate-draft-edited',
     'kcharselect-still-refused': 'ui:plasma-app-kcharselect-refused',
-}, entries=(('parent', 'parent'), ('child', 'child'), ('parent', 'limit'), ('child', 'zero'), ('child', 'grant')),
+}, entries=(('parent', 'parent'), ('child', 'child'), ('parent', 'limit'), ('child', 'zero'),
+            ('parent', 'resume'), ('child', 'grant')),
    settings_checks={'limit-parent-selected': 'saved-settings',
                     'limit-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',))},
    balance_checks={'limit-allowance-configured': 0},

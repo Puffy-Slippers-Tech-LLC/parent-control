@@ -87,8 +87,18 @@ class KioskFreshReturnJourney(KioskRequestJourney):
         super().__init__(context, progress, plan,
             actions=fixture_actions(include_refusal=False, profile='activity') if plan.activity_checks else None)
 
+    def expected_countdown(self, stage, estimated, observed_monotonic_ns):
+        # With no earlier grant, included game time sets the next lock.
+        # The form's total still includes daily time and is checked separately.
+        _, _, seconds, soft = self.plan.kiosk_request
+        return seconds if soft else estimated
+
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
+        if stage == 'approval-open':
+            _, _, seconds, soft = self.plan.kiosk_request
+            require(observed['ui']['approval']['soft_app_seconds'] == (seconds if soft else 0),
+                    'kiosk-return:prompt-game-time')
         if stage == 'allowance-configured':
             require(self.balance['daily']['seconds'] >= 900, 'kiosk-fresh-return:daily-balance')
         if stage == 'balance-read':

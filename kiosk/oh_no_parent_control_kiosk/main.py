@@ -1116,6 +1116,8 @@ class RequestWindow(Adw.ApplicationWindow):
         # Start muted before playback so neither production nor either preview
         # surface can emit audio while preferences are loading.
         self._apply_mute(True)
+        if not preview and not child_overlay:
+            self.connect("close-request", self._station_close_requested)
         self.connect("destroy", self._on_destroy)
         self.connect('map', self._measure_startup_frame)
         self.add_tick_callback(self._reveal_when_ready)
@@ -1841,6 +1843,12 @@ class RequestWindow(Adw.ApplicationWindow):
         box.add_css_class("oh-no-parent-control-secondary-page")
         return box
 
+    def _station_close_requested(self, *_args):
+        # Keep the window alive through authentication and the greeter handoff.
+        if not self._state.in_flight:
+            self._logout()
+        return True
+
     def _logout(self, *_args):
         self._cancel_success_dismiss()
         if self._preview:
@@ -1853,7 +1861,7 @@ class RequestWindow(Adw.ApplicationWindow):
         if self._session_logout is None:
             from .session_logout import KioskLogout
             self._session_logout = KioskLogout(self.get_application())
-        self._session_logout.begin()
+        self._session_logout.begin(self._session_activity)
 
     def _close_overlay(self, *_args):
         self._cancel_success_dismiss()

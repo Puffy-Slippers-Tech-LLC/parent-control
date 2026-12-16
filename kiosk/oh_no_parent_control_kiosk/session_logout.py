@@ -79,16 +79,53 @@ class KioskLogout:
         proxy, service, seat = context
         try:
             sessions, = connection.call_finish(result).unpack()
+            # With no other desktop the manager starts its own greeter on
+            # logout. Starting one early can strand the next desktop behind it.
+            others = [path for _, _, name, location, path in sessions
+                      if location == seat and name != service and path != proxy.get_object_path()]
+            if not others or not proxy.get_cached_property('Active').unpack():
+                self._logout()
+                return
             # Both managers can keep the outgoing greeter alive for five
             # seconds. SwitchToGreeter would reuse it just before it exits.
             if any(name == service and location == seat for _, _, name, location, _ in sessions):
                 GLib.timeout_add(200, self._show_greeter, proxy)
                 return
-            if proxy.get_cached_property('Active').unpack():
+            self._check_desktop(connection, context, others)
+            return
+        except Exception as error:
+            self._record('greeter', 'failed', error)
+        self._logout()
+
+    def _check_desktop(self, connection, context, others):
+        connection.call(
+            LOGIN1, others.pop(), 'org.freedesktop.DBus.Properties', 'GetAll',
+            GLib.Variant('(s)', (LOGIN1 + '.Session',)), GLib.VariantType.new('(a{sv})'),
+            Gio.DBusCallFlags.NO_AUTO_START, 3000, None, self._desktop_ready, (context, others))
+
+    def _desktop_ready(self, connection, result, data):
+        if self._closed or self._started:
+            return
+        context, others = data
+        proxy, service, seat = context
+        try:
+            properties, = connection.call_finish(result).unpack()
+            if not proxy.get_cached_property('Active').unpack():
+                self._logout()
+                return
+            # A console login or a lingering record from a closed desktop
+            # is not a display the manager can bring back to the foreground.
+            if (properties['Service'] in (service, service + '-autologin')
+                    and properties['Class'] == 'user' and not properties['Remote']
+                    and properties['Type'] in ('wayland', 'x11')
+                    and properties['State'] == 'online'):
                 connection.call(
                     DISPLAY, '/org/freedesktop/DisplayManager/Seat' + seat[4:],
                     DISPLAY + '.Seat', 'SwitchToGreeter', None, GLib.VariantType.new('()'),
                     Gio.DBusCallFlags.NO_AUTO_START, 5000, None, self._greeter_reply)
+                return
+            if others:
+                self._check_desktop(connection, context, others)
                 return
         except Exception as error:
             self._record('greeter', 'failed', error)

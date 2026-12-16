@@ -567,10 +567,15 @@ request form and Polkit agent, then returns to the greeter on exit.
 
 Ordinary logout in [SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Seat.cpp)
 and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp)
-can bring the last remaining desktop back to the foreground. On normal exit the
-[station](../../kiosk/oh_no_parent_control_kiosk/session_logout.py) checks its
-active logind session and asks the corresponding display manager seat to
-`SwitchToGreeter` before starting GNOME logout. For a quick cancellation,
+starts a new greeter when the station is the last display on its seat.
+The [station](../../kiosk/oh_no_parent_control_kiosk/session_logout.py)
+leaves that handoff to the manager. Starting another greeter before logout
+can prevent the next desktop from taking the display.
+
+When the same manager has another local graphical user session online on
+that seat, logout would bring the retained desktop forward. Only then does
+the active station request `SwitchToGreeter` before GNOME logout.
+Console logins, closing sessions and other seats do not count. For a quick cancellation,
 wait until the previous greeter leaves that seat so the manager cannot
 reactivate a screen that is about to close. The handoff has a ten-second
 deadline. Failure is logged and logout still proceeds, so the

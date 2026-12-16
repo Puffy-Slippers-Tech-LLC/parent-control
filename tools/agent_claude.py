@@ -709,10 +709,12 @@ class ClaudeProtocol(ClaudeStream):
 
     def block(self, packet, index, block):
         if self.active_turn and packet['type'] == 'assistant' and block.get('type') == 'text':
-            question = question_from_text(block.get('text', ''))
+            question, text = question_from_text(block.get('text', ''))
             if question is not None:
                 self.question = question
-                return
+                if not text:
+                    return
+                block = dict(block, text=text)
         result = packet.get('tool_use_result')
         # A moved command names its task; a moved helper is the task.
         task = (result.get('backgroundTaskId') or result.get('agentId')

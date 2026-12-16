@@ -3,6 +3,7 @@
 from contextlib import closing, contextmanager
 import fcntl
 import json
+import re
 import sys
 import time
 import uuid
@@ -98,18 +99,19 @@ def validate_blocker(blocker):
 
 
 def question_from_text(text):
-    """Read only a complete coordinator message containing the question record."""
-    if not isinstance(text, str):
-        return None
-    text = text.strip()
-    if text.startswith(QUESTION_MARKER):
-        try:
-            blocker = json.loads(text[len(QUESTION_MARKER):])
-            validate_blocker(blocker)
-        except ValueError:
-            return None
-        return blocker
-    return None
+    """Separate the question record from any prose in the same coordinator message.
+
+    Return the question and the remaining prose, or None and the unchanged text.
+    """
+    marker = re.search(rf'(?m)^[ \t]*{QUESTION_MARKER.strip()}\s*', text)
+    if marker is None:
+        return None, text
+    try:
+        blocker, end = json.JSONDecoder().raw_decode(text, marker.end())
+        validate_blocker(blocker)
+    except ValueError:
+        return None, text
+    return blocker, (text[:marker.start()] + text[end:]).strip()
 
 
 def show_question(renderer, blocker):

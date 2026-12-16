@@ -4,23 +4,24 @@ Oh No! Parent Control has three unprivileged front ends around one privileged
 system D-Bus broker. The broker owns runtime product policy and cross-account
 writes. Operating-system services provide enforcement behind that boundary.
 
-The installed acceptance baseline targets Ubuntu 26.04 GNOME Desktop with
-GNOME Shell 50, the version declared by the packaged child extension.
+The [specification](Specification.md) identifies the installed acceptance
+baselines. Both use GNOME Shell 50, the version declared by the packaged
+child extension.
 DEB and RPM installation, reinstallation and upgrades have no distribution,
-version or edition gate. The Ubuntu DEB also carries the Kubuntu integration,
-pending installed qualification. The sole runtime distribution restriction
+version or edition gate. The Ubuntu DEB also carries the working Kubuntu
+26.04 integration for a future release. The sole runtime distribution restriction
 is [limited-child Plasma entry](SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
-Fresh sign-in, greeter return and direct unlock require a trusted Ubuntu or
-Kubuntu OS ID. A derivative's `ID_LIKE`, package format and installed hooks
+Today fresh sign-in, greeter return and direct unlock require a trusted
+Ubuntu or Kubuntu OS ID. A derivative's `ID_LIKE`, package format and installed hooks
 cannot establish that identity. Enforcement continues on running desktops.
 Package dependencies and native integration checks still apply.
-The [Fedora Workstation 44 and 45 packaging targets](Fedora-Packaging.md) are prepared
-for local VM qualification and the COPR channel; it is not release-qualified.
-Both wrappers share the
-payload map, lifecycle templates and activation classifier.
-The [functional specification](Specification.md) describes customer actions and
-results. This design describes the current implementation and its limits;
-explicitly deferred designs and security targets are not implemented guarantees.
+The [Fedora Workstation 44 and 45 RPM](Fedora-Packaging.md) provides the
+working GDM and GNOME integration. The [Fedora KDE proposal](SystemDesign/Plasma.md#fedora-kde-44-and-45)
+would extend the same RPM to Plasma Login Manager and Plasma Wayland.
+Both package formats share the payload map, lifecycle templates and activation
+classifier.
+The specification owns customer actions and results. This design describes the
+current implementation and identifies proposals separately.
 
 ## How to read this design
 
@@ -44,7 +45,7 @@ changing approval or commit behavior. A preference schema change needs
 | Localization and personal language | [Localization](SystemDesign/Localization.md) | [Infrastructure](SystemDesign/Localization.md#localization-infrastructure), [settings backend](SystemDesign/Localization.md#language-user-settings-backend), [settings GUI](SystemDesign/Localization.md#language-user-settings-gui), [translation lifecycle](SystemDesign/Localization.md#translation-lifecycle-and-shared-ui) |
 | Saved-data compatibility and upgrades | [Data migration](SystemDesign/Data-Migration.md) | [Package ordering and retries](SystemDesign/Data-Migration.md#package-lifecycle), [adding migrations](SystemDesign/Data-Migration.md#adding-a-preference-migration), [safety](SystemDesign/Data-Migration.md#safety-contract) |
 | Time limits and child sessions | [Screen time](SystemDesign/Screen-Time.md) | [Enablement](SystemDesign/Screen-Time.md#screen-time-model), [calculations and usage](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities), [saved-time transfers](SystemDesign/Screen-Time.md#saved-time-transfers), [countdown/lock/PAM](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement), [session gate](SystemDesign/Screen-Time.md#session-gate) |
-| Plasma support, starting with Kubuntu 26.04 | [Plasma desktop support](SystemDesign/Plasma.md) | [Component boundaries](SystemDesign/Plasma.md#component-boundaries), [login manager and desktop pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing), [distribution integration](SystemDesign/Plasma.md#distribution-integration), [later Plasma targets](SystemDesign/Plasma.md#later-plasma-targets), [installed qualification](SystemDesign/Plasma.md#installed-qualification) |
+| Plasma desktop support | [Plasma](SystemDesign/Plasma.md) | [Pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing), [admission and return](SystemDesign/Plasma.md#admission-and-retained-sessions), [station and panel](SystemDesign/Plasma.md#request-station-and-child-panel), [Kubuntu 26.04](SystemDesign/Plasma.md#kubuntu-2604-lts), [proposed Fedora KDE 44 and 45](SystemDesign/Plasma.md#fedora-kde-44-and-45), [installed qualification](SystemDesign/Plasma.md#installed-qualification) |
 | Proposed weekly bedtime backend | [Bedtime](SystemDesign/Bedtime.md) | Broker bedtime check over existing Malcontent daily/grant APIs, PAM and child guard; not implemented |
 | Application enforcement | [Application policy](SystemDesign/Applications.md) | [Catalog](SystemDesign/Applications.md#application-policy-and-enforcement), [process matching](SystemDesign/Applications.md#running-application-identity), [execution rules](SystemDesign/Applications.md#live-filter-and-execution-rules), [session reconciliation](SystemDesign/Applications.md#session-entry-reconciliation) |
 | Parent, child overlay, kiosk UI | [Front ends](SystemDesign/Frontends.md) | [Shared form and flows](SystemDesign/Frontends.md#main-flows), [remembered selectors](SystemDesign/Frontends.md#request-selector-state) |

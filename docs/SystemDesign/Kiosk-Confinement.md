@@ -82,10 +82,9 @@ qualification obligations. Remote desktop testing was removed from active scope
 by the developer; no remote acceptance is claimed. Account-only probes and host
 composition cannot establish usable passwordless graphical entry.
 
-The limited-child [session gate](Screen-Time.md#session-gate) leaves the station
-unchanged: its session id is allowlisted, its account is never limited, and the
-child's **Pause timer** confirmation passes through `polkit-1`. Gating the
-station account itself is out of scope.
+The station's own entry stays outside the limited-child
+[session gate](Screen-Time.md#session-gate). Its account is never limited.
+The child's **Pause timer** confirmation passes through `polkit-1`.
 
 <a id="c02-activated-session-baseline"></a>
 <a id="c02a-prepared-session-runtime"></a>
@@ -372,6 +371,15 @@ helpers started before the command was published. The station and managed
 desktop stay on Wayland. Station entry remains available to show the restart
 notice and diagnostics when policy operations are unavailable pending a
 reboot. Installed qualification remains pending.
+
+#### Proposed routing for both Plasma login managers
+
+The [Plasma design](Plasma.md#shared-station-routing) proposes replacing
+SDDM's session command with the existing Wayland gate on both SDDM and
+Plasma Login Manager. PAM would verify the selected command before entry.
+The gate would discard that command for the reserved UID and start the
+fixed kiosk entry. This would leave GDM's saved selection, the station's
+own entry and the independent UID check in place.
 
 ### Request-session actions
 

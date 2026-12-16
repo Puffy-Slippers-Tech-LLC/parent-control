@@ -1,9 +1,14 @@
 # Fedora Workstation packaging
 
-This is a development target with local builds and a COPR publishing channel, not a
-release-qualified platform. The functional acceptance baseline remains Ubuntu
-26.04/GNOME 50. RPM installation does not gate on distribution identity, version
-or edition. GNOME packages have no version constraints; Malcontent still requires
+The Fedora 44 and 45 RPM serves Workstation through GDM and GNOME. Local builds
+and COPR use the same package sources. The
+[Fedora KDE proposal](SystemDesign/Plasma.md#fedora-kde-44-and-45)
+would add Plasma Login Manager and Plasma Wayland to that RPM. Each Fedora
+release would still have a single build per architecture. The
+[specification](Specification.md) owns the current acceptance baselines.
+
+RPM installation does not gate on distribution identity, version or edition.
+GNOME packages have no version constraints. Malcontent still requires
 0.14 or newer. Managed child accounts disable Shell's account-wide extension
 version validation, so extension loading has no GNOME version gate. Actual load
 failures remain errors. Fedora 44 supplies
@@ -57,11 +62,12 @@ puts Version/Release in its filename and changes the shipped debug-link checksum
 
 ## Local builds
 
-`config/environment.json` declares each `family` as `BUILD_TARGET-ARCHITECTURE`,
-for example `fedora45-x86_64`, alongside its `package_format`. The shared helper in
-[`tools/build_targets.py`](../tools/build_targets.py) splits the family at the last
-hyphen and validates both parts against the supported build environments. There
-are no separate build-target or architecture attributes. Only `x86_64` is supported
+[The registry](../config/environment.json) declares each VM family and its
+package format. [Build target selection](../tools/build_targets.py) maps
+`fedora45-x86_64` and `fedora45-kde-x86_64` to the same `fedora45` RPM
+build. Fedora 44 follows the same rule. A build target identifies the
+distribution and release. Desktop support is recorded separately for each
+family. Only `x86_64` is supported
 (mapped to Debian's `amd64`). Adding an architecture requires implementing its
 builder and publishing support before configuring it.
 

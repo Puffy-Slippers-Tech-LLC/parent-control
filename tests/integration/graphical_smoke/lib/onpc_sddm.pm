@@ -133,7 +133,7 @@ sub run_plasma_locker {
     onpc_progress::operation('Qualifying the Plasma lock screen, KDE apps, unsaved work and panels');
     my ($exchange, $invocations, $challenges, $request) = @_;
     die 'sddm:plan' unless @_ == 4 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
-    my $journey = _journey('kubuntu-plasma-locker', $exchange, $invocations, $challenges, 5);
+    my $journey = _journey('kubuntu-plasma-locker', $exchange, $invocations, $challenges, 6);
     $journey->{kiosk_request} = $request;
     my @choices = ('fixture-child', 'fixture-parent', 1200, 0);
     sign_in($journey, 'parent');
@@ -155,6 +155,8 @@ sub run_plasma_locker {
     enter_station($journey);
     onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
     onpc_request_flow::approve($journey, @choices, 'automatic');
+    sign_in($journey, 'parent', 'resume', undef, 'desktop');
+    $journey->seen('resume-logout');
     locker_unlock($journey, 'grant', 'unlocked');
     $journey->seen('grant-panels');
     _consume_input_receipt($journey, 'kcalc-closed');
@@ -224,27 +226,26 @@ sub run {
     $journey->finish();
 }
 
-# Riley starts at zero daily time. The station approval returns to SDDM; the
-# controller then reads the grant in Parent's freshly opened window.
+# Riley starts at zero daily time. After approval, refresh the grant and
+# read back the saved settings in Jamie's original Parent window.
 sub run_station_approval {
     onpc_progress::operation('Qualifying a real approval from the station opened at SDDM');
     my ($exchange, $invocations, $challenges, $request) = @_;
     die 'sddm:plan' unless @_ == 4 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,75,1';
-    my $journey = _journey('kubuntu-station-approval', $exchange, $invocations, $challenges, 2);
+    my $journey = _journey('kubuntu-station-approval', $exchange, $invocations, $challenges, 3);
     $journey->{kiosk_request} = $request;
     my @choices = ('fixture-child', 'fixture-parent', 75, 1);
     sign_in($journey, 'parent');
     _limits($journey);
-    $journey->seen('parent-logout');
+    $journey->seen($_) for qw(parent-lock parent-switch);
     enter_station($journey);
     onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
     onpc_request_flow::approve($journey, @choices, 'automatic');
     sign_in($journey, 'parent', 'return', undef, 'desktop');
-    $journey->seen($_) for qw(return-parent-command return-parent-window);
-    my $selected = onpc_parent::select_child($journey, 'child', $journey->seen('return-child-picker-opened'),
-        'return-child-picker-opened', 'return-child-choice-highlighted', 'return-parent-selected');
-    $journey->consume_observation('return-parent-selected', $selected);
-    $journey->seen('approved-balance');
+    $journey->seen($_) for qw(approved-balance return-parent-selected cancel-lock cancel-switch);
+    enter_station($journey->scope('cancel'));
+    $journey->seen($_) for qw(cancel-child cancel-request-tab cancel-action cancel-returned);
+    sign_in($journey, 'parent', 'resume', undef, 'desktop');
     $journey->finish();
 }
 

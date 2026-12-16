@@ -191,9 +191,12 @@ An earlier selection cannot borrow a later greeter's snapshot.
 The broker observes logind removals before collecting the snapshot. SDDM
 returns only to an online session of its own service. If a session ends
 during collection, the broker retries the snapshot up to twice. It excludes
-sessions from other services and those already closing at sign-out. It
-ignores the first removal of each excluded ID because that session could
-never be selected. Any other removal invalidates the snapshot, including
+sessions from other services and those already closing at sign-out. A
+greeter opened by the station can also observe the station before logout.
+With its reserved name, configured UID and local kiosk session verified,
+the broker excludes that session and refuses lookups for its name or UID
+through this snapshot. For each exclusion only the first removal of the
+same logind ID and path is ignored. Any other removal invalidates the snapshot, including
 the end of a remote login that began while the greeter waited. A competing
 session could have appeared and disappeared before PAM saw it, and logind
 can reuse IDs.
@@ -561,6 +564,19 @@ directly to the shared [kiosk entry](../../tools/kiosk_entry.c). Ordinary
 accounts keep their chosen command. The same GNOME Kiosk session starts the
 request form and Polkit agent, then returns to the greeter on exit.
 [Station admission and confinement](Kiosk-Confinement.md#graphical-session-selection)
+
+Ordinary logout in [SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Seat.cpp)
+and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp)
+can bring the last remaining desktop back to the foreground. On normal exit the
+[station](../../kiosk/oh_no_parent_control_kiosk/session_logout.py) checks its
+active logind session and asks the corresponding display manager seat to
+`SwitchToGreeter` before starting GNOME logout. For a quick cancellation,
+wait until the previous greeter leaves that seat so the manager cannot
+reactivate a screen that is about to close. The handoff has a ten-second
+deadline. Failure is logged and logout still proceeds, so the
+station can close even if the manager is unavailable. The next sign-in
+requires the usual account selection and credentials. This shared exit path
+also covers the proposed Fedora KDE pairing once station entry is available.
 
 ### Shared station routing
 

@@ -603,17 +603,22 @@ shows no greeter afterwards, even without the product. GDM remains the
 display manager for every other Ubuntu check.
 
 `check_kubuntu_station_approval` uses the same Kubuntu baseline. The parent
-sets the child's daily time to zero and signs out. The check then opens the
-request station from its SDDM tile, requests 75 seconds and approves it in the
-MATE prompt. After the station returns to SDDM, the parent signs in again and
-reads the grant in the Parent App.
+sets the child's daily time to zero, locks the desktop and switches users.
+The check opens the station from its SDDM tile, requests 75 seconds and
+approves it in the MATE prompt. After automatic return to the account list,
+the parent resumes the same desktop, refreshes the grant in the open Parent
+App and checks the saved settings. The parent locks and switches users again.
+Cancelling at the station must show the account list again and allow the
+parent to resume that same desktop.
 
 `check_kubuntu_plasma_locker` uses the same Kubuntu baseline and its stock KDE
 apps (Kate, KCalc, KCharSelect, Gwenview). The parent hard-blocks KCharSelect
 and soft-blocks Gwenview; the child opens KCalc and an unsaved Kate draft and
 locks. The parent then sets zero daily time, hard-blocks KCalc and signs out to
 the child's lock screen, which refuses. After a 20-minute station grant the
-child unlocks the same desktop. Baseline preparation disables Plasma's idle
+station closes and SDDM shows the account list. The parent signs in and
+signs out to bring the child's original lock screen forward. The child
+unlocks the same desktop. Baseline preparation disables Plasma's idle
 display power-off, so the lock screen's box can be woken after a long wait.
 
 `check_kubuntu_diagnostic_export` uses the same Kubuntu baseline. The parent

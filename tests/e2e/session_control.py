@@ -70,14 +70,15 @@ BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
 BINDINGS['standard-plasma-desktop'] = ('standard', 'plasma-desktop')
 BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
 BINDINGS['child-plasma-logout'] = ('child', 'plasma-logout')
-# With the child's locked desktop retained, a parent's sign-out or the station's
-# exit returns the seat to that lock screen rather than to SDDM.
+# A parent's ordinary Plasma sign-out can return to the child's lock screen.
 BINDINGS['parent-plasma-logout-locked'] = ('parent', 'plasma-logout-locked')
-BINDINGS['child-plasma-locked-returned'] = ('child', 'plasma-locked-returned')
+BINDINGS['parent-plasma-return-greeter'] = ('parent', 'plasma-return-greeter')
 BINDINGS['child-plasma-return-greeter'] = ('child', 'plasma-return-greeter')
 BINDINGS['standard-plasma-return-greeter'] = ('standard', 'plasma-return-greeter')
+BINDINGS['parent-plasma-retained-desktop'] = ('parent', 'plasma-retained-desktop')
 BINDINGS['child-plasma-retained-desktop'] = ('child', 'plasma-retained-desktop')
 BINDINGS['standard-plasma-retained-desktop'] = ('standard', 'plasma-retained-desktop')
+BINDINGS['parent-plasma-lock'] = ('parent', 'plasma-lock')
 BINDINGS['child-plasma-lock'] = ('child', 'plasma-lock')
 LABELS['plasma-lock'] = 'Locking the Plasma desktop'
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
@@ -93,7 +94,6 @@ LABELS['plasma-panels-remove'] = 'Removing the child’s Plasma panels'
 LABELS['plasma-panels-absent'] = 'Reading that the child’s Plasma panels stay removed'
 LABELS['plasma-logout'] = 'Signing out of the Plasma desktop'
 LABELS['plasma-logout-locked'] = 'Signing out of Plasma to the child’s locked desktop'
-LABELS['plasma-locked-returned'] = 'Reading the child’s locked Plasma desktop back in front'
 LABELS['plasma-return-greeter'] = 'Returning from the locked Plasma desktop to the login screen'
 PLASMA_DESKTOP = {'Service': 'sddm', 'Type': 'wayland', 'Desktop': 'KDE'}
 for _action in ('overview-open', 'overview-close'):
@@ -108,7 +108,7 @@ LOGOUT_COMMAND = ['/usr/bin/gnome-session-quit', '--logout', '--no-prompt']
 TRANSITION_WAIT_SECONDS = 180
 TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepare-greeter',
                                'plasma-desktop', 'plasma-logout', 'plasma-logout-locked',
-                               'plasma-locked-returned', 'plasma-return-greeter',
+                               'plasma-return-greeter',
                                'plasma-retained-desktop', 'plasma-lock',
                                'plasma-panels-remove', 'plasma-panels-absent',
                                'enter-locked', 'enter-locked-from-parent',
@@ -335,17 +335,6 @@ def child_locked_front(current, active, deadline):
     return session_locked(identity, child, deadline=deadline)
 
 
-def plasma_locked_returned():
-    """Wait until another session's exit returns the seat to the child's locked Plasma desktop."""
-    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    while time.monotonic() < deadline:
-        current = sessions(deadline=deadline, desktop_metadata=True)
-        if child_locked_front(current, active_graphical(current), deadline):
-            return {'destination': 'locked'}
-        time.sleep(min(.2, max(0, deadline - time.monotonic())))
-    raise SessionError('session:plasma-locked-return-timeout')
-
-
 def plasma_entry(account, *, logout=None, retained=None):
     """Read the active Plasma desktop, or sign out to `logout`: 'greeter' or the child's 'locked' desktop."""
     require(logout in (None, 'greeter', 'locked'), 'plasma-destination')
@@ -407,7 +396,7 @@ def plasma_lock(uid):
 
 
 def plasma_return_greeter(uid):
-    """Ask SDDM to show its greeter once, leaving the child's work locked."""
+    """Ask SDDM to show its greeter once, leaving the desktop locked."""
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
     display = 'org.freedesktop.DisplayManager'
     seats = json.loads(call(['/usr/bin/busctl', '--system', '--json=short', 'get-property',
@@ -1055,9 +1044,6 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
     if action == 'plasma-return-greeter':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_return_greeter(account.pw_uid)}
-    if action == 'plasma-locked-returned':
-        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
-                **plasma_locked_returned()}
     if action == 'plasma-lock':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_lock(account.pw_uid)}
@@ -1242,7 +1228,7 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
                              input=Path(__file__).read_bytes(), timeout=timeout)
     require(type(raw) is bytes and 0 < len(raw) <= 1024, 'response-bound')
     result = json.loads(raw)
-    if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked', 'plasma-locked-returned',
+    if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked',
                   'plasma-retained-desktop', 'plasma-lock', 'plasma-panels-remove', 'plasma-panels-absent'):
         require(result == {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                            **({'locked': True} if action == 'plasma-lock' else
@@ -1250,7 +1236,7 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
                               PLASMA_DESKTOP if action == 'plasma-desktop' else
                               {**PLASMA_DESKTOP, 'retained': True} if action == 'plasma-retained-desktop'
                               else {'destination': 'locked'}
-                              if action in ('plasma-logout-locked', 'plasma-locked-returned')
+                              if action == 'plasma-logout-locked'
                               else {'destination': 'greeter'})},
                 'plasma-response')
         return result

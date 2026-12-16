@@ -11,6 +11,7 @@ import time
 
 from gi.repository import Gio, GLib
 
+from . import config
 from .desktops import SDDM, paired_session
 
 
@@ -24,6 +25,7 @@ DISPLAY_PATH = "/org/freedesktop/DisplayManager"
 BROKER = "com.puffyslippers.OhNoParentControl1"
 BROKER_PATH = "/com/puffyslippers/OhNoParentControl1"
 HELPER = Path(f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/sddm/sddm-helper")
+STATION_ACCOUNT = "oh-no-parent-control"
 STATION_FENCE = Path('/run/oh-no-parent-control-plasma/sddm-session-ready')
 STATION_OWNER = 0
 REMOVED_MATCH = (f"type='signal',sender='{LOGIN}',path='{LOGIN_PATH}',"
@@ -139,6 +141,18 @@ def verify_fresh_start(connection, uid, username, service) -> bool:
     return verified
 
 
+def _is_station(uid, session_id, properties):
+    if (properties.get("User", (None,))[0] != uid or properties.get("Id") != session_id
+            or properties.get("Class") != "user" or properties.get("Remote") is not False
+            or not paired_session(properties["Service"], properties.get("Desktop", ""),
+                                  properties.get("Type", ""), kiosk=True)):
+        return False
+    try:
+        return config.load(config.CONFIG_PATH).kiosk_uid == uid
+    except config.ConfigurationError:
+        return False
+
+
 @dataclass(frozen=True)
 class Observation:
     display_owner: str
@@ -146,9 +160,11 @@ class Observation:
     logind_owner: str
     fenced_at: int
     candidates: dict
-    # SDDM reuses only an online session of its own service. A session with
-    # another service, or already closing, can never become one.
-    unselectable: set
+    # No lookup for the station or a name alias may use this observation.
+    station_uid: int | None
+    # The station and sessions SDDM cannot reuse may end without invalidating
+    # evidence for other accounts. Each exemption belongs to one session.
+    excluded: dict[str, str]
 
 
 class SddmReturnEvidence:
@@ -178,13 +194,14 @@ class SddmReturnEvidence:
                 self._changes += 1
                 observed = self._observation
                 body = message.get_body()
-                removed = body.unpack()[0] if body is not None and body.get_type_string() == "(so)" else None
-                if observed is not None and removed in observed.unselectable:
-                    # logind can recycle IDs, so this excuses one removal.
-                    # The next session with this ID could be SDDM's choice.
-                    observed.unselectable.discard(removed)
-                else:
-                    self._observation = None
+                if observed is not None and body is not None and body.get_type_string() == "(so)":
+                    removed, path = body.unpack()
+                    if observed.excluded.get(removed) == path:
+                        # logind can recycle IDs, so this excuses one removal.
+                        # The next session with this ID could be SDDM's choice.
+                        del observed.excluded[removed]
+                        return message
+                self._observation = None
             elif (message.get_sender() == BUS and message.get_path() == BUS_PATH
                   and message.get_interface() == BUS and message.get_member() == "NameOwnerChanged"
                   and message.get_body().unpack()[0] in (LOGIN, DISPLAY)):
@@ -231,17 +248,23 @@ class SddmReturnEvidence:
         with self._lock:
             self._logind_owner = logind_owner
             self._observation = None
-        candidates, unselectable = {}, set()
+        candidates, excluded = {}, {}
+        station_uid = None
         for session_id, uid, username, _seat, path in self._sessions(logind_owner):
             try:
                 properties = self._properties(logind_owner, path)
             except GLib.Error:
                 return False  # It ended after it was listed.
-            if SDDM.signs_in(properties["Service"]) and properties["State"] != "closing":
+            if not SDDM.signs_in(properties["Service"]) or properties["State"] == "closing":
+                excluded[session_id] = path
+            elif (username == STATION_ACCOUNT and station_uid in (None, uid)
+                  and _is_station(uid, session_id, properties)):
+                # The greeter can open while the station is still signing out.
+                station_uid = uid
+                excluded[session_id] = path
+            else:
                 candidates.setdefault(username, []).append(
                     (uid, session_id, path, properties["TimestampMonotonic"]))
-            else:
-                unselectable.add(session_id)
         # Seats is read on the daemon's main thread, which also performs
         # selection and starts the PAM helper. A helper already selected
         # by any greeter before this fence must have started by now.
@@ -252,7 +275,7 @@ class SddmReturnEvidence:
             if self._changes != changes:
                 return False
             self._observation = Observation(display_owner, daemon, logind_owner,
-                                            fenced_at, candidates, unselectable)
+                                            fenced_at, candidates, station_uid, excluded)
         return True
 
     def lookup(self, uid, username, service, daemon, started, *, fresh=False):
@@ -262,6 +285,8 @@ class SddmReturnEvidence:
             with self._lock:
                 observed = self._observation
             if not observed or daemon != observed.daemon or started <= observed.fenced_at:
+                return None
+            if observed.station_uid is not None and (uid == observed.station_uid or username == STATION_ACCOUNT):
                 return None
             if (self._bus("GetNameOwner", DISPLAY, "(s)") != observed.display_owner
                     or self._bus("GetNameOwner", LOGIN, "(s)") != observed.logind_owner):
@@ -274,9 +299,9 @@ class SddmReturnEvidence:
             with self._lock:
                 # Removals reach the filter before this reply, so a listed ID
                 # that is still excused names the snapshot's own session.
-                unselectable = set(observed.unselectable)
+                excluded = observed.excluded.copy()
             for session_id, listed_uid, name, _seat, path in sessions:
-                if (name != username and listed_uid != uid) or session_id in unselectable:
+                if (name != username and listed_uid != uid) or excluded.get(session_id) == path:
                     continue
                 properties = self._properties(observed.logind_owner, path)
                 if properties["Service"] != service:

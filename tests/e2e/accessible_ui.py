@@ -1069,10 +1069,11 @@ SDDM_SESSIONS = {'plasma': 'Plasma (Wayland)', 'gnome': 'Ubuntu', 'xfce': 'Xfce 
 SDDM_SESSION_OPERATIONS = {'sddm-session-' + desktop: desktop for desktop in SDDM_SESSIONS}
 SDDM_REFUSAL_MESSAGES = ('Login Failed',)
 # The account list after a cancelled or refused entry, without a desktop.
+# Stock SDDM shows a zero-time refusal of the right password as a wrong one.
 SDDM_ENTRY_RESULTS = {
-    f'sddm-{role}-{result}': (account, result)
+    f'sddm-{role}-{result}': (account, 'wrong' if result == 'time-denied' else result)
     for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
-    for result in ('cancel', 'refused', 'wrong')
+    for result in ('cancel', 'refused', 'wrong', 'time-denied')
 }
 # Press the request station's tile once; later, read it in the account list again.
 SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned'})

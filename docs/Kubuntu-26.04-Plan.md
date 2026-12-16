@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **028 — [Verify diagnostics export and sign-in results on Kubuntu](Kubuntu-26.04-Tasks/028.md)**.
+Next task: **012 — [Check where children can sign in and unlock](Kubuntu-26.04-Tasks/012.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the
@@ -24,9 +24,9 @@ described for [later Plasma targets](SystemDesign/Plasma.md#later-plasma-targets
 
 ## Execution
 
-Task 028 starts with the existing FEED08 export API. Its remaining work is the
-guarded Plasma qualification and sign-in result matching in the exported ZIP.
-Use the API's fixed test destination for every automated diagnostic export.
+Task 028 qualified the FEED08 export API on Plasma with sign-in result
+matching in the exported ZIP. Use the API's fixed test destination for every
+automated diagnostic export.
 
 ```sh
 tools/execute-plan 'docs/Kubuntu-26.04-Plan.md' --check

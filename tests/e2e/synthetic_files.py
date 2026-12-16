@@ -1,6 +1,7 @@
 """FILE05/FIX04 shared finite commands and task-local qualification."""
 import json
 import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -318,9 +319,41 @@ def qualify_source_change(journey, guard):
             'exact_changed_content': True, 'wrong_entry_refused': True, 'owned_cleanup': True}
 
 
+def guest_epoch_ms(transport):
+    """The guest's UTC clock, which also stamps its journal, in milliseconds."""
+    raw = transport.call(['/usr/bin/date', '-u', '+%s%3N'], timeout=20)
+    require(type(raw) is bytes and re.fullmatch(rb'[1-9][0-9]{12}\n', raw), 'zip:sign-in-clock')
+    return int(raw)
+
+
+def match_sign_in_results(rows, attempts):
+    """Each submitted attempt's exported record, inside its guest-clock window.
+
+    Rows are the guest's `[service, role, step, outcome, epoch_ms]` projection
+    of `sign-in.journal` records within the requested windows; no names.
+    """
+    require(type(rows) is list and len(rows) <= 24 and all(
+        type(row) is list and len(row) == 5 and all(type(value) is str for value in row[:4])
+        and type(row[4]) is int and any(start <= row[4] <= end for _result, (start, end) in attempts)
+        for row in rows), 'zip:sign-in-rows')
+    for result, (start, end) in attempts:
+        require(any(tuple(row[:4]) == result and start <= row[4] <= end for row in rows),
+                'zip:sign-in-result')
+    return {'sign_in_matched': len(attempts)}
+
+
 def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
-                      artifact='synthetic-archive', owner=None):
-    """Read the declared ZIP; return only exact names, sizes and digests."""
+                      artifact='synthetic-archive', owner=None, sign_in=()):
+    """Read the declared ZIP; return only exact names, sizes and digests.
+
+    A diagnostic export also matches each `sign_in` attempt, given as
+    `(service, role, step, outcome)` and a guest `(start, end)` epoch-ms window.
+    """
+    require(type(sign_in) is tuple and len(sign_in) <= 16 and all(
+        type(item) is tuple and len(item) == 2 and type(item[0]) is tuple and len(item[0]) == 4
+        and type(item[1]) is tuple and len(item[1]) == 2
+        and all(type(value) is int for value in item[1]) and 0 < item[1][0] <= item[1][1]
+        for item in sign_in) and (not sign_in or artifact == 'diagnostic-export'), 'zip:sign-in-declaration')
     require(type(attempt) is str and attempt and type(transport.config) is dict
             and transport.config.get('run') == attempt, 'zip:attempt')
     require(user == 'onpc-parent-jamie' and artifact in ('synthetic-archive', 'diagnostic-export'),
@@ -357,7 +390,8 @@ def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
         with operation('Inspecting the newly saved diagnostic ZIP'):
             owner.attempted.add('inspect')
             owner.failed = True
-            result = owner._command('open-zip', {'receipt': receipt, 'artifact': artifact})
+            result = owner._command('open-zip', {'receipt': receipt, 'artifact': artifact,
+                                                 'windows': [list(window) for _result, window in sign_in]})
         print('diagnostic-zip:decoder-returned', file=sys.stderr, flush=True)
         require(type(result) is dict and set(result) == {'artifact', 'matched', 'members', 'checks'}
                 and result['artifact'] == artifact and result['matched'] is True, 'zip:comparison')
@@ -365,7 +399,6 @@ def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
         require(type(members) is dict and 5 <= len(members) <= 17
                 and {'system-info.json', 'broker/', 'child/', 'kiosk/', 'parent/'} <= set(members),
                 'zip:comparison')
-        import re
         from datetime import date
         for name, value in members.items():
             if name not in ('system-info.json', 'broker/', 'child/', 'kiosk/', 'parent/'):
@@ -382,10 +415,11 @@ def read_declared_zip(transport, receipt, *, attempt, user='onpc-parent-jamie',
                         'zip:comparison')
         require(sum(value['size'] for value in members.values()) <= 16 * 1024 * 1024
                 and type(checks) is dict and set(checks) == {
-                    'inventory', 'headers', 'system', 'contents', 'records'}
+                    'inventory', 'headers', 'system', 'contents', 'records', 'sign_in'}
                 and all(checks[key] is True for key in ('inventory', 'headers', 'system', 'contents'))
                 and type(checks['records']) is int and 0 <= checks['records'] <= 12000,
                 'zip:comparison')
+        result = {**result, **match_sign_in_results(checks['sign_in'], sign_in)}
         owner.failed = False
         print('diagnostic-zip:validated', file=sys.stderr, flush=True)
         return result
@@ -422,11 +456,16 @@ def diagnostic_export_actions():
                 pass
             else:
                 require(False, 'zip:wrong-entry-accepted')
-        require(owner._command('open-zip', {'receipt': owner.previous, 'artifact': 'unrelated'})
-                == {'refused': True}, 'zip:guest-wrong-entry')
+        require(owner._command('open-zip', {'receipt': owner.previous, 'artifact': 'unrelated',
+                                            'windows': []}) == {'refused': True}, 'zip:guest-wrong-entry')
+        # Every declared sign-in attempt completed before this export.
+        require(not journey.sign_in_started
+                and len(journey.sign_in_attempts) == len(journey.sign_in_results), 'zip:sign-in-attempts')
         guard()
         return read_declared_zip(journey.transport, owner.previous, attempt=attempt,
-                                 artifact='diagnostic-export', owner=owner)
+                                 artifact='diagnostic-export', owner=owner,
+                                 sign_in=tuple((item['result'], item['window'])
+                                               for item in journey.sign_in_attempts))
     def checkpoint(name):
         def preserved(journey, guard):
             guard()

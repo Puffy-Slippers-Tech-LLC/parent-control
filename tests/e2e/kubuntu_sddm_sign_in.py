@@ -7,12 +7,16 @@ restored and its automatic sign-in refused for the limited child.
 Kubuntu station: a real approval from the station opened at SDDM.
 Kubuntu lock screen: zero-time refusal and a late unlock after a real grant,
 with the child's KDE apps, unsaved Kate work and removed panels.
+Kubuntu diagnostics: Parent's FEED08 export on Plasma records the child's
+earlier SDDM wrong password, zero-time refusal and accepted entry.
 """
 
 from contextlib import ExitStack
 
 from accessible_ui import PLASMA_POLICY_APPS
+from attachment_composition import DiagnosticExportJourney, diagnostic_export
 from desktop_choice_case import install_sway
+from feedback_composition import text_fragment
 from installed_journey import JourneyPlan
 from journey_blocks import (parent_management, plasma_locker_unlock, prefixed_stages, sddm_challenges,
                             sddm_sign_in, sddm_station_entry)
@@ -22,6 +26,7 @@ from kiosk_approved_flow import approved_request
 from parent_setup_qualification import ParentJourneyQualification
 from private_artifacts import require
 from request_flow import prepared_request
+from synthetic_files import diagnostic_export_actions
 from ui_observations import SettingsObservation
 
 
@@ -180,6 +185,50 @@ LOCKER_PLAN = plan('kubuntu-plasma-locker', 'kubuntu_plasma_locker', {
    stage_actions={'parent-desktop': 'keep-ssh-session'})
 
 
+# Riley starts at zero: a wrong password, then the right one refused. Jamie
+# gives 30 minutes; Riley signs in, locks and returns to SDDM. Jamie then
+# exports diagnostics once through FEED08 (`diagnostic_export.SCREENS` without
+# case 155's refusals); the archive records each of Riley's attempts.
+EXPORT_SIGN_IN_RESULTS = {'child-wrong': ('sddm', 'child', 'password', 'wrong-credential'),
+                          'child-zero': ('sddm', 'child', 'authentication', 'denied-no-time'),
+                          'child': ('sddm', 'child', 'entry', 'accepted')}
+EXPORT_PLAN = plan('kubuntu-diagnostic-export', 'kubuntu_diagnostic_export', {
+    **limits(sddm_sign_in('parent'), minutes=0),
+    'parent-logout': 'system:parent-plasma-logout',
+    **sddm_sign_in('child', 'child-wrong', result='wrong'),
+    **sddm_sign_in('child', 'child-zero', result='time-denied'),
+    **sddm_sign_in('parent', 'grant'),
+    'grant-desktop': 'system:parent-plasma-desktop',
+    **prefixed_stages('grant', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
+    'grant-allowance-configured': 'ui:time-explanation-enabled-thirty-read',
+    'grant-saved-settings': 'ui:parent-selected',
+    'grant-logout': 'system:parent-plasma-logout',
+    **sddm_sign_in('child'),
+    'child-desktop': 'system:child-plasma-desktop',
+    'child-lock': 'system:child-plasma-lock',
+    'child-return': 'system:child-plasma-return-greeter',
+    **sddm_sign_in('parent', 'report'),
+    'report-desktop': 'system:parent-plasma-desktop',
+    **prefixed_stages('report', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
+    'export-feedback': 'ui:feedback-open',
+    'export-collection': 'ui:feedback-collection-ready',
+    **text_fragment('body-first', prefix='export-text-body-first'),
+    **text_fragment('reply-first', prefix='export-text-reply-first'),
+    'export-capture': 'ui:switch-draft-before',
+    **diagnostic_export('export'),
+    'export-feedback-draft-reread': 'ui:feedback-draft-reread',
+    'export-feedback-draft-closed': 'ui:feedback-draft-closed',
+}, entries=(('parent', 'parent'), ('child', 'child-wrong'), ('child', 'child-zero'), ('parent', 'grant'),
+            ('child', 'child'), ('parent', 'report')), minutes=0,
+   settings_checks={'grant-parent-selected': 'saved-settings',
+                    'grant-saved-settings': SettingsObservation('fixture-child', True, ('30 minutes',)),
+                    'report-parent-selected': 'grant-saved-settings'},
+   balance_checks={'grant-allowance-configured': 30 * 60},
+   stage_actions={'parent-desktop': 'keep-ssh-session', 'export-capture': 'save-prepare',
+                  'export-result': 'save-read', 'export-inspect': 'diagnostic-inspect',
+                  'export-feedback-draft-closed': 'save-cleanup'})
+
+
 class StationApprovalJourney(KioskApprovalJourney):
     """Parent reads a positive grant, bounded by the time since the estimate, and no daily time."""
 
@@ -197,6 +246,10 @@ class PlasmaLockerJourney(StationApprovalJourney):
             require(observed['ui'].get('access') == {'app': PLASMA_POLICY_APPS[app], 'choice': choice},
                     'plasma-locker:access')
             observed['comparison'] = {'exact_access_choice': True}
+
+
+class SddmExportJourney(AllowanceJourney, DiagnosticExportJourney):
+    sign_in_results = EXPORT_SIGN_IN_RESULTS
 
 
 class SddmSignInQualification(ParentJourneyQualification):
@@ -230,7 +283,7 @@ class SddmSignInQualification(ParentJourneyQualification):
             return {'persistent_ssh_session': False}
 
         actions = {'keep-ssh-session': keep_ssh_session, 'end-ssh-session': end_ssh_session,
-                   'install-sway': install_sway}
+                   'install-sway': install_sway, **diagnostic_export_actions()}
         used = set(self.plan.stage_actions.values())
         return self.journey_type(context, progress, self.plan,
                                  actions={name: action for name, action in actions.items() if name in used})
@@ -248,3 +301,8 @@ class StationApprovalQualification(SddmSignInQualification):
 class PlasmaLockerQualification(SddmSignInQualification):
     plan = LOCKER_PLAN
     journey_type = PlasmaLockerJourney
+
+
+class DiagnosticExportQualification(SddmSignInQualification):
+    plan = EXPORT_PLAN
+    journey_type = SddmExportJourney

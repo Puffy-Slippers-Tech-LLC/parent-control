@@ -541,7 +541,8 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
     `name` prefixes a repeated entry; `session` first chooses that desktop in
     SDDM's session menu. `cancel` returns from the typed account name to the
     account list; `wrong` submits a wrong password and `refused` the right one
-    to a desktop the product refuses. Both then read the usable account list.
+    to a desktop the product refuses; `time-denied` submits the right password
+    at zero time. Each then reads the usable account list.
     The caller declares the `{name}-desktop` result of an admitted entry.
     `onpc_sddm::sign_in` performs the same entry.
     """
@@ -549,7 +550,7 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
     name = role if name is None else name
     require(role in ('parent', 'child', 'other-child') and type(name) is str
             and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
-            and result in ('desktop', 'cancel', 'wrong', 'refused')
+            and result in ('desktop', 'cancel', 'wrong', 'refused', 'time-denied')
             and (result != 'refused' or session is not None), 'journey:sddm-entry')
     routes = 'standard' if role == 'other-child' else role
     stages = ({f'{name}-prepare': f'system:desktop-{routes}-{session}-sddm-prepare'}
@@ -566,7 +567,7 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
                    f'{name}-recipient-rechecked': f'ui:sddm-{role}-recipient-rechecked'})
     if result == 'refused':
         stages[f'{name}-desktop-refused'] = f'system:desktop-{routes}-{session}-sddm-refused'
-    if result in ('wrong', 'refused'):
+    if result in ('wrong', 'refused', 'time-denied'):
         stages[f'{name}-refused'] = f'ui:sddm-{role}-{result}'
     return stages
 

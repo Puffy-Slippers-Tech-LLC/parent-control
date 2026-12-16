@@ -614,6 +614,13 @@ the child's lock screen, which refuses. After a 20-minute station grant the
 child unlocks the same desktop. Baseline preparation disables Plasma's idle
 display power-off, so the lock screen's box can be woken after a long wait.
 
+`check_kubuntu_diagnostic_export` uses the same Kubuntu baseline. The parent
+sets the child's daily time to zero; the child then enters a wrong password
+and the right one at SDDM, and both are refused. After the parent gives 30
+minutes, the child signs in, locks and returns to SDDM. The parent signs in,
+fills in feedback and exports diagnostics to the fixed Downloads file; the
+saved archive must record each of the child's three attempts.
+
 For manual testing, restore `onpc_baseline`, run `make install`, keep SDDM as
 the default display manager if prompted, and reboot when the package requests
 it. In SDDM choose **Plasma (Wayland)** and sign in with the password of a

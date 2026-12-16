@@ -1,12 +1,15 @@
 package onpc_sddm;
 use strict;
 use warnings;
+use onpc_feedback_read ();
 use onpc_gdm ();
 use onpc_journey ();
 use onpc_parent ();
 use onpc_password ();
 use onpc_progress ();
 use onpc_request_flow ();
+use onpc_text ();
+use onpc_window ();
 use testapi ();
 
 my %usernames = (parent => 'onpc-parent-jamie', child => 'onpc-child-riley',
@@ -24,7 +27,8 @@ sub _consume_input_receipt {
 # The controller opens it and independently checks both input recipients.
 # Matches journey_blocks.sddm_sign_in: an optional named entry chooses a
 # desktop first and ends at its desktop, the account list after a wrong
-# password or refused desktop, or that list after cancelling the entry.
+# password, a refused desktop or the right password refused at zero time
+# (`time-denied`), or that list after cancelling the entry.
 # Consumes and returns the final stage's observation.
 sub sign_in {
     onpc_progress::operation('Signing in through the declared SDDM challenge');
@@ -34,7 +38,7 @@ sub sign_in {
     die 'sddm:sign-in-binding' unless (@_ == 2 || @_ == 5) && ref($journey) eq 'onpc_journey'
         && !$journey->{review} && defined($role) && !ref($role) && exists($usernames{$role})
         && $name =~ /\A[a-z][a-z0-9-]*\z/ && (!defined($session) || $session =~ /\A[a-z]+\z/)
-        && $result =~ /\A(?:desktop|cancel|wrong|refused)\z/
+        && $result =~ /\A(?:desktop|cancel|wrong|refused|time-denied)\z/
         && ($result ne 'refused' || defined($session));
     my $id = "$name-login";
     if ($result ne 'cancel') {
@@ -241,6 +245,39 @@ sub run_station_approval {
         'return-child-picker-opened', 'return-child-choice-highlighted', 'return-parent-selected');
     $journey->consume_observation('return-parent-selected', $selected);
     $journey->seen('approved-balance');
+    $journey->finish();
+}
+
+# Riley starts at zero daily time: a wrong password, then the right one refused.
+# With 30 minutes from Jamie Riley signs in, locks and returns to SDDM. Jamie
+# then prepares the feedback draft and exports diagnostics once (FEED08).
+sub run_diagnostic_export {
+    onpc_progress::operation('Qualifying the diagnostics export after SDDM sign-in results');
+    die 'sddm:plan' unless @_ == 3;
+    my $journey = _journey('kubuntu-diagnostic-export', @_, 6);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    $journey->seen('parent-logout');
+    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
+    sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
+    sign_in($journey, 'parent', 'grant', undef, 'desktop');
+    _limits($journey->scope('grant'));
+    $journey->seen('grant-logout');
+    sign_in($journey, 'child', 'child', undef, 'desktop');
+    $journey->seen($_) for qw(child-lock child-return);
+    sign_in($journey, 'parent', 'report', undef, 'desktop');
+    my $report = $journey->scope('report');
+    $report->seen($_) for qw(parent-command parent-window);
+    my $selected = onpc_parent::select_child($report, 'child', $report->seen('child-picker-opened'),
+        'child-picker-opened', 'child-choice-highlighted', 'parent-selected');
+    $report->consume_observation('parent-selected', $selected);
+    $journey->consume_observation($_, $journey->seen($_)) for qw(export-feedback export-collection);
+    onpc_text::replace_text($journey, $_, "export-text-$_") for ('body-first', 'reply-first');
+    $journey->consume_observation('export-capture', $journey->seen('export-capture'));
+    onpc_feedback_read::diagnostic_export($journey, 'export');
+    my $proof = $journey->seen('export-feedback-draft-reread');
+    $journey->consume_observation('export-feedback-draft-closed',
+        onpc_window::close($journey, 'feedback', $proof, 'export-'));
     $journey->finish();
 }
 

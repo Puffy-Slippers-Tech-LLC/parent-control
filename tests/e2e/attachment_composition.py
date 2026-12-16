@@ -5,6 +5,7 @@ preview/rejection comparisons. Invocation names may differ from operation names.
 """
 from window_switch import WindowSwitchJourney
 from private_artifacts import require
+from synthetic_files import guest_epoch_ms
 from copy import deepcopy
 import re
 
@@ -33,11 +34,31 @@ def diagnostic_export(prefix):
 
 
 class DiagnosticExportJourney(WindowSwitchJourney):
-    """Each independent export captures and consumes one unchanged dialog/draft."""
+    """Each independent export captures and consumes one unchanged dialog/draft.
+
+    `sign_in_results` maps a declared SDDM or Plasma lock-screen entry name to
+    the (service, role, step, outcome) its exported `sign-in.journal` record
+    must show. Guest-clock reads bracket each submission: after the last
+    recipient proof, before the password, and after the entry's result.
+    """
+    sign_in_results = {}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sign_in_started, self.sign_in_attempts = {}, []
+
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         if self.plan.screen_tags.get(stage) == 'ui:switch-feedback':
             del self.windows['feedback']
+        for name, result in self.sign_in_results.items():
+            if stage == name + '-recipient-rechecked':
+                require(name not in self.sign_in_started, 'export:sign-in-replay')
+                self.sign_in_started[name] = guest_epoch_ms(self.transport)
+            elif stage in (name + '-refused', name + '-denied', name + '-desktop'):
+                require(name in self.sign_in_started, 'export:sign-in-order')
+                window = (self.sign_in_started.pop(name), guest_epoch_ms(self.transport))
+                self.sign_in_attempts.append({'result': result, 'window': window})
 
 
 def file_handoff(prefix='chooser'):

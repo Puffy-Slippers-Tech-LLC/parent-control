@@ -6,7 +6,6 @@ from tests.support.application_ui import utf16_length
 from tests.support.feedback import (
     dismiss_feedback_dialog,
     feedback_editor,
-    select_component_attachments,
     type_feedback,
 )
 
@@ -219,15 +218,13 @@ def test_attachment_items_adapter_reads_real_rows_and_removes_one(
 
 
 def open_feedback(launch_ui, ui, wait, *, scenario="normal", status=None,
-                  collection_release=None, chooser_inputs=None, retry_release=None):
+                  collection_release=None, retry_release=None):
     environment = {"ONPC_PARENT_COMPONENT_SCENARIO": scenario,
                    "GTK_IM_MODULE": "gtk-im-context-simple"}
     if status is not None:
         environment["ONPC_FEEDBACK_STATUS"] = str(status)
     if collection_release is not None:
         environment["ONPC_FEEDBACK_COLLECTION_RELEASE"] = str(collection_release)
-    if chooser_inputs is not None:
-        environment['ONPC_FEEDBACK_CHOOSER_INPUTS'] = str(chooser_inputs)
     if retry_release is not None:
         environment['ONPC_FEEDBACK_RETRY_RELEASE'] = str(retry_release)
     _process, log = launch_ui(
@@ -246,42 +243,44 @@ def open_feedback(launch_ui, ui, wait, *, scenario="normal", status=None,
 
 def test_attachment_validation_matrix_and_source_snapshot(
         launch_ui, automation, wait_for_accessible_state, tmp_path):
-    """Full frontend matrix, real file reads, private declared chooser inputs."""
+    """Full frontend matrix with real reads of declared input files."""
     from tests.support.feedback import attachment_choices, add_component_attachments
     from tests.e2e.accessible_ui import CHANGED_ATTACHMENT
     batches = ('standard', 'count', 'sixth', 'maximum', 'oversized', 'total',
                'overflow', 'name180', 'name181', 'hidden', 'mixed', 'single')
-    manifest, paths = attachment_choices(tmp_path, batches)
-    open_feedback(launch_ui, automation, wait_for_accessible_state, chooser_inputs=manifest)
+    paths = attachment_choices(tmp_path, batches)
+    open_feedback(launch_ui, automation, wait_for_accessible_state)
     ui = automation.reader
     ui.feedback_snapshot()
-    ui.activate_id('feedback-add-files')
+    ui.add_feedback_attachments(paths['standard'])
     ui.chooser_operation('chooser-attachments')
     ui.attachment_operation('attachment-remove')
     ui.attachment_operation('attachment-remaining')
     ui.boundary_operation('boundary-clear-small')
     for batch in ('count', 'sixth'):
-        add_component_attachments(ui, batch, manifest)
+        add_component_attachments(ui, batch, paths)
     ui.boundary_operation('boundary-clear-count')
     ui.boundary_operation('boundary-exclude-logs')
     for batch in ('maximum', 'oversized', 'total'):
-        add_component_attachments(ui, batch, manifest)
+        add_component_attachments(ui, batch, paths)
     ui.boundary_operation('boundary-remove-total')
-    add_component_attachments(ui, 'overflow', manifest)
+    add_component_attachments(ui, 'overflow', paths)
     ui.boundary_operation('boundary-clear-maximum')
     for batch in ('name180', 'name181', 'hidden', 'mixed'):
-        add_component_attachments(ui, batch, manifest)
+        add_component_attachments(ui, batch, paths)
     ui.boundary_operation('boundary-clear-name')
-    add_component_attachments(ui, 'single', manifest)
+    add_component_attachments(ui, 'single', paths)
     paths['single'][0].write_bytes(CHANGED_ATTACHMENT[0][1])
     ui.boundary_operation('boundary-source-unchanged')
     ui.boundary_operation('boundary-remove-single')
-    assert add_component_attachments(ui, 'changed', manifest)['items'] == [
+    assert add_component_attachments(ui, 'changed', paths)['items'] == [
         ['Synthetic note.txt', '34 bytes']]
 
 
 def test_feedback_draft_and_optional_attachment(
-        launch_ui, automation, wait_for_accessible_state, collect_application_logs):
+        launch_ui, automation, wait_for_accessible_state, collect_application_logs, tmp_path):
+    from common.oh_no_parent_control_ui.diagnostic_bundle import build_bundle
+
     ui = automation
     editor, log_path = open_feedback(launch_ui, ui, wait_for_accessible_state)
     type_feedback(ui, "Feedback draft must stay local.", wait_for_accessible_state)
@@ -296,6 +295,17 @@ def test_feedback_draft_and_optional_attachment(
         lambda: ui.state("feedback-download-logs", ui.api.StateType.SENSITIVE),
         "diagnostics are ready",
     )
+    destination = tmp_path / 'review.zip'
+    ui.reader._feedback_file_action('feedback-download-logs', 'exportLogs', '',
+                                    refusal='InvalidArgument')
+    assert not list(tmp_path.iterdir())
+    ui.reader._feedback_file_action('feedback-download-logs', 'exportLogs', str(destination))
+    wait_for_accessible_state(
+        lambda: 'Downloaded · Ready to examine' in ui.content('feedback-logs-row'),
+        'the feedback dialog confirms the export',
+    )
+    assert destination.read_bytes() == build_bundle([])
+    assert destination.stat().st_mode & 0o777 == 0o600
     ui.activate("feedback-toggle-logs")
     wait_for_accessible_state(lambda: ui.text("feedback-logs-row") == "No logs attached",
                               "logs removed")
@@ -418,15 +428,14 @@ def test_feedback_retry_finishes_after_parent_closes_feedback(
 
     ui, wait = automation, wait_for_accessible_state
     release = tmp_path / "feedback-retry-release"
-    chooser_inputs, _paths = attachment_choices(tmp_path, ('single',))
+    paths = attachment_choices(tmp_path, ('single',))
     editor, log_path = open_feedback(
         launch_ui, ui, wait, status=503, retry_release=release,
-        chooser_inputs=chooser_inputs,
     )
     parent = ui.target("parent-window")
     draft = "A parent's synthetic report awaiting background completion."
     ui.reader.wait_feedback_collection()
-    select_component_attachments(ui.reader, chooser_inputs)
+    ui.reader.add_feedback_attachments(paths['single'])
     wait(lambda: ui.text("feedback-status") == "1 file attachment ready.",
          "parent's synthetic customer file is attached")
     assert ui.reader.feedback_snapshot(attachment_state=(
@@ -481,19 +490,18 @@ def test_parent_exit_discards_pending_feedback_and_reopened_draft(
 
     ui, wait = automation, wait_for_accessible_state
     release = tmp_path / "feedback-retry-release"
-    chooser_inputs, _paths = attachment_choices(tmp_path, ('single',))
+    paths = attachment_choices(tmp_path, ('single',))
     process, log_path = launch_ui(
         "parent_component_preview", environment_overrides={
             "ONPC_FEEDBACK_STATUS": "503",
             "ONPC_FEEDBACK_RETRY_RELEASE": str(release),
-            "ONPC_FEEDBACK_CHOOSER_INPUTS": str(chooser_inputs),
             "GTK_IM_MODULE": "gtk-im-context-simple",
         },
     )
     wait(lambda: ui.find("parent-feedback-button") is not None,
          "Parent is ready before its feedback submission")
     ui.reader.open_feedback()
-    select_component_attachments(ui.reader, chooser_inputs)
+    ui.reader.add_feedback_attachments(paths['single'])
     wait(lambda: ui.text("feedback-status") == "1 file attachment ready.",
          "parent's customer file is ready before sending")
     assert ui.reader.feedback_snapshot(attachment_state=(
@@ -565,16 +573,14 @@ def test_feedback_submission_outcomes(
 
     ui = automation
     anonymous_success = status == 202 and not reply_email
-    chooser_inputs = None
     if anonymous_success:
-        chooser_inputs, _paths = attachment_choices(tmp_path, ('single',))
+        paths = attachment_choices(tmp_path, ('single',))
     editor, log_path = open_feedback(
         launch_ui, ui, wait_for_accessible_state, status=status,
-        chooser_inputs=chooser_inputs,
     )
     if anonymous_success:
         ui.reader.wait_feedback_collection()
-        select_component_attachments(ui.reader, chooser_inputs)
+        ui.reader.add_feedback_attachments(paths['single'])
         wait_for_accessible_state(
             lambda: ui.text("feedback-status") == "1 file attachment ready.",
             "synthetic customer file is attached",

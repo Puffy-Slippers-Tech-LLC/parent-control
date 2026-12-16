@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Qualify real Download/Save, exported ZIP contents and preserved draft."""
+"""Qualify API exports, archived contents and draft preservation."""
 import sys
 from check_graphical_smoke import main as smoke
 from tools.test_storage import named_input

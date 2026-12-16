@@ -25,21 +25,9 @@ def compare_formatted_draft(value, *, reset=False):
     return deepcopy(value)
 
 
-def save_handoff(prefix, *, draft='initial-empty', destination='downloads'):
-    """FILE03 Save only; callers own preparation, readback and later Cancel."""
-    require(type(prefix) is str and re.fullmatch(r'[a-z][a-z0-9-]*', prefix),
-            'save:invocation')
-    require(draft in ('initial-empty', 'synthetic-first'), 'save:draft')
-    require(destination in ('downloads', 'unwritable'), 'save:destination')
-    require(destination == 'downloads' or draft == 'synthetic-first', 'save:destination-draft')
-    operation = 'ui:' + ('denied-' if destination == 'unwritable' else '') + ('export-' if draft == 'synthetic-first' else '') + 'save-chooser-'
-    return {prefix + '-' + step: operation + step for step in (
-        'open', 'name', 'location', 'navigated', 'destination', 'restored', 'accept', 'result')}
-
-
 def diagnostic_export(prefix):
-    """Shared Save, bounded inspection and independent same-dialog draft read."""
-    return {**save_handoff(prefix, draft='synthetic-first'),
+    """Explicit export, bounded inspection and independent same-dialog draft read."""
+    return {prefix + '-result': 'ui:diagnostic-export',
             prefix + '-inspect': 'ui:feedback-collection-ready',
             prefix + '-return': 'ui:switch-feedback'}
 
@@ -52,27 +40,16 @@ class DiagnosticExportJourney(WindowSwitchJourney):
             del self.windows['feedback']
 
 
-def save_cancellation(prefix, *, draft='initial-empty'):
-    """Fresh chooser Cancel with independently unchanged saved output."""
-    require(type(prefix) is str and re.fullmatch(r'[a-z][a-z0-9-]*', prefix),
-            'save:invocation')
-    require(draft in ('initial-empty', 'synthetic-first'), 'save:draft')
-    operation = 'ui:' + ('export-' if draft == 'synthetic-first' else '') + 'save-chooser-'
-    return {prefix + '-' + step: operation + step for step in (
-        'reopen', 'cancel-name', 'cancel', 'preserved')}
-
-
 def file_handoff(prefix='chooser'):
-    return {f'{prefix}-{step}': f'ui:{prefix}-{step}'
-            for step in ('open', 'location', 'files', 'accept')}
+    return {f'{prefix}-accept': f'ui:{prefix}-accept'}
 
 
 def chooser_preservation(invocation=''):
-    """Read accepted files, reopen/Cancel, then independently read preservation."""
+    """Read accepted files and compare preservation after an empty selection."""
     require(type(invocation) is str and re.fullmatch(r'(?:[a-z][a-z0-9-]*-)?', invocation),
             'chooser:invocation')
     return {invocation + 'chooser-' + step: 'ui:chooser-' + step
-            for step in ('attachments', 'reopen', 'cancel', 'preserved')}
+               for step in ('attachments', 'cancel', 'preserved')}
 
 
 def attachment_removal(invocation=''):

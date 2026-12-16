@@ -206,7 +206,7 @@
       "draft-reopen": {"steps": ["Reject an empty submission, enter body and reply, then reopen and verify recovered valid editing.", "Format that feedback and add an attachment.", "Visit Privacy and reopen feedback; check the draft remains.", "Exit and restart Parent; check the draft is discarded."]},
       "validation": {"steps": ["Try sending empty feedback and read the validation message.", "Enter feedback and a reply address.", "Reopen feedback and check the entered draft remains."]},
       "attachments": {"steps": ["Attach two files to feedback.", "Remove the unwanted file.", "Check only the intended attachment remains without sending."]},
-      "diagnostic-export": {"steps": ["Prepare feedback and download its diagnostics.", "Cancel once and recover from an unwritable destination.", "Save a readable diagnostic archive and check the feedback draft remains."]}
+      "diagnostic-export": {"steps": ["Prepare feedback and collect its diagnostics.", "Check an invalid export path and recover from an unwritable destination.", "Export a readable diagnostic archive and check the feedback draft remains."]}
     }
   },
   "E2E-032": {

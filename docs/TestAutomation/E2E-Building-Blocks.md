@@ -33,7 +33,7 @@ Apply the [UI automation mandate](../Mandates/UI-Automation-Mandate.MD) througho
 this catalogue. All product-control blocks use the
 [Application UI API](Application-UI-API.md) through the shared
 [test facade](../../tests/support/application_ui.py); external authentication,
-file choosers and supporting desktop tools retain provider adapters. Historical
+supporting desktop tools retain provider adapters. Historical
 input mechanics are evidence of earlier runs, not implementation requirements.
 Rows marked **Migration required** describe existing mechanisms
 to replace before reuse while preserving their behavioral and safety assertions.
@@ -2247,9 +2247,9 @@ Await fresh public results within deadlines, accounting for observation latency.
 | FILE01 | A | Bind the guarded SSH channel to the declared fixture user/session for supporting commands. | Shared transport and fixed command registry; INFO02 already uses `command_documentation`. `session_control.observe` / `execute` bind `parent-command-context` to the active local administrator and read the verified staged package; [product-free qualification](#product-free-parent-entry-and-command-context) includes greeter refusal. `PackageCommand` rechecks that context for the [fixed install](#administrator-package-command-and-output) and [genuine upgrade](#genuine-package-upgrade) bindings. No graphical Terminal merely to execute commands. | product-free Parent context, fixed install, genuine upgrade and [finite Ubuntu libc6 reconfiguration](#genuine-unrelated-package-reboot-request) authority ready; additional bindings pending |
 | FILE02 | A | Submit one registered command with finite validated arguments over shared SSH as the declared user. No arbitrary shell strings or replay. | `PackageCommand.submit` / `guest_submit` execute finite fixed APT argument arrays under the bound administrator context and guarded VM transport; [install qualification](#administrator-package-command-and-output) and [upgrade qualification](#genuine-package-upgrade). PARENT01/REQUEST02 retain dedicated launch bindings. FILE06 observes the later result. | fixed install, genuine v1.2/current upgrade and [finite Ubuntu libc6 reconfiguration](#genuine-unrelated-package-reboot-request) submission ready; additional bindings pending |
 | FILE06 | A | Read bounded stdout/stderr, exit status and required public product notice or launch denial. Command echo or generic failure cannot prove enforcement. | `PackageCommand.read_result` independently requires successful exit, actual completion and final reboot notice at the later checkpoint; [install qualification](#administrator-package-command-and-output) and [upgrade qualification](#genuine-package-upgrade). `read_identity` supplies independent public installed-version and preservation readback. Graphical management denial remains PARENT01. No terminal rendering or unrelated password exercise. | fixed install/genuine upgrade completion and [finite Ubuntu libc6 completion/system reboot result](#genuine-unrelated-package-reboot-request) ready; additional bindings pending |
-| FILE07 | C | Set a declared location only within an explicitly tested file-manager launch or product chooser handoff. Prefer direct directory launch or supported public location APIs, with minimal necessary shortcuts and independent destination readback. | `AccessibleUI.native_files_snapshot` verifies the [declared Files directory and selection](#native-files-launch-and-separate-windows). Shared provider adapter with prepared exact-path/owner guards; no folder-browsing prerequisite. FILE03 owns real chooser Open/Save/Cancel; FILE04 opens Files directly at the target directory when its launch action is under test. | Jordan's A/H/S Files locations on Ubuntu 26.04 ready; other bindings pending |
-| FILE03 | C | Supply declared files to the external chooser, save a named file, or cancel. Mode and files are explicit; observe closure and independently read the caller's result. No folder-browsing or per-row selection exercise. | Open: prepared FILE05/FIX04 fixtures → shared `AccessibleUI.chooser_operation` using public EditableText/Selection APIs and minimal Location/Enter shortcuts → Open → independent `feedback_snapshot`. `file_chooser.PLAN` / `onpc_feedback_read::run_file_chooser` implement the [qualified handoff](#attachment-chooser-handoff); `profile` adds the six [boundary batches](#attachment-rejection-boundaries) and [single-file draft](#formatted-one-file-draft-lifecycle). Save uses `save_chooser_operation`, shared `save_handoff` / `save_cancellation` and FILE05 exact output readback as described below. Exact-file/owner guards remain in the adapter. Cancel acts directly without candidate selection; unchanged caller attachments are required. | ready for Parent two-file Nautilus Open/Cancel, single-file Open, six declared boundary Open batches, named diagnostic Save/Cancel to `~/Downloads` and fixed `Unwritable` save-error/recovery; native GTK and other profiles pending |
-| FILE04 | C | Open the file manager directly at a declared directory only when the case explicitly tests that app launch route. | `AccessibleUI.native_files_launch` opens the [exact A/H/S fixture directory](#native-files-launch-and-separate-windows). Shared fixed command/URI launch → FILE07/UI13. Supporting file preparation uses commands; product attachment/export handoffs use FILE03's actual chooser without a separate Files window. | Jordan's A/H/S Files entry on Ubuntu 26.04 ready; other bindings pending |
+| FILE07 | C | Observe the declared directory in an explicitly tested file-manager launch. | `AccessibleUI.native_files_snapshot` independently verifies [directory and selection](#native-files-launch-and-separate-windows). | Jordan's A/H/S Files locations on Ubuntu 26.04 ready; other bindings pending |
+| FILE03 | C | Supply declared local paths to the attachment loader and independently read the result. | FILE05/FIX04 fixtures → `addAttachments` on `feedback-add-files` → FEED03. An empty selection preserves the list. See the [attachment handoff](#attachment-chooser-handoff). | Installed qualification pending for the API binding. |
+| FILE04 | C | Open the file manager directly at a declared directory only when the case explicitly tests that app launch route. | `AccessibleUI.native_files_launch` opens the [exact A/H/S fixture directory](#native-files-launch-and-separate-windows). Shared fixed command/URI launch → FILE07/UI13. Supporting file preparation uses commands; FILE03 and FEED08 use explicit paths for feedback files. | Jordan's A/H/S Files entry on Ubuntu 26.04 ready; other bindings pending |
 | FILE05 | C | Copy or rename a registered fixture file through a bounded shared SSH filesystem operation and verify its exact destination. | `SyntheticFiles.call` in [synthetic_files.py](../../tests/e2e/synthetic_files.py), fixed `synthetic-text` profile; [qualified scope](#synthetic-file-commands). The `native-space` profile supplies the [child-owned executable copy](#space-bearing-executable-copy). `save_destination_actions` adds fixed `save` preparation, exact output readback and owned cleanup for the diagnostic Save binding below. Product catalogue/enforcement results remain independent UI observations. No Files copy/rename tour. | synthetic-text, diagnostic Save destination and Jordan's space-bearing executable copy on Ubuntu 26.04 ready; other profiles pending |
 | FILE08 | C | Inspect a declared synthetic or customer-exported text/ZIP artifact with bounded read-only filesystem/archive APIs over guarded SSH. Bind exact file identity and compare actual contents. For explicitly tested retained work, directly open its document in the registered work app and observe real activity instead. | `read_declared_text` / `read_declared_zip` in [synthetic_files.py](../../tests/e2e/synthetic_files.py) and fixed `open-text` / `open-zip` in [synthetic_files_guest.py](../../tests/e2e/synthetic_files_guest.py) qualify synthetic text/ZIP and the fixed `diagnostic-export` Save receipt binding; see [artifact-read boundary](#customer-artifact-read-boundary). [Child-owned saved work](#child-owned-saved-work) adds document Open/reopen and independent saved-byte readback. File reads alone cannot prove usable or retained activity. No Files/editor/archive-viewer GUI for export inspection and no private product files. | synthetic text/ZIP, named Parent diagnostic-export and fixed Jordan/Riley saved-work bindings ready; other retained-work and exported artifacts pending |
 | FILE09 | C | Change a registered synthetic source file using the shared file helper and observe the product's attachment snapshot/re-add result. For declared retained-work assertions, edit/save in the existing work fixture and read its activity. | `change_attachment_source` / `SyntheticFiles.call('change-source')`; [qualified source binding](#synthetic-source-change) runs as Jamie for standard/single attachment inputs. [Child-owned saved work](#child-owned-saved-work) separately qualifies public edit/Save, independent readback and APP03/04 work observations. UI16/public Save/readback only for work observed by an enforcement/retention case. | standard/single synthetic source preparation and fixed Jordan/Riley document Save/reopen ready; product snapshot/re-add belongs to the attachment UI matrix; other work bindings pending |
@@ -2290,39 +2290,23 @@ activity capture and retained first-window comparison. Case 104 adds Riley's
 Allowed A command/window/Submit binding on that target. Grid, other Riley roles
 and policy-denial bindings remain separate.
 
-The qualified FILE03 Save binding uses `AccessibleUI.save_chooser_operation`,
-`attachment_composition.save_handoff/save_cancellation` and matching
-`onpc_feedback_read` fragments. `check_e2e_save_chooser` qualifies Nautilus
-`1:50.2.2-0ubuntu0.2`, English/US, `parent-feedback`: collection-ready
-independent entries, wrong-entry/mode refusal, exact directory/name proof,
-one real Save, chooser closure, independent file/app read and fresh Cancel
-preserving the existing saved output without another file.
+FEED08 uses `AccessibleUI.diagnostic_export_operation`,
+`attachment_composition.diagnostic_export` and the corresponding
+`onpc_feedback_read` fragment to submit one explicit path to `exportLogs`.
+Read the product's diagnostics row and the resulting ZIP independently.
 
-All customer downloads use
-[download_destination.download_directory](../../tests/e2e/download_destination.py)
-with the bound home, placing the ZIP directly in `~/Downloads`.
-FILE05 `save_destination_actions/synthetic_files_guest.save_operate`
-independently prepare/read the destination, preserve existing contents, refuse
-conflicts and clean only identity-verified owned objects.
-Case 155 adds fixed `save_handoff(destination='unwritable',draft='synthetic-first')`
-to `~/Downloads/Unwritable`, mode `0500`, independently checked as saving
-user. Chooser closure must precede exact app subtitle
-`Could not save logs. Try another location.`; provider error is insufficient.
-Separate Cancel/failure preservation checkpoints require unchanged empty output,
-same draft, single-use receipt and uncertain-command refusal. Native GTK/other
-destinations remain unqualified.
-
-Nautilus's [filename widget](https://github.com/GNOME/nautilus/blob/50.0/src/resources/ui/nautilus-file-chooser.blp)
-collapses on focus loss. After exact location read/Escape,
-`save_chooser_restore_name` invokes the unique button whose `LABELLED_BY`
-targets `filename_label`, then requires revealed `filename_entry` and
-unchanged exact name. This is a provider-local semantic binding; never Reset
-File Name. Duplicate labels/buttons, wrong owners/modals or uncertainty refuse.
+The fixed export uses the bound Parent user's
+[Downloads directory](../../tests/e2e/download_destination.py) and filename
+`Selected diagnostics.zip`. FILE05 prepares and verifies the destination,
+preserves previous contents and cleans only owned objects. Case 155 checks
+rejection of an empty path and a write to the same filename in
+`~/Downloads/Unwritable`, mode `0500`, before recovering at the writable
+path. Each refusal or failure has an independent unchanged-output checkpoint.
 
 #### Customer artifact read boundary
 
 Read only declared synthetic files or the exact customer file from that caller's
-successful Save, as the bound user in its owned attempt. Pin directory/file
+successful export, as the bound user in its owned attempt. Pin directory/file
 descriptors, owner and receipt; reject traversal, symlinks, hardlinks, replacement,
 wrong attempt/user/artifact and unrelated paths. Read actual contents and return
 only bounded sanitized comparisons; command success/fixture expectations do not
@@ -2344,16 +2328,15 @@ single-use receipt. `read_saved_zip` revalidates before/after pinned reads in
 `download_directory(home)`. Existing owned Downloads may be `0755`;
 synthetic directories stay `0700`, files owner-only/single-link, and no
 existing directory permissions change. The diagnostic profile is qualified on
-Ubuntu 26.04/Fedora 44. Require `system-info.json`, four component folders
+Ubuntu 26.04/Fedora 44 with the historical chooser route. The API route requires fresh installed qualification. Require `system-info.json`, four component folders
 including empties, exact dated logs (at most three/component), schema 3,
 frontend system info/health/counters and full readable headings/record counts.
 The closed-format parser validates every exported record/category/description;
 legacy `undated.log` is outside this fresh-package binding.
 Reject declared synthetic account/email/draft/file values in exported bytes.
 
-Real Download/Save/Cancel/save-error/Privacy and independent same-dialog
-endpoint/PID/body/reply/attachment/control comparisons remain separate product
-results. No Files/archive/text-viewer qualification is needed for inspection.
+Read the app's export outcome and independently compare the same dialog's
+endpoint/PID, body, reply, attachments and controls. Case 155 also reads Privacy.
 Retained work still requires real app launch/edit/save and APP01/03/04/FILE09
 activity; synthetic readers do not qualify it or other export profiles.
 
@@ -2421,40 +2404,18 @@ remain distinct.
 
 #### Attachment chooser handoff
 
-Use the real external chooser under the
-[UI mandate](../Mandates/UI-Automation-Mandate.MD).
-`AccessibleUI.chooser_operation`, [public_atspi.py](../../tests/e2e/public_atspi.py),
-[file_chooser.py](../../tests/e2e/file_chooser.py) and
-[onpc_feedback_read.pm](../../tests/integration/graphical_smoke/lib/onpc_feedback_read.pm)
-own shared mechanics. Open Add files; use Location once and public EditableText
-whole-directory replacement with trailing slash/exact readback; Enter, then
-public SelectAll only after complete exact batch readback. Observe selected
-files before one Open; independently require chooser closure and exact app
-attachment IDs/names/ready status. Reopen/Cancel must preserve attachments.
+Provide declared absolute paths with `addAttachments` on the owned
+`feedback-add-files` control, following the
+[UI mandate](../Mandates/UI-Automation-Mandate.MD#product-integrations).
+`AccessibleUI.chooser_operation`, [file_chooser.py](../../tests/e2e/file_chooser.py)
+and [onpc_feedback_read.pm](../../tests/integration/graphical_smoke/lib/onpc_feedback_read.pm)
+share this handoff. Fixture commands prepare exact files and retain ownership
+through cleanup. Read IDs, names and readiness independently after the handoff.
+An empty selection preserves attachments. Size, order, removal, preview and
+rejection use their specific result projections.
 
-Qualified Parent Open/Cancel provider:
-Nautilus `1:50.2.2-0ubuntu0.1` and `1:50.2.2-0ubuntu0.2`,
-`en_US.UTF-8`, `xkb/us`, through `check_e2e_file_chooser`.
-Native GTK, other profiles/tuples and Save remain separately qualified.
-Nautilus's custom selection model lacks GtkMultiSelection's hint; prove exact
-selected files through public Selection readback instead, while native GTK keeps
-its hint check. Map only registered English labels with the exact `. File`
-suffix; folders/extra suffixes refuse. Keep current `button` and legacy
-`push button` roles, provider-local Nautilus Close/native GTK Cancel,
-portal Request ownership and snapshot-scoped prompt guards inside the adapter.
-
-`attachment_composition.file_handoff/chooser_preservation/attachment_removal`
-and their `onpc_feedback_read` counterparts are shared by cases and qualifiers.
-Callers own entry, fixture lifetime, phase boundaries and refusal exercises;
-renamed invocation prefixes change evidence, not operations/results.
-Keep the controller/exact receipt through cleanup. Wrong owner, ambiguous dialog,
-unexpected files, partial selection and uncertainty refuse without replay.
-No folder browsing or per-row selection tour is needed.
-
-The standard two-file, one-file and six boundary profiles are finite bindings,
-not arbitrary-file APIs. `feedback_snapshot(attachments=True)` proves
-IDs/names/readiness only; sorted names do not prove displayed order, sizes,
-removal, preview or rejection. Those require independent item/result projections.
+`check_e2e_file_chooser` retains its selector for the fixed two-file check.
+The API binding requires installed qualification.
 
 #### Formatted one-file draft lifecycle
 
@@ -2464,8 +2425,8 @@ continues the formatted draft history in the same worker. Case 153 is a
 nonexecutable historical selector. Existing qualification scopes below remain
 separate from live acceptance of this changed composition.
 `fixture_actions(('single',))` stages only the
-26-byte `Synthetic note.txt`; `supply_files(..., 'draft-chooser')` retains
-exact-directory/selection guards without qualifying Save or a new tuple.
+26-byte `Synthetic note.txt`. `supply_files(..., 'draft-chooser')` submits
+that exact path to the attachment API.
 
 `feedback_snapshot('formatted')` reads `body-smoke` text/emoji, reply and
 bold/normal ranges; `formatted-file` adds exact ID/name/displayed 26-byte size
@@ -2487,8 +2448,8 @@ No Send. Other surfaces/profiles remain pending.
 #### Attachment rejection boundaries
 
 `attachment_boundaries.PLAN` / `AttachmentBoundariesJourney`,
-`check_e2e_attachments`, `boundary_batch` and `chooser_handoff` bind the
-Nautilus `1:50.2.2-0ubuntu0.1` English/US boundary profile.
+`check_e2e_attachments`, `boundary_batch` and `file_handoff` bind the
+attached-file boundary profiles through the API.
 `SyntheticFiles` stages exclusively owned exact directories with receipts:
 
 | Profile | Fixed files/contents |
@@ -2500,8 +2461,8 @@ Nautilus `1:50.2.2-0ubuntu0.1` English/US boundary profile.
 | `total` | `Total.txt`, 3 MiB of `T` |
 | `overflow` | `Overflow.txt`, 3 MiB+1 of `X` |
 
-SelectAll requires the exact profile file set and complete selected-file
-readback. Independent `before/result/preserved` reads include IDs, names,
+Submit the declared paths for that profile. Independent
+`before/result/preserved` reads include IDs, names,
 displayed sizes/order, status and diagnostic inclusion; compare immutable lists
 after both rejection reads. Five files pass; sixth rejects unchanged.
 After public removal/diagnostic exclusion, 5 MiB passes and 5 MiB+1 rejects;
@@ -2525,9 +2486,9 @@ diagnostics. Wrong removal/uncertain input refuses without replay.
 `attachment_items.py` shares `AttachmentJourney`, `file_handoff` and
 `supply_files`; fixture profiles retain controllers before transport and
 refuse repeated preparation/cleanup without the owned set.
-`check_e2e_attachment_items` qualifies this slice on the chooser tuple.
+`check_e2e_attachment_items` is the fixed qualification for this slice.
 Reduced case 154/`parent_feedback_attachments.PLAN` /
-`onpc_feedback_privacy::_attachments` owns installed Open/Cancel/metadata/
+`onpc_feedback_privacy::_attachments` owns installed path-based attachment/metadata/
 removal; full boundaries remain UI. No Send/export or offered-preview credit.
 
 #### Attachment preview applicability
@@ -2546,7 +2507,7 @@ inspection cannot replace public preview acceptance.
 `attachment_composition.AttachmentJourney` compare independent preview/return
 lists against immutable `attachment-details`, including names/sizes/order.
 Resolve plan operation names so renamed invocations keep comparisons.
-Reuse chooser provider scope; other profiles/surfaces remain pending.
+Other profiles and surfaces remain pending.
 
 #### Synthetic file commands
 
@@ -3058,11 +3019,11 @@ private command stderr without changing input, timeout or refusal checks.
 | FEED03 | C | Read the visible synthetic draft, exact attachment list and validation/control state into an explicit observation. | `AccessibleUI.feedback_snapshot(projection, language=None)` → explicit closed comparison: UI01 → UI02 → UI03 → UI13(attachments). `check_e2e_feedback_read` qualified `initial-empty`. `check_e2e_feedback_privacy` qualified `synthetic-first`, including unchanged Privacy/dialog reopening. The [attachment handoff](#attachment-chooser-handoff), [boundary lists/statuses](#attachment-rejection-boundaries) and [formatted one-file lifecycle](#formatted-one-file-draft-lifecycle) add exact finite files, metadata and format comparisons. Never project arbitrary private text. | ready for Parent initial-empty, synthetic-first, [English/Hebrew synthetic-rtl](#parent-inherited-dialog-qualification), formatted single-file, fixed two-file and declared boundary readback; other bindings pending |
 | FEED04 | C | Set the retained editor selection using canonical UTF-16 index/length, apply an offered format through its fixed API value/action, then independently read document formatting and text. | `onpc_format`, `AccessibleUI.format_operation`, `block_operation` and shared format composites use `feedback-editor-selection`, formatting IDs and UI24. Synthetic link editing uses fixed link actions without navigation; document insertion and undo/redo use their fixed API operations. | ready for declared Parent bold, four-format complex and `body-blocks` fixtures, linked inline and complete format/removal composition; other bindings and complete scenarios pending |
 | FEED05 | C | Open Privacy, read the disclosure/diagnostic explanation, then close it. | `AccessibleUI.feedback_privacy(projection)` → `onpc_window::close('feedback-privacy', proof)` → `AccessibleUI.window_closed('feedback-privacy', 'feedback')`: UI04 → UI09 → UI03 → UI18. Reads the actual ID-owned disclosure about delivery, retention and diagnostic/personal content; opens no external link. `feedback_privacy.PLAN` / `check_e2e_feedback_privacy` qualified Parent synthetic-first and independent reopened entry; case 152 adds the [formatted one-file draft](#formatted-one-file-draft-lifecycle). Draft comparisons, collection, owned cleanup and baseline restoration passed. | ready for Parent synthetic-first and formatted single-file; overlay/kiosk and other projections pending |
-| FEED06 | C | Add prepared synthetic attachments through Add files and the actual file chooser, then observe the displayed list or validation. | UI04 → FILE03 → FEED03. The [attachment handoff](#attachment-chooser-handoff) and [item qualification](#attachment-item-metadata-and-removal) cover fixed two-file Parent entry and metadata/order. The [formatted one-file lifecycle](#formatted-one-file-draft-lifecycle) adds the single-file profile. `AccessibleUI.boundary_operation` / `onpc_feedback_read::boundary_batch` qualify the declared [count/size boundaries](#attachment-rejection-boundaries), with independent unchanged-list comparisons after rejection. | ready for fixed single/two-file Parent handoff and declared count/per-file/aggregate boundaries; other inputs/validation pending |
+| FEED06 | C | Add prepared synthetic files by explicit path, then read the displayed list or validation. | FILE03 → FEED03. Reuse the [attachment handoff](#attachment-chooser-handoff), [item readback](#attachment-item-metadata-and-removal), and [count/size boundaries](#attachment-rejection-boundaries). | Installed qualification pending for the API binding. |
 | FEED07 | C | Resolve one attachment row by its stable public ID, then read its displayed synthetic name/size and verify its order if required. Order is a result and never identifies the row. Does not preview or remove it. | `AccessibleUI.feedback_snapshot(attachments='details')` / `attachments='remaining'` → exact public `items`; see [qualified item scope](#attachment-item-metadata-and-removal). `attachment_state` adds the declared [boundary profiles](#attachment-rejection-boundaries); `formatted-file` adds the exact name/size in the [one-file draft](#formatted-one-file-draft-lifecycle). UI01 → UI03 → UI13(order when required). | ready for declared Parent two-file, remaining-file, formatted one-file and boundary profiles; other inputs/surfaces pending |
 | FEED12 | C | Open an offered attachment preview, read declared synthetic contents and close it, returning to feedback. Explicitly record an unoffered preview and independently compare the unchanged list. | `AccessibleUI.attachment_operation('attachment-preview')` / `attachment-preview-return` → `AttachmentPreviewJourney` comparison; [qualified applicability scope](#attachment-preview-applicability). Offered route: UI01 → UI04 → UI03 → UI18. An unoffered preview does not authorize private storage inspection. | ready for declared Parent two-file inapplicability and unchanged-list comparison; offered preview and other bindings pending |
 | FEED13 | C | Remove one explicitly identified attachment and observe the remaining list. | `AccessibleUI.remove_attachment` supplies `attachment_operation('attachment-remove')` → independent `attachment-remaining` and the explicit [boundary removals](#attachment-rejection-boundaries); [qualified item scope](#attachment-item-metadata-and-removal). UI01 → UI04(Remove) → FEED03 → UI12(expected list). | ready for declared Parent single-item and boundary-profile removals; other inputs/surfaces pending |
-| FEED08 | C | Explicitly save diagnostic output to a customer-selected location, inspect that exported artifact through the shared read-only SSH helper, and reobserve the preserved feedback draft. | `attachment_composition.diagnostic_export` / `onpc_feedback_read::diagnostic_export`: UI04(download) → shared `save_handoff(draft='synthetic-first')` → FILE08 through `diagnostic_export_actions` → FEED03 and same-dialog endpoint/PID comparison in `DiagnosticExportJourney`. Qualification revalidated two independent entries; see [export scope](#customer-artifact-read-boundary). `parent_diagnostic_export.PLAN` / `onpc_feedback_privacy::_diagnostic_export` passed full case 155, including synthetic Cancel, `destination='unwritable'` app error before recovery, Privacy and preserved draft. No original product log/storage reads. | ready for named Parent Save/export inspection, Cancel, fixed unwritable-destination error/recovery and preserved synthetic-first draft; other surfaces/destinations pending |
+| FEED08 | C | Export the prepared diagnostic ZIP, inspect that exact archive and reobserve the feedback draft. | `attachment_composition.diagnostic_export` / `onpc_feedback_read::diagnostic_export` → `exportLogs` → FILE08 through `diagnostic_export_actions` → FEED03 and same-dialog comparison. Case 155 also checks invalid path, unwritable destination, recovery and Privacy. See the [export boundary](#customer-artifact-read-boundary). | Installed qualification pending for the API route. |
 | FEED09 | C | Observe collection, validation, sending, retry, error or thank-you state and control availability. Collection waits for finished diagnostics and available Download; immediate completion passes without observing an intermediate state. Other modes retain their declared state assertions. | `UiObservations.observe('feedback-collection-ready')` → `AccessibleUI.wait_feedback_collection` reuses `AccessibleUI.wait` with complete public ID-owned snapshots. It advances only when collection is finished and Download is available; the deadline only fails a stuck attempt. `feedback_collection.PLAN` / `onpc_feedback_states::run_collection` qualified two independent Parent entries, separate readback, wrong-entry refusal and owned cleanup through `check_e2e_feedback_collection`. `AccessibleUI.feedback_snapshot(projection, states=True)` → immutable `FeedbackStateObservation`; `feedback_states.PLAN` / `check_e2e_feedback_states` qualify the [edit-only Parent snapshots](#feedback-validation-snapshots). `reject_invalid_feedback` / `rejection_operation` and `feedback_rejection.PLAN` additionally qualify the fixed [invalid-only rejection](#feedback-rejection) inputs and exact explanations. `length_operation` / `feedback_length.PLAN` qualify the [ASCII and mixed-emoji boundaries](#feedback-utf-16-boundaries). UI01 → UI02 → UI03 → UI10, or UI22 with the same projections. No provider receipt or delivery-internal assertion. | ready for Parent collection readiness and declared Parent edit-only snapshots, ASCII/mixed-emoji boundaries and empty/malformed/SOH/complex/excessive-text rejection; other validation inputs, sending/retry/success and other surfaces pending |
 | FEED10 | C | Close/reopen feedback and compare its in-memory draft. `dialog` preserves the supplied draft; `app-exit` explicitly closes/relaunches Parent and expects reset. Return with feedback open. | `onpc_feedback_privacy::preserve_dialog(journey, before)` composes FEED03(before) → UI18(feedback) → FEED01 → FEED03 → UI12 against an explicit earlier observation. `app_exit(journey, before, invocation_prefix)` composes UI18(feedback) → LIFE01(Parent→management) → FEED01/03(`initial-empty`) before new input. Wrong-entry refusal remains in the isolated `run_reset` qualification, outside the customer fragment. `feedback_reset.PLAN` / `check_e2e_feedback_reset` qualified nonempty body/reply → empty body/reply, no customer-selected files and fresh default diagnostics. `check_e2e_feedback_privacy` requalified dialog preservation. The [formatted one-file lifecycle](#formatted-one-file-draft-lifecycle) extends both comparisons through `FeedbackDraftJourney`; shortened complete case 152 passed on Ubuntu 26.04 and Fedora 44 with collection and owned cleanup. | ready for Parent dialog preservation, isolated reset and formatted one-file case 152; [Parent dialog synthetic-rtl across English/Hebrew changes](#parent-inherited-dialog-qualification) also qualified; other surfaces/profiles pending |
 | FEED11 | C | Exercise one synthetic Send or Send without logs with the existing component fake sender. Parent with an empty reply address requires explicit Send Anonymously; child/kiosk reports send directly. Observe the app's response and dismiss thanks separately. | Reuse the actual dialog controls, encoder, retry controller and result handlers through the [mock-sending allocation](UI-and-E2E-Coverage.md#feedback-sending-allocation) and [sending recipe](E2E-Scenario-Recipes.md#sending-background-completion-and-report-exits). Keep one explicit submission and its immutable retry identity. No recipient, inbox or external-send authorization is needed; nothing contacts the service. Optional real sending follows its separate contract. | pending missing component assertions; no installed or live-service credit |
@@ -3779,7 +3740,7 @@ logout and return; FILE02 submits
 and FILE06 observes; FEED07 reads an attachment, FEED12 previews and FEED13
 removes; FEED11 submits and FEED09 observes before FEED14 dismisses success.
 FILE08 reads a declared customer artifact, FILE09 changes its declared synthetic
-source, and FEED08 composes download, chooser and independent archive inspection.
+source, and FEED08 composes explicit-path export and independent archive inspection.
 An explicitly retained-work binding instead needs an already-open document's
 observable edit/save and activity comparison; source mutation does not qualify it. An atomic
 block never hides any of those extra inputs. Existing multi-action rows remain
@@ -5716,8 +5677,6 @@ Generic pointer, image, positional and graphical-reattachment routes remain reti
 | MATE agent | `mate_prompt`, `mate_prompt_refusals`, `kiosk_mate_cancel`, `mate_prompt.PLAN`/`check_e2e_auth_prompt`: Ubuntu 26.04, `1.26.1-6`, actual `en_US.UTF-8`, `[["xkb", "us"]]` (system fallback when kiosk per-user list empty). Bind service PID, sole live dialog, displayed parent/child/75-second/apps, sole empty masked focused field and enabled Cancel. Reacquire same challenge before one input; missing displayed context refuses. [Approval](#kiosk-approval-qualification) and [rejection](#kiosk-rejection-qualification) independently cover fixed password/result/exit branches. | Fixed REQUEST09/AUTH01 proof/Cancel, AUTH02 correct-password/rejection and REQUEST11/12 exits ready. Other tuples/secret routes pending. |
 | Shell agent | `shell_prompt_owner`, `shell_prompt`, `shell_prompt_refusals`, `overlay_shell_cancel_ready`, `overlay_prompt.PLAN`/`check_e2e_overlay_prompt`: Ubuntu 26.04 Shell `50.1-0ubuntu1.2`, `en_US.UTF-8`, `xkb/us`, displayed parent/child/75-second/soft-app context, empty masked recipient, same-challenge proof and normal Cancel/unchanged form. [Approval/automatic return](#overlay-approval-and-automatic-return-qualification) and [rejection/fresh Cancel](#overlay-rejection-and-cancel-qualification) also cover `50.1-0ubuntu1.3`, same locale/keyboard. | Fixed AUTH01/REQUEST09, AUTH02 approval/rejection and REQUEST11/12 automatic return ready; immediate exit/other bindings separate. |
 | gcr keyring | `keyring_cancel_target`/`cancel_keyring_prompt`, `check_e2e_desktop_keyring`: Ubuntu 26.04, gcr `3.41.2-6`, Shell `50.1-0ubuntu1.2`, `en_US.UTF-8`, `[["xkb", "us"]]`. Sole live Login Keyring dialog, empty masked focused field and enabled Cancel; container visibility is not required. One Cancel, disappearance and two-second prompt-free desktop. Preparation verifies PrivatePrompter/SystemPrompter ownership and requests existing Login collection unlock without reading/supplying a password. | Prepared standard DESK01 return ready; Parent cancellation, other tuples and automatic middleware composition unqualified. |
-| Native GTK chooser | Requires caller-owned dialog, exact file readback and wrong-dialog refusal. | FILE03/FEED06/FEED08 routes remain individually gated. |
-| Portal/Nautilus chooser | `chooser_snapshot` plus `validate_chooser_portal_owner` bind unique modal and sole delegated D-Bus request. Missing/ambiguous/replaced/contradictory relations refuse. Imported Wayland parents need no GTK CONTROLLED_BY. Scoped Close cancels portal; native GTK uses Cancel; `button`/`push button` roles supported. Parent Open/Cancel qualified on `1:50.2.2-0ubuntu0.1` and `1:50.2.2-0ubuntu0.2`, `en_US.UTF-8`, `xkb/us`; named Save/Cancel, unwritable-save recovery and export on `1:50.2.2-0ubuntu0.2`, caller `parent-feedback`. Save restores collapsed `filename_label` before exact-name proof. [Handoff](#attachment-chooser-handoff). | Fixed Parent Open/Cancel, Save/Cancel, save-error recovery and FEED08 export ready; other profiles/tuples pending. |
 | Document viewer | `license_viewer_snapshot`/`check_e2e_license_viewer`: Ubuntu 26.04 Text Editor `50.1-0ubuntu0.1`, `en_US.UTF-8`, `[["xkb", "us"]]`. Owned active viewer, bounded GPL content, close/absence and unchanged caller state; ambiguous/unrelated/hidden content refuses. [DESK10](#same-desktop-window-activation) additionally covers direct LICENSE launch/repeated activation. | DESK10 only; About links and FILE08/FEED08 inspection require no viewer. |
 | Terminal; Settings Users/Date & Time | Retired supporting GUI routes. Fixed guarded commands own files, account fixtures and date/time reads; observe product effects independently. | FILE01/02/06, INFO02, ACCOUNT01/02, AUTH04, TIME05 helpers; no Terminal GUI consumer. |
 | Native desktop entries | `AccessibleUI.native_desktop_operation`, `native_usable_app('desktop')`, `native_desktop_new_window` and `native_blocked_app(..., route='desktop')` share one bound-child GIO desktop-entry launch. Cases 68/70/72 and 233 retain independent use/denial, captured closure, original work and other-child isolation. [Current scope](#native-desktop-entry-and-usable-launch). | Optional icon providers are outside acceptance. Earlier DING qualifications do not qualify the changed API operation; run the affected product cases on selected targets. |
@@ -5727,8 +5686,7 @@ Generic pointer, image, positional and graphical-reattachment routes remain reti
 | Lunar and Minecraft launchers | FIX05 verifies the supplied OS-specific inputs. Shared command adapters supply launch, owned running identity, specific denial, stop and absence for [Allowed autostart](#allowed-lunar-startup-after-sign-in), [ungranted Soft denial after normal sign-in](#blocked-lunar-access-after-sign-in), [Minecraft entry/exit](#separate-minecraft-launcher-entry-and-exit) and [Minecraft access/approval](#minecraft-launcher-access-and-approval). No game GUI, vendor account, download or gameplay. [Gate](#lunar-client-preparation-and-observation-gate). | command-only bindings for Ubuntu 26.04 and Fedora 44; complete-case acceptance remains separate |
 
 Generic Shell notifications, graphical VT6 and diagnostic-export viewers have no
-active customer requirement or acceptance credit. Chooser qualification follows
-the actual Gtk.FileDialog backend, not an unused compatibility matrix.
+active customer requirement or acceptance credit.
 Remote desktop testing is excluded by developer direction; no provider binding,
 qualification task or remote acceptance is allocated.
 

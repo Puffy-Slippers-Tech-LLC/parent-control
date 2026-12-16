@@ -10,6 +10,7 @@ from common.oh_no_parent_control_ui.translation_widgets import (
 from dataclasses import replace
 from common.oh_no_parent_control_ui.diagnostic_events import get_logger, error_code
 import hashlib
+import os
 from pathlib import Path
 import threading
 
@@ -21,6 +22,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .diagnostics import BUS_NAME, collect_logs
+from .application_ui import UIError, bind_ui
 from . import feedback_transport as transport
 from .rich_text_editor import RichTextEditor
 from common.oh_no_parent_control_ui.about import app_version
@@ -38,6 +40,13 @@ PRIVACY_URL = "https://tech.puffyslippers.com/oh-no-parent-control/privacy/"
 def _non_kiosk_automation_id(kiosk_session: bool, identity: str):
     """Do not publish identities for controls unavailable in the kiosk."""
     return None if kiosk_session else identity
+
+
+def _local_file(path):
+    if (type(path) is not str or "\0" in path or not os.path.isabs(path)
+            or len(os.fsencode(path)) > 4096):
+        raise UIError("InvalidArgument")
+    return Gio.File.new_for_path(path)
 
 
 def _attachment_automation_key(attachment, existing_keys):
@@ -111,6 +120,7 @@ class FeedbackDialog(Adw.Window):
         self._disposed = False
         self._submission = None
         self._logs = None
+        self._choosing_attachments = False
         self._cancelled = threading.Event()
         self._receipt_id = None
         self._success_dialog = None
@@ -268,6 +278,9 @@ class FeedbackDialog(Adw.Window):
                          automation_id=_non_kiosk_automation_id(
                              kiosk_session, "feedback-download-logs"))
         self._download_button.connect("clicked", self._download_logs)
+        if not kiosk_session:
+            bind_ui(self._download_button, export_logs=self.export_logs)
+            bind_ui(self._add_attachment_button, add_attachments=self.add_attachments)
         self._download_button.set_visible(not kiosk_session)
         attachment_actions.append(self._download_button)
         attachment_actions.append(self._attachment_button)
@@ -752,12 +765,14 @@ class FeedbackDialog(Adw.Window):
         )
 
     def _choose_attachments(self, _button=None):
-        if self._busy or self._collecting or self._kiosk_session:
+        if self._busy or self._collecting or self._kiosk_session or self._choosing_attachments:
             return
         chooser = localized(Gtk.FileDialog, title=m.ADD_FEEDBACK_ATTACHMENTS, translation_owner=self)
+        self._choosing_attachments = True
         chooser.open_multiple(self, None, self._attachments_selected)
 
     def _attachments_selected(self, chooser, result):
+        self._choosing_attachments = False
         try:
             selected = chooser.open_multiple_finish(result)
         except GLib.Error as error:
@@ -765,7 +780,20 @@ class FeedbackDialog(Adw.Window):
                 LOG.warning("feedback.003", error_type=error_code(error))
                 self._set_status(m.COULD_NOT_CHOOSE_ATTACHMENTS_TRY_AGAIN, error=True)
             return
-        files = [selected.get_item(index) for index in range(selected.get_n_items())]
+        if not self._disposed:
+            files = [selected.get_item(index) for index in range(selected.get_n_items())]
+            self._load_attachments(files)
+
+    def add_attachments(self, paths):
+        """Apply an explicit local selection through the regular attachment loader."""
+        if (self._disposed or self._busy or self._collecting or self._kiosk_session
+                or self._choosing_attachments):
+            raise UIError("Unavailable")
+        if type(paths) is not list or len(paths) > transport.MAX_ATTACHMENT_COUNT + 1:
+            raise UIError("InvalidArgument")
+        self._load_attachments([_local_file(path) for path in paths])
+
+    def _load_attachments(self, files):
         if not files:
             return
         if len(self._user_attachments) + len(files) > transport.MAX_ATTACHMENT_COUNT:
@@ -886,14 +914,22 @@ class FeedbackDialog(Adw.Window):
         self._choose_download(self._logs)
 
     def _choose_download(self, data):
-        self._logs = data
         if not self.get_visible():
             self._download_done(m.LOGS_READY_TO_REVIEW)
-            return GLib.SOURCE_REMOVE
+            return
         chooser = localized(Gtk.FileDialog, title=m.DOWNLOAD_DIAGNOSTIC_LOGS,
                                  initial_name="diagnostic-logs.zip", translation_owner=self)
         chooser.save(self, None, self._download_selected, data)
-        return GLib.SOURCE_REMOVE
+
+    def export_logs(self, path):
+        """Export the current reviewed snapshot to an explicit local path."""
+        if (self._disposed or self._busy or self._collecting or self._kiosk_session
+                or self._choosing_attachments or not self._include_logs or self._logs is None):
+            raise UIError("Unavailable")
+        destination = _local_file(path)
+        self._set_busy(True)
+        LOG.info("feedback.009")
+        self._write_diagnostic_logs(destination, self._logs)
 
     def _download_selected(self, chooser, result, data):
         try:
@@ -905,6 +941,9 @@ class FeedbackDialog(Adw.Window):
                 LOG.warning("feedback.011", error_type=error_code(error))
                 self._download_done(m.COULD_NOT_CHOOSE_A_DOWNLOAD_LOCATION_TRY_AGAIN)
             return
+        self._write_diagnostic_logs(destination, data)
+
+    def _write_diagnostic_logs(self, destination, data):
         destination.replace_contents_bytes_async(
             GLib.Bytes.new(data), None, False,
             Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION,

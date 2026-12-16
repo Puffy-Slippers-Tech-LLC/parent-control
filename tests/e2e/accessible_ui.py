@@ -1,7 +1,7 @@
 """Bounded Application UI operations beside qualified external providers.
 
 This file also runs as a standalone program in the guarded guest. Product
-controls use the shared public UIClient facade; desktop/login/chooser providers
+controls use the shared public UIClient facade; desktop/login providers
 retain their scoped public interfaces. It never reads product policy/storage.
 Only fixed operation names and sanitized results cross the controller boundary.
 """
@@ -31,13 +31,13 @@ except ModuleNotFoundError as error:
         raise
     from tests.e2e import session_control
 try:
-    from download_destination import download_directory
+    from download_destination import EXPORT_FILENAME, UNWRITABLE_DIRECTORY, download_directory
 except ModuleNotFoundError as error:
     if error.name != 'download_destination':
         raise
     # Host Shell probes import this reader as a package without the standalone
     # guest's module directory on sys.path.
-    from tests.e2e.download_destination import download_directory
+    from tests.e2e.download_destination import EXPORT_FILENAME, UNWRITABLE_DIRECTORY, download_directory
 try:
     from public_atspi import ProviderDisappeared
 except ImportError:
@@ -2016,32 +2016,6 @@ EXTERNAL_PROVIDER_CONTRACTS = {
         },
         'blocked_consumers': ('keyring unlock', 'recipient safety', 'prompt dismissal'),
     },
-    'gtk-file-chooser': {
-        'application_id': None,
-        'surfaces': {
-            'file-chooser': (None, {
-                'location': None, 'file-choice': None,
-                'accept': None, 'cancel': None,
-            }),
-        },
-        'blocked_consumers': ('FILE03 native chooser route',
-                              'FEED06 native chooser route',
-                              'FEED08 native diagnostic-save route'),
-    },
-    'xdg-desktop-portal-gnome-nautilus': {
-        'application_id': None,
-        'surfaces': {
-            'file-chooser': (None, {
-                # These GTK 4 Builder IDs are published by the installed
-                # Nautilus provider, but the dialog, cancel action and dynamic
-                # file choices have no provider-owned IDs.
-                'location': 'filename_entry', 'file-choice': None,
-                'accept': 'accept_button', 'cancel': None,
-            }),
-        },
-        'blocked_consumers': ('FILE03 portal route', 'FEED06 portal route',
-                              'FEED08 portal diagnostic-save route'),
-    },
     'gnome-text-editor': {
         'application_id': None,
         'surfaces': {
@@ -2334,21 +2308,15 @@ class KioskDiagnostic:
 
 CHOOSER_FILES = ('Second note.txt', 'Synthetic note.txt')
 CHOOSER_DIRECTORY = '/home/onpc-parent-jamie/.onpc-e2e-synthetic-files'
-CHOOSER_OPERATIONS = frozenset('chooser-' + suffix for suffix in (
-    'wrong-entry', 'open', 'location', 'files', 'accept', 'attachments',
-    'reopen', 'cancel', 'preserved'))
+CHOOSER_OPERATIONS = frozenset(('chooser-accept', 'chooser-attachments',
+                                'chooser-cancel', 'chooser-preserved'))
 OPERATIONS |= CHOOSER_OPERATIONS
-SAVE_DIRECTORY = str(download_directory('/home/onpc-parent-jamie'))
-SAVE_NAMES = ('Selected diagnostics.zip', 'Cancelled diagnostics.zip')
-SAVE_OPERATIONS = frozenset('save-chooser-' + suffix for suffix in (
-    'wrong-entry', 'open', 'name', 'location', 'navigated', 'destination', 'restored', 'accept',
-    'result', 'reopen', 'cancel-name', 'cancel', 'preserved'))
-SAVE_OPERATIONS |= frozenset('export-' + operation for operation in SAVE_OPERATIONS)
-SAVE_OPERATIONS |= frozenset('denied-export-save-chooser-' + suffix for suffix in (
-    'open', 'name', 'location', 'navigated', 'destination', 'restored', 'accept', 'result'))
-OPERATIONS |= SAVE_OPERATIONS
+SAVE_PATH = download_directory('/home/onpc-parent-jamie') / EXPORT_FILENAME
+EXPORT_OPERATIONS = frozenset(('diagnostic-export', 'diagnostic-export-denied',
+                               'diagnostic-export-refused'))
+OPERATIONS |= EXPORT_OPERATIONS
 DRAFT_OPERATIONS = frozenset('draft-' + name for name in (
-    'chooser-open', 'chooser-location', 'chooser-files', 'chooser-accept',
+    'chooser-accept',
     'feedback-draft', 'feedback-draft-reread', 'feedback-draft-reopen',
     'feedback-privacy-open', 'feedback-privacy-returned',
     'feedback-reopen', 'feedback-reread',
@@ -2421,7 +2389,7 @@ BOUNDARY_OPERATIONS = frozenset(
     ['boundary-clear-small', 'boundary-clear-count', 'boundary-exclude-logs', 'boundary-remove-total',
      'boundary-source-unchanged', *BOUNDARY_REMOVALS]
     + [f'boundary-{batch}-{step}' for batch in BOUNDARY_BATCHES
-       for step in ('before', 'open', 'location', 'files', 'accept', 'result', 'preserved')])
+       for step in ('before', 'accept', 'result', 'preserved')])
 OPERATIONS |= BOUNDARY_OPERATIONS
 
 
@@ -2441,63 +2409,13 @@ def boundary_expected(operation):
         state = BOUNDARY_STATES[transitions[operation]]
     else:
         _, batch, step = operation.split('-')
-        if step in ('open', 'location', 'files', 'accept'):
+        if step == 'accept':
             return {'checked': operation}
         state = BOUNDARY_STATES[BOUNDARY_BATCHES[batch][0 if step == 'before' else 1]]
     return {'checked': operation, 'items': [[name, attachment_size(data)] for name, data in state[0]],
             'status': state[1], 'include_logs': state[2]}
 
 
-def validate_chooser_portal_owner(query, caller_pid, provider_pid):
-    """Bind the sole Nautilus request to its public portal caller identity.
-
-    Portal windows import a Wayland parent surface, not a GtkWindow, so GTK
-    cannot publish CONTROLLED_BY across that boundary. The documented Request
-    path embeds the caller's session-bus name. Nautilus exports that same
-    handle for exactly the lifetime of its chooser. Require one request and
-    one chooser, never infer ownership from a translated window title.
-    """
-    from xml.etree import ElementTree
-
-    bus = 'org.freedesktop.DBus'
-    bus_path = '/org/freedesktop/DBus'
-    def dbus(method, name):
-        return query(bus, bus_path, bus, method, 's', (name,))
-    def inspect(owner, path):
-        xml = query(owner, path, 'org.freedesktop.DBus.Introspectable', 'Introspect', '', ())
-        require(type(xml) is str and len(xml) <= 65536 and '<!ENTITY' not in xml,
-                'ui:chooser-request-observation')
-        try:
-            root = ElementTree.fromstring(xml)
-        except ElementTree.ParseError as error:
-            raise UiError('ui:chooser-request-observation') from error
-        require(root.tag == 'node', 'ui:chooser-request-observation')
-        return root
-    owner = dbus('GetNameOwner', 'org.gnome.Nautilus')
-    require(type(owner) is str and re.fullmatch(r':[0-9]+\.[0-9]+', owner),
-            'ui:chooser-provider-owner')
-    require(dbus('GetConnectionUnixProcessID', owner) == provider_pid,
-            'ui:chooser-provider-owner')
-    base = '/org/freedesktop/portal/desktop/request'
-    senders = inspect(owner, base).findall('node')
-    require(len(senders) == 1, 'ui:chooser-request-ambiguous')
-    sender = senders[0].get('name', '')
-    require(re.fullmatch(r'[0-9]+_[0-9]+', sender), 'ui:chooser-request-caller')
-    caller_name = ':' + sender.replace('_', '.')
-    require(dbus('GetConnectionUnixProcessID', caller_name) == caller_pid,
-            'ui:chooser-request-caller')
-    tokens = inspect(owner, base + '/' + sender).findall('node')
-    require(len(tokens) == 1, 'ui:chooser-request-ambiguous')
-    token = tokens[0].get('name', '')
-    require(re.fullmatch(r'[A-Za-z0-9_]{1,255}', token), 'ui:chooser-request-token')
-    path = base + '/' + sender + '/' + token
-    for service, interface in ((owner, 'org.freedesktop.impl.portal.Request'),
-                               ('org.freedesktop.portal.Desktop', 'org.freedesktop.portal.Request')):
-        interfaces = [item.get('name') for item in inspect(service, path).findall('interface')]
-        require(interfaces.count(interface) == 1, 'ui:chooser-request-interface')
-    require(dbus('GetNameOwner', 'org.gnome.Nautilus') == owner
-            and dbus('GetConnectionUnixProcessID', caller_name) == caller_pid,
-            'ui:chooser-request-replaced')
 
 
 class AccessibleUI:
@@ -4541,545 +4459,82 @@ class AccessibleUI:
     def about(self):
         return self.id_target('about-dialog')
 
-    def chooser_snapshot(self, *, mode='open', absent=False):
-        """FILE03 provider exception, scoped to feedback's transient chooser.
-
-        Native GTK and Nautilus portal routes are separate. Dynamic entries use
-        provider-local names only after owner, transient caller and mode proofs.
-        No title, geometry, global label or positional target fallback.
-        """
+    def _feedback_file_action(self, identity, operation, value, *, refusal=None):
         require(not self.input_uncertain, 'ui:uncertain-input')
-        require(mode in ('open', 'save'), 'ui:chooser-mode')
-        nodes, edges, ids, facts = self.read_snapshot()
-        observation = (nodes, edges, ids, facts)
-        caller = self.snapshot_owned_target('feedback-dialog', observation=observation,
-                                            check_prompt=False)
-        require(caller is not None, 'ui:chooser-caller')
-        caller_pid = caller.get_process_id()
-        candidates = []
-        for node in nodes:
-            if ids[node] not in ('', 'NautilusFileChooser', 'GtkFileChooserDialog') or not facts[node]['showing'] or facts[node]['role'] not in (
-                    'dialog', 'file chooser', 'frame', 'window'):
-                continue
-            scoped = self.snapshot_scope(nodes, edges, node)
-            accepts = [item for item in scoped if ids[item] == 'accept_button']
-            # Native GTK does not expose an accept Builder ID.
-            if not accepts and node.get_process_id() == caller_pid:
-                accepts = [item for item in scoped if facts[item]['role'] in ('button', 'push button')
-                           and facts[item]['name'] in ('Open', 'Save')]
-            if accepts:
-                candidates.append((node, scoped, accepts))
-        require(len(candidates) <= 1, 'ui:chooser-ambiguous')
-        if not candidates:
-            self.handle_system_prompt(observation=(nodes, edges, facts))
-            if absent:
-                return True
-        require(len(candidates) == 1, 'ui:chooser-entry')
-        window, scoped, accepts = candidates[0]
-        pid = window.get_process_id()
-        route = 'gtk-native' if pid == caller_pid else 'nautilus-portal'
-        if route == 'nautilus-portal':
-            application = window.get_application()
-            require(application in nodes and application.get_process_id() == pid
-                    and facts[application]['role'] == 'application'
-                    and (ids[application] == 'org.gnome.Nautilus' or
-                         facts[application]['name'] in ('org.gnome.Nautilus', 'nautilus', 'Files')),
-                    'ui:chooser-provider-owner')
-        relations = [relation for relation in window.get_relation_set()
-                     if relation.get_relation_type() == self.api.RelationType.CONTROLLED_BY]
-        print(json.dumps({'event': 'chooser-ownership', 'route': route,
-                          'caller_relations': len(relations)}, sort_keys=True), file=sys.stderr, flush=True)
-        if route == 'nautilus-portal':
-            # An explicit contradictory relation must never fall back to the
-            # portal proof. The expected imported Wayland parent has no GTK
-            # relation; bind its live request to the already validated caller.
-            require(not relations or (len(relations) == 1 and relations[0].get_n_targets() == 1
-                    and relations[0].get_target(0) == caller), 'ui:chooser-transient-caller')
-            self.chooser_portal_owner(caller_pid, pid)
-        else:
-            require(len(relations) == 1 and relations[0].get_n_targets() == 1
-                    and relations[0].get_target(0) == caller, 'ui:chooser-transient-caller')
-        require(self.surface_available(window)
-                and self.has_state(window, self.api.StateType.MODAL), 'ui:chooser-active')
-        require(len(accepts) == 1 and facts[accepts[0]]['name'] ==
-                ('Open' if mode == 'open' else 'Save'), 'ui:chooser-mode')
-        require(mode != 'save' or route == 'nautilus-portal', 'ui:chooser-save-provider')
-        # Nautilus sends RESPONSE_USER_CANCELLED from its window close
-        # request. Its GTK window control exposes "Close", with no Builder
-        # ID or separate Cancel button. Keep this binding provider-local;
-        # native GTK still requires its explicit Cancel action.
-        cancel_name = 'Close' if route == 'nautilus-portal' else 'Cancel'
-        # AT-SPI now names PUSH_BUTTON "button"; older readers use
-        # "push button". Both denote the same public control role.
-        cancels = [item for item in scoped if facts[item]['role'] in ('button', 'push button')
-                   and facts[item]['name'] == cancel_name]
-        if len(cancels) != 1:
-            print(json.dumps({'event': 'chooser-cancel-resolution', 'route': route,
-                'label_matches': sum(facts[item]['name'] == cancel_name for item in scoped),
-                'button_matches': len(cancels)}, sort_keys=True), file=sys.stderr, flush=True)
-        require(len(cancels) == 1, 'ui:chooser-cancel')
-        require(all(item.get_process_id() == pid for item in (accepts[0], cancels[0])),
-                'ui:chooser-control-owner')
-        require(all(not self.has_state(item, self.api.StateType.DEFUNCT) for item in scoped),
-                'ui:chooser-stale')
-        require(not any(facts[item]['role'] == 'password text' for item in scoped),
-                'ui:chooser-secret-surface')
-        # The external modal is expected only after this exact snapshot proves
-        # its provider, caller, mode and controls. Other modals (including any
-        # nested prompt) still refuse; this does not exempt the provider app.
-        self.handle_system_prompt(observation=(nodes, edges, facts),
-                                  nonsecret_surface=window)
-        if absent:
-            return False
-        return window, scoped, ids, facts, accepts[0], cancels[0], route
-
-    def chooser_portal_owner(self, caller_pid, provider_pid):
-        from gi.repository import Gio, GLib
-        address = os.environ.get('DBUS_SESSION_BUS_ADDRESS')
-        require(bool(address), 'ui:chooser-session-bus')
-        connection = Gio.DBusConnection.new_for_address_sync(
-            address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT |
-            Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
-        connection.set_exit_on_close(False)
-        def query(bus, path, interface, method, signature, args):
-            return connection.call_sync(
-                bus, path, interface, method,
-                GLib.Variant('(' + signature + ')', args) if signature else None,
-                None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None).unpack()[0]
-        try:
-            validate_chooser_portal_owner(query, caller_pid, provider_pid)
-        finally:
-            connection.close_sync(None)
-
-    def chooser_metadata(self, *, mode='open'):
-        from gi.repository import Gio
-        window, _, _, _, _, _, route = self.chooser_snapshot(mode=mode)
-        pid = window.get_process_id()
-        environment = dict(item.split(b'=', 1) for item in
-                           Path('/proc/' + str(pid) + '/environ').read_bytes().split(b'\0') if b'=' in item)
-        locale = (environment.get(b'LC_ALL') or environment.get(b'LC_MESSAGES')
-                  or environment.get(b'LANG') or b'C').decode('ascii')
-        package = 'nautilus' if route == 'nautilus-portal' else 'libgtk-4-1'
-        version = session_control.installed_package_version(package)
-        sources = Gio.Settings.new('org.gnome.desktop.input-sources').get_value('sources').unpack()
-        return {'route': route, **validate_shell_metadata({
-            'version': version, 'locale': locale, 'keyboard': [list(source) for source in sources]})}
-
-    def chooser_selection(self, expected=None, *, profile='standard'):
-        require(profile == 'standard' or profile in BOUNDARY_FILES, 'ui:chooser-profile')
-        files = CHOOSER_FILES if profile == 'standard' else tuple(name for name, _ in BOUNDARY_FILES[profile])
-        window, scoped, ids, facts, accept, cancel, route = self.chooser_snapshot()
-        views = [node for node in scoped
-                 if (self.has_state(node, self.api.StateType.MULTISELECTABLE)
-                     or (route == 'nautilus-portal' and facts[node]['name'] == 'Content View'))
-                 and node.get_selection_iface() is not None]
-        # GtkGridView advertises MULTISELECTABLE only for GtkMultiSelection,
-        # but Nautilus uses its own GtkSelectionModel implementation. Bind its
-        # scoped Content View instead; exact two-file readback, not that model
-        # type hint, proves successful multi-selection before Open.
-        require(len(views) == 1, 'ui:chooser-multiple-mode')
-        view = views[0]
-        children = [view.get_child_at_index(index) for index in range(view.get_child_count())]
-        require(len(children) == len(files) and all(child in scoped for child in children),
-                'ui:chooser-file-set')
-        # Nautilus's a11y-name includes the file role, even though the visible
-        # basename does not. Keep this exact English provider binding local;
-        # do not strip arbitrary suffixes or accept similarly named folders.
-        labels = {name + ('. File' if route == 'nautilus-portal' else ''): name
-                  for name in files}
-        names = [child.get_name() for child in children]
-        if sorted(names) != sorted(labels):
-            print(json.dumps({'event': 'chooser-file-labels', 'route': route,
-                'expected_matches': sum(name in labels for name in names)}, sort_keys=True),
-                file=sys.stderr, flush=True)
-        require(sorted(names) == sorted(labels), 'ui:chooser-file-set')
-        selection = view.get_selection_iface()
-        count = self.api.Selection.get_n_selected_children(selection)
-        require(type(count) is int and 0 <= count <= len(files), 'ui:chooser-selection')
-        selected = [self.api.Selection.get_selected_child(selection, index) for index in range(count)]
-        require(len(set(selected)) == count and all(child in children for child in selected),
-                'ui:chooser-selection')
-        names_selected = sorted(labels[child.get_name()] for child in selected)
-        require(expected is None or names_selected == list(expected), 'ui:chooser-partial-selection')
-        return view, children, names_selected, accept, cancel, route
-
-    def chooser_select_files(self, *, profile='standard'):
-        # The prepared directory contains only the two declared synthetic
-        # files. SelectAll avoids individual row navigation and modifier state.
-        view, _, _, _, _, _ = self.chooser_selection(profile=profile)
-        require(all(self.has_state(view, state) for state in (
-                    self.api.StateType.SENSITIVE, self.api.StateType.VISIBLE,
-                    self.api.StateType.SHOWING)),
-                'ui:chooser-file-target')
+        node = self.id_target(identity, sensitive=True)
+        require(hasattr(node, 'ui_element') and node.ui_element.surface_id == 'feedback-dialog'
+                and operation in node.ui_element.snapshot()['operations'],
+                'ui:feedback-file-operation')
         self.input_uncertain = True
-        require(self.api.Selection.select_all(view.get_selection_iface()),
-                'ui:chooser-selection-refused')
-        self.input_uncertain = False
         try:
-            files = CHOOSER_FILES if profile == 'standard' else tuple(name for name, _ in BOUNDARY_FILES[profile])
-            self.wait(lambda: self.chooser_selection(files, profile=profile), 'chooser-selection',
-                      prompt_in_predicate=True)
-        except BaseException:
-            self.input_uncertain = True
-            raise
-
-    def chooser_location_field(self, *, mode='open'):
-        window, scoped, ids, facts, _, _, _ = self.chooser_snapshot(mode=mode)
-        fields = [node for node in scoped if facts[node]['role'] in ('text', 'entry')
-                  and all(self.has_state(node, state) for state in (
-                      self.api.StateType.EDITABLE, self.api.StateType.FOCUSED,
-                      self.api.StateType.SENSITIVE, self.api.StateType.VISIBLE,
-                      self.api.StateType.SHOWING))]
-        require(len(fields) == 1, 'ui:chooser-location-focus')
-        field = fields[0]
-        require(ids[field] in ('filename_entry', 'location_entry', 'entry')
-                and field.get_process_id() == window.get_process_id(), 'ui:chooser-location-id')
-        return field
-
-    def save_chooser_field(self, kind, *, focused=True):
-        window, scoped, ids, facts, _, _, _ = self.chooser_snapshot(mode='save')
-        require(kind in ('name', 'location'), 'ui:save-field-kind')
-        fields = [node for node in scoped if ids[node] ==
-                  ('filename_entry' if kind == 'name' else 'location_entry')]
-        if len(fields) != 1:
-            target = 'filename_entry' if kind == 'name' else 'location_entry'
-            print(json.dumps({'event': 'save-field-resolution', 'kind': kind,
-                'id_matches': sum(ids[node] == target for node in scoped),
-                'role_matches': sum(facts[node]['role'] in ('text', 'entry') for node in fields),
-                'showing_matches': sum(facts[node]['showing'] for node in fields)},
-                sort_keys=True), file=sys.stderr, flush=True)
-        require(bool(fields), 'ui:save-field-missing')
-        require(len(fields) == 1, 'ui:save-field-ambiguous')
-        field = fields[0]
-        require(facts[field]['role'] in ('text', 'entry'), 'ui:save-field-role')
-        require(field.get_process_id() == window.get_process_id(), 'ui:save-field-owner')
-        if focused:
-            require(all(self.has_state(field, state) for state in (
-                self.api.StateType.EDITABLE, self.api.StateType.FOCUSED,
-                self.api.StateType.SENSITIVE, self.api.StateType.VISIBLE,
-                self.api.StateType.SHOWING)), 'ui:save-field-focus')
-        return field
-
-    def save_chooser_text(self, kind, expected, *, replace=False, focused=True):
-        field = self.save_chooser_field(kind, focused=focused)
-        if replace:
-            editable = field.get_editable_text_iface()
-            require(editable is not None, 'ui:save-field-editable')
-            self.input_uncertain = True
-            require(self.api.EditableText.set_text_contents(editable, expected),
-                    'ui:save-field-refused')
-            self.input_uncertain = False
-        try:
-            field = self.save_chooser_field(kind, focused=focused)
-            text = field.get_text_iface()
-            require(text is not None and self.api.Text.get_character_count(text) == len(expected)
-                    and self.api.Text.get_text(text, 0, len(expected)) == expected,
-                    'ui:save-field-readback')
-        except BaseException:
-            if replace:
-                self.input_uncertain = True
-            raise
-
-    def save_chooser_location_closed(self, snapshot):
-        _, scoped, ids, facts, _, _, _ = snapshot
-        fields = [node for node in scoped if ids[node] == 'location_entry']
-        require(len(fields) <= 1, 'ui:save-field-ambiguous')
-        require(not fields or not facts[fields[0]]['showing'], 'ui:save-location-still-open')
-
-    def save_chooser_restore_name(self):
-        # Nautilus collapses its transient filename entry on focus loss. Escape
-        # dismisses Location, not that collapsed state. Its no-ID edit button
-        # is publicly LABELLED_BY the provider's filename_label; Reset is a
-        # separate control and must never be used to recover the chosen name.
-        snapshot = self.chooser_snapshot(mode='save')
-        self.save_chooser_location_closed(snapshot)
-        window, scoped, ids, facts, _, _, _ = snapshot
-        labels = [node for node in scoped if ids[node] == 'filename_label']
-        require(len(labels) == 1, 'ui:save-name-label')
-        label = labels[0]
-        require(facts[label]['role'] == 'label' and facts[label]['name'] == SAVE_NAMES[0]
-                and label.get_process_id() == window.get_process_id(), 'ui:save-name-label')
-        buttons = []
-        for node in scoped:
-            if facts[node]['role'] not in ('button', 'push button'):
-                continue
-            targets = [relation.get_target(index) for relation in node.get_relation_set()
-                       if relation.get_relation_type() == self.api.RelationType.LABELLED_BY
-                       for index in range(relation.get_n_targets())]
-            if label in targets:
-                require(targets == [label], 'ui:save-name-edit-label')
-                buttons.append(node)
-        require(len(buttons) == 1, 'ui:save-name-edit-ambiguous')
-        button = buttons[0]
-        require(button.get_process_id() == window.get_process_id()
-                and facts[button]['name'] == SAVE_NAMES[0], 'ui:save-name-edit-owner')
-        self._invoke_target(button)
-        try:
-            def ready():
-                try:
-                    return self.save_chooser_field('name')
-                except UiError as error:
-                    if str(error) == 'ui:save-field-missing':
-                        return None
-                    raise
-            self.wait(ready, 'save-chooser-name-revealed', prompt_in_predicate=True)
-            self.save_chooser_text('name', SAVE_NAMES[0])
-        except BaseException:
-            self.input_uncertain = True
-            raise
-
-    def save_chooser_operation(self, operation):
-        """Nautilus Save binding; destination readback precedes the real Save."""
-        require(operation in SAVE_OPERATIONS, 'ui:save-operation')
-        denied = operation.startswith('denied-')
-        normalized = operation.removeprefix('denied-')
-        projection = 'synthetic-first' if normalized.startswith('export-') else 'initial-empty'
-        step = normalized.removeprefix('export-').removeprefix('save-chooser-')
-        directory = SAVE_DIRECTORY + ('/Unwritable' if denied else '')
-        result = {'checked': operation}
-        if step == 'wrong-entry':
-            self.feedback_snapshot(projection)
-            try:
-                self.chooser_snapshot(mode='save')
-            except UiError as error:
-                require(str(error) == 'ui:chooser-entry', 'ui:save-refusal')
-            else:
-                raise UiError('ui:save-refusal-missing')
-        elif step in ('open', 'reopen'):
-            self.wait_feedback_collection()
-            def unopened():
-                # A cancelled portal provider can retire between enumeration
-                # and GetItems. Only a complete fresh read proves absence;
-                # a present chooser still refuses immediately. Download stays
-                # outside the read retry so it is never replayed.
-                require(self.chooser_snapshot(mode='save', absent=True), 'ui:chooser-already-open')
-                return True
-            self.wait(unopened, 'save-chooser-entry', prompt_in_predicate=True)
-            self.activate_id('feedback-download-logs')
-            def ready():
-                try:
-                    return self.chooser_snapshot(mode='save')
-                except UiError as error:
-                    if str(error) in ('ui:chooser-entry', 'ui:chooser-active'):
-                        return None
-                    raise
-            self.wait(ready, operation, prompt_in_predicate=True)
-            try:
-                self.chooser_snapshot(mode='open')
-            except UiError as error:
-                require(str(error) == 'ui:chooser-mode', 'ui:save-refusal')
-            else:
-                raise UiError('ui:save-refusal-missing')
-            result['provider'] = {**self.chooser_metadata(mode='save'),
-                                  'mode': 'save', 'caller': 'parent-feedback'}
-        elif step in ('name', 'cancel-name'):
-            self.save_chooser_text('name', SAVE_NAMES[step == 'cancel-name'], replace=True)
-        elif step == 'location':
-            self.save_chooser_text('location', directory + '/', replace=True)
-        elif step == 'navigated':
-            def navigated():
-                _, scoped, ids, facts, _, _, _ = self.chooser_snapshot(mode='save')
-                fields = [node for node in scoped if ids[node] == 'location_entry']
-                require(len(fields) <= 1, 'ui:save-field-ambiguous')
-                return not fields or not facts[fields[0]]['showing']
-            self.wait(navigated, operation, prompt_in_predicate=True)
-        elif step == 'destination':
-            # Ctrl+L after navigation exposes the provider's current directory,
-            # independently of the earlier text supplied before Enter.
-            # Editor disappearance is not navigation completion. After the
-            # single worker shortcut, wait only for its accessibility projection;
-            # ambiguity and unsafe fields still refuse without replaying input.
-            def ready():
-                try:
-                    return self.save_chooser_field('location')
-                except UiError as error:
-                    if str(error) == 'ui:save-field-missing':
-                        return None
-                    raise
-            self.wait(ready, operation, prompt_in_predicate=True)
-            self.save_chooser_text('location', directory)
-        elif step in ('restored', 'accept'):
-            if step == 'restored':
-                self.save_chooser_restore_name()
-            else:
-                def ready():
-                    # Provider children can retire after the complete tree
-                    # read but before the live state checks. Reacquire the
-                    # entire guarded preflight; never retry the Save action.
-                    snapshot = self.chooser_snapshot(mode='save')
-                    self.save_chooser_location_closed(snapshot)
-                    self.save_chooser_text('name', SAVE_NAMES[0])
-                    return snapshot[4]
-                accept = self.wait(ready, 'save-chooser-accept-ready',
-                                   prompt_in_predicate=True)
-            if step == 'accept':
-                self._invoke_target(accept)
-                try:
-                    self.wait(lambda: self.chooser_snapshot(mode='save', absent=True),
-                              'save-chooser-closed', prompt_in_predicate=True)
-                except BaseException:
-                    self.input_uncertain = True
-                    raise
-        elif step == 'cancel':
-            self.save_chooser_text('name', SAVE_NAMES[1])
-            self._invoke_target(self.chooser_snapshot(mode='save')[5])
-            try:
-                self.wait(lambda: self.chooser_snapshot(mode='save', absent=True),
-                          'save-chooser-closed', prompt_in_predicate=True)
-            except BaseException:
-                self.input_uncertain = True
+            getattr(node.ui_element, operation)(value)
+        except Exception as error:
+            if refusal is None or getattr(error, 'code', None) != refusal:
                 raise
         else:
-            self.wait_feedback_collection()
-            if step == 'result':
-                self.save_app_result('Could not save logs. Try another location.' if denied
-                                     else 'Downloaded · Ready to examine')
-            # The cancelled portal may retire after collection readiness was
-            # read. Reacquire a complete snapshot under the shared read deadline;
-            # never omit its failed subtree or replay chooser input. Draft and
-            # ownership mismatches remain immediate refusals.
-            self.wait(lambda: self.feedback_snapshot(projection), 'save-draft-result',
-                      prompt_in_predicate=True)
-        return result
-
-    def save_app_result(self, expected):
-        """Wait for the app's exact public outcome after the chooser has closed."""
-        require(expected in ('Could not save logs. Try another location.',
-                             'Downloaded · Ready to examine'), 'ui:save-app-expectation')
-        def ready():
-            require(self.chooser_snapshot(mode='save', absent=True), 'ui:save-chooser-remains')
-            row = self.id_target('feedback-logs-row')
-            require(row.get_process_id() == self.id_target('feedback-dialog').get_process_id(),
-                    'ui:save-app-owner')
-            if hasattr(row, 'ui_element'):
-                # Product API rows expose the subtitle as description/text,
-                # not an anonymous AT-SPI DESCRIBED_BY child. Keep the exact
-                # outcome and independently read the displayed logical text.
-                metadata = row.snapshot()
-                require(metadata.get('id') == 'feedback-logs-row'
-                        and metadata.get('surface_id') == 'feedback-dialog',
-                        'ui:save-app-owner')
-                subtitle = metadata.get('description')
-                require(type(subtitle) is str and 0 < len(subtitle) <= 128,
-                        'ui:save-app-result')
-                require(row.getText() == 'diagnostic-logs.zip\n' + subtitle,
-                        'ui:save-app-result')
-                return subtitle == expected
-            descriptions = [relation.get_target(index)
-                for relation in row.get_relation_set()
-                if relation.get_relation_type() == self.api.RelationType.DESCRIBED_BY
-                for index in range(relation.get_n_targets())]
-            require(len(descriptions) == 1 and descriptions[0] in self.read_snapshot(row)[0],
-                    'ui:save-app-result')
-            require(descriptions[0].get_process_id() == row.get_process_id(), 'ui:save-app-owner')
-            return descriptions[0].get_name() == expected
-        self.wait(ready, 'save-app-result')
-
-    def chooser_set_location(self, *, profile='standard'):
-        require(profile == 'standard' or profile in BOUNDARY_FILES, 'ui:chooser-profile')
-        field = self.chooser_location_field()
-        editable = field.get_editable_text_iface()
-        require(editable is not None, 'ui:chooser-location-editable')
-        # A trailing slash denotes the prepared directory and avoids path
-        # completion extending the final component during keyboard typing.
-        location = CHOOSER_DIRECTORY + ('' if profile == 'standard' else '-' + profile) + '/'
-        self.input_uncertain = True
-        require(self.api.EditableText.set_text_contents(editable, location),
-                'ui:chooser-location-refused')
+            require(refusal is None, 'ui:feedback-file-refusal-missing')
         self.input_uncertain = False
-        try:
-            # Reacquire after the mutation; API success alone is not readback.
-            text = self.chooser_location_field().get_text_iface()
-            require(text is not None and self.api.Text.get_character_count(text) == len(location)
-                    and self.api.Text.get_text(text, 0, len(location)) == location,
-                    'ui:chooser-location')
-        except BaseException:
-            self.input_uncertain = True
-            raise
+
+    def diagnostic_export_operation(self, operation):
+        """Submit a fixed destination once, then read the product result and draft."""
+        require(operation in EXPORT_OPERATIONS, 'ui:export-operation')
+        self.wait_feedback_collection()
+        before = self.feedback_snapshot('synthetic-first')
+        if operation == 'diagnostic-export-refused':
+            self._feedback_file_action('feedback-download-logs', 'exportLogs', '',
+                                       refusal='InvalidArgument')
+        else:
+            denied = operation == 'diagnostic-export-denied'
+            path = SAVE_PATH.parent / UNWRITABLE_DIRECTORY / SAVE_PATH.name if denied else SAVE_PATH
+            self._feedback_file_action('feedback-download-logs', 'exportLogs', str(path))
+            expected = ('Could not save logs. Try another location.' if denied
+                        else 'Downloaded · Ready to examine')
+            def ready():
+                button = self.id_target('feedback-download-logs').ui_element
+                row = self.id_target('feedback-logs-row').ui_element
+                require(row.surface_id == button.surface_id == 'feedback-dialog'
+                        and row.client.owner == button.client.owner, 'ui:export-owner')
+                return button.enabled and row.getText() == 'diagnostic-logs.zip\n' + expected
+            self.wait(ready, 'diagnostic-export-result')
+        require(self.feedback_snapshot('synthetic-first') == before, 'ui:export-draft-changed')
+        return {'checked': operation}
+
+    def add_feedback_attachments(self, paths):
+        self._feedback_file_action('feedback-add-files', 'addAttachments',
+                                   [str(path) for path in paths])
 
     def chooser_operation(self, operation, *, profile='standard', boundary=None):
+        """Use explicit local selections and independently read the attachment list."""
         require(operation in CHOOSER_OPERATIONS, 'ui:chooser-operation')
         require(boundary is None or boundary in BOUNDARY_BATCHES
-                and profile == ('single' if boundary == 'changed' else boundary), 'ui:chooser-boundary')
-        require(profile == 'standard' or (profile in (*BOUNDARY_BATCHES, 'single') and operation in (
-            'chooser-open', 'chooser-location', 'chooser-files', 'chooser-accept')), 'ui:chooser-profile')
-        def ready(read, pending):
-            def observe():
+                and profile == ('single' if boundary == 'changed' else boundary),
+                'ui:chooser-boundary')
+        if operation == 'chooser-accept':
+            if boundary is not None:
+                self.feedback_snapshot(attachment_state=BOUNDARY_STATES[BOUNDARY_BATCHES[boundary][0]])
+            elif profile == 'single':
+                self.feedback_snapshot('formatted')
+            else:
+                require(profile == 'standard', 'ui:chooser-profile')
+                self.feedback_snapshot()
+            directory = Path(CHOOSER_DIRECTORY + ('' if profile == 'standard' else '-' + profile))
+            names = CHOOSER_FILES if profile == 'standard' else (name for name, _ in BOUNDARY_FILES[profile])
+            self.add_feedback_attachments([directory / name for name in names])
+        elif operation == 'chooser-cancel':
+            self.feedback_snapshot(attachments=True)
+            self.add_feedback_attachments([])
+        else:
+            def ready():
                 try:
-                    return read()
+                    return self.feedback_snapshot(attachments=True)
                 except UiError as error:
-                    if str(error) in pending:
+                    if str(error) in ('ui:feedback-attachment-set', 'ui:feedback-control',
+                                      'ui:feedback-validation', 'ui:feedback-editor'):
                         return None
                     raise
-            return self.wait(observe, operation, prompt_in_predicate=True)
-        if operation == 'chooser-wrong-entry':
-            self.feedback_snapshot()
-            try:
-                self.chooser_snapshot()
-            except UiError as error:
-                require(str(error) == 'ui:chooser-entry', 'ui:chooser-refusal')
-            else:
-                raise UiError('ui:chooser-refusal-missing')
-        elif operation in ('chooser-open', 'chooser-reopen'):
-            def opening_snapshot():
-                if boundary is not None:
-                    self.feedback_snapshot(attachment_state=BOUNDARY_STATES[BOUNDARY_BATCHES[boundary][0]])
-                elif profile == 'single':
-                    self.feedback_snapshot('formatted')
-                elif profile == 'standard':
-                    self.feedback_snapshot(attachments=operation == 'chooser-reopen')
-                else:
-                    self.feedback_snapshot(attachment_state=BOUNDARY_STATES[BOUNDARY_BATCHES[profile][0]])
-                require(self.chooser_snapshot(absent=True), 'ui:chooser-already-open')
-                return True
-            # A retired external provider can remain in registry discovery
-            # until GetItems. Reacquire the complete read before opening;
-            # attachment mismatches and an existing chooser still refuse.
-            ready(opening_snapshot, ())
-            self.activate_id('feedback-add-files')
-            ready(self.chooser_snapshot, ('ui:chooser-entry', 'ui:chooser-active'))
-            try:
-                self.chooser_snapshot(mode='save')
-            except UiError as error:
-                require(str(error) == 'ui:chooser-mode', 'ui:chooser-refusal')
-            else:
-                raise UiError('ui:chooser-refusal-missing')
-        elif operation == 'chooser-location':
-            self.chooser_set_location(profile=profile)
-        elif operation == 'chooser-files':
-            ready(lambda: self.chooser_selection(profile=profile), ('ui:chooser-file-set',))
-            self.chooser_select_files(profile=profile)
-        elif operation in ('chooser-accept', 'chooser-cancel'):
-            if operation == 'chooser-accept':
-                files = CHOOSER_FILES if profile == 'standard' else tuple(name for name, _ in BOUNDARY_FILES[profile])
-                # An unrelated accessibility owner can exit during this final
-                # read. Reacquire a complete observation before input, using
-                # the shared bounded read wait. Exact files, chooser ownership
-                # and selection still must pass; Open is never retried.
-                _, _, _, accept, cancel, _ = ready(
-                    lambda: self.chooser_selection(files, profile=profile), ())
-            else:
-                _, _, _, _, accept, cancel, _ = self.chooser_snapshot()
-            self._invoke_target(accept if operation == 'chooser-accept' else cancel)
-            try:
-                self.wait(lambda: self.chooser_snapshot(absent=True), 'chooser-closed',
-                          prompt_in_predicate=True)
-            except BaseException:
-                self.input_uncertain = True
-                raise
-        else:
-            # The real file-loading worker temporarily disables the draft
-            # fields. Retry the read until the complete ready snapshot passes;
-            # never replay chooser input or relax the final editor checks.
-            ready(lambda: self.feedback_snapshot(attachments=True),
-                  ('ui:feedback-attachment-set', 'ui:feedback-control',
-                   'ui:feedback-validation', 'ui:feedback-editor'))
-        result = {'checked': operation}
-        if operation in ('chooser-open', 'chooser-reopen'):
-            result['provider'] = self.chooser_metadata()
-        if operation in ('chooser-attachments', 'chooser-preserved'):
-            result['attachments'] = ['diagnostic-logs.zip', *CHOOSER_FILES]
-        return result
+            self.wait(ready, operation, prompt_in_predicate=True)
+            return {'checked': operation, 'attachments': ['diagnostic-logs.zip', *CHOOSER_FILES]}
+        return {'checked': operation}
 
     def attachment_operation(self, operation):
         require(operation in ATTACHMENT_OPERATIONS, 'ui:attachment-operation')
@@ -5188,10 +4643,10 @@ class AccessibleUI:
         else:
             _, batch, step = operation.split('-')
             before, after = (BOUNDARY_STATES[key] for key in BOUNDARY_BATCHES[batch])
-            if step in ('open', 'location', 'files', 'accept'):
-                chooser = self.chooser_operation('chooser-' + step,
+            if step == 'accept':
+                self.chooser_operation('chooser-accept',
                     profile='single' if batch == 'changed' else batch, boundary=batch)
-                return {'checked': operation, **({'provider': chooser['provider']} if step == 'open' else {})}
+                return {'checked': operation}
             state = before if step == 'before' else after
             def observed():
                 try:
@@ -18244,8 +17699,8 @@ class AccessibleUI:
                 result['feedback'] = feedback
         elif operation in CHOOSER_OPERATIONS:
             result['chooser'] = self.chooser_operation(operation)
-        elif operation in SAVE_OPERATIONS:
-            result['chooser'] = self.save_chooser_operation(operation)
+        elif operation in EXPORT_OPERATIONS:
+            result['export'] = self.diagnostic_export_operation(operation)
         elif operation in ATTACHMENT_OPERATIONS:
             result['attachment'] = self.attachment_operation(operation)
         elif operation in BOUNDARY_OPERATIONS:
@@ -19480,12 +18935,11 @@ def main():
         sys.argv[1] in MATE_APPROVAL_OPERATIONS | SHELL_APPROVAL_OPERATIONS | {'overlay-pending-close', 'kiosk-pending-close'} and
         re.fullmatch(r'[0-9a-f]{64}', ui.expected_mate_challenge)), 'ui:mate-binding')
     # Identify a disappearing external owner at the retained failure boundaries,
-    # including the attachment Open preflight, fresh attachment read and
-    # diagnostic Save after cancellation and the collection entry preflight.
+    # including attachment preflight/readback and feedback collection.
     # These probes preserve traversal, retry/input policy and the first failure.
     ui.api.provider_diagnostics = sys.argv[1] in (
         'switch-parent-before', 'attachment-remaining', 'chooser-accept',
-        'denied-export-save-chooser-open', 'standard-parent-unavailable',
+        'standard-parent-unavailable',
         'native-grid-refusals', 'overlay-native-grid-refusals',
         'feedback-open', 'feedback-reopen')
     read_started = time.monotonic_ns()

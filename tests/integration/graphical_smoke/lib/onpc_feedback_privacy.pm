@@ -173,7 +173,7 @@ sub _attachments {
 }
 
 sub _diagnostic_export {
-    onpc_progress::operation('Checking diagnostic Save cancellation, failure, recovery and Privacy');
+    onpc_progress::operation('Checking diagnostic export refusal, failure, recovery and Privacy');
     my ($exchange) = @_;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'parent-diagnostic-export', review => 0);
     onpc_gdm::reattach_functional();
@@ -181,11 +181,10 @@ sub _diagnostic_export {
     $journey->consume_observation('parent-selected', $selected);
     $journey->consume_observation('collection', $journey->seen('collection'));
     onpc_text::replace_text($journey, $_) for ('body-first', 'reply-first');
-    $journey->consume_observation('cancel-capture', $journey->seen('cancel-capture'));
-    onpc_feedback_read::save_cancellation($journey, 'cancel');
-    $journey->consume_observation('cancel-return', $journey->seen('cancel-return'));
+    $journey->consume_observation($_, $journey->seen($_))
+        for ('refused-capture', 'refused-result', 'refused-return');
     $journey->consume_observation('denied-capture', $journey->seen('denied-capture'));
-    onpc_feedback_read::save_handoff($journey, 'denied');
+    $journey->consume_observation('denied-result', $journey->seen('denied-result'));
     $journey->consume_observation('denied-return', $journey->seen('denied-return'));
     $journey->consume_observation('export-capture', $journey->seen('export-capture'));
     onpc_feedback_read::diagnostic_export($journey, 'export');

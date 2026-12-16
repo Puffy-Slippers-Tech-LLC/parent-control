@@ -2,6 +2,8 @@
 from pathlib import Path
 
 DIRECTORY = 'Downloads'
+EXPORT_FILENAME = 'Selected diagnostics.zip'
+UNWRITABLE_DIRECTORY = 'Unwritable'
 
 
 def download_directory(home):

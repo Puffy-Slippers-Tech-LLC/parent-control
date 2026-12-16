@@ -6,19 +6,19 @@
 
 Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggregate-execution-and-reconnection) for `tools/fix-tests vm --vm FAMILY` with this checkout and its configured default hosts.
 
-| Category | Host inventory | `u26` | `ku26` | `u2610` | `f44` | `f45` | Description |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6746 | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
-| Private D-Bus component | 300 | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
-| UI | 378 | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
-| Fixture runtime | 1 | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
-| Child Node | 10 | — | — | — | — | — | Checks child extension JavaScript logic in Node.js. |
-| Child GJS | 1 | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
-| graphical-worker | 1 | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
-| package-notice | 1 | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 127 | 114 | 112 | 118 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 151 | 151 | 151 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7438** | **278** | **265** | **263** | **271** | **271** |  |
+| Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `f45` | Description |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit, property and contract | 6761 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Private D-Bus component | 300 | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
+| UI | 378 | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
+| Fixture runtime | 1 | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
+| Child Node | 10 | — | — | — | — | — | — | Checks child extension JavaScript logic in Node.js. |
+| Child GJS | 1 | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
+| graphical-worker | 1 | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
+| package-notice | 1 | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
+| Installed system | — | 127 | 114 | 112 | 112 | 118 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 151 | 151 | 151 | 151 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7453** | **278** | **265** | **263** | **263** | **271** | **271** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -1369,7 +1369,7 @@ Variant: flow: draft reopen
 **Steps:**
 
 - Prepare a report for later review in Parent. Draft-reopen first refuses an empty submission, authors body/reply and independently checks recovered valid state after reopening; then it formats that work and adds one real attachment. Attachments chooses two real files; diagnostic-export downloads the prepared diagnostics for local inspection. Shared UI tests own the control and local input matrices.
-- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export recovers from cancellation and an unwritable destination, producing a real readable ZIP while preserving the draft. No valid feedback is submitted.
+- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export checks invalid-path refusal and unwritable-destination recovery, then produces a readable ZIP through the product API while preserving the draft. No valid feedback is submitted.
 
 ### Scenario 154
 
@@ -1382,7 +1382,7 @@ Variant: flow: attachments
 **Steps:**
 
 - Prepare a report for later review in Parent. Draft-reopen first refuses an empty submission, authors body/reply and independently checks recovered valid state after reopening; then it formats that work and adds one real attachment. Attachments chooses two real files; diagnostic-export downloads the prepared diagnostics for local inspection. Shared UI tests own the control and local input matrices.
-- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export recovers from cancellation and an unwritable destination, producing a real readable ZIP while preserving the draft. No valid feedback is submitted.
+- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export checks invalid-path refusal and unwritable-destination recovery, then produces a readable ZIP through the product API while preserving the draft. No valid feedback is submitted.
 
 ### Scenario 155
 
@@ -1395,7 +1395,7 @@ Variant: flow: diagnostic export
 **Steps:**
 
 - Prepare a report for later review in Parent. Draft-reopen first refuses an empty submission, authors body/reply and independently checks recovered valid state after reopening; then it formats that work and adds one real attachment. Attachments chooses two real files; diagnostic-export downloads the prepared diagnostics for local inspection. Shared UI tests own the control and local input matrices.
-- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export recovers from cancellation and an unwritable destination, producing a real readable ZIP while preserving the draft. No valid feedback is submitted.
+- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export checks invalid-path refusal and unwritable-destination recovery, then produces a readable ZIP through the product API while preserving the draft. No valid feedback is submitted.
 
 ### Scenario 158
 
@@ -2920,7 +2920,7 @@ Variant: flow: validation
 **Steps:**
 
 - Prepare a report for later review in Parent. Draft-reopen first refuses an empty submission, authors body/reply and independently checks recovered valid state after reopening; then it formats that work and adds one real attachment. Attachments chooses two real files; diagnostic-export downloads the prepared diagnostics for local inspection. Shared UI tests own the control and local input matrices.
-- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export recovers from cancellation and an unwritable destination, producing a real readable ZIP while preserving the draft. No valid feedback is submitted.
+- Draft-reopen preserves authored text, reply and file across Privacy and normal dialog reopening, then discards them on app exit. Validation recovers and preserves the entered body/reply on reopening. Attachments removes the unwanted file and retains the intended one. Diagnostic-export checks invalid-path refusal and unwritable-destination recovery, then produces a readable ZIP through the product API while preserving the draft. No valid feedback is submitted.
 
 Pending: Consolidated into E2E-031/draft-reopen (case 152), which rejects the empty submission and independently verifies editing/reopen recovery before its formatted file-bearing draft history. Historical selector excluded from E2E scheduling; no replacement task.
 

@@ -36,17 +36,29 @@ def confirm(message):
         raise ValueError('Cancelled; registry and VM resources unchanged')
 
 
-def existing_domains(names):
-    """Return the UUID of each named libvirt domain that exists, without changing it."""
+def disk_identity(info):
+    return [info.st_dev, info.st_ino, info.st_ctime_ns]
+
+
+def existing_disk(path, *, dir_fd=None):
+    try:
+        return disk_identity(os.stat(path, dir_fd=dir_fd, follow_symlinks=False))
+    except FileNotFoundError:
+        return None
+
+
+def existing_resources(targets):
+    """Record the domains and disks that the confirmation will cover."""
     def virsh(*args):
-        result = subprocess.run(['virsh', '-c', 'qemu:///system', *args],
+        result = subprocess.run(['virsh', '--readonly', '-c', 'qemu:///system', *args],
                                 text=True, capture_output=True, timeout=120)
         if result.returncode:
             raise ValueError(f'virsh failed: {result.stderr.strip() or result.stdout.strip()}')
         return result.stdout
 
     present = set(virsh('list', '--all', '--name').splitlines())
-    return {name: virsh('domuuid', name).strip() for name in names if name in present}
+    return {name: dict(uuid=virsh('domuuid', name).strip() if name in present else None,
+                       disk=existing_disk(disk)) for name, disk in targets}
 
 
 def prepared_domain(request):
@@ -96,7 +108,10 @@ def provision(request):
     checkout = request['checkout']
     name = request['name']
     overwrite_uuid = request.get('overwrite_uuid')
+    overwrite_disk = request.get('overwrite_disk')
     removal = request.get('remove')
+    if removal not in (None, 'check', 'delete'):
+        raise ValueError('Invalid VM removal action')
     for command in ('virsh', 'qemu-img'):
         if shutil.which(command) is None:
             raise ValueError(f'Missing prerequisite on VM host: {command}')
@@ -107,61 +122,71 @@ def provision(request):
         raise ValueError(f'Disk directory must already exist and not be a symlink: {disk.parent}')
     if removal is None:
         iso, xml = prepared_domain(request)
-    # Check every domain, including inactive ones, before reserving any storage.
-    names = virsh('list', '--all', '--name').splitlines()
-    existing = None
-    if name in names:
-        existing = ET.fromstring(virsh('dumpxml', name, '--inactive'))
-        if overwrite_uuid is None and removal is None:
-            return {'existing_uuid': existing.findtext('uuid'), 'disk': str(disk)}
-        if existing.findtext('uuid') != overwrite_uuid:
-            raise ValueError(f'Existing VM {name} changed after confirmation; run newvm again')
-        if name in virsh('list', '--name').splitlines():
-            raise ValueError(f'Existing VM {name} must be powered off before overwrite')
-        disks = existing.findall('./devices/disk[@device="disk"]')
-        if (len(disks) != 1 or disks[0].get('type') != 'file' or disks[0].find('source') is None or
-                disks[0].find('source').get('file') != str(disk) or
-                disks[0].find('backingStore/source') is not None or
-                disks[0].find('target') is None or not disks[0].find('target').get('dev') or
-                disks[0].find('driver') is None or disks[0].find('driver').get('type') != 'qcow2' or
-                existing.find('./os/nvram') is not None):
-            raise ValueError('Overwrite requires one standalone QCOW2 disk at the requested destination and no NVRAM')
-        target = disks[0].find('target').get('dev')
-        snapshots = replacement_snapshots(virsh, overwrite_uuid, disk, target)
-    elif overwrite_uuid is not None:
-        raise ValueError(f'Confirmed VM {name} disappeared; run newvm again')
-    elif removal is not None:
-        if os.path.lexists(disk):
-            raise ValueError(f'Disk exists without its registered VM {name}; inspect {disk} before retrying')
-        return {'file': None}
 
-    def check_references(*, ignore_current=True):
+    def check_references(*, ignore_current=False):
+        files = set()
+        destination = disk.resolve()
         for other in filter(None, virsh('list', '--all', '--name').splitlines()):
-            if ignore_current and existing is not None and other == name:
+            if ignore_current and other == name:
                 continue
-            for options in ((), ('--inactive',)):
-                domain = ET.fromstring(virsh('dumpxml', other, *options))
-                for source in domain.findall('./devices/disk//source'):
+            definitions = [virsh('dumpxml', other), virsh('dumpxml', other, '--inactive')]
+            if overwrite_disk is not None:
+                for snapshot in filter(None, virsh('snapshot-list', other, '--name').splitlines()):
+                    definitions.append(virsh('snapshot-dumpxml', '--domain', other, '--snapshotname', snapshot))
+            for definition in definitions:
+                domain = ET.fromstring(definition)
+                for source in domain.findall('.//disk//source'):
                     path = source.get('file')
-                    if path and Path(path).resolve() == disk.resolve():
+                    if path and Path(path).resolve() == destination:
                         raise ValueError(f'Disk destination is referenced by existing VM {other}: {disk}')
-                if existing is not None:
-                    for source in domain.findall('./devices/disk[@device="disk"]/source'):
-                        if source.get('file'):
+                if overwrite_disk is not None:
+                    for source in (domain.findall('.//disk[@device="disk"]/source') +
+                                   domain.findall('./disks/disk/source')):
+                        path = source.get('file')
+                        if path and path not in files:
+                            files.add(path)
                             chain = json.loads(run(['qemu-img', 'info', '--output=json',
-                                                    '--backing-chain', '--force-share', source.get('file')]))
-                            if any(Path(image['filename']).resolve() == disk.resolve() for image in chain):
+                                                    '--backing-chain', '--force-share', path]))
+                            if any(Path(image['filename']).resolve() == destination for image in chain):
                                 raise ValueError(f'Disk is in the backing chain of VM {other}: {disk}')
 
     with ExitStack() as held:
-        check_references()
-        if existing is not None:
-            # Erase the old disk by unlinking it rather than writing into it:
-            # libvirt can leave a stopped VM's disk owned by its QEMU user.
-            directory = os.open(disk.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            held.callback(os.close, directory)
-            if not os.access('.', os.W_OK | os.X_OK, dir_fd=directory):
-                raise ValueError(f'Disk directory is not writable: {disk.parent}')
+        directory = os.open(disk.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        held.callback(os.close, directory)
+        # Serialize provisioning from different checkouts even when there is no VM UUID to reserve.
+        fcntl.flock(directory, fcntl.LOCK_EX)
+
+        def check_disk_path(expected=overwrite_disk):
+            parent = os.stat(disk.parent, follow_symlinks=False)
+            if (not os.path.samestat(os.fstat(directory), parent) or
+                    existing_disk(disk.name, dir_fd=directory) != expected):
+                raise ValueError(f'Disk path changed after confirmation; run newvm again: {disk}')
+
+        def check_domain_absent():
+            if (name in virsh('list', '--all', '--name').splitlines() or
+                    (overwrite_uuid is not None and
+                     overwrite_uuid in virsh('list', '--all', '--uuid').splitlines())):
+                raise ValueError(f'Libvirt VM {name} changed after confirmation; disk preserved: {disk}')
+
+        check_disk_path()
+        if overwrite_uuid is None:
+            check_domain_absent()
+        else:
+            existing = ET.fromstring(virsh('dumpxml', name, '--inactive'))
+            if existing.findtext('uuid') != overwrite_uuid:
+                raise ValueError(f'Existing VM {name} changed after confirmation; run newvm again')
+            if name in virsh('list', '--name').splitlines():
+                raise ValueError(f'Existing VM {name} must be powered off before overwrite')
+            disks = existing.findall('./devices/disk[@device="disk"]')
+            if (len(disks) != 1 or disks[0].get('type') != 'file' or disks[0].find('source') is None or
+                    disks[0].find('source').get('file') != str(disk) or
+                    disks[0].find('backingStore/source') is not None or
+                    disks[0].find('target') is None or not disks[0].find('target').get('dev') or
+                    disks[0].find('driver') is None or disks[0].find('driver').get('type') != 'qcow2' or
+                    existing.find('./os/nvram') is not None):
+                raise ValueError('Overwrite requires one standalone QCOW2 disk at the requested destination and no NVRAM')
+            target = disks[0].find('target').get('dev')
+            snapshots = replacement_snapshots(virsh, overwrite_uuid, disk, target)
             keeper = subprocess.Popen(
                 [*helper, 'pool-provision', name, overwrite_uuid],
                 cwd=checkout, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -180,10 +205,19 @@ def provision(request):
                 raise ValueError('VM definition changed while waiting for checkout; run newvm again')
             if name in virsh('list', '--name').splitlines():
                 raise ValueError('Existing VM is active; overwrite refused')
-            check_references()
+
+        if removal is not None and overwrite_uuid is None and overwrite_disk is None:
+            return {}
+        if not os.access('.', os.W_OK | os.X_OK, dir_fd=directory):
+            raise ValueError(f'Disk directory is not writable: {disk.parent}')
+        check_references(ignore_current=overwrite_uuid is not None)
+        if overwrite_disk is not None:
+            # QEMU may own the old file after shutdown. Validate it read-only before unlinking.
             old = os.open(disk.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
             held.callback(os.close, old)
             info = os.fstat(old)
+            if disk_identity(info) != overwrite_disk:
+                raise ValueError(f'Disk changed after confirmation; run newvm again: {disk}')
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError('Overwrite requires a regular disk file with one hard link')
             image = json.loads(run(['qemu-img', 'info', '--output=json', '-f', 'qcow2',
@@ -192,36 +226,26 @@ def provision(request):
             if (image.get('backing-filename') or image.get('encrypted') or
                     any(specific.get(key) for key in ('data-file', 'encrypt', 'corrupt'))):
                 raise ValueError('Overwrite requires a standalone QCOW2 disk without external data')
-            if replacement_snapshots(virsh, overwrite_uuid, disk, target) != snapshots:
-                raise ValueError('Existing VM snapshots changed while waiting; overwrite refused')
-
-            def check_disk_path():
-                current = os.stat(disk.name, dir_fd=directory, follow_symlinks=False)
-                parent = os.stat(disk.parent, follow_symlinks=False)
-                if (not os.path.samestat(os.fstat(directory), parent) or
-                        not os.path.samestat(info, current) or current.st_nlink != 1):
-                    raise ValueError(f'Disk path changed while removing {name}: {disk}')
-
-            if removal is not None:
-                file_identity = [info.st_dev, info.st_ino]
-                if removal == 'check':
-                    return {'file': file_identity}
-                if removal != 'delete' or request['file'] != file_identity:
-                    raise ValueError(f'Disk identity changed before removing {name}: {disk}')
-                check_disk_path()
+        check_disk_path()
+        if (overwrite_uuid is not None and
+                replacement_snapshots(virsh, overwrite_uuid, disk, target) != snapshots):
+            raise ValueError('Existing VM snapshots changed while waiting; overwrite refused')
+        if removal == 'check':
+            return {}
+        if overwrite_uuid is not None:
             run([*helper, '--vm-checkout=' + token, 'pool-retire', name, overwrite_uuid], cwd=checkout)
             undefine_for_replacement(virsh, overwrite_uuid, disk, target, snapshots)
-            if (name in virsh('list', '--all', '--name').splitlines() or
-                    overwrite_uuid in virsh('list', '--all', '--uuid').splitlines()):
-                raise ValueError(f'VM {name} still exists after undefine; disk preserved: {disk}')
-            check_references(ignore_current=False)
+            check_references()
+        check_domain_absent()
+        if overwrite_disk is not None:
             check_disk_path()
             os.unlink(disk.name, dir_fd=directory)
             os.fsync(directory)
-            if removal is not None:
-                return {'removed': name}
+        if removal is not None:
+            return {'removed': name}
         # Never adopt an unconfirmed existing file or dangling symlink.
-        descriptor = os.open(disk, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644)
+        check_disk_path(None)
+        descriptor = os.open(disk.name, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=directory)
         held.callback(os.close, descriptor)
         try:
             run(['qemu-img', 'create', '-f', 'qcow2', f'/proc/self/fd/{descriptor}',
@@ -434,33 +458,35 @@ def survey(ids, host_name, profile_name, root=ROOT):
     plans = [plan(document, vm_id, host_name, profile_name) for vm_id in ids]
     owner = tool_host(root, document).name
     hosts = vm_config.host_registry(document)
-    names_by_host = {}
+    targets_by_host = {}
     for item in plans:
-        for vm in (item.vm, item.existing):
+        for vm in (item.vm, displaced_vm(item.vm, item.existing)):
             if vm is not None:
-                names_by_host.setdefault(vm.host.name, set()).add(vm.name)
-    domains = {host: existing_domains(sorted(names)) if host == owner else
-               remote_json(root, hosts[host], {'probe': sorted(names)})
-               for host, names in names_by_host.items()}
+                targets_by_host.setdefault(vm.host.name, set()).add((vm.name, str(vm.disk_anchor)))
+    resources = {host: existing_resources(sorted(targets)) if host == owner else
+                 remote_json(root, hosts[host], {'probe': sorted(targets)})
+                 for host, targets in targets_by_host.items()}
     rows = []
     selected = []
     for item in plans:
         vm, existing = item.vm, item.existing
-        domain = domains[vm.host.name].get(vm.name)
+        target = resources[vm.host.name][vm.name]
         if existing is not None:
             rows.append(f'  ID {vm.id}: replace registry entry {existing.name} '
                         f'({existing.host.name}, {existing.family}) with {vm.name} '
                         f'({vm.host.name}, {vm.family})')
-        if domain is not None:
-            rows.append(f'  {vm.name}: recreate the libvirt VM on {vm.host.name} and '
-                        f'ERASE ITS SNAPSHOTS AND ALL DATA on {vm.disk_anchor}')
         previous = displaced_vm(vm, existing)
-        previous_domain = domains[previous.host.name].get(previous.name) if previous else None
-        if previous_domain is not None:
-            rows.append(f'  {previous.name}: DELETE the libvirt VM on {previous.host.name} and '
-                        f'ERASE ITS SNAPSHOTS AND ALL DATA on {previous.disk_anchor}')
+        previous_resources = resources[previous.host.name][previous.name] if previous else None
+        for candidate, state, action in ((vm, target, 'recreate'), (previous, previous_resources, 'DELETE')):
+            if state is None:
+                continue
+            if state['uuid'] is not None:
+                rows.append(f'  {candidate.name}: {action} the libvirt VM on {candidate.host.name}')
+            if state['disk'] is not None:
+                rows.append(f'  {candidate.name}: ERASE ALL DATA AND SNAPSHOTS on '
+                            f'{candidate.host.name}:{candidate.disk_anchor}')
         selected.append((vm, dict(registry=vm_location(existing), target=vm_location(vm),
-                                  domain=domain, previous_domain=previous_domain)))
+                                  resources=target, previous=previous_resources)))
     if rows:
         first = plans[0]
         confirm('Overwrite these existing VMs?\n' + '\n'.join(rows) + '\n'
@@ -560,8 +586,8 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
                        xml=ET.tostring(domain, encoding='unicode'), uuid=identifier, size=size)
         if target is not None:
             request['install'] = target
-        if overwrite['domain'] is not None:
-            request['overwrite_uuid'] = overwrite['domain']
+        request.update(overwrite_uuid=overwrite['resources']['uuid'],
+                       overwrite_disk=overwrite['resources']['disk'])
         if existing is not None:
             group = vm_config.family_selectors(document)[existing.family.casefold()]
             group['vms'] = [row for row in group['vms']
@@ -581,16 +607,14 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
             vm_config.registry(Path(staging))
             if previous is not None:
                 removal = dict(name=previous.name, disk=str(previous.disk_anchor),
-                               overwrite_uuid=overwrite['previous_domain'], remove='check')
-                checked = on_vm_host(root, document, owner, previous.host, removal)
-                removal.update(remove='delete', file=checked['file'])
+                               overwrite_uuid=overwrite['previous']['uuid'],
+                               overwrite_disk=overwrite['previous']['disk'], remove='check')
+                on_vm_host(root, document, owner, previous.host, removal)
+                removal['remove'] = 'delete'
                 if INTERRUPTED.is_set():
                     raise KeyboardInterrupt
             print(f'newvm: creating {name} on {host_name} (registry enabled={enabled})', flush=True)
             result = on_vm_host(root, document, owner, vm.host, request)
-            if 'existing_uuid' in result:
-                raise ValueError(f'VM {name} was created in libvirt on {host_name} after '
-                                 'confirmation; run newvm again')
             if previous is not None:
                 print(f'newvm: created {name} ({identifier}) on {host_name}; checking old VM '
                       f'{previous.name} on {previous.host.name} for removal', flush=True)
@@ -710,7 +734,7 @@ def dispatch():
             raise ValueError('newvm: transferred source worker only')
         request = json.loads(base64.b64decode(sys.argv[2], validate=True))
         if 'probe' in request:
-            print(json.dumps(existing_domains(request['probe'])), flush=True)
+            print(json.dumps(existing_resources(request['probe'])), flush=True)
             return 0
         request['checkout'] = str(ROOT)
         print(json.dumps(provision(request)), flush=True)

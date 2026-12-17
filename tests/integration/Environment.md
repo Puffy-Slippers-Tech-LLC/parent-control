@@ -152,22 +152,23 @@ privately through their existing owners, independently of developer shares.
 The new disk uses the resolved `disk_anchor`. The selected ISO is attached
 with CD-ROM-first boot. The program assigns a fresh UUID and libvirt assigns
 fresh network MAC addresses. Before changing anything, the launcher checks
-every selected VM for an existing registry entry and an existing libvirt
-domain, then asks one red confirmation for the whole request, single VM or
-batch. It lists each registry entry it would replace and each libvirt VM it
-would recreate, warning that recreation erases all data and internal snapshots
-on that disk. The prompt defaults to No, including end-of-input. Confirmation
+each selected VM's registry entry, libvirt domain and configured disk path,
+then asks one red confirmation for the whole request, single VM or batch.
+It lists the registry entries and domains it would replace and each disk whose
+data and internal snapshots it would erase, including disks with no domain.
+The prompt defaults to No, including end-of-input. Confirmation
 allows the ID to be reassigned to the requested name and family. If the
 registered VM has a different name or host, the prompt also lists the old VM
 and disk to delete. The launcher checks the old VM, creates the replacement
 domain and disk, then removes the old domain and disk before publishing the
 replacement entry. A name change on the same host requires a separate disk
-path. A changed registry mapping or provisioning destination, or a libvirt VM
-that appears or changes after confirmation, is refused.
-Overwrite and removal require the same powered-off domain under the host's shared VM
-checkout, one regular disk at the expected path, no NVRAM, and no other
-domain referencing the disk directly or through a backing chain. The shared
-snapshot helper verifies that snapshots belong to that VM and disk before
+path. A changed registry mapping, provisioning destination, disk or libvirt
+domain after confirmation is refused.
+Replacing an existing domain holds the host's shared VM checkout and requires
+a powered-off domain with the configured disk layout and no NVRAM.
+Any existing disk must be a standalone regular QCOW2 at the expected path
+with no other domain or snapshot referencing it directly or through a backing
+chain. The shared snapshot helper verifies that snapshots belong to that VM and disk before
 removing their metadata with the old domain. External snapshot storage is refused.
 Unexpected layouts and unconfirmed existing
 disk files are refused, as are names colliding with another VM's ID.
@@ -191,10 +192,9 @@ are ordered by numeric ID. Each profile in `vm_configs` is written on one line.
 Invalid IDs are refused before provisioning. Concurrent newvm calls serialize registry
 updates; an unrelated editor's intervening changes are refused. A partial
 external failure preserves the disk/domain for operator inspection and reports
-the affected name/path. Confirming overwrite recreates an existing domain and
-disk with a fresh UUID even when the previous attempt failed before publishing
-its registry entry. An orphaned disk without a domain still requires operator
-inspection before retrying.
+the affected name/path. Confirming overwrite recreates the VM with a fresh UUID
+even when the previous attempt left only a domain or only a disk, or failed
+before publishing its registry entry.
 After installing an OS into a blank VM, enable the host if needed and follow the
 normal preparation workflow before scheduling tests. Local prerequisites are
 `python3`, `qemu-img`, `virsh`, and permission to define system-libvirt domains

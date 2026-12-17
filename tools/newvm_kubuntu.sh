@@ -45,6 +45,11 @@ rsync -aHAX --numeric-ids "$source/" "$target/"
 
 uuid=$(blkid -s UUID -o value "$root")
 printf 'UUID=%s / ext4 defaults 0 1\n' "$uuid" > "$target/etc/fstab"
+# Match an Ubuntu-family install, which adds a swap file the desktop image lacks.
+fallocate -l 4G "$target/swap.img"
+chmod 0600 "$target/swap.img"
+mkswap "$target/swap.img" > /dev/null
+printf '/swap.img none swap sw 0 0\n' >> "$target/etc/fstab"
 printf '%s\n' "$hostname" > "$target/etc/hostname"
 printf '127.0.0.1 localhost\n127.0.1.1 %s\n::1 localhost ip6-localhost ip6-loopback\n' \
     "$hostname" > "$target/etc/hosts"

@@ -117,10 +117,11 @@ def task_message(run, task, text):
     parts = []
     cursor = 0
     for start, end, value in status_records(text):
-        try:
-            status_update(run, task, value)
-        except (ValueError, TypeError):
-            continue
+        if value is not None:
+            try:
+                status_update(run, task, value)
+            except (ValueError, TypeError):
+                continue
         parts.append(text[cursor:start])
         cursor = end
     if not parts:

@@ -170,9 +170,10 @@ file. The launcher hook rejects these common forms before execution
 and tells the agent to retry the same command as a standalone call.
 The default shell command timeout is unchanged. A session may request a timeout
 of up to four hours for one command. In interactive and goal sessions, a launcher
-hook starts commands and helpers in the foreground. While a developer message is
-unread, the launcher moves the command or helper the coordinator is waiting for
-to the background, so Claude answers without waiting for it. A command that
+hook starts commands and helpers in the foreground. Until Claude has read and
+answered a developer message, the launcher moves the command or helper the
+coordinator is waiting for to the background, so the answer does not wait for it.
+A command that
 exceeds its timeout also moves there. A moved command keeps running for up to 24
 hours, so test runs of many cases reach their verdict. The completion of a moved
 command or helper starts Claude's next turn, and the launcher accepts a result

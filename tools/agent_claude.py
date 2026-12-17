@@ -61,10 +61,12 @@ BACKGROUND_TIMEOUT_MS = 24 * 60 * 60 * 1000
 # server: notes written between tool calls may not reach Watch.
 REPLY_SERVER = 'developer'
 REPLY_TOOL = f'mcp__{REPLY_SERVER}__reply'
+# Repeated with each message: long sessions act on one without answering it.
+REPLY_REMINDER = (f"Answer the developer's message with the {REPLY_TOOL} tool before any other "
+                  'tool call, then continue the assignment.')
 CHAT_GUIDANCE = (
-    f'The developer can send a message during the work. Answer it with the {REPLY_TOOL} tool '
-    'before any other tool call, then continue the assignment. The developer reads that '
-    'message exactly as written, while notes you write between tool calls may not reach '
+    f'The developer can send a message during the work. {REPLY_REMINDER} The developer reads '
+    'your reply exactly as written, while notes you write between tool calls may not reach '
     'them; use the tool only for these answers. So that the message reaches you, the '
     'launcher moves a running command or helper you are waiting for to the background; it '
     "keeps running and its completion, with a helper's report, starts your next turn. Unless "
@@ -577,11 +579,12 @@ class ClaudeProtocol(ClaudeStream):
     """Interactive turns; the shared AppSession owns mailbox and acceptance gates.
 
     Claude reads input sent during a native turn after the running tool call, or
-    starts another native turn when it arrives too late for that. While input is
-    unread, the command or helper Claude waits for moves to the background, so
-    it waits only for the response Claude is writing or a command in its first
-    seconds; the moved task's completion also starts a turn. Claude answers
-    through the reply tool, shown as its text.
+    starts another native turn when it arrives too late for that. Until Claude
+    answers through the reply tool, shown as its text, the command or helper it
+    waits for moves to the background, so input waits only for the response
+    Claude is writing or a command in its first seconds; the moved task's
+    completion also starts a turn. A turn that read input but ends without an
+    answer is followed by one reminder.
     A result is therefore final only once the CLI is idle with every steered
     message read and no background task left. A usage limit waits for the same
     boundary and leaves the conversation open. An interrupt stops background
@@ -602,7 +605,8 @@ class ClaudeProtocol(ClaudeStream):
         self.active_turn = False
         self.turn_requests_pending = False
         self.interrupted = False
-        self.unread = {}  # Steered message UUID to text, until Claude reads it.
+        self.unread = {}  # Steered message UUID to text (None for a reminder), until Claude reads it.
+        self.unanswered = False  # Claude read a message and has not replied yet.
         self.withdrawals = {}
         self.withdrawn = []
         self.background = {}  # Running background task ID to its displayed item, if any.
@@ -643,10 +647,13 @@ class ClaudeProtocol(ClaudeStream):
         self.interrupted = False
         self.idle = False
         self.candidate = None
+        self.unanswered = False
         self.user(text)
 
     def steer(self, text):
-        self.unread[self.user(text, developer=True)] = text
+        # A native slash command takes the rest of the message as its arguments.
+        message = text if text.lstrip().startswith('/') else f'{text}\n\n{REPLY_REMINDER}'
+        self.unread[self.user(message, developer=True)] = text
         for identity in self.tools:
             self.move(identity)
 
@@ -701,7 +708,8 @@ class ClaudeProtocol(ClaudeStream):
             yield from self.control(packet.get('response') or {})
         elif packet.get('type') == 'command_lifecycle':
             if packet.get('state') in ('started', 'completed'):
-                self.unread.pop(packet.get('command_uuid'), None)
+                if self.unread.pop(packet.get('command_uuid'), None):
+                    self.unanswered = True
         elif packet.get('type') == 'system':
             yield from self.system(packet)
         else:
@@ -715,6 +723,8 @@ class ClaudeProtocol(ClaudeStream):
                 if not text:
                     return
                 block = dict(block, text=text)
+        elif block.get('type') == 'tool_use' and block.get('name') == REPLY_TOOL:
+            self.unanswered = False
         result = packet.get('tool_use_result')
         # A moved command names its task; a moved helper is the task.
         task = (result.get('backgroundTaskId') or result.get('agentId')
@@ -735,8 +745,9 @@ class ClaudeProtocol(ClaudeStream):
             if self.interrupted:
                 # A task can reach the background just after the interrupt.
                 self.stop(self.background.keys() - known.keys())
-        elif kind == 'task_started' and self.unread and packet.get('tool_use_id') in self.tools:
-            # It started after the message, or too recently to be moved when that was sent.
+        elif (kind == 'task_started' and (self.unread or self.unanswered)
+              and packet.get('tool_use_id') in self.tools):
+            # It started before the answer, or too recently to be moved when the message was sent.
             self.move(packet['tool_use_id'])
         elif kind == 'task_notification' and (item := self.background.get(task)):
             self.background[task] = None
@@ -768,7 +779,8 @@ class ClaudeProtocol(ClaudeStream):
         elif request in self.withdrawals:
             identity = self.withdrawals.pop(request)
             if (response.get('response') or {}).get('cancelled') is True and identity in self.unread:
-                self.withdrawn.append(self.unread.pop(identity))
+                if text := self.unread.pop(identity):
+                    self.withdrawn.append(text)
                 yield from self.settle_idle()
         elif request.startswith(('stop_task-', 'background_tasks-')):
             pass  # An error means the task had already finished.
@@ -801,10 +813,14 @@ class ClaudeProtocol(ClaudeStream):
         # A turn that only waits for a background task has no result to give yet.
         self.candidate = result_event(packet, structured=self.structured and not self.background
                                       and self.question is None)
-        if (self.candidate is not None and self.candidate.kind == 'failure'
-                and not self.candidate.data['usage_limit']):
-            self.active_turn = False
-            yield from self.settle(self.candidate)
+        if self.candidate is not None and self.candidate.kind == 'failure':
+            if not self.candidate.data['usage_limit']:
+                self.active_turn = False
+                yield from self.settle(self.candidate)
+        elif self.unanswered and not self.unread and self.question is None:
+            # Claude acted on the message without replying. Its next turn renews this result.
+            self.unanswered = False
+            self.unread[self.user(REPLY_REMINDER)] = None
 
     def settle(self, event):
         if event is not None:

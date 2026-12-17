@@ -222,13 +222,14 @@ maps goal-activation wording to it. This is an instruction, not native goal
 state: it gives no automatic continuation. The adapter forwards live Watch chat
 as developer input. Claude answers through the launcher's reply tool before
 resuming the task, and Watch shows that answer as Claude wrote it.
-Watch reports when Claude queues and picks up the message. Claude can read it
-when its current tool calls finish. A running command or helper moves
-[to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running
-while Claude answers, so the message waits only for a response Claude is already
-writing or a command in its first seconds. A message that arrives too late for
-the turn, or a finished background
-command or helper, starts a follow-up turn. Each fresh `claude -p` session ends
+Each message carries a reminder to do so; if Claude still ends the turn without
+answering, the launcher repeats the reminder once. Claude can read a message
+when its current tool calls finish. Until Claude answers, any command or helper
+it waits for, including one started after reading the message, moves
+[to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running.
+The message therefore waits only for a response Claude is already writing or a
+command in its first seconds. A message that arrives too late for the turn, or a
+finished background command or helper, starts a follow-up turn. Each fresh `claude -p` session ends
 when Claude is idle without a pending question, unread developer input or a
 running background command or helper, once the launcher has a result to hand to
 the workflow. Plan sessions keep their structured result schema. Interrupting a

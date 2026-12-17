@@ -1,8 +1,10 @@
 (function (enabled) {
     const plugin = 'com.puffyslippers.ohnoParentControl';
     const layout = panels();
-    if (enabled && !layout.length)
-        throw new Error('No panel is available');
+    if (!layout.length) {
+        print('onpc-panel-starting');
+        return;
+    }
 
     // KDE publishes a QStringList. Do not rely on its own array prototype.
     if (enabled && Array.prototype.indexOf.call(knownWidgetTypes, plugin) === -1)

@@ -509,8 +509,22 @@ def _admission_marker(item):
         return None
     identifier, unit = item.get('SYSLOG_IDENTIFIER'), item.get('_SYSTEMD_UNIT')
     if identifier == 'oh-no-parent-control-login-check':
+        identity = re.fullmatch(
+            r'onpc\.pam kiosk identity stage=(auth|account|session|service) '
+            r'outcome=(allowed|unavailable|denied) reason=(none|account|sddm-route|service)', message)
+        if identity:
+            stage, outcome, reason = identity.groups()
+            if stage == 'service':
+                if (outcome, reason) != ('denied', 'service'):
+                    return None
+            elif (outcome, reason) not in (('allowed', 'none'), ('unavailable', 'account'),
+                                            ('unavailable', 'sddm-route')):
+                return None
+            fields.update(source='identity', role='gate', stage='authentication' if stage == 'auth' else stage,
+                          outcome=outcome, reason=reason)
+            return 'kiosk.admission-journal', fields
         match = re.fullmatch(
-            r'onpc.pam kiosk routing stage=(account|session|confinement|service) '
+            r'onpc\.pam kiosk routing stage=(account|session|confinement|service) '
             r'outcome=(allowed|denied|unavailable) session=(unknown|dedicated|other|unset) '
             r'type=(unknown|wayland|other|unset) recovery=(none|restored|failed) '
             r'reason=(none|timeout|bus-failed|identity|verification|unavailable|integration)', message)
@@ -569,8 +583,10 @@ def _admission_marker(item):
 def _admission_context(event_id, fields):
     """Bounded phase witnesses; repeated generic denials cannot consume them."""
     source, outcome = fields.get('source'), fields.get('outcome')
-    if source == 'authentication':
+    if source == 'authentication' or (source == 'identity' and fields['stage'] == 'authentication'):
         return ('authentication',)
+    if source == 'identity':
+        return ('identity', fields['stage'])
     if source == 'routing':
         return ('recovery',) if fields['recovery'] != 'none' else ('routing', fields['stage'])
     if source == 'preparation' and outcome == 'denied':
@@ -587,7 +603,7 @@ def _admission_context(event_id, fields):
 def _admission_history(selected):
     """Keep the original denial and newest phase witnesses within 20 records.
 
-    Closed producer categories yield at most 16 phase witnesses. Fill remaining
+    Closed producer categories yield at most 19 phase witnesses. Fill remaining
     slots with distinct causes before repeated records, preferring failures.
     Raw journal identities never participate in selection or leave the parser.
     """
@@ -650,8 +666,9 @@ def collect_kiosk_admission_diagnostics():
             except (ValueError, TypeError, OverflowError, OSError):
                 rejected += 1
         retained = _admission_history(selected)
-        for _failure, _index, event_id, fields in retained:
-            KIOSK_LOG.warning(event_id, **fields)
+        for failure, _index, event_id, fields in retained:
+            emit = KIOSK_LOG.warning if failure else KIOSK_LOG.info
+            emit(event_id, **fields)
         KIOSK_LOG.info('kiosk.admission-observation',
                        outcome='partial' if len(lines) >= 200 or rejected or len(selected) > 20 else 'complete',
                        count=len(retained), recognized_count=len(selected), rejected_count=rejected,

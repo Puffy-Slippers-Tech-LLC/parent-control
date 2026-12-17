@@ -4541,11 +4541,12 @@ def test_plasma_panel_retries_the_saved_toggle_when_the_child_signs_in(offline_d
         sessions.for_user.return_value = (desktop,)
         sessions.find.return_value = desktop
         panel.reconcile()
-        saved_time_events(("core.plasma-panel", {"stage": "widget", "error_type": "RuntimeError"}))
         assert (accounts.limit_type, accounts.daily_limit) == (2, 3600)
         assert preferences.load(1001)["parent_control_enabled"]
         panel.reconcile()
         panel.reconcile()  # The successful retry is retained for this session and choice.
+        saved_time_events(("core.plasma-panel", {"stage": "widget", "error_type": "RuntimeError"}),
+                          ("core.panel-recovered", {"enabled": True}))
         assert set_panel.call_args_list == [mock.call(endpoint, mock.ANY, mock.ANY)] * 2
         assert all(call.args[1].endswith("})(true);") for call in set_panel.call_args_list)
 
@@ -4599,6 +4600,27 @@ def test_panel_revalidates_the_second_child_after_a_slow_operation(offline_displ
         change_during = None
         panel.reconcile()
         assert dispatched == [1001, 1002]
+
+
+def test_extension_export_skips_plasma_but_keeps_live_gnome_on_sddm(offline_display_manager):
+    offline_display_manager("sddm.service")
+    sessions, extensions = mock.Mock(), mock.Mock()
+    broker = make_broker(sessions=sessions, extensions=extensions)
+    plasma = local_session("plasma", 1001, service="sddm", desktop="KDE")
+    gnome = local_session("gnome", 1002, service="gdm-password", desktop="gnome")
+    with mock.patch("oh_no_parent_control.dependency_diagnostics.collect_gnome_shell_diagnostics") as history:
+        sessions.for_user.side_effect = TimeoutError()
+        with pytest.raises(TimeoutError):
+            broker.collect_extension_diagnostics()
+        sessions.for_user.side_effect = None
+        sessions.for_user.return_value = (plasma,)
+        broker.collect_extension_diagnostics()
+        history.assert_not_called()
+        extensions.collect_diagnostics.assert_not_called()
+        sessions.for_user.return_value = (plasma, gnome)
+        broker.collect_extension_diagnostics()
+        assert list(history.call_args.args[0]) == [1002]
+        assert list(extensions.collect_diagnostics.call_args.args[0]) == [1002]
 
 
 def test_signed_out_gdm_still_requires_the_extension_when_both_routes_are_installed(offline_display_manager):

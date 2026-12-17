@@ -413,6 +413,8 @@ def test_termination_failure_survives_broker_translation_and_customer_export(
                 return result if result is not None else catalog(uid)
 
             scoped.setattr(terminator, "_application_catalog", changing_catalog)
+            # The approval caller owns preflight before entering _apply.
+            broker._preflight_blocked_apps(uid, targets, ())
         with events.operation() as operation:
             with pytest.raises(BackendFailure, match="account update failed"):
                 broker._apply(uid, {"daily_time_limit_minutes": 60}, desired,
@@ -1122,6 +1124,19 @@ def test_clock_divergence_reports_direction_without_wall_time(caplog):
     assert events.decode(caplog.records[-1].onpc_payload)["fields"] == {
         "direction": "forward", "seconds": 300}
     assert str(int(now.timestamp())) not in caplog.text
+
+
+def test_grant_check_excludes_suspend_from_clock_divergence(monkeypatch, caplog):
+    from oh_no_parent_control import core
+    broker = make_broker()
+    now = broker._now()
+    broker._now = Mock(side_effect=[now, now + timedelta(hours=1), now + timedelta(hours=2)])
+    boot = Mock(side_effect=[10, 3610, 3611])
+    monkeypatch.setattr(core.time, "clock_gettime", boot)
+    for _ in range(3):
+        broker._observe_grant(1001, 0, 0)
+    assert boot.call_args.args == (core.time.CLOCK_BOOTTIME,)
+    assert caplog.text.count("clocks diverged") == 1 and "seconds=3599" in caplog.text
 
 
 def test_background_observation_does_not_lock_approvals_or_publish_stale_reads(monkeypatch, caplog):

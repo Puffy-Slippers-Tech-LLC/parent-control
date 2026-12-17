@@ -15,7 +15,7 @@ OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 MAX_BYTES = 16 * 1024 * 1024
 
 
-def collect_logs():
+def collect_logs(monitors=None):
     """Return all components' logs without granting filesystem access to the UI."""
     LOG.info("diagnostics.001")
     try:
@@ -24,8 +24,14 @@ def collect_logs():
         # broker startup state or a previously observed reminder monitor.
         system_info = collect_system_info(connection)
         displays = system_info["displays"]
+        if monitors and not displays["monitors"]:
+            displays = system_info["displays"] = monitors
         LOG.info("diagnostics.displays", status=displays["status"], count=len(displays["monitors"]))
         for monitor in displays["monitors"]:
+            if monitor["primary"] is None:
+                LOG.info("diagnostics.monitor", width=monitor["width"], height=monitor["height"],
+                         scale=monitor["scale"])
+                continue
             LOG.info("diagnostics.display", width=monitor["width"], height=monitor["height"],
                      scale=monitor["scale"], primary=monitor["primary"], text_scale=displays["text_scale"])
         reply = connection.call_sync(

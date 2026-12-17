@@ -148,7 +148,16 @@ class BrokerClient:
 
     def get_screen_time_status(self, uid):
         """Return the balances and, with no time left, whether soft-blocked apps run."""
-        grant = self.get_grant_status(uid)
+        # This read runs on a worker. Let a brief save or expiry transaction
+        # settle before replacing the displayed balance with a loading state.
+        try:
+            grant = self.get_grant_status(uid)
+        except GLib.Error as error:
+            if Gio.DBusError.get_remote_error(error) != f"{BUS_NAME}.Error.Busy":
+                raise
+            time.sleep(0.25)
+            grant = self.get_grant_status(uid)
+            LOG.info("parent-client.status-recovered")
         if grant is None:
             legacy = self.get_time_status(uid, 0)
             daily = legacy["daily_allowance_remaining_seconds"]

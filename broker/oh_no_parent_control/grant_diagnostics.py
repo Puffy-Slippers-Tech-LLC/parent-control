@@ -88,7 +88,8 @@ class GrantDiagnostics:
             state["written"] = value
             state["uncertain"] = False
 
-    def observe(self, uid, value, now, monotonic, *, is_current=None):
+    def observe(self, uid, value, now, elapsed, *, is_current=None):
+        """Compare wall time with suspend-inclusive elapsed seconds (CLOCK_BOOTTIME)."""
         issued, duration = value
         if (type(issued) is not int or type(duration) is not int
                 or not 0 <= issued <= 2**64 - 1 or not 0 <= duration <= 2**32 - 1):
@@ -101,12 +102,12 @@ class GrantDiagnostics:
             if is_current is not None and not is_current():
                 return
             if self._clock is not None:
-                prior_wall, prior_mono = self._clock
-                discrepancy = (wall - prior_wall) - (monotonic - prior_mono)
+                prior_wall, prior_elapsed = self._clock
+                discrepancy = (wall - prior_wall) - (elapsed - prior_elapsed)
                 if abs(discrepancy) > 5:
                     LOG.warning("grant.clock-divergence", direction="forward" if discrepancy > 0 else "backward",
                                 seconds=min(86400, int(abs(discrepancy))))
-            self._clock = (wall, monotonic)
+            self._clock = (wall, elapsed)
             state = self._state(uid)
             prior = state["value"]
             written = state["written"]

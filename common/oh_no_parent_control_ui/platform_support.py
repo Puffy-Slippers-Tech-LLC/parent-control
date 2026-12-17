@@ -25,8 +25,12 @@ class Platform:
     official_support: bool
 
 
+def distribution_id(os_id: str, *, plasma: bool) -> str:
+    return "kubuntu" if plasma and os_id == "ubuntu" else os_id
+
+
 def detect(release: dict[str, str], machine: str, support: dict, *, plasma: bool) -> Platform:
-    if plasma and release.get("ID") == "ubuntu":
+    if distribution_id(release.get("ID", ""), plasma=plasma) == "kubuntu":
         release = {**release, "ID": "kubuntu", "NAME": "Kubuntu"}
     family = f"{release.get('ID', '')}{release.get('VERSION_ID', '')}-{machine}"
     name = f"{release.get('NAME', 'Linux')} {release.get('VERSION_ID', '')}".strip()

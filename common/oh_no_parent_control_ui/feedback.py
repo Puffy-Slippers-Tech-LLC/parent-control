@@ -22,6 +22,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .diagnostics import BUS_NAME, collect_logs
+from .system_info import monitor_snapshot
 from .application_ui import UIError, bind_ui
 from . import feedback_transport as transport
 from .rich_text_editor import RichTextEditor
@@ -384,10 +385,11 @@ class FeedbackDialog(Adw.Window):
         self._collection_row.set_visible(True)
         self._set_busy(self._busy)
         LOG.info("feedback.collection-started")
+        monitors = monitor_snapshot(Gdk.Display.get_default())
 
         def collect():
             try:
-                data = collect_logs()
+                data = collect_logs(monitors)
             except Exception as error:
                 # The worker must always resolve the pending UI state. Neither
                 # the log nor the user-facing failure includes exception text.

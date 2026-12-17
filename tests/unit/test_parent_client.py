@@ -225,6 +225,19 @@ class ParentClientTests(unittest.TestCase):
                 self.assertTrue(status.allowance_ticking)
                 self.assertIs(running_apps, expected)
 
+    def test_one_brief_busy_reply_is_retried_only_for_the_status_read(self):
+        busy = Gio.DBusError.new_for_dbus_error(f"{BUS_NAME}.Error.Busy", "private")
+        connection = FakeConnection(grant_error=busy)
+        client = BrokerClient(connection)
+        with mock.patch("time.sleep", side_effect=lambda _: setattr(connection, "grant_error", None)):
+            status, _ = client.get_screen_time_status(1001)
+        self.assertEqual(status.total_seconds, 90)
+        self.assertEqual([call[3] for call in connection.calls[:2]], ["GetGrantStatus"] * 2)
+        connection.grant_error = busy
+        with mock.patch("time.sleep"), self.assertRaises(GLib.Error):
+            client.get_screen_time_status(1001)
+        self.assertEqual(sum(call[3] == "GetGrantStatus" for call in connection.calls), 4)
+
     def test_grant_status_preserves_broker_failure(self):
         error = Gio.DBusError.new_for_dbus_error(
             f"{BUS_NAME}.Error.RecoveryPending", "try again",

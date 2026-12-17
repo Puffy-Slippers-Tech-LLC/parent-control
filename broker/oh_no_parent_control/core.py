@@ -125,6 +125,10 @@ class BackendFailure(BrokerError):
         self.expected = expected  # Preserve normal retry/refusal replies on D-Bus.
 
 
+class SessionReadFailure(BackendFailure):
+    """The usable-time pass could not obtain a complete logind snapshot."""
+
+
 class RollbackFailure(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.RollbackFailure"
 
@@ -902,7 +906,7 @@ class Broker:
     def _observe_grant(self, uid, issued, duration, *, is_current=None):
         try:
             self._grant_diagnostics.observe(
-                uid, (issued, duration), self._now(), self._monotonic(),
+                uid, (issued, duration), self._now(), time.clock_gettime(time.CLOCK_BOOTTIME),
                 is_current=is_current,
             )
         except Exception:
@@ -932,6 +936,19 @@ class Broker:
             return
         config = self._load_config()
         users = [user for user in self._accounts.list_users() if self._eligible(config, user)]
+        if needs_logind_protection() and self._sessions is not None:
+            # One bounded snapshot for the entire report, including mixed desktops.
+            # On failure the export handler records an unavailable observation.
+            sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            pairings = {}
+            for session in sessions:
+                pairing = _live_desktop_pairing(session)
+                if pairing is not None:
+                    pairings[session.uid] = pairings.get(session.uid, False) or pairing.requires_child_extension
+            default = default_requires_child_extension()
+            users = [user for user in users if pairings.get(user.uid, default)]
+        if not users:
+            return
         states, references = {}, {}
         for user in users:
             with operation() as reference:
@@ -1291,7 +1308,10 @@ class Broker:
                 raise
             if retry and consume_retry:
                 self._set_entry_app_retry(record, None)
-            LOG.info("core.002" if state == "none" else "core.003")
+            if state == "none":
+                LOG.info("core.002")
+            else:
+                LOG.info("core.003")
             return False
         allow_soft = state == "current" and record is not None and now < self._soft_app_end(
             record, live, running_mode(record, live, remaining_seconds(live, now)),
@@ -2044,7 +2064,7 @@ class Broker:
             stopping = self._sessions.preparing_for_sleep_or_shutdown(
                 timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
-            raise BackendFailure("desktop sessions are unavailable") from error
+            raise SessionReadFailure("desktop sessions are unavailable") from error
         # A closing desktop has signed out, so its stretch ends as if it were gone.
         pairings = [(session, pairing) for session in sessions
                     if (pairing := _live_desktop_pairing(session)) is not None]

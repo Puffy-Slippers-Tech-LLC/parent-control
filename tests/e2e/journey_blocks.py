@@ -615,6 +615,36 @@ def sddm_challenges(entries):
             for role, name in entries}
 
 
+def sddm_entries(screens):
+    """(role, name) of every password entry of `sddm_sign_in` and `plasma_locker_unlock` in `screens`."""
+    return tuple((match[1], stage.removesuffix('-recipient')) for stage, tag in screens.items()
+                 if (match := re.fullmatch(r'ui:(?:sddm|plasma-locker)-(parent|child|other-child)-recipient', tag)))
+
+
+def sddm_desktop(role, name, entry):
+    """From SDDM's account list `role` signs in to a `fresh` Plasma desktop or the `retained` one.
+
+    The guard first reads that no session, or exactly one locked one, waits.
+    `onpc_plasma_lifecycle::enter` performs the same entry.
+    """
+    require(entry in ('fresh', 'retained'), 'journey:sddm-desktop')
+    routes = 'standard' if role == 'other-child' else role
+    return {f'{name}-entry-guard': f'system:{routes}-entry-{entry}', **sddm_sign_in(role, name),
+            f'{name}-desktop': f'system:{routes}-plasma-' + ('desktop' if entry == 'fresh' else 'retained-desktop')}
+
+
+def plasma_leave(role, name, *, logout=False):
+    """Lock the unlocked Plasma desktop and show SDDM's account list; the session stays.
+
+    With `logout` the account signs out to SDDM instead, while other desktops
+    stay locked. `onpc_plasma_lifecycle::leave` observes the same stages.
+    """
+    routes = 'standard' if role == 'other-child' else role
+    if logout:
+        return {f'{name}-logout': f'system:{routes}-plasma-logout-retained'}
+    return {f'{name}-lock': f'system:{routes}-plasma-lock', f'{name}-return': f'system:{routes}-plasma-return-greeter'}
+
+
 def fresh_desktop(account, expected='success', *, product_free=False):
     """Direct fixture entry, with fresh recipient proofs before secret input.
 

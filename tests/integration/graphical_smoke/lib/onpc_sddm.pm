@@ -83,13 +83,40 @@ sub enter_station {
     my ($journey) = @_;
     die 'sddm:station-binding' unless @_ == 1 && ref($journey) eq 'onpc_journey' && !$journey->{review};
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
-    _consume_input_receipt($journey, 'station-greeter');
-    testapi::send_key('shift');
+    _key($journey, 'station-greeter', 'shift');
     _consume_input_receipt($journey, 'station-open');
-    my $branch = $journey->seen('station-branch');
+    return _station_branch($journey, 'station-branch');
+}
+
+# One key only after the controller's fresh read of its declared recipient.
+sub _key {
+    my ($journey, $stage, $key) = @_;
+    _consume_input_receipt($journey, $stage);
+    testapi::send_key($key);
+}
+
+sub _station_branch {
+    my ($journey, $stage) = @_;
+    my $branch = $journey->seen($stage);
     die 'sddm:station-destination' unless ref($branch) eq 'HASH'
         && ($branch->{station_destination} // '') eq 'default-request-form';
-    return $journey->consume_observation('station-branch', $branch);
+    return $journey->consume_observation($stage, $branch);
+}
+
+# Matches greeter_entry_cases.keyed_station: optionally choose `$session`,
+# press Jordan's tile, Left to the station and open it with `$key`; the
+# controller reads Riley's layout and cancels back to the account list.
+sub _keyed_station {
+    my ($journey, $name, $session, $key) = @_;
+    _key($journey, "$name-greeter", 'shift');
+    if (defined($session)) {
+        _key($journey, "$name-session-focus", 'spc'); # Opens the focused session menu.
+        _key($journey, "$name-session", 'shift');
+    }
+    _key($journey, "$name-neighbor", 'left');
+    _key($journey, "$name-current", $key);
+    _station_branch($journey, "$name-branch");
+    $journey->seen($_) for map { "$name-$_" } qw(display cancel returned);
 }
 
 # Matches journey_blocks.plasma_locker_unlock, starting at the child's retained
@@ -148,13 +175,22 @@ sub _zero_limit {
     $journey->seen("$name-logout");
 }
 
-# Matches kubuntu_sddm_sign_in.station_grant: 20 minutes without soft apps.
-sub _station_grant {
-    my ($journey) = @_;
-    my @choices = ('fixture-child', 'fixture-parent', 1200, 0);
+# Matches kubuntu_sddm_sign_in.station_grant: a real grant for `$child` from
+# the station opened at SDDM, bound by the journey's `kiosk_request`.
+sub station_grant {
+    onpc_progress::operation('Approving extra time from the request station at SDDM');
+    my ($journey, $child, $seconds, $soft) = @_;
+    die 'sddm:station-grant-binding' unless @_ == 4 && ref($journey) eq 'onpc_journey';
+    my @choices = ($child, 'fixture-parent', $seconds, $soft);
     enter_station($journey);
     onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
     onpc_request_flow::approve($journey, @choices, 'automatic');
+}
+
+# The 20-minute grant without soft apps of the lock-screen histories.
+sub _station_grant {
+    my ($journey) = @_;
+    station_grant($journey, 'fixture-child', 1200, 0);
 }
 
 # Matches kubuntu_sddm_sign_in.locked_resume.
@@ -299,6 +335,39 @@ sub run_retained_return {
     $journey->finish();
 }
 
+# E2E kubuntu-station-entry-and-layout. Riley saves another screen layout and
+# Jamie turns Riley's limit on. The clicked station shows Riley's layout once;
+# the controller selects Jordan and Riley again and cancels. Escape, Right and
+# Left move around the station's tile. After Jamie's visit Enter and, with
+# GNOME chosen, Space open the station; with Xfce chosen it is refused.
+sub run_station_entry_layout {
+    onpc_progress::operation('Checking the station tile, its keys and Riley’s screen layout');
+    die 'sddm:plan' unless @_ == 3;
+    my $journey = _journey('kubuntu-station-entry-and-layout', @_, 3);
+    sign_in($journey, 'child');
+    $journey->seen($_) for qw(layout-saved child-logout);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    $journey->seen('parent-logout');
+    enter_station($journey);
+    $journey->seen($_) for qw(riley-display jordan-display reselect-display station-cancel station-returned);
+    _key($journey, 'tile-greeter', 'shift');
+    _key($journey, 'tile-remembered', 'esc');
+    _key($journey, 'tile-escaped', 'right');
+    _key($journey, 'tile-away', 'left');
+    _consume_input_receipt($journey, 'tile-highlighted');
+    sign_in($journey, 'parent', 'ordinary', undef, 'desktop');
+    $journey->seen('ordinary-logout');
+    _keyed_station($journey, 'enter', undef, 'ret');
+    _keyed_station($journey, 'space', 'gnome', 'spc');
+    _key($journey, 'x11-greeter', 'shift');
+    _key($journey, 'x11-session-focus', 'spc');
+    _key($journey, 'x11-session', 'shift');
+    _consume_input_receipt($journey, 'x11-refused');
+    $journey->seen('x11-returned');
+    $journey->finish();
+}
+
 # E2E limited-child-signs-in-at-greeter on Kubuntu: automatic sign-in is
 # refused at SDDM; Jamie, Riley with a password and unlimited Jordan sign in.
 sub run_greeter_sign_in {
@@ -366,6 +435,36 @@ sub fixture_desktop {
     # list read after the right password is refused.
     my $refused = grep { $_ eq "$role-refused" } @$invocations;
     sign_in($journey, $role, $role, undef, $refused ? 'time-denied' : 'desktop');
+    $journey->finish();
+}
+
+# Matches desktop_session.fixture_station_plan: one station step for an
+# installed check. `refused` presses the tile once, `entry` also reads the
+# form, and `exit` only observes the Request tab, Cancel and the returned
+# account list.
+sub fixture_station {
+    onpc_progress::operation('Using the request station for an installed check');
+    my ($exchange, $invocations, $challenges, $step) = @_;
+    # A plan without password entry sends no challenge bindings, and the
+    # observed-only exit no invocations.
+    $invocations //= [];
+    $challenges //= {};
+    die 'sddm:fixture-station-plan' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH' && !%$challenges
+        && defined($step) && $step =~ /\A(?:refused|entry|exit)\z/;
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-station', review => 0);
+    # Station steps have no password entry; the exit sends no input at all.
+    $journey->declare_invocations($invocations) if @$invocations;
+    onpc_gdm::reattach_functional();
+    if ($step eq 'entry') {
+        enter_station($journey);
+    } elsif ($step eq 'refused') {
+        _consume_input_receipt($journey, 'station-greeter');
+        testapi::send_key('shift');
+        _consume_input_receipt($journey, 'station-open');
+    } else {
+        $journey->seen($_) for qw(station-child station-request-tab station-cancel station-returned);
+    }
     $journey->finish();
 }
 

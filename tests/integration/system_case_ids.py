@@ -682,6 +682,10 @@ CASES = (
                  'Retry a missed Plasma screen lock on time'),
     CaseIdentity(329, 'enforcement', 'test_desktop_entry_ordering',
                  'Close a child’s blocked app before sign-in or return gives input'),
+    CaseIdentity(330, 'session', 'test_sddm_station_recovery',
+                 'Refuse a changed station route, then pause a child’s time from the station on Plasma'),
+    CaseIdentity(331, 'session', 'test_plasma_replacement_timer_recovery',
+                 'Keep saved time and an outside timer after an interrupted Plasma sign-in, then replace it once'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

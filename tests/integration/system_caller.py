@@ -147,12 +147,14 @@ class TextAgent:
         return result
 
     def prompt(self, selected_uid, other_uid):
+        """Return the prompt text for in-memory checks; never export it."""
         terminal = self._until(b'Password:')
         selected = pwd.getpwuid(selected_uid).pw_name.encode()
         other = pwd.getpwuid(other_uid).pw_name.encode()
         guest.require(b'Authenticating as:' in terminal and selected in terminal and
                       other not in terminal, 'agent:selected-identity')
         self._password_ready()
+        return terminal
 
     def prompt_for_action(self, action, uid):
         """Bind one request to the exact action and select the named fixture identity."""

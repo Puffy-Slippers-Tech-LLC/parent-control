@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 128 | 115 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 152 | 4 | 4 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7518** | **280** | **119** | **117** | **265** | **272** | **272** |  |
+| Installed system | — | 128 | 117 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 152 | 11 | 11 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7518** | **280** | **128** | **124** | **265** | **272** | **272** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">157</span>/<span style="color: gray">43</span>/200 |
+| customer-journey | <span style="color: green">160</span>/<span style="color: gray">43</span>/203 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">157</span>/<span style="color: gray">44</span>/201** |
+| **Total** | **<span style="color: green">160</span>/<span style="color: gray">44</span>/204** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -197,6 +197,9 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [283](#scenario-283) | A limited child signs in at the sign-in screen, never automatically | `E2E-072/limited-child-signs-in-at-greeter` | ready |
 | [284](#scenario-284) | A limited child unlocks Plasma's lock screen only with time | `E2E-073/kubuntu-direct-child-unlock` | ready |
 | [285](#scenario-285) | A limited child returns to locked Plasma work through SDDM | `E2E-074/kubuntu-retained-greeter-return` | ready |
+| [286](#scenario-286) | The request station opens from SDDM with the child's screen layout | `E2E-075/kubuntu-station-entry-and-layout` | ready |
+| [287](#scenario-287) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: retained work) | `E2E-076/plasma-expiry-station-retained-work` | ready |
+| [288](#scenario-288) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: saved time) | `E2E-076/plasma-station-pause-and-saved-time` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -2492,6 +2495,58 @@ Variant: return: retained greeter
 - Riley asks the station for twenty minutes without soft apps, Jamie approves, and Riley's locked desktop returns to SDDM.
 - Jamie types a wrong password at SDDM; on the same sign-in screen Riley types the right one.
 - Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window and tries the Hard fixture.
+
+### Scenario 286
+
+**The request station opens from SDDM with the child's screen layout**
+
+Case: `E2E-075/kubuntu-station-entry-and-layout` · Category: customer-journey · Status: **ready**
+
+Variant: entry: click enter space
+
+**Steps:**
+
+- Riley signs in to Plasma, saves a screen layout with another resolution and scale, and signs out. Jamie signs in, turns on Riley's limit with thirty minutes and signs out.
+- Click the station's tile. Read the screen, select Riley, then Jordan, then Riley again, and cancel.
+- At the account list check the station's tile while remembered, after Escape, after Right to an ordinary account and after Left back to it.
+- Jamie signs in to Plasma with a password and signs out.
+- Click Jordan's tile, press Left to the station and Enter to open it. Read the screen and cancel.
+- Choose GNOME, click Jordan's tile, press Left to the station and Space to open it. Read the screen and cancel.
+- Choose Xfce and click the station's tile.
+
+### Scenario 287
+
+**Plasma locks the child's work when time runs out and the station's approval returns to it (return: retained work)**
+
+Case: `E2E-076/plasma-expiry-station-retained-work` · Category: customer-journey · Status: **ready**
+
+Variant: return: retained work
+
+**Steps:**
+
+- Jordan signs in, opens the work fixture, submits its draft and locks. Jamie signs in, turns on Riley's limit with no daily time and locks. Or Jamie gives Riley thirty daily minutes with H hard and S soft blocked and signs out; Riley signs in, opens the work fixture, finds both blocked apps refused and locks.
+- Riley asks the station for fifteen minutes without soft apps and Jamie approves. Jamie reads Riley's time and signs out. Or at the station Riley's waiting daily time is read, fifteen minutes with soft apps are saved through Request & Use Later, and the saved time is read before and after a wait.
+- Riley signs in, the panels are removed and the work fixture's draft is submitted. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to SDDM. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved.
+- Jordan returns, submits the draft again in the same work window and signs out. Jamie signs in and reads Riley's time, then locks. At the station Riley's Approved time is read, an approval of twenty minutes is cancelled at the password prompt and Approved time is read again; then twenty minutes are approved. Or at the station Riley's running time is read twice, Pause timer is used and Approved time is read again.
+- Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
+- Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at SDDM, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
+
+### Scenario 288
+
+**Plasma locks the child's work when time runs out and the station's approval returns to it (return: saved time)**
+
+Case: `E2E-076/plasma-station-pause-and-saved-time` · Category: customer-journey · Status: **ready**
+
+Variant: return: saved time
+
+**Steps:**
+
+- Jordan signs in, opens the work fixture, submits its draft and locks. Jamie signs in, turns on Riley's limit with no daily time and locks. Or Jamie gives Riley thirty daily minutes with H hard and S soft blocked and signs out; Riley signs in, opens the work fixture, finds both blocked apps refused and locks.
+- Riley asks the station for fifteen minutes without soft apps and Jamie approves. Jamie reads Riley's time and signs out. Or at the station Riley's waiting daily time is read, fifteen minutes with soft apps are saved through Request & Use Later, and the saved time is read before and after a wait.
+- Riley signs in, the panels are removed and the work fixture's draft is submitted. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to SDDM. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved.
+- Jordan returns, submits the draft again in the same work window and signs out. Jamie signs in and reads Riley's time, then locks. At the station Riley's Approved time is read, an approval of twenty minutes is cancelled at the password prompt and Approved time is read again; then twenty minutes are approved. Or at the station Riley's running time is read twice, Pause timer is used and Approved time is read again.
+- Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
+- Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at SDDM, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
 
 <div style="color: gray">
 

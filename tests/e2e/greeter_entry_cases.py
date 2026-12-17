@@ -1,4 +1,5 @@
-"""Task 012: where a limited child signs in and unlocks at the greeter.
+"""Tasks 012 and 013: where a limited child signs in and unlocks at the greeter,
+and how the station opens there.
 
 Each history composes the qualified SDDM, Plasma lock-screen, fixture app,
 station and FEED08 blocks of `kubuntu_sddm_sign_in`, and on Ubuntu the GDM
@@ -13,7 +14,7 @@ from contextlib import ExitStack
 from attachment_composition import DiagnosticExportJourney
 from desktop_choice_case import DesktopAttemptJourney, desktop_attempt, visit_login
 from installed_journey import JourneyPlan, record_installed_journey
-from journey_blocks import limit_visit, plasma_locker_unlock, sddm_challenges, sddm_sign_in
+from journey_blocks import limit_visit, plasma_locker_unlock, sddm_challenges, sddm_sign_in, sddm_station_entry
 from journey_checks import AllowanceJourney
 from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, EXPORT_SIGN_IN_RESULTS, LOCKER_REQUEST,
                                   REPORT_ACTIONS, ZERO_LIMIT_CHECKS, PlasmaLockerJourney, SddmExportJourney,
@@ -236,6 +237,67 @@ UBUNTU_GREETER_PLAN = history('ubuntu-greeter-sign-in', 'ubuntu_greeter_sign_in'
    stage_actions={'zero-desktop': 'keep-ssh-session', **REPORT_ACTIONS})
 
 
+def keyed_station(name, session=None):
+    """Press Jordan's tile, Left to the station, then its key opens the station; cancel back to SDDM.
+
+    `session` is chosen in SDDM's menu first. The station opens with Riley
+    remembered and Riley's layout, without a refresh. `onpc_sddm` sends Enter
+    or Space after `{name}-current`.
+    """
+    stages = {f'{name}-greeter': 'ui:sddm-greeter-ready'}
+    if session is not None:
+        stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
+                       f'{name}-session': f'ui:sddm-session-{session}'})
+    return {**stages,
+            f'{name}-neighbor': 'ui:sddm-station-neighbor',
+            f'{name}-current': 'ui:sddm-station-current',
+            f'{name}-branch': 'ui:station-default-entry',
+            f'{name}-display': 'ui:station-display-entry',
+            f'{name}-cancel': 'ui:kiosk-request-cancel',
+            f'{name}-returned': 'ui:sddm-station-returned'}
+
+
+# Kubuntu, fresh station: Riley saves a Plasma layout with another resolution
+# and scale; Jamie turns Riley's limit on. Opened by a click, the station shows
+# Riley's layout once on selection. Jordan, without limits or a saved layout,
+# and Riley again leave the screen as it is. The remembered or highlighted
+# tile hides the password row, starts nothing and keeps focus through Escape;
+# Jordan's tile shows the password box. After Jamie's Plasma visit, Enter and,
+# with GNOME chosen, Space open only the kiosk, still with Riley's layout. With
+# Xfce chosen the station is refused before any session opens.
+LAYOUT_PLAN = history('kubuntu-station-entry-and-layout', 'kubuntu_station_entry_layout', (
+    {**sddm_sign_in('child'),
+     'child-desktop': 'system:child-plasma-desktop',
+     'layout-saved': 'system:child-plasma-display-layout',
+     'child-logout': 'system:child-plasma-logout',
+     **limits(sddm_sign_in('parent')),
+     'parent-logout': 'system:parent-plasma-logout'},
+    {**sddm_station_entry(),
+     'riley-display': 'ui:station-display-select-riley',
+     'jordan-display': 'ui:station-display-select-jordan',
+     'reselect-display': 'ui:station-display-reselect-riley',
+     'station-cancel': 'ui:kiosk-request-cancel',
+     'station-returned': 'ui:sddm-station-returned'},
+    # Keys follow: Shift, Escape, Right, Left.
+    {'tile-greeter': 'ui:sddm-greeter-ready',
+     'tile-remembered': 'ui:sddm-station-current',
+     'tile-escaped': 'ui:sddm-station-current',
+     'tile-away': 'ui:sddm-station-away',
+     'tile-highlighted': 'ui:sddm-station-current'},
+    {**sddm_sign_in('parent', 'ordinary'),
+     'ordinary-desktop': 'system:parent-plasma-desktop',
+     'ordinary-logout': 'system:parent-plasma-logout'},
+    keyed_station('enter'),
+    keyed_station('space', 'gnome'),
+    {'x11-greeter': 'ui:sddm-greeter-ready',
+     'x11-session-focus': 'ui:sddm-session-focus',
+     'x11-session': 'ui:sddm-session-xfce',
+     'x11-refused': 'ui:sddm-station-x11-refused',
+     'x11-returned': 'ui:sddm-station-returned'},
+), entries=(('child', 'child'), ('parent', 'parent'), ('parent', 'ordinary')), minutes=30,
+   greeter_provider='sddm', stage_actions={'child-desktop': 'keep-ssh-session'})
+
+
 class DirectUnlockJourney(PlasmaLockerJourney, DiagnosticExportJourney):
     sign_in_results = DIRECT_SIGN_IN_RESULTS
 
@@ -261,11 +323,44 @@ class UbuntuGreeterJourney(DesktopAttemptJourney, SddmExportJourney):
     sign_in_results = EXPORT_SIGN_IN_RESULTS
 
 
-def run(recorder, context, plan, journey_type, timeout):
+class StationLayoutJourney(AllowanceJourney):
+    """The station first shows another resolution and scale, then Riley's saved layout throughout.
+
+    Jordan's and Riley's later selections start from the previous reading,
+    and the observer heard no screen change announcement during them.
+    """
+
+    def __init__(self, *args, **options):
+        super().__init__(*args, **options)
+        self.layout = self.display = None
+
+    def check_settings(self, stage, observed):
+        super().check_settings(stage, observed)
+        if stage == 'layout-saved':
+            self.layout = observed['system']['layout']
+            return
+        display = observed.get('ui', {}).get('station_display')
+        if display is None:
+            return
+        before, after = display['before'], display['after']
+        saved = tuple(self.layout[key] for key in ('width', 'height', 'scale'))
+        require(tuple(after[key] for key in ('width', 'height', 'scale')) == saved,
+                'station-layout:saved-layout')
+        if stage == 'riley-display':
+            require((before['width'], before['height']) != saved[:2] and before['scale'] != saved[2],
+                    'station-layout:same-start')
+        elif stage in ('jordan-display', 'reselect-display'):
+            require(before == self.display, 'station-layout:refreshed')
+        self.display = after
+        observed.setdefault('comparison', {})['station_layout'] = 'changed' if stage == 'riley-display' else 'kept'
+
+
+def run(recorder, context, plan, journey_type, timeout, waits=None):
+    """`waits` adds the case's long waits to the SDDM stage actions (`sddm_actions`)."""
     # The kept SSH connection, if any, closes with the attempt.
     with ExitStack() as ssh_session:
         record_installed_journey(recorder, context, plan, timeout=timeout, journey_type=journey_type,
-                                 actions=sddm_actions(plan, ssh_session))
+                                 actions=sddm_actions(plan, ssh_session, waits))
 
 
 def kubuntu_case(caller, plan, journey_type, timeout):
@@ -278,10 +373,15 @@ def kubuntu_case(caller, plan, journey_type, timeout):
     return execute
 
 
-def greeter_sign_in(recorder, context):
+def kubuntu_selected():
+    """Whether the selected VM is a Kubuntu family, whose E2E cases run on Plasma at SDDM."""
     import vm_config
     from inventory import family_environment
-    if family_environment(vm_config.selected().family) == 'kubuntu':
+    return family_environment(vm_config.selected().family) == 'kubuntu'
+
+
+def greeter_sign_in(recorder, context):
+    if kubuntu_selected():
         run(recorder, context, KUBUNTU_GREETER_PLAN, AllowanceJourney, 3600)
     else:
         run(recorder, context, UBUNTU_GREETER_PLAN, UbuntuGreeterJourney, 5400)
@@ -295,4 +395,6 @@ E2E_CASES = {
                                                 DirectUnlockJourney, 5400),
     'kubuntu-retained-greeter-return': kubuntu_case('E2E-074/kubuntu-retained-greeter-return', RETAINED_PLAN,
                                                     RetainedReturnJourney, 3600),
+    'kubuntu-station-entry-and-layout': lambda recorder, context: run(
+        recorder, context, LAYOUT_PLAN, StationLayoutJourney, 3600),
 }

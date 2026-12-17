@@ -26,12 +26,14 @@ def named_app_set(*, source, entry, window, child, apps, prefix, finish='gdm'):
 
     The caller supplies its current session/window ledger and compares retained
     entry before input. No allowance, approval, app launch or hidden child entry.
+    `open` starts in the caller's Parent window, already open on the child.
     """
     require(child in ('child', 'existing') and type(apps) is tuple and 0 < len(apps) <= 4
             and all(type(app) is tuple and len(app) == 3 for app in apps)
             and len({app[0] for app in apps}) == len(apps), 'app-set:apps')
     require((source, entry, window) in (
-        ('gdm', 'fresh', 'new'), ('desktop', 'same-user', 'retained')), 'app-set:entry')
+        ('gdm', 'fresh', 'new'), ('desktop', 'same-user', 'retained'), ('desktop', 'open', 'retained')),
+        'app-set:entry')
     require(finish in ('parent', 'gdm'), 'app-set:finish')
     # Validate all finite edits before returning an executable composition.
     edits = {}

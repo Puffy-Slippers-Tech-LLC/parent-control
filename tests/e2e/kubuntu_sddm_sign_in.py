@@ -44,6 +44,14 @@ def limits(entry, minutes=30):
     }
 
 
+def parent_window(child='child'):
+    """Parent's first SDDM entry to Plasma, with a new Parent window on the declared child.
+
+    `onpc_plasma_lifecycle::parent_window` performs the same entry."""
+    return {**sddm_sign_in('parent'), 'parent-desktop': 'system:parent-plasma-desktop',
+            **parent_management(child=child), 'parent-command': 'ui:plasma-parent-command-launch'}
+
+
 def visit(name, allowance, session=None):
     """Parent signs in again at SDDM, selects the child and sets the declared daily time."""
     return {
@@ -194,11 +202,14 @@ def zero_limit(name):
             f'{name}-logout': 'system:parent-plasma-logout-locked'}
 
 
-def station_grant():
-    """A real 20-minute grant from the station opened at SDDM; its exit shows the account list."""
+def station_grant(choices=LOCKER_CHOICES):
+    """A real grant from the station opened at SDDM, by default 20 minutes; its exit shows the account list.
+
+    `onpc_sddm::station_grant` performs the same request; the plan binds its
+    choices through `kiosk_request` or `kiosk_requests`."""
     return {**sddm_station_entry(),
-            **prepared_request(prefix='new', entry='open', initial='observed', **LOCKER_CHOICES),
-            **approved_request(exit='automatic', explicit=True, **LOCKER_CHOICES),
+            **prepared_request(prefix='new', entry='open', initial='observed', **choices),
+            **approved_request(exit='automatic', explicit=True, **choices),
             'new-returned': 'ui:sddm-station-returned'}
 
 
@@ -287,25 +298,44 @@ EXPORT_PLAN = plan('kubuntu-diagnostic-export', 'kubuntu_diagnostic_export', {
    stage_actions={'parent-desktop': 'keep-ssh-session', **REPORT_ACTIONS})
 
 
-def sddm_actions(plan, ssh_session):
-    """The plan's stage actions; the caller's ExitStack `ssh_session` owns any kept SSH connection."""
+def sddm_actions(plan, ssh_session, waits=None):
+    """The plan's stage actions; the caller's ExitStack `ssh_session` owns any kept SSH connection.
+
+    `waits` are the case's long waits, such as a real interval or a suspend.
+    The kept connection closes for each and is kept again after it: an idle
+    kept connection ends on its own."""
+    kept = []
+
     def keep_ssh_session(journey, guard):
         guard()
         # The next greeter takes its own logind snapshot after Parent
         # signs out. Keep the existing test caller alive through that
         # snapshot and the later entries, including all observer reads.
         ssh_session.enter_context(journey.transport.persistent_session())
+        kept[:] = [True]
         guard()
         return {'persistent_ssh_session': True}
 
     def end_ssh_session(journey, guard):
         guard()
         ssh_session.close()
+        kept.clear()
         guard()
         return {'persistent_ssh_session': False}
 
+    def released(wait):
+        def action(journey, guard):
+            if not kept:
+                return wait(journey, guard)
+            end_ssh_session(journey, guard)
+            result = wait(journey, guard)
+            keep_ssh_session(journey, guard)
+            return result
+        return action
+
     actions = {'keep-ssh-session': keep_ssh_session, 'end-ssh-session': end_ssh_session,
-               'install-sway': install_sway, **diagnostic_export_actions()}
+               'install-sway': install_sway, **diagnostic_export_actions(),
+               **{name: released(wait) for name, wait in (waits or {}).items()}}
     used = set(plan.stage_actions.values())
     return {name: action for name, action in actions.items() if name in used}
 

@@ -5,11 +5,14 @@ import time
 
 from accessible_ui import MATCH_APPS, MATCH_RULES, NAMED_CHILD_OPERATIONS, countdown_seconds
 from countdown import CountdownObservation
+from greeter_entry_cases import history, kubuntu_selected, run
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_activity_entry,
                             native_activity_resume, native_blocked_app, native_usable_app,
-                            parent_reopen, parent_selection, prefixed_stages, station_entry)
+                            parent_management, parent_reopen, parent_selection, plasma_leave, prefixed_stages, sddm_desktop,
+                            sddm_entries, sddm_station_entry, station_entry)
 from kiosk_approved_flow import obtain_time
+from kubuntu_sddm_sign_in import parent_window, station_grant
 from named_app_set import APPS, named_app_set
 from native_fixtures import fixture_actions
 from policy_edits import AppPolicyJourney
@@ -139,6 +142,114 @@ PLAN = JourneyPlan(
     assertions_after={'final-countdown': 'visible-result'},
 )
 
+# Kubuntu: the same preparation and return on Plasma at SDDM, matching
+# onpc_plasma_lifecycle's active flows. Each leave locks the desktop and shows
+# SDDM; the station opens there; the grant comes from it under `request`.
+# Riley, whose work is not compared, signs out, and after the boundary so does
+# the Parent: at most two Plasma desktops then share the guest's memory.
+KUBUNTU_SETUP = {
+    **parent_window(child='existing'),
+    **named_app_set(source='desktop', entry='open', window='retained', child='existing',
+                    apps=APPS, prefix='rules', finish='parent'),
+    **{stage: tag for stage, tag in SETUP.items()
+       if stage.startswith(('riley-setup-', 'riley-time', 'jordan-setup-', 'no-grant', 'jordan-time'))},
+    **plasma_leave('parent', 'setup-leave'),
+    **prefixed_stages('seed-station', sddm_station_entry()),
+    **{stage: SETUP[stage] for stage in ('seed-riley-select', 'seed-riley-parent', 'seed-station-cancel')},
+    'seed-station-returned': 'ui:sddm-station-returned',
+    **sddm_desktop('child', 'seed-riley', 'fresh'),
+    **overlay('seed-riley-form', 'riley', prepare=True),
+    **plasma_leave('child', 'seed-riley-leave', logout=True),
+    **prefixed_stages('request', station_grant(CHOICES)),
+    **sddm_desktop('parent', 'issued-return', 'retained'),
+    'issued-policy': 'ui:revoke-saved-balances',
+    **plasma_leave('parent', 'issued-leave'),
+    **sddm_desktop('other-child', 'original-entry', 'fresh'),
+    'original-countdown': 'ui:child-countdown-present',
+    **native_activity_entry('original', child='other-child', binding='policy', desktop_observation=False),
+    **{stage: tag for stage, tag in SETUP.items() if stage.startswith('jordan-') and tag.startswith(
+        'ui:remembered-overlay-jordan-')},
+    **plasma_leave('other-child', 'original-leave'),
+    **prefixed_stages('capture-station', sddm_station_entry()),
+    **{stage: SETUP[stage] for stage in ('capture-jordan', 'capture-riley-select', 'capture-riley',
+                                         'capture-cancel')},
+    'capture-returned': 'ui:sddm-station-returned',
+    **sddm_desktop('parent', 'before-parent', 'retained'),
+    'before-policy': 'ui:revoke-saved-balances',
+}
+def parent_visit(name):
+    """Parent signs in fresh at SDDM and opens a new Parent window on Jordan.
+
+    `onpc_plasma_lifecycle::parent_visit` performs the same visit."""
+    return {**sddm_desktop('parent', name, 'fresh'),
+            **prefixed_stages(name, {**parent_management(child='existing'),
+                                     'parent-command': 'ui:plasma-parent-command-launch'})}
+
+
+def kubuntu_return(mode='suspend'):
+    """The Parent's reads through `returned-policy`, then the rest of the return, as two steps.
+
+    After a `reboot` Jordan enters fresh: both children's animation choices
+    and new work replace the prior work. The `idle` return ends at Jordan's
+    resumed work, before expiry. `onpc_plasma_lifecycle::_active_return` matches.
+    """
+    require(mode in ('suspend', 'reboot', 'idle'), 'app-restart-active:kubuntu-return')
+    reboot = mode == 'reboot'
+    policy = {stage: tag for stage, tag in RETURN.items() if stage.startswith((
+        'returned-jordan-child', 'returned-jordan-parent', 'returned-policy'))}
+    rest = {stage: tag for stage, tag in RETURN.items() if stage.startswith((
+        'returned-riley-child', 'returned-riley-parent', 'returned-riley-settings', 'final-jordan-'))}
+    if reboot:
+        rest['returned-riley-settings'] = 'ui:revoke-saved-balances'
+    rest.update({
+        **plasma_leave('parent', 'returned-parent-leave', logout=True),
+        **prefixed_stages('returned-station', sddm_station_entry()),
+        'returned-riley': RETURN['returned-riley'],
+        # The first station visit after the reboot opens with the remembered
+        # Riley's saved layout and leaves the screen as it is.
+        **({'returned-display': 'ui:station-display-remembered-riley'} if reboot else {}),
+        **{stage: RETURN[stage] for stage in ('returned-jordan-select', 'returned-jordan', 'returned-cancel')},
+        'returned-greeter': 'ui:sddm-station-returned',
+        **sddm_desktop('child', 'returned-riley-entry', 'fresh'),
+        **({'returned-riley-animation': 'ui:child-countdown-animation-read'} if reboot else {}),
+        **overlay('returned-riley-form', 'riley'),
+        **(prefixed_stages('riley-after-app', native_usable_app(
+            'command', child='child', role='A', desktop_observation=False)) if reboot else {}),
+        **plasma_leave('child', 'returned-riley-leave', logout=True),
+        **({} if mode == 'idle' else {
+            **parent_visit('final-parent'),
+            'final-policy': 'ui:revoke-saved-balances',
+            **plasma_leave('parent', 'final-parent-leave', logout=True)}),
+        **sddm_desktop('other-child', 'returned-jordan-entry', 'fresh' if reboot else 'retained'),
+        **({'returned-jordan-animation': 'ui:child-countdown-animation-read'} if reboot else {}),
+        **overlay('returned-jordan-form', 'jordan'),
+        **(prefixed_stages('new-allowed', native_usable_app('command', desktop_observation=False)) if reboot
+           else {stage: RETURN[stage] for stage in ('resume-opened', 'resume-submit', 'resume-submitted')}),
+    })
+    if mode != 'idle':
+        rest.update({
+            **({} if reboot else {stage: RETURN[stage] for stage in ('original-close', 'original-closed')}),
+            'hard-command': RETURN['hard-command'],
+            **prefixed_stages('soft', native_usable_app('command', role='unmatched-soft',
+                                                        desktop_observation=False)),
+            'final-countdown': 'ui:child-countdown-present'})
+    return policy, rest
+
+
+KUBUNTU_RETURN = kubuntu_return()
+
+
+def kubuntu_plan(prefix, worker_mode, steps, **options):
+    """A Kubuntu E2E-022 active history: `steps` in order, with the shared checks of `PLAN`."""
+    screens = {stage: tag for step in steps for stage, tag in step.items()}
+    return history(prefix, worker_mode, steps, entries=sddm_entries(screens), greeter_provider='sddm',
+        child_bindings={stage: 'child' if stage.startswith(('riley-', 'returned-riley-')) else 'existing'
+                        for stage, tag in screens.items()
+                        if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
+        kiosk_request=PLAN.kiosk_request, match_checks=PLAN.match_checks, access_checks=PLAN.access_checks,
+        **options)
+
+
 FORM_COMPARISONS = {
     'returned-riley': 'capture-riley', 'returned-jordan': 'capture-jordan',
     'returned-riley-form-read': 'seed-riley-form-read',
@@ -248,6 +359,45 @@ REBOOT_PLAN = replace(SIGN_OUT_PLAN, prefix='reboot-active', worker_mode='reboot
     reboot_transition=('reboot-requested', 'reboot-greeter'),
 )
 
+# Kubuntu reboot: the sign-out history's extra reads on Plasma, and Riley saves
+# a display layout. Parent's unlocked desktop restarts the computer; everyone
+# then enters fresh.
+KUBUNTU_REBOOT_SETUP = {}
+for stage, tag in KUBUNTU_SETUP.items():
+    KUBUNTU_REBOOT_SETUP[stage] = tag
+    if stage == 'riley-time':
+        KUBUNTU_REBOOT_SETUP['riley-policy-before'] = 'ui:revoke-saved-balances'
+    elif stage == 'seed-riley-form-returned':
+        KUBUNTU_REBOOT_SETUP.update({
+            'layout-saved': 'system:child-plasma-display-layout',
+            **{name: SIGN_OUT_SETUP[name] for name in ('riley-animation-set', 'riley-animation-read')},
+            **prefixed_stages('riley-before-app', native_usable_app(
+                'command', child='child', role='A', desktop_observation=False)),
+        })
+    elif stage == 'seed-riley-leave-logout':
+        KUBUNTU_REBOOT_SETUP.update({
+            **sddm_desktop('parent', 'riley-policy-entry', 'retained'),
+            **{name: value for name, value in SIGN_OUT_SETUP.items() if name == 'riley-policy-after'
+               or name.startswith(('riley-policy-select-', 'riley-policy-finish-'))},
+            **plasma_leave('parent', 'riley-policy-leave'),
+        })
+    elif stage == 'original-countdown':
+        KUBUNTU_REBOOT_SETUP.update({name: SIGN_OUT_SETUP[name]
+                                     for name in ('jordan-animation-set', 'jordan-animation-read')})
+KUBUNTU_REBOOT_BOUNDARY = {
+    'reboot-requested': 'system:parent-desktop-identity',
+    'reboot-greeter': 'ui:sddm-greeter-ready',
+    **sddm_desktop('parent', 'boundary-parent-entry', 'fresh'),
+    'boundary-parent-launch-parent-command': 'ui:plasma-parent-command-launch',
+    'boundary-parent-launch-parent-window': 'ui:parent-window',
+}
+KUBUNTU_REBOOT_PLAN = kubuntu_plan('kubuntu-reboot-active', 'kubuntu_reboot_active',
+    (KUBUNTU_REBOOT_SETUP, KUBUNTU_REBOOT_BOUNDARY, *kubuntu_return('reboot')),
+    # A reboot ends the guest's SSH server; close the kept connection first.
+    stage_actions={'parent-desktop': 'keep-ssh-session', 'before-policy': 'end-ssh-session',
+                   'boundary-parent-entry-desktop': 'keep-ssh-session'},
+    reboot_transition=('reboot-requested', 'reboot-greeter'))
+
 
 class AppRestartActiveJourney(AppPolicyJourney):
     def __init__(self, context, progress, plan, *, actions=None):
@@ -259,9 +409,18 @@ class AppRestartActiveJourney(AppPolicyJourney):
         self.final_balance = None
         self.riley_policy = None
         self.animations = {}
+        self.layout = None
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
+        if stage == 'layout-saved':
+            self.layout = observed['system']['layout']
+        if stage == 'returned-display':
+            after = observed['ui']['station_display']['after']
+            require(self.layout is not None and all(after[key] == self.layout[key]
+                                                    for key in ('width', 'height', 'scale')),
+                    'app-restart-active:station-layout')
+            observed.setdefault('comparison', {})['station_layout'] = 'kept'
         if stage == 'no-grant':
             require(observed['ui']['revoke_cancel']['balances']['one_time']['seconds'] == 0,
                     'app-restart-active:unexpected-grant')
@@ -270,7 +429,7 @@ class AppRestartActiveJourney(AppPolicyJourney):
             self.approval_started = time.monotonic_ns()
         if stage in ('issued-policy', 'before-policy', 'returned-policy', 'final-policy'):
             self.check_policy(stage, observed)
-        fresh_sessions = self.plan.worker_mode in ('sign_out_in_active', 'reboot_active')
+        fresh_sessions = self.plan.worker_mode in ('sign_out_in_active', 'reboot_active', 'kubuntu_reboot_active')
         if fresh_sessions and stage in (
                 'riley-policy-before', 'riley-policy-after', 'returned-riley-settings'):
             self.check_riley_policy(stage, observed)
@@ -390,6 +549,9 @@ def execute_reboot(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-022/reboot-active'
+    if kubuntu_selected():
+        run(recorder, context, KUBUNTU_REBOOT_PLAN, AppRestartActiveJourney, 3600)
+        return
     record_installed_journey(recorder, context, REBOOT_PLAN, timeout=3600,
         journey_type=AppRestartActiveJourney, actions=fixture_actions(include_refusal=False))
 

@@ -240,6 +240,88 @@
       ]
     },
     {
+      "id": "E2E-075",
+      "subcategory": "general",
+      "title": "The request station opens from SDDM with the child's screen layout",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-COMP-KIOSK-001", "ONPC-COMP-KIOSK-007"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/SystemDesign/Kiosk-Confinement.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out and the station never opened."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Riley signs in to Plasma, saves a screen layout with another resolution and scale, and signs out. Jamie signs in, turns on Riley's limit with thirty minutes and signs out."},
+          {"id": "step-2", "operation": "ui", "description": "Click the station's tile. Read the screen, select Riley, then Jordan, then Riley again, and cancel."},
+          {"id": "step-3", "operation": "ui", "description": "At the account list check the station's tile while remembered, after Escape, after Right to an ordinary account and after Left back to it."},
+          {"id": "step-4", "operation": "ui", "description": "Jamie signs in to Plasma with a password and signs out."},
+          {"id": "step-5", "operation": "ui", "description": "Click Jordan's tile, press Left to the station and Enter to open it. Read the screen and cancel."},
+          {"id": "step-6", "operation": "ui", "description": "Choose GNOME, click Jordan's tile, press Left to the station and Space to open it. Read the screen and cancel."},
+          {"id": "step-7", "operation": "ui", "description": "Choose Xfce and click the station's tile."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-7", "description": "Selecting Riley changes the station's screen once, from another resolution and scale to Riley's saved ones. Jordan, without limits or a saved layout, leaves the screen unchanged and the form explains that controls are off and cannot submit; selecting Riley again does not refresh it. The station's tile, remembered or highlighted, hides the password field and Log In and starts no session, and keeps focus after Escape; an ordinary account shows its empty focused password field again. The tile's icon is read or its absence from the accessibility tree is reported. Enter, and Space with GNOME chosen, open only the station's Wayland kiosk with Riley's layout and no refresh. With Xfce chosen the station is refused before any session opens and the account list stays usable; each Cancel returns to that list."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 3600,
+      "matrix": {"dimensions": {"entry": ["click-enter-space"]}, "full_combinations": [], "rationale": "One continuous Kubuntu history opens the fresh station by click, Enter and Space with Plasma, GNOME and Xfce chosen, keeping Riley's applied layout across visits."},
+      "variants": [
+        {"coverage_id": 286, "id": "kubuntu-station-entry-and-layout", "owner": "child-access", "parameters": {"entry": "click-enter-space"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-station-entry-and-layout"}}
+      ]
+    },
+    {
+      "id": "E2E-076",
+      "subcategory": "general",
+      "title": "Plasma locks the child's work when time runs out and the station's approval returns to it",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-004", "ONPC-CORE-TIME-006", "ONPC-CORE-TIME-008", "ONPC-CORE-TIME-009", "ONPC-CORE-TIME-010", "ONPC-COMP-KIOSK-005"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/SystemDesign/Screen-Time.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Jordan signs in, opens the work fixture, submits its draft and locks. Jamie signs in, turns on Riley's limit with no daily time and locks. Or Jamie gives Riley thirty daily minutes with H hard and S soft blocked and signs out; Riley signs in, opens the work fixture, finds both blocked apps refused and locks."},
+          {"id": "step-2", "operation": "ui", "description": "Riley asks the station for fifteen minutes without soft apps and Jamie approves. Jamie reads Riley's time and signs out. Or at the station Riley's waiting daily time is read, fifteen minutes with soft apps are saved through Request & Use Later, and the saved time is read before and after a wait."},
+          {"id": "step-3", "operation": "ui", "description": "Riley signs in, the panels are removed and the work fixture's draft is submitted. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to SDDM. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved."},
+          {"id": "step-4", "operation": "ui", "description": "Jordan returns, submits the draft again in the same work window and signs out. Jamie signs in and reads Riley's time, then locks. At the station Riley's Approved time is read, an approval of twenty minutes is cancelled at the password prompt and Approved time is read again; then twenty minutes are approved. Or at the station Riley's running time is read twice, Pause timer is used and Approved time is read again."},
+          {"id": "step-5", "operation": "ui", "description": "Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out."},
+          {"id": "step-6", "operation": "ui", "description": "Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at SDDM, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-6", "description": "Left alone, Riley's unlocked desktop locks itself within fifteen seconds of the grant's end, not before, without signing out; its lock screen refuses Riley's password at zero, and Parent and Approved time read zero. Jordan's work continues in the same window. A cancelled approval adds no time; after a real approval the station returns to SDDM, Parent reads the reduced grant and Riley's password returns to the same desktop, panels still gone, where the same work window takes another submit. With thirty daily minutes Parent's daily time falls only while Riley's desktop is in use and holds while it is locked; the approved time runs down throughout. When it ends with daily time left the same desktop stays unlocked and usable, and Parent reads daily time charged once and no grant. In the saved-time history Riley's daily time waits while Riley is away and the station offers no daily-time pause. Fifteen saved minutes with soft apps stay the same after a wait and after a cancelled five-minute prompt; approved for use now, one timer holds the daily time plus twenty minutes once, with fifteen soft minutes. Pause timer keeps Approved time open with the measured fixed and soft time saved beside the waiting daily time, which Jamie can then take away; SDDM refuses Riley, and Use saved time starts it once and returns to SDDM. On the same desktop S opens, the same work takes another submit and H stays refused."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 9000,
+      "matrix": {"dimensions": {"return": ["retained-work", "saved-time"]}, "full_combinations": [], "rationale": "One continuous Kubuntu history crosses a real grant's end on an unattended Plasma desktop, recovers through the SDDM station and keeps daily and approved time apart. Another saves, combines, pauses and starts approved time at the SDDM station while Riley's desktop waits locked. Suspend and reboot holds belong to case 22's Kubuntu bindings."},
+      "variants": [
+        {"coverage_id": 287, "id": "plasma-expiry-station-retained-work", "owner": "child-access", "parameters": {"return": "retained-work"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/plasma_expiry_station.py", "test_id": "plasma-expiry-station-retained-work"}},
+        {"coverage_id": 288, "id": "plasma-station-pause-and-saved-time", "owner": "child-access", "parameters": {"return": "saved-time"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/plasma_station_saved_time.py", "test_id": "plasma-station-pause-and-saved-time"}}
+      ]
+    },
+    {
       "id": "E2E-066",
       "subcategory": "general",
       "title": "Save a running grant at the kiosk and use it later",
@@ -1960,7 +2042,7 @@
       "requirement_gap": null,
       "contract_refs": ["docs/TestAutomation/E2E-Building-Blocks.md", "docs/TestAutomation/E2E-Scenario-Recipes.md"],
       "components": ["parent", "child", "kiosk", "broker"],
-      "environment": ["ubuntu", "fedora"],
+      "environment": ["ubuntu", "fedora", "kubuntu"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
       "phases": {
         "setup": [
@@ -2001,12 +2083,12 @@
         "rationale": "App restart, sign-out/in, reboot and suspend/wake each retain active/expired returns. Idle combines both returns and approved recovery into one short-grant journey (122), absorbing case 123 without reuse. Active-to-expired applies only to idle; the other eight exact boundary/grant pairs remain. Complete both-form preference tours belong to active cases 116/118/120/124; expired partners retain deadline, saved rules, refusal and recovery with shorter preference checks. The one-hour attempt budget includes guarded setup, navigation, authentication, observations and worker shutdown; original grants and product timing assertions remain unchanged. Service restarts and hidden mute interactions are not customer steps."
       },
       "variants": [
-        {"coverage_id": 116, "id": "app-restart-active", "owner": "persistence", "parameters": {"boundary": "app-restart", "grant": "active"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_active.py", "test_id": "app-restart-active"}},
-        {"coverage_id": 117, "id": "app-restart-expired", "owner": "persistence", "parameters": {"boundary": "app-restart", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_expired.py", "test_id": "app-restart-expired"}},
-        {"coverage_id": 118, "id": "sign-out-in-active", "owner": "persistence", "parameters": {"boundary": "sign-out-in", "grant": "active"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_active.py", "test_id": "sign-out-in-active"}},
-        {"coverage_id": 119, "id": "sign-out-in-expired", "owner": "persistence", "parameters": {"boundary": "sign-out-in", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_expired.py", "test_id": "sign-out-in-expired"}},
+        {"coverage_id": 116, "id": "app-restart-active", "owner": "persistence", "parameters": {"boundary": "app-restart", "grant": "active"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_active.py", "test_id": "app-restart-active"}, "environment": ["ubuntu", "fedora"]},
+        {"coverage_id": 117, "id": "app-restart-expired", "owner": "persistence", "parameters": {"boundary": "app-restart", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_expired.py", "test_id": "app-restart-expired"}, "environment": ["ubuntu", "fedora"]},
+        {"coverage_id": 118, "id": "sign-out-in-active", "owner": "persistence", "parameters": {"boundary": "sign-out-in", "grant": "active"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_active.py", "test_id": "sign-out-in-active"}, "environment": ["ubuntu", "fedora"]},
+        {"coverage_id": 119, "id": "sign-out-in-expired", "owner": "persistence", "parameters": {"boundary": "sign-out-in", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_expired.py", "test_id": "sign-out-in-expired"}, "environment": ["ubuntu", "fedora"]},
         {"coverage_id": 120, "id": "reboot-active", "owner": "persistence", "parameters": {"boundary": "reboot", "grant": "active"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_active.py", "test_id": "reboot-active"}},
-        {"coverage_id": 121, "id": "reboot-expired", "owner": "persistence", "parameters": {"boundary": "reboot", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_expired.py", "test_id": "reboot-expired"}},
+        {"coverage_id": 121, "id": "reboot-expired", "owner": "persistence", "parameters": {"boundary": "reboot", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/app_restart_expired.py", "test_id": "reboot-expired"}, "environment": ["ubuntu", "fedora"]},
         {"coverage_id": 122, "id": "idle-active-expired", "owner": "persistence", "parameters": {"boundary": "idle", "grant": "active-to-expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/idle_active_expired.py", "test_id": "idle-active-expired"}},
         {"coverage_id": 124, "id": "suspend-wake-active", "owner": "persistence", "parameters": {"boundary": "suspend-wake", "grant": "active"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/suspend_wake_active.py", "test_id": "suspend-wake-active"}},
         {"coverage_id": 125, "id": "suspend-wake-expired", "owner": "persistence", "parameters": {"boundary": "suspend-wake", "grant": "expired"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/suspend_wake_expired.py", "test_id": "suspend-wake-expired"}}

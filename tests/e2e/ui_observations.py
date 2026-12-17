@@ -967,6 +967,13 @@ OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily 
 OPERATION_LABELS['plasma-parent-command-launch'] = 'Opening the Parent App on Plasma'
 OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its intended input'
                          for operation in accessible_ui.SDDM_GREETER_OPERATIONS})
+OPERATION_LABELS.update({
+    'station-display-select-riley': 'Reading the station screen while selecting Riley',
+    'station-display-select-jordan': 'Reading the station screen while selecting Jordan',
+    'station-display-reselect-riley': 'Reading the station screen while selecting Riley again',
+    'station-display-entry': 'Reading the station screen after opening it again',
+    'station-display-remembered-riley': 'Reading the station screen with Riley remembered',
+})
 OPERATION_LABELS.update({operation: 'Checking the child’s Plasma lock screen and its password box'
                          for operation in accessible_ui.PLASMA_LOCKER_OPERATIONS})
 OPERATION_LABELS['plasma-locker-child-held'] = 'Keeping the same Plasma password box open for over five minutes'
@@ -2149,6 +2156,27 @@ class UiObservations:
                     and entry['message'] in ('', *accessible_ui.SDDM_REFUSAL_MESSAGES)
                     and type(entry['retained']) is bool, 'ui:sddm-entry-response')
             expected['sddm_entry'] = entry
+        if operation in ('sddm-station-current', 'sddm-station-x11-refused'):
+            station = result.get('sddm_station')
+            require(type(station) is dict and (
+                station.keys() == {'icon_exposed'} and type(station['icon_exposed']) is bool
+                if operation == 'sddm-station-current' else
+                station.keys() == {'refusal'} and station['refusal'] in accessible_ui.SDDM_STATION_REFUSALS),
+                'ui:sddm-station-response')
+            expected['sddm_station'] = station
+        if operation in accessible_ui.STATION_DISPLAY_OPERATIONS:
+            display = result.get('station_display')
+            changes = accessible_ui.STATION_DISPLAY_OPERATIONS[operation][3]
+            require(type(display) is dict and display.keys() == {'before', 'after', 'announcements'} and all(
+                type(value) is dict and value.keys() == {'serial', 'width', 'height', 'scale'}
+                and type(value['serial']) is int and 0 <= value['serial'] < 2**32
+                and all(type(value[key]) is int and 0 < value[key] < 65536 for key in ('width', 'height'))
+                and type(value['scale']) in (int, float) and 0 < value['scale'] <= 5
+                for value in (display['before'], display['after']))
+                and type(display['announcements']) is int and 0 <= display['announcements'] < 100
+                and (display['before'] != display['after']) == changes == (display['announcements'] > 0),
+                'ui:station-display-response')
+            expected['station_display'] = display
         if operation in accessible_ui.SDDM_GREETER_OPERATIONS and '-recipient' in operation:
             stamp = result.get('sddm_recipient')
             require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp),

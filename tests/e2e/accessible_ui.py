@@ -1070,7 +1070,13 @@ SDDM_ENTRY_RESULTS = {
     for result in ('cancel', 'refused', 'wrong', 'time-denied')
 }
 # Press the request station's tile once; later, read it in the account list again.
-SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned'})
+# `current`: the station's tile focused with the password row hidden and no
+# station session. `away`: an ordinary account's focused empty password box.
+# `neighbor`: press Jordan's tile, then read `away`. `x11-refused`: with Xfce
+# chosen press the tile once; no station or other desktop session opens.
+SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned', 'sddm-station-current',
+                                     'sddm-station-away', 'sddm-station-neighbor', 'sddm-station-x11-refused'})
+SDDM_STATION_REFUSALS = ('greeter-restarted', *SDDM_REFUSAL_MESSAGES)
 SDDM_GREETER_OPERATIONS = frozenset({
     'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', *SDDM_GREETER_ACCOUNTS,
     *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS, *SDDM_STATION_OPERATIONS,
@@ -1908,6 +1914,19 @@ KIOSK_SESSION_OPERATIONS |= {operation for operation, (overlay, *_binding) in TR
 KIOSK_SESSION_OPERATIONS |= SPARE_REQUEST_OPERATIONS.keys()
 KIOSK_SESSION_OPERATIONS |= {operation for operation, (overlay, _action)
                              in APPROVER_CHANGE_OPERATIONS.items() if not overlay}
+# The station's screen (Mutter's current mode and scale) around one child
+# selection, or after re-entry with the remembered child: (child, limit on,
+# selected here, screen changes). `None` reads only the screen after the
+# caller's own read of the remembered form, whose choices need not be defaults.
+STATION_DISPLAY_OPERATIONS = {
+    'station-display-select-riley': (CHILD, True, True, True),
+    'station-display-select-jordan': (EXISTING_CHILD, False, True, False),
+    'station-display-reselect-riley': (CHILD, True, True, False),
+    'station-display-entry': (CHILD, True, False, False),
+    'station-display-remembered-riley': (CHILD, True, None, False),
+}
+OPERATIONS |= STATION_DISPLAY_OPERATIONS.keys()
+KIOSK_SESSION_OPERATIONS |= STATION_DISPLAY_OPERATIONS.keys()
 # Public-ID inventory for external applications on the maintained Ubuntu 26.04
 # host.  An observed Builder ID is recorded only when the installed provider
 # owns it; it is not usable until the application and surface roots are also
@@ -3228,10 +3247,11 @@ class AccessibleUI:
         except RuntimeError as error:
             # Inventory discovery and precise state observation are separate
             # public reads. A surface may retire between them. Discard that
-            # read rather than treating refusal as visibility or absence.
+            # read rather than treating refusal as visibility or absence. As in
+            # `nodes`, an owner exiting before the read reply surfaces as Transport.
             if (self.application_ui is not None and hasattr(node, 'ui_element')
                     and type(error).__name__ == 'UIClientError'
-                    and getattr(error, 'code', None) in ('Unavailable', 'Timeout')
+                    and getattr(error, 'code', None) in ('Unavailable', 'Timeout', 'Transport')
                     and not getattr(error, 'uncertain', False)):
                 self.invalidate_observation()
                 raise UiError('ui:incomplete-tree') from error
@@ -8374,7 +8394,6 @@ class AccessibleUI:
         A separate form observation must establish the child and usable result.
         """
         require(not self.input_uncertain, 'ui:uncertain-input')
-        require_active_launch_session()
         require(child in (CHILD, EXISTING_CHILD), 'ui:overlay-child-binding')
         self.desktop_result(child, 'success')
         self.handle_system_prompt()
@@ -8435,6 +8454,18 @@ class AccessibleUI:
         """GDM06 success on the caller's qualified public desktop connection."""
         require(account in (PARENT, OTHER_PARENT, EXISTING_CHILD, CHILD) and expected == 'success',
                 'ui:desktop-binding')
+        if plasma_active():
+            # Plasma publishes no Shell desktop control; its own session must
+            # be unlocked. Its startup providers can still come and go, so wait
+            # for one complete prompt-free read.
+            require_active_launch_session(unlocked=True)
+
+            def prompt_free():
+                self.invalidate_observation()
+                self.handle_system_prompt()
+                return True
+
+            return self.wait(prompt_free, 'plasma-desktop-prompt', prompt_in_predicate=True)
         if not self.provider_contracts['gnome-shell']['application_id']:
             return self.standard_shell_desktop()
         surface, registered = self.provider_surface(
@@ -9335,7 +9366,11 @@ class AccessibleUI:
         This external-provider adapter recognizes Shell's public Activities toggle;
         it authorizes no Shell input, menu, search, lock or retained-session route.
         """
+        plasma = plasma_active()
+
         def observe():
+            if plasma:
+                return self.plasma_desktop_observation(no_prompt=no_prompt) is not None
             value = self.shell_desktop_observation(no_prompt=no_prompt, language=language)
             return value[1] if value else None
         if not no_prompt:
@@ -9357,6 +9392,16 @@ class AccessibleUI:
             stable_since = stable_since or time.monotonic()
             return desktop if time.monotonic() - stable_since >= 2 else None
         return self.wait(stable, 'fresh-shell-desktop', prompt_in_predicate=True)
+
+    def plasma_desktop_observation(self, *, no_prompt=False):
+        """Plasma has no Shell desktop control: one complete read of this unlocked session instead."""
+        require_active_launch_session(unlocked=True)
+        nodes, snapshot, identities, facts = self.external_desktop_snapshot()
+        require(not any(self.has_state(node, self.api.StateType.DEFUNCT) for node in nodes),
+                'ui:incomplete-tree')
+        require(not no_prompt or self.system_prompt_kind(observation=(nodes, snapshot, facts),
+                                                         diagnostics=[]) is None, 'ui:fresh-desktop-prompt')
+        return nodes, snapshot, identities, facts
 
     def require_lock_session(self, uid):
         """Bind a lock read to the sole active, local, locked fixture desktop."""
@@ -10491,6 +10536,97 @@ class AccessibleUI:
                   'station-initial-window', prompt_in_predicate=True)
         return {'destination': 'initial-request-window'}
 
+    @staticmethod
+    def station_display_session():
+        """This station account's only desktop session: SDDM's confined Wayland kiosk, in front."""
+        current = session_control.sessions(deadline=time.monotonic() + 10, desktop_metadata=True)
+        owned = [props for props in current.values()
+                 if props['User'] == str(os.getuid()) and props['Class'].startswith('user')]
+        desktop, kind = session_control.STATION_ROUTING
+        require(len(owned) == 1 and {key: owned[0][key] for key in ('Class', 'Type', 'Service', 'Desktop', 'Active')}
+                == {'Class': 'user', 'Type': kind, 'Service': 'sddm', 'Desktop': desktop, 'Active': 'yes'},
+                'ui:station-display-session')
+
+    @staticmethod
+    def station_display_state():
+        """Mutter's public screen state: its serial, the one monitor's mode and its scale."""
+        from gi.repository import Gio, GLib
+        name = 'org.gnome.Mutter.DisplayConfig'
+        serial, monitors, logical, _properties = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            name, '/org/gnome/Mutter/DisplayConfig', name, 'GetCurrentState', None,
+            GLib.VariantType('(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})'),
+            Gio.DBusCallFlags.NONE, 3000, None).unpack()
+        require(len(monitors) == 1 and len(logical) == 1, 'ui:station-display-monitors')
+        modes = [mode for mode in monitors[0][1] if mode[6].get('is-current')]
+        require(len(modes) == 1, 'ui:station-display-mode')
+        return {'serial': serial, 'width': modes[0][1], 'height': modes[0][2], 'scale': round(logical[0][2], 4)}
+
+    def station_display_operation(self, operation):
+        """Read the screen before and through one selection, or after re-entry.
+
+        Mutter announces every applied configuration with `MonitorsChanged`,
+        even one that keeps the same mode and serial. A change must move once
+        to a new mode and scale and then rest for three seconds; otherwise no
+        announcement may arrive and the screen must stay the same for ten
+        seconds after the form.
+        """
+        from gi.repository import Gio, GLib
+        child, enabled, select, changes = STATION_DISPLAY_OPERATIONS[operation]
+
+        def shown(value):
+            return value['width'], value['height'], value['scale']
+
+        self.station_display_session()
+        # A private connection and main context: only this subscription is dispatched.
+        context = GLib.MainContext.new()
+        announced = []
+        name = 'org.gnome.Mutter.DisplayConfig'
+        context.push_thread_default()
+        try:
+            bus = Gio.DBusConnection.new_for_address_sync(
+                Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None),
+                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+                None, None)
+            # Signals are dispatched in the context current at subscription.
+            subscription = bus.signal_subscribe(name, name, 'MonitorsChanged', '/org/gnome/Mutter/DisplayConfig',
+                                                None, Gio.DBusSignalFlags.NONE, lambda *_: announced.append(1))
+        finally:
+            context.pop_thread_default()
+        try:
+            # The match rule is in place once a round trip to the bus returns.
+            bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetId',
+                          None, None, Gio.DBusCallFlags.NONE, 3000, None)
+            if select:
+                before = self.station_display_state()
+                self.select_kiosk_account('child', child, expected=(CHILD, EXISTING_CHILD), enabled=enabled)
+            else:
+                if select is not None:
+                    self.open_request_time()
+                    self.kiosk_request_form(enabled=enabled, expected_selection=('child', CHILD_IDENTITIES[child]))
+                while context.iteration(False):
+                    pass
+                announced.clear()
+                before = self.station_display_state()
+            after, settled = before, time.monotonic()
+            deadline = settled + 40
+            while time.monotonic() - settled < (3 if shown(after) != shown(before) else 30 if changes else 10):
+                require(time.monotonic() < deadline, 'ui:timeout:station-display')
+                time.sleep(.2)
+                while context.iteration(False):
+                    pass
+                require(changes or not announced, 'ui:station-display-refreshed')
+                current = self.station_display_state()
+                if current != after:
+                    require(changes and shown(after) in (shown(before), shown(current)), 'ui:station-display-refreshed')
+                    after, settled = current, time.monotonic()
+        finally:
+            bus.signal_unsubscribe(subscription)
+            bus.close_sync(None)
+        require(changes == (shown(after) != shown(before)) and changes == bool(announced),
+                'ui:station-display-unchanged')
+        self.station_display_session()
+        return {'before': before, 'after': after, 'announcements': len(announced)}
+
     def observe_absence(self, surface, target, *, name, mode, stable_seconds=None):
         """UI11: registered positive surfaces and complete fresh exclusion reads."""
         if surface == 'overview':
@@ -11067,12 +11203,16 @@ class AccessibleUI:
     def overlay_desktop(self, *, child=CHILD):
         """Independent complete absence and usable child desktop after Cancel."""
         self.require_child_overlay_session(child)
+        plasma = require_active_launch_session()
 
         def observe():
-            value = self.shell_desktop_observation(no_prompt=True)
-            if value is None:
-                return None
-            nodes, _edges, identities, _facts = value[2]
+            if plasma:
+                nodes, _edges, identities, _facts = self.plasma_desktop_observation(no_prompt=True)
+            else:
+                value = self.shell_desktop_observation(no_prompt=True)
+                if value is None:
+                    return None
+                nodes, _edges, identities, _facts = value[2]
             return not any(self.showing(node) and identities[node] in (
                 'kiosk-request-window', 'kiosk-request-form') for node in nodes)
 
@@ -14609,6 +14749,93 @@ class AccessibleUI:
                 result = surface()
                 return None if result is None else account_button(result[2], station)
 
+            def no_station_session(before=None):
+                # The station's desktop, or with `before` any new desktop. After
+                # input the greeter may restart: a churning read returns None.
+                current = (session_control.sessions(deadline=time.monotonic() + 10, desktop_metadata=True)
+                           if before is None else session_control.plasma_sessions(time.monotonic() + 10))
+                require(current is None or not any(
+                    props['Class'].startswith('user') and (props['User'] == str(station.pw_uid)
+                                                           or before is not None and identity not in before)
+                    for identity, props in current.items()), 'ui:sddm-station-session')
+                return current
+
+            def current():
+                # Breeze's password field and Log In button share the row the product hides.
+                result = surface()
+                tile = None if result is None else account_button(result[2], station)
+                if (tile is None or not self.has_state(tile, self.api.StateType.FOCUSED)
+                        or unique(result[2], 'password text') is not None
+                        or unique(result[2], 'button', 'Log In') is not None):
+                    return None
+                return tile
+
+            def away():
+                result = surface()
+                tile = None if result is None else account_button(result[2], station)
+                password = None if result is None else unique(result[2], 'password text')
+                if (tile is None or self.has_state(tile, self.api.StateType.FOCUSED)
+                        or not usable(password, 'EDITABLE', 'FOCUSED')):
+                    return None
+                secret = password.get_text_iface()
+                require(secret is not None, 'ui:sddm-text-interface')
+                require(self.api.Text.get_character_count(secret) == 0, 'ui:sddm-password-not-empty')
+                return True
+
+            if operation == 'sddm-station-current':
+                tile = self.wait(current, operation)
+                no_station_session()
+                # Escape's refocus is asynchronous: the same state must hold.
+                time.sleep(2)
+                require(current() is not None, 'ui:sddm-station-focus-lost')
+                no_station_session()
+                # The theme's avatar has no accessible image by default; report it.
+                icon = any(node.get_role_name() in ('image', 'icon')
+                           for node in self.nodes(tile, strict=True, protect_text=True))
+                return {'icon_exposed': icon}
+            if operation in ('sddm-station-away', 'sddm-station-neighbor'):
+                if operation == 'sddm-station-neighbor':
+                    neighbor = pwd.getpwnam(session_control.ACCOUNTS['standard'])
+
+                    def neighbor_tile():
+                        result = surface()
+                        return None if result is None else account_button(result[2], neighbor)
+
+                    act(self.wait(neighbor_tile, operation), 'Press', 'ui:sddm-neighbor-press')
+                self.wait(away, operation)
+                no_station_session()
+                return None
+            if operation == 'sddm-station-x11-refused':
+                chosen = SDDM_SESSION_LABEL + SDDM_SESSIONS['xfce']
+
+                def x11_tile():
+                    result = surface()
+                    box = None if result is None else chooser(result[2])
+                    return station_tile() if box is not None and box.get_name() == chosen else None
+
+                tile = self.wait(x11_tile, operation)
+                before = no_station_session()
+                act(tile, 'Press', 'ui:sddm-station-open')
+                # SDDM shows its failure notice or restarts its greeter.
+                deadline = time.monotonic() + 120
+                while True:
+                    current_sessions = no_station_session(before)
+                    greeter = None if current_sessions is None else session_control.sddm_greeter(current_sessions)
+                    if greeter is not None and greeter != self.sddm_binding:
+                        return {'refusal': 'greeter-restarted'}
+                    if greeter == self.sddm_binding:
+                        # A replaced greeter can vanish during this read; keep observing.
+                        try:
+                            result = surface()
+                        except (UiError, *self.query_errors):
+                            result = None
+                        if result is not None and any(node.get_role_name() == 'label'
+                                                      and node.get_name() in SDDM_REFUSAL_MESSAGES
+                                                      for node in result[2]):
+                            return {'refusal': SDDM_REFUSAL_MESSAGES[0]}
+                    require(time.monotonic() < deadline, 'ui:timeout:sddm-station-refusal')
+                    time.sleep(.2)
+
             tile = self.wait(station_tile, operation)
             if operation == 'sddm-station-open':
                 # Opens the passwordless station once; its form is read separately.
@@ -16918,6 +17145,9 @@ class AccessibleUI:
                 result['sddm_session'] = value
             elif operation in SDDM_ENTRY_RESULTS:
                 result['sddm_entry'] = value
+            elif operation in SDDM_STATION_OPERATIONS:
+                if value is not None:
+                    result['sddm_station'] = value
             elif value is not None:
                 result['sddm_recipient'] = value
         elif operation in PLASMA_LOCKER_OPERATIONS:
@@ -17574,6 +17804,8 @@ class AccessibleUI:
             else:
                 result['request'] = self.kiosk_request_form(
                     enabled=False, expected_selection=('child', CHILD_IDENTITIES[CHILD]))
+        elif operation in STATION_DISPLAY_OPERATIONS:
+            result['station_display'] = self.station_display_operation(operation)
         elif operation in KIOSK_ACCOUNT_REQUESTS:
             if operation in KIOSK_LANGUAGE_ACCOUNTS:
                 field, name, child, language, result_language = KIOSK_LANGUAGE_ACCOUNTS[operation]
@@ -17987,6 +18219,14 @@ def require_active_launch_session(*, unlocked=False):
             raise UiError(str(error)) from None
         require(not locked, 'ui:launch-session')
     return plasma
+
+
+def plasma_active():
+    """Whether this UID's one active local session is Plasma; any other state leaves the Shell route."""
+    try:
+        return require_active_launch_session()
+    except UiError:
+        return False
 
 
 def snap_startup_diagnostic():

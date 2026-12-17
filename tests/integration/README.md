@@ -1657,6 +1657,51 @@ Plasma, an expired account's correct password at SDDM's return must fail in
 native account validation before the check, leaving the app, grant and lock
 unchanged. Customer ordering stays in the Kubuntu E2E histories.
 
+### Station route and sign-out on Plasma
+
+System **330** (`session::test_sddm_station_recovery`) runs on Kubuntu only,
+alone in the session phase like the other Plasma histories. The child signs in
+to Plasma with daily time ticking and no one-time grant, then locks and returns
+to SDDM. An owned later drop-in replaces the
+[station route](../../docs/SystemDesign/Kiosk-Confinement.md#sddm-station-routing)'s
+Wayland session command. One press of the station tile must produce only the
+identity check's `sddm-route` refusal, with no logind session start for the
+station and the child's locked desktop unchanged. Removing exactly that file
+restores the local SDDM settings. A fresh press must pass every identity stage
+and open a Wayland session with the station desktop and no Plasma processes.
+
+A broker caller is then placed in that station session's scope and drops to
+the station account. Its `PauseAllowance` call, confirmed with the child's
+temporary password through the process's own Polkit agent, must return true.
+The child's original desktop must end while the station keeps the seat and
+reads a stopped, unchanged daily balance. After the station exits, SDDM must
+be in front and an immediate child sign-in opens a new desktop. The runner's
+named operations perform each guarded press, the station's exit and both sign-ins
+(`desktop_session.fixture_station_plan`, `onpc_sddm::fixture_station`).
+These logind, journal and cgroup probes stay in this engineering check.
+It passed on Kubuntu 26.04 in task 013.
+
+### Interrupted Plasma sign-in beside an outside timer
+
+System **331** (`session::test_plasma_replacement_timer_recovery`) runs in the
+session phase on Kubuntu and opens no desktop. The child has saved time with
+soft-app time, and another writer has turned off native limits with its own cap
+and schedule. A root caller stands in for SDDM's sign-in helper and starts one
+fresh `sddm` entry. An owned broker drop-in holds that transaction right after
+its native publication. The test observes the provisional transfer and the
+temporary settings there, then kills only that broker under a runtime mask, so
+recovery waits. It publishes and verifies a later native timer while no broker
+runs, then releases recovery.
+
+Recovery and a restart must keep that timer and exactly the saved and soft-app
+seconds, with no usable time before the timer starts. Once it runs, it is a
+deadline without fixed credit, in the configured native mode with the
+independent schedule. A station request must name the replaced end and the
+soft-app time; cancelling changes nothing. An approval replaces the deadline
+with daily, saved and new time counted once. Restarts and a withdrawal must
+replay nothing. Write interleavings stay in the broker's host tests. It passed
+on Kubuntu 26.04 in task 013.
+
 ### Firefox at desktop entry
 
 System **323** runs in the enforcement area on Ubuntu and Kubuntu.

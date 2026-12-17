@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from installed_journey import InstalledJourney, JourneyPlan, validate_boundary
 from journey_blocks import (desktop_entry, fresh_desktop, lock_challenge, lock_recipient,
                             lock_wrong_attempt, parent_management, native_activity_entry,
-                            prefixed_stages, rejected_gdm_return, sddm_sign_in)
+                            prefixed_stages, rejected_gdm_return, sddm_sign_in, sddm_station_entry)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
 
 ENTRY = fresh_desktop('parent')
@@ -227,6 +227,37 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
         invocations=tuple(stage for stage, tag in screens.items() if tag.startswith('ui:')),
         challenges={prefix: (account, f'{prefix}-{role}-recipient-qualified',
                              f'{prefix}-{role}-recipient-rechecked')},
+    )
+
+
+STATION_STEPS = {
+    # One press of the tile; the caller checks the refusal independently.
+    'refused': {'station-greeter': 'ui:sddm-greeter-ready', 'station-open': 'ui:sddm-station-open'},
+    'entry': sddm_station_entry(),
+    # After a pause the form can show Approved time; Cancel is on the Request tab.
+    'exit': {'station-child': 'ui:kiosk-request-child', 'station-request-tab': 'ui:kiosk-saved-tab-request',
+             'station-cancel': 'ui:kiosk-request-cancel', 'station-returned': 'ui:sddm-station-returned'},
+}
+
+
+def fixture_station_plan(step):
+    """One request-station step at SDDM for an installed check.
+
+    `onpc_sddm::fixture_station` sends the input; Cancel and the returned
+    account list are observed.
+    """
+    from private_artifacts import require
+
+    require(step in STATION_STEPS, 'fixture-station:step')
+    screens = STATION_STEPS[step]
+    return JourneyPlan(
+        prefix='fixture-station', worker_mode='fixture_sddm_station_' + step, greeter_provider='sddm',
+        screen_tags=screens,
+        phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1')},
+        invocations=tuple(stage for stage, tag in screens.items() if tag.startswith('ui:sddm-')
+                          and tag != 'ui:sddm-station-returned'),
+        # The form's child binding; nothing is requested.
+        kiosk_request=('child', 'parent', 75, True) if step == 'exit' else None,
     )
 
 

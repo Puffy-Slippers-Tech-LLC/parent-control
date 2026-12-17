@@ -14,7 +14,8 @@ from the checkout root. Full provisioning requires an enabled VM profile and
 host. It uses `install_iso` when the resolved profile defines it, otherwise
 `iso`. Ubuntu uses its Desktop ISO with Autoinstall. The `ku26` family uses
 `--vmconfig vm_config_general_ku26` and deploys the Kubuntu Desktop ISO's
-filesystem on the BIOS VM's blank virtio disk. Kubuntu keeps the base Plasma
+filesystem on the BIOS VM's blank virtio disk, with a 4 GiB `/swap.img` like
+an Ubuntu install. Kubuntu keeps the base Plasma
 desktop, Firefox and the small KDE apps Kate, KCalc, KCharSelect and Gwenview,
 and removes LibreOffice and the other bundled document, media,
 utility, communication, and game apps. Fedora uses the release-matched

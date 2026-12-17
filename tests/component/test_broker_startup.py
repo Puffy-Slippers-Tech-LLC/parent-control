@@ -297,6 +297,7 @@ def test_restart_readiness_follows_live_desktop_pairings_without_a_plasma_panel(
             application_catalog=None, running_apps=RunningApps(), plasma_policy=policy,
             grant_store=GrantStore(tmp_path / "grants"), take_over_plasma_expiry=take_over,
             sessions=SimpleNamespace(for_user=sessions_for_user,
+                                     policy_sessions=lambda **bounds: sessions_for_user(None, **bounds),
                                      preparing_for_sleep_or_shutdown=lambda **_timeout: False),
             policy_rescan_interval_seconds=None,
         )

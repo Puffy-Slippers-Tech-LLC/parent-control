@@ -67,7 +67,9 @@ selection and human password-entry time do not gate request lifetime.
 
 Both surfaces show the same gray background while loading account details,
 preferences, and the first time status. Once the opening page is selected,
-the artwork and complete form fade in together. Initial language setup opens
+the artwork and complete form fade in together. The packaged background
+decodes while GTK builds the controls. Both finish before mapping, and
+artwork animation waits for the reveal. Initial language setup opens
 over the loaded form. During startup, Escape closes the child overlay or
 returns the kiosk to sign-in. Approved time opens if the first snapshot shows
 a positive balance. Request time opens when the balance is zero, there is no
@@ -595,8 +597,11 @@ An `UnknownMethod` reply falls back to `GetTimeStatus` with zero additional
 seconds. The legacy daily and calculated values supply the daily balance and
 total, and their difference supplies the grant contribution without a state.
 Parent starts the legacy countdown from the received timer balance.
-A changed target, busy read or other status error retries after 1, 2, 4 and 8 seconds. The time row
-shows **Loading…** while retrying and offers **Try again** if recovery is
+A changed target, busy read or other status error retries after 1, 2, 4 and 8 seconds.
+For the first busy retry, a positive running countdown continues with the
+busy subtitle. Changing accounts, saving time settings or revoking clears the
+previous countdown. Otherwise the time row shows **Loading…** while retrying
+and offers **Try again** if recovery is
 exhausted. Its subtitle shows the failure, **The child can start
 this time later.** for a saved grant, or **Time left for today**. Pending
 recovery shows **Updating approved time…** with Revoke available. **Try again**

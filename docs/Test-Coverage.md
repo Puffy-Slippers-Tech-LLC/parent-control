@@ -8,8 +8,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6788 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
-| Private D-Bus component | 304 | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
+| Unit, property and contract | 6821 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Private D-Bus component | 305 | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 378 | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
 | Child Node | 10 | — | — | — | — | — | — | Checks child extension JavaScript logic in Node.js. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 115 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 152 | 4 | 4 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7484** | **280** | **119** | **117** | **265** | **272** | **272** |  |
+| **Total** | **7518** | **280** | **119** | **117** | **265** | **272** | **272** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 

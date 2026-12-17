@@ -6,8 +6,8 @@ import json
 import math
 from pathlib import Path
 from common.oh_no_parent_control_ui.diagnostic_events import (
-    get_logger, emit_failure, emit_failure_once, error_code, gio_error_category, operation_scope,
-    log_version, configure_console, record_exception,
+    bind_operation, configure_console, emit_failure, emit_failure_once, error_code, get_logger,
+    gio_error_category, log_version, operation_scope, record_exception,
 )
 from common.oh_no_parent_control_ui.reboot import product_reboot_required
 import os
@@ -61,6 +61,7 @@ OBJECT_PATH = "/com/puffyslippers/OhNoParentControl1"
 INTERFACE = BUS_NAME
 PLASMA_EXPIRY_UNIT = "oh-no-parent-control-plasma-expiry.service"
 MAX_SAVED_TIME_WORKERS = 4
+MAX_RUNNING_APP_WORKERS = 2
 MAX_QUEUED_GRANT_RECOVERIES = 32
 
 INTROSPECTION_XML = f"""
@@ -411,7 +412,7 @@ def production_dependencies(connection) -> ServiceDependencies:
         timer_usage=TimerUsage(connection),
         application_catalog=list_apps,
         running_apps=RunningAppTerminator(
-            application_catalog=lambda uid: list_apps(accounts.get_user(uid)),
+            application_catalog=lambda uid: list_apps(accounts.get_user(uid), native_scopes=True),
         ),
         extension_monitor_factory=ExtensionMonitor,
         grant_store=GrantStore(),
@@ -420,6 +421,10 @@ def production_dependencies(connection) -> ServiceDependencies:
         plasma_panel_factory=PlasmaPanel if supports_plasma else None,
         take_over_plasma_expiry=_stop_plasma_expiry if supports_plasma else None,
     )
+
+
+def _start_dbus_worker(worker, *args):
+    threading.Thread(target=bind_operation(worker), args=args, daemon=True).start()
 
 
 class Service:
@@ -438,6 +443,7 @@ class Service:
         self._sddm_return = SddmReturnEvidence(connection)
         self._diagnostic_export_lock = threading.Lock()
         self._saved_time_slots = threading.BoundedSemaphore(MAX_SAVED_TIME_WORKERS)
+        self._running_app_slots = threading.BoundedSemaphore(MAX_RUNNING_APP_WORKERS)
         self._soft_app_lock_slot = threading.Lock()
         self._grant_observation_lock = threading.Lock()
         self._grant_recovery_lock = threading.Lock()
@@ -976,21 +982,13 @@ class Service:
             elif method == "RequestAccess":
                 target_uid, approver_uid, duration_seconds, allow_soft = parameters.unpack()
                 deferred_reply = True
-                threading.Thread(
-                    target=self._request_worker,
-                    args=(invocation, caller_uid, sender, target_uid,
-                          approver_uid, duration_seconds, allow_soft),
-                    daemon=True,
-                ).start()
+                _start_dbus_worker(self._request_worker, invocation, caller_uid, sender,
+                                   target_uid, approver_uid, duration_seconds, allow_soft)
             elif method == "RequestOwnAccess":
                 approver_uid, duration_seconds, allow_soft = parameters.unpack()
                 deferred_reply = True
-                threading.Thread(
-                    target=self._request_own_worker,
-                    args=(invocation, caller_uid, sender, approver_uid,
-                          duration_seconds, allow_soft),
-                    daemon=True,
-                ).start()
+                _start_dbus_worker(self._request_own_worker, invocation, caller_uid, sender,
+                                   approver_uid, duration_seconds, allow_soft)
             elif method == "GetPreferences":
                 target_uid, = parameters.unpack()
                 value = self.broker.get_preferences(caller_uid, target_uid)
@@ -1009,14 +1007,10 @@ class Service:
                      list(app["targets"]), list(app.get("suggested_patterns", ())))
                     for app in applications
                 ],)))
-            elif method == "ListRunningSoftBlockedApps":
-                target_uid, = parameters.unpack()
-                applications = self.broker.list_running_soft_blocked_apps(caller_uid, target_uid)
-                invocation.return_value(GLib.Variant("(as)", (list(applications),)))
-            elif method == "HasRunningSoftBlockedApps":
-                target_uid, = parameters.unpack()
-                running = self.broker.has_running_soft_blocked_apps(caller_uid, target_uid)
-                invocation.return_value(GLib.Variant("(b)", (running,)))
+            elif method in ("ListRunningSoftBlockedApps", "HasRunningSoftBlockedApps"):
+                self._dispatch_bounded(self._running_app_slots, "running application status is busy",
+                                       invocation, caller_uid, sender, method, parameters.unpack())
+                deferred_reply = True
             elif method == "GetTimeStatus":
                 target_uid, additional = parameters.unpack()
                 status = self.broker.get_time_status(
@@ -1050,18 +1044,14 @@ class Service:
                 if method == "EnterLockedDesktop" and caller_uid != 0:
                     raise AccessDenied("root required")
                 deferred_reply = True
-                threading.Thread(
-                    target=self._transaction_worker,
-                    args=(invocation, method, caller_uid, *parameters.unpack()),
-                    daemon=True,
-                ).start()
+                _start_dbus_worker(self._transaction_worker, invocation, method, caller_uid,
+                                   *parameters.unpack())
             elif method in ("ObserveSddmReturn", "GetSddmReturn", "VerifySddmFreshStart"):
                 if caller_uid != 0:
                     invocation.return_dbus_error(f"{BUS_NAME}.Error.AccessDenied", "root required")
                     return
                 deferred_reply = True
-                threading.Thread(target=self._sddm_return_worker,
-                                 args=(invocation, method, parameters.unpack()), daemon=True).start()
+                _start_dbus_worker(self._sddm_return_worker, invocation, method, parameters.unpack())
             elif method == "SetPreferences":
                 target_uid, encoded = parameters.unpack()
                 try:
@@ -1069,9 +1059,8 @@ class Service:
                 except (ValueError, RecursionError) as error:
                     raise InvalidRequest("preferences are not valid JSON") from error
                 deferred_reply = True
-                threading.Thread(target=self._transaction_worker,
-                                 args=(invocation, method, caller_uid, target_uid, value),
-                                 daemon=True).start()
+                _start_dbus_worker(self._transaction_worker, invocation, method, caller_uid,
+                                   target_uid, value)
             elif method in {"UpdateRequestPreferences", "UpdateRequestPreferencesWithUnit"}:
                 values = parameters.unpack()
                 target_uid, selected, custom, allow_soft, approver_uid = values[:5]
@@ -1088,36 +1077,25 @@ class Service:
                 invocation.return_value(GLib.Variant("(s)", (json.dumps(saved),)))
             elif method in ("SetParentControl", "RevokeOneTimeGrant"):
                 deferred_reply = True
-                threading.Thread(target=self._transaction_worker,
-                                 args=(invocation, method, caller_uid, *parameters.unpack()),
-                                 daemon=True).start()
+                _start_dbus_worker(self._transaction_worker, invocation, method, caller_uid,
+                                   *parameters.unpack())
             elif method in ("RequestDeferredAccess", "PauseGrant", "PauseAllowance", "UseSavedTime",
                             "GetGrantStatus", "GetOwnSoftAppLockSeconds"):
                 # The child's frequent soft-app query cannot occupy the slots for parent
                 # actions. A status read scans only for a game behind the child's lock.
-                slot = (self._soft_app_lock_slot if method == "GetOwnSoftAppLockSeconds" else self._saved_time_slots)
-                if not slot.acquire(blocking=False):
-                    raise Busy("soft-app query is busy" if method == "GetOwnSoftAppLockSeconds"
-                               else "saved-time service is busy")
-                try:
-                    threading.Thread(
-                        target=self._grant_worker,
-                        args=(slot, invocation, caller_uid, sender, method, parameters.unpack()),
-                        daemon=True,
-                    ).start()
-                except BaseException:
-                    slot.release()
-                    raise
+                if method == "GetOwnSoftAppLockSeconds":
+                    slot, busy_message = self._soft_app_lock_slot, "soft-app query is busy"
+                else:
+                    slot, busy_message = self._saved_time_slots, "saved-time service is busy"
+                self._dispatch_bounded(slot, busy_message, invocation, caller_uid, sender,
+                                       method, parameters.unpack())
                 deferred_reply = True
             elif method == "ExportDiagnosticLogs":
                 self.broker.authorize_diagnostic_export(caller_uid)
                 if not self._diagnostic_export_lock.acquire(blocking=False):
                     raise Busy("a diagnostic export is already in progress")
                 try:
-                    threading.Thread(
-                        target=self._export_logs_worker,
-                        args=(invocation, caller_uid), daemon=True,
-                    ).start()
+                    _start_dbus_worker(self._export_logs_worker, invocation, caller_uid)
                 except Exception:
                     self._diagnostic_export_lock.release()
                     raise
@@ -1155,7 +1133,6 @@ class Service:
             record_exception(error)
             invocation.return_dbus_error(f"{BUS_NAME}.Error.Failed", "service failure")
 
-    @operation_scope
     def _export_logs_worker(self, invocation, caller_uid):
         data = None
         try:
@@ -1194,7 +1171,7 @@ class Service:
                 emit_failure("broker", "backend")
             LOG.warning("service.011", error_type=error_code(error))
             record_exception(error)
-        GLib.idle_add(self._export_logs_done, invocation, caller_uid, data)
+        GLib.idle_add(bind_operation(self._export_logs_done), invocation, caller_uid, data)
 
     def _export_logs_done(self, invocation, caller_uid, data):
         try:
@@ -1219,7 +1196,6 @@ class Service:
             self._diagnostic_export_lock.release()
         return GLib.SOURCE_REMOVE
 
-    @operation_scope
     def _request_worker(self, invocation, caller_uid, sender, target_uid,
                         approver_uid, duration_seconds, allow_soft):
         try:
@@ -1242,7 +1218,6 @@ class Service:
                 self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
             )
 
-    @operation_scope
     def _request_own_worker(self, invocation, caller_uid, sender,
                             approver_uid, duration_seconds, allow_soft):
         try:
@@ -1265,24 +1240,39 @@ class Service:
                 self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
             )
 
-    @operation_scope
-    def _grant_worker(self, slot, invocation, caller_uid, sender, method, args):
+    def _dispatch_bounded(self, slot, busy_message, invocation, caller_uid, sender, method, args):
+        if not slot.acquire(blocking=False):
+            LOG.info("service.worker-busy", method=method)
+            raise Busy(busy_message)
         try:
-            reply = self._grant_reply(invocation, caller_uid, sender, method, args)
-            GLib.idle_add(self._send_grant_reply, slot, *reply)
+            _start_dbus_worker(self._bounded_worker, slot, invocation, caller_uid, sender, method, args)
         except BaseException:
             slot.release()
             raise
 
-    def _send_grant_reply(self, slot, callback, *args):
+    def _bounded_worker(self, slot, invocation, caller_uid, sender, method, args):
+        try:
+            reply = self._bounded_reply(invocation, caller_uid, sender, method, args)
+            GLib.idle_add(self._send_bounded_reply, slot, *reply)
+        except BaseException:
+            slot.release()
+            raise
+
+    def _send_bounded_reply(self, slot, callback, *args):
         # Retain the slot while the completed invocation waits for the main loop.
         slot.release()
         return callback(*args)
 
-    def _grant_reply(self, invocation, caller_uid, sender, method, args):
+    def _bounded_reply(self, invocation, caller_uid, sender, method, args):
         try:
             value = None
-            if method == "GetGrantStatus":
+            if method == "ListRunningSoftBlockedApps":
+                applications = self.broker.list_running_soft_blocked_apps(caller_uid, *args)
+                value = GLib.Variant("(as)", (list(applications),))
+            elif method == "HasRunningSoftBlockedApps":
+                running = self.broker.has_running_soft_blocked_apps(caller_uid, *args)
+                value = GLib.Variant("(b)", (running,))
+            elif method == "GetGrantStatus":
                 status = self.broker.get_grant_status(
                     caller_uid, *args, schedule_recovery=self._schedule_grant_recovery,
                 )
@@ -1303,7 +1293,7 @@ class Service:
                 ))
             elif method == "GetOwnSoftAppLockSeconds":
                 end = self.broker.get_own_soft_app_lock_end(caller_uid)
-                return self._return_soft_app_lock_seconds, invocation, end
+                return bind_operation(self._return_soft_app_lock_seconds), invocation, end
             elif method == "RequestDeferredAccess":
                 result = self.broker.request_deferred_access(caller_uid, sender, *args)
                 value = GLib.Variant("(sss)", (
@@ -1330,7 +1320,6 @@ class Service:
             record_exception(error)
             return self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
 
-    @operation_scope
     def _transaction_worker(self, invocation, method, caller_uid, *args):
         """Run a method that can wait for another transaction, off the main loop."""
         try:
@@ -1390,22 +1379,25 @@ class Service:
             )
 
     def _sddm_return_worker(self, invocation, method, args):
-        if method == "ObserveSddmReturn":
-            try:
-                observed = self._sddm_return.observe(*args)
-            except (GLib.Error, KeyError, TypeError, ValueError):
-                observed = False
-            value = GLib.Variant("(b)", (observed,))
-        else:
-            try:
-                result = self._sddm_return.lookup(*args, fresh=method == "VerifySddmFreshStart")
-            except (GLib.Error, KeyError, TypeError, ValueError):
-                result = None
-            if method == "VerifySddmFreshStart":
-                value = GLib.Variant("(b)", (result is not None,))
+        try:
+            if method == "ObserveSddmReturn":
+                result = self._sddm_return.observe(*args)
+                outcome = "observed" if result else "unconfirmed"
             else:
-                fields = (result.uid, result.service, result.session_id, result.started_monotonic) if result else (0, "", "", 0)
-                value = GLib.Variant("(usst)", fields)
+                result = self._sddm_return.lookup(*args, fresh=method == "VerifySddmFreshStart")
+                outcome = "verified" if result is not None else "unconfirmed"
+        except (GLib.Error, KeyError, TypeError, ValueError):
+            result = None
+            outcome = "unavailable"
+        if method == "GetSddmReturn":
+            fields = ((result.uid, result.service, result.session_id, result.started_monotonic)
+                      if result else (0, "", "", 0))
+            value = GLib.Variant("(usst)", fields)
+        elif method == "ObserveSddmReturn":
+            value = GLib.Variant("(b)", (bool(result),))
+        else:
+            value = GLib.Variant("(b)", (result is not None,))
+        LOG.info("service.sddm-return", method=method, outcome=outcome)
         GLib.idle_add(self._return_value_variant, invocation, value)
 
     @staticmethod

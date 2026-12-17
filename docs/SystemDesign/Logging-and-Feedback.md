@@ -40,7 +40,9 @@ before using the window's bounded backoff. Counters expose suppression,
 loss, rotation, invalid input and write/storage failures.
 
 Timing events retain bounded elapsed durations, never raw clocks, frame counters
-or identities. Form completion requires loaded settings/accounts/language,
+or identities. Form stages record control construction, mapping, readiness to
+reveal and the first blocking modal after reveal. Artwork work can overlap
+construction, so the durations are not additive. Form completion requires loaded settings/accounts/language,
 settled estimates/transitions, the request page and no owned modal.
 `form-painted` is not display visibility; `form-presented` requires actual
 GDK feedback. The read-only same-UID `KioskTiming1` witness exposes engineering
@@ -249,6 +251,14 @@ SDDM also logs the child's full name in its no-time message, so raw journal
 text never leaves the projection. A malformed or unreviewed line counts as
 rejected and makes the observation partial.
 
+Each collection adds up to 100 records in chronological order. It reads the
+newest sign-in and unlock decisions first, then uses the remaining space for
+Plasma locker checks and refusals. Both reads share a five-second deadline.
+This preserves earlier decisions when the locker repeatedly starts password
+and hardware checks on an inactive desktop. A full result or an incomplete
+second read is marked partial. The `sign-in.collection` summary distinguishes
+this selection from older `sign-in.observation` records retained in the logs.
+
 ### Kiosk startup crash diagnostics
 
 Before export, independent bounded projection reads this boot's last 24 hours:
@@ -371,6 +381,12 @@ recovery are recorded separately. A desktop D-Bus read failure during the
 usable-time pass records a closed reason and schedules one early recheck of
 the complete session list, preserving any earlier lock retry.
 
+Asynchronous D-Bus workers retain the dispatch operation number through
+completion. Worker admission failures identify the method. Grant status and
+child lock-time reads distinguish active transactions, revision changes,
+publication and snapshot conflicts. A desktop closing during a background
+entry check is informational. An earlier enforcement failure remains reportable.
+
 Broker contention records the requested operation and an advisory, non-atomic
 snapshot of the holder's closed operation category and bounded elapsed duration;
 an unavailable holder stays unknown. Session-preparation events pair local
@@ -447,6 +463,9 @@ so this result is partial with unknown primary monitor and text scale.
 No connectors, serials, positions, mode IDs or screen contents survive. Reminder
 diagnostics distinguish configured thresholds, crossing and actor visibility/
 mapping/fullscreen/inhibition state; actor state is not physical-display proof.
+Plasma records popup state changes for scheduled reminders, including widget
+confirmation, fullscreen suppression, dismissal and timeout. Preview popups,
+message text and popup identifiers are excluded.
 
 During a product installation/upgrade reboot guard, the broker runs diagnostics
 only. Normal role checks authorize `LogEvent` and `ExportDiagnosticLogs`,

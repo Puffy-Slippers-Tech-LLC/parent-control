@@ -728,6 +728,33 @@ def _sign_in_event(item, roles):
     return None
 
 
+def _sign_in_history(deadline):
+    # KScreenLocker can start several factors again every few seconds while
+    # the desktop is inactive. Keep their checks and refusals from displacing
+    # the password, time-limit and entry decisions that explain the session.
+    retries = r"onpc\.plasma-locker (?:check |service=\S+ outcome=refused )"
+    history = (r"onpc\.(session-limit|plasma-locker) |pam_oh_no_parent_control\([^)]*\): onpc\."
+               r"(pam limited sign-in|plasma-locker) (?!.* route=entry )"
+               r"|pam_unix\((gdm-password|sddm):auth\): authentication failure; ")
+
+    def read(pattern, limit):
+        return _journal([
+            f"--lines={limit}", "--since=-72hours", f"--grep=^{pattern}",
+            "--output-fields=MESSAGE,_TRANSPORT,_UID,_EXE", "_UID=0", "+",
+            *(f"_EXE={path}" for path in LOCK_SCREEN_PROGRAMS),
+        ], deadline)
+
+    lines = read(f"(?!{retries})({history})", 100)
+    if len(lines) < 100:
+        try:
+            lines.extend(read(retries, 100 - len(lines)))
+        except (OSError, ValueError, TimeoutError, subprocess.SubprocessError):
+            if not lines:
+                raise
+            return lines, True
+    return lines, len(lines) >= 100
+
+
 def collect_sign_in_diagnostics(roles):
     """Add recent sign-in and unlock results to the product logs at export.
 
@@ -736,15 +763,8 @@ def collect_sign_in_diagnostics(roles):
     GDM, SDDM and the Plasma lock screen.
     """
     try:
-        lines = _journal([
-            "--lines=100", "--since=-72hours",
-            r"--grep=^(onpc\.(session-limit|plasma-locker) |pam_oh_no_parent_control\([^)]*\): onpc\."
-            r"(pam limited sign-in|plasma-locker) (?!.* route=entry )"
-            r"|pam_unix\((gdm-password|sddm):auth\): authentication failure; )",
-            "--output-fields=MESSAGE,_TRANSPORT,_UID,_EXE", "_UID=0", "+",
-            *(f"_EXE={path}" for path in LOCK_SCREEN_PROGRAMS),
-        ], time.monotonic() + 5)
-        count = 0
+        lines, partial = _sign_in_history(time.monotonic() + 5)
+        selected = []
         for line in lines:
             try:
                 item = json.loads(line)
@@ -752,15 +772,18 @@ def collect_sign_in_diagnostics(roles):
                     raise ValueError()
                 fields = _sign_in_event(item, roles)
                 occurred = datetime.fromtimestamp(int(item["__REALTIME_TIMESTAMP"]) / 1000000, timezone.utc)
-                record = SIGN_IN_LOG.info if fields["outcome"] == "accepted" else SIGN_IN_LOG.warning
-                record("sign-in.journal", occurred_at=occurred.isoformat(timespec="milliseconds"), **fields)
-                count += 1
+                if fields is not None:
+                    selected.append((occurred, fields))
             except (KeyError, TypeError, ValueError, OverflowError, OSError):
                 continue
-        SIGN_IN_LOG.info("sign-in.observation", count=count, rejected_count=len(lines) - count,
-                         outcome="partial" if len(lines) >= 100 or count < len(lines) else "complete")
+        for occurred, fields in sorted(selected, key=lambda row: row[0]):
+            record = SIGN_IN_LOG.info if fields["outcome"] == "accepted" else SIGN_IN_LOG.warning
+            record("sign-in.journal", occurred_at=occurred.isoformat(timespec="milliseconds"), **fields)
+        count = len(selected)
+        SIGN_IN_LOG.info("sign-in.collection", count=count, rejected_count=len(lines) - count,
+                         outcome="partial" if partial or count < len(lines) else "complete")
     except Exception:
-        SIGN_IN_LOG.warning("sign-in.observation", outcome="unavailable", count=0, rejected_count=0)
+        SIGN_IN_LOG.warning("sign-in.collection", outcome="unavailable", count=0, rejected_count=0)
 
 
 def collect_kiosk_diagnostics(config_path):

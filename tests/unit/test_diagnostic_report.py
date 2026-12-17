@@ -96,6 +96,21 @@ def test_utc_and_older_records_roundtrip_together():
         assert b"[INFO] 2026-09-12T18:42:03.337Z segment=" in archive.read(LOG_NAME)
 
 
+def test_sign_in_reports_keep_the_original_observation_text_alongside_prioritized_collections():
+    fields = dict(outcome="partial", count=100, rejected_count=0)
+    logs = {LOG_NAME: [{**record(), **event(name, fields), "sequence": index}
+                       for index, name in enumerate(("sign-in.observation", "sign-in.collection"), 1)]}
+    with ZipFile(BytesIO(build_report(logs, system_info=sample_info()))) as archive:
+        assert read_report(archive)[0] == logs
+        # Validation regenerates every line, including the original catalogue prose.
+        old, current = archive.read(LOG_NAME).splitlines()[-2:]
+        assert old.endswith(
+            b"Sign-in history collection outcome=partial count=100 rejected_count=0; newest 100 matching "
+            b"journal entries from the last 72 hours across retained boots; unavailable counts mean no "
+            b"validated result; names and raw messages are excluded")
+        assert b"prioritizing sign-in and unlock decisions" in current
+
+
 @pytest.mark.parametrize("timestamp", [
     None, 123, "private@example.test", "2026-09-12T18:42:03.337+00:00",
     "2026-09-12T18:42:03.337", "2026-02-30T18:42:03.337Z",

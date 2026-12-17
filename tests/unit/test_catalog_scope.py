@@ -172,6 +172,20 @@ def test_switching_selected_child_does_not_reuse_another_childs_launchers(catalo
     assert child_again == child_apps
 
 
+def test_native_scopes_keep_launcher_precedence_without_resolving_snap_apps(catalog_tree, monkeypatch):
+    tree = catalog_tree
+    game = tree.launcher(tree.local, 'game.desktop', 'Game')
+    tree.launcher(tree.system[0], 'shared.desktop', 'Overridden')
+    tree.launcher(tree.local, 'shared.desktop', 'Snap', command='/snap/bin/viewer')
+    tree.launcher(tree.local, 'flatpak.desktop', 'Flatpak', extra='X-Flatpak=org.example.Viewer',
+                  command='/usr/bin/flatpak run --arch=x86_64 --branch=stable org.example.Viewer')
+    monkeypatch.setattr(catalog, 'resolve_snap_command', lambda _: pytest.fail('unrelated Snap lookup'))
+    user = UserAccount(1001, 'child', 'child', False, False, True)
+    assert catalog.list_apps(user, native_scopes=True) == (
+        {'id': 'game.desktop', 'targets': (str(game),)},
+    )
+
+
 def test_child_flatpak_export_precedes_system_launcher(catalog_tree):
     tree = catalog_tree
     desktop_id = 'org.example.Flatpak.desktop'

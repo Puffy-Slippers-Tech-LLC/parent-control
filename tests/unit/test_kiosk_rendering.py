@@ -121,7 +121,7 @@ def test_startup_timing_requires_settled_unblocked_request_and_actual_presentati
     content = SimpleNamespace(_accounts_loaded=True, _approvers_loaded=True,
                               _screen_time_limit_enabled=False)
     window = SimpleNamespace(
-        _startup_frame=None, _startup_clock=clock, _startup_clock_handler=42,
+        _startup_frame=None, _startup_clock=clock, _startup_clock_handler=42, _startup_modal_seen=False,
         _startup=Mock(),
         _language_ready=True, _language_dialog=None,
         _whats_new=SimpleNamespace(_modal_blocked=lambda: False),
@@ -132,6 +132,9 @@ def test_startup_timing_requires_settled_unblocked_request_and_actual_presentati
     with patch.object(main, '_log_timing') as timing:
         window._whats_new._modal_blocked = lambda: True
         main.RequestWindow._startup_painted(window, clock)
+        main.RequestWindow._startup_painted(window, clock)
+        timing.assert_called_once_with('form-modal')
+        timing.reset_mock()
         assert window._startup_frame is None
         window._whats_new._modal_blocked = lambda: False
         window._stack.get_visible_child_name = lambda: 'result'

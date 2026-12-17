@@ -236,9 +236,12 @@ It makes no running-app check. A paused grant, an unsettled transfer, or a
 record left by a previous account or awaiting invalidation answers zero. The
 read runs outside the service's main loop in one worker slot, independent of
 the slots for grant actions. The query takes no transaction lock. It checks the
-transaction revision before reading and before returning, and answers
-`Error.Busy` if a transaction overlaps the read or the worker is occupied. It
-uses a read-only grant snapshot. The service converts the verified deadline to
+transaction revision before reading and before returning. Both this query and
+`GetGrantStatus` can start over once if the revision changed solely because
+Plasma or Snap policy refreshes completed during the read. They repeat all
+authorization and snapshot checks. An active transaction, other transaction
+overlap, occupied worker or another collision returns `Error.Busy`.
+The child query uses a read-only grant snapshot. The service converts the verified deadline to
 seconds when it sends the reply, using the grant's clock so time spent waiting
 or asleep still counts. Successful reads
 write no policy or preferences, and the service does not log them. The extension owns the
@@ -657,6 +660,12 @@ AppImage, desktop-scope, descendant, Snap and Flatpak discovery as termination,
 without signaling or changing policy. Parent queries it when remaining time is
 zero and refreshes the result with time status every 30 seconds and after
 revocation. A positive result enables Revoke even in a locked child desktop.
+`ListRunningSoftBlockedApps` returns the matching saved policy IDs for the
+Revoke dialog. The two queries share two worker slots independent of grant
+actions and the child countdown. Each request uses a fresh process scan and
+shares launcher and runtime discovery across its policies. A child with no
+verified processes needs no desktop catalogue. Native scope discovery keeps
+desktop file precedence and skips display metadata and Snap resolution.
 
 App-policy save rollback has a different persistence boundary: before termination,
 failure restores the old preference record and filter; once termination starts,

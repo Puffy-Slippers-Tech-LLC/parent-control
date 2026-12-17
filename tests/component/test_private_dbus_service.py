@@ -677,7 +677,7 @@ def test_status_worker_capacity_includes_replies_waiting_for_the_main_loop(saved
     state = saved_time_bus
     parameters = GLib.Variant("(uu)", (CHILD_UID, 0))
     idle_add = GLib.idle_add
-    send_reply = state.service._send_grant_reply
+    send_reply = state.service._send_bounded_reply
     waiting = []
     calls = []
 
@@ -710,6 +710,47 @@ def test_status_worker_capacity_includes_replies_waiting_for_the_main_loop(saved
     finally:
         spin_until(drain)
     assert all(call["result"].unpack()[1:3] == (state.epoch, 120) for call in calls)
+
+
+def test_running_app_reads_share_capacity_without_blocking_grant_status(saved_time_bus, caplog):
+    state = saved_time_bus
+    parent = state.client_for(ADMIN_UID)
+    target = GLib.Variant("(u)", (CHILD_UID,))
+    listing_started, presence_started, release = threading.Event(), threading.Event(), threading.Event()
+    caplog.set_level(logging.INFO, logger="onpc.service")
+
+    def list_running(*_args):
+        listing_started.set()
+        assert release.wait(5), "app list worker was not released"
+        return ("game.desktop",)
+
+    def has_running(*_args):
+        presence_started.set()
+        assert release.wait(5), "app presence worker was not released"
+        return True
+
+    with (mock.patch.object(state.broker, "list_running_soft_blocked_apps", side_effect=list_running),
+          mock.patch.object(state.broker, "has_running_soft_blocked_apps", side_effect=has_running)):
+        listing = begin_call(parent, "ListRunningSoftBlockedApps", target, "(as)")
+        presence = begin_call(parent, "HasRunningSoftBlockedApps", target, "(b)")
+        try:
+            spin_until(lambda: listing_started.is_set() and presence_started.is_set())
+            assert_bus_refusal(parent, "HasRunningSoftBlockedApps", target, "(b)", Busy.dbus_name)
+            assert grant_status(state.client)[1:3] == (state.epoch, 120)
+            assert not listing["done"] and not presence["done"]
+        finally:
+            release.set()
+            spin_until(lambda: listing["done"] and presence["done"])
+        assert listing["result"].unpack() == (["game.desktop"],)
+        assert presence["result"].unpack() == (True,)
+        assert call(parent, "HasRunningSoftBlockedApps", target, "(b)").unpack() == (True,)
+
+    events = [json.loads(record.onpc_payload) for record in caplog.records if record.name == "onpc.service"]
+    busy, = (value for value in events if value["event"] == "service.worker-busy")
+    assert busy["fields"] == {"method": "HasRunningSoftBlockedApps"}
+    assert [value["event"] for value in events if value["operation"] == busy["operation"]] == [
+        "service.006", "service.worker-busy", "service.009",
+    ]
 
 
 def test_status_reports_and_queues_grant_recovery(saved_time_bus, monkeypatch):

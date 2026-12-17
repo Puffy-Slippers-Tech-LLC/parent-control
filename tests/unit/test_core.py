@@ -1076,13 +1076,13 @@ class CoreTests(unittest.TestCase):
             **soft, "state": "allowed",
         }
         accounts, running_apps = Accounts(), mock.Mock()
-        running_apps.has_running.side_effect = [True, False]
+        running_apps.list_running.return_value = ("soft.desktop",)
         broker = make_broker(accounts=accounts, preferences=preferences, running_apps=running_apps)
         self.assertEqual(broker.list_running_soft_blocked_apps(1003, 1001), ("soft.desktop",))
-        self.assertEqual(running_apps.has_running.call_args_list, [
-            mock.call(1001, ("/usr/bin/game",), ("/usr/bin/game-*",)),
-            mock.call(1001, ("/usr/bin/stopped",), ()),
-        ])
+        running_apps.list_running.assert_called_once_with(1001, {
+            "soft.desktop": (("/usr/bin/game",), ("/usr/bin/game-*",)),
+            "stopped.desktop": (("/usr/bin/stopped",), ()),
+        })
         self.assertEqual(accounts.events, [])
         running_apps.terminate.assert_not_called()
         running_apps.preflight.assert_not_called()
@@ -1091,16 +1091,16 @@ class CoreTests(unittest.TestCase):
                 broker.list_running_soft_blocked_apps(caller, 1001)
         with self.assertRaises(AccessDenied):
             broker.list_running_soft_blocked_apps(1003, 1003)
-        self.assertEqual(running_apps.has_running.call_count, 2)
+        self.assertEqual(running_apps.list_running.call_count, 1)
 
     def test_running_soft_app_list_reports_discovery_failure_and_empty_policy(self):
         running_apps = mock.Mock()
-        running_apps.has_running.side_effect = RuntimeError("discovery failed")
+        running_apps.list_running.side_effect = RuntimeError("discovery failed")
         broker = make_broker(running_apps=running_apps)
         with self.assertRaises(BackendFailure):
             broker.list_running_soft_blocked_apps(1003, 1001)
         self.assertEqual(broker.list_running_soft_blocked_apps(1003, 1002), ())
-        self.assertEqual(running_apps.has_running.call_count, 1)
+        self.assertEqual(running_apps.list_running.call_count, 1)
 
     def test_application_names_use_parent_language_with_os_fallback(self):
         preferences = Preferences()
@@ -3754,13 +3754,15 @@ def test_time_until_lock_is_the_soft_app_time_left_on_the_running_grant(pause_tr
         assert grant_status(state).soft_app_seconds == expected
 
 
-def test_time_until_lock_discards_a_read_during_a_broker_transaction(pause_transaction):
+def test_time_until_lock_discards_a_read_if_maintenance_follows_a_broker_write(pause_transaction, saved_time_events):
     state = pause_transaction
     record = seed_record(state.store, fixed=FixedGrant(state.source, state.epoch + 30))
     read_live = state.broker._read_live_grant
 
     def commit_then_read(uid):
-        with state.broker._transaction("test"):
+        with state.broker._transaction("parent-control-save"):
+            pass
+        with state.broker._transaction("plasma-policy"):
             pass
         return read_live(uid)
 
@@ -3769,6 +3771,59 @@ def test_time_until_lock_discards_a_read_during_a_broker_transaction(pause_trans
         state.broker.get_own_soft_app_lock_end(1001)
     assert state.record() == record
     assert not any(event[0].startswith("set_") for event in state.accounts.events)
+    saved_time_events(("core.time-status-busy", {
+        "query": "soft-app-lock", "reason": "transaction-revision", "transaction": "other",
+    }))
+
+
+@pytest.mark.parametrize(("query", "policies", "repeated"), (
+    ("soft-app-lock", ("plasma-policy",), False),
+    ("grant-status", ("plasma-policy", "snap-policy"), False),
+    ("grant-status", ("plasma-policy",), True),
+    ("legacy-estimate", ("plasma-policy",), False),
+))
+def test_status_resamples_only_once_after_completed_policy_maintenance(
+        pause_transaction, saved_time_events, query, policies, repeated):
+    state = pause_transaction
+    broker = state.broker
+    end = state.epoch + 30
+    before = seed_record(state.store, fixed=FixedGrant(state.source, end))
+    if query == "soft-app-lock":
+        owner, sample = broker, "_read_live_grant"
+    else:
+        owner, sample = state.usage, "query_usage"
+    original = getattr(owner, sample)
+    overlapped = False
+
+    def read():
+        if query == "soft-app-lock":
+            return broker.get_own_soft_app_lock_end(1001)
+        if query == "grant-status":
+            return state.epoch + grant_status(state).soft_app_seconds
+        return broker.get_time_status(1001, 1001, 300)
+
+    def read_during_maintenance(*args, **kwargs):
+        nonlocal overlapped
+        if repeated or not overlapped:
+            for policy in policies:
+                with broker._transaction(policy):
+                    overlapped = True
+        return original(*args, **kwargs)
+
+    with mock.patch.object(owner, sample, side_effect=read_during_maintenance) as sampled:
+        if repeated or query == "legacy-estimate":
+            with pytest.raises(Busy):
+                read()
+        else:
+            assert read() == end
+    assert sampled.call_count == (1 if query == "legacy-estimate" else 2)
+    assert state.record() == before and state.writes == []
+    if repeated:
+        saved_time_events(("core.time-status-busy", {
+            "query": "grant-status", "reason": "transaction-revision", "transaction": policies[-1],
+        }))
+    else:
+        assert "core.time-status-busy" not in saved_time_events()
 
 
 def test_time_until_lock_leaves_a_replacement_accounts_grant_intact(pause_transaction):
@@ -4011,6 +4066,34 @@ def test_app_retry_respects_changes_since_entry(pause_transaction, change):
     assert (state.accounts.extension, state.accounts.filter) == (grant, policy)
     state.sessions.lock.assert_not_called()
     assert not state.writes
+
+
+@pytest.mark.parametrize("fault", (None, "lookup", "confirmation"))
+def test_background_entry_rechecks_the_desktop_before_closure(pause_transaction, saved_time_events, fault):
+    state = pause_transaction
+    expired = state.accounts.extension = (state.epoch - 60, 60)
+    before = seed_record(state.store, fixed=FixedGrant(expired, ended_by_pause=True), saved=SAVED)
+    state.broker.apply_soft_app_ends()
+    state.child = replace(state.child, service="gdm-password", desktop="gnome")
+    state.overlay_lock()
+    state.broker.apply_soft_app_ends()
+    stopped = TimeoutError(PRIVATE_DIAGNOSTIC_INPUT) if fault == "lookup" else ()
+    confirmation = OSError(PRIVATE_DIAGNOSTIC_INPUT) if fault == "confirmation" else state.accounts.confirm_blocked
+
+    with (mock.patch.object(state.sessions, "for_user", side_effect=((state.child,), stopped)) as rechecked,
+          mock.patch.object(state.accounts, "confirm_blocked", side_effect=confirmation)):
+        state.broker.retry_session_entries()
+
+    assert rechecked.call_count == 2
+    assert state.running_apps.calls == [("preflight", 1001, STRICT, ())]
+    assert state.accounts.filter == (False, STRICT) and state.record() == before
+    assert not state.writes
+    if fault == "lookup":
+        events = saved_time_events()
+        assert "core.session-entry-desktop-closed" not in events and "runtime.fault" in events
+    else:
+        events = saved_time_events(("core.session-entry-desktop-closed", {}))
+        assert ("runtime.fault" in events) == (fault == "confirmation")
 
 
 def retry_across_soft_deadline(state, seconds):
@@ -4462,6 +4545,9 @@ class PlasmaLogind:
 
     def for_user(self, uid, *, timeout_seconds):
         return tuple(session for session in self.sessions.values() if uid in (None, session.uid))
+
+    def policy_sessions(self, *, timeout_seconds):
+        return self.for_user(None, timeout_seconds=timeout_seconds)
 
     def get(self, path, *, timeout_seconds):
         return self.sessions[path]
